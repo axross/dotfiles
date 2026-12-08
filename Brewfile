@@ -27,7 +27,6 @@ cask "karabiner-elements"
 cask "ogdesign-eagle"
 cask "openusage"
 cask "proxyman"
-cask "raycast"
 cask "slack"
 cask "steermouse"
 
