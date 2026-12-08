@@ -37,7 +37,6 @@
       "Bash(gh pr diff *)"
     ]
   },
-  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -59,14 +58,6 @@
         ]
       }
     ]
-  },
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "high"
-    }
   },
   "theme": "dark-ansi"
 }
