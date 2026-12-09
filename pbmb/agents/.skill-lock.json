@@ -9,7 +9,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.628Z"
+      "updatedAt": "2026-12-09T00:24:28.191Z"
     },
     "agent-skill-management": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -19,7 +19,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.638Z"
+      "updatedAt": "2026-12-09T00:24:28.207Z"
     },
     "axross-voice-profile": {
       "commit": "4fd5faa48ef6ceab94ba9ce1342ee0ad9d5008c6",
@@ -29,7 +29,7 @@
       "source": "axross/secret-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/secret-skills.git",
-      "updatedAt": "2026-12-08T21:18:51.782Z"
+      "updatedAt": "2026-12-09T00:24:24.012Z"
     },
     "conventional-commits": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -39,7 +39,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.640Z"
+      "updatedAt": "2026-12-09T00:24:28.208Z"
     },
     "parsable-github-operation": {
       "commit": "e5ef50f61342a2df53e9abdbc5868ecf0e10b8a2",
@@ -49,7 +49,7 @@
       "source": "axross/parsable-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/parsable-skills.git",
-      "updatedAt": "2026-12-08T21:18:48.756Z"
+      "updatedAt": "2026-12-09T00:24:20.971Z"
     },
     "parsable-jira-operation": {
       "commit": "e5ef50f61342a2df53e9abdbc5868ecf0e10b8a2",
@@ -59,7 +59,7 @@
       "source": "axross/parsable-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/parsable-skills.git",
-      "updatedAt": "2026-12-08T21:18:48.763Z"
+      "updatedAt": "2026-12-09T00:24:20.979Z"
     },
     "product-requirement-document-authoring": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -69,7 +69,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.643Z"
+      "updatedAt": "2026-12-09T00:24:28.210Z"
     },
     "professional-behavior": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -79,7 +79,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.645Z"
+      "updatedAt": "2026-12-09T00:24:28.211Z"
     },
     "software-development": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -89,7 +89,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.647Z"
+      "updatedAt": "2026-12-09T00:24:28.211Z"
     },
     "technical-document-authoring": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
@@ -99,7 +99,7 @@
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.648Z"
+      "updatedAt": "2026-12-09T00:24:28.213Z"
     }
   },
   "version": 3
