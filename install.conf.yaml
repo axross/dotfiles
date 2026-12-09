@@ -79,6 +79,21 @@
       path: pbmb/agents/AGENTS.md
       force: true
 
+# package installation; runs after the links above, which put ~/Brewfile, ~/mise.toml and the skill lockfile in place
+- plugins:
+    - dotbot-plugins/homebrew
+    - dotbot-plugins/mise
+    - dotbot-plugins/skills
+
+- homebrew:
+
+- mise:
+
+- skills:
+    agents:
+      - claude-code
+      - universal
+
 # - shell:
 #     - description: Brew Bundle
 #       command: brew bundle

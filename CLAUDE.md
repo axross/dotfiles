@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repository holds macOS dotfiles managed by [dotbot](https://github.com/anishathalye/dotbot). Running [`./install`](./install) symlinks tracked files into `$HOME` according to the map in [`install.conf.yaml`](./install.conf.yaml). [`README.md`](./README.md) carries the setup commands.
+This repository holds macOS dotfiles managed by [dotbot](https://github.com/anishathalye/dotbot). Running [`./install`](./install) symlinks tracked files into `$HOME` according to the map in [`install.conf.yaml`](./install.conf.yaml), then installs the Homebrew packages, mise tools, and agent skills those files declare. [`README.md`](./README.md) carries the setup commands.
 
 One consequence shapes every task here: **a file in this repository is live at its installed location.** Editing `~/.zshrc` or `~/.claude/settings.json` edits this repository through a symlink. There is no build step and no deploy step. A save takes effect in the next shell or the next agent session, and `git status` in this repository is the only record that it happened.
 
@@ -10,7 +10,8 @@ Every tracked path and what it owns:
 
 | Path                                                    | Owns                                                                                                              |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`install.conf.yaml`](./install.conf.yaml)               | The symlink map. A file is not installed until this file lists it.                                                 |
+| [`install.conf.yaml`](./install.conf.yaml)               | The symlink map, then the package directives. A file is not installed until this file lists it.                    |
+| `dotbot-plugins/`                                        | Three independent dotbot plugins, `homebrew`, `mise`, and `skills`, one package each; none imports another.       |
 | [`install`](./install)                                   | dotbot entry point. Syncs the `dotbot` submodule, then applies the map.                                            |
 | `dotbot/`                                                | Vendored submodule, pinned at v1.23.1. Never edit; `./install` updates it.                                        |
 | `claude/hooks/`                                           | Claude Code hooks, installed as a directory link. `session-start.sh` restores mise's PATH.                        |
@@ -21,7 +22,7 @@ Every tracked path and what it owns:
 | `axmb/`, `pbmb/`                                         | One directory per machine profile; see [Machine Profiles](#machine-profiles). |
 | `gitignore_global`, `ssh/config`, `zshrc`, `zshenv`       | Shell and SSH configuration, each linked to its dotfile.                                                           |
 | `config/`                                                 | XDG-style config: `starship.toml` and `karabiner/karabiner.json`.                                                 |
-| `Brewfile`, `mise.toml`                                   | Package and toolchain manifests, linked into `$HOME` and applied by hand (see below).                              |
+| `Brewfile`, `mise.toml`                                   | Package and toolchain manifests, linked into `$HOME` and applied by the `homebrew` and `mise` plugins.             |
 
 ## Machine Profiles
 
@@ -45,16 +46,18 @@ Each machine runs one **profile**, named by the untracked marker file `~/.dotfil
 
 ## The Symlink Contract
 
-`./install` is idempotent and safe to re-run. It only creates directories (including `agents/skills/` inside this repository) and links; the `shell:` block that once ran `brew bundle`, `mise trust`, and `mise install` is commented out, so those remain manual steps.
+`./install` is idempotent and safe to re-run. It creates directories (including `agents/skills/` inside this repository) and links, then runs the `homebrew`, `mise`, and `skills` directives from `dotbot-plugins/`. Those three run `brew bundle`, `mise install`, and `npx skills add`, and by default upgrade what is already installed, so a bare `./install` touches the network and can prompt for `sudo`. `./install --only create link` applies only the directories and links.
 
 **Guidelines:**
 
-- MUST add a `link:` entry to [`install.conf.yaml`](./install.conf.yaml) for every new top-level file, then run `./install`. A tracked file with no entry is committed but never reaches `$HOME`, which looks like the change silently doing nothing.
+- MUST add a `link:` entry to [`install.conf.yaml`](./install.conf.yaml) for every new top-level file, then run `./install --only create link`. A tracked file with no entry is committed but never reaches `$HOME`, which looks like the change silently doing nothing.
 - MUST NOT add an entry for a file created inside an already-linked directory. `~/.claude/hooks` and `~/.agents/skills` are **directory** links, so their contents follow automatically.
 - MUST NOT add a `link:` entry under `~/.claude/skills/`. The `skills` CLI owns the per-skill links there, and the Claude desktop app owns `synced/`.
 - MUST verify after any `install.conf.yaml` change that no link dangles: `find ~ -maxdepth 2 -type l ! -exec test -e {} \; -print`. A `link:` whose target does not exist yet produces a broken symlink rather than an error.
 - MUST put each profile's links in that profile's own `- link:` block, every entry gated by `if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = <profile> ]'`. Never repeat a link name inside one `link:` mapping: YAML keeps the last duplicate key silently.
 - MUST keep `./install`'s guard passing. Before dotbot runs, it stops when `~/.dotfiles-profile` is missing or invalid, when `install.conf.yaml` has no block for the profile, or when any `path: <profile>/…` target is missing. A failed `if:` only skips a link silently, so the guard is what catches a misconfigured machine.
+- MUST run `./install --only create link`, not a bare `./install`, to apply a link change. A bare run upgrades Homebrew packages, mise tools, and skills, and rewrites the skill lockfile, none of which a link change asks for.
+- MUST keep the three plugins under `dotbot-plugins/` independent: each depends only on `dotbot.plugin.Plugin` and the standard library, so a helper they share is copied into each, never imported across packages.
 - MUST NOT edit anything under `dotbot/`; it is a pinned submodule.
 - MUST treat `<profile>/agents/.skill-lock.json` as generated output of the `skills` CLI, and leave whatever that CLI writes for the maintainer to commit rather than editing it.
 
@@ -68,7 +71,7 @@ Skills are **installed, never vendored.** Every skill comes from one of three up
 | [`axross/secret-skills`](https://github.com/axross/secret-skills)     | private    |
 | [`axross/parsable-skills`](https://github.com/axross/parsable-skills) | private    |
 
-The `skills` CLI installs each skill into `~/.agents/skills/<name>` and links it from `~/.claude/skills/<name>`. `~/.agents/skills` is itself a dotbot directory link to `agents/skills/`, so every install lands in this checkout. [`README.md`](./README.md) carries the command that restores the whole set from the lockfile after a clone.
+The `skills` CLI installs each skill into `~/.agents/skills/<name>` and links it from `~/.claude/skills/<name>`. `~/.agents/skills` is itself a dotbot directory link to `agents/skills/`, so every install lands in this checkout. After a clone, the `skills` directive in `./install` installs every skill the lockfile lists that is missing, then runs `skills update`.
 
 Add or remove a skill with the CLI; the maintainer then commits the lockfile it rewrote:
 
@@ -95,6 +98,8 @@ This repository has no test suite, formatter, or linter, and no skill content to
 
 ```bash
 jq empty claude/settings.json                                                  # settings still parse
+python3 -m py_compile dotbot-plugins/*/*.py                                    # plugins still compile under the system Python dotbot uses
+./install --dry-run                                                            # links and plugin directives resolve without changing anything
 find ~ -maxdepth 2 -type l ! -exec test -e {} \; -print                        # no dangling dotbot link
 find ~/.claude/skills ~/.agents -type l ! -exec test -e {} \; -print           # no dangling skill link
 P=$(cat ~/.dotfiles-profile); grep -ohE '\(~/[^)#]+' "$P"/claude/CLAUDE.md "$P"/agents/AGENTS.md | sed "s|^(~|$HOME|" | xargs ls >/dev/null  # agent-file links resolve
