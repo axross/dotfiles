@@ -74,7 +74,7 @@ stdin is closed for these commands, as the earlier manual restore did with
 
 `add` and `update` rewrite the lockfile's hashes and timestamps. In this
 repository the lockfile is a link into the profile, so every run that adds or
-updates a skill leaves `<profile>/agents/.skill-lock.json` modified for the
+updates a skill leaves `config/<profile>/agents/.skill-lock.json` modified for the
 owner to commit. The CLI writes through the link and keeps it a link; this
 was checked with skills CLI 1.10.1.
 

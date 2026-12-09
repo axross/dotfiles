@@ -54,7 +54,7 @@ npx skills remove --yes <name>
 Every add, update or remove rewrites a lockfile. The owner reviews the
 changes with `git status` and commits:
 
-- for the global set, `<profile>/agents/.skill-lock.json`;
+- for the global set, `config/<profile>/agents/.skill-lock.json`;
 - for the project set, `skills-lock.json` together with `.agents/skills/` and `.claude/skills/`.
 
 ## CLI pitfalls

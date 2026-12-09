@@ -36,5 +36,5 @@ are updated separately; see [Managing skills](../agent-skills/managing-skills.md
 ## Check the result
 
 The commands succeed with exit status 0. A skills update leaves
-`<profile>/agents/.skill-lock.json` modified; review it with `git diff` and
+`config/<profile>/agents/.skill-lock.json` modified; review it with `git diff` and
 commit it.

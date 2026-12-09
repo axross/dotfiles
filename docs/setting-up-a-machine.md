@@ -58,13 +58,22 @@ and the exit status is 0. Open a new shell so that `~/.zshrc` and
 
 ## Recover from a failure
 
-- **`error: …/.dotfiles-profile is missing or invalid (got '…')`, or `has no link block for profile`.** Nothing was linked. Write a profile name that has a `- link:` block in `install.conf.yaml`, or [add a profile](./profiles.md#adding-a-profile), then run `./install` again.
+- **`error: …/.dotfiles-profile is missing or invalid (got '…')`, `names a shared directory under config/`, or `has no link block for profile`.** Nothing was linked. Write a profile name that has a `- link:` block in `install.conf.yaml`, or [add a profile](./profiles.md#adding-a-profile), then run `./install` again.
+- **`error: profile '…' links to files that do not exist`.** Nothing was linked. Restore the listed files under `config/<profile>/`, or correct their `path:` in `install.conf.yaml`, then run `./install` again.
 - **A package directive failed.** The links are already in place, because the package directives run after them. Read the failed command in the output, fix its cause (for example, GitHub access for a private skill upstream) and run `./install` again. Every stage is idempotent.
 - **`~/.agents/skills` cannot be linked because it is a real directory.** This happens on a machine set up before skill bodies moved into this repository. Move its contents in once, then run `./install` again:
 
   ```sh
-  mkdir -p agents/skills
-  mv ~/.agents/skills/* agents/skills/
+  mkdir -p config/universal/agents/skills
+  mv ~/.agents/skills/* config/universal/agents/skills/
   rm -f ~/.agents/skills/.DS_Store && rmdir ~/.agents/skills
   ./install
+  ```
+
+- **`~/.claude/skills/*` dangle after updating a checkout from before the `config/` layout.** The skill bodies are still in the old, now unignored `agents/skills/`, and `~/.agents/skills` points at the new, empty directory. Move them once and relink:
+
+  ```sh
+  mkdir -p config/universal/agents/skills
+  mv agents/skills/* config/universal/agents/skills/ && rmdir agents/skills agents
+  ./install --only create link
   ```

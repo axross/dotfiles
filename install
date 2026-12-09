@@ -18,14 +18,18 @@ case "${PROFILE}" in
     echo "error: ${PROFILE_FILE} is missing or invalid (got '${PROFILE}')" >&2
     echo "       create it with: printf '<profile>\\n' > ${PROFILE_FILE}" >&2
     exit 1 ;;
+  universal | macos)
+    echo "error: '${PROFILE}' names a shared directory under config/, not a profile" >&2
+    echo "       write a profile name, such as one of the other directories under config/, to ${PROFILE_FILE}" >&2
+    exit 1 ;;
 esac
 
-if ! grep -qF "= ${PROFILE} ]'" "${CONFIG}"; then
+if ! grep -qF ".dotfiles-profile\" 2>/dev/null)\" = ${PROFILE} ]'" "${CONFIG}"; then
   echo "error: ${CONFIG} has no link block for profile '${PROFILE}'" >&2
   exit 1
 fi
 
-missing="$(grep -o "path: ${PROFILE}/[^[:space:]]*" "${CONFIG}" | cut -d' ' -f2 | while read -r p; do [ -e "${p}" ] || echo "${p}"; done)"
+missing="$(grep -o "path: config/${PROFILE}/[^[:space:]]*" "${CONFIG}" | cut -d' ' -f2 | while read -r p; do [ -e "${p}" ] || echo "${p}"; done)"
 if [ -n "${missing}" ]; then
   echo "error: profile '${PROFILE}' links to files that do not exist:" >&2
   echo "${missing}" | sed 's/^/       /' >&2

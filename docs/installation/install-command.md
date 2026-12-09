@@ -15,8 +15,8 @@ installed location as soon as it is saved.
 1. **Guard.** The script checks `~/.dotfiles-profile` and the profile's link block, and stops before anything else when either is wrong. See [how a profile is selected](../profiles.md#how-a-profile-is-selected).
 2. **Submodule.** It syncs and updates the `dotbot` submodule, pinned at v1.23.1.
 3. **dotbot.** It runs `dotbot` with `install.conf.yaml`. dotbot runs the tasks in file order:
-   1. `create` — directories such as `~/.config` and `agents/skills/` inside this repository.
-   2. `link` — the shared links, then the current profile's links.
+   1. `create` — directories such as `~/.config` and `config/universal/agents/skills/` inside this repository.
+   2. `link` — the links for every OS, then the macOS-only links, then the current profile's links. See [shared files](../profiles.md#shared-files).
    3. `plugins` — loads `dotbot-plugins/homebrew`, `dotbot-plugins/mise` and `dotbot-plugins/skills`.
    4. `homebrew`, `mise`, `skills` — the [package directives](./plugin-design.md).
 
@@ -39,8 +39,9 @@ skill lockfile.
 | `./install --only plugins homebrew` | Runs only the named package directives. `plugins` must be named too, or the directive is reported as `not handled`, because the plugins were never loaded. |
 | `./install --dry-run`           | Prints what each task would do without changing `$HOME` or installed packages. All three package plugins support it. The script still syncs the `dotbot` submodule, and the skills plugin still fetches the skills CLI from npm to list installed skills. |
 
-There is no configuration key that turns a package directive off. Use
-`--only` or `--except` instead; [the plugin design](./plugin-design.md#no-run-control-setting)
+Apart from homebrew's [`platforms`](./homebrew.md#configuration), which
+skips the directive on other operating systems, no configuration key turns a
+package directive off. Use `--only` or `--except` instead; [the plugin design](./plugin-design.md#no-run-control-setting)
 explains why.
 
 ## Exit status

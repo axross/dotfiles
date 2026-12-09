@@ -106,12 +106,18 @@ directly, as [Updating packages](./updating.md) shows.
 
 ## No run-control setting
 
-None of the plugins has a key that decides whether it runs, such as an
+No plugin has a general key that decides whether it runs, such as an
 `explicit:` flag or a shell `if:` condition like dotbot's `link` entries
 have. dotbot's `--only` and `--except` already select directives (with `--only`,
 name `plugins` as well, as [the install command](./install-command.md#selecting-stages)
 shows), and nothing in this repository needs to run a plugin on one profile
 but not another. A link-only run is `./install --only create link`.
+
+The one exception is homebrew's [`platforms`](./homebrew.md#configuration)
+list. dotbot supports `if:` only on links, and the `~/Brewfile` link is made
+only on macOS, so without it the directive would fail on every other OS.
+It selects by operating system, not by profile, and mise and skills have no
+such key because both run on every OS this repository targets.
 
 ## Rejected alternatives
 

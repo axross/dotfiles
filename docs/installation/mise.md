@@ -41,7 +41,7 @@ The plugin has no setting for a configuration file. It runs every mise
 command with `$HOME` as the working directory and leaves the choice to mise,
 which reads the configuration files from that directory and its parents plus
 the global configuration. In this repository that means `~/mise.toml` (a
-link to the tracked `mise.toml`) and `~/.config/mise/config.toml`.
+link to the tracked `config/universal/mise.toml`) and `~/.config/mise/config.toml`.
 
 `$HOME` is used rather than the dotbot base directory so that the result
 matches what an interactive shell in the home directory would see.

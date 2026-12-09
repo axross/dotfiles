@@ -10,14 +10,14 @@ All skills are installed with the [skills CLI](https://github.com/vercel-labs/sk
 from upstream repositories. None is authored here. Two sets exist, and a
 skill belongs to exactly one of them.
 
-Three similar paths are easy to confuse: `agents/skills/` holds the global
+Three similar paths are easy to confuse: `config/universal/agents/skills/` holds the global
 set's bodies (gitignored), `.agents/skills/` holds the project set's bodies
-(committed), and `<profile>/agents/` holds a profile's agent agreement and
+(committed), and `config/<profile>/agents/` holds a profile's agent agreement and
 global lockfile.
 
 | Set                               | Applies to                         | Recorded in                         | Installed to                                       | Committed bodies |
 | --------------------------------- | ---------------------------------- | ----------------------------------- | -------------------------------------------------- | ---------------- |
-| [Global](#global-skill-set)       | Every project on the machine       | `<profile>/agents/.skill-lock.json` | `~/.agents/skills/`, linked from `~/.claude/skills/` | No               |
+| [Global](#global-skill-set)       | Every project on the machine       | `config/<profile>/agents/.skill-lock.json` | `~/.agents/skills/`, linked from `~/.claude/skills/` | No               |
 | [Project](#project-skill-set)     | Work inside this repository only   | `skills-lock.json`                  | `.agents/skills/`, linked from `.claude/skills/`     | Yes              |
 
 ## Upstreams
@@ -34,8 +34,8 @@ The global set holds skills that apply to any work on the machine, such as
 `professional-behavior` and `software-development`, which the machine's agent
 agreement requires in every session.
 
-- Each profile's set is recorded in `<profile>/agents/.skill-lock.json`, linked to `~/.agents/.skill-lock.json`. The CLI writes only the current machine's lockfile, so another profile's set is changed on that machine.
-- `~/.agents/skills` is a dotbot directory link to `agents/skills/` in this checkout, so every global install lands here. That directory is gitignored and created by `./install`, so the link never dangles on a fresh clone.
+- Each profile's set is recorded in `config/<profile>/agents/.skill-lock.json`, linked to `~/.agents/.skill-lock.json`. The CLI writes only the current machine's lockfile, so another profile's set is changed on that machine.
+- `~/.agents/skills` is a dotbot directory link to `config/universal/agents/skills/` in this checkout, so every global install lands here. That directory is gitignored and created by `./install`, so the link never dangles on a fresh clone.
 - The bodies are not committed. The lockfile together with the [skills plugin](../installation/skills.md) restores them on every machine, so committing them is unnecessary.
 
 ## Project skill set
@@ -47,7 +47,7 @@ plugins, review and security.
 | Skill                          | Why this repository needs it                                                                 |
 | ------------------------------ | -------------------------------------------------------------------------------------------- |
 | `living-project-documentation` | Keeps `docs/` current and shaped as an OKF bundle.                                           |
-| `shell-script-authoring`       | `install`, `zshrc`, `zshenv`, `claude/hooks/` and `claude/statusline.sh` are shell scripts.  |
+| `shell-script-authoring`       | `install`, `config/macos/zshrc`, `config/macos/zshenv`, `config/universal/claude/hooks/` and `config/universal/claude/statusline.sh` are shell scripts. |
 | `code-maintainability`         | Naming, shared helpers and comments in `dotbot-plugins/`.                                     |
 | `code-review`                  | The repository has no CI or review workflow, so changes are reviewed in-session.             |
 | `application-security`         | SSH and Git configuration and installers fetched from the network.                           |

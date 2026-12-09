@@ -24,7 +24,7 @@ Use `./install --only create link` to apply only the links.
 ## Documentation
 
 - [Setting up a machine](./docs/setting-up-a-machine.md) — the full first-run procedure and its recovery steps.
-- [Machine profiles](./docs/profiles.md) — the files that differ per machine, and adding a profile.
+- [Machine profiles](./docs/profiles.md) — how `config/` divides shared, macOS-only and per-machine files, and adding a profile.
 - [Installation](./docs/installation/index.md) — what `./install` runs and how the package plugins behave.
 - [Updating packages](./docs/installation/updating.md) — upgrade everything or one tool alone.
 - [Agent skills](./docs/agent-skills/index.md) — the global and project skill sets, and managing them.

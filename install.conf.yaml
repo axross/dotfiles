@@ -10,73 +10,81 @@
     - ~/Repositories
 
 - create:
-    agents/skills:
+    config/universal/agents/skills:
       mode: 0755
 
+# links for every OS
 - link:
-    ~/.config/karabiner/karabiner.json: 
-      path: config/karabiner/karabiner.json
     ~/.config/starship.toml:
-      path: config/starship.toml
+      path: config/universal/config/starship.toml
     ~/.ssh/config:
-      path: ssh/config
+      path: config/universal/ssh/config
       create: true
     ~/.gitignore_global:
-      path: gitignore_global
-    ~/Brewfile:
-      path: Brewfile
+      path: config/universal/gitignore_global
     ~/mise.toml:
-      path: mise.toml
-    ~/.zshrc:
-      path: zshrc
-    ~/.zshenv:
-      path: zshenv
+      path: config/universal/mise.toml
     ~/.agents/skills:
-      path: agents/skills
+      path: config/universal/agents/skills
     ~/.claude/hooks:
-      path: claude/hooks
+      path: config/universal/claude/hooks
       create: true
     ~/.claude/settings.json:
-      path: claude/settings.json
+      path: config/universal/claude/settings.json
     ~/.claude/statusline.sh:
-      path: claude/statusline.sh
+      path: config/universal/claude/statusline.sh
+
+# links for macOS only
+- link:
+    ~/.config/karabiner/karabiner.json:
+      if: '[ "$(uname)" = Darwin ]'
+      path: config/macos/config/karabiner/karabiner.json
+    ~/Brewfile:
+      if: '[ "$(uname)" = Darwin ]'
+      path: config/macos/Brewfile
+    ~/.zshrc:
+      if: '[ "$(uname)" = Darwin ]'
+      path: config/macos/zshrc
+    ~/.zshenv:
+      if: '[ "$(uname)" = Darwin ]'
+      path: config/macos/zshenv
 
 # links for axmb machine
 - link:
     ~/.claude/CLAUDE.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
-      path: axmb/claude/CLAUDE.md
+      path: config/axmb/claude/CLAUDE.md
     ~/.gitconfig:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
-      path: axmb/gitconfig
+      path: config/axmb/gitconfig
     ~/.agents/.skill-lock.json:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
-      path: axmb/agents/.skill-lock.json
+      path: config/axmb/agents/.skill-lock.json
     ~/.agents/AGENTS.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
-      path: axmb/agents/AGENTS.md
+      path: config/axmb/agents/AGENTS.md
     ~/.codex/AGENTS.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
-      path: axmb/agents/AGENTS.md
+      path: config/axmb/agents/AGENTS.md
       force: true
 
 # links for pbmb machine
 - link:
     ~/.claude/CLAUDE.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
-      path: pbmb/claude/CLAUDE.md
+      path: config/pbmb/claude/CLAUDE.md
     ~/.gitconfig:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
-      path: pbmb/gitconfig
+      path: config/pbmb/gitconfig
     ~/.agents/.skill-lock.json:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
-      path: pbmb/agents/.skill-lock.json
+      path: config/pbmb/agents/.skill-lock.json
     ~/.agents/AGENTS.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
-      path: pbmb/agents/AGENTS.md
+      path: config/pbmb/agents/AGENTS.md
     ~/.codex/AGENTS.md:
       if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
-      path: pbmb/agents/AGENTS.md
+      path: config/pbmb/agents/AGENTS.md
       force: true
 
 # package installation; runs after the links above, which put ~/Brewfile, ~/mise.toml and the skill lockfile in place
@@ -85,7 +93,10 @@
     - dotbot-plugins/mise
     - dotbot-plugins/skills
 
+# the ~/Brewfile link above is macOS-only; keep platforms in step with its if:
 - homebrew:
+    platforms:
+      - darwin
 
 - mise:
 

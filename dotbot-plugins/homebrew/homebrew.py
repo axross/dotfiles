@@ -4,6 +4,7 @@ import copy
 import os
 import shutil
 import subprocess
+import sys
 from typing import Any, Dict, List, Optional
 
 from dotbot.plugin import Plugin
@@ -20,6 +21,8 @@ SCHEMA: Dict[str, Any] = {
         "path": ((str, type(None)), None),
         "auto_install": ((bool,), False),
     },
+    # sys.platform values the directive runs on; elsewhere it is skipped as a success
+    "platforms": ((list,), ["darwin", "linux"]),
     "fail_on_error": ((bool,), True),
 }
 
@@ -95,9 +98,17 @@ class Homebrew(Plugin):
             explicit = config["executable"]["path"]
             if explicit is not None:
                 explicit = _absolute_path(explicit, f"{DIRECTIVE}.executable.path")
+            platforms = config["platforms"]
+            if not platforms or not all(type(platform) is str and platform for platform in platforms):
+                msg = f"{DIRECTIVE}.platforms must be a non-empty list of sys.platform names: {platforms!r}"
+                raise ConfigError(msg)
         except ConfigError as err:
             self._log.error(f"Invalid {DIRECTIVE} configuration: {err}")
             return False
+
+        if sys.platform not in platforms:
+            self._log.info(f"Skipping {DIRECTIVE} on {sys.platform} [platforms: {', '.join(platforms)}]")
+            return True
 
         if self._run(config, brewfile, explicit):
             self._log.info("Homebrew bundle is satisfied")
