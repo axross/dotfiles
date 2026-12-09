@@ -389,9 +389,11 @@ jq -r \
   | [
       [w($d.session_name | if type == "string" and . != "" then . else "Untitled" end; 173), sep(" "), w("("; 245), w($d.session_id; 245), w(")"; 245), sep("-"),
        w($d.cost.total_duration_ms? | clock; 245)],
-      [w($d.cwd | if type == "string" and . != "" then fish($home) else null end; 245),
+      [w($d.cwd | if type == "string" and . != "" then fish($home) else null end; null),
        flex,
-       w($repo; 135), sep("|"), w($branch; 245), sep(" "), (if $changes == "" then []
+       # <repo>/r/h/<branch> imitates the refs/heads/<branch> of `git show-ref`; a detached HEAD is no head.
+       w($repo; null), w(if $branch == "" then "" elif ($branch | startswith("(")) then "/" else "/r/h/" end; 245),
+       w($branch; null), sep(" "), (if $changes == "" then []
         else ($changes | split(" ")) as [$added, $deleted]
           | [w("("; 245), w("+\($added)"; 70), w(","; 245), w("-\($deleted)"; 160), w(")"; 245)] end)[]],
       [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context; 245), sep(" "),
