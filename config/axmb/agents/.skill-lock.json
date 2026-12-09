@@ -22,14 +22,14 @@
       "updatedAt": "2026-12-08T21:18:55.638Z"
     },
     "axross-voice-profile": {
-      "commit": "4fd5faa48ef6ceab94ba9ce1342ee0ad9d5008c6",
+      "commit": "6cdb272bdf1a60b08bcc5f1a6f142ada718eef13",
       "installedAt": "2026-10-30T07:41:39.385Z",
-      "skillFolderHash": "2f2fef459fc2908a8de9df97cb57e420f04eddd0",
+      "skillFolderHash": "c0fa8ddcd5fc7b2c540a9a7b9e22344317700acf",
       "skillPath": "skills/axross-voice-profile/SKILL.md",
       "source": "axross/secret-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/secret-skills.git",
-      "updatedAt": "2026-12-08T21:18:51.782Z"
+      "updatedAt": "2026-12-09T22:42:09.386Z"
     },
     "conventional-commits": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
