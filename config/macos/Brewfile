@@ -1,4 +1,5 @@
 brew "act"
+brew "fresh-editor"
 brew "git"
 brew "lazygit"
 brew "mas"
