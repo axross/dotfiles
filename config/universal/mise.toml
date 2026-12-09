@@ -21,6 +21,8 @@ components = "rust-src,llvm-tools"
 
 [[tools.claude]]
 version = "latest"
+minimum_release_age = "3h"
 
 [[tools.codex]]
 version = "latest"
+minimum_release_age = "3h"
