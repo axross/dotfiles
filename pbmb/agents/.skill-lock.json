@@ -41,16 +41,6 @@
       "sourceUrl": "https://github.com/axross/skills.git",
       "updatedAt": "2026-12-08T21:18:55.640Z"
     },
-    "loop-engineering": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
-      "installedAt": "2026-07-29T19:17:37.951Z",
-      "skillFolderHash": "33b37eac02df08d58e1cda458561f3faf28785d1",
-      "skillPath": "skills/loop-engineering/SKILL.md",
-      "source": "axross/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.641Z"
-    },
     "parsable-github-operation": {
       "commit": "e5ef50f61342a2df53e9abdbc5868ecf0e10b8a2",
       "installedAt": "2026-10-29T01:48:04.644Z",

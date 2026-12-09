@@ -9,6 +9,29 @@ DOTBOT_BIN="bin/dotbot"
 BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 cd "${BASEDIR}"
+
+PROFILE_FILE="${HOME}/.dotfiles-profile"
+PROFILE="$(cat "${PROFILE_FILE}" 2>/dev/null || true)"
+
+case "${PROFILE}" in
+  "" | *[!A-Za-z0-9_-]*)
+    echo "error: ${PROFILE_FILE} is missing or invalid (got '${PROFILE}')" >&2
+    echo "       create it with: printf '<profile>\\n' > ${PROFILE_FILE}" >&2
+    exit 1 ;;
+esac
+
+if ! grep -qF "= ${PROFILE} ]'" "${CONFIG}"; then
+  echo "error: ${CONFIG} has no link block for profile '${PROFILE}'" >&2
+  exit 1
+fi
+
+missing="$(grep -o "path: ${PROFILE}/[^[:space:]]*" "${CONFIG}" | cut -d' ' -f2 | while read -r p; do [ -e "${p}" ] || echo "${p}"; done)"
+if [ -n "${missing}" ]; then
+  echo "error: profile '${PROFILE}' links to files that do not exist:" >&2
+  echo "${missing}" | sed 's/^/       /' >&2
+  exit 1
+fi
+
 git -C "${DOTBOT_DIR}" submodule sync --quiet --recursive
 git submodule update --init --recursive "${DOTBOT_DIR}"
 

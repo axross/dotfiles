@@ -1,0 +1,19 @@
+@~/.agents/AGENTS.md
+
+## Machine Agreement within Claude Code
+
+This entry file holds the Claude Code mechanics a session needs to meet the machine agreement imported above, [`~/.agents/AGENTS.md`](~/.agents/AGENTS.md). Everything host-neutral lives there. How Claude Code meets a project's own gates is that project's `CLAUDE.md` to say.
+
+## Host Mechanics
+
+- `AskUserQuestion` is the channel for every decision put to the human.
+- A subagent has no `AskUserQuestion`. [Returning a Question You Cannot Ask](~/.claude/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask) says what it returns.
+- Subagents run in the background. Their completion notification is how delegated work reports back, and the session resumes on it.
+- Skills load through the Skill tool. The skills CLI links each skill it installs from `~/.claude/skills/<name>` to `~/.agents/skills/<name>`; never add or edit one of those links by hand.
+
+## Settings and Hooks
+
+- `~/.claude/settings.json` holds the permission allowlist, the hooks, and the display settings.
+- The first `SessionStart` hook, `~/.claude/hooks/session-start.sh`, appends mise's shim directory to `$CLAUDE_ENV_FILE`, because the Bash tool re-exports a fixed `PATH` that omits it. When a mise-managed tool such as `node`, `npm`, or `gh` goes missing mid-session, check that hook first.
+- The second `SessionStart` hook runs Rex's session-start integration and ignores its failure.
+- The `Notification` hook plays a sound.
