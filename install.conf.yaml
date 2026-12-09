@@ -38,6 +38,8 @@
       create: true
     ~/.claude/settings.json:
       path: claude/settings.json
+    ~/.claude/statusline.sh:
+      path: claude/statusline.sh
 
 # links for axmb machine
 - link:

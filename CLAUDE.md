@@ -15,6 +15,7 @@ Every tracked path and what it owns:
 | `dotbot/`                                                | Vendored submodule, pinned at v1.23.1. Never edit; `./install` updates it.                                        |
 | `claude/hooks/`                                           | Claude Code hooks, installed as a directory link. `session-start.sh` restores mise's PATH.                        |
 | `claude/settings.json`                                   | Claude Code harness settings shared by every profile: permission allowlist, hooks, display settings.               |
+| `claude/statusline.sh`                                   | The Claude Code status line command that `statusLine` in `settings.json` runs. Needs `jq` and `git`.               |
 | `agents/skills/`                                         | The installed skill bodies, written by the `skills` CLI through the `~/.agents/skills` directory link. Untracked: gitignored, and created by `./install` (a `create:` entry) so the link never dangles on a fresh clone. |
 | `.gitignore`                                             | Ignores `agents/skills/`, so no skill content is ever committed.                                                    |
 | `axmb/`, `pbmb/`                                         | One directory per machine profile; see [Machine Profiles](#machine-profiles). |
