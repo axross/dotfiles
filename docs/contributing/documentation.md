@@ -37,6 +37,7 @@ of your choice, then run the whole-root check:
 skill_dir="$PWD/.agents/skills/living-project-documentation"
 check_rc=2
 validator_tmp=$(mktemp -d "${TMPDIR:-/tmp}/living-project-documentation.XXXXXXXX") &&
+  validator_tmp=$(cd "$validator_tmp" && pwd -P) &&
   cp -R "$skill_dir/scripts" "$validator_tmp/" &&
   npm ci --prefix "$validator_tmp/scripts" --ignore-scripts &&
   python3 -m venv "$validator_tmp/venv" &&
@@ -50,3 +51,10 @@ validator_tmp=$(mktemp -d "${TMPDIR:-/tmp}/living-project-documentation.XXXXXXXX
 The block works in bash and zsh, also when run again in the same shell, and
 ends with the check's own exit status: 0 when it passes, 1 for findings to
 fix, and 2 when the check could not run. A failed setup step also ends with 2.
+
+The scratch path is resolved with `pwd -P` before `npm ci` sees it. On macOS
+both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp` point into
+`/private`), and npm 11 rejects a `--prefix` that passes through one with
+`Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from the
+repository rather than from inside the scratch directory, because a mise shim
+outside `$HOME` has no version to run.
