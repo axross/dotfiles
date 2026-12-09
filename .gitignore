@@ -1,2 +1,4 @@
 config/universal/agents/skills/
 .claude/settings.local.json
+/agents/
+__pycache__/

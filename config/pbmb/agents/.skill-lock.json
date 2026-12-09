@@ -2,104 +2,104 @@
   "dismissed": {},
   "skills": {
     "agent-skill-authoring": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-29T19:17:37.949Z",
       "skillFolderHash": "e4330482420f7b8d495cfaae76054e4f9f373287",
       "skillPath": "skills/agent-skill-authoring/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.191Z"
+      "updatedAt": "2026-12-09T08:00:28.535Z"
     },
     "agent-skill-management": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-30T15:55:23.480Z",
       "skillFolderHash": "a4edd2a08bfac9ce4620d90e207c5029556d4ce1",
       "skillPath": "skills/agent-skill-management/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.207Z"
+      "updatedAt": "2026-12-09T08:00:28.543Z"
     },
     "axross-voice-profile": {
-      "commit": "4fd5faa48ef6ceab94ba9ce1342ee0ad9d5008c6",
+      "commit": "6cdb272bdf1a60b08bcc5f1a6f142ada718eef13",
       "installedAt": "2026-10-30T07:41:39.385Z",
-      "skillFolderHash": "2f2fef459fc2908a8de9df97cb57e420f04eddd0",
+      "skillFolderHash": "c0fa8ddcd5fc7b2c540a9a7b9e22344317700acf",
       "skillPath": "skills/axross-voice-profile/SKILL.md",
       "source": "axross/secret-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/secret-skills.git",
-      "updatedAt": "2026-12-09T00:24:24.012Z"
+      "updatedAt": "2026-12-09T23:14:18.474Z"
     },
     "conventional-commits": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-29T19:17:37.950Z",
       "skillFolderHash": "8cec0b75a7c4992763f2da055a4944f74070fef9",
       "skillPath": "skills/conventional-commits/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.208Z"
+      "updatedAt": "2026-12-09T08:00:28.544Z"
     },
     "parsable-github-operation": {
-      "commit": "e5ef50f61342a2df53e9abdbc5868ecf0e10b8a2",
+      "commit": "55ec0b96ae0bbe994c01773bfcda12651f7eee75",
       "installedAt": "2026-10-29T01:48:04.644Z",
       "skillFolderHash": "54124e6c078f8e53535202515bbab2b8fdb7d149",
       "skillPath": "skills/parsable-github-operation/SKILL.md",
       "source": "axross/parsable-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/parsable-skills.git",
-      "updatedAt": "2026-12-09T00:24:20.971Z"
+      "updatedAt": "2026-12-09T08:00:21.716Z"
     },
     "parsable-jira-operation": {
-      "commit": "e5ef50f61342a2df53e9abdbc5868ecf0e10b8a2",
+      "commit": "55ec0b96ae0bbe994c01773bfcda12651f7eee75",
       "installedAt": "2026-10-29T01:48:04.647Z",
       "skillFolderHash": "f6d3bd19a7bc3f46659bea1502603b7bfc81344c",
       "skillPath": "skills/parsable-jira-operation/SKILL.md",
       "source": "axross/parsable-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/parsable-skills.git",
-      "updatedAt": "2026-12-09T00:24:20.979Z"
+      "updatedAt": "2026-12-09T08:00:21.722Z"
     },
     "product-requirement-document-authoring": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-29T19:17:37.951Z",
       "skillFolderHash": "dab450998fd40ffa66e48253b3cabc18fee6546a",
       "skillPath": "skills/product-requirement-document-authoring/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.210Z"
+      "updatedAt": "2026-12-09T08:00:28.546Z"
     },
     "professional-behavior": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-30T15:55:23.481Z",
       "skillFolderHash": "3e883d938c0c9897e0ec0ffabdd38bbdad8ded5d",
       "skillPath": "skills/professional-behavior/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.211Z"
+      "updatedAt": "2026-12-09T08:00:28.548Z"
     },
     "software-development": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-30T15:55:23.482Z",
       "skillFolderHash": "520d8ea16274f7855aa01d688279452db2ff85ae",
       "skillPath": "skills/software-development/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.211Z"
+      "updatedAt": "2026-12-09T08:00:28.549Z"
     },
     "technical-document-authoring": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
       "installedAt": "2026-07-30T15:55:23.483Z",
       "skillFolderHash": "4097efa7c47cde6ff1b45d37cee2c196bf8d76f1",
       "skillPath": "skills/technical-document-authoring/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-09T00:24:28.213Z"
+      "updatedAt": "2026-12-09T08:00:28.551Z"
     }
   },
   "version": 3
