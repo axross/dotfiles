@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "application-security": {
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
+      "computedHash": "1f97c2448ddc99bf277d57fa70af56014f1461074f92195219a88f94734057ca",
+      "skillPath": "skills/application-security/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github"
+    },
+    "code-maintainability": {
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
+      "computedHash": "d42c6c81355c4fbb1267c88b70c229b65d287b2c77d2d4221675231c8eb3b1f8",
+      "skillPath": "skills/code-maintainability/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github"
+    },
+    "code-review": {
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
+      "computedHash": "c199db32a29fdc3b0dbfdc242035c0c4a070641d54633849776a23eb50a43490",
+      "skillPath": "skills/code-review/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github"
+    },
+    "living-project-documentation": {
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
+      "computedHash": "382557886529f45fe72a55d714a30e6a462c5202056e829a9364268dcc5b3078",
+      "skillPath": "skills/living-project-documentation/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github"
+    },
+    "shell-script-authoring": {
+      "commit": "3eac48d9839fdc462571fe762a2ba331bc61a1a8",
+      "computedHash": "bc4764aa870052abe963223bb4bb40344843dbd74b13a1bfadf6346478034a26",
+      "skillPath": "skills/shell-script-authoring/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
