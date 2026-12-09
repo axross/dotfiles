@@ -3,16 +3,17 @@
 # Claude Code status line, installed to ~/.claude/statusline.sh.
 #
 # A shell port of the three-line layout this machine used with ccstatusline
-# v2.2.34. Values come from the status JSON on stdin, except four that it does
+# v2.2.34. Values come from the status JSON on stdin, except five that it does
 # not carry: git state, the compaction count and the session's cumulative token
-# total (both read from the transcript), and the effortLevel fallback in
-# settings.json. Unlike ccstatusline, nothing falls back to transcript parsing
-# or to the OAuth usage API when stdin lacks a value; the widget is hidden or
-# shows its placeholder instead. The width comes only from $COLUMNS, which
-# Claude Code sets on every run.
+# total (both read from the transcript), the effortLevel fallback in
+# settings.json, and the usage gauge, which comes from the OAuth usage API (see
+# "usage from the OAuth usage API"). Unlike ccstatusline, nothing falls back to
+# transcript parsing when stdin lacks a value; the widget is hidden or shows its
+# placeholder instead. The width comes only from $COLUMNS, which Claude Code
+# sets on every run.
 #
 # Stdin schema: https://code.claude.com/docs/en/statusline
-# Requires: jq 1.7+, git.
+# Requires: jq 1.7+, git, curl, and macOS (`security`, `stat -f`).
 
 set -u
 
@@ -149,6 +150,101 @@ settings_file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 settings_effort=
 [ "$has_effort" = 0 ] && [ -f "$settings_file" ] && settings_effort=$(jq -r '.effortLevel // empty | strings' "$settings_file" 2>/dev/null)
 
+# --- usage from the OAuth usage API -------------------------------------------
+#
+# The weekly limit and the monthly budget come from /api/oauth/usage, the
+# endpoint ccstatusline reads. It is undocumented, so a change in its shape only
+# hides the gauge. Enterprise accounts carry no weekly window, and Claude Code
+# omits `rate_limits` from stdin for them, so the monthly budget is read from
+# here. A detached refresh keeps the network off the render path; the render
+# reads the last answer from a cache and, until one exists, falls back to
+# stdin's `rate_limits`.
+
+usage_ttl=120      # seconds before a cached answer is fetched again
+usage_max_age=900  # a cached answer older than this is not shown
+usage_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline"
+
+# Claude Code keeps each config dir's credentials under its own keychain
+# service: the plain name, plus a hash of the config dir when one is set.
+keychain_service="Claude Code-credentials"
+keychain_dir=${CLAUDE_SECURESTORAGE_CONFIG_DIR-${CLAUDE_CONFIG_DIR:-}}
+[ -n "$keychain_dir" ] &&
+  keychain_service="$keychain_service-$(printf '%s' "$keychain_dir" | shasum -a 256 | cut -c1-8)"
+usage_key=$(printf '%s' "$keychain_service" | shasum -a 256 | cut -c1-16)
+usage_file="$usage_cache_dir/usage-$usage_key.json"
+usage_lock="$usage_cache_dir/usage-$usage_key.lock"  # holds the epoch before which no fetch starts
+
+# Fetches usage once and replaces the cache, or sets the lock. The token stays
+# in this function: it reaches curl through stdin, never through an argument or
+# a file.
+refresh_usage() {
+  local now token work code retry
+  now=$(date +%s)
+  token=$(security find-generic-password -s "$keychain_service" -a "${USER:-$(id -un)}" -w 2>/dev/null |
+    jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
+  [ -n "$token" ] || token=$(security find-generic-password -s "$keychain_service" -w 2>/dev/null |
+    jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
+  [ -n "$token" ] || token=$(jq -r '.claudeAiOauth.accessToken // empty' \
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" 2>/dev/null)
+  if [ -z "$token" ]; then
+    printf '%s\n' $((now + 300)) >"$usage_lock"
+    return
+  fi
+
+  work=$(umask 077 && mktemp -d "$usage_cache_dir/fetch.XXXXXX") || return
+  code=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+    curl -sS --max-time 5 --config - -H 'anthropic-beta: oauth-2025-04-20' \
+      -D "$work/headers" -o "$work/body" -w '%{http_code}' \
+      https://api.anthropic.com/api/oauth/usage 2>/dev/null)
+  token=
+
+  # `spend` carries minor units and an exponent; `extra_usage` is the older
+  # shape of the same monthly budget. `weekly` is a percentage and `monthly`
+  # holds dollars.
+  if [ "$code" = 200 ] && jq -c --argjson at "$now" '
+      def minor($m): if ($m | type) == "object" and ($m.amount_minor | type) == "number"
+                     then $m.amount_minor / pow(10; $m.exponent // 2) else null end;
+      (.spend | if type == "object" and .enabled != false then {used: minor(.used), limit: minor(.limit)} else null end) as $spend
+      | (.extra_usage
+          | if type == "object" and .is_enabled == true and (.monthly_limit | type) == "number" and (.used_credits | type) == "number"
+            then {used: (.used_credits / pow(10; .decimal_places // 2)), limit: (.monthly_limit / pow(10; .decimal_places // 2))}
+            else null end) as $extra
+      | (if $spend != null and ($spend.used | type) == "number" and ($spend.limit | type) == "number" then $spend else $extra end) as $month
+      | {at: $at,
+         weekly: ((.seven_day.utilization? | numbers)
+                  // ([.limits[]? | select(.kind == "weekly_all" and .resets_at != null) | .percent | numbers][0])),
+         monthly: ($month | if . != null and .limit > 0 then . else null end)}' \
+      "$work/body" >"$work/usage" 2>/dev/null && [ -s "$work/usage" ]; then
+    mv -f "$work/usage" "$usage_file"
+    rm -f "$usage_lock"
+  else
+    retry=60
+    if [ "$code" = 429 ]; then
+      retry=$(awk 'tolower($1) == "retry-after:" { print int($2) }' "$work/headers" 2>/dev/null)
+      case $retry in '' | *[!0-9]*) retry=300 ;; esac
+      [ "$retry" -lt 60 ] && retry=60
+      [ "$retry" -gt 3600 ] && retry=3600
+    fi
+    printf '%s\n' $((now + retry)) >"$usage_lock"
+  fi
+  rm -rf "$work"
+}
+
+now=$(date +%s)
+mkdir -p "$usage_cache_dir"
+cached=$(jq -c 'select(type == "object")' "$usage_file" 2>/dev/null)
+usage_at=$(jq -r '((.at? | numbers) // 0) | floor' <<<"${cached:-null}" 2>/dev/null)
+usage=null
+[ $((now - usage_at)) -lt "$usage_max_age" ] && usage=${cached:-null}
+
+blocked=$(cat "$usage_lock" 2>/dev/null)
+case $blocked in '' | *[!0-9]*) blocked=0 ;; esac
+if [ $((now - usage_at)) -ge "$usage_ttl" ] && [ "$blocked" -le "$now" ]; then
+  # Claim the lock before forking so the next render does not start a second fetch.
+  printf '%s\n' $((now + 30)) >"$usage_lock"
+  refresh_usage </dev/null >/dev/null 2>&1 &
+fi
+
 # --- layout and rendering -----------------------------------------------------
 
 jq -r \
@@ -160,6 +256,7 @@ jq -r \
   --arg compactions "$compactions" \
   --arg tokens "$tokens" \
   --arg settings_effort "$settings_effort" \
+  --argjson usage "$usage" \
   '
   # Display width, following the string-width rules ccstatusline uses closely
   # enough for this layout: East Asian wide characters and emoji take two
@@ -267,8 +364,26 @@ jq -r \
   | ($d.prompt_cache.recache_tokens_if_cold? | if type == "number" then tokens_short else null end) as $cache_if_cold
   | ($d.cost.total_cost_usd? | if type == "string" then tonumber? else . end
       | if type == "number" then "$" + fixed2 else null end) as $cost
-  | ($d.rate_limits.seven_day.used_percentage?
-      | if type == "number" then ([0, ([100, .] | min)] | max) | (bar + " " + fixed1 + "%") else null end) as $weekly
+  # The weekly limit, else the monthly budget (an enterprise account has no
+  # weekly window). The OAuth usage answer wins; the `rate_limits` on stdin covers
+  # the time before the first fetch lands.
+  | (($usage.weekly | numbers) // ($d.rate_limits.seven_day.used_percentage? | numbers) // null) as $week_pct
+  | ($usage.monthly
+      | if type == "object" then {pct: (.used / .limit * 100), used, limit}
+        else ($d.rate_limits.spend_limit?
+              | if type == "object" and (.used_percentage | type) == "number"
+                then {pct: .used_percentage, used: .used_usd?, limit: .limit_usd?} else null end)
+        end) as $month
+  # A list of widgets: the monthly amount greys the decimal point and cents of
+  # the used amount.
+  | (def gauge: ([0, ([100, .] | min)] | max) | (bar + " " + fixed1 + "%");
+     if $week_pct != null then [w($week_pct | gauge; 173)]
+     elif $month != null then
+       if ($month.used | type) == "number" and ($month.limit | type) == "number"
+       then ($month.used | fixed2 | split(".")) as [$whole, $cents]
+         | [w(($month.pct | bar) + " $" + $whole; 173), w("." + $cents; 245), w("/\($month.limit | floor)"; 173)]
+       else [w(($month.pct | bar) + " " + ($month.pct | fixed1) + "%"; 173)] end
+     else [] end) as $weekly
   | ($columns | if test("^[0-9]+$") then [0, (tonumber - 5)] | max else null end) as $width
 
   | [
@@ -282,7 +397,7 @@ jq -r \
       [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context; 245), sep(" "),
        w("↻ \($compactions)"; 245), sep("|"), w($cache_timer.x; $cache_timer.c), sep("-"), w($cache_if_cold; 245),
        sep("|"), w($tokens | if . == "" then null else tonumber | tokens_short end; 173), sep(" "),
-       w("("; 245), w($cost; 245), w(")"; 245), flex, w($weekly; 173)]
+       w("("; 245), w($cost; 245), w(")"; 245), flex, $weekly[]]
     ][]
 
   # Separators: a separator is kept only when a widget with content precedes
