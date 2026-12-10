@@ -13,7 +13,8 @@ skill belongs to exactly one of them.
 Three similar paths are easy to confuse: `config/universal/agents/skills/` holds the global
 set's bodies (gitignored), `.agents/skills/` holds the project set's bodies
 (committed), and `config/<profile>/agents/` holds a profile's agent agreement and
-global lockfile.
+global lockfile. Windows keeps the global skill bodies in the normal
+`~/.agents/skills/` directory and hardlinks only its lockfile into the profile.
 
 | Set                               | Applies to                         | Recorded in                         | Installed to                                       | Committed bodies |
 | --------------------------------- | ---------------------------------- | ----------------------------------- | -------------------------------------------------- | ---------------- |
@@ -24,8 +25,8 @@ global lockfile.
 
 | Upstream                                                              | Visibility | Used by                       |
 | --------------------------------------------------------------------- | ---------- | ----------------------------- |
-| [`axross/skills`](https://github.com/axross/skills)                   | public     | both profiles, project set    |
-| [`axross/secret-skills`](https://github.com/axross/secret-skills)     | private    | both profiles                 |
+| [`axross/skills`](https://github.com/axross/skills)                   | public     | all profiles, project set |
+| [`axross/secret-skills`](https://github.com/axross/secret-skills)     | private    | all profiles              |
 | `axross/parsable-skills`                                              | private    | the work profile only         |
 
 ## Global skill set
@@ -34,9 +35,10 @@ The global set holds skills that apply to any work on the machine, such as
 `professional-behavior` and `software-development`, which the machine's agent
 agreement requires in every session.
 
-- Each profile's set is recorded in `config/<profile>/agents/.skill-lock.json`, linked to `~/.agents/.skill-lock.json`. The CLI writes only the current machine's lockfile, so another profile's set is changed on that machine.
-- `~/.agents/skills` is a dotbot directory link to `config/universal/agents/skills/` in this checkout, so every global install lands here. That directory is gitignored and created by `./install`, so the link never dangles on a fresh clone.
-- The bodies are not committed. The lockfile together with the [skills plugin](../installation/skills.md) restores them on every machine, so committing them is unnecessary.
+- Each profile's set is recorded in the CLI-generated `config/<profile>/agents/.skill-lock.json`, linked to `~/.agents/.skill-lock.json`. Windows uses a file hardlink. The CLI writes only the current machine's lockfile, so another profile's set is changed on that machine.
+- On macOS, `~/.agents/skills` is a Dotbot directory link to `config/universal/agents/skills/` in this checkout, so every global install lands here. That directory is gitignored and created by `./install.sh`, so the link never dangles on a fresh clone.
+- On Windows, the bodies stay in the normal home directory `~/.agents/skills/`. The skills CLI creates junctions from `~/.claude/skills/<name>` to those bodies.
+- Global bodies are not committed. The common [skills plugin](../installation/skills.md) restores missing skills from the profile lockfile and updates installed global skills on every platform.
 
 ## Project skill set
 
@@ -47,7 +49,7 @@ plugins, review and security.
 | Skill                          | Why this repository needs it                                                                 |
 | ------------------------------ | -------------------------------------------------------------------------------------------- |
 | `living-project-documentation` | Keeps `docs/` current and shaped as an OKF bundle.                                           |
-| `shell-script-authoring`       | `install`, `config/macos/zshrc`, `config/macos/zshenv`, `config/universal/claude/hooks/` and `config/universal/claude/statusline.sh` are shell scripts. |
+| `shell-script-authoring`       | `install.sh`, `install.ps1`, `config/macos/zshrc`, `config/macos/zshenv`, `config/universal/claude/hooks/` and `config/universal/claude/statusline.sh` are shell scripts. |
 | `code-maintainability`         | Naming, shared helpers and comments in `dotbot-plugins/`.                                     |
 | `code-review`                  | The repository has no CI or review workflow, so changes are reviewed in-session.             |
 | `application-security`         | SSH and Git configuration and installers fetched from the network.                           |

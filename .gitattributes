@@ -1,0 +1,4 @@
+*.sh text eol=lf
+config/macos/zshrc text eol=lf
+config/macos/zshenv text eol=lf
+config/axpc/agents/.skill-lock.json text eol=lf

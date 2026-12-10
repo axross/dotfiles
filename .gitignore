@@ -2,3 +2,4 @@ config/universal/agents/skills/
 .claude/settings.local.json
 /agents/
 __pycache__/
+!config/axpc/mise.local.toml

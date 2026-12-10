@@ -1,0 +1,4 @@
+[tools]
+powershell = "7.6.6"
+python = "3.13"
+starship = "1.28.0"

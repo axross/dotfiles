@@ -4,6 +4,7 @@ import copy
 import os
 import shutil
 import subprocess
+import sys
 from typing import Any, Dict, List, Optional
 
 from dotbot.plugin import Plugin
@@ -12,6 +13,8 @@ DIRECTIVE = "mise"
 
 # Each leaf holds (accepted types, default value).
 SCHEMA: Dict[str, Any] = {
+    # sys.platform values the directive runs on; elsewhere it is skipped as a success
+    "platforms": ((list,), [sys.platform]),
     "trust": ((bool,), True),
     "upgrade": ((bool,), True),
     "executable": {
@@ -89,9 +92,17 @@ class Mise(Plugin):
             explicit = config["executable"]["path"]
             if explicit is not None:
                 explicit = _absolute_path(explicit, f"{DIRECTIVE}.executable.path")
+            platforms = config["platforms"]
+            if not platforms or not all(type(platform) is str and platform for platform in platforms):
+                msg = f"{DIRECTIVE}.platforms must be a non-empty list of sys.platform names: {platforms!r}"
+                raise ConfigError(msg)
         except ConfigError as err:
             self._log.error(f"Invalid {DIRECTIVE} configuration: {err}")
             return False
+
+        if sys.platform not in platforms:
+            self._log.info(f"Skipping {DIRECTIVE} on {sys.platform} [platforms: {', '.join(platforms)}]")
+            return True
 
         if self._run(config, explicit):
             self._log.info("mise tools are installed")
@@ -105,7 +116,12 @@ class Mise(Plugin):
     def _run(self, config: Dict[str, Any], explicit: Optional[str]) -> bool:
         mise = self._find_mise(explicit)
         if mise is None:
-            where = explicit if explicit is not None else "PATH or " + ", ".join(KNOWN_LOCATIONS)
+            if explicit is not None:
+                where = explicit
+            elif sys.platform == "win32":
+                where = "PATH"
+            else:
+                where = "PATH or " + ", ".join(KNOWN_LOCATIONS)
             self._log.error(f"mise is not installed (looked in {where})")
             return False
 
@@ -133,7 +149,9 @@ class Mise(Plugin):
         if explicit is not None:
             candidates = [explicit]
         else:
-            candidates = [shutil.which("mise"), *(os.path.expanduser(p) for p in KNOWN_LOCATIONS)]
+            # KNOWN_LOCATIONS are macOS and Linux install paths.
+            known = [] if sys.platform == "win32" else KNOWN_LOCATIONS
+            candidates = [shutil.which("mise"), *(os.path.expanduser(p) for p in known)]
         for candidate in candidates:
             if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
                 return candidate

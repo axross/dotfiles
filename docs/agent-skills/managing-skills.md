@@ -32,7 +32,8 @@ For the project set, `.claude/skills/<name>` is a link to
 
 ## Update skills
 
-- Global set: `./install`, or `npx skills update --global --yes` alone.
+- Global set on macOS: `./install.sh`, or `npx skills update --global --yes` alone.
+- Global set on Windows: `.\install.ps1 --only plugins skills`, which also restores missing skills from the profile lockfile and keeps its hardlink. Running `npx skills update --global --yes` alone needs the [Windows lockfile step](#windows-lockfile-after-a-direct-cli-command) afterwards.
 - Project set: `npx skills update --project --yes`.
 
 ## Remove a skill
@@ -56,6 +57,33 @@ changes with `git status` and commits:
 
 - for the global set, `config/<profile>/agents/.skill-lock.json`;
 - for the project set, `skills-lock.json` together with `.agents/skills/` and `.claude/skills/`.
+
+On Windows, `~/.agents/.skill-lock.json` is a hardlink to the `axpc` profile's
+lockfile. The installer repairs the hardlink only after the CLI commands it
+runs itself. Every direct global `npx skills add`, `update` or `remove`
+replaces the home file and separates the hardlink, so finish it with the
+step below.
+
+### Windows lockfile after a direct CLI command
+
+When the profile copy has no uncommitted changes, adopt the CLI's new home
+lockfile into the profile from the repository root:
+
+```powershell
+$homeLock = Join-Path $HOME '.agents/.skill-lock.json'
+$profileLock = 'config/axpc/agents/.skill-lock.json'
+git diff --quiet HEAD -- $profileLock
+if ($LASTEXITCODE -ne 0) { throw 'The profile lockfile has uncommitted changes; use the Windows lockfile recovery instead.' }
+Remove-Item -LiteralPath $profileLock
+New-Item -ItemType HardLink -Path $profileLock -Target $homeLock | Out-Null
+```
+
+Git still holds the replaced profile copy, so nothing is lost. `git diff`
+then shows the CLI's changes for the owner to commit, and
+`.\install.ps1 --only create link --dry-run` reports the link as existing.
+When the profile copy has uncommitted changes, both copies matter:
+[Windows lockfile recovery](../setting-up-a-machine.md#migrating-a-windows-skill-lockfile)
+preserves both and selects the desired CLI output before restoring the link.
 
 ## CLI pitfalls
 

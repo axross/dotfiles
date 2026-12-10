@@ -22,7 +22,7 @@ Put a claim where the person who needs it would look:
 Within `docs/`:
 
 - Setting up a machine and the profile layout are owned by the root pages.
-- What `./install` runs, and how each package plugin behaves, is owned by [Installation](../installation/index.md). A rule shared by all plugins goes in [Package plugin design](../installation/plugin-design.md); a rule that holds for one plugin goes on that plugin's page.
+- What each installer runs, and how each package plugin behaves, is owned by [Installation](../installation/index.md). A rule shared by all plugins goes in [Package plugin design](../installation/plugin-design.md); a rule that holds for one plugin goes on that plugin's page.
 - Which skills exist, where they are recorded and how they are changed is owned by [Agent skills](../agent-skills/index.md). How the skills plugin restores the global set is owned by the [skills plugin](../installation/skills.md) page.
 
 Keep a decision's reason beside the decision. A claim that was observed

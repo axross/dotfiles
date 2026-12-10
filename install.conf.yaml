@@ -2,6 +2,9 @@
     link:
         create: true
         relink: true
+        if_platform: [darwin, linux]
+    create:
+        if_platform: [darwin, linux]
 
 - create:
     - ~/.config
@@ -13,7 +16,8 @@
     config/universal/agents/skills:
       mode: 0755
 
-# links for every OS
+# shared links, installed on macOS and Linux by default
+# axpc installs its supported subset as hardlinks in the profile block below.
 - link:
     ~/.config/starship.toml:
       path: config/universal/config/starship.toml
@@ -37,55 +41,81 @@
 # links for macOS only
 - link:
     ~/.config/karabiner/karabiner.json:
-      if: '[ "$(uname)" = Darwin ]'
+      if_platform: [darwin]
       path: config/macos/config/karabiner/karabiner.json
     ~/Brewfile:
-      if: '[ "$(uname)" = Darwin ]'
+      if_platform: [darwin]
       path: config/macos/Brewfile
     ~/.zshrc:
-      if: '[ "$(uname)" = Darwin ]'
+      if_platform: [darwin]
       path: config/macos/zshrc
     ~/.zshenv:
-      if: '[ "$(uname)" = Darwin ]'
+      if_platform: [darwin]
       path: config/macos/zshenv
 
 # links for axmb machine
 - link:
     ~/.claude/CLAUDE.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
+      if_profile: [axmb]
       path: config/axmb/claude/CLAUDE.md
     ~/.gitconfig:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
+      if_profile: [axmb]
       path: config/axmb/gitconfig
     ~/.agents/.skill-lock.json:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
+      if_profile: [axmb]
       path: config/axmb/agents/.skill-lock.json
     ~/.agents/AGENTS.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
+      if_profile: [axmb]
       path: config/axmb/agents/AGENTS.md
     ~/.codex/AGENTS.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = axmb ]'
+      if_profile: [axmb]
       path: config/axmb/agents/AGENTS.md
       force: true
 
 # links for pbmb machine
 - link:
     ~/.claude/CLAUDE.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
+      if_profile: [pbmb]
       path: config/pbmb/claude/CLAUDE.md
     ~/.gitconfig:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
+      if_profile: [pbmb]
       path: config/pbmb/gitconfig
     ~/.agents/.skill-lock.json:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
+      if_profile: [pbmb]
       path: config/pbmb/agents/.skill-lock.json
     ~/.agents/AGENTS.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
+      if_profile: [pbmb]
       path: config/pbmb/agents/AGENTS.md
     ~/.codex/AGENTS.md:
-      if: '[ "$(cat "$HOME/.dotfiles-profile" 2>/dev/null)" = pbmb ]'
+      if_profile: [pbmb]
       path: config/pbmb/agents/AGENTS.md
       force: true
+
+# links for axpc machine
+# Every entry merges the &axpc options itself rather than using link defaults,
+# so blocks added later keep the shared defaults whatever their position.
+# relink stays false: Dotbot relinks only symlinks, and a separated hardlink
+# needs the manual comparison in docs/setting-up-a-machine.md.
+# The &axpc anchor is defined in the first entry; keep it there, since every
+# later *axpc alias needs it defined above.
+- link:
+    ~/.config/starship.toml:
+      <<: &axpc
+        type: hardlink
+        create: true
+        relink: false
+        if_platform: [win32]
+        if_profile: [axpc]
+      path: config/universal/config/starship.toml
+    ~/mise.toml:
+      <<: *axpc
+      path: config/universal/mise.toml
+    ~/mise.local.toml:
+      <<: *axpc
+      path: config/axpc/mise.local.toml
+    ~/.agents/.skill-lock.json:
+      <<: *axpc
+      path: config/axpc/agents/.skill-lock.json
 
 # package installation; runs after the links above, which put ~/Brewfile, ~/mise.toml and the skill lockfile in place
 - plugins:
@@ -93,40 +123,23 @@
     - dotbot-plugins/mise
     - dotbot-plugins/skills
 
-# the ~/Brewfile link above is macOS-only; keep platforms in step with its if:
+# the ~/Brewfile link above is macOS-only; keep platforms in step with its if_platform
 - homebrew:
     platforms:
       - darwin
 
 - mise:
+    platforms:
+      - darwin
+      - linux
+      - win32
 
 - skills:
+    platforms:
+      - darwin
+      - linux
+      - win32
+    windows_lockfile_source: config/axpc/agents/.skill-lock.json
     agents:
       - claude-code
       - universal
-
-# - shell:
-#     - description: Brew Bundle
-#       command: brew bundle
-#     - description: Trust mise
-#       command: mise trust
-#     - description: Install programming languages with mise
-#       command: mise install
-#     # - description: Set ANDROID_HOME
-#     #   command: set -Ux ANDROID_HOME $(brew --prefix)/share/android-commandlinetools
-#     # - description: Install Android SDK emulator
-#     #   command: yes | sdkmanager --install "emulator"
-#     # - description: Add ANDROID_HOME/emulator to PATH
-#     #   command: echo $PATH | grep -q -v "$ANDROID_HOME/emulator" && fish_add_path $ANDROID_HOME/emulator || echo ''
-#     # - description: Install Android SDK platform-tools
-#     #   command: yes | sdkmanager --install "platform-tools"
-#     # - description: Add ANDROID_HOME/platform-tools to PATH
-#     #   command: echo $PATH | grep -q -v "$ANDROID_HOME/platform-tools" && fish_add_path $ANDROID_HOME/platform-tools || echo ''
-#     # - description: Install Android 36 system image (arm64)
-#     #   command: yes | sdkmanager --install "system-images;android-36;google_apis_playstore;arm64-v8a"
-#     # - description: Add android virtual device "pixel_9"
-#     #   command: avdmanager list avd --compact | grep -q -v 'pixel_9' && avdmanager -s create avd -n pixel_9 -k "system-images;android-36;google_apis_playstore;arm64-v8a" || echo ''
-#     # - description: Install XCode
-#     #   command: xcode-select --install
-#     # - description: Install cocoapods
-#     #   command: gem install cocoapods
