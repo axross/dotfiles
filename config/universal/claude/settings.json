@@ -65,7 +65,12 @@
     "padding": 0,
     "refreshInterval": 10
   },
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "awaySummaryEnabled": false,
   "theme": "dark-ansi",
-  "agentPushNotifEnabled": true,
-  "awaySummaryEnabled": false
+  "agentPushNotifEnabled": true
 }
