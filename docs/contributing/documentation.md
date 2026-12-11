@@ -14,7 +14,7 @@ bundle maintained with the project's `living-project-documentation` skill.
 
 Put a claim where the person who needs it would look:
 
-- **`README.md`** introduces the repository and links into `docs/`. It holds only the first commands of a setup and no rule that `docs/` also states.
+- **`README.md`** introduces the repository and links into `docs/`. It walks readers through first setup, applying dotfiles and bringing machine changes into the checkout. Link to the owning page for platform-specific steps and exceptions.
 - **`AGENTS.md`** holds obligations for agents on any host: what an agent must or must not do in this repository, and the checks it runs. When a rule needs an explanation or a procedure, `AGENTS.md` links to the page in `docs/` that owns it.
 - **`CLAUDE.md`** imports `AGENTS.md` and holds only what differs for Claude Code, such as how its tools start a subagent.
 - **`docs/`** owns how the repository and its tools behave, the procedures for operating them, and the reasons for its design.

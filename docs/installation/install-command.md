@@ -25,8 +25,7 @@ Reinitialization reuses the selected machine value. `chezmoi init --prompt` asks
 
 The selected machine and OS must agree. An unknown machine or unsupported OS
 stops template evaluation before deployment. [Machines and source layout](../profiles.md)
-lists the supported combinations. `~/.dotfiles-profile` belongs to the former
-setup and no longer supplies selection data.
+lists the supported combinations.
 
 `chezmoi cd` opens a child shell in the source checkout. `exit` returns to the
 calling shell. If a Git checkout already exists there, inspect its origin and

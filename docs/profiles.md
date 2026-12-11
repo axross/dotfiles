@@ -23,7 +23,7 @@ the JSON explicitly with `include` and `fromJson`; ordinary templates use
 `.machines`. Init filters the map by the current OS and
 sorts the matching machine names alphabetically before asking. Linux
 and WSL require a future machine definition for their OS. A Mac name cannot
-be reused there. The former `~/.dotfiles-profile` marker has no effect. See
+be reused there. See
 [config-template initialization](https://www.chezmoi.io/reference/special-files/chezmoi-format-tmpl/)
 and [static template data](https://www.chezmoi.io/reference/special-directories/chezmoidata/).
 

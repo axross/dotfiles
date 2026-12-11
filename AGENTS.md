@@ -34,7 +34,7 @@ owns the deployment inventory, selection and layout.
 
 - MUST keep new home configuration inside `config/` using chezmoi source names and attributes. Repository-only files stay outside that source root.
 - MUST validate machine and OS combinations at initialization and regular source evaluation. Check each supported machine when changing shared templates.
-- MUST inspect `chezmoi managed` and `diff` before applying configuration. Use an isolated source/destination while developing a migration that would invalidate live checkout links.
+- MUST inspect `chezmoi managed` and `diff` before applying configuration.
 - MUST keep global skills and CLI-owned per-skill links outside the managed source. Preserve unmanaged directory children and Claude's `synced/` directory.
 - MUST preserve executable attributes and private directory attributes when moving sources. Verify resulting destination modes on POSIX and native ACL requirements on Windows.
 - MUST keep individual-machine Git identity and signing choices tied to the selected machine. Check generated personal-machine agreement text and its skill references for work-only names and instructions.
@@ -138,8 +138,7 @@ Verify a shell or hook change in a new shell or harness session with isolated
 state. Check the real status-line command with supplied fixture JSON, including
 missing values. On Windows, check Git Bash path conversion, mise command access,
 PowerShell 5.1/7 startup, SSH ACL and parsing, Claude junctions, and the two
-regular agreement files. One-time old hardlink cleanup is documented in
-[setup](./docs/setting-up-a-machine.md#remove-old-windows-hardlinks).
+regular agreement files.
 
 After a documentation change, run the whole-root check in
 [documentation maintenance](./docs/contributing/documentation.md#check-the-docs).
@@ -158,7 +157,6 @@ Remove the scratch directory after inspecting the result.
 - Claude's fixed PATH snapshots can omit mise tools. The managed session-start hook prepares Bash. Windows PowerShell needs its own mise activation.
 - Git commits and tags use the machine's signing configuration. Report signing failure instead of disabling it.
 - `git config --global` updates a home output. Review and adopt that change before applying again. On Windows, use `git config --file "$HOME/.gitconfig.local"` for owner-managed machine values.
-- Keep each live Dotbot checkout at its recorded path and revision until that machine passes cutover and rollback checks. Do not pull or merge the migration there. Use the standard chezmoi checkout after [cutover](./docs/setting-up-a-machine.md#migrate-from-dotbot).
 
 ## Working Policy
 

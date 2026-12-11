@@ -20,11 +20,9 @@ mise -C "$HOME" config ls
 mise -C "$HOME" ls --current
 ```
 
-Check the reported sources and versions. On a former Dotbot Windows machine,
-review the old `~/mise.local.toml` during [cutover](../setting-up-a-machine.md#windows-cutover),
-because a retained local file can override the generated definitions. Preserve
-intentional machine-local settings; the migration does not manage that local
-file. Existing global or project configurations continue to participate.
+Check the reported sources and versions. An owner-managed `~/mise.local.toml`
+can override the generated definitions. Global and project configurations
+also participate in tool selection.
 
 Installation makes tools available to mise. Until shell activation, use
 `mise -C "$HOME" exec -- <command>` for home tools. Initial Windows global
