@@ -35,3 +35,6 @@ setopt print_eight_bit
 
 # initialize starship
 eval "$(starship init zsh)"
+
+# set fresh as the favorite EDITOR
+export EDITOR="$(brew --prefix)/bin/fresh"

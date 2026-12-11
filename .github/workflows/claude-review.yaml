@@ -186,8 +186,8 @@ jobs:
           # requests exactly contents: read, pull_requests: write and issues: write (read
           # from src/github/token.ts at the pinned commit; the value here overrides the
           # action's default contents: write). whether the server honours the narrowed
-          # request, and whether the review still posts with it, is unobserved until the
-          # first live run
+          # request stays inferred, since no run shows the token's scope; the first live
+          # run shows only whether the review posts with it
           additional_permissions: "contents: read"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"

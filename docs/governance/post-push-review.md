@@ -211,9 +211,17 @@ If a request produces no assessment, check the following, in this order:
    command's first step lists conditions under which it stops without posting,
    such as an earlier Claude comment on the pull request. The workflow prompt
    overrides the draft and already-commented conditions, but the plugin is
-   unpinned and that step's wording can change, so read the job's log for the
-   reason it stopped and compare the command's current text with the
+   unpinned and that step's wording can change. The job's log does not give the
+   reason: without `show_full_output` the action prints only the init message and
+   a result summary (`subtype`, `is_error`, `num_turns`, `total_cost_usd`,
+   `permission_denials_count` and similar), read from
+   `base-action/src/run-claude-sdk.ts` at `8ce9314f`. A low `num_turns` with
+   `is_error: false` and no posted comment suggests an early stop; then compare
+   the command's current step 1 with the
    [adapter](../operations/ci/claude-review-adapter.md#comments-from-accounts-that-are-not-trusted).
+   Do not turn on `show_full_output` or step debug logging (`ACTIONS_STEP_DEBUG`)
+   to diagnose it: either prints every message and tool result into this public
+   repository's Actions log, which can include secrets.
 
 Resolving a trigger failure can start a review; the findings and required
 checks still determine readiness. The workflow is guarded by no automated

@@ -119,8 +119,9 @@ review job now narrows the App token's request to `contents: read`,
 `pull_requests: write` and `issues: write`, so a leaked token should hold neither
 contents write nor `workflows`. The Claude App very likely holds `workflows` on
 the installation, since its public metadata requests it, but the job's request
-leaves it out. Whether the server honours the narrowed request is unobserved until
-the first live run, and the installation's granted permissions could not be read
+leaves it out. Whether the server honours the narrowed request stays inferred, since
+no run shows the token's scope; the first live run shows only whether the
+review posts with it. The installation's granted permissions could not be read
 (the installations API answered HTTP 403), as the register entry records. Rulesets
 are a repository settings change, excluded from the agents'
 [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),

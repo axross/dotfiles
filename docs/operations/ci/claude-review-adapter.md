@@ -352,10 +352,10 @@ metadata (`gh api /apps/claude`, read 2026-12-11) shows the App requests more
 than that, including `workflows: write`, `actions: write`, `contents: write`,
 `repository_hooks: write` and `administration: read`. The installation's own
 granted permissions could not be read: `gh api user/installations` answered HTTP
-403, and the installation endpoint needs an App JWT. Two things stay unobserved
-until the first live run: whether the server honours the narrowed request, and
-whether the review still posts with `contents: read`, since it needs only
-`pull_requests` and `issues` write to comment. A run shows only the second: the
+403, and the installation endpoint needs an App JWT. Two things are not
+known: whether the server honours the narrowed request, and whether the review
+still posts with `contents: read`, since it needs only `pull_requests` and
+`issues` write to comment. A run shows only the second: the
 action keeps nothing from the exchange response but the token, logs no
 permissions field and masks the token, and the reviewer's tools cannot inspect
 it. A review that fails to post on that run is the evidence to bring back to the
