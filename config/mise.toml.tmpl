@@ -23,8 +23,10 @@ version = "openjdk-20.0.2"
 version = "7.6.6"
 {{- end }}
 
+{{- if eq .machine "axpc" }}
 [[tools.starship]]
 version = "latest"
+{{- end }}
 
 [[tools.jq]]
 version = "latest"
