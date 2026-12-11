@@ -1,18 +1,4 @@
 [tools]
-{{- if eq .machine "axpc" }}
-powershell = "7.6.6"
-python = "3.13"
-starship = "1.28.0"
-{{- end }}
-
-[[tools.gh]]
-version = "latest"
-
-[[tools.java]]
-version = "openjdk-20.0.2"
-
-[[tools.jq]]
-version = "latest"
 
 [[tools.node]]
 version = "latest"
@@ -20,9 +6,31 @@ version = "latest"
 [[tools.ruby]]
 version = "latest"
 
+{{- if eq .machine "axpc" }}
+[[tools.python]]
+version = "3.13"
+{{- end }}
+
 [[tools.rust]]
 version = "latest"
 components = "rust-src,llvm-tools"
+
+[[tools.java]]
+version = "openjdk-20.0.2"
+
+{{- if eq .machine "axpc" }}
+[[tools.powershell]]
+version = "7.6.6"
+{{- end }}
+
+[[tools.starship]]
+version = "latest"
+
+[[tools.jq]]
+version = "latest"
+
+[[tools.gh]]
+version = "latest"
 
 [[tools.claude]]
 version = "latest"
