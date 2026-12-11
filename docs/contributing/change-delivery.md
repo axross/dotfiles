@@ -372,10 +372,14 @@ with this machine's name in place of `axmb`:
 
 ```bash
 chezmoi git -- fetch
-chezmoi git -- show origin/main:config/.skill-locks/axmb.json | cmp - "$HOME/.agents/.skill-lock.json"
+chezmoi git -- rev-parse origin/main:config/.skill-locks/axmb.json
+chezmoi git -- hash-object --no-filters "$HOME/.agents/.skill-lock.json"
 ```
 
-`cmp` must print nothing. Any other lockfile difference may be another
+The two object IDs must be equal. `hash-object --no-filters` hashes the file's
+raw bytes the way the stored blob was hashed, so equal IDs mean byte-identical
+content, and the comparison needs no byte pipe, which Windows PowerShell 5.1
+does not pass through intact. Any other lockfile difference may be another
 machine's lockfile or a CLI run nobody recorded: stop, and decide with
 [Record a global lockfile](./ai-agents/install-skills.md#record-a-global-lockfile)
 before pulling.
@@ -404,9 +408,11 @@ If the merge changed `config/.chezmoi.toml.tmpl`, chezmoi evaluates that
 template only at `chezmoi init`, so this machine prints `warning: config file
 template has changed, run chezmoi init to regenerate config file` on commands
 that evaluate targets until it runs `chezmoi init`. The warning is explained
-output, not a reason to stop. Run `chezmoi init` on that machine (it reuses the
-saved machine choice and does not prompt), then re-check `chezmoi diff` before
-applying.
+output, not a reason to stop. Run `chezmoi init` on that machine, then re-check `chezmoi diff` before
+applying. It reuses the saved machine choice and does not prompt as long as the
+change adds no new prompt; if the changed template adds one, stop and hand the
+`chezmoi init` to the maintainer, since an agent run has no terminal to answer
+it.
 
 If the pull fails because the checkout has local commits, do not reconcile it on
 the maintainer's behalf; report it, and see step 2 of README's procedure for how a
@@ -434,7 +440,17 @@ chezmoi diff
 ```
 
 Stop here unless the status shows a clean `main` tracking `origin/main` and the
-diff is empty, or shows only the lockfile the exception above allows. Then:
+diff is empty, or shows only the lockfile the exception above allows. When it
+shows the lockfile, check it as the exception requires:
+
+```powershell
+chezmoi git -- fetch
+$expected = chezmoi git -- rev-parse origin/main:config/.skill-locks/axpc.json
+$actual = chezmoi git -- hash-object --no-filters "$HOME\.agents\.skill-lock.json"
+if ($expected -eq $actual) { 'lockfile matches' } else { 'lockfile differs' }
+```
+
+Stop unless it prints `lockfile matches`. Then:
 
 ```powershell
 $managedBefore = chezmoi managed
@@ -471,8 +487,8 @@ A run cannot reach another machine, and a run on no machine of the maintainer's
 reaches none. For each remaining affected machine it gives the maintainer, as a
 manual step in its completion report and in the run-state comment, the blocks
 above for that machine, plus the native checks: the bash blocks for `axmb` and
-`pbmb` and the PowerShell blocks for `axpc`, with that machine's name in the
-lockfile `cmp`. The maintainer pastes each block only after reading the previous
+`pbmb`, with that machine's name in the lockfile check, and the PowerShell
+blocks for `axpc`, including its lockfile check. The maintainer pastes each block only after reading the previous
 one's output, and stops where [Apply on the run's own machine](#apply-on-the-runs-own-machine)
 says to stop: before the pull unless the checkout is clean on `main` tracking
 `origin/main` and the diff is empty (apart from the merged lockfile), and before
@@ -527,8 +543,10 @@ Nothing outside the session holds the loop. No hook inspects branch or pull
 request state: the managed session-start hook only puts mise's shims on `PATH`,
 and the project-entry hook only reminds a cloud session to read `AGENTS.md` (see
 [Sessions](./ai-agents/sessions.md#the-project-entry-hook)). This repository
-has no CI beyond the Claude review workflow, which starts only when someone posts
-an `@claude review` comment on an open pull request. The catches that remain are
+has no CI beyond the Claude review workflow, which runs on every new pull
+request comment and skips its Review job unless an owner, member or
+collaborator posts a review request (see the
+[adapter](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)). The catches that remain are
 human: the maintainer notices a missing draft pull request, or an open tracking
 issue whose run-state comment shows an affected machine still `pending` or
 `handed to the maintainer`. A run that resumes reads its run state and finishes

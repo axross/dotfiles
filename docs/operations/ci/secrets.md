@@ -90,11 +90,11 @@ rules accept.
 ## Protection of the default branch
 
 The route's reviewer can read tokens, and the [register entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-records that exposure as accepted. In this repository `main` is what
-`chezmoi apply` writes into the real homes of axmb, pbmb (the work Mac) and
-axpc, so a commit pushed with a leaked token would become shell code run on
-those machines at the next apply or new shell. A ruleset on `main` was a
-precondition for the first live run of the workflow, and it is **met**.
+records that exposure as accepted, together with
+[what a leaked token reaches](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
+in this repository. A ruleset on `main` was a precondition for the first live
+run of the workflow, and it is **met**. This section is the one record of that
+ruleset: when the ruleset changes, read it back again and update this section.
 
 On 2026-12-11 the maintainer enabled the ruleset "Default branch protection"
 (id 29308061), and an agent read it back with

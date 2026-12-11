@@ -202,9 +202,10 @@ find .claude/skills .agents -type l ! -exec test -e {} \; -print
 
 No output means every link resolves. The project set's three inventories must
 also agree: the keys of `skills-lock.json`, the directories in `.agents/skills`
-and the links in `.claude/skills`. On POSIX, compare the three name lists:
+and the links in `.claude/skills`. In bash or zsh (the block uses process
+substitution, which POSIX `sh` lacks), compare the three name lists:
 
-```sh
+```bash
 lock=$(jq -r '.skills | keys[]' skills-lock.json | LC_ALL=C sort)
 bodies=$(find .agents/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort)
 links=$(find .claude/skills -mindepth 1 -maxdepth 1 -type l -exec basename {} \; | LC_ALL=C sort)

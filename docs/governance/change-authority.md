@@ -114,7 +114,8 @@ Its covered effects, each performed without asking, are:
   working branch only when the tree is clean, fast-forward
   that checkout and apply the merged change to the real home directory,
   including running `chezmoi init` on that machine to regenerate its chezmoi
-  configuration when the merged change modified `config/.chezmoi.toml.tmpl`, by
+  configuration when the merged change modified `config/.chezmoi.toml.tmpl` and
+  added no new prompt to it, by
   following
   [Apply a merged change to each machine](../contributing/change-delivery.md#apply-a-merged-change-to-each-machine).
   The run MUST stop before the switch or the apply when the checkout is not
