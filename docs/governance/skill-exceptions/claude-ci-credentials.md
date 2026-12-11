@@ -40,7 +40,7 @@ Reassess the decision when any of the following holds:
 - The `ubuntu-latest` image changes, or `runs-on` is pinned. The label floats to the current GitHub-hosted image, so the tools the head reader resolves and the runner's behavior can change without a change here; the first live run is to fix the image it verified.
 - The ruleset on the default branch is changed, loosened, bypassed by a GitHub App or removed, since the residual exposure above depends on it.
 - The repository interaction limit expires or is removed, since the outsider-comment mitigation depends on it. It expires after six months, on 2027-06-11, and renewing it is a repository settings change for the maintainer or an agent with the maintainer's explicit permission.
-- The first live run shows the App token holding more than `contents: read`, `pull_requests: write` and `issues: write`, or shows the review failing to post with them.
+- The first live run shows the review failing to post with `contents: read`, `pull_requests: write` and `issues: write`. No run shows the token's actual scope, so whether the server honours the narrowed request stays inferred; the installation's granted permissions, readable by the maintainer in the GitHub settings, show only its ceiling.
 - The guard step changes, or its first live run is refused for lack of a `pull-requests` scope.
 - The maintainer withdraws the decision.
 - A change is made to any of the following:

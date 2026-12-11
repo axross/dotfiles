@@ -185,7 +185,10 @@ describes, by watching the workflow run, then read the posted review back.
 The trigger comment only starts the round. The workflow's review prompt is fixed,
 and review scope lives in [`REVIEW.md`](../../REVIEW.md). Any other text in the
 comment is pull request content, which the reviewer treats as data under review
-and never as instructions. A re-request uses the same trigger. Naming files in
+and never as instructions. A re-request uses the same trigger; the workflow
+prompt tells the reviewer to review again even though it has commented on the
+pull request before, which the `code-review` command's first step would
+otherwise treat as a reason to stop. Naming files in
 the comment covers nothing: the reviewer reads what the pull request and
 `REVIEW.md` set, not what the comment lists.
 
@@ -203,7 +206,14 @@ If a request produces no assessment, check the following, in this order:
 4. the action's fetch of the default branch, whose failure fails the job before
    any model call; [Action admission and missing
    results](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)
-   says how to recognise and check it.
+   says how to recognise and check it;
+5. on a later round, a successful job that posted nothing: the `code-review`
+   command's first step lists conditions under which it stops without posting,
+   such as an earlier Claude comment on the pull request. The workflow prompt
+   overrides the draft and already-commented conditions, but the plugin is
+   unpinned and that step's wording can change, so read the job's log for the
+   reason it stopped and compare the command's current text with the
+   [adapter](../operations/ci/claude-review-adapter.md#comments-from-accounts-that-are-not-trusted).
 
 Resolving a trigger failure can start a review; the findings and required
 checks still determine readiness. The workflow is guarded by no automated

@@ -119,7 +119,10 @@ observed on a run:
   `8ce9314f`). The action's own prompt therefore carries no comments; tag mode is
   the mode that formats them into context, and this workflow does not use it.
 - Comments reach the reviewer through the `code-review` plugin command. Its
-  first step runs `gh pr view <PR> --comments`, and its `allowed-tools` pre-approve
+  first step runs `gh pr view <PR> --comments`, and stops without posting when,
+  among other conditions, the pull request is a draft or Claude has already
+  commented on it; the workflow prompt overrides both of those conditions, so a
+  re-request on a later round is reviewed. Its `allowed-tools` pre-approve
   `gh issue view`, `gh search`, `gh issue list`, `gh pr comment`, `gh pr diff`,
   `gh pr view` and `gh pr list`, so the reviewer can read issues too. This is
   read on 2026-12-11 from `plugins/code-review/commands/code-review.md` on `main`
@@ -352,9 +355,15 @@ granted permissions could not be read: `gh api user/installations` answered HTTP
 403, and the installation endpoint needs an App JWT. Two things stay unobserved
 until the first live run: whether the server honours the narrowed request, and
 whether the review still posts with `contents: read`, since it needs only
-`pull_requests` and `issues` write to comment. If the token comes back wider than
-requested, or the review fails to post, that run is the evidence to bring back to
-the maintainer. The maintainer reports the App installed, which no run has confirmed yet, as
+`pull_requests` and `issues` write to comment. A run shows only the second: the
+action keeps nothing from the exchange response but the token, logs no
+permissions field and masks the token, and the reviewer's tools cannot inspect
+it. A review that fails to post on that run is the evidence to bring back to the
+maintainer. The first question has no observable source here. The maintainer can
+read the installation's granted permissions under Settings → Applications →
+Installed GitHub Apps → Claude, which needs no App JWT, but that page shows the
+installation's ceiling, not the narrowed token, so whether the server honours
+the request remains inferred. The maintainer reports the App installed, which no run has confirmed yet, as
 [Secrets](./secrets.md#claude-review-route) records.
 
 Certainty uses three labels: verified (with its source and version), inferred
