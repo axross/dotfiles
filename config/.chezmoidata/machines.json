@@ -1,0 +1,7 @@
+{
+  "machines": {
+    "axmb": "darwin",
+    "axpc": "windows",
+    "pbmb": "darwin"
+  }
+}

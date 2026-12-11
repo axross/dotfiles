@@ -1,70 +1,40 @@
 ---
-type: Specification
-title: mise plugin
-description: What the mise directive runs, which mise configuration it applies, and its configuration keys.
+type: Procedure
+title: mise tools
+description: Inspect and trust the generated home configuration, install tools and verify their source.
 ---
 
-# mise plugin
+# mise tools
 
-The `mise` directive installs and upgrades the tools mise is configured
-with. It shares the [plugin design](./plugin-design.md) rules. Where this
-page says the directive fails, [`fail_on_error`](./plugin-design.md#failure-handling)
-decides whether that counts as a failure or a warning.
+The machine owner runs mise after applying configuration. The macOS Brewfile
+installs mise. On Windows, install mise before these commands.
 
-## Configuration
+`config/mise.toml.tmpl` generates `~/mise.toml` with the common tools and,
+on `axpc`, PowerShell, Python and Starship. Inspect the generated file, then
+trust it and install its tools:
 
-```yaml
-- mise:
-    platforms: [<running platform>]   # sys.platform values to run on
-    trust: true                  # run mise trust before installing
-    upgrade: true                # also upgrade tools already installed
-    executable:
-      path: null                 # mise to use; null searches PATH, then the known locations
-    fail_on_error: true
+```sh
+mise trust "$HOME/mise.toml"
+mise -C "$HOME" install
+mise -C "$HOME" config ls
+mise -C "$HOME" ls --current
 ```
 
-The values shown are the defaults. `platforms` is an optional nonempty list
-of Python `sys.platform` values. Its default contains only the running
-interpreter's platform. The repository declares one mise task with
-`platforms: [darwin, linux, win32]` in `install.conf.yaml`, using the default
-`upgrade: true` on every platform.
+Check the reported sources and versions. On a former Dotbot Windows machine,
+review the old `~/mise.local.toml` during [cutover](../setting-up-a-machine.md#windows-cutover),
+because a retained local file can override the generated definitions. Preserve
+intentional machine-local settings; the migration does not manage that local
+file. Existing global or project configurations continue to participate.
 
-## Behavior
+Installation makes tools available to mise. Until shell activation, use
+`mise -C "$HOME" exec -- <command>` for home tools. Initial Windows global
+skill commands use `npx.cmd` through that route. Project skill commands run
+from their checkout without changing mise's working directory to home. See
+[restoring skills](../agent-skills/managing-skills.md#restore-global-skills).
+The home file applies under home. Tools needed outside that tree require
+appropriate global or project configuration.
 
-1. The plugin validates the configuration, including `platforms`. If the running interpreter's `sys.platform` is absent from that list, the directive succeeds without locating mise or running commands.
-2. `mise` is resolved from `executable.path` when it is set, and only there. Otherwise it is searched in `PATH`, then, except on Windows, `/opt/homebrew/bin/mise` and `~/.local/bin/mise`. If none exists, the directive fails. The plugin never installs mise itself. The macOS Brewfile installs mise, and Windows setup requires an existing `mise.exe` on `PATH`.
-3. With `trust: true`, it runs `mise trust` from `$HOME`, without naming a file. Do not rely on it to trust both `~/mise.toml` and `~/mise.local.toml`; the Windows setup trusts each by path. [Trust](#trust) explains why the current home files do not depend on this step.
-4. It runs `mise install`, which installs every configured tool version that is missing.
-5. With `upgrade: true`, it runs `mise upgrade`, which moves each tool to the newest release its configured version allows.
-
-If one step fails, the later steps are skipped, because installing or
-upgrading on top of a failed step only repeats the failure.
-
-## Which configuration applies
-
-The plugin has no setting for a configuration file. It runs every mise
-command with `$HOME` as the working directory and leaves the choice to mise,
-which reads the configuration files from that directory and its parents plus
-the global configuration. `~/mise.toml` links to the shared
-`config/universal/mise.toml`. The Windows `axpc` profile also links
-`config/axpc/mise.local.toml` to `~/mise.local.toml` for its PowerShell,
-Python and Starship versions. An existing `~/.config/mise/config.toml` also participates
-until its duplicate definitions are migrated through
-[Windows setup](../setting-up-a-machine.md#windows).
-
-`$HOME` is used rather than the dotbot base directory so that the result
-matches what an interactive shell in the home directory would see.
-The home configuration applies to the home directory and descendants.
-Directories outside that tree need their own project or global configuration.
-
-## Trust
-
-`~/mise.toml` is a project configuration from mise's point of view, so mise
-wants it trusted. `trust` defaults to `true` because the file is the owner's
-own tracked file. mise 2026.12.5 also trusts the active configuration
-automatically when `mise install` runs and reports `No untrusted config` when
-there is nothing to trust, so the explicit step mainly matters for other mise
-versions or paranoid mode. The help of mise 2026.11.11, the version on the
-Windows `axpc` machine, states the same automatic trust and adds that a file
-holding only plain `[tools]` versions needs no trust at all, which covers
-both home files.
+Edit the template using `chezmoi edit "$HOME/mise.toml"`, then inspect and
+apply its diff. Its `.tmpl` suffix prevents mise from reading the source as
+checkout configuration. See [mise trust](https://mise.jdx.dev/cli/trust.html)
+and [mise exec](https://mise.jdx.dev/cli/exec.html).

@@ -1,0 +1,90 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(/*)",
+      "Glob",
+      "Grep",
+      "WebSearch",
+      "WebFetch",
+      "Bash(* --version)",
+      "Bash(* --help *)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(wait *)",
+      "Bash(git status *)",
+      "Bash(git show *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git fetch *)",
+      "Bash(git merge-tree *)",
+      "Bash(git ls-tree *)",
+      "Bash(git status *)",
+      "Bash(git show *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git fetch *)",
+      "Bash(git merge-tree *)",
+      "Bash(git ls-tree *)",
+      "Bash(git stash *)",
+      "Bash(gh search *)",
+      "Bash(gh repo list *)",
+      "Bash(gh repo view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue status *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr status *)",
+      "Bash(gh pr diff *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+{{- if eq .chezmoi.os "windows" }}
+            "shell": "bash",
+            "command": "bash \"$HOME/.claude/hooks/session-start.sh\""
+{{- else }}
+            "command": "bash ~/.claude/hooks/session-start.sh"
+{{- end }}
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+{{- if eq .chezmoi.os "windows" }}
+            "shell": "bash",
+            "command": "rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true",
+{{- else }}
+            "command": "/bin/sh -c 'rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true'",
+{{- end }}
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "workflowKeywordTriggerEnabled": false,
+  "statusLine": {
+    "type": "command",
+{{- if eq .chezmoi.os "windows" }}
+    "command": "bash \"$HOME/.claude/statusline.sh\"",
+{{- else }}
+    "command": "~/.claude/statusline.sh",
+{{- end }}
+    "padding": 0,
+    "refreshInterval": 10
+  },
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "awaySummaryEnabled": false,
+  "theme": "dark-ansi",
+  "agentPushNotifEnabled": true
+}

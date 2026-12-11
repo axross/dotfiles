@@ -1,191 +1,96 @@
 ---
 type: Specification
-title: The install command
-description: The shared Dotbot task list, launch stages, link conditions, package platforms, command options and exit status.
+title: Applying configuration
+description: How chezmoi chooses this repository's source root and machine data, previews changes and applies configuration.
 ---
 
-# The install command
+# Applying configuration
 
-`./install.sh` starts setup from Bash on macOS, and on Linux for the shared
-links and the mise and skills directives. `./install.ps1` starts it
-from Windows PowerShell 5.1 or PowerShell 7. Both run the vendored Dotbot
-CLI directly with the same `install.conf.yaml`, a standard ordered Dotbot
-task list.
+Chezmoi stores its checkout in `~/.local/share/chezmoi` by default on both
+macOS and Windows. The root [`.chezmoiroot`](../../.chezmoiroot) contains
+`config`, so only that subdirectory forms the deployed source state.
+README, documentation and repository-local agent skills stay in the checkout.
 
-## Stages
+## Initialize and select the machine
 
-1. The launcher validates `~/.dotfiles-profile`. Bash accepts registered
-   macOS profiles and checks their link sources, without checking the
-   operating system. PowerShell also requires Windows and accepts `axpc`. See
-   [how a profile is selected](../profiles.md#how-a-profile-is-selected).
-2. The launcher syncs and initializes the Dotbot submodule, pinned at v1.23.1.
-3. The launcher loads the condition adapters and the separate platform and
-   profile plugins. Dotbot reads `install.conf.yaml` and applies the selected
-   directives in file order.
+`chezmoi init https://github.com/axross/dotfiles.git` clones into the source
+directory when it has no Git repository, then evaluates
+[`config/.chezmoi.toml.tmpl`](../../config/.chezmoi.toml.tmpl).
+The init template explicitly loads the registry from
+`config/.chezmoidata/machines.json` with `include` and `fromJson`, because init
+runs before ordinary source-state data is available. It asks for a machine
+from the current OS's choices and writes `[data].machine` to local configuration.
+During normal evaluation, that registry is available as `.machines`.
+Reinitialization reuses the selected machine value. `chezmoi init --prompt` asks again.
 
-The launchers require Git and Python on `PATH`. Bash uses `python3`, and
-PowerShell uses a working native `python` command. Dotbot includes its
-YAML parser, so no separate PyYAML installation is required for setup.
+The selected machine and OS must agree. An unknown machine or unsupported OS
+stops template evaluation before deployment. [Machines and source layout](../profiles.md)
+lists the supported combinations. `~/.dotfiles-profile` belongs to the former
+setup and no longer supplies selection data.
 
-## Configuration and conditions
+`chezmoi cd` opens a child shell in the source checkout. `exit` returns to the
+calling shell. If a Git checkout already exists there, inspect its origin and
+revision before initialization, because passing a URL does not replace it.
 
-The launchers disable Dotbot's stock plugin registry, then load
-`dotbot-plugins/conditions`, `dotbot-plugins/if_platform` and
-`dotbot-plugins/if_profile` through CLI options. The shared adapters register
-one `link` handler and one `create` handler, together with Dotbot's standard
-`clean` and `shell` handlers. CLI loading makes the conditions available
-even in a `--only create link` run.
+## Inspect and apply
 
-`if_platform` and `if_profile` are separate plugins. Each adds a condition
-to both `link` and `create`. An item option that starts with `if_` and is
-not owned by a loaded plugin fails the directive, so a misspelled or
-unloaded condition cannot install an entry everywhere. Conditions sit
-beside `if` and ordinary item options:
+Run these commands after initialization:
 
-```yaml
-- defaults:
-    link:
-      create: true
-      relink: true
-      if_platform: [darwin, linux]
-    create:
-      if_platform: [darwin, linux]
-
-- create:
-    ~/Repositories:
-      if_profile: [axmb, pbmb]
-
-- link:
-    ~/.gitconfig:
-      path: config/axmb/gitconfig
-      if_profile: [axmb]
+```sh
+chezmoi managed
+chezmoi diff
+chezmoi apply -v
+chezmoi verify
 ```
 
-`if_platform` compares Python's `sys.platform`, such as `darwin`, `linux`
-or `win32`. WSL reports `linux`. `if_profile` compares `DOTFILES_PROFILE`,
-which the launcher sets from its validated `~/.dotfiles-profile` marker.
-The launchers validate the marker before submodule initialization and task
-execution, which catches a misconfigured machine before conditions can
-skip its files.
+`managed` lists target paths. Confirm that only the [machine's deployment
+list](../profiles.md#deployed-files) appears, especially when adopting a source
+directory that already exists. `diff` includes content, type and POSIX mode
+changes. `apply` writes configuration and may ask about an existing target
+that changed locally. Resolve that difference before overwriting it.
+`verify` exits successfully when managed destinations match the target state.
+A second `diff` is empty after successful application.
 
-Within either list, any matching name passes. Different conditions must
-all pass. An item inherits each condition from `defaults.link` or
-`defaults.create`; an explicit value replaces only that same key. For
-example, an item with `if_profile: [axmb]` still inherits the default
-`if_platform: [darwin, linux]`. A new `defaults:` task replaces the entire
-defaults mapping, as it does in Dotbot v1.23.1.
-Each platform or profile condition must be a nonempty list of nonempty strings. Invalid
-values fail the directive. The comparisons are case-sensitive.
+The deployed Claude `.sh` files run when Claude invokes them. Chezmoi's
+`.chezmoiscripts/` directory holds entries with `run_` that are executed by chezmoi during apply. This repository uses explicit commands for
+Homebrew, mise trust and tool or skill installation. See [setup](../setting-up-a-machine.md)
+for their order and prerequisites.
 
-Platform and profile conditions run first. Dotbot evaluates `link.if`
-as usual. For `create`, the adapter runs the effective `if` shell command
-from Dotbot's base directory immediately before each selected entry, including
-during a dry run. A nonzero exit skips that directory. List entries inherit
-`defaults.create.if`; a mapping entry can override it with its own command.
-The adapters pass the selected items to Dotbot's stock handlers, preserving
-link options, directory modes, shorthand links and the list form of
-`create`.
+## Edit configuration
 
-`install.conf.yaml` is valid only through `./install.sh` or
-`./install.ps1`. Stock Dotbot run directly ignores `if_platform` and
-`if_profile`, and would link every profile's files, including the work
-profile's, on any machine.
+Use `chezmoi cd` to edit the source, then inspect and apply the diff. Files in
+home are generated outputs, so an application or `git config --global` can
+change a destination without updating the source. `chezmoi status` and `diff`
+show those changes.
 
-### Why the conditions are plugins
+For a static file, `chezmoi re-add <target>` can adopt its current contents.
+For a template, edit the corresponding common or machine-specific source
+using `chezmoi edit <target>` or its file inside the checkout.
+On Windows, edit `~/.gitconfig.local` and `~/.ssh/config.local` for private
+machine settings. `git config --global` writes the managed main file, so use
+`git config --file "$HOME/.gitconfig.local"` when setting those local values.
+Use `chezmoi edit "$HOME/mise.toml"` to edit the source template for mise,
+including the `axpc` additions. Its `.tmpl` extension avoids source discovery
+by mise. `re-add` preserves template sources rather than replacing them with
+home-side output. See [chezmoi edit](https://www.chezmoi.io/reference/commands/edit/)
+and [re-add](https://www.chezmoi.io/reference/commands/re-add/).
 
-- **Not `link.if` shell commands.** A shell condition runs in `sh` on macOS
-  and Linux but in `cmd.exe` on Windows, so one command such as
-  `[ "$(uname)" = Darwin ]` cannot select every platform. Python's
-  `sys.platform` and an environment variable read the same everywhere.
-- **Subclassed `link` and `create`.** Dotbot v1.23.1 has no hook that
-  filters items, so the adapters select items and delegate the rest to the
-  stock handlers instead of reimplementing them.
-- **Stock registry disabled.** Otherwise both the stock and the conditional
-  handler would accept `link` and `create`, and the stock one would ignore
-  the conditions.
-- **Two plugins.** Platform and profile are independent questions, each
-  with its own source of truth, and either can change without the other.
+[Managing skills](../agent-skills/managing-skills.md#record-a-global-lockfile)
+owns adoption of the generated global lockfile. Capture its CLI changes before
+a later apply. Ordinary directories preserve unmanaged children.
 
-The repository's initial defaults limit shared links and directory tasks
-to macOS and Linux. Each macOS-only link uses `if_platform: [darwin]`.
-Profile links add `if_profile` and inherit their platform condition. Each
-`axpc` entry merges `&axpc`, which selects `if_platform: [win32]`,
-`if_profile: [axpc]`, file hardlinks and `relink: false`. Because the
-options sit on the entries, blocks added later retain the shared defaults.
-`relink` stays `false` because Dotbot v1.23.1 relinks only symlinks.
+## Permissions
 
-All three package plugins load on every platform. Every plugin accepts a
-`platforms` list of Python `sys.platform` names and skips work on platforms
-outside that list. Homebrew is limited to `[darwin]`. The common mise and
-skills directives each use `[darwin, linux, win32]`, with default upgrades
-enabled.
+Source-name attributes encode common POSIX modes. `executable_` marks the
+Claude scripts and `private_` protects restricted directories such as
+Karabiner's configuration. With umask `022`, a `private_` directory becomes
+`0700`, its ordinary JSON child becomes `0644`, and an executable file becomes
+`0755`. Chezmoi 2.75.0 was exercised through add, fresh apply, mode drift,
+reapply and verify for these modes. Arbitrary numeric modes and Windows DACLs
+need separate treatment if a deployed file actually requires them.
 
-### macOS tasks
-
-macOS creates configuration directories and uses symlinks for common,
-macOS and profile configuration. The package directives then run Homebrew,
-mise and skills in that order. Package directives follow the links because
-they read `~/Brewfile`, `~/mise.toml` and `~/.agents/.skill-lock.json`.
-
-A full `./install.sh` run reaches the network, upgrades installed packages,
-can prompt for the account password and can rewrite the profile's skill
-lockfile.
-
-### Windows tasks
-
-Windows installs `config/universal/mise.toml` at `~/mise.toml`,
-`config/axpc/mise.local.toml` at `~/mise.local.toml`, and the common Starship
-configuration at `~/.config/starship.toml`. The fourth file hardlink places
-`config/axpc/agents/.skill-lock.json` at `~/.agents/.skill-lock.json`.
-File hardlinks require the
-checkout and home directory to share a volume. Existing conflicting files
-cause a failure, leaving their contents available for comparison and backup.
-
-The initial `defaults.create.if_platform` skips the existing directory
-tasks on Windows. The `axpc` entries have `create: true`, so link tasks
-create their own missing parent directories. A future Windows directory
-entry can select `if_platform: [win32]` and run through `--only create`.
-
-Windows runs the common mise and skills directives with upgrades enabled.
-The profile declares PowerShell, Python and Starship in its local mise
-file. The skills directive restores missing global skills and updates the
-installed set. Bodies live in `~/.agents/skills/`, with CLI-managed Claude
-junctions. [Windows setup](../setting-up-a-machine.md#windows) describes the
-first Python installation, lockfile migration, PowerShell initialization
-and hardlink recovery.
-
-## Selecting stages
-
-Both launchers forward Dotbot options. PowerShell also adds
-`--exit-on-failure`.
-Dotbot applies `--only`, `--except` and `--dry-run` to the task list.
-
-| Command | Effect |
-| --- | --- |
-| `./install.sh --only create link` | Applies matching directories and links using the CLI-loaded condition plugins. Package plugin loading and directives are skipped. |
-| `./install.sh --except skills` | Runs all directives except the named ones. |
-| `./install.sh --only plugins homebrew` | Loads plugins and runs Homebrew. Name `plugins` so Dotbot loads the directive. |
-| `./install.sh --dry-run` | Prints planned actions. All three package plugins support dry runs. |
-
-PowerShell uses the same options through `.\install.ps1`.
-`.\install.ps1 --only create link` applies the Windows links and creates
-their parent directories through `link.create`. `.\install.ps1 --dry-run`
-prints the link, mise and skills actions.
-After links are in place, `.\install.ps1 --only plugins skills` restores
-and updates global skills without running the other package directives.
-
-A dry run still syncs and initializes the Dotbot submodule. The skills
-plugin also fetches the skills CLI from npm to list installed skills.
-Each launcher still performs its profile checks.
-
-## Exit status
-
-A launcher guard failure exits before Dotbot applies tasks. Dotbot exits
-with status 1 when a task fails and 0 otherwise. The macOS launcher
-continues through later directives after a failure. The Windows launcher
-passes `--exit-on-failure` to stop at the first failed directive. Whether a
-partial package failure counts as a failure is set per plugin by
-[`fail_on_error`](./plugin-design.md#failure-handling).
-
-The launchers stop when Git fails and return that failure status. Otherwise
-they return Dotbot's exit status. An invocation error also stops setup.
+On Windows, check the applied SSH configuration's ownership and ACL with
+`Get-Acl`, and parse it using the `ssh.exe` the machine uses. A POSIX mode
+printed by Git Bash does not establish the native ACL. See the
+[chezmoi permission attributes](https://www.chezmoi.io/reference/source-state-attributes/)
+and [Windows OpenSSH permissions](https://github.com/PowerShell/Win32-OpenSSH/wiki/Security-protection-of-various-files-in-win32-openssh).

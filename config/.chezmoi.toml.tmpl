@@ -1,0 +1,14 @@
+{{- $systems := (include ".chezmoidata/machines.json" | fromJson).machines -}}
+{{- $machines := list -}}
+{{- range $machine, $os := $systems -}}
+    {{- if eq $os $.chezmoi.os -}}
+        {{- $machines = append $machines $machine -}}
+    {{- end -}}
+{{- end -}}
+{{- if eq (len $machines) 0 -}}
+    {{- fail (printf "No machine is configured for operating system %s" .chezmoi.os) -}}
+{{- end -}}
+{{- $machine := promptChoiceOnce . "machine" "Machine" $machines -}}
+{{- includeTemplate "check-machine" (dict "machines" $systems "machine" $machine "os" .chezmoi.os) -}}
+[data]
+    machine = {{ $machine | quote }}

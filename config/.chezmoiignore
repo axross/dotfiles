@@ -1,0 +1,17 @@
+{{- template "check-machine" (dict "machines" .machines "machine" .machine "os" .chezmoi.os) -}}
+# Skip local files left in the chezmoi source tree, including gitignored skills under universal/agents/skills/.
+universal
+macos
+axmb
+pbmb
+axpc
+# The skills CLI owns global bodies and per-agent links.
+.agents/skills
+.claude/skills
+{{ if ne .chezmoi.os "darwin" }}
+Brewfile
+.zshrc
+.zshenv
+.config/karabiner
+Repositories
+{{ end }}

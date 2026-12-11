@@ -1,5 +1,5 @@
 config/universal/agents/skills/
+config/dot_agents/skills/
+config/dot_claude/skills/
 .claude/settings.local.json
 /agents/
-__pycache__/
-!config/axpc/mise.local.toml

@@ -1,0 +1,11 @@
+{{ if eq .chezmoi.os "windows" -}}
+Include ~/.ssh/config.local
+
+{{ end -}}
+Host github.com
+	User git
+	Hostname github.com
+	PreferredAuthentications publickey
+{{- if ne .chezmoi.os "windows" }}
+	IdentityFile ~/.ssh/github_id_ed25519
+{{- end }}

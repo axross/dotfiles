@@ -1,0 +1,36 @@
+[core]
+	excludesfile = ~/.gitignore_global
+
+[init]
+	defaultBranch = main
+{{- if ne .chezmoi.os "windows" }}
+
+[commit]
+	gpgsign = true
+
+[tag]
+	gpgSign = true
+{{- end }}
+
+[pull]
+	rebase = true
+
+[push]
+	autoSetupRemote = true
+{{- if eq .chezmoi.os "windows" }}
+
+[include]
+	path = ~/.gitconfig.local
+{{- else }}
+
+[user]
+    {{- if eq .machine "pbmb" }}
+        email = kohei.asai@parsable.com
+        name = Kohei Asai
+        signingkey = 18218CCF9B860FDD
+    {{- else }}
+	email = yo@axross.dev
+	name = Kohei Asai
+	signingkey = C26F1CB91B10E069
+    {{- end }}
+{{- end }}

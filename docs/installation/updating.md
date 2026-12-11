@@ -1,55 +1,41 @@
 ---
 type: Procedure
 title: Updating packages
-description: Upgrade the machine's packages and global agent skills with its installer, or update tools directly.
+description: Update Homebrew packages, mise tools and global skills with explicit commands.
 ---
 
 # Updating packages
 
-The machine's owner runs these commands from the repository root.
+The machine owner chooses when to update installed packages. Inspect and apply
+new configuration first. Chezmoi applies files without upgrading software.
 
-## Upgrade everything
-
-```sh
-./install.sh
-```
-
-Each package plugin upgrades by default, so a bare run upgrades Homebrew
-dependencies, mise tools and global skills after re-applying the links. It
-can prompt for the account password.
-
-On Windows, `.\install.ps1` re-applies the `axpc` links, installs and upgrades
-mise tools, and restores and updates global skills. Run
-`.\install.ps1 --only plugins skills` to limit the run to global skills.
-PowerShell and Starship stay at their pinned profile versions until those
-entries are updated.
-
-A `git pull` or checkout that changes `config/universal/mise.toml`,
-`config/universal/config/starship.toml` or `config/axpc/mise.local.toml`
-replaces the file, which separates its home hardlink. The next
-`.\install.ps1` then fails at the link step and stops before mise and skills.
-Compare and relink first, as [Windows setup](../setting-up-a-machine.md#windows)
-describes. The same applies when Git changes
-`config/axpc/agents/.skill-lock.json`: the skills plugin repairs that
-hardlink only when its own CLI commands separate it during a run.
-
-## Upgrade one tool
-
-Run the tool directly:
+On macOS, update entries from the home Brewfile:
 
 ```sh
-brew upgrade
-mise upgrade
-npx skills update --global --yes
+brew bundle install --file="$HOME/Brewfile" --upgrade
 ```
 
-`brew upgrade` upgrades every outdated formula and cask, including ones the
-Brewfile does not list; the plugin upgrades only Brewfile entries. Run
-`mise upgrade` from `$HOME` so it applies `~/mise.toml`. Project skills
-are updated separately; see [Managing skills](../agent-skills/managing-skills.md#update-skills).
+This also updates chezmoi. On Windows, update chezmoi through winget:
 
-## Check the result
+```powershell
+winget upgrade --id twpayne.chezmoi -e
+```
 
-The commands succeed with exit status 0. A skills update leaves
-`config/<profile>/agents/.skill-lock.json` modified; review it with `git diff` and
-commit it.
+To install missing mise versions or upgrade the selected tools, run:
+
+```sh
+mise -C "$HOME" install
+mise -C "$HOME" upgrade
+mise -C "$HOME" ls --current
+```
+
+The configured version ranges govern upgrades. Review any changed home
+configuration and copy intended changes into its source before applying
+again. Global skill updates use `npx skills update --global --yes`, or
+`mise -C "$HOME" exec -- npx.cmd skills update --global --yes` on Windows.
+Then [record the generated lockfile](../agent-skills/managing-skills.md#record-a-global-lockfile).
+Project skills are updated [separately](../agent-skills/managing-skills.md#update-skills).
+
+Check each command's exit status and reported versions. After a failed update,
+resolve its reported cause and rerun that command. Tool installation and
+configuration deployment have separate success checks.

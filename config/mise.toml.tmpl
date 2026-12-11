@@ -1,0 +1,33 @@
+[tools]
+{{- if eq .machine "axpc" }}
+powershell = "7.6.6"
+python = "3.13"
+starship = "1.28.0"
+{{- end }}
+
+[[tools.gh]]
+version = "latest"
+
+[[tools.java]]
+version = "openjdk-20.0.2"
+
+[[tools.jq]]
+version = "latest"
+
+[[tools.node]]
+version = "latest"
+
+[[tools.ruby]]
+version = "latest"
+
+[[tools.rust]]
+version = "latest"
+components = "rust-src,llvm-tools"
+
+[[tools.claude]]
+version = "latest"
+minimum_release_age = "3h"
+
+[[tools.codex]]
+version = "latest"
+minimum_release_age = "3h"
