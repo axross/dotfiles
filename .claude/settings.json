@@ -1,9 +1,4 @@
 {
-	"effortLevel": "xhigh",
-	"env": {
-		"OTEL_METRICS_INCLUDE_ENTRYPOINT": "true",
-		"OTEL_RESOURCE_ATTRIBUTES": "repository=dotfiles"
-	},
 	"permissions": {
 		"allow": [
 			"mcp__claude-code-remote__subscribe_pr_activity",

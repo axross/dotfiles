@@ -1,7 +1,7 @@
 ---
-type: "Procedure"
-title: "mise tools"
-description: "Inspect and trust the generated home configuration, install tools and verify their source."
+type: Procedure
+title: mise tools
+description: Inspect and trust the generated home configuration, install tools and verify their source.
 ---
 
 # mise tools

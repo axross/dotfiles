@@ -1,10 +1,10 @@
 ---
 type: "Policy"
-title: "Posting shape and trigger admission of the Claude CI review"
-description: "Two departures of the Claude CI review from the installed code-review skill, its posting as loose comments and its admission of the claude[bot] login, and what reopens them."
+title: "Posting shape of the Claude CI review"
+description: "The departure of the Claude CI review from the installed code-review skill in posting as loose comments, and what reopens it."
 ---
 
-# Posting shape and trigger admission of the Claude CI review
+# Posting shape of the Claude CI review
 
 **Active only for the `review` job in [claude-review.yaml](../../../.github/workflows/claude-review.yaml) and the reviews it posts.** The Claude Code review subagent route is not covered: it posts one submitted COMMENT review and stays within the rules below. [Credentials in the Claude CI review job](./claude-ci-credentials.md) covers the job's token access separately.
 
@@ -18,24 +18,15 @@ description: "Two departures of the Claude CI review from the installed code-rev
 
 **Boundaries.** The review still carries one summary opening with the tally, no APPROVE or REQUEST_CHANGES verdict and each finding with a diff line anchored inline. The exception does not cover a review that posts a finding as loose thread prose or a second summary.
 
-## Admitting the `claude[bot]` login
-
-**Rule departed from.** Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci) section: "MUST gate the trigger on a trusted author association (owner, member, or collaborator) so an untrusted commenter cannot spend the reviewer's budget or steer it."
-
-**Departure.** The job's `if` admits three associations and also a fourth clause: a comment whose author login is `claude[bot]` and whose body does not contain `## `. GitHub reports that bot's `author_association` as `NONE`. The [adapter](../../operations/ci/claude-review-adapter.md#workflow-request-and-identity-checks) gives the clause's mechanics, its self-trigger guard and its silent-skip cost.
-
-**Local reason.** A review request posted through the installed Claude GitHub App carries the `claude[bot]` identity and would otherwise be skipped. The clause trusts GitHub's attribution of the comment to that one login and does not admit other authors with the `NONE` association.
-
-**Boundaries.** The [pull request source guard](../../operations/ci/claude-review-adapter.md#pull-request-source-guard) applies to every admitted comment, so a request from this login still reviews only a same-repository pull request by an owner, member or collaborator.
-
 ## Adoption
 
-The maintainer decided on 2026-12-10 to port the route, including both arrangements as the workflow and REVIEW.md state them. This entry records the two as adopted departures only from the maintainer's merge of the pull request that adds it; until that merge a review reports each as an uncovered departure. The adoption revision of the installed code-review skill is [3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8), as `skills-lock.json` records. At that revision both rules read as quoted above.
+The maintainer decided on 2026-12-10 to port the route, including this posting arrangement as the workflow and REVIEW.md state it. This entry records it as an adopted departure only from the maintainer's merge of axross/dotfiles#14, which predates the tracking-issue policy and has no tracking issue; until that merge a review reports it as an uncovered departure. The adoption revision of the installed code-review skill is [3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8), as `skills-lock.json` records. At that revision the rule reads as quoted above.
+
+The workflow's gate admits only the owner, member and collaborator associations, which is what Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci) rule requires of a trusted-author gate, so no departure is recorded for the trigger. The reviewer's own summary comment, which posts as `claude[bot]` and carries association `NONE`, is therefore not admitted and cannot start a run.
 
 Reassess the decision when any of the following holds:
 
-- The installed code-review sections named above differ from their text at `3eac48d`.
+- The installed code-review section named above differs from its text at `3eac48d`.
 - The action or the tool list gains a way to submit one review with inline comments.
-- The posting identity changes, so the `claude[bot]` clause is no longer needed or no longer matches the login.
-- The gate's `if` expression changes.
+- The gate's `if` expression changes so that it admits an author outside the owner, member and collaborator associations, which would be a departure from the trusted-author rule that needs its own entry.
 - The maintainer withdraws the decision.

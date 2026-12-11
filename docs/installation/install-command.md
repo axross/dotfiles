@@ -1,7 +1,7 @@
 ---
-type: "Specification"
-title: "Applying configuration"
-description: "How chezmoi chooses this repository's source root and machine data, previews changes and applies configuration."
+type: Specification
+title: Applying configuration
+description: How chezmoi chooses this repository's source root and machine data, previews changes and applies configuration.
 ---
 
 # Applying configuration

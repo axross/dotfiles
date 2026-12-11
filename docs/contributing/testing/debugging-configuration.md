@@ -30,29 +30,17 @@ render the Windows machine:
 | `--cache "$check_tmp/cache"` | Keeps downloaded and cached data out of the real cache. |
 | `--override-data '{"chezmoi":{"os":"darwin"}}'` | Fixes `.chezmoi.os`. Use `windows` to render `axpc` on a Mac. |
 
-Set the scratch home up once per machine and operating system pair, and keep the
-argument array in the shell for the commands that follow. The block is the one
-in [Render a machine in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home):
-
-```bash
-umask 022
-machine=axmb
-target_os=darwin
-check_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-check.XXXXXXXX")
-check_home="$check_tmp/home"
-mkdir -p "$check_home"
-printf '[data]\nmachine = "%s"\n' "$machine" > "$check_tmp/chezmoi.toml"
-check_args=(--source "$PWD" --destination "$check_home"
-  --config "$check_tmp/chezmoi.toml" --persistent-state "$check_tmp/state.db"
-  --cache "$check_tmp/cache" --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
-```
-
-`umask 022` matters: chezmoi derives file modes from the source attributes and
-the umask, so a different umask changes what the mode checks below report.
-Variables and arrays do not survive between separate tool calls or shells, so
-redefine them at the top of each script or session. Remove the scratch
-directory when you are done (`rm -rf "$check_tmp"`) and never point
-`--destination` at a directory you care about.
+Set the scratch home up once per machine and operating system pair by running
+the first block of [Render a machine in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home)
+in the shell you debug in, with `machine` and `target_os` set for the case you
+are reproducing. Stop after that block; the block that follows it there is the
+verification run, and this page replaces it with its own steps. The setup block
+defines `machine`, `target_os`, `check_tmp`, `check_home` and the `check_args`
+array that every command below uses, and it sets `umask 022`, which the mode
+checks below depend on. Variables and arrays do not survive between separate
+tool calls or shells, so run the setup block again at the top of each script or
+session. Remove the scratch directory when you are done (`rm -rf "$check_tmp"`)
+and never point `--destination` at a directory you care about.
 
 chezmoi prints `warning: config file template has changed, run chezmoi init to
 regenerate config file` to standard error with this hand-written config. It is
@@ -269,15 +257,19 @@ from [Render one template](#render-one-template), and an empty config:
 | `darwin` | `nosuch` | Fails with `nosuch: invalid choice`. |
 | `linux` | any | Fails with `No machine is configured for operating system linux`. |
 
-For ordinary evaluation, set the scratch config's `machine` to a name that
-disagrees with the overridden OS and run a command that evaluates the source:
+For ordinary evaluation, use a scratch directory of its own, with a `machine`
+that disagrees with the overridden OS, and run a command that evaluates the
+source. The shared scratch home from the setup block stays untouched, so every
+other command on this page keeps running as the machine you chose there:
 
 ```bash
-printf '[data]\nmachine = "axpc"\n' > "$check_tmp/chezmoi.toml"
-chezmoi --source "$PWD" --destination "$check_home" --config "$check_tmp/chezmoi.toml" \
-  --persistent-state "$check_tmp/state.db" --cache "$check_tmp/cache" \
+mm_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mismatch.XXXXXXXX")
+mkdir -p "$mm_tmp/home"
+printf '[data]\nmachine = "axpc"\n' > "$mm_tmp/chezmoi.toml"
+chezmoi --source "$PWD" --destination "$mm_tmp/home" --config "$mm_tmp/chezmoi.toml" \
+  --persistent-state "$mm_tmp/state.db" --cache "$mm_tmp/cache" \
   --override-data '{"chezmoi":{"os":"darwin"}}' apply
-ls -A "$check_home"
+ls -A "$mm_tmp/home"
 ```
 
 `apply` fails with `Machine "axpc" is not configured for operating system
@@ -286,7 +278,7 @@ is the evidence that rejection came before any write. Repeat with `managed` and
 `apply --dry-run` for the same conclusion. Check each combination of the three
 registry entries and the two operating systems after changing the registry or
 either template: three supported pairs render, and each of the other three
-combinations fails.
+combinations fails. Remove `$mm_tmp` when you are done.
 
 Explicit reselection is `chezmoi init --prompt` on a real machine. That
 command changes the real config, so test the prompt logic with the simulation
@@ -323,30 +315,24 @@ before and after.
 
 ## Check generated formats
 
-A template can render without error and still produce a broken file. Parse
-what was applied to the scratch home:
+A template can render without error and still produce a broken file. Run the
+generated-file checks that [Verification commands](./verification-commands.md#checks-for-each-surface)
+gives for the changed surface against the scratch home: `jq empty` on rendered
+JSON, `cmp` of the lockfile ([Deployed file list](./verification-commands.md#deployed-file-list))
+and of the two agreements, `bash -n` and the status
+line fixture run ([Claude settings, hooks and status line](./verification-commands.md#claude-settings-hooks-and-status-line)),
+a TOML parser ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
+and the private-machine text search ([Agreement text](./verification-commands.md#agreement-text)).
+When one fails, read it this way:
 
-```bash
-jq empty "$check_home/.claude/settings.json"
-jq empty "$check_home/.agents/.skill-lock.json"
-cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"
-cmp "$check_home/.agents/AGENTS.md" "$check_home/.codex/AGENTS.md"
-bash -n "$check_home/.claude/hooks/session-start.sh"
-bash -n "$check_home/.claude/statusline.sh"
-echo '{}' | bash "$check_home/.claude/statusline.sh"
-```
-
-- `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise. Karabiner's `karabiner.json` on macOS is parsed the same way.
-- `cmp` of the lockfile proves that the template included the machine's lockfile as literal bytes.
-- `cmp` of the two agreements proves that the shared template renders the same text for both hosts.
-- `bash -n` parses a script without running it. It cannot find a missing command; run the status line with fixture JSON, including missing values such as `{}`, to see whether it degrades gracefully.
-- For TOML (`mise.toml`, `starship.toml`), use any available TOML parser, for example `tomllib` from Python 3.11 or later. This repository names no parser, and macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it.
-- To check the private-machine text, render the agreement for `axpc` or `axmb` and search it: `chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'` must print nothing.
+- `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise.
+- A `cmp` difference on the lockfile means the template did not include the machine's lockfile as literal bytes. A difference between the two agreements means the shared template rendered different text for the two hosts.
+- `bash -n` parses a script without running it, so it cannot find a missing command. Run the status line with fixture JSON, including missing values such as `{}`, to see whether it degrades gracefully.
+- This repository names no TOML parser. macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it.
 
 Do not run a shell script that touches the real home as part of this check. Hook
 and status-line behavior that depends on the real environment (a new shell, a
-real `PATH`, a Claude session) needs its own isolated shell or harness session;
-see [Verification commands](./verification-commands.md#checks-for-each-surface).
+real `PATH`, a Claude session) needs its own isolated shell or harness session.
 
 ## Windows evidence
 

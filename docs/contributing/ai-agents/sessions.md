@@ -1,16 +1,15 @@
 ---
 type: "Architecture"
 title: "Agent Sessions"
-description: "Select the intended checkout and understand the settings file, the project-entry hook, how the global session-start hook supplies mise, telemetry tags and the Claude Code subagent definitions."
+description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise and the Claude Code subagent definitions."
 ---
 
 # Agent Sessions
 
 How contributors select this checkout and enter its change workflow, the
-settings file a Claude Code session reads and how its copy is made, the
-project-entry hook, how mise reaches a local session, telemetry tagging, and the
-Claude Code subagent definitions: their pins, deny list, posting condition,
-missing-definition rule and delegation.
+settings file a Claude Code session reads, the project-entry hook, how mise
+reaches a local session, and the Claude Code subagent definitions: their pins,
+deny list, posting condition, missing-definition rule and delegation.
 
 The `.claude/` and `.codex/` directories at the repository root are repository
 files for work on this checkout. They sit outside the chezmoi source root that
@@ -51,8 +50,8 @@ instruction or role definition in the child checkout:
 
 ```text
 The intended checkout is /absolute/path/to/chezmoi-source. Enter that checkout
-and read its AGENTS.md and any scoped instructions. For configuration,
-documentation or agent-setup changes, before planning, assignment or edits,
+and read its AGENTS.md and any scoped instructions. For code,
+configuration or document changes, before planning, assignment or edits,
 follow its routed Professional Behavior, Loop Engineering, Multiagent
 Orchestration and Change delivery guidance within the actual host instruction
 hierarchy and tool usage conditions. For a new change, enter the existing
@@ -72,62 +71,51 @@ govern every action.
 
 ## The Settings File
 
-[`.claude/settings.example.json`](../../../.claude/settings.example.json) is the
-one Claude Code project settings file this repository commits. It registers the
-[project-entry hook](#the-project-entry-hook), sets the session's default
-reasoning effort, tags telemetry, and pre-approves the two pull request
-activity subscription tools. It registers no format or check hook, because this
+[`.claude/settings.json`](../../../.claude/settings.json) is the one Claude Code
+project settings file this repository commits. It registers the
+[project-entry hook](#the-project-entry-hook) and pre-approves the two pull
+request activity subscription tools, `mcp__claude-code-remote__subscribe_pr_activity`
+and `mcp__claude-code-remote__unsubscribe_pr_activity`: the subscription tools,
+and no scheduling tool. It registers no format or check hook, because this
 repository has no formatter or linter, and no dependency-install step, because
-it has no dependencies to install. A session reads it as `.claude/settings.json`,
-which is gitignored, so every checkout holds its own copy and something has to
-make that copy. `.claude/settings.local.json`, also gitignored, stays a
-contributor's own overrides; no script in this repository writes it.
+it has no dependencies to install. It sets no model, effort or telemetry value;
+those stay with each contributor's own settings.
 
-Make the copy once per checkout, from the checkout root. The command leaves an
-existing copy alone:
+The pre-approvals are tool-permission rules, subject to Claude Code's
+[permission precedence](https://code.claude.com/docs/en/permissions), and a
+permission rule is not a grant: it is not standalone evidence of live
+availability, human adoption, or a scoped operation grant. The file pre-allows
+no scheduling tool, which matches the explicit-permission rule in
+[Loop Engineering's Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound).
 
-```bash
-[ -e .claude/settings.json ] || cp .claude/settings.example.json .claude/settings.json
-```
-
-A copy does not follow later changes to the example.
-`cmp .claude/settings.example.json .claude/settings.json` shows the difference.
-To copy again, reconcile any local edits first, then run
-`cp .claude/settings.example.json .claude/settings.json`, which replaces the
-copy. The settings are read at session start, so a change reaches only the next
-session.
-
-Without the copy, a session has no project settings: no project-entry hook, no
-default effort, no telemetry tagging and no pre-approved subscription tools. To
-check, run `ls .claude/settings.json` at session start, or open `/status` in a
-local terminal and read its setting sources.
-
-### Where the copy takes effect
+A contributor's own overrides go in `.claude/settings.local.json`, which is
+gitignored and which no script in this repository writes. The settings are read
+at session start, so a change reaches only the next session. To check which
+files a local session read, open `/status` in a terminal and read its setting
+sources.
 
 Per Claude Code's documentation of
 [settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions),
-a cloud session reads `.claude/settings.json` only when the file is part of the
-clone and the session has exactly one repository, outside a project's threads.
-A cloud session starts without the gitignored copy, and this repository has no
-cloud setup script that makes it, so treat the settings file as a local-session
-file here. The reminder the project-entry hook prints is therefore unavailable
-in a cloud session unless its environment makes the copy; that is unverified in
-this repository and no cloud environment is configured by it.
+a cloud session reads `.claude/settings.json` when the file is part of the clone
+and the session has exactly one repository, outside a project's threads. The
+file is committed, so a cloud clone has it, and the hook command locates the
+script through `$CLAUDE_PROJECT_DIR` rather than the working directory. Whether
+a given cloud environment dispatches the hook is unverified here, and this
+repository configures no cloud environment.
 
-A git worktree is a fresh checkout, so a worktree made with `claude --worktree`
-or by a subagent starts without the gitignored copy, per
+A git worktree is a fresh checkout of the committed files, so a worktree made
+with `claude --worktree` or by a subagent has `.claude/settings.json` but not
+the gitignored `.claude/settings.local.json`, per
 [Claude Code's worktree documentation](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees).
-This repository commits no `.worktreeinclude`. Whether the copy reaches a
-subagent's worktree is unverified here; run the copy command from the worktree
-root when a session there needs the settings.
+This repository commits no `.worktreeinclude`.
 
 `~/.claude/settings.json` is a different file: the home-directory settings that
-`config/dot_claude/settings.json.tmpl` generates, unaffected by the project copy.
+`config/dot_claude/settings.json.tmpl` generates, unaffected by the project file.
 
 ## The Project-Entry Hook
 
 [`.claude/hooks/project-entry.sh`](../../../.claude/hooks/project-entry.sh) is
-the one command the copy registers on `SessionStart`. It prints one pointer to
+the one command the project settings register on `SessionStart`. It prints one pointer to
 `AGENTS.md` and its routed guidance, including loading both the Loop Engineering
 and the Multiagent Orchestration bodies before planning, assignment or edits for
 a change, without running any setup. It exits quietly unless
@@ -159,7 +147,7 @@ bash -n .claude/hooks/project-entry.sh
 CLAUDE_CODE_REMOTE=true .claude/hooks/project-entry.sh
 ```
 
-The first prints nothing and the second prints the reminder.
+The first two print nothing and the third prints the reminder.
 
 ### How a local session gets mise
 
@@ -175,39 +163,6 @@ mid-session, check that hook before anything else, as
 hook, such as a cloud session, has no mise unless its own environment provides
 it; the project-entry hook installs nothing.
 
-## Telemetry Tagging
-
-[`.claude/settings.example.json`](../../../.claude/settings.example.json) carries
-an `env` block setting two OpenTelemetry variables, so this project's usage
-separates from every other repository sharing an account. The tags matter only
-if you export Claude Code metrics to a backend; this repository runs no metrics
-backend, so nothing here reads them. They take effect
-through the copy that [The Settings File](#the-settings-file) describes.
-`OTEL_RESOURCE_ATTRIBUTES` stamps `repository=dotfiles` onto the resource Claude
-Code exports; `OTEL_METRICS_INCLUDE_ENTRYPOINT` adds the session's launch
-surface to metric datapoints. They are two mechanisms rather than one — the
-resource describes what is emitting, the datapoint attribute describes one
-emission — and only the first is a resource attribute. The example configures
-no other telemetry setting — no endpoint, no credential, no
-`CLAUDE_CODE_ENABLE_TELEMETRY` — so a contributor who has never set telemetry
-up sees no behavior change from it.
-
-Verifying a change to that block is the catch: Claude Code does not pass `OTEL_*`
-variables to the subprocesses it spawns, so `echo $OTEL_RESOURCE_ATTRIBUTES`
-inside a session prints nothing even when the exporter holds the value. Confirm
-it in the metrics backend instead, against a session started **after** the
-change — an already-running session read its configuration at startup.
-
-The example also contains `permissions.allow` entries for
-`mcp__claude-code-remote__subscribe_pr_activity` and
-`mcp__claude-code-remote__unsubscribe_pr_activity`: the subscription tools, and
-no scheduling tool. These are tool-permission rules, subject to Claude Code's
-[permission precedence](https://code.claude.com/docs/en/permissions), and a
-permission rule is not a grant: it is not standalone evidence of live
-availability, human adoption, or a scoped operation grant. The example
-pre-allows no scheduling tool, which matches the explicit-permission rule in
-[Loop Engineering's Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound).
-
 ## Subagents
 
 [`.claude/agents/`](../../../.claude/agents) holds this repository's three
@@ -215,18 +170,10 @@ Claude Code definitions, and [`.codex/agents/`](../../../.codex/agents) holds
 their Codex counterparts, described in
 [Use Codex subagents](./host-delivery.md#use-codex-subagents). They are not
 skills: the skills CLI never carries them, and they never appear in
-`skills-lock.json`. Their frontmatter configures Claude Code. An edit to one
-definition of a role is made to its other definition in the same change, and
-only when the maintainer decides to change it: each of the six files stays
-byte-identical to the revision adopted from the maintainer's other project. The
-two are not identical: [AGENTS.md lists the differences](../../../AGENTS.md#differences-between-the-two-definitions),
-which include the Codex `reviewer`'s missing approve-or-request-changes
-prohibition, "Start and message no other actor" paragraph and post-push posting
-exception, the Claude Code `investigator`'s missing closing "do not commit, push,
-post, or publish" sentence, the Claude Code `disallowedTools` front matter that
-the host enforces against the Codex `sandbox_mode` request, and each host's own
-enforcement wording. That page also records the lines the adoption removed. A
-decision that changes a file updates that list.
+`skills-lock.json`. Their frontmatter configures Claude Code. The two
+definitions of a role are not identical, and each file is held to the
+[byte-identical rule and adopted hashes](../../../AGENTS.md#differences-between-the-two-definitions),
+which also list the differences and the maintainer-decision requirement.
 
 | Role | Claude Code definition | Model and effort | Use |
 | ---- | ---------------------- | ---------------- | --- |

@@ -81,8 +81,8 @@ proposal only with permission". The [Deviations and Gaps section](./skill-conven
 that owner to this project's upstream publication.
 
 The regenerated canonical directories, Claude Code links, and `skills-lock.json`
-MUST land together in one change; leave them together for review after a
-project-scope change. Both skill roots MUST contain exactly the selection in the
+MUST land together in one change: commit them together on the working branch
+and deliver them in the run's pull request, which the maintainer merges. Both skill roots MUST contain exactly the selection in the
 lockfile. Verify that each Claude Code entry is a symbolic link to its matching
 canonical directory; a successful install alone does not rule out the CLI's copy
 fallback when link creation fails. Check the project links with:
@@ -93,12 +93,8 @@ find .claude/skills .agents -type l ! -exec test -e {} \; -print
 
 The command prints a broken link and nothing otherwise.
 
-An earlier description of this procedure reported that Skills CLI 1.9.0 wrote
-lockfile version 2, including a resolved `commit` and a content-hash format, and
-that the refresh that first wrote version 2 changed every hash, unchanged skills
-included. That observation is inherited and unverified here, and it is not a pin.
 Compare the installed files with the selected upstream revision before treating
-a hash-only change as drift; do not restore the old hashes by hand.
+a hash-only change as drift.
 
 Never install dependencies inside an installed skill's own directory. The skills
 CLI hashes that directory, so an in-place `node_modules` makes the skill read
@@ -445,7 +441,7 @@ The apply below writes the real home, so it is the maintainer's step. An agent
 run leaves the target alone and lets the post-merge apply settle it, as
 [Apply a merged change to each machine](../change-delivery.md#apply-a-merged-change-to-each-machine)
 allows. When the home copy differs, the maintainer applies that target with
-`chezmoi apply -v "$HOME/.agents/.skill-lock.json"`, then run
+`chezmoi apply -v "$HOME/.agents/.skill-lock.json"`, then runs
 `chezmoi verify "$HOME/.agents/.skill-lock.json"`. Compare its bytes with the
 recorded CLI output as well with `cmp "$skills_lock" "$HOME/.agents/.skill-lock.json"`
 in the POSIX shell, or compare `Get-FileHash -Algorithm SHA256` for
@@ -453,8 +449,9 @@ in the POSIX shell, or compare `Get-FileHash -Algorithm SHA256` for
 With XDG state enabled, this updates the
 Chezmoi-managed home copy while preserving the CLI's active XDG output.
 
-For a project-scope change, leave `skills-lock.json`, `.agents/skills/` and
-`.claude/skills/` together for review. Global body content stays outside this
+For a project-scope change, commit `skills-lock.json`, `.agents/skills/` and
+`.claude/skills/` together on the working branch and deliver them in the run's
+pull request, which the maintainer merges. Global body content stays outside this
 public repository.
 
 ## CLI pitfalls

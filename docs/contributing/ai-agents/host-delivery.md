@@ -113,9 +113,9 @@ the human's consent. [Waiting on a Pull Request](../../../CLAUDE.md#waiting-on-a
 names the tools and the scheduling ban, and
 [Host Mechanics](../../../CLAUDE.md#host-mechanics) states how a subagent's
 completion notification resumes the run. The two tools are pre-approved by
-[`.claude/settings.example.json`](../../../.claude/settings.example.json) only
-where its copy is read, as [The Settings File](./sessions.md#the-settings-file)
-describes, and a permission rule is not a consent or a grant. The Claude CI
+[`.claude/settings.json`](../../../.claude/settings.json) where the session
+reads it, as [The Settings File](./sessions.md#the-settings-file) describes,
+and a permission rule is not a consent or a grant. The Claude CI
 review's run is awaited as described above.
 
 On Codex and other hosts, inspect the actual session's tools to establish which
@@ -206,9 +206,9 @@ These definitions are project-owned configuration, outside the installed skills
 and `skills-lock.json`. Each role has a Claude Code counterpart in
 [`.claude/agents/`](../../../.claude/agents), and the two definitions of a role
 are not identical: [AGENTS.md lists every difference](../../../AGENTS.md#differences-between-the-two-definitions),
-including the posting exception described next. Each file stays byte-identical
-to the revision adopted from the maintainer's other project unless the
-maintainer decides otherwise.
+including the posting exception described next. The
+[byte-identical rule and the adopted hashes](../../../AGENTS.md#differences-between-the-two-definitions)
+govern each file.
 
 The roles preserve the advisory assignments of their Claude Code
 counterparts. The Claude Code `reviewer`'s posting exception, which serves

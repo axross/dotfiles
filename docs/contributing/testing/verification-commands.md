@@ -30,6 +30,10 @@ union.
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/mise.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
+| `.github/workflows/claude-review.yaml` or `.github/scripts/read-head.sh` | None | The hand checks in [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow); a live run is the only proof the reader installs and the review posts. |
+| `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../../../AGENTS.md#differences-between-the-two-definitions), applied to both files of a pair. |
+| `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
+| `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](#skill-sets-and-lockfiles): the three name lists must match. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](#attributes-and-modes) before and after. |
 | Windows-specific behavior | `axpc`/`windows` | [Windows](#windows), and say what stays unverified without a native run. |
@@ -40,10 +44,18 @@ branch that only one machine reaches can still break another's render.
 ## Render a machine in a scratch home
 
 A scratch home, local config, state and cache make the render independent of
-the real home. The following Bash block checks macOS `axmb` without applying to
-the real home. Set `machine` and `target_os` to `pbmb`/`darwin` or `axpc`/`windows` for
-the other rendered cases. A different OS value exercises template output on
-this host; it is not native evidence ([Windows](#windows)).
+the real home. The first Bash block below sets up a scratch home for macOS
+`axmb` and keeps the argument array `check_args`; set `machine` and `target_os`
+to `pbmb`/`darwin` or `axpc`/`windows` for the other rendered cases. A different
+OS value exercises template output on this host; it is not native evidence
+([Windows](#windows)). The setup block is also the setup for [Debugging a
+configuration change](./debugging-configuration.md#reproduce-in-a-scratch-home),
+which stops after it and runs its own commands against the same variables.
+
+`umask 022` matters: chezmoi derives file modes from the source attributes and
+the umask, so a different umask changes what the mode checks report. Variables
+and arrays do not survive between separate tool calls or shells, so run each
+block in the shell that ran the setup, or repeat the setup first.
 
 ```bash
 umask 022
@@ -56,11 +68,17 @@ printf '[data]\nmachine = "%s"\n' "$machine" > "$check_tmp/chezmoi.toml"
 check_args=(--source "$PWD" --destination "$check_home"
   --config "$check_tmp/chezmoi.toml" --persistent-state "$check_tmp/state.db"
   --cache "$check_tmp/cache" --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
+```
+
+Then run the checks. The block that follows uses the variables the setup block
+defined, so run it in the same shell session:
+
+```bash
 chezmoi "${check_args[@]}" managed --include files
-chezmoi "${check_args[@]}" apply --dry-run
-chezmoi "${check_args[@]}" apply
-chezmoi "${check_args[@]}" verify
-chezmoi "${check_args[@]}" diff
+chezmoi "${check_args[@]}" apply --dry-run; echo "dry-run rc=$?"
+chezmoi "${check_args[@]}" apply; echo "apply rc=$?"
+chezmoi "${check_args[@]}" verify; echo "verify rc=$?"
+chezmoi "${check_args[@]}" diff; echo "diff rc=$?"
 jq empty "$check_home/.claude/settings.json"
 jq empty "$check_home/.agents/.skill-lock.json"
 cmp "$check_home/.agents/AGENTS.md" "$check_home/.codex/AGENTS.md"
@@ -69,11 +87,14 @@ bash -n "$check_home/.claude/statusline.sh"
 ```
 
 Inspect the result, then remove the scratch directory with `rm -rf "$check_tmp"`.
-Expect `apply --dry-run` and `apply` to print a stderr warning that the config
-file template has changed; the scratch config is deliberately hand-written
+Expect every command that evaluates targets (`apply`, `verify`, `diff`,
+`status` and `dump`, but not `managed`, `ignored`, `cat` or `data`) to print a
+stderr warning that the config file template has changed; the scratch config is
+deliberately hand-written
 ([why](./debugging-configuration.md#reproduce-in-a-scratch-home)). `verify`
 exits 0 and the final `diff` is empty when the apply converged. The block does
-not stop at a failing command, so read each exit status.
+not stop at a failing command, so read each printed `rc=` value: every one must
+be 0, and the `diff` output must be empty.
 
 ## Checks for each surface
 
@@ -179,7 +200,25 @@ project links for breakage on POSIX:
 find .claude/skills .agents -type l ! -exec test -e {} \; -print
 ```
 
-No output means every link resolves. Global skill bodies are never committed;
+No output means every link resolves. The project set's three inventories must
+also agree: the keys of `skills-lock.json`, the directories in `.agents/skills`
+and the links in `.claude/skills`. On POSIX, compare the three name lists:
+
+```sh
+lock=$(jq -r '.skills | keys[]' skills-lock.json | LC_ALL=C sort)
+bodies=$(find .agents/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort)
+links=$(find .claude/skills -mindepth 1 -maxdepth 1 -type l -exec basename {} \; | LC_ALL=C sort)
+if [ "$lock" = "$bodies" ] && [ "$lock" = "$links" ]; then
+  echo "skill sets match"
+else
+  echo "skill sets differ"
+  diff <(printf '%s\n' "$lock") <(printf '%s\n' "$bodies")
+  diff <(printf '%s\n' "$lock") <(printf '%s\n' "$links")
+fi
+```
+
+`skill sets match` is the passing result; otherwise each `diff` shows the names
+that one list lacks, with `<` for the lockfile. Global skill bodies are never committed;
 see [Global skill bodies stay out of the repository](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
 
 ### Documentation

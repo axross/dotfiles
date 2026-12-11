@@ -73,9 +73,10 @@ of them a revised plan or a fresh session asks again:
 This is a conditional prompt that the project adopts under
 `professional-behavior` Asking the Human ›
 [Decisions in One Prompt](./.agents/skills/professional-behavior/references/asking-the-human.md#decisions-in-one-prompt).
-The adoption act is the maintainer's merge of the pull request that adds this
-section, which ports Claude Code guidance from the maintainer's other project;
-it takes effect on that merge.
+The adoption act is the maintainer's merge of axross/dotfiles#14, which ports
+Claude Code guidance from the maintainer's other project; it takes effect on
+that merge. That pull request predates the tracking-issue policy and has no
+tracking issue.
 
 Each question's text MUST show the human what it depends on:
 
@@ -113,7 +114,10 @@ other answers narrow it:
   is reported unmet.
 - **Watching.** This project's guidance requires the human's consent for the
   run, given in the watching session's own conversation, before the first
-  listener or subscription.
+  listener or subscription. The requirement covers a local `gh event listen`
+  too, although it only reads: a local listener opens a subscription under the
+  maintainer's GitHub account, which expires after 24 hours and counts against a
+  per-account cap.
   [Loop Engineering's waiting bound](./.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound)
   governs declined, pending and withdrawn consent as installed.
 

@@ -132,6 +132,11 @@ Assign the issues and pull requests the run creates as
 [GitHub Operation's identity and targets guidance](../../.agents/skills/github-operation/references/identity-and-targets.md#verify-assignment-separately-from-creation)
 sets out.
 
+Commit messages, and the pull request title, follow the
+[`conventional-commits`](../../.agents/skills/conventional-commits/SKILL.md)
+skill. A closing keyword appears only in the pull request body, as step 2 above
+sets out, never in a commit message.
+
 At the ready transition and at any reported stop, the run ends its watch as
 [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
 sets out.
@@ -251,22 +256,13 @@ can be closed manually under the same completion condition.
 Ready ends activity watching. A later integration report calls for a bounded
 check of the tracking scope and its integration, followed by the apply, rather
 than persistent post-Ready monitoring or a restart of delivery. Closing an
-otherwise complete issue requires neither a fresh code review nor completion of
-optional CI. Manual closure records the same accepted work state as an
-automatic closing keyword and uses the standing delivery grant. An actual human
-instruction to keep an issue open still applies. For a conditional hold, verify
-its release condition and the remaining completion criteria. If an approved plan
-literally assigns closure to the maintainer, reconcile that assignment with them
-before taking it over. See
-[manual handoffs](../../.agents/skills/loop-engineering/references/resuming-and-handoff.md#checking-a-manual-handoff).
-
-Issue state records the accepted work state, rather than an assumption about who
-performs closure. Use Loop Engineering's recovery practice to assess a new
-process assumption before another state write. A narrative correction belongs
-in an append-only comment. A genuinely incorrect closure or a human-requested
-hold can still justify reopening. Verify that issue's state and authority for
-reopening it before acting, then verify its state by a separate read. See
-[publication and recovery](../../.agents/skills/github-operation/references/publication-and-recovery.md#recover-partial-or-unknown-outcomes).
+otherwise complete issue needs neither a fresh code review nor completion of
+optional CI, and uses the standing delivery grant. A human instruction to keep
+an issue open still applies. Loop Engineering's
+[manual handoffs](../../.agents/skills/loop-engineering/references/resuming-and-handoff.md#checking-a-manual-handoff)
+covers a plan that assigns closure to the maintainer, and GitHub Operation's
+[publication and recovery](../../.agents/skills/github-operation/references/publication-and-recovery.md#recover-partial-or-unknown-outcomes)
+covers correcting or reopening a closure.
 
 ## Apply a merged change to each machine
 
@@ -287,11 +283,12 @@ it. The affected machines are the union over all the changed paths:
 
 | The diff touches | Machines affected |
 | --- | --- |
-| Nothing under `config/` and not `.chezmoiroot` | None. Record "no machine affected". |
+| Nothing under `config/` and not `.chezmoiroot` or `.gitattributes` | None. Record "no machine affected". |
+| [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh` and `.chezmoiroot`. `axpc` needs a native check of its checkout's line endings. |
 | `config/.skill-locks/<machine>.json` | Only that machine. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but macOS, in its `{{ if ne .chezmoi.os "darwin" }}` block (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb`, the macOS machines in the registry. |
 | [`config/.chezmoidata/machines.json`](../../config/.chezmoidata/machines.json) | The machine whose entry was added or changed; every machine if the file's structure changed. |
-| [`.chezmoiroot`](../../.chezmoiroot), `config/.chezmoiignore`, `config/.chezmoi.toml.tmpl` or `config/.chezmoitemplates/check-machine` | Every machine, because each evaluates them on every run, and `.chezmoiroot` selects the source root all of them read. |
+| [`.chezmoiroot`](../../.chezmoiroot), `config/.chezmoiignore`, `config/.chezmoi.toml.tmpl` or `config/.chezmoitemplates/check-machine` | Every machine. `.chezmoiroot` selects the source root all of them read, and `config/.chezmoiignore` and `check-machine` are evaluated whenever the source is. `config/.chezmoi.toml.tmpl` is evaluated only at `chezmoi init`, so each machine takes up a change to it when it next runs `chezmoi init`; see the warning below. |
 | A template with `.chezmoi.os` or `.machine` conditions | The machines whose branch the change edits. |
 | Any other shared file or template | Every machine. |
 
@@ -403,6 +400,14 @@ without applying,** if it shows anything else, such as:
 - a lockfile difference the merged diff does not mention;
 - a removal, a mode or type change, or a file the merged diff does not mention.
 
+If the merge changed `config/.chezmoi.toml.tmpl`, chezmoi evaluates that
+template only at `chezmoi init`, so this machine prints `warning: config file
+template has changed, run chezmoi init to regenerate config file` on commands
+that evaluate targets until it runs `chezmoi init`. The warning is explained
+output, not a reason to stop. Run `chezmoi init` on that machine (it reuses the
+saved machine choice and does not prompt), then re-check `chezmoi diff` before
+applying.
+
 If the pull fails because the checkout has local commits, do not reconcile it on
 the maintainer's behalf; report it, and see step 2 of README's procedure for how a
 stopped pull is reconciled. When `chezmoi diff` is explained, apply and verify:
@@ -463,74 +468,21 @@ before the apply leaves both undone.
 ### Hand off the other machines
 
 A run cannot reach another machine, and a run on no machine of the maintainer's
-reaches none. It lists each remaining affected machine as a manual step for the
-maintainer, with the exact commands, in its completion report and in the
-run-state comment. The sequence starts with the same clean-`main` check: the
-maintainer stops before the pull unless the checkout is clean and on `main`
-tracking `origin/main`, and switches back to `main` with
-`chezmoi git -- switch main` only when the tree is clean. It then runs
-`chezmoi diff` before the pull, which must be empty, apart from the merged
-global lockfile the exception above allows, so that the diff after the pull is
-the merge's alone; edits made at home are adopted first.
+reaches none. For each remaining affected machine it gives the maintainer, as a
+manual step in its completion report and in the run-state comment, the blocks
+above for that machine, plus the native checks: the bash blocks for `axmb` and
+`pbmb` and the PowerShell blocks for `axpc`, with that machine's name in the
+lockfile `cmp`. The maintainer pastes each block only after reading the previous
+one's output, and stops where [Apply on the run's own machine](#apply-on-the-runs-own-machine)
+says to stop: before the pull unless the checkout is clean on `main` tracking
+`origin/main` and the diff is empty (apart from the merged lockfile), and before
+the apply unless the diff shows only this change. Edits made at home are adopted
+first.
 
-Each machine runs three blocks, reading each block's output before pasting the
-next; never run them as one script.
-
-macOS (`axmb`, `pbmb`), in a bash or zsh terminal:
-
-```bash
-# 1. check: stop unless clean main tracking origin/main and an empty diff
-chezmoi git -- status -sb
-chezmoi diff
-```
-
-```bash
-# 2. pull: stop unless the diff shows only this change
-managed_before="$(chezmoi managed)"
-chezmoi git -- pull --ff-only
-managed_after="$(chezmoi managed)"
-diff <(printf '%s\n' "$managed_before") <(printf '%s\n' "$managed_after")
-chezmoi diff
-```
-
-```bash
-# 3. apply and verify
-chezmoi apply -v
-chezmoi verify
-chezmoi diff
-```
-
-Windows (`axpc`), in PowerShell:
-
-```powershell
-# 1. check: stop unless clean main tracking origin/main and an empty diff
-chezmoi git -- status -sb
-chezmoi diff
-```
-
-```powershell
-# 2. pull: stop unless the diff shows only this change
-$managedBefore = chezmoi managed
-chezmoi git -- pull --ff-only
-Compare-Object $managedBefore (chezmoi managed)
-chezmoi diff
-```
-
-```powershell
-# 3. apply and verify
-chezmoi apply -v
-chezmoi verify
-chezmoi diff
-```
-
-The sequence is the same on every machine; the handoff states what to read. The
-`status` must show a clean `main` tracking `origin/main`, the first `diff` must
-be empty, the list comparison shows the targets the merge adds or removes, the
-second `diff` must show only this change, and `verify` and the final `diff` must
-come back clean. On Windows, add the native checks the change needs (for example
-SSH ACLs with `Get-Acl` and `ssh.exe -G <host>`, `jq empty "$HOME/.claude/settings.json"`,
-or a new Claude session for hook changes), because a render on another OS does
-not establish them. See
+On Windows, add the native checks the change needs, for example SSH ACLs with
+`Get-Acl` and `ssh.exe -G <host>`, `jq empty "$HOME/.claude/settings.json"`, or
+a new Claude session for hook changes, because a render on another OS does not
+establish them. See
 [Windows evidence](./testing/debugging-configuration.md#windows-evidence).
 
 ### Record each machine's status
@@ -553,48 +505,32 @@ under [Tracking issue completion](#tracking-issue-completion).
 
 ## Save and resume run state
 
-A run with a tracking issue MUST save recoverable state as append-only status
-comments on that issue. The issue body stays the canonical plan; keeping state
-in comments avoids changing its approval identity. A delivery PR already links
-that issue through `Part of #N`, or through a closing keyword when it affects no
-machine, so a fresh executor can find the state from either target. Run state includes the per-machine apply record above.
+A run with a tracking issue saves its state as append-only status comments on
+that issue, never in the body, which stays the canonical plan so that its
+approval identity does not change. Run state includes the per-machine apply
+record above. Review-only recovery without a tracking issue appends dated
+entries under a separate **Run state** heading in the existing pull request
+description instead, preserving earlier entries and the rest of the body, and
+does not create an issue solely for storage. If fixes later need a tracking
+issue, its first state comment links the retained history.
 
-For review-only recovery without a tracking issue, the run MUST instead append
-dated entries under a separate **Run state** heading in the existing PR
-description, preserving earlier entries and the rest of the body. Do not create
-an issue solely for storage. If fixes later require a tracking issue under The
-Change Loop above, the first issue-side state comment MUST link the retained
-PR-side history; subsequent checkpoints belong on the issue.
-
-These publications use the status-comment or PR-description effects of the
-[standing delivery grant](../governance/change-authority.md#authorizing-delivery-operations).
-A run MUST still qualify its current route under GitHub Operation and validate
-the current default-branch grant before relying on it. A storage choice neither
-authorizes an ineligible tool nor expands the grant.
-
-For the required checkpoint contents and recovery steps, see
-[Write a checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
-and [Retrieve state on resume](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume).
+Both publications are the status-comment and pull-request-description effects
+of the [standing delivery grant](../governance/change-authority.md#authorizing-delivery-operations).
+A run still qualifies its route under GitHub Operation and validates the current
+default-branch grant before relying on it. What a checkpoint contains, and how a
+run recovers, is owned by
+[Save and resume a development run](./ai-agents/run-state-checkpoints.md).
 
 ## What Catches a Loop Stopped Mid-Flight
 
-The loop's own rules live in a skill, in [`AGENTS.md`](../../AGENTS.md) and in
-the documents it routes to, all of which are read _inside_ the session — which
-is exactly where a run that has already skipped the loop is doing its
-reasoning. Nothing here holds the loop from outside the session; what follows is
-narrower than that.
-
-No hook catches a loop stopped between the push and the pull request, or between
-the merge and the apply. The managed session-start hook only puts mise's shims
-on `PATH`, and the project-entry hook only reminds a cloud session to read
-`AGENTS.md` (see [Sessions](./ai-agents/sessions.md#the-project-entry-hook)); neither
-inspects branch or pull request state. This repository has no test suite and no
-CI beyond the Claude review workflow, which starts only when someone posts an
-`@claude review` comment on an open pull request, so a loop that never opened
-the pull request leaves nothing for it to find. The catches that remain are
+Nothing outside the session holds the loop. No hook inspects branch or pull
+request state: the managed session-start hook only puts mise's shims on `PATH`,
+and the project-entry hook only reminds a cloud session to read `AGENTS.md` (see
+[Sessions](./ai-agents/sessions.md#the-project-entry-hook)). This repository
+has no CI beyond the Claude review workflow, which starts only when someone posts
+an `@claude review` comment on an open pull request. The catches that remain are
 human: the maintainer notices a missing draft pull request, or an open tracking
 issue whose run-state comment shows an affected machine still `pending` or
-`handed to the maintainer`, which also keeps the issue open because its pull
-request carries no closing keyword. A run that resumes reads its run state
-and finishes from there, as [Retrieve state on resume](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume)
+`handed to the maintainer`. A run that resumes reads its run state and finishes
+from there, as [Retrieve state on resume](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume)
 describes.

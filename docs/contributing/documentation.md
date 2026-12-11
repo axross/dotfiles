@@ -86,10 +86,14 @@ and a reader cannot tell which of them still hold; the correction is what makes
 the rest of the tree worth trusting. The plan for such a change SHOULD name
 which document it will invalidate, so the correction is scoped work rather than
 something remembered at review time. A change to the deployed files updates the
-[deployment inventory](../profiles.md#deployed-files) and the file counts that
-quote it, which are in that inventory, in
+[deployment inventory](../profiles.md#deployed-files) and every place that
+quotes the managed-file counts: [`docs/profiles.md`](../profiles.md),
+[`docs/glossary.md`](../glossary.md),
+[Debugging a configuration change](./testing/debugging-configuration.md),
 [Verification commands](./testing/verification-commands.md#checks-for-each-surface)
-and in step 4 of the [README's Setup](../../README.md#setup).
+and step 4 of the [README's Setup](../../README.md#setup). Search the repository
+for the old counts, spelled as numerals and as words, to find any that were added
+later.
 
 ## Indexes and term lookup
 

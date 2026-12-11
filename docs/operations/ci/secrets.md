@@ -24,7 +24,7 @@ subagent route does not use this workflow or its repository secret.
 
 | Name | Kind | Required | While absent |
 | ---- | ---- | -------- | ------------ |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Secret | Yes (for the reviewer to run) | The reviewer can silently skip execution. Without a posted assessment, verify the secret and follow the [adapter diagnostics](./claude-review-adapter.md#action-admission-and-missing-results). The [post-push review criteria](../../governance/post-push-review.md#claude-ci-review) identify the result needed to count this round. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Secret | Yes (for the reviewer to run) | The Claude Review step fails at environment validation. Without a posted assessment, verify the secret and follow the [adapter diagnostics](./claude-review-adapter.md#action-admission-and-missing-results). The [post-push review criteria](../../governance/post-push-review.md#claude-ci-review) identify the result needed to count this round. |
 
 What is known and unknown about the setup:
 
@@ -59,10 +59,11 @@ shows:
 
 1. **Was a run started?** Open the repository's Actions tab, or run
    `gh run list --workflow claude-review.yaml`, and look for a run created at the
-   time of the request comment. No run means the workflow's gate rejected the
-   comment: the comment was not a newly created pull request comment containing
-   the trigger phrase, or its author was not an owner, member or collaborator,
-   or the workflow file is not on the default branch yet.
+   time of the request comment. A run whose Review job is skipped means the
+   gate rejected the comment: it was not a newly created pull request comment
+   containing the trigger phrase, or its author was not an owner, member or
+   collaborator. No run at all means the workflow file is not on the default
+   branch yet, or Actions is disabled.
 2. **Does the App's installation include this repository?** Check the
    repository's installed GitHub Apps for the Claude GitHub App and its
    repository access. Without it, the job's token exchange fails after the
@@ -86,13 +87,35 @@ Resolving a failure only makes a review possible. The run still needs a posted
 result that the [review coverage evidence](../../governance/post-push-review.md#review-coverage-evidence)
 rules accept.
 
-## Recommended: protect the default branch
+## Protection of the default branch
 
 The route's reviewer can read tokens, and the [register entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-records that exposure as accepted. On 2026-12-11 the API reported no protection
-for `main`: `protected: false`, and repository rulesets `[]`. The maintainer is
-recommended to enable branch protection or a ruleset on `main` that blocks direct
-pushes and force-pushes, so a leaked token with contents write cannot change the
-branch without a pull request. This is a repository settings change. It is
-excluded from the agents' [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
-so an agent does not make it.
+records that exposure as accepted. In this repository `main` is what
+`chezmoi apply` writes into the real homes of axmb, pbmb (the work Mac) and
+axpc, so a commit pushed with a leaked token would become shell code run on
+those machines at the next apply or new shell. A ruleset on `main` was a
+precondition for the first live run of the workflow, and it is **met**.
+
+On 2026-12-11 the maintainer enabled the ruleset "Default branch protection"
+(id 29308061), and an agent read it back with
+`gh api repos/axross/dotfiles/rulesets/29308061` and
+`gh api repos/axross/dotfiles/rules/branches/main`:
+
+- target `~DEFAULT_BRANCH`, enforcement `active`;
+- rules `deletion`, `non_fast_forward` (so no force push) and `pull_request`,
+  with `required_approving_review_count: 1`, `dismiss_stale_reviews_on_push:
+  true`, `require_last_push_approval: true` and
+  `required_review_thread_resolution: false`, and the merge, squash and rebase
+  methods allowed;
+- bypass only for `RepositoryRole` 5 (admin) with `bypass_mode: pull_request`;
+  no GitHub App is on the bypass list.
+
+A leaked App token can therefore no longer push to `main` directly or merge a
+pull request it opened. The ruleset does not cover a non-default branch: if the
+Claude GitHub App holds the `workflows` permission, a leaked token could push a
+branch with a push-triggered workflow that runs with repository secrets. The
+App's permissions are unconfirmed (the installations API answered HTTP 403), and
+confirming them is an open item for the maintainer, recorded in the register
+entry. Rulesets are a repository settings change, excluded from the agents'
+[delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
+so an agent does not change them.

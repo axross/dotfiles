@@ -32,10 +32,11 @@ to every agent run in this repository. It is the operation grant that
 actual human authorization that names its targets, its effects, its lifetime,
 and its exclusions, rather than an inference from project policy. Its
 human-evidence locator is the act that adopts it: the maintainer adopts this
-section by merging the pull request that adds this section, following the plan
-approved in that pull request's tracking issue. A later amendment is adopted
-the same way, by the maintainer's merge of the pull request that carries it,
-and takes effect only on that merge; this file's history on the default branch
+section by merging axross/dotfiles#14, which predates the tracking-issue policy
+and has no tracking issue; later amendments follow the plan approved in the
+amending pull request's tracking issue. An amendment is adopted the same way, by
+the maintainer's merge of the pull request that carries it, and takes effect
+only on that merge; this file's history on the default branch
 identifies each one. Agent runs share the maintainer's operator identity, so
 the signal that distinguishes such a merge as a human act is that agents never
 merge on their own: merge is excluded from this grant, and it is the
@@ -111,7 +112,9 @@ Its covered effects, each performed without asking, are:
   as `chezmoi.workingTree`, not a second clone or a worktree: from a clean
   checkout on `main` tracking `origin/main`, switching from the run's own
   working branch only when the tree is clean, fast-forward
-  that checkout and apply the merged change to the real home directory by
+  that checkout and apply the merged change to the real home directory,
+  including running `chezmoi init` on that machine to regenerate its chezmoi
+  configuration when the merged change modified `config/.chezmoi.toml.tmpl`, by
   following
   [Apply a merged change to each machine](../contributing/change-delivery.md#apply-a-merged-change-to-each-machine).
   The run MUST stop before the switch or the apply when the checkout is not
@@ -158,8 +161,10 @@ grant to flip its pull request to ready.
   that edits the grant keeps working under the merged text.
 
 Creating the draft pull request and pushing fixes while it is open start no
-workflow in this repository: the only workflow, `claude-review.yaml`, starts on
-a review request comment. The repository has no other CI.
+workflow in this repository: the only workflow, `claude-review.yaml`, runs on every new
+pull request comment and skips unless its gate passes, which only a review
+request comment from an owner, member or collaborator does. The repository has
+no other CI.
 
 The Claude CI review is the default post-push review request for every
 authoring host. A request for it is a dedicated top-level comment that starts
@@ -220,11 +225,17 @@ selects that alternative, may:
 - publish a COMMENT-type review and inline findings directly to that pull
   request under the connected operator, with ordinary GitHub notifications
 
-The `reviewer` definition declares one set of limits on a review subagent: it
-denies the Edit, Write, NotebookEdit, and Agent tools. Claude Code documents
-enforcing that denial; no live round in this repository has confirmed it. Every
-other limit is instruction-only, whether the instance is a pre-push review
-reader or a round's post-push review:
+The Claude Code `reviewer` definition (`.claude/agents/reviewer.md`) declares one
+set of limits on a review subagent: it denies the Edit, Write, NotebookEdit, and
+Agent tools. Claude Code documents enforcing that denial; no live round in this
+repository has confirmed it. Every other limit below is instruction-only in that
+definition, whether the instance is a pre-push review reader or a round's
+post-push review. The Codex `reviewer` definition carries neither the
+approve or request-changes prohibition nor the prohibition on starting or
+messaging other actors, and it never posts; the
+[differences between the two definitions](../../AGENTS.md#differences-between-the-two-definitions)
+record the gap, and the list applies to a Codex instance only where its
+definition carries the matching instruction:
 
 - no shell write beyond fetching the reviewed commit and checking it out in its
   own worktree, and no commit; a pre-push review instance has no such
@@ -316,3 +327,11 @@ Recovery stops before the first such push and asks the maintainer to choose a
 compliant delivery target; it does not silently replace the pull request or
 exempt the branch from this rule. An agent MUST NOT rename the branch
 automatically.
+
+Merge mechanics, as of the ruleset read back on 2026-12-11 (see
+[Secrets](../operations/ci/secrets.md#protection-of-the-default-branch)): the
+ruleset on the default branch requires one approving review. The Claude CI
+review and agent runs post COMMENT reviews and never an approval, and the
+maintainer cannot approve their own pull request, so a merge goes through the
+maintainer's admin bypass or another collaborator's approval. Agents still never
+push to the default branch and never merge.

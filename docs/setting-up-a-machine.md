@@ -1,7 +1,7 @@
 ---
-type: "Procedure"
-title: "Setting up a machine"
-description: "Initialize chezmoi for a supported machine, apply its configuration and explicitly install tools and skills."
+type: Procedure
+title: Setting up a machine
+description: Initialize chezmoi for a supported machine, apply its configuration and explicitly install tools and skills.
 ---
 
 # Setting up a machine

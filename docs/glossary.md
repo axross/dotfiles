@@ -22,7 +22,7 @@ description: "Distinguish common project terms and find the page that defines a 
 
 **Tracking issue** holds a change's canonical plan in its body and its recoverable run state in append-only comments. A change is complete when its scope is integrated and each affected machine has the merge applied. [Tracking issue completion](./contributing/change-delivery.md#tracking-issue-completion)
 
-**Delivery grant** (standing delivery grant) is the maintainer's standing authorization for agent runs to create the tracking issue, publish the plan, push the working branch, open the draft pull request, request review, address findings and move to ready, and after merge to apply the change to the run's own machine. It excludes merge, pushes to `main`, force-push and settings or secrets changes. [Authorizing delivery operations](./governance/change-authority.md#authorizing-delivery-operations)
+**Delivery grant** (standing delivery grant) is the maintainer's standing authorization for agent runs to create the tracking issue, publish the plan, push the working branch, open the draft pull request, request review and address findings, and after merge to apply the change to the run's own machine. It excludes merge, pushes to `main`, force-push and settings or secrets changes. [Authorizing delivery operations](./governance/change-authority.md#authorizing-delivery-operations)
 
 **Loop driver** is the agent that owns a change's progression through the Change Loop and its run state, as opposed to a subagent staffed for one checkpoint. [The Change Loop](./contributing/change-delivery.md#the-change-loop)
 

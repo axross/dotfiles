@@ -17,9 +17,7 @@ jobs:
       contains(github.event.comment.body, '@claude review') &&
       (github.event.comment.author_association == 'OWNER' ||
        github.event.comment.author_association == 'MEMBER' ||
-       github.event.comment.author_association == 'COLLABORATOR' ||
-       (github.event.comment.user.login == 'claude[bot]' &&
-        !contains(github.event.comment.body, '## ')))
+       github.event.comment.author_association == 'COLLABORATOR')
     concurrency:
       group: claude-review-${{ github.event.issue.number }}
       cancel-in-progress: true
@@ -183,7 +181,6 @@ jobs:
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: "claude[bot]"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
           prompt: "/code-review:code-review https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }} --comment"

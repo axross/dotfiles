@@ -1,7 +1,7 @@
 ---
-type: "Procedure"
-title: "Updating packages"
-description: "Update Homebrew packages, mise tools and global skills with explicit commands."
+type: Procedure
+title: Updating packages
+description: Update Homebrew packages, mise tools and global skills with explicit commands.
 ---
 
 # Updating packages

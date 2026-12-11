@@ -165,10 +165,9 @@ maintainer's to watch, and the [secrets page](../operations/ci/secrets.md#claude
 lists what to check when no review appears.
 
 A request for this route uses a dedicated `@claude review` comment on the pull
-request. Repository owners, members and collaborators can request it, as can the
-installed `claude[bot]` identity under its bounded workflow exception. The bot
-exception trusts GitHub's attribution of that named identity and grants no
-admission to unaffiliated authors in general. GitHub runs a workflow triggered
+request. Only repository owners, members and collaborators can request it; the
+reviewer's own summary comment, which posts as `claude[bot]`, cannot start a
+run. GitHub runs a workflow triggered
 by a comment from the version on the default branch. A pull request that adds
 or changes `claude-review.yaml` is therefore not reviewed by its own version of
 it, and a request on the pull request that first adds the workflow starts
@@ -194,7 +193,8 @@ If a request produces no assessment, check the following, in this order:
 
 1. the [app installation and
    credentials](../operations/ci/secrets.md#claude-review-route);
-2. the [workflow gate and action-level bot allowlist](../operations/ci/claude-review-adapter.md),
+2. the [workflow gate](../operations/ci/claude-review-adapter.md#workflow-request-and-identity-checks)
+   (a skipped Review job means the gate rejected the comment),
    and the job's first step, which refuses a [pull request from another
    repository or by an author who is not an owner, member or
    collaborator](../operations/ci/claude-review-adapter.md#pull-request-source-guard);

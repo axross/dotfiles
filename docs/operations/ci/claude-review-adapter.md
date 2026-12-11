@@ -26,50 +26,34 @@ unknowns with observations.
 ## Workflow request and identity checks
 
 The review job gates on `github.event.comment.author_association`, admitting
-only `OWNER`, `MEMBER`, and `COLLABORATOR` by default. This repository is
-public, so the gate exists to keep an untrusted author from spending the
-repository's Claude token or steering the reviewer. A request posted through the
-installed Claude GitHub App carries the `claude[bot]` identity, whose
-`author_association` GitHub reports as `NONE` on its own comments, the same
-value an outside contributor's comment would carry. The gate's fourth clause
-therefore admits that one login directly, alongside the three associations
-rather than inside that list, and further requires the comment body not to
-contain the literal substring `## ` anywhere. The three association clauses have
-no heading restriction. All alternatives still require a newly created comment
-on a pull request. The workflow checks its body for the substring
-`@claude review` using the case-insensitive GitHub Actions `contains()`
-function. The [review policy](../../governance/post-push-review.md#claude-ci-review)
-prescribes the dedicated lowercase request.
+only `OWNER`, `MEMBER`, and `COLLABORATOR`. This repository is public, so the
+gate exists to keep an untrusted author from spending the repository's Claude
+token or steering the reviewer, which is what Code Review's trusted-author rule
+for a CI reviewer requires. The gate has no other clause. It also requires a
+newly created comment on a pull request, and it checks the comment body for the
+substring `@claude review` using the case-insensitive GitHub Actions
+`contains()` function. The [review
+policy](../../governance/post-push-review.md#claude-ci-review) prescribes the
+dedicated lowercase request.
+
+The reviewer this workflow runs posts its own summary comment as `claude[bot]`,
+whose `author_association` GitHub reports as `NONE`, the same value an outside
+contributor's comment carries. The gate therefore skips that comment, so the
+reviewer's own output, even a summary that quotes the trigger phrase, cannot
+start another run. The workflow has no clause for that login and the action step
+has no `allowed_bots` input. A review request posted through the installed Claude
+GitHub App rather than by an owner, member or collaborator would also be skipped;
+this repository has no producer of one, and adding one would need its own
+register entry. The GitHub association is separate from the action's downstream
+Anthropic authentication and does not establish that the requester holds the
+repository's Anthropic credential. [Secrets' Claude review
+route](./secrets.md#claude-review-route) owns the action's authentication setup.
 
 GitHub runs a workflow triggered by `issue_comment` from the version on the
 default branch. A pull request that adds or edits this workflow is not reviewed
 by its own version, and the workflow does not exist for a comment until it is
 merged. The [source guard](#pull-request-source-guard) is the job's first step,
 so it too applies only from the merged version.
-
-The bot-login exception trusts GitHub's attribution of the requesting comment
-to `claude[bot]`; it does not admit all authors with the `NONE` association.
-That GitHub identity is separate from the action's downstream Anthropic
-authentication and does not establish that the requester holds the repository's
-Anthropic credential. [Secrets' Claude review route](./secrets.md#claude-review-route)
-owns the action's authentication setup. The reviewer this workflow runs also
-posts its own summary comment under that same `claude[bot]` identity, so a
-login-only clause would admit the reviewer's own output back through the gate it
-had fired from: any summary whose prose quoted the trigger phrase could start
-another review. The substring test blocks that self-trigger path by
-distinguishing a request without `## ` from a summary containing it. It does not
-parse Markdown or reject every heading: `# Title` without that substring passes
-the bot-specific test, while `## ` in ordinary prose or a code block fails it.
-
-The same clause is also a route for injected text. Any account can comment on a
-trusted author's pull request in this public repository, the reviewer reads
-those comments, and it holds `gh pr comment`. Text an outsider writes there
-could lead `claude[bot]` to post a comment that contains `@claude review` and no
-`## `, which passes the bot clause and starts another review of the same pull
-request. The guard does not stop this, because it checks the pull request's
-author, not who commented. The [outsider-comment
-section](#comments-from-accounts-that-are-not-trusted) records this as part of
-the exposure the maintainer accepts on merge.
 
 The workflow builds the action's `prompt` from the repository and pull
 request number. Its separate `claude_args` input supplies fixed review
@@ -79,22 +63,6 @@ commit. That checkout does not select the pull request's head or a different
 target branch. The action receives the pull request URL to inspect the change,
 and the reviewer reads head files only through [the head
 reader](#reading-head-files).
-
-**The cost this accepts is a silent-skip failure mode, not a guarded
-one.** The gate trusts a login string rather than an association GitHub
-computes from repository membership; if that login ever changes, such as
-through a GitHub App rename or a migration to a different installation, the gate
-silently reverts to skipping the App's requests, with no failed run and no
-comment posted to notice by. The substring test's protection depends on the
-reviewer's own output containing `## ` and requests omitting it. A bot summary
-quoting the trigger phrase without that substring can re-trigger a review;
-a bot request containing it is skipped even if the occurrence is not a heading.
-There is no separate detector for either format change; someone must notice
-that reviews stopped arriving, or arrived when they should not have. Matching
-the comment body exactly, rather than testing for a substring, was rejected: the
-workflow expression language has no regular-expression or length operator.
-Admitting the `NONE` association itself was rejected outright, since that
-would admit every outside author.
 
 ## Pull request source guard
 
@@ -132,8 +100,8 @@ record it.
 The guard narrows the exposure and does not remove it: a same-repository pull
 request by a trusted author is still reviewed by a reviewer that can read the
 tokens, which the register entry accepts and
-[Secrets](./secrets.md#claude-review-route) pairs with a recommendation to
-protect the default branch. The guard reads the pull request's author, not the
+[Secrets](./secrets.md#protection-of-the-default-branch) pairs with the ruleset
+on the default branch. The guard reads the pull request's author, not the
 commenter, so a trusted commenter cannot start a review of an outside author's
 pull request. The author association is GitHub's value at the time of the run.
 
@@ -150,25 +118,22 @@ on a run:
   `gh issue list` and `gh pr list`, so the reviewer can read issues too (read
   from the command file, not run).
 
-Text an outsider writes in any of those places can try to steer the reviewer.
-Two outcomes follow from what the reviewer can reach, and neither has been
-observed:
-
-- The reviewer could read one of the tokens it holds and post it in a public
-  `claude[bot]` comment, through the paths in [the tokens
-  section](#job-permissions-and-the-tokens-the-reviewer-can-reach). The workflow
-  prompt tells the reviewer to treat the pull request's title, body, commits and
-  comments as data, but that is an instruction the reviewer may not follow.
-- The reviewer could post a comment containing `@claude review` and no `## `.
-  The bot clause of the gate admits it, so it starts a new review of the same
-  pull request, as [the self-trigger passage](#workflow-request-and-identity-checks)
-  describes. Each such review spends the model credential again.
-
-The [register
+Text an outsider writes in any of those places can try to steer a run that a
+trusted account legitimately triggered. The gate admits only owner, member and
+collaborator comments, so an outsider's text cannot itself start a run, and the
+reviewer's own summary comment cannot start one. What follows from what the
+reviewer can reach has not been observed: the reviewer could read one of the
+tokens it holds and post it in a public `claude[bot]` comment, through the paths
+in [the tokens section](#job-permissions-and-the-tokens-the-reviewer-can-reach).
+The workflow prompt tells the reviewer to treat the pull request's title, body,
+commits and comments as data, but that is an instruction the reviewer may not
+follow. The App token holds contents write, and `main` is what `chezmoi apply`
+writes into the real homes of the maintainer's machines, which the [register
 entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-records both as part of the residual exposure the maintainer accepts on merge.
+states with its consequence and the ruleset on the default branch, which limits
+what a leaked App token can do to `main`.
 
-Two mitigations are possible. The maintainer has not chosen either, and this
+Two mitigations are possible. The choice is the maintainer's and open, and this
 repository implements neither:
 
 - lock the pull request's conversation before the trigger comment is posted, so
@@ -178,13 +143,19 @@ repository implements neither:
 
 ## Action admission and missing results
 
-Once the job starts, `anthropics/claude-code-action` has its own
-`allowed_bots` input. The workflow names `claude[bot]` there. A bot that
-passes the workflow predicate but lacks this listing fails the Claude Review
-step. A rejected workflow predicate instead skips the job silently. Check
-the job and step conclusions, the identity on the requesting comment, the
-workflow predicate, the action allowlist and the
+The workflow runs on every new issue or pull request comment. A comment the
+gate rejects produces a run whose Review job is skipped, with no failed step and
+nothing posted; only a workflow file missing from the default branch, or
+disabled Actions, produces no run. Check the job and step conclusions, the
+association of the requesting comment's author, the workflow predicate and the
 [installation and authentication setup](./secrets.md#claude-review-route).
+
+The workflow's concurrency group is one per pull request number, with
+`cancel-in-progress: true`. Send one trigger per round: a second trigger on the
+same pull request cancels the run in flight mid-turn, which can leave inline
+comments with no summary. A cancelled run is not a result, and the
+[coverage rules](../../governance/post-push-review.md#review-coverage-evidence)
+reject the partial output it left.
 Return to the [review evidence requirements](../../governance/post-push-review.md#review-coverage-evidence)
 before recording an assessment.
 
@@ -248,13 +219,37 @@ turn. The `code-review` command lists `gh issue view`, `gh search`,
 `gh issue list` and `gh pr list`. This list is read from the command file, not
 run.
 
-No project settings file adds allow rules to the base checkout, because
-`.claude/settings.json` is ignored by Git and only
-`.claude/settings.example.json` is tracked (see [the settings
-file](../../contributing/ai-agents/sessions.md#the-settings-file)). The settings
-file that the workflow itself writes holds only `effortLevel` and adds no allow
-rules. A tracked skill or command that declared `allowed-tools` would also widen
-the set; none does today.
+The pinned action loads the project's settings. At `8ce9314f`,
+`base-action/src/parse-sdk-options.ts` passes `settingSources` of `user`,
+`project` and `local` to the SDK unless `claude_args` carries a
+`--setting-sources` flag, and this workflow's `claude_args` carries none (read
+from the action's source, not run). The base checkout is the default branch, so
+the tracked [`.claude/settings.json`](../../../.claude/settings.json) (see [the
+settings file](../../contributing/ai-agents/sessions.md#the-settings-file)) is
+read by the reviewer's session, and it is trusted content because it comes from
+the default branch, not from the pull request. It holds two things, neither of
+which reaches the reviewer's tool set in CI:
+
+- a `SessionStart` hook that runs `.claude/hooks/project-entry.sh`, which prints
+  only when `CLAUDE_CODE_REMOTE` is `true`. The action's source sets no such
+  variable (a search of its TypeScript and workflow files found none), so the
+  hook exits silently in CI unless the runner environment sets it, which is not
+  observed;
+- two `permissions.allow` entries that name the Claude Code Remote MCP
+  subscribe and unsubscribe tools. The reviewer's session has no such MCP
+  server, so the entries allow nothing there.
+
+The settings file that the workflow itself writes holds only `effortLevel` and
+adds no allow rules. A change to the tracked `.claude/settings.json` that adds an
+allow rule, a hook that does more than that one script, or an environment
+variable takes effect in the reviewer's session from the default branch, so such
+a change is a change to what the reviewer may run and reopens the [register
+entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job).
+Passing `--setting-sources user` in `claude_args` would stop the action from
+reading project settings at all; the action's comment names that use. Whether to
+add it is the maintainer's decision, and the workflow does not. A tracked skill
+or command that declared `allowed-tools` would also widen the set; none does
+today.
 
 The shell the reviewer can run is therefore made up of the following:
 
@@ -274,9 +269,9 @@ passwordless `sudo`, so file ownership alone would not.
 
 ### The review settings file
 
-The base checkout carries no project settings file, so without one the reviewer
-runs at the model's default effort, which Claude Code's model configuration
-sets per model. The workflow's Write Review Settings step sets the effort
+The base checkout's tracked project settings file sets no effort, so without the
+workflow's own file the reviewer runs at the model's default effort, which
+Claude Code's model configuration sets per model. The workflow's Write Review Settings step sets the effort
 to `high`. It runs after Install Head Reader and before the action, and has only
 a name and a script, with no `if`, `env` or `continue-on-error`. The script
 writes `claude-review-settings.json` in the runner's temp directory, outside the
@@ -370,9 +365,12 @@ The following describes the tokens the reviewer can reach:
   the action tries to set up Git authentication with the App token, and
   continues if that fails. At `8ce9314f`, in agent mode and with no
   `allowed_non_write_users` input, the App token goes into the checkout's Git
-  remote URL. From v1.0.273, with `allowed_bots` set, as this workflow does, the
-  remote URL stays token-free and a credential helper reads `GH_TOKEN`. Both
-  paths are unverified here. Because checkout persists no header, the fetch
+  remote URL. The action's source at that commit says a
+  credential helper replaces the remote URL when non-write users are allowed.
+  A later release (v1.0.273) was read to keep the remote URL token-free and use
+  a credential helper that reads `GH_TOKEN` when `allowed_bots` was set; this
+  workflow sets no `allowed_bots`, so which placement a later pin uses is for
+  the pin-bump reading to settle. Neither path is verified here. Because checkout persists no header, the fetch
   depends on the App token's setup alone.
 
 The reviewer can reach these tokens through the following paths:
@@ -415,8 +413,8 @@ The reviewer can reach these tokens through the following paths:
   print every same-user process's environment, and plain `ps aux` prints the
   `--mcp-config` argument that holds the App token. Whether the pinned Claude
   Code runs either without a prompt is unknown.
-- **`.git/config`:** it holds the App token in the remote URL at `8ce9314f`, and
-  not from v1.0.273 with `allowed_bots` set.
+- **`.git/config`:** it holds the App token in the remote URL at `8ce9314f`; a
+  later pin may use a credential helper instead.
 - **Not enumerated:** `ACTIONS_RUNTIME_TOKEN`, the runner worker's environment
   and its parents', and the runner's own credential files. All are unknown.
 
@@ -433,8 +431,7 @@ section](#comments-from-accounts-that-are-not-trusted) describes. The [register
 entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
 records this as an accepted exception, with its reassessment conditions. Passing
 the job token through the action's `github_token` input would narrow the reach
-but changes the posting identity that this page's gate depends on, so the
-workflow does not do it.
+but changes the posting identity, so the workflow does not do it.
 
 ### Reading an action pin bump
 
@@ -474,6 +471,15 @@ and `wc` filled in, each resolved from `/usr/bin:/bin` only. The GitHub-hosted
 `ubuntu-latest` image is expected to supply `gh` and `jq` under `/usr/bin`,
 which this repository has not verified; a missing prerequisite fails the job at
 that step, before any model call, and the step's message names it.
+
+The workflow keeps `runs-on: ubuntu-latest`, a label that floats to the current
+GitHub-hosted image. The Install Head Reader step depends on details of that
+image: `gh` and `jq` in `/usr/bin`, GNU `stat -c` and `readlink -f`, and a chain
+through `/usr/local` that only root can change. None of that has been observed on
+a live run. `runs-on` is to be pinned to the image the first live run verifies,
+so that an image migration fails visibly at a known point rather than silently;
+the pin is a change to the workflow's `runs-on`, which this page's [checking
+list](#checking-the-workflow) already holds unchanged.
 
 The install step makes the following guarantees, and fails the job when one
 does not hold:

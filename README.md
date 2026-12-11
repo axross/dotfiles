@@ -42,14 +42,16 @@ and writes the selected machine's settings to your home directory.
 
 1. **Check for edits on this machine** before pulling changes from GitHub.
    Run `chezmoi diff` with the checkout on `main` (step 2 says how to get
-   there); on a working branch the diff shows that branch's unmerged edits,
-   not edits made at home. If you want to keep edits made at home,
+   there); on a working branch the diff mixes that branch's unmerged edits with
+   edits made at home, and you cannot tell them apart. If you want to keep edits made at home,
    [bring them into the checkout](#bring-machine-changes-back-into-dotfiles)
    and commit them before pulling. If `XDG_STATE_HOME` is set and you changed
    global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile).
    Changes to that file do not appear in `chezmoi diff`. When you are about to
    pull, `chezmoi diff` on `main` should print nothing, so that the diff in step 3 comes
-   from the pull alone.
+   from the pull alone. The one exception is the lockfile the global skills CLI
+   already wrote: [Apply on the run's own machine](./docs/contributing/change-delivery.md#apply-on-the-runs-own-machine)
+   says when `.agents/.skill-lock.json` may differ before the pull.
 
 2. **Get changes from GitHub.** This step is only for pulling changes from
    GitHub; skip all of it on first setup or if you only want to apply a local

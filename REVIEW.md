@@ -91,13 +91,12 @@ Run the following checks on every review and raise findings within their scope:
   the owning page in `docs/`, and `README.md` or `AGENTS.md` where they route
   to it. Flag documentation that the change makes inaccurate.
 - **Subagent definitions** — each file under `.claude/agents/` and
-  `.codex/agents/` stays byte-identical to the revision adopted from the
-  maintainer's other project, unless the diff records a maintainer decision to
-  change it. A change that has such a decision edits both definitions of that
-  agent together and keeps the
-  [list of differences between them](./AGENTS.md#differences-between-the-two-definitions)
-  current. The two are not identical, so flag an unrecorded edit to either file,
-  an edit to one that leaves the other or the list stale.
+  `.codex/agents/` still matches its SHA-256 in
+  [the adopted revision](./AGENTS.md#differences-between-the-two-definitions).
+  Run the `shasum` command given there. A hash that differs needs a recorded
+  maintainer decision in the diff, with both definitions of that agent, the
+  hashes and the list of differences updated together. Flag an unrecorded edit
+  and a stale list or hash.
 - **Global skill bodies** — the diff commits no body of a global skill. Only
   the CLI-generated `config/.skill-locks/<machine>.json` files are tracked for
   the global set, as the [register entry](./docs/governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository)
