@@ -55,7 +55,7 @@ override in the environment that launches Claude Code. After installing the
 tools, [check the hooks](#check-the-result) in a new session from that environment.
 
 Resolve any alternative
-[global CLI lockfile](./agent-skills/managing-skills.md#select-the-global-cli-lockfile)
+[global CLI lockfile](./contributing/ai-agents/install-skills.md#select-the-global-cli-lockfile)
 so an independently updated XDG copy is included in this comparison.
 
 ## Initialize and apply
@@ -94,7 +94,7 @@ managed separately through explicit CLI commands.
 
 1. On macOS, run the [Homebrew bundle command](./installation/homebrew.md).
 2. Inspect, trust and install the [mise tools](./installation/mise.md).
-3. Restore the selected [global skill set](./agent-skills/managing-skills.md#restore-global-skills).
+3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
 4. Record any CLI-generated lockfile changes in its machine's source.
 5. Start a new shell and agent session, then [check the result](#check-the-result).
 
@@ -186,7 +186,7 @@ Start a new Claude session and verify both SessionStart hooks, mise-managed
 commands, the status line and global skill discovery. Compare
 `~/.agents/AGENTS.md` and `~/.codex/AGENTS.md`. They should contain identical
 machine agreements. Check the `CLAUDE.md` import. See the repository's
-[verification gates](../AGENTS.md#verification).
+[verification gates](./contributing/testing/verification-commands.md).
 
 ## Recover from a failure
 

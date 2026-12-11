@@ -33,8 +33,8 @@ The configured version ranges govern upgrades. Review any changed home
 configuration and copy intended changes into its source before applying
 again. Global skill updates use `npx skills update --global --yes`, or
 `mise -C "$HOME" exec -- npx.cmd skills update --global --yes` on Windows.
-Then [record the generated lockfile](../agent-skills/managing-skills.md#record-a-global-lockfile).
-Project skills are updated [separately](../agent-skills/managing-skills.md#update-skills).
+Then [record the generated lockfile](../contributing/ai-agents/install-skills.md#record-a-global-lockfile).
+Project skills are updated [separately](../contributing/ai-agents/install-skills.md#update-skills).
 
 Check each command's exit status and reported versions. After a failed update,
 resolve its reported cause and rerun that command. Tool installation and

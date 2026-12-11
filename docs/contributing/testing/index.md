@@ -1,0 +1,7 @@
+# Testing and verification
+
+This repository has no test suite, formatter or linter. Verification is a scratch-home render of each affected machine plus checks of the generated files.
+
+- [Verification commands](./verification-commands.md) — choose checks for the changed surface, run the scratch-home render and report what ran.
+- [Debugging a configuration change](./debugging-configuration.md) — reproduce a failure in a scratch home, inspect template data and rendered output, and tell substituted-OS renders from native Windows evidence.
+- [Compare two revisions](./debugging-configuration.md#compare-two-revisions) — render both sides of a change for each machine to see which machines it affects.

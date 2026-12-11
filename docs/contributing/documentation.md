@@ -1,32 +1,133 @@
 ---
-type: Convention
-title: Placing a documentation change
-description: Which document owns a new or changed claim about this repository, and how the docs are checked.
+type: "Convention"
+title: "Placing a documentation change"
+description: "Which document owns a new or changed claim about this repository, how to choose a subject and concept type, and how the docs are checked."
 ---
 
 # Placing a documentation change
 
 The documentation is read in the checkout only; no separate manual is
 published. `docs/` is an [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md)
-bundle maintained with the project's `living-project-documentation` skill.
+bundle maintained with the project's `living-project-documentation` skill. Every
+page except an index starts with frontmatter giving its `type`, `title` and
+`description`; the description states the page's scope. The [root index](../index.md)
+declares the bundle version, title and description, and nested subject indexes
+have no frontmatter.
 
 ## Choose the owner
 
 Put a claim where the person who needs it would look:
 
 - **`README.md`** introduces the repository and links into `docs/`. It walks readers through first setup, applying dotfiles and bringing machine changes into the checkout. Link to the owning page for platform-specific steps and exceptions.
-- **`AGENTS.md`** holds obligations for agents on any host: what an agent must or must not do in this repository, and the checks it runs. When a rule needs an explanation or a procedure, `AGENTS.md` links to the page in `docs/` that owns it.
+- **`AGENTS.md`** holds obligations for agents on any host: what an agent must or must not do in this repository, and how a change is routed. When a rule needs an explanation or a procedure, `AGENTS.md` links to the page in `docs/` that owns it.
 - **`CLAUDE.md`** imports `AGENTS.md` and holds only what differs for Claude Code, such as how its tools start a subagent.
+- **`REVIEW.md`** holds the rules a posted review applies.
 - **`docs/`** owns how the repository and its tools behave, the procedures for operating them, and the reasons for its design.
-
-Within `docs/`:
-
-- Setup and machine layout belong to the root pages.
-- Configuration application and explicit Homebrew, mise and package-update operations belong to [Installation](../installation/index.md).
-- Skill sets, restoration, CLI changes and generated-lockfile adoption belong to [Agent skills](../agent-skills/index.md).
 
 Keep a decision's reason beside the decision. A claim that was observed
 with a specific tool version names that version.
+
+## Choose a subject
+
+Choose a subject by the question a reader needs to answer.
+
+| Location | Reader question | Ownership and boundary |
+| --- | --- | --- |
+| Root pages: [setting up a machine](../setting-up-a-machine.md), [machines and source layout](../profiles.md) | How do I get this configuration onto a machine, and what does each machine receive? | Machine selection, the deployed-file inventory and first setup. A claim about which files a machine receives belongs here, with [profiles](../profiles.md) owning the inventory. |
+| [installation/](../installation/index.md) | How is configuration applied, and how do I run package commands? | Applying configuration, Homebrew, mise and package updates. Chezmoi applies files; packages and global skills are explicit commands. |
+| [contributing/](./index.md) | How do I make, verify and deliver a change? | The change loop, [change delivery](./change-delivery.md), [testing](./testing/index.md), [agent setup](./ai-agents/index.md) and this page. A failing render starts in [debugging a configuration change](./testing/debugging-configuration.md). |
+| [governance/](../governance/index.md) | Who can authorize the action, what does permission cover, and when must I stop? | The [change authority](../governance/change-authority.md), the [post-push review](../governance/post-push-review.md) policy and the [skill exceptions](../governance/skill-exceptions/index.md). Link the applicable policy before the runbook step it governs; a successful operation is evidence about that run, and authorization comes from the decision owner. |
+| [operations/](../operations/index.md) | How do I run, verify or recover shared infrastructure? | The [CI review workflow](../operations/ci/index.md), its secrets and failure recovery. Keep costs, safety checks and failure recovery beside the operator's action. |
+| [glossary](../glossary.md) | What does this project term mean? | Short cross-subject distinctions; the owning page defines the term in full. |
+
+Skill sets, restoration, CLI changes and generated-lockfile adoption belong to
+[agent setup](./ai-agents/index.md) under contributing. Nest a subject when
+readers need to distinguish independently useful tasks. Give a compact answer a
+heading and link to it directly. Split claims that change independently and
+serve different decisions, carrying their prerequisites, limits, rationale and
+exceptions with them. Create directories when they earn a reader task; type
+names and page counts do not determine the tree.
+
+## Choose a concept type
+
+A subject can contain several types. The type describes what decision a reader
+can make from this page.
+
+| Type | Question the document governs |
+| --- | --- |
+| Definition | What does this term, quantity or state mean, including its boundaries? |
+| Specification | What observable behavior or contract must an implementation satisfy? |
+| Convention | Which implementation or authoring practice has this project adopted, and why? |
+| Architecture | Which components own the work and how do data or control cross their boundaries? Distinguish implemented design from adopted targets. |
+| Procedure | Who starts this task, under what conditions, and how is completion checked? |
+| Policy | What is permitted or prohibited across workflows, who owns exceptions, and what reopens review? |
+
+Describe observable behavior in descriptive prose. Use MUST, MUST NOT, SHOULD,
+SHOULD NOT and MAY in prescriptive guidance as defined by [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
+These words alone do not determine a document's type. The first five types are
+the default vocabulary. Add Policy when independently governed permissions or
+exceptions apply across workflows. Implementation preferences belong in
+Convention; observable behavior belongs in Specification.
+
+Preserve the governing rationale, rejected alternatives and necessary examples
+beside each claim. Use the index for navigation. Use an OKF log only for
+changes to its documentation scope. Link dated observations and acceptance
+records by revision where they underpin a current decision. Across every type,
+distinguish implemented behavior, an adopted design awaiting implementation, a
+dated observation, an unverified expectation and authority granted for a named
+action. Keep the evidence with the claim it supports.
+
+## A Document Is Corrected by the Change That Made It Wrong
+
+A change that alters a behavior, a convention or a procedure MUST correct the
+document describing it in the same change, never as follow-up work.
+Documentation that is only ever written accumulates claims nobody re-checks,
+and a reader cannot tell which of them still hold; the correction is what makes
+the rest of the tree worth trusting. The plan for such a change SHOULD name
+which document it will invalidate, so the correction is scoped work rather than
+something remembered at review time. A change to the deployed files updates the
+[deployment inventory](../profiles.md#deployed-files) and every place that
+quotes the managed-file counts: [`docs/profiles.md`](../profiles.md),
+[`docs/glossary.md`](../glossary.md),
+[Debugging a configuration change](./testing/debugging-configuration.md),
+[Verification commands](./testing/verification-commands.md#checks-for-each-surface)
+and step 4 of the [README's Setup](../../README.md#setup). Search the repository
+for the old counts, spelled as numerals and as words, to find any that were added
+later.
+
+## Indexes and term lookup
+
+List each current concept in its subject's local `index.md`. The root MUST reach
+every concept through these indexes. Give each link a task label and a short
+description that tells readers whether the destination completes their task.
+Another index can link to the same page or heading when readers arrive through
+a different task. `AGENTS.md` routes agents through the same root index.
+
+Use the [glossary](../glossary.md) for short cross-subject distinctions and as a
+finder for unfamiliar names. A common term usually takes one to three sentences.
+Keep meaningful aliases and the condition that distinguishes similar terms.
+Place a specialist term at the heading that owns its meaning. A detailed rule
+has one owning page.
+
+## Move or retire a document
+
+Update current indexes and all maintained Markdown, scripts, workflow files and
+agent instructions in the same change. Remove former-path sections, obsolete
+anchors and empty directories. Check the role of an anchor before removing it:
+`AGENTS.md`, `CLAUDE.md`, the pull request template and other pages link to
+headings by fragment, and a renamed heading breaks those links silently. Retarget
+every current consumer when the destination changes.
+
+## Every Document Stands on Its Own
+
+A living concept MUST answer its own question in full. Include the conditions,
+exceptions, costs and rejected alternatives that a reader needs for that
+decision. Link to another owner when a separate decision begins. For example,
+state the stop condition before a command that changes the real home and link the
+governing authority for how to establish eligibility. Keep the working rule in
+the bundle so readers can act without reconstructing it from a tracking issue or
+a commit. The [upkeep guidance](../../.agents/skills/living-project-documentation/references/consulting-and-upkeep.md#record-what-became-true)
+describes which decisions belong in living documentation.
 
 ## Check the docs
 

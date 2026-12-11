@@ -28,7 +28,7 @@ Installation makes tools available to mise. Until shell activation, use
 `mise -C "$HOME" exec -- <command>` for home tools. Initial Windows global
 skill commands use `npx.cmd` through that route. Project skill commands run
 from their checkout without changing mise's working directory to home. See
-[restoring skills](../agent-skills/managing-skills.md#restore-global-skills).
+[restoring skills](../contributing/ai-agents/install-skills.md#restore-global-skills).
 The home file applies under home. Tools needed outside that tree require
 appropriate global or project configuration.
 
