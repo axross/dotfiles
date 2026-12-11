@@ -37,7 +37,10 @@ What is known and unknown about the setup:
   reviewer obtains its GitHub token by exchanging an OpenID Connect token with
   the [Claude GitHub App](https://github.com/apps/claude), so the route cannot
   post a review unless the App is installed on this repository with the access
-  the action requests. The maintainer reported the installation on 2026-12-10 (maintainer's local date).
+  the action requests. The Claude Review step requests `contents: read`,
+  `pull_requests: write` and `issues: write` through `additional_permissions`, as
+  the [adapter](./claude-review-adapter.md#job-permissions-and-the-tokens-the-reviewer-can-reach)
+  reads from the pinned action's source. The maintainer reported the installation on 2026-12-10 (maintainer's local date).
   An agent could not confirm it: the installations API answered HTTP 403 to the
   operator's token, which is not authorized to a GitHub App. The first review
   run is the first observed evidence.
@@ -111,11 +114,42 @@ On 2026-12-11 the maintainer enabled the ruleset "Default branch protection"
   no GitHub App is on the bypass list.
 
 A leaked App token can therefore no longer push to `main` directly or merge a
-pull request it opened. The ruleset does not cover a non-default branch: if the
-Claude GitHub App holds the `workflows` permission, a leaked token could push a
-branch with a push-triggered workflow that runs with repository secrets. The
-App's permissions are unconfirmed (the installations API answered HTTP 403), and
-confirming them is an open item for the maintainer, recorded in the register
-entry. Rulesets are a repository settings change, excluded from the agents'
+pull request it opened. The ruleset does not cover a non-default branch, and the
+review job now narrows the App token's request to `contents: read`,
+`pull_requests: write` and `issues: write`, so a leaked token should hold neither
+contents write nor `workflows`. The Claude App very likely holds `workflows` on
+the installation, since its public metadata requests it, but the job's request
+leaves it out. Whether the server honours the narrowed request is unobserved until
+the first live run, and the installation's granted permissions could not be read
+(the installations API answered HTTP 403), as the register entry records. Rulesets
+are a repository settings change, excluded from the agents'
 [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
 so an agent does not change them.
+
+## Interaction limit on the repository
+
+The repository's interaction limit is the maintainer's chosen mitigation for
+text that accounts outside the repository write where the reviewer reads, as the
+[adapter](./claude-review-adapter.md#comments-from-accounts-that-are-not-trusted)
+describes. This section is the one record of that control: when the limit
+changes, read it back again and update this section.
+
+On 2026-12-11 an agent set the limit through the repository interaction limits
+API with the maintainer's one-time permission, and read it back with
+`gh api repos/axross/dotfiles/interaction-limits`, which returned
+`{"limit":"collaborators_only","origin":"repository","expires_at":"2027-06-11T20:39:03Z"}`.
+While it is active, only collaborators can comment, open issues or open pull
+requests.
+
+- **It expires.** The limit lasts six months and must be renewed before
+  2027-06-11, by the maintainer or by an agent with the maintainer's explicit
+  permission. Setting it is a repository settings change, outside the agents'
+  [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
+  so an agent does not renew it unasked. Renewing sets a fresh six months, and
+  the read-back above is then updated:
+  `gh api -X PUT repos/axross/dotfiles/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
+- **It is the only mitigation chosen.** The workflow keeps its tool list, and no
+  commenter guard or per-pull-request lock is added.
+- **It leaves earlier text.** Text written before the limit, such as older issues
+  or comments, is still readable through the plugin's `gh issue view` and
+  `gh search`, and the protection lapses if the limit expires or is removed.

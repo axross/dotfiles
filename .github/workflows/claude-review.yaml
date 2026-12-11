@@ -181,6 +181,14 @@ jobs:
         uses: anthropics/claude-code-action@8ce9314fa9a404564fa7e954cd84f25bcba2b829 # v1.0.236
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # without this input the action's token exchange sends no permissions, so the
+          # App token's scope is decided by the server and is unknown. with it, the action
+          # requests exactly contents: read, pull_requests: write and issues: write (read
+          # from src/github/token.ts at the pinned commit; the value here overrides the
+          # action's default contents: write). whether the server honours the narrowed
+          # request, and whether the review still posts with it, is unobserved until the
+          # first live run
+          additional_permissions: "contents: read"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
           prompt: "/code-review:code-review https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }} --comment"

@@ -190,7 +190,8 @@ the `claude-review.yaml` job, which can:
 - pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
 - let the action request a GitHub OpenID Connect identity token through the
   job's `id-token: write` permission, and exchange it for the Claude GitHub App
-  token, whose grant includes contents write
+  token, which the review step requests with `contents: read`,
+  `pull_requests: write` and `issues: write`
 - give the job's own token these permissions:
   - `contents: read`
   - `id-token: write`

@@ -109,14 +109,24 @@ pull request. The author association is GitHub's value at the time of the run.
 
 Neither check looks at who else has commented. This repository is public, so
 any account can comment on a trusted author's pull request or open an issue,
-and the reviewer reads that text. These reads are described here, not observed
-on a run:
+and the reviewer can read that text. These reads are described here, not
+observed on a run:
 
-- the action's system prompt carries the pull request's comments, and
-  `gh pr view` prints them;
-- the `code-review` plugin command pre-approves `gh issue view`, `gh search`,
-  `gh issue list` and `gh pr list`, so the reviewer can read issues too (read
-  from the command file, not run).
+- The workflow passes `prompt`, so the action runs in agent mode: its mode
+  detector returns agent mode when a prompt is given on a comment event, and
+  agent mode writes the prompt verbatim as the prompt file and fetches no
+  comments (read from `src/modes/detector.ts` and `src/modes/agent/index.ts` at
+  `8ce9314f`). The action's own prompt therefore carries no comments; tag mode is
+  the mode that formats them into context, and this workflow does not use it.
+- Comments reach the reviewer through the `code-review` plugin command. Its
+  first step runs `gh pr view <PR> --comments`, and its `allowed-tools` pre-approve
+  `gh issue view`, `gh search`, `gh issue list`, `gh pr comment`, `gh pr diff`,
+  `gh pr view` and `gh pr list`, so the reviewer can read issues too. This is
+  read on 2026-12-11 from `plugins/code-review/commands/code-review.md` on `main`
+  of `anthropics/claude-plugins-official`, not run. The workflow installs the
+  plugin from the `claude-code-plugins` marketplace in `anthropics/claude-code`,
+  whose entry for it points to `anthropics/claude-plugins-official`, path
+  `plugins/code-review`, ref `main`, with no pin.
 
 Text an outsider writes in any of those places can try to steer a run that a
 trusted account legitimately triggered. The gate admits only owner, member and
@@ -127,19 +137,26 @@ tokens it holds and post it in a public `claude[bot]` comment, through the paths
 in [the tokens section](#job-permissions-and-the-tokens-the-reviewer-can-reach).
 The workflow prompt tells the reviewer to treat the pull request's title, body,
 commits and comments as data, but that is an instruction the reviewer may not
-follow. The App token holds contents write, and `main` is what `chezmoi apply`
-writes into the real homes of the maintainer's machines, which the [register
+follow. The workflow requests an App token without contents write, so a leaked
+App token holds `pull_requests: write` and `issues: write`, as [the tokens
+section](#job-permissions-and-the-tokens-the-reviewer-can-reach) describes. The
+[register
 entry](../../governance/skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-states with its consequence and the ruleset on the default branch, which limits
-what a leaked App token can do to `main`.
+states the consequence and the ruleset on the default branch.
 
-Two mitigations are possible. The choice is the maintainer's and open, and this
-repository implements neither:
+**The chosen mitigation is the repository interaction limit, and nothing else.**
+The maintainer decided on 2026-12-11 to rely on it alone. While the limit is
+active, only collaborators can comment, open issues or open pull requests, so an
+outsider cannot add new text to a pull request or an issue. [Secrets' interaction
+limit](./secrets.md#interaction-limit-on-the-repository) is the one record of
+the limit, with its read-back and its expiry. The workflow keeps its tool list,
+and this repository adds no commenter guard and no per-pull-request lock. What
+the limit leaves:
 
-- lock the pull request's conversation before the trigger comment is posted, so
-  only collaborators can comment on it;
-- add a guard that also checks the associations of the pull request's
-  commenters and fails closed on a comment from an account that is not trusted.
+- text written before the limit, such as older issues or comments, is still
+  readable through the plugin's `gh issue view` and `gh search`;
+- the protection lapses if the limit expires or is removed, and it expires
+  after six months.
 
 ## Action admission and missing results
 
@@ -216,8 +233,12 @@ checkout. Other `git` commands are refused because nothing allows them.
 
 A plugin command's own `allowed-tools` pre-approves the tools it lists for that
 turn. The `code-review` command lists `gh issue view`, `gh search`,
-`gh issue list` and `gh pr list`. This list is read from the command file, not
-run.
+`gh issue list`, `gh pr comment`, `gh pr diff`, `gh pr view` and `gh pr list`.
+This list was read on 2026-12-11 from `plugins/code-review/commands/code-review.md`
+on `main` of `anthropics/claude-plugins-official`, not run. The workflow installs
+the plugin through the `claude-code-plugins` marketplace in `anthropics/claude-code`,
+whose entry points to that repository, path `plugins/code-review`, ref `main`,
+unpinned.
 
 The pinned action loads the project's settings. At `8ce9314f`,
 `base-action/src/parse-sdk-options.ts` passes `settingSources` of `user`,
@@ -313,7 +334,27 @@ The workflow sets `permissions: {}`, and the `review` job sets exactly
 the pinned action, the reviewer's GitHub calls and inline comments are expected
 to use the Claude GitHub App token instead of the job token. This expectation,
 and each claim below about the action, are read from the action's source, not
-run. The maintainer reports the App installed, which no run has confirmed yet, as
+run.
+
+The Claude Review step passes `additional_permissions: "contents: read"` to
+narrow the App token. Read from `src/github/token.ts` at `8ce9314f`: without the
+input, the action posts the OpenID Connect exchange to
+`https://api.anthropic.com/api/github/github-app-token-exchange` with no
+permissions body, so the server decides the token's scope and this repository
+does not know it. With the input, `parseAdditionalPermissions()` returns
+`{ contents: "write", pull_requests: "write", issues: "write", ...additional }`,
+and the additional value overrides the default. The request is therefore exactly
+`contents: read`, `pull_requests: write` and `issues: write`. The public App
+metadata (`gh api /apps/claude`, read 2026-12-11) shows the App requests more
+than that, including `workflows: write`, `actions: write`, `contents: write`,
+`repository_hooks: write` and `administration: read`. The installation's own
+granted permissions could not be read: `gh api user/installations` answered HTTP
+403, and the installation endpoint needs an App JWT. Two things stay unobserved
+until the first live run: whether the server honours the narrowed request, and
+whether the review still posts with `contents: read`, since it needs only
+`pull_requests` and `issues` write to comment. If the token comes back wider than
+requested, or the review fails to post, that run is the evidence to bring back to
+the maintainer. The maintainer reports the App installed, which no run has confirmed yet, as
 [Secrets](./secrets.md#claude-review-route) records.
 
 Certainty uses three labels: verified (with its source and version), inferred
@@ -326,7 +367,11 @@ persists from one run to the next.
 The following describes the tokens the reviewer can reach:
 
 - The action requests an OpenID Connect token, which `id-token: write` permits,
-  and exchanges it for the App token. The App's grant includes contents write.
+  and exchanges it for the App token. The step requests `contents: read`,
+  `pull_requests: write` and `issues: write` for it, as above. The App token
+  therefore should hold neither `workflows` nor contents write, whatever the
+  installation holds; that is the request, not an observed token, and the
+  residual exposure is a token with `pull_requests` and `issues` write.
 - The action removes the token-request variables from the copy of the
   environment it passes to the reviewer, so the reviewer's own process cannot
   request a new token with them. The action's own process keeps them. Whether
@@ -343,7 +388,9 @@ The following describes the tokens the reviewer can reach:
 
   The reviewer's own process holds the App token, the OAuth token and the job
   token. The OAuth token is a long-lived model credential that the job does not
-  revoke. The job token holds only `contents: read` and `id-token: write`.
+  revoke. The job token holds only `contents: read` and `id-token: write`. The App
+  token is requested with `contents: read`, `pull_requests: write` and
+  `issues: write`.
 - In agent mode the action puts the App token in two more places: the
   `--mcp-config` argument on the reviewer's command line, and the environment
   of the inline-comment MCP server. This list of copies is read from the source
@@ -436,7 +483,9 @@ but changes the posting identity, so the workflow does not do it.
 ### Reading an action pin bump
 
 The register entry's reassessment condition includes a change to the action's
-token exchange, token placement or revoke. A pin bump of
+token exchange, token placement or revoke. The exchange includes how the action
+turns `additional_permissions` into the permissions it requests and what default
+it merges under them, since the narrowed App token depends on both. A pin bump of
 `anthropics/claude-code-action`, by whatever route it arrives, MUST be read for
 such a change before the pull request merges. This repository configures no
 automatic dependency updates, so a bump is a manual edit. Read the action's diff
@@ -568,6 +617,8 @@ the reader is therefore checked by hand and reviewed against this page:
   through the reader, that `git` is unavailable and that head content is data;
 - keep the single `--settings` flag with its quoted path, and `effortLevel` as
   the settings file's only key;
+- keep `additional_permissions: "contents: read"` on the Claude Review step, since
+  removing it leaves the App token's scope to the server;
 - read an action pin bump as the section above describes.
 
 A change that passes these shows only that the files parse. Whether the reader
