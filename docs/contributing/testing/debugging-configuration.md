@@ -1,0 +1,370 @@
+---
+type: "Procedure"
+title: "Debugging a configuration change"
+description: "Reproduce a chezmoi configuration problem in an isolated scratch home, inspect template data and rendered output for each machine, and tell rendered evidence from native runtime evidence."
+---
+
+# Debugging a configuration change
+
+Use this procedure when a template fails to render, a machine receives the wrong
+file, a mode or content differs from what the source implies, or a change must be
+shown safe for a machine you are not sitting at. Every step below runs against a
+scratch home, so nothing writes to the real home directory. The commands were
+run with chezmoi v2.75.0 (`chezmoi --version`) from this checkout. Run them from
+the repository root so mise can resolve its tools. [Verification
+commands](./verification-commands.md) says which checks a finished change owes;
+this page is for finding out why one of them fails.
+
+## Reproduce in a scratch home
+
+A scratch home replaces every location chezmoi would otherwise read or write.
+Five options do that, and a sixth fixes the operating system, so a Mac can
+render the Windows machine:
+
+| Option | What it isolates |
+| --- | --- |
+| `--source "$PWD"` | Reads the checkout, not the default source directory. The root `.chezmoiroot` still selects `config/`, so pass the repository root. |
+| `--destination "$check_home"` | Writes under the scratch home instead of `~`. |
+| `--config "$check_tmp/chezmoi.toml"` | Uses a config holding only `machine`, so the real saved choice cannot leak in. |
+| `--persistent-state "$check_tmp/state.db"` | Keeps the record of what chezmoi last wrote out of the real state file. |
+| `--cache "$check_tmp/cache"` | Keeps downloaded and cached data out of the real cache. |
+| `--override-data '{"chezmoi":{"os":"darwin"}}'` | Fixes `.chezmoi.os`. Use `windows` to render `axpc` on a Mac. |
+
+Set the scratch home up once per machine and operating system pair, and keep the
+argument array in the shell for the commands that follow. The block is the one
+in [Render a machine in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home):
+
+```bash
+umask 022
+machine=axmb
+target_os=darwin
+check_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-check.XXXXXXXX")
+check_home="$check_tmp/home"
+mkdir -p "$check_home"
+printf '[data]\nmachine = "%s"\n' "$machine" > "$check_tmp/chezmoi.toml"
+check_args=(--source "$PWD" --destination "$check_home"
+  --config "$check_tmp/chezmoi.toml" --persistent-state "$check_tmp/state.db"
+  --cache "$check_tmp/cache" --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
+```
+
+`umask 022` matters: chezmoi derives file modes from the source attributes and
+the umask, so a different umask changes what the mode checks below report.
+Variables and arrays do not survive between separate tool calls or shells, so
+redefine them at the top of each script or session. Remove the scratch
+directory when you are done (`rm -rf "$check_tmp"`) and never point
+`--destination` at a directory you care about.
+
+chezmoi prints `warning: config file template has changed, run chezmoi init to
+regenerate config file` to standard error with this hand-written config. It is
+expected and harmless here. Do not run `chezmoi init` or `apply --init` to
+silence it; that would regenerate the scratch config from the init template and
+prompt.
+
+Then reproduce in the order that narrows the failure fastest:
+
+1. `chezmoi "${check_args[@]}" managed --include files` lists the target paths for this machine. A template error stops it, and the error names the template, line and column.
+2. `chezmoi "${check_args[@]}" apply --dry-run --verbose` prints every diff an apply would make, writes nothing and exercises every template.
+3. `chezmoi "${check_args[@]}" apply`, then `verify`, then `diff` confirm that an apply converges: `verify` exits 0 and the second `diff` is empty.
+
+With a fresh scratch home, the first `diff` and the dry run report every file as
+new. That is correct and is the baseline, not a finding.
+
+## Inspect template data
+
+Templates read `.machine` and `.machines` from data and `.chezmoi.os` and
+`.chezmoi.sourceDir` from chezmoi's own values. Print what a template would see:
+
+```bash
+chezmoi "${check_args[@]}" data --format json |
+  jq '{machine, machines, os: .chezmoi.os, sourceDir: .chezmoi.sourceDir}'
+```
+
+For `axmb` on macOS this reports `machine` as `axmb`, the three-entry
+`machines` map from [`config/.chezmoidata/machines.json`](../../../config/.chezmoidata/machines.json), `os`
+as `darwin` and `sourceDir` ending in `/config`. If `machine` is empty or wrong,
+the scratch config is not the one in use. If `os` is not what you expected, the
+`--override-data` value is malformed. `chezmoi data --format yaml` prints the
+same data as YAML.
+
+`.machines` comes from the static data directory. The init template runs before
+that data is loaded, so it reads the same JSON with `include` and `fromJson`
+instead. A change to the registry must work through both paths; see [Check
+machine selection](#check-machine-selection).
+
+## Render one template
+
+Render a single source file to standard output without writing anything:
+
+```bash
+# The deployed result for one target, as chezmoi would write it:
+chezmoi "${check_args[@]}" cat "$check_home/.claude/settings.json"
+
+# A source file executed as a template, by path:
+chezmoi "${check_args[@]}" execute-template --file config/dot_claude/settings.json.tmpl
+
+# An inline fragment, or one piped on standard input:
+chezmoi "${check_args[@]}" execute-template '{{ .machine }} {{ .chezmoi.os }} {{ get .machines .machine }}'
+echo '{{ template "check-machine" (dict "machines" .machines "machine" .machine "os" .chezmoi.os) }}ok' |
+  chezmoi "${check_args[@]}" execute-template
+```
+
+`cat` takes the target path inside the destination, not the source path. Pass
+absolute paths under `$check_home`. A relative path is resolved against the
+current directory and fails with `not in destination directory`. `cat` renders
+the final target contents, including `include`d bytes. `execute-template --file`
+runs one source file through the template engine and is the quickest loop while
+editing a template, because it does not need the rest of the tree to be valid.
+Pipe a JSON result through `jq` and a shell script through `bash -n` before
+judging it; see [Check generated formats](#check-generated-formats).
+
+To simulate the init template, which `execute-template` treats specially,
+add `--init` and answer its prompt. The template calls `promptChoiceOnce` with
+the prompt text `Machine`, and chezmoi keys a simulated answer by that prompt
+text, so the flag is `--promptChoice Machine=<name>`:
+
+```bash
+: > "$check_tmp/empty.toml"
+chezmoi --source "$PWD" --config "$check_tmp/empty.toml" --cache "$check_tmp/cache" \
+  --override-data '{"chezmoi":{"os":"darwin"}}' \
+  execute-template --init --promptChoice Machine=pbmb --file config/.chezmoi.toml.tmpl
+```
+
+This prints the `[data]` block the initialization would save:
+
+```text
+[data]
+    machine = "pbmb"
+```
+
+Pass an empty config such as the one above. `promptChoiceOnce` reuses a machine
+already saved in the config in use, so against the real config (or a scratch
+config that already has `machine`) the simulated answer is ignored and the
+saved value is returned. That is also how to test reuse: put `machine = "pbmb"`
+in the config file and the same command returns `pbmb` whatever the flag says.
+`--promptString` simulates `promptString` and `promptStringOnce` prompts and
+does not satisfy this template, which uses a choice; with it the template sees
+the literal prompt text as the machine and fails. Use `--promptBool`,
+`--promptInt` or `--promptMultichoice` only if a future init template uses the
+matching prompt function.
+
+## Compare source, target and destination
+
+Three names for one file cause most confusion: the *source* path under `config/`
+with chezmoi attributes in its name, the *target* path in the destination, and
+the file currently at that destination. Convert between them:
+
+```bash
+chezmoi "${check_args[@]}" source-path "$check_home/.claude/hooks/session-start.sh"
+chezmoi "${check_args[@]}" target-path "$PWD/config/dot_claude/settings.json.tmpl"
+```
+
+The first prints `.../config/dot_claude/hooks/executable_session-start.sh`. The
+second prints the path under `$check_home`. `source-path` also takes several
+targets in one call.
+
+List what chezmoi manages and what it ignores for this machine:
+
+```bash
+chezmoi "${check_args[@]}" managed --include files                           # 16 on macOS, 12 on Windows
+chezmoi "${check_args[@]}" managed --include files --path-style source-relative
+chezmoi "${check_args[@]}" managed --include dirs
+chezmoi "${check_args[@]}" managed --tree
+chezmoi "${check_args[@]}" ignored
+```
+
+`ignored` prints the targets [`config/.chezmoiignore`](../../../config/.chezmoiignore)
+excludes. For `axmb` and `pbmb` it prints nothing. For `axpc` it prints
+`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`. A file
+that is missing from `managed` and absent from `ignored` is either not a source
+file chezmoi recognizes, or its name has the wrong attribute; check the name
+against [chezmoi's source state attributes](https://www.chezmoi.io/reference/source-state-attributes/).
+The `.skill-locks/` and `.chezmoitemplates/` directories are not targets: the
+former is included as bytes by a template and the latter holds helpers.
+
+Compare content and metadata between source state and destination:
+
+```bash
+chezmoi "${check_args[@]}" diff                              # everything
+chezmoi "${check_args[@]}" diff "$check_home/.zshrc"         # one target
+chezmoi "${check_args[@]}" diff --exclude dirs,scripts       # drop entry types
+chezmoi "${check_args[@]}" diff --include files              # only files
+chezmoi "${check_args[@]}" diff --reverse "$check_home/.zshrc"
+chezmoi "${check_args[@]}" status
+chezmoi "${check_args[@]}" apply --dry-run --verbose
+chezmoi "${check_args[@]}" verify "$check_home/.zshrc"; echo $?
+```
+
+- In `diff`, lines removed are what is in the destination now and lines added are what an apply would write. `--reverse` flips that.
+- `diff` includes file mode changes (`old mode 100644` / `new mode 100755`) and type changes, so a missing `executable_` attribute shows here.
+- `status` prints two columns per path: the first letter is the difference between the last state chezmoi wrote and the destination, the second between the destination and the target state. `MM` means the destination was edited after chezmoi wrote it and an apply would overwrite that edit (observed for a local append and for a mode change). An empty `status` after apply means nothing differs.
+- `verify` exits 0 when every named target matches, and 1 when any differs. Give it a path to test one file.
+- `apply --dry-run --verbose` shows the diff and runs the apply logic, including every template, without writing.
+
+To exercise drift deliberately in a scratch home, edit a destination file or
+`chmod` it, then run `status`, `diff` and `verify`. Applying over a changed
+target stops with `has changed since chezmoi last wrote it; action?` and, with
+no terminal, leaves the file alone. `apply --force "$check_home/<path>"`
+overwrites it. Use `--force` only in a scratch home; on a real home it skips the
+prompt that protects local edits, which is the check the
+[apply procedure](../change-delivery.md#apply-a-merged-change-to-each-machine) relies on.
+
+### Compare two revisions
+
+To learn which machines a change affects, render both revisions for each
+machine and compare the results. Export the old revision with `git archive`
+rather than switching branches, so the working tree you are editing stays put:
+
+```bash
+umask 022
+base=origin/main    # the revision before the change
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX")
+mkdir "$scratch/old"
+git archive "$base" | tar -x -C "$scratch/old"
+render() {  # source machine os output-directory
+  mkdir -p "$4"
+  printf '[data]\nmachine = "%s"\n' "$2" > "$4.toml"
+  chezmoi --source "$1" --destination "$4" --config "$4.toml" \
+    --persistent-state "$4.db" --cache "$scratch/cache" \
+    --override-data "{\"chezmoi\":{\"os\":\"$3\"}}" apply
+}
+for pair in axmb:darwin pbmb:darwin axpc:windows; do
+  m=${pair%%:*}; o=${pair##*:}
+  render "$scratch/old" "$m" "$o" "$scratch/old-$m"
+  render "$PWD" "$m" "$o" "$scratch/new-$m"
+  if diff -rq "$scratch/old-$m" "$scratch/new-$m" >/dev/null; then
+    echo "$m: unchanged"
+  else
+    echo "$m: changed"; diff -rq "$scratch/old-$m" "$scratch/new-$m"
+  fi
+done
+rm -rf "$scratch"
+```
+
+The loop was run between two commits of this repository and listed the changed
+target for each machine. `diff -r` compares content only: a mode-only change
+(for example a new `executable_` prefix) shows as unchanged, so also compare
+`stat` output or run `chezmoi diff` against the old scratch home for any
+attribute change. The pair list must match
+[`machines.json`](../../../config/.chezmoidata/machines.json); update the loop
+when a machine is added.
+
+## Check machine selection
+
+Machine and operating system must agree, and the check must fire before any
+destination write. Two code paths enforce it, and a change to either needs both
+exercised:
+
+- **Initialization** ([`config/.chezmoi.toml.tmpl`](../../../config/.chezmoi.toml.tmpl)) filters the registry to machines whose OS equals `.chezmoi.os`, fails when none match, prompts for one with `promptChoiceOnce`, then runs the shared `check-machine` template. Because the prompt only offers matching names, a mismatched answer is rejected as an invalid choice before `check-machine` runs.
+- **Ordinary evaluation** ([`config/.chezmoiignore`](../../../config/.chezmoiignore)) calls `check-machine` with the saved machine and `.chezmoi.os`. This runs on `managed`, `diff`, `apply` and `verify`, so a wrong saved machine stops all of them.
+
+Exercise the supported pairs and the rejected pairs. With the init simulation
+from [Render one template](#render-one-template), and an empty config:
+
+| OS | Machine answer | Result |
+| --- | --- | --- |
+| `darwin` | `axmb` or `pbmb` | Prints the `[data]` block. |
+| `windows` | `axpc` | Prints the `[data]` block. |
+| `windows` | `axmb` | Fails with `axmb: invalid choice`. |
+| `darwin` | `axpc` | Fails with `axpc: invalid choice`. |
+| `darwin` | `nosuch` | Fails with `nosuch: invalid choice`. |
+| `linux` | any | Fails with `No machine is configured for operating system linux`. |
+
+For ordinary evaluation, set the scratch config's `machine` to a name that
+disagrees with the overridden OS and run a command that evaluates the source:
+
+```bash
+printf '[data]\nmachine = "axpc"\n' > "$check_tmp/chezmoi.toml"
+chezmoi --source "$PWD" --destination "$check_home" --config "$check_tmp/chezmoi.toml" \
+  --persistent-state "$check_tmp/state.db" --cache "$check_tmp/cache" \
+  --override-data '{"chezmoi":{"os":"darwin"}}' apply
+ls -A "$check_home"
+```
+
+`apply` fails with `Machine "axpc" is not configured for operating system
+darwin`, and `ls` prints nothing. An empty destination after the failed command
+is the evidence that rejection came before any write. Repeat with `managed` and
+`apply --dry-run` for the same conclusion. Check each combination of the three
+registry entries and the two operating systems after changing the registry or
+either template: three supported pairs render, and each of the other three
+combinations fails.
+
+Explicit reselection is `chezmoi init --prompt` on a real machine. That
+command changes the real config, so test the prompt logic with the simulation
+above and do not run reselection to test.
+
+## Check attributes and modes
+
+chezmoi encodes permissions in source names. With `umask 022`, `executable_`
+yields `0755`, `private_` makes a directory `0700` and an ordinary file is `0644`. After applying to a scratch home on macOS, read
+the modes back:
+
+```bash
+stat -f '%Lp %N' "$check_home/.claude/hooks/session-start.sh" \
+  "$check_home/.claude/statusline.sh" "$check_home/.config/karabiner" \
+  "$check_home/.config/karabiner/karabiner.json" "$check_home/.ssh" \
+  "$check_home/.ssh/config"
+```
+
+Expected: `755` for the two Claude scripts, `700` for `.config/karabiner` and
+`.ssh`, and `644` for the two JSON and config children (BSD `stat` on macOS; use
+`stat -c '%a %n'` with GNU coreutils). To see the target state without applying, dump it:
+
+```bash
+chezmoi "${check_args[@]}" dump --format json "$check_home/.claude/hooks/session-start.sh" |
+  jq -c 'to_entries[] | {key, type: .value.type, perm: .value.perm}'
+```
+
+`perm` is decimal: `493` is `0755`. To check that drift is detected and
+repaired, `chmod 644` a script in the scratch home, confirm that `diff` shows
+`old mode 100644` / `new mode 100755` and `verify` exits 1, then `apply --force`
+that one path and confirm `755` again. When moving a source file, check that the
+new name keeps its `executable_` and `private_` prefixes by running this
+before and after.
+
+## Check generated formats
+
+A template can render without error and still produce a broken file. Parse
+what was applied to the scratch home:
+
+```bash
+jq empty "$check_home/.claude/settings.json"
+jq empty "$check_home/.agents/.skill-lock.json"
+cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"
+cmp "$check_home/.agents/AGENTS.md" "$check_home/.codex/AGENTS.md"
+bash -n "$check_home/.claude/hooks/session-start.sh"
+bash -n "$check_home/.claude/statusline.sh"
+echo '{}' | bash "$check_home/.claude/statusline.sh"
+```
+
+- `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise. Karabiner's `karabiner.json` on macOS is parsed the same way.
+- `cmp` of the lockfile proves that the template included the machine's lockfile as literal bytes.
+- `cmp` of the two agreements proves that the shared template renders the same text for both hosts.
+- `bash -n` parses a script without running it. It cannot find a missing command; run the status line with fixture JSON, including missing values such as `{}`, to see whether it degrades gracefully.
+- For TOML (`mise.toml`, `starship.toml`), use any available TOML parser, for example `tomllib` from Python 3.11 or later. This repository names no parser, and macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it.
+- To check the private-machine text, render the agreement for `axpc` or `axmb` and search it: `chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'` must print nothing.
+
+Do not run a shell script that touches the real home as part of this check. Hook
+and status-line behavior that depends on the real environment (a new shell, a
+real `PATH`, a Claude session) needs its own isolated shell or harness session;
+see [Verification commands](./verification-commands.md#checks-for-each-surface).
+
+## Windows evidence
+
+A macOS or Linux host can render the Windows machine by overriding the
+operating system, and doing so shows real evidence about what the templates
+produce. It does not show what Windows does with that output.
+
+| Question | Evidence a substituted-OS render gives | What needs a native Windows run |
+| --- | --- | --- |
+| Which files `axpc` receives | `managed --include files` prints twelve entries and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
+| What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
+| Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
+| Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
+| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship. |
+| Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
+
+When you report results, label each as rendered on a substituted OS or run
+natively, and list the native checks you could not run as unverified. A
+passing substituted-OS render is never reported as native Windows support.
+
+Back to [Testing](./index.md).

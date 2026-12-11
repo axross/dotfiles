@@ -1,7 +1,7 @@
 ---
-type: Architecture
-title: Machines and source layout
-description: The supported machines, their operating systems, template data and deployed files under config.
+type: "Architecture"
+title: "Machines and source layout"
+description: "The supported machines, their operating systems, template data and deployed files under config."
 ---
 
 # Machines and source layout
@@ -43,7 +43,7 @@ lockfiles remain separate, byte-preserved JSON files under
 `config/.skill-locks/<machine>.json` and are included as literal bytes by the
 lockfile template. Only the reusable machine-validation helper belongs in
 `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
-installed by the CLI. [Skill sets](./agent-skills/skill-sets.md) describes that
+installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
 ownership.
 
 ## Deployed files
@@ -88,7 +88,21 @@ agreement data, and use the skills CLI on that machine to generate its global
 lockfile. Record the CLI output without editing its JSON. Define any changed
 platform targets in `.chezmoiignore` and document the deployed paths here.
 
+Several pages and templates spell the machine names out instead of reading the
+registry, so a new machine is not complete until each one lists it. Update the
+following, then run `grep -rIn axmb . --exclude-dir=.git --exclude-dir=.agents --exclude-dir=skills --exclude-dir=config`
+from the checkout and read every hit, since the list can drift:
+
+- the [affected-machines table and own-machine and handoff steps in change delivery](./contributing/change-delivery.md#decide-the-affected-machines);
+- the "Machines affected" and "Post-merge apply" sections of
+  [the pull request template](../.github/pull_request_template.md);
+- the machine names in [REVIEW.md](../REVIEW.md) and [AGENTS.md](../AGENTS.md#machines-and-deployed-configuration);
+- the machine and OS pairs in the
+  [debugging procedure](./contributing/testing/debugging-configuration.md), which include its pair loop and its table of accepted and rejected pairs;
+- the machine rows and counts in [Verification commands](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface);
+- the [glossary](./glossary.md) entry for a machine and the machine choices in [README](../README.md#setup).
+
 Render and apply the proposed machine into an isolated home, check that its
 paths and identity match the intended machine, and test it on its OS before
 claiming native support. Reject unknown names and unsupported combinations
-before writing home files. See [verification](../AGENTS.md#verification).
+before writing home files. See [verification](./contributing/testing/verification-commands.md).

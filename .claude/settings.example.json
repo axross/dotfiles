@@ -1,0 +1,25 @@
+{
+	"effortLevel": "xhigh",
+	"env": {
+		"OTEL_METRICS_INCLUDE_ENTRYPOINT": "true",
+		"OTEL_RESOURCE_ATTRIBUTES": "repository=dotfiles"
+	},
+	"permissions": {
+		"allow": [
+			"mcp__claude-code-remote__subscribe_pr_activity",
+			"mcp__claude-code-remote__unsubscribe_pr_activity"
+		]
+	},
+	"hooks": {
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/project-entry.sh\""
+					}
+				]
+			}
+		]
+	}
+}

@@ -1,7 +1,7 @@
 ---
-type: Procedure
-title: Homebrew packages
-description: Install or update the macOS packages declared in the applied Brewfile.
+type: "Procedure"
+title: "Homebrew packages"
+description: "Install or update the macOS packages declared in the applied Brewfile."
 ---
 
 # Homebrew packages

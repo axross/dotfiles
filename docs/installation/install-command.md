@@ -1,7 +1,7 @@
 ---
-type: Specification
-title: Applying configuration
-description: How chezmoi chooses this repository's source root and machine data, previews changes and applies configuration.
+type: "Specification"
+title: "Applying configuration"
+description: "How chezmoi chooses this repository's source root and machine data, previews changes and applies configuration."
 ---
 
 # Applying configuration
@@ -74,7 +74,7 @@ by mise. `re-add` preserves template sources rather than replacing them with
 home-side output. See [chezmoi edit](https://www.chezmoi.io/reference/commands/edit/)
 and [re-add](https://www.chezmoi.io/reference/commands/re-add/).
 
-[Managing skills](../agent-skills/managing-skills.md#record-a-global-lockfile)
+[Install and manage skills](../contributing/ai-agents/install-skills.md#record-a-global-lockfile)
 owns adoption of the generated global lockfile. Capture its CLI changes before
 a later apply. Ordinary directories preserve unmanaged children.
 

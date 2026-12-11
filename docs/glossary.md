@@ -1,0 +1,31 @@
+---
+type: "Definition"
+title: "Glossary"
+description: "Distinguish common project terms and find the page that defines a specialized word."
+---
+
+# Glossary
+
+## Configuration terms
+
+**Machine** names one managed computer and fixes its operating system: `axmb` (private Mac), `pbmb` (Parsable work Mac) and `axpc` (private Windows). The init template saves the choice once; a machine and OS that disagree stop evaluation before any write. [Machines and source layout](./profiles.md) · [Check machine selection](./contributing/testing/debugging-configuration.md#check-machine-selection)
+
+**Source state**, **target** and **destination** are three views of one file. The source state is what lives under `config/` with chezmoi attributes in its name, such as `executable_session-start.sh`. The target is the file chezmoi computes from it for the selected machine. The destination is the file that currently exists in the home directory. `diff` compares target with destination. [Compare source, target and destination](./contributing/testing/debugging-configuration.md#compare-source-target-and-destination)
+
+**Managed file** is a target chezmoi deploys for the selected machine, as `chezmoi managed --include files` lists it: sixteen on macOS and twelve on Windows. A path that `config/.chezmoiignore` excludes for a machine is not managed there. [Deployed files](./profiles.md#deployed-files)
+
+**Scratch home** is a temporary destination directory with its own chezmoi config, state and cache, used to render and apply a machine without touching the real home. A render there with a substituted OS is evidence about template output, not native runtime evidence. [Render a machine in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home) · [Windows evidence](./contributing/testing/debugging-configuration.md#windows-evidence)
+
+**Global skill set** and **project skill set** are the two places agent skills live. The global set is installed by the skills CLI into `~/.agents/skills/`, may contain private content and is recorded only by each machine's generated lockfile under `config/.skill-locks/`. The project set's bodies, links and `skills-lock.json` are committed, and a session reads a project copy by its path. Some skills are in both sets. [Skill sets](./contributing/ai-agents/skill-sets.md) · [Global skill bodies stay out of the repository](./governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository)
+
+## Delivery terms
+
+**Tracking issue** holds a change's canonical plan in its body and its recoverable run state in append-only comments. A change is complete when its scope is integrated and each affected machine has the merge applied. [Tracking issue completion](./contributing/change-delivery.md#tracking-issue-completion)
+
+**Delivery grant** (standing delivery grant) is the maintainer's standing authorization for agent runs to create the tracking issue, publish the plan, push the working branch, open the draft pull request, request review, address findings and move to ready, and after merge to apply the change to the run's own machine. It excludes merge, pushes to `main`, force-push and settings or secrets changes. [Authorizing delivery operations](./governance/change-authority.md#authorizing-delivery-operations)
+
+**Loop driver** is the agent that owns a change's progression through the Change Loop and its run state, as opposed to a subagent staffed for one checkpoint. [The Change Loop](./contributing/change-delivery.md#the-change-loop)
+
+**Plan review**, **pre-push review** and **post-push review** are the three review terms. Plan review judges the plan before approval, pre-push review judges the local change before it is pushed, and both return privately to the driver. Post-push review is posted on the draft pull request, by default through the Claude CI review requested with an `@claude review` comment, and gates readiness. [Review terms](./governance/post-push-review.md#review-terms)
+
+**Run state** is the recoverable record of a run: its phase, routes, review rounds, created resources and, after merge, the per-machine apply result. It is kept as append-only comments on the tracking issue. [Save and resume run state](./contributing/change-delivery.md#save-and-resume-run-state) · [Write a checkpoint](./contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)

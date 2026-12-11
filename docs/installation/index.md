@@ -7,4 +7,4 @@ with explicit commands after inspecting the applied files.
 - [Homebrew packages](./homebrew.md) — install or update the macOS Brewfile.
 - [mise tools](./mise.md) — trust home configuration and install its selected tools.
 - [Updating packages](./updating.md) — update packages or tools after setup.
-- [Restoring global skills](../agent-skills/managing-skills.md#restore-global-skills) — install the selected machine's skill set and record CLI output.
+- [Restoring global skills](../contributing/ai-agents/install-skills.md#restore-global-skills) — install the selected machine's skill set and record CLI output.

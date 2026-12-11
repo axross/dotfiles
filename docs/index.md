@@ -1,13 +1,37 @@
 ---
 okf_version: "0.3"
-title: Dotfiles documentation
-description: Apply macOS and Windows configuration with chezmoi, install packages explicitly and maintain agent skills.
+title: "Dotfiles documentation"
+description: "Apply macOS and Windows configuration with chezmoi, install packages explicitly, and make, verify and deliver a change to the repository."
 ---
 
 # Dotfiles documentation
 
+Choose the question you need to answer. Each subject index links to its current sources.
+
+## Using the configuration
+
 - [Setting up a machine](./setting-up-a-machine.md) — install chezmoi, select the machine, apply settings and install tools and skills.
 - [Machines and source layout](./profiles.md) — find a deployed file, understand templates and add a machine.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew and mise, or update packages.
-- [Agent skills](./agent-skills/index.md) — find the global and project sets, restore skills and record CLI changes.
-- [Placing a documentation change](./contributing/documentation.md) — choose the owning page and run the documentation check.
+
+## Changing the repository
+
+- [Contributing](./contributing/index.md) — make, verify and deliver a change, configure a coding agent and place a documentation change.
+- [Governance](./governance/index.md) — determine who may authorize an action, when to stop and what requires fresh approval.
+- [Operations](./operations/index.md) — run, verify or recover the pull request review workflow and its secrets.
+
+## Common questions
+
+- [Set up a new machine](./setting-up-a-machine.md#initialize-and-apply)
+- [Find which files a machine receives](./profiles.md#deployed-files)
+- [Add a machine](./profiles.md#add-a-machine)
+- [Preview and apply a change from GitHub](../README.md#apply-dotfiles-to-a-machine)
+- [Verify a configuration change in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home)
+- [Debug a template or a wrong file on one machine](./contributing/testing/debugging-configuration.md)
+- [Deliver a change and apply it after merge](./contributing/change-delivery.md)
+- [Find who may merge, push or change settings](./governance/change-authority.md#authorizing-delivery-operations)
+- [Restore or record global agent skills](./contributing/ai-agents/install-skills.md)
+- [Choose a home and OKF type for new documentation](./contributing/documentation.md#choose-a-subject)
+- [Look up a project term](./glossary.md)
+
+[Repository introduction](../README.md) · [Agent agreement](../AGENTS.md)

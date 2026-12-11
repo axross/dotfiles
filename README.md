@@ -41,17 +41,25 @@ Chezmoi reads the files and templates in the local checkout's `config/` director
 and writes the selected machine's settings to your home directory.
 
 1. **Check for edits on this machine** before pulling changes from GitHub.
-   Run `chezmoi diff`. If you want to keep edits made at home,
+   Run `chezmoi diff` with the checkout on `main` (step 2 says how to get
+   there); on a working branch the diff shows that branch's unmerged edits,
+   not edits made at home. If you want to keep edits made at home,
    [bring them into the checkout](#bring-machine-changes-back-into-dotfiles)
    and commit them before pulling. If `XDG_STATE_HOME` is set and you changed
-   global skills, also [compare and record the CLI's active lockfile](./docs/agent-skills/managing-skills.md#record-a-global-lockfile).
-   Changes to that file do not appear in `chezmoi diff`.
+   global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile).
+   Changes to that file do not appear in `chezmoi diff`. When you are about to
+   pull, `chezmoi diff` on `main` should print nothing, so that the diff in step 3 comes
+   from the pull alone.
 
-2. **Get changes from GitHub** with `chezmoi git -- pull --ff-only`. Skip this
-   step on first setup or if you only want to apply a local source edit.
-   If both checkouts have new commits, the pull stops. Run `chezmoi cd` and
-   reconcile the commits with Git, keeping the intended changes from both
-   machines before continuing.
+2. **Get changes from GitHub.** This step is only for pulling changes from
+   GitHub; skip all of it on first setup or if you only want to apply a local
+   source edit, which may leave the checkout on a working branch with
+   uncommitted edits. To pull, run `chezmoi git -- status -sb`; the checkout
+   must be clean and on `main` tracking `origin/main`. If a working branch is
+   checked out, run `chezmoi git -- switch main` once its tree is clean, and stop
+   if it is not. Then run `chezmoi git -- pull --ff-only`. If both checkouts
+   have new commits, the pull stops. Run `chezmoi cd` and reconcile the commits
+   with Git, keeping the intended changes from both machines before continuing.
 
 3. **Preview the changes** with `chezmoi diff`. It shows what an apply would
    change in your home directory. Check any unexpected removals before applying.
@@ -78,8 +86,8 @@ want, use `chezmoi edit` to combine them in the source, then preview again.
 | --- | --- |
 | A managed file copied as-is, such as the global Git ignore file | If you want the entire home version, run `chezmoi re-add "$HOME/.gitignore_global"`. This replaces the source file with the home copy. |
 | A file generated from a template, such as `~/mise.toml` | Run `chezmoi edit "$HOME/mise.toml"` and make the intended edit in the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/mise.toml"`. |
-| A new file you want to manage | Run `chezmoi add` with the file's path after checking that its contents belong in this public repository. For a machine-specific file, limit its targets in `config/.chezmoiignore`. Update the [deployment inventory](./docs/profiles.md#deployed-files) and the file counts in this README and `AGENTS.md`. |
-| The global skill lockfile | Follow [Record a global lockfile](./docs/agent-skills/managing-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
+| A new file you want to manage | Run `chezmoi add` with the file's path after checking that its contents belong in this public repository. For a machine-specific file, limit its targets in `config/.chezmoiignore`. Update the [deployment inventory](./docs/profiles.md#deployed-files), the file counts in [Verification commands](./docs/contributing/testing/verification-commands.md) and step 4 of [Setup](#setup). |
+| The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
 
 Both `~/.agents/AGENTS.md` and `~/.codex/AGENTS.md` use the same agreement.
 To keep an edit from either copy, put it in the shared template with
@@ -93,13 +101,36 @@ matches what you want, run `chezmoi apply -v` and `chezmoi verify`. This updates
 both copies of the shared agreement even if you edited only one at home.
 
 To share the change, run `chezmoi cd`, check `git status` and stage the intended
-source files. Review `git diff --cached` before you commit and push. On each
-other machine, follow [Apply dotfiles to a machine](#apply-dotfiles-to-a-machine).
+source files on a working branch named as
+[Branches and Merging](./docs/governance/change-authority.md#branches-and-merging)
+requires. Review `git diff --cached` before you commit, push the branch and
+open a pull request; `main` takes changes only through a merged pull request.
+After the merge, on each affected machine, follow
+[Apply dotfiles to a machine](#apply-dotfiles-to-a-machine).
+
+## Development
+
+Agent sessions and people change this repository the same way: a tracking
+issue with an approved plan, a working branch, verification in a scratch home,
+a draft pull request, a post-push review, and the maintainer's merge, followed
+by applying the change on each affected machine. Read these guides before
+making a change:
+
+- [Contributor agreement](./AGENTS.md) — working rules for agent sessions.
+- [Change delivery](./docs/contributing/change-delivery.md) — plan, verify,
+  review and deliver a change, then apply it after the merge.
+- [Verification commands](./docs/contributing/testing/verification-commands.md)
+  — the checks for each changed surface, run against a scratch home.
+- [Debugging configuration](./docs/contributing/testing/debugging-configuration.md)
+  — reproduce and inspect a rendered file without touching a real home.
+- [Agent sessions](./docs/contributing/ai-agents/sessions.md) — settings, hooks
+  and the `investigator`, `implementer` and `reviewer` subagents.
+- [Review policy](./REVIEW.md) — what every review of this repository checks.
 
 ## Documentation
 
 - [Machines and source layout](./docs/profiles.md) — machine selection, templates and deployed paths.
 - [Installation](./docs/installation/index.md) — applying configuration and running package commands.
-- [Agent skills](./docs/agent-skills/index.md) — global and project sets and their lockfiles.
-- [Agent agreement](./AGENTS.md) — contributor workflow and verification.
+- [Agent skills](./docs/contributing/ai-agents/skill-sets.md) — global and project sets and their lockfiles.
+- [Agent agreement](./AGENTS.md) — contributor workflow and agent rules.
 - [Documentation index](./docs/index.md) — every procedure and design reference.

@@ -1,0 +1,15 @@
+# Development agents
+
+Configure a coding agent, install and verify its skills, or resume its work.
+
+- [Agent Sessions](./sessions.md) — Select the checkout, understand and recover the settings file, and learn the project-entry hook, how the global session-start hook supplies mise and the subagent definitions.
+- [Agent Skills](./skill-conventions.md) — Apply project skills, identify applicable rules and handle departures from installed guidance.
+- [Skill sets](./skill-sets.md) — Compare the global and project skill sets, their upstreams, lockfiles and overlap, and know which copy a host selects.
+- [Install and manage skills](./install-skills.md) — Refresh the project set, handle upstream renames, verify loading in the active host, and restore, change and record the global set.
+- [Host delivery and reviewer selection](./host-delivery.md) — Wait on CI and review across hosts, select subagents across hosts, use Codex subagents and record an unavailable role.
+- [Save and resume a development run](./run-state-checkpoints.md) — Write issue or PR checkpoints and recover the approved plan, authority, next action and the machines still to apply.
+
+## Related decisions
+
+- [Find active skill exceptions by task](../../governance/skill-exceptions/index.md) — Check the scope of an adopted departure or outstanding verification gap.
+- [Check which delivery actions the maintainer has authorized](../../governance/change-authority.md)
