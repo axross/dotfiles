@@ -75,31 +75,16 @@ with `winget install --id <id> -e`, using the `id` from the file, and rerun
 ## Move an existing machine onto the file
 
 A machine set up before this file may still run a standalone
-`~\.local\bin\mise.exe` and a mise-installed Starship. After the apply
-succeeds, remove the old copies so each tool has one installer. Open a new
-terminal after the apply so that `PATH` includes WinGet's mise; a running shell
-keeps its old `PATH`.
+`~\.local\bin\mise.exe` and a mise-installed Starship. Once `chezmoi apply` has
+deployed `~/mise.toml` without Starship and `winget configure` has succeeded,
+remove the old copies so each tool has one installer. Open a new terminal after
+`winget configure` so that `PATH` includes WinGet's mise; a running shell keeps
+its old `PATH`.
 
-`~\.local\bin` comes before WinGet's directories in the user `PATH`, so the old
-`mise.exe` shadows the WinGet copy until it is removed. The WinGet package ships
-its own `mise-shim.exe` beside its `mise.exe`, so the standalone
-`mise-shim.exe` goes too.
-
-```powershell
-where.exe mise
-Remove-Item -LiteralPath "$HOME\.local\bin\mise.exe", "$HOME\.local\bin\mise-shim.exe" -Confirm
-mise -C "$HOME" uninstall starship --all
-mise reshim
-```
-
-Installed tools under `%LOCALAPPDATA%\mise` stay in place for the new binary.
-Apply the configuration first, so that `~/mise.toml` no longer lists Starship;
-otherwise a later `mise install` or `mise exec` installs it again.
-
-A PowerShell profile may call the old binary by its path, for example
-`& "$HOME\.local\bin\mise.exe" activate pwsh`. Removing the file then makes
-that shell print an error at startup. Windows PowerShell 5.1 and PowerShell 7
-have separate `$PROFILE` files; run this in each and read the hits:
+First fix any PowerShell profile that calls the old binary by its path, for
+example `& "$HOME\.local\bin\mise.exe" activate pwsh`, because removing the
+file would make that shell print an error at startup. Windows PowerShell 5.1 and
+PowerShell 7 have separate `$PROFILE` files; run this in each and read the hits:
 
 ```powershell
 $profiles = $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost |
@@ -110,13 +95,32 @@ if ($profiles) { Select-String -LiteralPath $profiles -Pattern 'mise|starship' }
 Replace a call by path with `(&mise activate pwsh) | Out-String | Invoke-Expression`,
 and a Starship call through `mise exec` with `Invoke-Expression (&starship init powershell)`,
 as [Windows setup](../setting-up-a-machine.md#windows) gives them. The profiles
-stay unmanaged. Then open a new shell and check that:
+stay unmanaged.
+
+`~\.local\bin` comes before WinGet's directories in the user `PATH`, so the old
+`mise.exe` shadows the WinGet copy until it is removed. Observed on 2026-12-12
+with WinGet's `jdx.mise` 2026.12.6, the package ships its own `mise-shim.exe`
+beside its `mise.exe`, so the standalone `mise-shim.exe` goes too. Then remove
+the old copies:
+
+```powershell
+where.exe mise
+Remove-Item -LiteralPath "$HOME\.local\bin\mise.exe", "$HOME\.local\bin\mise-shim.exe" -Confirm
+mise -C "$HOME" uninstall starship --all
+mise reshim
+```
+
+Installed tools under `%LOCALAPPDATA%\mise` stay in place for the new binary.
+Run `chezmoi apply` before removing Starship, so that the deployed `~/mise.toml`
+no longer lists it; otherwise a later `mise install` or `mise exec` installs it
+again. Then open a new shell and check that:
 
 - `where.exe mise` lists the WinGet `jdx.mise` path only.
 - `where.exe starship` lists `C:\Program Files\starship\bin\starship.exe` only.
 - `powershell.exe -NoLogo -Command exit 0` and `pwsh -NoLogo -Command exit 0`
-  exit 0 and print no error. mise's activation in Windows PowerShell 5.1 prints
-  a chpwd warning on stdout, which is expected.
+  exit 0 and print no error. Observed on 2026-12-12 with `jdx.mise` 2026.12.6,
+  mise's activation in Windows PowerShell 5.1 prints a chpwd warning on stdout,
+  which is expected; a later mise version may change that.
 - `mise -C "$HOME" ls --current` no longer lists Starship.
 
 Update mise and Starship through the file, not through `mise self-update` or a
@@ -156,6 +160,7 @@ update path as the rest; `where.exe rg` lists only a path under WinGet's
 
 The first `test` or apply downloads the `Microsoft.WinGet.DSC` module from the
 PowerShell Gallery into `%LOCALAPPDATA%\Microsoft\WinGet\Configuration\Modules`.
+On `axpc`, winget 1.30.320 used module 1.29.380 (observed 2026-12-12).
 WinGet asks to accept the configuration agreement before running it. Some
 installers may raise a UAC prompt, so apply from an interactive session. Read a
 failing resource's output, fix the cause and rerun the command; resources that
@@ -164,4 +169,4 @@ do not depend on the failed one still run.
 The file uses the `.winget` extension that Microsoft names as the convention
 for configuration files. See [WinGet Configuration](https://learn.microsoft.com/en-us/windows/package-manager/configuration/),
 [authoring a configuration file](https://learn.microsoft.com/en-us/windows/package-manager/configuration/create)
-and the [`WinGetPackage` resource source](https://github.com/microsoft/winget-cli/blob/master/src/PowerShell/Microsoft.WinGet.DSC/Microsoft.WinGet.DSC.psm1).
+and the [`WinGetPackage` resource source](https://github.com/microsoft/winget-cli/blob/000f6b55151cb0f1afd2933bb54c62a4724b9ca8/src/PowerShell/Microsoft.WinGet.DSC/Microsoft.WinGet.DSC.psm1) at the commit of the `v1.29.380` tag, which matches the module version observed above.

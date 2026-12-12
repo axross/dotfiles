@@ -144,7 +144,7 @@ WinGet; a render on another OS cannot run it, so report it as unverified there.
 Applying the file installs and upgrades packages and stays the machine owner's
 explicit command. `winget configure test` changes no package, but it needs
 `--accept-configuration-agreements` and may download and run DSC resources, so
-leave it to the owner too; see [WinGet packages](../../installation/winget.md).
+leave it to the owner too, unless the approved plan grants it to the agent; see [WinGet packages](../../installation/winget.md).
 
 ### Attributes and modes
 
