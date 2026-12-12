@@ -161,10 +161,11 @@ chezmoi "${check_args[@]}" ignored
 ```
 
 `ignored` prints the targets [`config/.chezmoiignore`](../../../config/.chezmoiignore)
-excludes. For `axmb` and `pbmb` it prints `configuration.winget`. For `axpc` it prints
-`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`. A file
-that is missing from `managed` and absent from `ignored` is either not a source
-file chezmoi recognizes, or its name has the wrong attribute; check the name
+excludes. For `axmb` and `pbmb` it prints `configuration.winget`. For `axpc` it
+prints `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and
+`Repositories`. A file that is missing from `managed` and absent from `ignored`
+is either not a source file chezmoi recognizes, or its name has the wrong
+attribute; check the name
 against [chezmoi's source state attributes](https://www.chezmoi.io/reference/source-state-attributes/).
 The `.skill-locks/` and `.chezmoitemplates/` directories are not targets: the
 former is included as bytes by a template and the latter holds helpers.

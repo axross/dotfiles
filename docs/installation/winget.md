@@ -53,8 +53,8 @@ package and upgrades an outdated one, like `brew bundle install --upgrade`. For
 the same reason `test` reports an installed package as out of the desired state
 while an update is available, so an out-of-state unit that
 `winget list --id <id> -e --upgrade-available` also lists is waiting for an
-upgrade, not broken. Apply the file to upgrade it. Removing an entry from the file uninstalls nothing; cleanup
-is an explicit owner operation.
+upgrade, not broken. Apply the file to upgrade it. Removing an entry from the
+file uninstalls nothing; cleanup is an explicit owner operation.
 
 ## When an upgrade fails
 
@@ -76,7 +76,9 @@ with `winget install --id <id> -e`, using the `id` from the file, and rerun
 
 A machine set up before this file may still run a standalone
 `~\.local\bin\mise.exe` and a mise-installed Starship. After the apply
-succeeds, remove the old copies so each tool has one installer.
+succeeds, remove the old copies so each tool has one installer. Open a new
+terminal after the apply so that `PATH` includes WinGet's mise; a running shell
+keeps its old `PATH`.
 
 `~\.local\bin` comes before WinGet's directories in the user `PATH`, so the old
 `mise.exe` shadows the WinGet copy until it is removed. The WinGet package ships
@@ -113,7 +115,8 @@ stay unmanaged. Then open a new shell and check that:
 - `where.exe mise` lists the WinGet `jdx.mise` path only.
 - `where.exe starship` lists `C:\Program Files\starship\bin\starship.exe` only.
 - `powershell.exe -NoLogo -Command exit 0` and `pwsh -NoLogo -Command exit 0`
-  print nothing and exit 0.
+  exit 0 and print no error. mise's activation in Windows PowerShell 5.1 prints
+  a chpwd warning on stdout, which is expected.
 - `mise -C "$HOME" ls --current` no longer lists Starship.
 
 Update mise and Starship through the file, not through `mise self-update` or a
@@ -153,7 +156,8 @@ update path as the rest; `where.exe rg` lists only a path under WinGet's
 
 The first `test` or apply downloads the `Microsoft.WinGet.DSC` module from the
 PowerShell Gallery into `%LOCALAPPDATA%\Microsoft\WinGet\Configuration\Modules`.
-WinGet asks to accept the configuration agreement before running it. Read a
+WinGet asks to accept the configuration agreement before running it. Some
+installers may raise a UAC prompt, so apply from an interactive session. Read a
 failing resource's output, fix the cause and rerun the command; resources that
 do not depend on the failed one still run.
 

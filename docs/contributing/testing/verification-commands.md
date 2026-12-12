@@ -141,8 +141,10 @@ winget configure validate -f config/configuration.winget
 
 Expect `Validation found no issues.` This check needs native Windows with
 WinGet; a render on another OS cannot run it, so report it as unverified there.
-`winget configure test` and apply install and upgrade packages and stay the
-machine owner's explicit commands; see [WinGet packages](../../installation/winget.md).
+Applying the file installs and upgrades packages and stays the machine owner's
+explicit command. `winget configure test` changes no package, but it needs
+`--accept-configuration-agreements` and may download and run DSC resources, so
+leave it to the owner too; see [WinGet packages](../../installation/winget.md).
 
 ### Attributes and modes
 
@@ -155,9 +157,9 @@ Windows. See [Check attributes and modes](./debugging-configuration.md#check-att
 Check TOML syntax using an available parser, for example `tomllib` from Python
 3.11 or later, against the rendered `mise.toml` and `starship.toml` for each
 machine. Confirm the selected mise definitions: the shared tools for every
-machine and the two Windows tools, PowerShell and Python, only for `axpc`. After applying to a real
-home, `mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` show what
-mise resolved.
+machine and the two Windows tools, PowerShell and Python, only for `axpc`.
+After applying to a real home, `mise -C "$HOME" config ls` and
+`mise -C "$HOME" ls --current` show what mise resolved.
 
 ### Agreement text
 
