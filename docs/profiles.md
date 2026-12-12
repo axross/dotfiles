@@ -66,13 +66,16 @@ macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`.
 
-Windows receives the twelve common payloads. Its `~/mise.toml` includes the
-three Windows tools as well as the shared tools. Its managed Git and SSH entry
-files include `~/.gitconfig.local` and `~/.ssh/config.local` for owner-managed
-identity, signing and host settings. Git for Windows supplies Bash for the
-managed `.sh` files. Claude's Windows status line uses
-its supplied JSON usage values. The Windows PowerShell profiles remain
-manual. [Windows setup](./setting-up-a-machine.md#windows) covers shell
+Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
+the Brewfile, to the twelve common payloads, making thirteen. Its `~/mise.toml`
+includes the two Windows tools, PowerShell and Python, as well as the shared
+tools. Starship and mise itself come from the WinGet file, not from `mise.toml`,
+and [WinGet packages](./installation/winget.md) covers applying it. Its managed
+Git and SSH entry files include `~/.gitconfig.local` and `~/.ssh/config.local`
+for owner-managed identity, signing and host settings. Git for Windows supplies
+Bash for the managed `.sh` files. Claude's Windows status line uses its
+supplied JSON usage values. The Windows PowerShell profiles remain manual.
+[Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation and machine-local configuration adoption.
 
 `config/mise.toml.tmpl` generates `~/mise.toml`; its `.tmpl` suffix keeps mise

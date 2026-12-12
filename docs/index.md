@@ -12,7 +12,7 @@ Choose the question you need to answer. Each subject index links to its current 
 
 - [Setting up a machine](./setting-up-a-machine.md) — install chezmoi, select the machine, apply settings and install tools and skills.
 - [Machines and source layout](./profiles.md) — find a deployed file, understand templates and add a machine.
-- [Installation](./installation/index.md) — apply configuration, manage Homebrew and mise, or update packages.
+- [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
 
 ## Changing the repository
 

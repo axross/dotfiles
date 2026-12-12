@@ -7,10 +7,11 @@ description: Inspect and trust the generated home configuration, install tools a
 # mise tools
 
 The machine owner runs mise after applying configuration. The macOS Brewfile
-installs mise. On Windows, install mise before these commands.
+installs mise. On Windows, the [WinGet Configuration file](./winget.md)
+installs mise and Starship before these commands.
 
 `config/mise.toml.tmpl` generates `~/mise.toml` with the common tools and,
-on `axpc`, PowerShell, Python and Starship. Inspect the generated file, then
+on `axpc`, PowerShell and Python. Inspect the generated file, then
 trust it and install its tools:
 
 ```sh

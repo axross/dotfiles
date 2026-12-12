@@ -11,3 +11,6 @@ Brewfile
 .config/karabiner
 Repositories
 {{ end }}
+{{ if ne .chezmoi.os "windows" }}
+configuration.winget
+{{ end }}
