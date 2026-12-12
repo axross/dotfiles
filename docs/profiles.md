@@ -66,8 +66,11 @@ macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`.
 
-Windows receives the twelve common payloads. Its `~/mise.toml` includes the
-three Windows tools as well as the shared tools. Its managed Git and SSH entry
+Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
+the Brewfile, to the twelve common payloads, making thirteen. Its `~/mise.toml`
+includes the two Windows tools, PowerShell and Python, as well as the shared
+tools. mise and Starship come from the WinGet file instead, and
+[WinGet packages](./installation/winget.md) covers applying it. Its managed Git and SSH entry
 files include `~/.gitconfig.local` and `~/.ssh/config.local` for owner-managed
 identity, signing and host settings. Git for Windows supplies Bash for the
 managed `.sh` files. Claude's Windows status line uses

@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: act
+      directives:
+        description: Install or upgrade act
+      settings:
+        id: nektos.act
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: chezmoi
+      directives:
+        description: Install or upgrade chezmoi
+      settings:
+        id: twpayne.chezmoi
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: fresh-editor
+      directives:
+        description: Install or upgrade fresh-editor
+      settings:
+        id: sinelaw.fresh-editor
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: git
+      directives:
+        description: Install or upgrade Git for Windows
+      settings:
+        id: Git.Git
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: lazygit
+      directives:
+        description: Install or upgrade lazygit
+      settings:
+        id: JesseDuffield.lazygit
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: mise
+      directives:
+        description: Install or upgrade mise
+      settings:
+        id: jdx.mise
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: ripgrep
+      directives:
+        description: Install or upgrade ripgrep
+      settings:
+        id: BurntSushi.ripgrep.MSVC
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: starship
+      directives:
+        description: Install or upgrade Starship
+      settings:
+        id: Starship.Starship
+        source: winget
+        useLatest: true
