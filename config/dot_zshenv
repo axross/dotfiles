@@ -2,6 +2,9 @@ export PATH=~/.local/bin:$PATH
 
 eval "$(/opt/homebrew/bin/brew shellenv)"
 
+# set fresh as EDITOR here, not in ~/.zshrc, so non-interactive shells get it too
+if [[ -x "$HOMEBREW_PREFIX/bin/fresh" ]]; then export EDITOR="$HOMEBREW_PREFIX/bin/fresh"; fi
+
 # activate mise
 if [[ -x /opt/homebrew/bin/mise ]]; then
   eval "$($(brew --prefix)/bin/mise activate zsh --quiet)"
