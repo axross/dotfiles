@@ -29,7 +29,7 @@ Packages and global agent skills are installed with explicit commands.
 
 4. **Check the file list before the first apply.** Run `chezmoi managed --include files`
    and compare the paths with the [deployment inventory](./docs/profiles.md#deployed-files).
-   Expect 16 files on macOS and 12 on Windows. macOS also creates
+   Expect 16 files on macOS and 13 on Windows. macOS also creates
    `~/Repositories`. Its source `.keep` stays in Git.
 
 5. **[Preview and apply the configuration](#apply-dotfiles-to-a-machine).**

@@ -26,6 +26,7 @@ union.
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](#machine-selection-and-initialization). |
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
+| A Windows-only file (`configuration.winget`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/mise.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
@@ -100,15 +101,16 @@ be 0, and the `diff` output must be empty.
 
 ### Deployed file list
 
-Check the twelve common files plus four macOS-only files against the
+Check the twelve common files plus four macOS-only files, or one Windows-only
+file, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has sixteen entries on macOS and twelve on Windows. macOS also creates the
+list has sixteen entries on macOS and thirteen on Windows. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 16 for `axmb` and `pbmb` and 12 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 16 for `axmb` and `pbmb` and 13 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 ### Machine selection and initialization
@@ -127,6 +129,23 @@ check that its directory is `0700` and that both Claude scripts are `0755`
 `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
 none of them appears in `managed`.
 
+### Windows-only file
+
+For `axpc`, `chezmoi ... managed --include files` lists `configuration.winget`.
+For `axmb` and `pbmb`, `chezmoi ... ignored` lists it and `managed` does not.
+Then run the file through WinGet:
+
+```powershell
+winget configure validate -f config/configuration.winget
+```
+
+Expect `Validation found no issues.` This check needs native Windows with
+WinGet; a render on another OS cannot run it, so report it as unverified there.
+Applying the file installs and upgrades packages and stays the machine owner's
+explicit command. `winget configure test` changes no package, but it needs
+`--accept-configuration-agreements` and may download and run DSC resources, so
+leave it to the owner too, unless the approved plan grants it to the agent; see [WinGet packages](../../installation/winget.md).
+
 ### Attributes and modes
 
 Preserve executable and private attributes when moving sources, and verify the
@@ -138,9 +157,9 @@ Windows. See [Check attributes and modes](./debugging-configuration.md#check-att
 Check TOML syntax using an available parser, for example `tomllib` from Python
 3.11 or later, against the rendered `mise.toml` and `starship.toml` for each
 machine. Confirm the selected mise definitions: the shared tools for every
-machine and the three Windows tools only for `axpc`. After applying to a real
-home, `mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` show what
-mise resolved.
+machine and the two Windows tools, PowerShell and Python, only for `axpc`.
+After applying to a real home, `mise -C "$HOME" config ls` and
+`mise -C "$HOME" ls --current` show what mise resolved.
 
 ### Agreement text
 

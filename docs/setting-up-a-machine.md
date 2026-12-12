@@ -22,14 +22,15 @@ xcode-select --install
 brew install chezmoi
 ```
 
-On Windows, install Git for Windows and chezmoi, then make Git Bash available
-to Claude Code. The managed hooks and status line are Bash scripts.
-Install [mise with winget](https://mise.jdx.dev/installing-mise.html#winget)
-for the later tool commands.
+On Windows, install Git for Windows and chezmoi by hand, then make Git Bash
+available to Claude Code. The managed hooks and status line are Bash scripts.
+The [WinGet Configuration file](./installation/winget.md) declares both tools
+again, so later updates come from it. It also installs mise and Starship, and
+its first `winget configure` runs before the mise-tools step below.
 
 ```powershell
+winget install --id Git.Git -e
 winget install --id twpayne.chezmoi -e
-winget install jdx.mise
 ```
 
 Private global skills require authenticated GitHub access before skill
@@ -92,7 +93,10 @@ managed separately through explicit CLI commands.
 
 ## Install tools and global skills
 
-1. On macOS, run the [Homebrew bundle command](./installation/homebrew.md).
+1. On macOS, run the [Homebrew bundle command](./installation/homebrew.md). On
+   Windows, run the [WinGet Configuration command](./installation/winget.md),
+   which installs mise and Starship. On Windows, then open a new terminal,
+   because a running shell keeps its old `PATH` without them.
 2. Inspect, trust and install the [mise tools](./installation/mise.md).
 3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
 4. Record any CLI-generated lockfile changes in its machine's source.
@@ -139,9 +143,12 @@ provided its identity and signing setup. The public Windows template supplies
 common Git defaults and leaves signing enablement, key and identity to this
 local configuration. Its shared SSH host has no Windows-specific key path.
 
-Trust the generated `~/mise.toml`. It combines the shared tools and the three
-Windows tools. Check its source and the selected versions with
+Trust the generated `~/mise.toml`. It combines the shared tools and the two
+Windows tools, PowerShell and Python. Check its source and the selected versions with
 `mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` before installing.
+mise and Starship come from the [WinGet Configuration file](./installation/winget.md)
+instead, so run its first `winget configure` and open a new terminal before
+this step.
 
 Until the shell has mise activation, invoke home tools through
 `mise -C "$HOME" exec --`. For project skill operations, stay in the checkout
@@ -151,7 +158,7 @@ separate `$PROFILE` files. Add these lines in order, reusing an existing mise
 activation once:
 
 ```powershell
-Invoke-Expression (&mise -C $HOME exec -- starship init powershell)
+Invoke-Expression (&starship init powershell)
 (&mise activate pwsh) | Out-String | Invoke-Expression
 ```
 

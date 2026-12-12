@@ -151,8 +151,9 @@ The first two print nothing and the third prints the reminder.
 
 ### How a local session gets mise
 
-This repository's tools (`chezmoi`, `gh`, `node`, `jq` and the rest of the mise
-definitions) come from mise, and the Bash tool of Claude Code re-exports a fixed
+This repository's tools (`gh`, `node`, `jq` and the rest of the mise
+definitions) come from mise; `chezmoi` comes from Homebrew on macOS and WinGet
+on Windows, not mise. The Bash tool of Claude Code re-exports a fixed
 `PATH` that omits mise's shim directory. The project settings do not handle
 that. The home-directory settings do: its `SessionStart` hook,
 [`session-start.sh`](../../../config/dot_claude/hooks/executable_session-start.sh)

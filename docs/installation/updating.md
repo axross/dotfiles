@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: Updating packages
-description: Update Homebrew packages, mise tools and global skills with explicit commands.
+description: Update Homebrew and WinGet packages, mise tools and global skills with explicit commands.
 ---
 
 # Updating packages
@@ -15,11 +15,16 @@ On macOS, update entries from the home Brewfile:
 brew bundle install --file="$HOME/Brewfile" --upgrade
 ```
 
-This also updates chezmoi. On Windows, update chezmoi through winget:
+This also updates chezmoi. On Windows, update entries from the home WinGet
+Configuration file, which also updates chezmoi, Git for Windows, mise and
+Starship:
 
 ```powershell
-winget upgrade --id twpayne.chezmoi -e
+winget configure -f "$HOME\configuration.winget" --accept-configuration-agreements
 ```
+
+See [WinGet packages](./winget.md) for its checks, the agreement prompt and
+what to do when an upgrade fails.
 
 To install missing mise versions or upgrade the selected tools, run:
 

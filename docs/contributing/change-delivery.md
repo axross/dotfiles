@@ -287,6 +287,7 @@ it. The affected machines are the union over all the changed paths:
 | [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh` and `.chezmoiroot`. `axpc` needs a native check of its checkout's line endings. |
 | `config/.skill-locks/<machine>.json` | Only that machine. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but macOS, in its `{{ if ne .chezmoi.os "darwin" }}` block (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb`, the macOS machines in the registry. |
+| A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but Windows, in its `{{ if ne .chezmoi.os "windows" }}` block (`configuration.winget`) | `axpc`, the Windows machine in the registry. |
 | [`config/.chezmoidata/machines.json`](../../config/.chezmoidata/machines.json) | The machine whose entry was added or changed; every machine if the file's structure changed. |
 | [`.chezmoiroot`](../../.chezmoiroot), `config/.chezmoiignore`, `config/.chezmoi.toml.tmpl` or `config/.chezmoitemplates/check-machine` | Every machine. `.chezmoiroot` selects the source root all of them read, and `config/.chezmoiignore` and `check-machine` are evaluated whenever the source is. `config/.chezmoi.toml.tmpl` is evaluated only at `chezmoi init`, so each machine takes up a change to it when it next runs `chezmoi init`; see the warning below. |
 | A template with `.chezmoi.os` or `.machine` conditions | The machines whose branch the change edits. |

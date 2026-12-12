@@ -52,7 +52,7 @@ A second `diff` is empty after successful application.
 
 The deployed Claude `.sh` files run when Claude invokes them. Chezmoi's
 `.chezmoiscripts/` directory holds entries with `run_` that are executed by chezmoi during apply. This repository uses explicit commands for
-Homebrew, mise trust and tool or skill installation. See [setup](../setting-up-a-machine.md)
+Homebrew, WinGet, mise trust and tool or skill installation. See [setup](../setting-up-a-machine.md)
 for their order and prerequisites.
 
 ## Edit configuration

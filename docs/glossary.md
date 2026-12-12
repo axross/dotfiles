@@ -12,7 +12,7 @@ description: "Distinguish common project terms and find the page that defines a 
 
 **Source state**, **target** and **destination** are three views of one file. The source state is what lives under `config/` with chezmoi attributes in its name, such as `executable_session-start.sh`. The target is the file chezmoi computes from it for the selected machine. The destination is the file that currently exists in the home directory. `diff` compares target with destination. [Compare source, target and destination](./contributing/testing/debugging-configuration.md#compare-source-target-and-destination)
 
-**Managed file** is a target chezmoi deploys for the selected machine, as `chezmoi managed --include files` lists it: sixteen on macOS and twelve on Windows. A path that `config/.chezmoiignore` excludes for a machine is not managed there. [Deployed files](./profiles.md#deployed-files)
+**Managed file** is a target chezmoi deploys for the selected machine, as `chezmoi managed --include files` lists it: sixteen on macOS and thirteen on Windows. A path that `config/.chezmoiignore` excludes for a machine is not managed there. [Deployed files](./profiles.md#deployed-files)
 
 **Scratch home** is a temporary destination directory with its own chezmoi config, state and cache, used to render and apply a machine without touching the real home. A render there with a substituted OS is evidence about template output, not native runtime evidence. [Render a machine in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home) · [Windows evidence](./contributing/testing/debugging-configuration.md#windows-evidence)
 
