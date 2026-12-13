@@ -86,7 +86,10 @@ covers machine-local configuration adoption.
 Chezmoi deploys both profiles from one shared body,
 `config/.powershell/profile.ps1`; each profile source is a one-line template
 that includes it, so `chezmoi edit` of a profile opens that include template,
-not the body. The body starts Starship and activates mise, each only when the
+not the body. One body keeps the two profiles from drifting apart, which two
+copies would allow unless a manual `cmp` caught it, and it follows the
+lockfile include above rather than a template under `.chezmoitemplates/`,
+which holds only the machine-validation helper. The body starts Starship and activates mise, each only when the
 command exists, so a shell opened before `winget configure` has installed them
 starts without errors. In Windows PowerShell 5.1 it also sets
 `MISE_PWSH_CHPWD_WARNING` to `0`, because mise has no `cd` hook there and

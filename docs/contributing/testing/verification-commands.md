@@ -212,7 +212,7 @@ foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 
 try {
   [Environment]::SetEnvironmentVariable('MISE_CACHE_DIR', (Join-Path $scratch 'mise-cache'), 'Process')
   [Environment]::SetEnvironmentVariable('MISE_STATE_DIR', (Join-Path $scratch 'mise-state'), 'Process')
-  foreach ($n in $inherited) { Remove-Item "Env:\$n" -ErrorAction SilentlyContinue }
+  foreach ($n in $inherited) { Remove-Item "Env:\$n" -ErrorAction Ignore }
   Push-Location $HOME
   foreach ($pathCase in 'real PATH', 'C:\Windows\System32') {
     $env:PATH = if ($pathCase -eq 'real PATH') { $saved['PATH'] } else { 'C:\Windows\System32' }
@@ -227,7 +227,7 @@ try {
   }
 } finally {
   Pop-Location
-  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction SilentlyContinue } else { Set-Item "Env:\$n" $saved[$n] } }
+  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
   Remove-Item -Recurse -Force -LiteralPath $scratch
 }
 ```
