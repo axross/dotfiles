@@ -77,13 +77,11 @@ Work through these steps; on first setup, or to apply only a local source edit, 
    chezmoi git -- status -sb
    ```
 
-   If a working branch is checked out and its tree is clean, switch to `main`:
+   If the tree is not clean, stop. If a working branch is checked out, switch to `main`:
 
    ```sh
    chezmoi git -- switch main
    ```
-
-   If its tree is not clean, stop.
 
    Pull the changes:
 
