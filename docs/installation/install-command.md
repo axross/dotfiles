@@ -70,8 +70,10 @@ machine settings. `git config --global` writes the managed main file, so use
 `git config --file "$HOME/.gitconfig.local"` when setting those local values.
 Use `chezmoi edit "$HOME/mise.toml"` to edit the source template for mise,
 including the `axpc` additions. Its `.tmpl` extension avoids source discovery
-by mise. `re-add` preserves template sources rather than replacing them with
-home-side output. See [chezmoi edit](https://www.chezmoi.io/reference/commands/edit/)
+by mise. A PowerShell profile change belongs in `config/.powershell/profile.ps1`
+in the checkout, because `chezmoi edit` of a profile opens only its one-line
+include template. `re-add` preserves template sources rather than replacing
+them with home-side output, so it skips both profiles. See [chezmoi edit](https://www.chezmoi.io/reference/commands/edit/)
 and [re-add](https://www.chezmoi.io/reference/commands/re-add/).
 
 [Install and manage skills](../contributing/ai-agents/install-skills.md#record-a-global-lockfile)

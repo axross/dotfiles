@@ -12,5 +12,6 @@ Brewfile
 Repositories
 {{ end }}
 {{ if ne .chezmoi.os "windows" }}
+Documents
 configuration.winget
 {{ end }}

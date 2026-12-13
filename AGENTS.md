@@ -158,6 +158,7 @@ layout belongs to [Agent Skills](./docs/contributing/ai-agents/skill-conventions
 | `config/dot_agents/AGENTS.md.tmpl` | The machine agreement template also rendered for Codex |
 | `config/dot_claude/` | Installed Claude settings, hook, status line and host mechanics |
 | `config/mise.toml.tmpl` | Shared mise tools with the Windows machine additions |
+| `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
 | `docs/` | Checkout-only living documentation in OKF format |
 | `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |
 | `.claude/agents/`, `.codex/agents/` | Project subagents for both hosts |
@@ -257,7 +258,7 @@ Host syntax differs in every pair's front matter. The Claude Code files give `mo
 ## Environment gotchas
 
 - mise shims resolve versions from ancestor configuration. Run tooling from home or this checkout, including commands that act on a scratch directory.
-- Claude's fixed PATH snapshots can omit mise tools. The managed session-start hook prepares Bash. Windows PowerShell needs its own mise activation.
+- Claude's fixed PATH snapshots can omit mise tools. The managed session-start hook prepares Bash. Interactive PowerShell gets mise and Starship from the managed profiles, while an agent's `-NoProfile` PowerShell inherits `PATH` from its launcher.
 - Git commits and tags use the machine's signing configuration. Report signing failure instead of disabling it.
 - `git config --global` updates a home output. Review and adopt that change before applying again. On Windows, use `git config --file "$HOME/.gitconfig.local"` for owner-managed machine values.
 - Never run `chezmoi apply` against the real home while developing; use a scratch home as [Debugging configuration](./docs/contributing/testing/debugging-configuration.md#reproduce-in-a-scratch-home) sets out.
