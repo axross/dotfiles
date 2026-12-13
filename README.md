@@ -1,38 +1,50 @@
 # dotfiles
 
-My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/).
-Choose the machine once during initialization. Configuration lives in `config/`.
-Packages and global agent skills are installed with explicit commands.
+My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
 
 ## Setup
 
-1. **Save existing settings.** If this machine already has Git, SSH or Claude
-   settings, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
+1. **Save existing settings.**
+   
+   If this machine already has Git, SSH or Claude settings, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
 
-2. **Install chezmoi.** On macOS, install Git and Homebrew, then run
-   `brew install chezmoi`. On Windows, install Git for Windows, then run
-   `winget install --id twpayne.chezmoi -e`. With Git installed,
-   [prepare the Windows Git and SSH includes](./docs/setting-up-a-machine.md#windows)
-   for your identity, signing and host settings.
+2. **Install chezmoi.**
+   
+   On macOS, install Homebrew, then install chezmoi:
+   
+   ```
+   brew install chezmoi
+   ```
 
-3. **Initialize the checkout.** Run `chezmoi cd` to open a shell in the
-   standard chezmoi checkout. Run the following command at the new prompt.
+   On Windows, install Git for Windows and chezmoi:
+   
+   ```
+   winget install --id twpayne.chezmoi -e
+   winget install --id twpayne.chezmoi -e
+   ```
+
+3. **Initialize the checkout.**
+
+   Run `chezmoi cd` to open a shell in the standard chezmoi checkout:
+   
+   ```sh
+   chezmoi cd
+   ```
+   
+   Run `chezmoi init` with this repository URL to set up:
 
    ```sh
    chezmoi init https://github.com/axross/dotfiles.git
    ```
 
-   Choose `axmb` for the private Mac, `pbmb` for the work Mac or `axpc` for
-   Windows. Chezmoi saves this choice for future runs. If you picked the wrong
-   machine, run `chezmoi init --prompt` to choose again. Use `exit` to leave the
-   checkout shell.
+   Choose the appropriate machine profile for the device. chezmoi saves this choice for future runs. If you picked the wrong machine profile, run `chezmoi init --prompt` to choose again.
 
-4. **Check the file list before the first apply.** Run `chezmoi managed --include files`
-   and compare the paths with the [deployment inventory](./docs/profiles.md#deployed-files).
-   Expect 16 files on macOS and 13 on Windows. macOS also creates
-   `~/Repositories`. Its source `.keep` stays in Git.
+4. **Check the file list before the first apply.**
+
+   Run `chezmoi managed --include files` and compare the paths with the [deployment inventory](./docs/profiles.md#deployed-files).
 
 5. **[Preview and apply the configuration](#apply-dotfiles-to-a-machine).**
+
    Once it matches, set up a new machine’s tools with [Install tools and global skills](./docs/setting-up-a-machine.md#install-tools-and-global-skills).
 
 ## Apply dotfiles to a machine
