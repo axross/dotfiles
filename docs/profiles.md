@@ -103,7 +103,7 @@ from the checkout and read every hit, since the list can drift:
 - the machine and OS pairs in the
   [debugging procedure](./contributing/testing/debugging-configuration.md), which include its pair loop and its table of accepted and rejected pairs;
 - the machine rows and counts in [Verification commands](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface);
-- the [glossary](./glossary.md) entry for a machine and the machine choices in [README](../README.md#setup).
+- the [glossary](./glossary.md) entry for a machine.
 
 Render and apply the proposed machine into an isolated home, check that its
 paths and identity match the intended machine, and test it on its OS before
