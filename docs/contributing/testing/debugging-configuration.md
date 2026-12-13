@@ -153,7 +153,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 16 on macOS, 13 on Windows
+chezmoi "${check_args[@]}" managed --include files                           # 16 on macOS, 15 on Windows
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -161,14 +161,16 @@ chezmoi "${check_args[@]}" ignored
 ```
 
 `ignored` prints the targets [`config/.chezmoiignore`](../../../config/.chezmoiignore)
-excludes. For `axmb` and `pbmb` it prints `configuration.winget`. For `axpc` it
+excludes. For `axmb` and `pbmb` it prints `Documents` and then
+`configuration.winget` (observed with chezmoi v2.74.2). For `axpc` it
 prints `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and
 `Repositories`. A file that is missing from `managed` and absent from `ignored`
 is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
 against [chezmoi's source state attributes](https://www.chezmoi.io/reference/source-state-attributes/).
-The `.skill-locks/` and `.chezmoitemplates/` directories are not targets: the
-former is included as bytes by a template and the latter holds helpers.
+The `.skill-locks/`, `.powershell/` and `.chezmoitemplates/` directories are not
+targets: templates include the first two as bytes (the lockfile and the
+PowerShell profile body) and the last holds helpers.
 
 Compare content and metadata between source state and destination:
 
@@ -192,7 +194,10 @@ chezmoi "${check_args[@]}" verify "$check_home/.zshrc"; echo $?
 To exercise drift deliberately in a scratch home, edit a destination file or
 `chmod` it, then run `status`, `diff` and `verify`. Applying over a changed
 target stops with `has changed since chezmoi last wrote it; action?` and, with
-no terminal, leaves the file alone. `apply --force "$check_home/<path>"`
+no terminal, leaves the file alone. On Windows the result differs: on `axpc`,
+chezmoi v2.74.2 waited on the prompt instead on 2026-12-13. Pass `--no-tty` to
+an unattended apply there; it made the same apply stop at once with an `EOF`
+error (chezmoi v2.74.2, 2026-12-13). `apply --force "$check_home/<path>"`
 overwrites it. Use `--force` only in a scratch home; on a real home it skips the
 prompt that protects local edits, which is the check the
 [apply procedure](../change-delivery.md#apply-a-merged-change-to-each-machine) relies on.
@@ -343,11 +348,11 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints thirteen entries and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints fifteen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
-| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship. |
+| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./verification-commands.md#check-the-powershell-profiles) runs it. |
 | Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
 
 When you report results, label each as rendered on a substituted OS or run

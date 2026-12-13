@@ -41,8 +41,11 @@ and `.chezmoiignore` selects platform-specific target paths. Machine
 identities and agreements are template data or branches. Generated global
 lockfiles remain separate, byte-preserved JSON files under
 `config/.skill-locks/<machine>.json` and are included as literal bytes by the
-lockfile template. Only the reusable machine-validation helper belongs in
-`.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
+lockfile template. The Windows PowerShell profile body is the second source
+that templates include: `config/.powershell/profile.ps1` is included by the two
+profile templates under `config/Documents/`. Its leading `.` keeps chezmoi from
+deploying it, as with `.skill-locks/`. Only the reusable machine-validation
+helper belongs in `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
 installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
 ownership.
 
@@ -67,16 +70,40 @@ macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 the Apple silicon Homebrew path `/opt/homebrew`.
 
 Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
-the Brewfile, to the twelve common payloads, making thirteen. Its `~/mise.toml`
+the Brewfile, and the two PowerShell profiles,
+`~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
+`~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
+PowerShell 5.1), to the twelve common payloads, making fifteen. Its `~/mise.toml`
 includes the two Windows tools, PowerShell and Python, as well as the shared
 tools. Starship and mise itself come from the WinGet file, not from `mise.toml`,
 and [WinGet packages](./installation/winget.md) covers applying it. Its managed
 Git and SSH entry files include `~/.gitconfig.local` and `~/.ssh/config.local`
 for owner-managed identity, signing and host settings. Git for Windows supplies
 Bash for the managed `.sh` files. Claude's Windows status line uses its
-supplied JSON usage values. The Windows PowerShell profiles remain manual.
-[Windows setup](./setting-up-a-machine.md#windows) covers shell
-activation and machine-local configuration adoption.
+supplied JSON usage values. [Windows setup](./setting-up-a-machine.md#windows)
+covers machine-local configuration adoption.
+
+Chezmoi deploys both profiles from one shared body,
+`config/.powershell/profile.ps1`; each profile source is a one-line template
+that includes it, so `chezmoi edit` of a profile opens that include template,
+not the body. The body starts Starship and activates mise, each only when the
+command exists, so a shell opened before `winget configure` has installed them
+starts without errors. In Windows PowerShell 5.1 it also sets
+`MISE_PWSH_CHPWD_WARNING` to `0`, because mise has no `cd` hook there and
+otherwise prints a warning at every start (mise 2026.12.6, read on
+2026-12-13). The profiles are the current-user, current-host files rather than
+the all-hosts `profile.ps1`, so other hosts such as VS Code do not load them
+and the existing 5.1 file is adopted instead of sitting beside a second one. `.chezmoiignore` ignores `Documents` on every
+other OS, so macOS receives neither profile.
+
+The profiles have no machine-local include. Content a tool appends to a profile
+shows as drift: `chezmoi apply` asks before replacing it (on Windows it waits
+on that prompt even without a terminal, as chezmoi v2.74.2 did on `axpc` on
+2026-12-13), and the [post-merge apply
+procedure](./contributing/change-delivery.md#apply-a-merged-change-to-each-machine)
+stops at its non-empty `chezmoi diff` until the maintainer adopts or discards
+the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
+activation.
 
 `config/mise.toml.tmpl` generates `~/mise.toml`; its `.tmpl` suffix keeps mise
 from loading the deployment source while the owner edits inside `config/`.

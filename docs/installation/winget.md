@@ -83,19 +83,22 @@ its old `PATH`.
 
 First fix any PowerShell profile that calls the old binary by its path, for
 example `& "$HOME\.local\bin\mise.exe" activate pwsh`, because removing the
-file would make that shell print an error at startup. Windows PowerShell 5.1 and
-PowerShell 7 have separate `$PROFILE` files; run this in each and read the hits:
+file would make that shell print an error at startup. Chezmoi manages each
+shell's current-user, current-host profile, and its
+[managed profiles](../setting-up-a-machine.md#windows) find Starship and mise by
+name, so look only in the profiles chezmoi does not manage: each shell's
+all-hosts `profile.ps1` and the `AllUsers` ones. Windows PowerShell 5.1 and
+PowerShell 7 have separate `$PROFILE` files; run this in each and read the
+hits:
 
 ```powershell
-$profiles = $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost |
+$profiles = $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts |
   Where-Object { Test-Path -LiteralPath $_ }
 if ($profiles) { Select-String -LiteralPath $profiles -Pattern 'mise|starship' }
 ```
 
-Replace a call by path with `(&mise activate pwsh) | Out-String | Invoke-Expression`,
-and a Starship call through `mise exec` with `Invoke-Expression (&starship init powershell)`,
-as [Windows setup](../setting-up-a-machine.md#windows) gives them. The profiles
-stay unmanaged.
+Remove a call by path from a hit. A mise or Starship line there duplicates the
+managed profile, which already starts both.
 
 `~\.local\bin` comes before WinGet's directories in the user `PATH`, so the old
 `mise.exe` shadows the WinGet copy until it is removed. Observed on 2026-12-12
@@ -119,8 +122,11 @@ again. Then open a new shell and check that:
 - `where.exe starship` lists `C:\Program Files\starship\bin\starship.exe` only.
 - `powershell.exe -NoLogo -Command exit 0` and `pwsh -NoLogo -Command exit 0`
   exit 0 and print no error. Observed on 2026-12-12 with `jdx.mise` 2026.12.6,
-  mise's activation in Windows PowerShell 5.1 prints a chpwd warning on stdout,
-  which is expected; a later mise version may change that.
+  mise's activation in Windows PowerShell 5.1 prints a chpwd warning on stdout;
+  the managed profile now silences it, as [Windows setup](../setting-up-a-machine.md#windows)
+  says, so a warning there means the managed profile has not run, or an
+  unmanaged profile (an all-hosts or `AllUsers` one, which load first) activated
+  mise before it.
 - `mise -C "$HOME" ls --current` no longer lists Starship.
 
 Update mise and Starship through the file, not through `mise self-update` or a
