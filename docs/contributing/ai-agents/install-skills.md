@@ -290,7 +290,8 @@ installation command. After reconciling differences, read sources and skill
 names from the actual selected CLI lockfile (`$skills_lock` or `$skillsLock`).
 On macOS, these commands restore the intended common set of both Mac machines.
 `axmb` records `effective-data-querying` since its own add on 2026-12-14; `pbmb`
-and `axpc` record it after they run these commands:
+records it after it runs these commands, and `axpc` after it runs the Windows
+commands below:
 
 ```sh
 npx skills add axross/skills --global --agent claude-code universal --yes \
