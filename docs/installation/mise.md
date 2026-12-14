@@ -181,9 +181,9 @@ than the fallback loses. The rules are:
   to its rules, so a reader of either section meets the other.
 - A query tool whose command is not found (`command -v` prints nothing) is
   reported in the completion summary. A tool that is found but fails its version
-  check, and a fallback in an untrusted directory, are not reported. The
-  maintainer left that gap open on 2026-12-14; axross/skills#1048 may revisit it
-  by suggesting the install of a missing query tool.
+  check, and a fallback in an untrusted directory, are not reported.
+  axross/skills#1048 may revisit this by suggesting the install of a missing
+  query tool.
 
 **Rejected alternatives.**
 
