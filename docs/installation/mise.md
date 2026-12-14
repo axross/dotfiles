@@ -144,7 +144,46 @@ scratch worktree of a trusted scratch repository was listed trusted after its
 `mise.toml` gained a `[hooks]` entry, and loaded a new `mise.local.toml` with an
 `[env]` table, but not a `mise.toml` in a subdirectory. A directory trusted once
 can therefore run a changed config unprompted wherever the path is shared, so
-the agent asks the human to trust a directory or to run the install.
+the agent asks the human to trust a directory or to run the install. The one
+exception is the query-tool exception below, which never asks and never grants
+trust.
+
+**The query-tool exception (2026-12-14).** The maintainer decided on
+2026-12-14 that when an agent queries a file or a command's output with `jq`,
+`yq`, `treemd` or `rg` to keep a read bounded, it does not stop to ask for trust
+or to install a missing tool. These tools only make a read cheaper, and every
+query has a bounded fallback: the routes of the `effective-data-querying` skill,
+or a size check, a search and a line range. Stopping a task to ask costs more
+than the fallback loses. The rules are:
+
+- Before a query tool's first run in a directory, through a shim or as a command
+  not yet known to be installed, the agent runs the trust check with `-C` the
+  directory the query runs in. Output that lists no untrusted directory lets the
+  tool run. That includes `No trusted config files found.`, which is what the
+  check usually prints, as the global configuration needs no trust. Where the
+  output lists an untrusted directory, or the check fails to run, the agent does
+  not run the tool there and falls back instead of asking the human to trust the
+  directory.
+- A query tool that does not run is not a missing tool the work needs, so the
+  agent falls back and does not follow Installing Tools' `mise where` and install
+  rules for it. It does not stop or ask because a shim or the shell's
+  command-not-found handler installs a query tool declared by the global config
+  or by a config the trust check does not list as untrusted. It reports what such
+  an install installed and any file it created or changed, found with
+  `git status`, and does not commit that file except where the project's
+  guidance says to.
+- A documented command or check that names one of these tools, or a task that
+  needs one for something other than querying, still follows Installing Tools.
+- The rules sit in two places in
+  [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
+  Querying bullets in Response Approach, and a sentence at the end of the
+  Installing Tools introduction that names those bullets as the only exception
+  to its rules, so a reader of either section meets the other.
+- A query tool whose command is not found (`command -v` prints nothing) is
+  reported in the completion summary. A tool that is found but fails its version
+  check, and a fallback in an untrusted directory, are not reported. The
+  maintainer left that gap open on 2026-12-14; axross/skills#1048 may revisit it
+  by suggesting the install of a missing query tool.
 
 **Rejected alternatives.**
 
@@ -159,6 +198,12 @@ the agent asks the human to trust a directory or to run the install.
   trust across git worktrees, so it would remove the worktree risk. It was not
   adopted on 2026-12-13: the owner would have to re-trust every config after
   each edit, and the deployed file sets no mise settings.
+- Asking the human to trust a directory before a query tool runs there, rejected
+  on 2026-12-14 for the query-tool exception: a query is a read, and the
+  fallback loses less than the stop costs. The exception does not trust the
+  directory either, so it leaves the persistence above untouched.
+- Installing a missing query tool mid-task, with the Installing Tools rules, for
+  the same reason. The agent falls back and reports a command that is not found.
 
 **Left unrestricted.** The maintainer chose to leave the destructive commands
 `mise uninstall`, `mise prune`, `mise implode` and `mise cache clear` outside
@@ -190,3 +235,11 @@ the rules.
   maintainer confirmed on 2026-12-14; the `axpc` install is unverified until
   `mise -C "$HOME" install` runs there. This page makes no claim about how mise
   verifies the download.
+- During an agent session, a shim or the shell's command-not-found handler may
+  install a query tool (`jq`, `yq`, `treemd` or `rg`) that the global config or
+  a config not listed as untrusted declares, under the query-tool exception
+  above. The maintainer accepted this on 2026-12-14. The agent reports such an
+  install and the files it changed, and does not commit them. Which path
+  installs a tool that was never installed is unverified: mise 2026.12.6 builds
+  shims only for installed versions, as read from its source and not observed,
+  so the shim may not trigger an install at all.
