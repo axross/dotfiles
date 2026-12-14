@@ -364,15 +364,18 @@ error and still exits 0; that is expected, and the run is rendered output on a
 substituted OS, not native evidence of Git Bash path conversion. Repeat with a
 fixture holding the fields the change touches. For the session-start hook, run
 it with `CLAUDE_ENV_FILE` pointing at a temporary file: it must exit 0, and a
-second run must not add a second line. A scratch `HOME` works. With mise
+second run must not add a second line. A scratch `HOME` works; print its path
+when you create it, as [Remove a scratch
+directory](#remove-a-scratch-directory) says. With mise
 2026.12.6 on `axmb` on 2026-12-14, the hook exited 0 twice and wrote the shims
 activation line once under `env -i` with a scratch `HOME`, scratch `MISE_*_DIR`
 values, `MISE_OFFLINE=1`, stdin from `/dev/null` and a working directory outside
 the scratch home, with the old `~/mise.toml` layout and with the new
 `~/.config/mise/config.toml` one. Run it that way, with a timeout, so the real
 mise state stays untouched, and stop any process still running from the scratch
-directory (`pgrep -f` with its path) before [removing it](#remove-a-scratch-directory),
-because `timeout` does not reach orphaned children.
+directory (`pgrep -f` with its path) before
+[removing it](#remove-a-scratch-directory), because `timeout` does not reach
+orphaned children.
 
 ### Skill sets and lockfiles
 
@@ -482,9 +485,10 @@ substitution, such as `$(pwd)`, is a [critical-path
 removal](https://code.claude.com/docs/en/permission-modes#other-targets-that-count-as-critical-paths).
 The setup blocks assign from `mktemp` in an earlier command, so they fall under
 the classifier rule above instead. The documentation's [rewrite guidance](https://code.claude.com/docs/en/permission-modes#rewrite-a-flagged-command)
-gives a literal path as the remedy, and an unanswered prompt for such a removal
-times out and is denied ([time limits and
+gives a literal path as the remedy. In auto mode, an unanswered prompt for such a
+removal times out and is denied ([time limits and
 denials](https://code.claude.com/docs/en/permission-modes#time-limits-and-denials-in-auto-and-bypasspermissions-modes)).
+
 In other modes a literal removal can be an ordinary approval prompt, which for a
 background subagent [surfaces in the main
 session](https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background).
@@ -529,7 +533,7 @@ A report of verification MUST state:
 - each check that ran, with the machine and OS pair it covered and whether the OS was substituted;
 - each failure, with its command and message, and what was changed in response;
 - each check that could not run, and why (for example, no native Windows host, or no TOML parser), and what remains unverified as a result;
-- that each scratch directory was removed, by the steps in [Remove a scratch directory](#remove-a-scratch-directory) or by the PowerShell block's own cleanup, or else the path left behind and why.
+- that each scratch directory was removed (by the steps in [Remove a scratch directory](#remove-a-scratch-directory) or by a PowerShell block's own cleanup), or, if one remains, its path and why.
 
 This repository has no CI beyond the post-push review, so these results are the
 evidence that a change renders; the review does not replace them. A

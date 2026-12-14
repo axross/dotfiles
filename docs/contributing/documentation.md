@@ -162,9 +162,9 @@ at the revision `skills-lock.json` records, still removes through
 subagent; run this page's block and remove by its printed path instead.
 Reassess this note when the skill is refreshed.
 
-The scratch directory's parent is resolved with `pwd -P` before `mktemp` creates
-the directory, so the printed path is the resolved one that `npm ci` sees. On macOS
-both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp` point into
-`/private`), and npm 11 rejects a `--prefix` that passes through one with
-`Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from the
-repository, not from inside the scratch directory.
+The scratch directory's parent is resolved with `pwd -P` before `mktemp`
+creates the directory, so the printed path is the resolved one that `npm ci`
+sees. On macOS both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp`
+point into `/private`), and npm 11 rejects a `--prefix` that passes through one
+with `Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from
+the repository, not from inside the scratch directory.
