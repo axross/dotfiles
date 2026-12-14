@@ -4,7 +4,7 @@ My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/
 
 ## Set up a new machine
 
-Set up a new machine with these steps:
+Work through these steps in order:
 
 1. **Save existing settings.**
 
