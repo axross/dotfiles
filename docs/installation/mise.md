@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: mise tools
-description: Inspect and trust the generated home configuration, install tools and verify their source.
+description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, and why agents never grant mise trust themselves.
 ---
 
 # mise tools
@@ -10,30 +10,170 @@ The machine owner runs mise after applying configuration. The macOS Brewfile
 installs mise. On Windows, the [WinGet Configuration file](./winget.md)
 installs mise and Starship before these commands.
 
-`config/mise.toml.tmpl` generates `~/mise.toml` with the common tools and,
-on `axpc`, PowerShell and Python. Inspect the generated file, then
-trust it and install its tools:
+`config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`
+with the common tools and, on `axpc`, PowerShell and Python. That is mise's
+global configuration, which applies in every directory. It needs no trust step
+and has no home-only scope. With mise 2026.12.6 and only this file present,
+mise used it from inside and outside home without a warning, and
+`mise trust --show` reported `No trusted config files found.` The source keeps
+its `.tmpl` suffix because a copy named `config.toml` under
+`config/dot_config/mise/` was discovered through mise's `mise/config.toml`
+pattern (mise 2026.12.6), and mise would then read the source as checkout
+configuration.
+
+Inspect the generated file, then install its tools and check what mise
+resolved:
 
 ```sh
-mise trust "$HOME/mise.toml"
 mise -C "$HOME" install
 mise -C "$HOME" config ls
 mise -C "$HOME" ls --current
 ```
 
 Check the reported sources and versions. An owner-managed `~/mise.local.toml`
-can override the generated definitions. Global and project configurations
-also participate in tool selection.
+can override the generated definitions, and so can a project's configuration.
 
 Installation makes tools available to mise. Until shell activation, use
-`mise -C "$HOME" exec -- <command>` for home tools. Initial Windows global
+`mise -C "$HOME" exec -- <command>` for the global tools. Initial Windows global
 skill commands use `npx.cmd` through that route. Project skill commands run
 from their checkout without changing mise's working directory to home. See
 [restoring skills](../contributing/ai-agents/install-skills.md#restore-global-skills).
-The home file applies under home. Tools needed outside that tree require
-appropriate global or project configuration.
 
-Edit the template using `chezmoi edit "$HOME/mise.toml"`, then inspect and
-apply its diff. Its `.tmpl` suffix prevents mise from reading the source as
-checkout configuration. See [mise trust](https://mise.jdx.dev/cli/trust.html)
-and [mise exec](https://mise.jdx.dev/cli/exec.html).
+Setting `MISE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `MISE_GLOBAL_CONFIG_FILE` to a
+different location leaves the deployed file unused. Run
+`mise -C <directory outside home> config ls` to see which file mise reads.
+
+## Check that every declared tool is installed
+
+`mise config ls --json` lists the declared tools, and `mise where <tool>` prints
+the install path of an installed tool and exits non-zero for one that is not.
+The recipe below combines them for one directory. Use the directory the
+following mise commands run in as `<dir>`, and run `mise -C "<dir>" trust --show`
+first. The recipe's own exit status is always 0, so read what it prints: it
+passes when it prints `rc=0` and no `missing:` or `error:` line. A failed or
+empty listing fails it. A pass is not evidence that the directory is trusted,
+because a plain tools-only configuration loads untrusted (mise 2026.12.6).
+
+In bash or zsh on macOS, run it in a subshell as written. It was verified under
+both on `axmb`. On `axpc` use the PowerShell form below. The shell form also
+works in Git Bash only where `python3` is present, which stays unverified until
+the native post-merge run.
+
+```sh
+( set -o pipefail; rc=0; list=$(mise -C "<dir>" config ls --json | python3 -c 'import json,sys; print("\n".join(sorted({t for c in json.load(sys.stdin) for t in c.get("tools", [])})))') || { echo "error: cannot list declared tools"; rc=1; }; [ -n "$list" ] || { echo "error: no declared tools"; rc=1; }; while IFS= read -r t; do [ -n "$t" ] || continue; mise -C "<dir>" where "$t" >/dev/null 2>&1 || { echo "missing: $t"; rc=1; }; done <<< "$list"; echo "rc=$rc" )
+```
+
+In PowerShell 7 and Windows PowerShell 5.1 on `axpc`. This form is unverified
+until the native post-merge run, which covers both editions:
+
+```powershell
+$rc = 0; $json = mise -C "<dir>" config ls --json; if ($LASTEXITCODE -ne 0) { 'error: cannot list declared tools'; $rc = 1 }; $tools = @(@($json | ConvertFrom-Json) | ForEach-Object { $_ } | ForEach-Object { $_.tools } | ForEach-Object { $_ } | Sort-Object -Unique); if ($tools.Count -eq 0) { 'error: no declared tools'; $rc = 1 }; foreach ($t in $tools) { mise -C "<dir>" where $t *> $null; if ($LASTEXITCODE -ne 0) { "missing: $t"; $rc = 1 } }; "rc=$rc"
+```
+
+Observed with mise 2026.12.6 on `axmb` on 2026-12-14, under `env -i` with scratch
+`HOME` and `MISE_*_DIR` values and fake installs: both shells print `rc=0` when
+every declared tool is installed, `missing: <tool>` and `rc=1` for each that is
+not, `error:` and `rc=1` for a configuration that needs trust (mise could not
+list it) and for a directory with no declared tools, and `rc=0` for an
+untrusted plain tools-only configuration.
+
+## Retire the old `~/mise.toml`
+
+An earlier version of this repository generated `~/mise.toml`. With chezmoi
+2.75.0, a home file stays in place once chezmoi stops managing it, so the old
+file stays after the first apply. Until it is deleted both files declare the
+same tools and resolution does not change. After the first apply, check the file
+for edits to keep, copy them into the template, and delete it by hand:
+`rm ~/mise.toml`, or `Remove-Item "$HOME\mise.toml"` in PowerShell on `axpc`.
+Then run the check above and `mise -C "$HOME" ls --current`: every tool that
+reported `~/mise.toml` as its source now reports `~/.config/mise/config.toml`.
+
+The repository adds no `config/.chezmoiremove` entry. The maintainer rejected it:
+with chezmoi 2.75.0 it would prompt, and abort without a terminal, when the
+home file was edited after chezmoi wrote it.
+
+An unmanaged `~/.config/mise/config.toml` that exists before the first apply,
+for example one that `mise use -g` created, is overwritten by it. With chezmoi
+2.75.0, `chezmoi diff` shows such a file as modified rather than added, so adopt
+or discard its contents before applying.
+
+## Edit the global configuration
+
+Edit the template with `chezmoi edit "$HOME/.config/mise/config.toml"`, then
+inspect and apply its diff. `mise use -g`, `mise settings set` and similar
+commands write into the chezmoi-managed file. With chezmoi 2.75.0, the file then
+shows as drift in `chezmoi diff`, `chezmoi apply` asks before replacing it, and
+the change is lost if the owner accepts. Make the change in the template
+instead. See
+[mise config](https://mise.jdx.dev/configuration.html) and
+[mise exec](https://mise.jdx.dev/cli/exec.html).
+
+## An owner-managed `~/mise.local.toml`
+
+mise treats `~/mise.local.toml` as a project configuration of the home
+directory, not as global configuration. With mise 2026.12.6, a plain
+`name = "version"` entry under `[tools]` and a `[tasks]` table load untrusted.
+A file with a table-form tool entry (`[[tools.<name>]]` or an inline table),
+`[env]`, `[hooks]` or `[settings]` needs trust. When such a file is untrusted:
+
+- A mise command run without a terminal, such as an agent's, a hook's or a
+  script's, refuses to load configuration under home.
+- In an interactive terminal, the config-loading commands trust a file that
+  needs trust on first use and say so (`mise trusted ~ because you ran a mise
+  command there`); a plain tools-only file stays untrusted.
+- `mise install` and its dry-run forms trust either kind, with or without a
+  terminal, even when the install fails.
+
+Read the file before running mise under home. With mise 2026.12.6,
+`mise trust <dir>/<file>` trusts the whole directory, not that file alone.
+
+## Agents and tool installation
+
+The machine agreement's Installing Tools section tells an agent where to record
+a tool it lacks, how to install it, what to ask first and what never to do
+without permission. Its source is
+[`config/dot_agents/AGENTS.md.tmpl`](../../config/dot_agents/AGENTS.md.tmpl),
+which owns the rules. This page records why they are what they are.
+
+**Why an agent never grants trust.** Trust persists for a directory and its git
+worktrees. With mise 2026.12.6, trust recorded for a repository's main checkout
+also covered the same path in a linked worktree, including a worktree created
+later and a config changed or added in that directory afterwards, while a config
+in another directory of the worktree needed its own trust: on 2026-12-14 a
+scratch worktree of a trusted scratch repository was listed trusted after its
+`mise.toml` gained a `[hooks]` entry, and loaded a new `mise.local.toml` with an
+`[env]` table, but not a `mise.toml` in a subdirectory. A directory trusted once
+can therefore run a changed config unprompted wherever the path is shared, so
+the agent asks the human to trust a directory or to run the install.
+
+**Rejected alternatives.**
+
+- An exception that lets the agent trust a directory whose only config is its
+  own `mise.local.toml`, rejected on 2026-12-13 for the persistence above.
+- Reading an untrusted directory's mise configs and trusting it when they hold
+  only plain tool versions, rejected in favour of asking: registry aliases,
+  backend kinds and config forms kept appearing that such a classification would
+  miss.
+- Setting mise's `paranoid = ["config"]` in the deployed file. It binds trust to
+  file content, trusts per file, turns off implicit trust and does not share
+  trust across git worktrees, so it would remove the worktree risk. It was not
+  adopted on 2026-12-13: the owner would have to re-trust every config after
+  each edit, and the deployed file sets no mise settings.
+
+**Left unrestricted.** The maintainer chose to leave the destructive commands
+`mise uninstall`, `mise prune`, `mise implode` and `mise cache clear` outside
+the rules.
+
+**Accepted residual risks.**
+
+- In a linked git worktree the trust check passes on the main checkout's trust,
+  so a changed config there can run through `mise install`, `exec` or `run`.
+  The maintainer accepted this on 2026-12-13.
+- The agent checks only that a tool's name is in mise's registry, and mise
+  installs from the first backend `mise registry <name>` prints. A name whose
+  first backend is not `aqua:` or `core:` can download an unchecksummed asset
+  or run third-party or ecosystem install-time code when installed. That covers
+  an `asdf:` or `vfox:` plugin and a github, gitlab, npm, pypi, cargo, gem, go,
+  conda, packslip, spm or http backend, and 369 of the 1,093 registry names in
+  mise 2026.12.6. The maintainer's decision that a registry hit suffices accepts
+  it.

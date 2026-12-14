@@ -8,7 +8,7 @@ Set up a new machine with these steps:
 
 1. **Save existing settings.**
 
-   If this machine already has Git, SSH or Claude settings, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
+   If this machine already has Git, SSH or Claude settings, or a PowerShell profile, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
 
 2. **Install chezmoi.**
 
@@ -122,8 +122,9 @@ Keep the change according to what changed at home:
 | What changed at home | How to keep the change |
 | --- | --- |
 | A managed file copied as-is, such as the global Git ignore file | To keep the entire home version, run `chezmoi re-add "$HOME/.gitignore_global"`; this replaces the source file. |
-| A file generated from a template, such as `~/mise.toml` | Run `chezmoi edit "$HOME/mise.toml"` to edit the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/mise.toml"`. |
+| A file generated from a template, such as `~/.config/mise/config.toml` | Run `chezmoi edit "$HOME/.config/mise/config.toml"` to edit the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/.config/mise/config.toml"`. |
 | A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
+| A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
 | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
 
 `~/.agents/AGENTS.md` and `~/.codex/AGENTS.md` share one agreement. To keep an edit from either copy, put it in the shared template with `chezmoi edit "$HOME/.agents/AGENTS.md"`; the next apply updates both copies.

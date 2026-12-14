@@ -9,8 +9,10 @@ description: "Choose and run the checks a configuration change owes, render each
 This repository has no test suite, formatter or linter, and no CI beyond the
 post-push review. Verification is the set of checks below, run by hand or by an
 agent before a change is pushed and again before it is reported done. Run
-commands from the repository so mise can resolve its tools; a missing tool is an
-environment problem to fix or report, never a reason to skip a check. When a
+commands from the repository root, because they pass `$PWD` as the chezmoi source.
+A missing tool is an environment problem to fix or report, never a reason to
+skip a check; the machine agreement's [Installing Tools](../../../config/dot_agents/AGENTS.md.tmpl)
+section says how to get a tool that is not installed. When a
 check fails and the cause is not obvious, use [Debugging a configuration
 change](./debugging-configuration.md).
 
@@ -26,10 +28,10 @@ union.
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](#machine-selection-and-initialization). |
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
-| A Windows-only file (`configuration.winget`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file). |
+| A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
-| `config/mise.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
+| `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml` or `.github/scripts/read-head.sh` | None | The hand checks in [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow); a live run is the only proof the reader installs and the review posts. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../../../AGENTS.md#differences-between-the-two-definitions), applied to both files of a pair. |
@@ -101,16 +103,16 @@ be 0, and the `diff` output must be empty.
 
 ### Deployed file list
 
-Check the twelve common files plus four macOS-only files, or one Windows-only
-file, against the
+Check the twelve common files plus four macOS-only files, or three Windows-only
+files, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has sixteen entries on macOS and thirteen on Windows. macOS also creates the
+list has sixteen entries on macOS and fifteen on Windows. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 16 for `axmb` and `pbmb` and 13 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 16 for `axmb` and `pbmb` and 15 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 ### Machine selection and initialization
@@ -131,8 +133,13 @@ none of them appears in `managed`.
 
 ### Windows-only file
 
-For `axpc`, `chezmoi ... managed --include files` lists `configuration.winget`.
-For `axmb` and `pbmb`, `chezmoi ... ignored` lists it and `managed` does not.
+For `axpc`, `chezmoi ... managed --include files` lists `configuration.winget`
+and the two PowerShell profiles, `Documents/PowerShell/Microsoft.PowerShell_profile.ps1`
+and `Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`, and
+`managed --include dirs` adds `Documents`, `Documents/PowerShell` and
+`Documents/WindowsPowerShell`. For `axmb` and `pbmb`, `ignored` lists
+`Documents` and then `configuration.winget`, `managed` lists neither, and no
+`Documents/...` path appears in it. Observed with chezmoi v2.74.2.
 Then run the file through WinGet:
 
 ```powershell
@@ -146,6 +153,104 @@ explicit command. `winget configure test` changes no package, but it needs
 `--accept-configuration-agreements` and may download and run DSC resources, so
 leave it to the owner too, unless the approved plan grants it to the agent; see [WinGet packages](../../installation/winget.md).
 
+#### Check the PowerShell profiles
+
+Both profiles render byte for byte from the one body, which is ASCII with LF
+line endings, so a `cmp` difference means a profile template stopped including
+the body. From the repository root, after rendering `axpc` in a scratch home:
+
+```bash
+for d in PowerShell WindowsPowerShell; do
+  cmp "$check_home/Documents/$d/Microsoft.PowerShell_profile.ps1" config/.powershell/profile.ps1
+done
+LC_ALL=C tr -d '\n -~' < config/.powershell/profile.ps1 | wc -c
+tail -c 1 config/.powershell/profile.ps1 | od -An -tx1
+```
+
+`cmp` prints nothing. The `tr` pipeline counts every byte other than LF and
+printable ASCII, so it prints `0`, which rules out non-ASCII bytes, CR and
+tabs. The last byte is ` 0a`. Then parse the source in both shells, each from
+its own executable (run it in Windows PowerShell 5.1 and again in PowerShell 7):
+
+```powershell
+$tokens = $null; $errors = $null
+[void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\config\.powershell\profile.ps1", [ref]$tokens, [ref]$errors)
+$errors.Count
+```
+
+Expect `0` in each. Parsing and `cmp` do not show that the profile loads, so run
+it in both shells natively. The block below dot-sources each shell's
+scratch-rendered profile in two children, once with the real `PATH` and once
+with `PATH` set to `C:\Windows\System32`, which has neither Starship nor mise.
+It launches the real executables by absolute path, taking `pwsh.exe` from
+`mise where powershell` because the mise shim fails under a stripped `PATH`.
+Each child starts with `-NoLogo -NoProfile -ExecutionPolicy RemoteSigned` in
+`$HOME`; the explicit policy wins over one the parent inherited, such as the
+`Bypass` that Claude Code's PowerShell tool starts with. A parent that has
+already loaded the managed profile exports mise's state to its children
+(`MISE_SHELL`, `MISE_PWSH_CHPWD_WARNING`, `__MISE_DIFF`, `__MISE_ORIG_PATH`,
+`__MISE_SESSION` and `__MISE_SHIM_TARGET`), which would hide a broken profile.
+The block clears those variables for the children and restores them afterwards,
+so it is valid from any parent shell. It points `MISE_CACHE_DIR` at a scratch
+directory and `MISE_STATE_DIR` at a copy of `~/.local/state/mise`, so mise's
+trust record carries over while the real state stays untouched, and it reads the
+real `~/.config/mise/config.toml`, which needs no trust record. The state copy
+and its trust-record reason stay for as long as the old `~/mise.toml` or an
+owner-managed `~/mise.local.toml` that needs trust exists. Set `$renderedHome` to
+the scratch home, then run the block:
+
+```powershell
+$renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('profile-check-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+Copy-Item -Recurse -LiteralPath (Join-Path $HOME '.local\state\mise') -Destination (Join-Path $scratch 'mise-state')
+$cases = @(
+  @{ Name = 'PowerShell 7'; Dir = 'PowerShell'; Exe = Join-Path (mise where powershell) 'pwsh.exe' },
+  @{ Name = 'Windows PowerShell 5.1'; Dir = 'WindowsPowerShell'; Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' }
+)
+$common = '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'RemoteSigned'
+$observables = '. $env:PROFILE_UNDER_TEST; ''errors='' + $Error.Count; ''MISE_SHELL='' + $env:MISE_SHELL; ''wrapper='' + ((Get-Command prompt).Definition -match ''__mise_pwsh_previous_prompt_function''); ''starship='' + (('''' + $Global:__mise_pwsh_previous_prompt_function) -match ''starship'')'
+$inherited = 'MISE_SHELL', 'MISE_PWSH_CHPWD_WARNING', '__MISE_DIFF', '__MISE_ORIG_PATH', '__MISE_SESSION', '__MISE_SHIM_TARGET'
+$names = @('PATH', 'MISE_CACHE_DIR', 'MISE_STATE_DIR', 'PROFILE_UNDER_TEST') + $inherited
+$saved = @{}
+foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+try {
+  [Environment]::SetEnvironmentVariable('MISE_CACHE_DIR', (Join-Path $scratch 'mise-cache'), 'Process')
+  [Environment]::SetEnvironmentVariable('MISE_STATE_DIR', (Join-Path $scratch 'mise-state'), 'Process')
+  foreach ($n in $inherited) { Remove-Item "Env:\$n" -ErrorAction Ignore }
+  Push-Location $HOME
+  foreach ($pathCase in 'real PATH', 'C:\Windows\System32') {
+    $env:PATH = if ($pathCase -eq 'real PATH') { $saved['PATH'] } else { 'C:\Windows\System32' }
+    foreach ($c in $cases) {
+      $env:PROFILE_UNDER_TEST = Join-Path $renderedHome "Documents\$($c.Dir)\Microsoft.PowerShell_profile.ps1"
+      $silent = @(& $c.Exe @common -Command '. $env:PROFILE_UNDER_TEST' *>&1)
+      $seen = @(& $c.Exe @common -Command $observables *>&1)
+      '{0} | PATH: {1} | profile-only output lines: {2}' -f $c.Name, $pathCase, $silent.Count
+      $silent | ForEach-Object { '  > ' + $_ }
+      $seen | ForEach-Object { '  ' + $_ }
+    }
+  }
+} finally {
+  Pop-Location
+  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
+  Remove-Item -Recurse -Force -LiteralPath $scratch
+}
+```
+
+The first child per case only dot-sources the profile; its merged output
+(`*>&1`: standard output, standard error including mise's native `WARN` lines,
+and warnings) must be empty, so each header reports `output lines: 0`. The
+second child prints the observables. With the real `PATH` each shell prints
+`errors=0`, `MISE_SHELL=pwsh`, `wrapper=True` and `starship=True`: no error was
+recorded, mise activated, `prompt` is mise's wrapper, and the prompt it wraps is
+Starship's. With the stripped `PATH` each profile still prints nothing and
+`errors=0`, while `MISE_SHELL` is empty and the other two are `False`. Observed
+on `axpc` on 2026-12-13 with chezmoi v2.74.2, PowerShell 7.6.6, Windows
+PowerShell 5.1.26100.10248 and mise 2026.12.6; without `MISE_PWSH_CHPWD_WARNING`
+set, the same Windows PowerShell 5.1 child prints mise's chpwd warning, so the
+check does fail when the profile lacks it. This check needs native Windows; a
+render on another OS cannot run it, so report it as unverified there.
+
 ### Attributes and modes
 
 Preserve executable and private attributes when moving sources, and verify the
@@ -154,10 +259,60 @@ Windows. See [Check attributes and modes](./debugging-configuration.md#check-att
 
 ### TOML and tool definitions
 
-Check TOML syntax using an available parser, for example `tomllib` from Python
-3.11 or later, against the rendered `mise.toml` and `starship.toml` for each
-machine. Confirm the selected mise definitions: the shared tools for every
-machine and the two Windows tools, PowerShell and Python, only for `axpc`.
+Check the rendered `starship.toml` for each machine with an available TOML
+parser, for example `tomllib` from Python 3.11 or later. Check the rendered
+`.config/mise/config.toml` with mise itself, which parses it offline. Run mise
+under `env -i` so that inherited `__MISE_*`, `XDG_CONFIG_HOME` and
+`MISE_CONFIG_DIR` values cannot reach it, with `HOME` set to the scratch home,
+scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a directory outside that
+home. Take mise's directory from `env -i`, because in zsh with mise activation
+`command -v mise` names a shell function, not the binary. The block uses the
+`check_home` variable the setup block defined and the session's `jq`:
+
+```bash
+mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
+mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX")
+env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
+  MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
+  mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
+  jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json"
+echo "rc=$?"
+rm -rf "$mise_scratch"
+```
+
+mise writes its output to a file first, so `jq` runs only when mise succeeded,
+and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
+prints one configuration, the rendered `.config/mise/config.toml`, with the
+machine's tools: the shared tools for every machine and the two Windows tools,
+PowerShell and Python, only for `axpc`, then `rc=0`. A parse error makes mise
+exit non-zero, so the block prints no configuration and `rc` is not 0. The
+Windows form below sets and restores the variables instead of clearing the
+environment, and prints mise's exit status the same way. It is unverified until
+the native post-merge run on `axpc`.
+
+```powershell
+$renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
+# Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
+$scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
+$saved = @{}
+foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+try {
+  foreach ($n in 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE') { Remove-Item "Env:\$n" -ErrorAction Ignore }
+  $env:USERPROFILE = $renderedHome; $env:HOME = $renderedHome
+  $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
+  $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
+  $json = mise -C $scratch config ls --json
+  $miseRc = $LASTEXITCODE
+  $json
+  "rc=$miseRc"
+} finally {
+  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
+  Remove-Item -Recurse -Force -LiteralPath $scratch
+}
+```
+
 After applying to a real home, `mise -C "$HOME" config ls` and
 `mise -C "$HOME" ls --current` show what mise resolved.
 
@@ -203,8 +358,15 @@ error and still exits 0; that is expected, and the run is rendered output on a
 substituted OS, not native evidence of Git Bash path conversion. Repeat with a
 fixture holding the fields the change touches. For the session-start hook, run
 it with `CLAUDE_ENV_FILE` pointing at a temporary file: it must exit 0, and a
-second run must not add a second line. Keep the real `HOME`; with a different
-one mise does not trust the home configuration and the hook fails by design.
+second run must not add a second line. A scratch `HOME` works. With mise
+2026.12.6 on `axmb` on 2026-12-14, the hook exited 0 twice and wrote the shims
+activation line once under `env -i` with a scratch `HOME`, scratch `MISE_*_DIR`
+values, `MISE_OFFLINE=1`, stdin from `/dev/null` and a working directory outside
+the scratch home, with the old `~/mise.toml` layout and with the new
+`~/.config/mise/config.toml` one. Run it that way, with a timeout, so the real
+mise state stays untouched, and stop any process still running from the scratch
+directory (`pgrep -f` with its path) before removing it, because `timeout` does
+not reach orphaned children.
 
 ### Skill sets and lockfiles
 
@@ -249,8 +411,8 @@ questions from the root index through the changed pages.
 
 ### Windows
 
-On Windows, check Git Bash path conversion, mise command access, PowerShell 5.1
-and 7 startup, SSH ACL and parsing, Claude junctions, and that the two
+On Windows, check Git Bash path conversion, mise command access, [PowerShell 5.1
+and 7 startup](#check-the-powershell-profiles), SSH ACL and parsing, Claude junctions, and that the two
 agreement files are regular files. These need a native Windows run; a render on
 another OS cannot show them ([Windows evidence](./debugging-configuration.md#windows-evidence)).
 

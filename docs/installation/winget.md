@@ -76,26 +76,29 @@ with `winget install --id <id> -e`, using the `id` from the file, and rerun
 
 A machine set up before this file may still run a standalone
 `~\.local\bin\mise.exe` and a mise-installed Starship. Once `chezmoi apply` has
-deployed `~/mise.toml` without Starship and `winget configure` has succeeded,
-remove the old copies so each tool has one installer. Open a new terminal after
-`winget configure` so that `PATH` includes WinGet's mise; a running shell keeps
-its old `PATH`.
+deployed `~/.config/mise/config.toml` without Starship and `winget configure`
+has succeeded, remove the old copies so each tool has one installer. Open a new
+terminal after `winget configure` so that `PATH` includes WinGet's mise; a
+running shell keeps its old `PATH`.
 
 First fix any PowerShell profile that calls the old binary by its path, for
 example `& "$HOME\.local\bin\mise.exe" activate pwsh`, because removing the
-file would make that shell print an error at startup. Windows PowerShell 5.1 and
-PowerShell 7 have separate `$PROFILE` files; run this in each and read the hits:
+file would make that shell print an error at startup. Chezmoi manages each
+shell's current-user, current-host profile, and its
+[managed profiles](../setting-up-a-machine.md#windows) find Starship and mise by
+name, so look only in the profiles chezmoi does not manage: each shell's
+all-hosts `profile.ps1` and the `AllUsers` ones. Windows PowerShell 5.1 and
+PowerShell 7 have separate `$PROFILE` files; run this in each and read the
+hits:
 
 ```powershell
-$profiles = $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost |
+$profiles = $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts |
   Where-Object { Test-Path -LiteralPath $_ }
 if ($profiles) { Select-String -LiteralPath $profiles -Pattern 'mise|starship' }
 ```
 
-Replace a call by path with `(&mise activate pwsh) | Out-String | Invoke-Expression`,
-and a Starship call through `mise exec` with `Invoke-Expression (&starship init powershell)`,
-as [Windows setup](../setting-up-a-machine.md#windows) gives them. The profiles
-stay unmanaged.
+Remove a call by path from a hit. A mise or Starship line there duplicates the
+managed profile, which already starts both.
 
 `~\.local\bin` comes before WinGet's directories in the user `PATH`, so the old
 `mise.exe` shadows the WinGet copy until it is removed. Observed on 2026-12-12
@@ -111,16 +114,21 @@ mise reshim
 ```
 
 Installed tools under `%LOCALAPPDATA%\mise` stay in place for the new binary.
-Run `chezmoi apply` before removing Starship, so that the deployed `~/mise.toml`
-no longer lists it; otherwise a later `mise install` or `mise exec` installs it
-again. Then open a new shell and check that:
+Run `chezmoi apply` before removing Starship, so that the deployed
+`~/.config/mise/config.toml` no longer lists it. Delete a stale `~/mise.toml`
+too ([retire it](./mise.md#retire-the-old-misetoml)); until then a
+`mise install` or `mise exec` under home would install Starship again from that
+file. Then open a new shell and check that:
 
 - `where.exe mise` lists the WinGet `jdx.mise` path only.
 - `where.exe starship` lists `C:\Program Files\starship\bin\starship.exe` only.
 - `powershell.exe -NoLogo -Command exit 0` and `pwsh -NoLogo -Command exit 0`
   exit 0 and print no error. Observed on 2026-12-12 with `jdx.mise` 2026.12.6,
-  mise's activation in Windows PowerShell 5.1 prints a chpwd warning on stdout,
-  which is expected; a later mise version may change that.
+  mise's activation in Windows PowerShell 5.1 prints a chpwd warning on stdout;
+  the managed profile now silences it, as [Windows setup](../setting-up-a-machine.md#windows)
+  says, so a warning there means the managed profile has not run, or an
+  unmanaged profile (an all-hosts or `AllUsers` one, which load first) activated
+  mise before it.
 - `mise -C "$HOME" ls --current` no longer lists Starship.
 
 Update mise and Starship through the file, not through `mise self-update` or a

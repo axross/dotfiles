@@ -41,9 +41,13 @@ These secrets stay outside the repository. See the
 ## Preserve existing configuration
 
 Before the first apply, save independent copies of existing `~/.gitconfig`,
-`~/.ssh/config`, managed Claude files and both the home and actual CLI skill
-lockfiles. Inspect their includes, Git identity and signing setup, SSH hosts,
-Claude permission rules, hooks and display settings. Compare the proposed
+`~/.ssh/config`, managed Claude files, on Windows both PowerShell profiles
+(`~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` and
+`~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`), and both the
+home and actual CLI skill lockfiles. The first apply overwrites a differing
+profile without a prompt (observed with chezmoi v2.74.2 on 2026-12-13).
+Inspect their includes, Git identity and signing setup, SSH hosts, Claude
+permission rules, hooks and display settings. Compare the proposed
 machine's generated content with these copies in `chezmoi diff` before
 allowing replacement. Carry intended local changes into the appropriate
 source or owner-managed include. Keep private settings and secrets out of
@@ -97,7 +101,9 @@ managed separately through explicit CLI commands.
    Windows, run the [WinGet Configuration command](./installation/winget.md),
    which installs mise and Starship. On Windows, then open a new terminal,
    because a running shell keeps its old `PATH` without them.
-2. Inspect, trust and install the [mise tools](./installation/mise.md).
+2. Inspect and install the [mise tools](./installation/mise.md). A machine that
+   applied an earlier version also
+   [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
 3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
 4. Record any CLI-generated lockfile changes in its machine's source.
 5. Start a new shell and agent session, then [check the result](#check-the-result).
@@ -143,24 +149,37 @@ provided its identity and signing setup. The public Windows template supplies
 common Git defaults and leaves signing enablement, key and identity to this
 local configuration. Its shared SSH host has no Windows-specific key path.
 
-Trust the generated `~/mise.toml`. It combines the shared tools and the two
-Windows tools, PowerShell and Python. Check its source and the selected versions with
-`mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` before installing.
-mise and Starship come from the [WinGet Configuration file](./installation/winget.md)
-instead, so run its first `winget configure` and open a new terminal before
-this step.
+Install the tools from the generated `~/.config/mise/config.toml`, mise's
+global configuration, which needs no trust step. It combines the shared tools
+and the two Windows tools, PowerShell and Python. Check its source and the
+selected versions with `mise -C "$HOME" config ls` and
+`mise -C "$HOME" ls --current` before installing. mise and Starship come from
+the [WinGet Configuration file](./installation/winget.md) instead, so run its
+first `winget configure` and open a new terminal before this step.
 
-Until the shell has mise activation, invoke home tools through
-`mise -C "$HOME" exec --`. For project skill operations, stay in the checkout
-and use `mise exec -- npx.cmd`. The skill commands use `npx.cmd` so PowerShell
-selects the executable wrapper. Windows PowerShell 5.1 and PowerShell 7 have
-separate `$PROFILE` files. Add these lines in order, reusing an existing mise
-activation once:
+Until a shell has the mise activation from the managed profiles, invoke the
+global tools through `mise -C "$HOME" exec --`. For project skill operations,
+stay in the checkout and use `mise exec -- npx.cmd`. The skill commands use
+`npx.cmd` so PowerShell selects the executable wrapper.
 
-```powershell
-Invoke-Expression (&starship init powershell)
-(&mise activate pwsh) | Out-String | Invoke-Expression
-```
+Chezmoi deploys both PowerShell profiles, one for Windows PowerShell 5.1 and
+one for PowerShell 7, and each starts Starship and then activates mise
+([why one shared body](./profiles.md#deployed-files)). Note that:
+
+- Each line is skipped until `winget configure` has installed Starship and mise,
+  so a shell opened earlier starts without errors and keeps its old `PATH`.
+- Windows PowerShell 5.1 has no mise `cd` hook, and mise prints a warning about
+  that at every start. The profile sets `MISE_PWSH_CHPWD_WARNING` to `0`, the
+  variable mise's own warning names (mise 2026.12.6, read on 2026-12-13), to
+  silence it.
+- Windows PowerShell 5.1 runs the profile only under an execution policy that
+  allows local scripts, such as `RemoteSigned`, which
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` sets. Under the
+  default `Restricted` it prints a script-disabled error at each start.
+- A mise activation in an unmanaged all-hosts `profile.ps1` now duplicates the
+  managed one. Remove it.
+- Until the mise-tools step (`mise install`) is done, mise itself may print
+  missing-tool warnings.
 
 Enable a Nerd Font in the terminal. Verify each shell you use after opening
 a new session. Follow [Starship setup](https://starship.rs/guide/)
@@ -170,7 +189,8 @@ Claude runs the managed `.sh` files through Bash with quoted home paths.
 The Windows status line uses GNU utilities and `cygpath` from Git Bash and
 uses the supplied `rate_limits` JSON for usage display. It avoids macOS
 Keychain access. The session-start hook prepares mise's environment for
-Claude's Bash tool. PowerShell uses its own activation above. See
+Claude's Bash tool. Interactive PowerShell gets mise from the managed profiles
+above. See
 [Claude's hooks](https://code.claude.com/docs/en/hooks) and
 [Windows status lines](https://code.claude.com/docs/en/statusline#windows-configuration).
 
