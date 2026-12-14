@@ -52,7 +52,7 @@ A second `diff` is empty after successful application.
 
 The deployed Claude `.sh` files run when Claude invokes them. Chezmoi's
 `.chezmoiscripts/` directory holds entries with `run_` that are executed by chezmoi during apply. This repository uses explicit commands for
-Homebrew, WinGet, mise trust and tool or skill installation. See [setup](../setting-up-a-machine.md)
+Homebrew, WinGet, mise tool installation and skill installation. See [setup](../setting-up-a-machine.md)
 for their order and prerequisites.
 
 ## Edit configuration
@@ -68,9 +68,9 @@ using `chezmoi edit <target>` or its file inside the checkout.
 On Windows, edit `~/.gitconfig.local` and `~/.ssh/config.local` for private
 machine settings. `git config --global` writes the managed main file, so use
 `git config --file "$HOME/.gitconfig.local"` when setting those local values.
-Use `chezmoi edit "$HOME/mise.toml"` to edit the source template for mise,
-including the `axpc` additions. Its `.tmpl` extension avoids source discovery
-by mise. A PowerShell profile change belongs in `config/.powershell/profile.ps1`
+Use `chezmoi edit "$HOME/.config/mise/config.toml"` to edit the source template
+for mise, including the `axpc` additions. Its `.tmpl` extension avoids source
+discovery by mise. A PowerShell profile change belongs in `config/.powershell/profile.ps1`
 in the checkout, because `chezmoi edit` of a profile opens only its one-line
 include template. `re-add` preserves template sources rather than replacing
 them with home-side output, so it skips both profiles. See [chezmoi edit](https://www.chezmoi.io/reference/commands/edit/)

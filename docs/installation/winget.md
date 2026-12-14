@@ -76,10 +76,10 @@ with `winget install --id <id> -e`, using the `id` from the file, and rerun
 
 A machine set up before this file may still run a standalone
 `~\.local\bin\mise.exe` and a mise-installed Starship. Once `chezmoi apply` has
-deployed `~/mise.toml` without Starship and `winget configure` has succeeded,
-remove the old copies so each tool has one installer. Open a new terminal after
-`winget configure` so that `PATH` includes WinGet's mise; a running shell keeps
-its old `PATH`.
+deployed `~/.config/mise/config.toml` without Starship and `winget configure`
+has succeeded, remove the old copies so each tool has one installer. Open a new
+terminal after `winget configure` so that `PATH` includes WinGet's mise; a
+running shell keeps its old `PATH`.
 
 First fix any PowerShell profile that calls the old binary by its path, for
 example `& "$HOME\.local\bin\mise.exe" activate pwsh`, because removing the
@@ -114,9 +114,11 @@ mise reshim
 ```
 
 Installed tools under `%LOCALAPPDATA%\mise` stay in place for the new binary.
-Run `chezmoi apply` before removing Starship, so that the deployed `~/mise.toml`
-no longer lists it; otherwise a later `mise install` or `mise exec` installs it
-again. Then open a new shell and check that:
+Run `chezmoi apply` before removing Starship, so that the deployed
+`~/.config/mise/config.toml` no longer lists it. Delete a stale `~/mise.toml`
+too ([retire it](./mise.md#retire-the-old-misetoml)); until then a
+`mise install` or `mise exec` under home would install Starship again from that
+file. Then open a new shell and check that:
 
 - `where.exe mise` lists the WinGet `jdx.mise` path only.
 - `where.exe starship` lists `C:\Program Files\starship\bin\starship.exe` only.

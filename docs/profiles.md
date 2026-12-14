@@ -53,7 +53,7 @@ ownership.
 
 All three machines receive twelve files:
 
-- `~/mise.toml` and `~/.config/starship.toml`.
+- `~/.config/mise/config.toml` and `~/.config/starship.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
@@ -73,9 +73,10 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twelve common payloads, making fifteen. Its `~/mise.toml`
-includes the two Windows tools, PowerShell and Python, as well as the shared
-tools. Starship and mise itself come from the WinGet file, not from `mise.toml`,
+PowerShell 5.1), to the twelve common payloads, making fifteen. Its
+`~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
+Python, as well as the shared tools. Starship and mise itself come from the
+WinGet file, not from the mise configuration,
 and [WinGet packages](./installation/winget.md) covers applying it. Its managed
 Git and SSH entry files include `~/.gitconfig.local` and `~/.ssh/config.local`
 for owner-managed identity, signing and host settings. Git for Windows supplies
@@ -108,8 +109,11 @@ stops at its non-empty `chezmoi diff` until the maintainer adopts or discards
 the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
-`config/mise.toml.tmpl` generates `~/mise.toml`; its `.tmpl` suffix keeps mise
-from loading the deployment source while the owner edits inside `config/`.
+`config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`,
+mise's global configuration. The `.tmpl` suffix is what keeps mise from loading
+the deployment source while the owner edits inside `config/`: a copy named
+`config.toml` there was discovered through mise's `mise/config.toml` pattern
+(mise 2026.12.6). [mise tools](./installation/mise.md) covers installing from it.
 Permissions are encoded using chezmoi's attributes and the destination machine's umask. See
 [applying configuration](./installation/install-command.md).
 
