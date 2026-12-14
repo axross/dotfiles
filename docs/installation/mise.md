@@ -111,9 +111,9 @@ if the owner accepts. Make the change in the template instead. See
 
 mise treats `~/mise.local.toml` as a project configuration of the home
 directory, not as global configuration. With mise 2026.12.6, a plain
-`name = "version"` entry stays untrusted and still loads. A file with `[env]`,
-`[hooks]` or a `[[tools.<name>]]` entry with options needs trust. When such a
-file is untrusted:
+`name = "version"` entry under `[tools]` and a `[tasks]` table load untrusted.
+A file with a table-form tool entry (`[[tools.<name>]]` or an inline table),
+`[env]`, `[hooks]` or `[settings]` needs trust. When such a file is untrusted:
 
 - A mise command run without a terminal, such as an agent's, a hook's or a
   script's, refuses to load configuration under home.

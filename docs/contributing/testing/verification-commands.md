@@ -274,20 +274,26 @@ mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
 mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX")
 env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
   MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
-  mise -C "$mise_scratch" config ls --json | jq -r '.[] | .path, (.tools | join(" "))'
+  mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
+  jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json"
+echo "rc=$?"
 rm -rf "$mise_scratch"
 ```
 
-The command exits 0 and prints one configuration, the rendered
-`.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine and the two Windows tools, PowerShell and Python, only for `axpc`. A
-parse error exits non-zero. The Windows form below sets and restores the
-variables instead of clearing the environment. It is unverified until the native
-post-merge run on `axpc`.
+mise writes its output to a file first, so `jq` runs only when mise succeeded,
+and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
+prints one configuration, the rendered `.config/mise/config.toml`, with the
+machine's tools: the shared tools for every machine and the two Windows tools,
+PowerShell and Python, only for `axpc`, then `rc=0`. A parse error makes mise
+exit non-zero, so the block prints no configuration and `rc` is not 0. The
+Windows form below sets and restores the variables instead of clearing the
+environment, and prints mise's exit status the same way. It is unverified until
+the native post-merge run on `axpc`.
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ('mise-check-' + [guid]::NewGuid().ToString('N'))
+# Outside the user profile: under it, mise would read a real ~/mise.toml as an ancestor config.
+$scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
 $saved = @{}
@@ -297,7 +303,10 @@ try {
   $env:USERPROFILE = $renderedHome; $env:HOME = $renderedHome
   $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
   $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
-  mise -C $scratch config ls --json
+  $json = mise -C $scratch config ls --json
+  $miseRc = $LASTEXITCODE
+  $json
+  "rc=$miseRc"
 } finally {
   foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
   Remove-Item -Recurse -Force -LiteralPath $scratch

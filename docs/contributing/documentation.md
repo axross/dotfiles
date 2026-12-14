@@ -157,4 +157,4 @@ The scratch path is resolved with `pwd -P` before `npm ci` sees it. On macOS
 both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp` point into
 `/private`), and npm 11 rejects a `--prefix` that passes through one with
 `Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from the
-repository, where the command runs.
+repository, not from inside the scratch directory.

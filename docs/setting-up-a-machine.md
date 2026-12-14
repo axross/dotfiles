@@ -101,7 +101,9 @@ managed separately through explicit CLI commands.
    Windows, run the [WinGet Configuration command](./installation/winget.md),
    which installs mise and Starship. On Windows, then open a new terminal,
    because a running shell keeps its old `PATH` without them.
-2. Inspect and install the [mise tools](./installation/mise.md). A machine that applied an earlier version also [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
+2. Inspect and install the [mise tools](./installation/mise.md). A machine that
+   applied an earlier version also
+   [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
 3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
 4. Record any CLI-generated lockfile changes in its machine's source.
 5. Start a new shell and agent session, then [check the result](#check-the-result).
@@ -147,18 +149,18 @@ provided its identity and signing setup. The public Windows template supplies
 common Git defaults and leaves signing enablement, key and identity to this
 local configuration. Its shared SSH host has no Windows-specific key path.
 
-Install the tools from the generated `~/.config/mise/config.toml`, mise's global
-configuration, which needs no trust step. It combines the shared tools and the two
-Windows tools, PowerShell and Python. Check its source and the selected versions with
-`mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` before installing.
-mise and Starship come from the [WinGet Configuration file](./installation/winget.md)
-instead, so run its first `winget configure` and open a new terminal before
-this step.
+Install the tools from the generated `~/.config/mise/config.toml`, mise's
+global configuration, which needs no trust step. It combines the shared tools
+and the two Windows tools, PowerShell and Python. Check its source and the
+selected versions with `mise -C "$HOME" config ls` and
+`mise -C "$HOME" ls --current` before installing. mise and Starship come from
+the [WinGet Configuration file](./installation/winget.md) instead, so run its
+first `winget configure` and open a new terminal before this step.
 
 Until a shell has the mise activation from the managed profiles, invoke the
-global tools through `mise -C "$HOME" exec --`. For project skill operations, stay in
-the checkout and use `mise exec -- npx.cmd`. The skill commands use `npx.cmd` so
-PowerShell selects the executable wrapper.
+global tools through `mise -C "$HOME" exec --`. For project skill operations,
+stay in the checkout and use `mise exec -- npx.cmd`. The skill commands use
+`npx.cmd` so PowerShell selects the executable wrapper.
 
 Chezmoi deploys both PowerShell profiles, one for Windows PowerShell 5.1 and
 one for PowerShell 7, and each starts Starship and then activates mise
