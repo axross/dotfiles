@@ -16,9 +16,9 @@ This file is the working agreement for every agent session on this machine, what
 - Git uses the machine's existing identity, credential helper and signing settings. Preserve them when applying configuration, and report a signing failure rather than disabling signing.
 {{ end -}}
 {{ if eq .chezmoi.os "windows" -}}
-- Command-line tools come from WinGet and mise. A mise-managed tool such as `node`, `npm`, or `gh` missing from `PATH` is an environment problem to report, not a reason to install another copy.
+- Command-line tools come from WinGet and mise. An installed mise-managed tool such as `node`, `npm`, or `gh` missing from `PATH` is an environment problem to report, not a reason to install another copy. [Installing Tools](#installing-tools) below covers a tool that is not installed.
 {{ else -}}
-- Command-line tools come from Homebrew and mise. A mise-managed tool such as `node`, `npm`, or `gh` missing from `PATH` is an environment problem to report, not a reason to install another copy.
+- Command-line tools come from Homebrew and mise. An installed mise-managed tool such as `node`, `npm`, or `gh` missing from `PATH` is an environment problem to report, not a reason to install another copy. [Installing Tools](#installing-tools) below covers a tool that is not installed.
 {{ end -}}
 {{ if eq .machine "pbmb" -}}
 - Agent skills managed by the skills CLI are installed globally under `~/.agents/skills/`, from [`axross/skills`](https://github.com/axross/skills), [`axross/secret-skills`](https://github.com/axross/secret-skills), and [`axross/parsable-skills`](https://github.com/axross/parsable-skills).
@@ -30,6 +30,54 @@ This file is the working agreement for every agent session on this machine, what
 ## Scope
 
 A project's own agent file — its `AGENTS.md` or `CLAUDE.md` — and the documents it routes to own what is specific to that project: its commands, its layout, its conventions, its workflow, and its accepted deviations. Defer to it on any project-specific rule, and treat this file as governing only what holds across projects.
+
+## Installing Tools
+
+This section is the machine-level rule for installing tools, and it prevails over a project's own guidance on that subject, although [Scope](#scope) defers every other project-specific rule to the project. A tool is anything a package manager installs for the user or the machine: executables, language runtimes, casks, fonts and libraries. Universal tools live in the global mise config, `~/.config/mise/config.toml`, and a project's tools live in that project's `mise.local.toml`; `mise install` installs both. The trust check is `mise -C <dir> trust --show`, run with the same `-C` as the mise command it precedes; it grants nothing.
+
+**Guidelines:**
+
+- MUST keep each universal tool and its version in the global config, `~/.config/mise/config.toml`.
+- MUST keep each project-specific tool and its version in `mise.local.toml` at the repository root, or at the root of the nested project in a monorepo.
+- MUST treat a declared tool as a project tool when its effective version comes from a config other than the global one, as the `source` in `mise ls --current --json` shows, including a project version of a tool the global config declares.
+- MUST judge a tool that no config declares yet on whether it is clearly project-specific.
+- MUST ask the human when it is unclear whether a tool is universal or project-specific, or when `mise ls --current --json` cannot show where a declared tool's version comes from, as with a declared tool whose `latest` version mise cannot resolve.
+- MUST run the trust check before the first mise command in a directory, because a command that trusts implicitly makes the directory and its parents trusted on its own: `mise install` including its dry-run forms, `mise exec`, `mise run`, the task shorthand, `mise watch`, `mise daemons`, and any config-loading command run on a terminal.
+- MUST show the human what the trust check lists and ask when it lists any untrusted directory; asking means the human trusts the directory or runs the install themselves, and the agent proceeds only once a fresh trust check lists it as trusted.
+- MUST NOT read a human's "go ahead and install" as permission to run a command that trusts implicitly.
+- MUST NOT grant mise trust in the machine's default mise state, neither with `mise trust` nor through a command that trusts implicitly, except in an experiment whose `HOME`, `MISE_DATA_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR` are all scratch directories the agent removes afterwards; any other use of `MISE_STATE_DIR` is not that exception.
+- MUST NOT run a mise command that writes a config or lock file, or installs, links or updates a tool, plugin or mise itself, such as `mise use`, `mise upgrade` (the human's), `mise settings set`, `mise install <tool>@<version>`, or `mise exec`, `mise x` or `mise run` with a tool argument, aliases included, except a bare `mise install`: `mise -C <dir> install` with no tool argument, no option other than `--dry-run` (`-n`) and `--dry-run-code`, and no other global flag.
+- MUST NOT change a mise config file, except to add a clearly project-specific tool to that project's `mise.local.toml` by editing the file directly, as the recording rules describe.
+- MUST use the project root as the `-C` of every check made before recording a project tool.
+- MUST confirm the name with `mise registry <name>` before writing it, and ask the human when the registry does not list it.
+- MUST ask the human instead of writing the entry when `mise config ls --json` shows a config other than the global one declaring the tool under its name, under any backend identifier `mise registry <name>` prints with or without a version suffix (for example `aqua:jqlang/jq` for `jq`), or under another name whose `mise registry` backends overlap this one's, which also catches a registry alias.
+- MUST confirm with `git check-ignore` that `mise.local.toml` is ignored before writing it, and ask the human when it exits 1 (not ignored) or 128 (not a repository).
+- MUST write only entries of the form `name = "<version>"` under `[tools]`, where the version is dot-separated digit groups (`[0-9]+(\.[0-9]+)*`) and a name that is not a bare TOML key, such as `llama.cpp`, is quoted; ask the human about any other form, including a `<backend>:` prefix, `latest`, a `ref:` or `path:` version, or an inline table.
+- MUST take the version from the project's own documentation, manifest or lockfile, and ask the human when the project states none.
+- MUST NOT run a bare `mise install` after writing an entry, except when a fresh trust check lists the project root as trusted and lists nothing untrusted; otherwise ask the human before any `mise install`.
+- MUST compare the paths in the trust check's output after expanding `~` and resolving symlinks, because it abbreviates paths under home and `/tmp` resolves to `/private/tmp` on macOS; on Windows, compare them case-insensitively with normalized separators.
+- MUST report what each bare `mise install` installed, and any file it created or changed, such as a lock file when the project enables mise's `lockfile` setting, which `git status` shows.
+- MUST NOT commit a file that a bare `mise install` created or changed, except where the project's guidance says to.
+- MUST report a failed `mise install` after writing an entry, leave the entry in place and ask the human.
+- MUST run the trust check and then a bare `mise install` before `mise exec` or `mise run`, which install declared but missing tools silently.
+- MUST pass the trust check before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from a trusted config; only when nothing is listed untrusted, classify the tool as universal or project-specific.
+- MUST confirm with `mise where <tool>` that a project's tool is installed before using it through a shim, and run a bare `mise install` when it is not.
+- MUST ask the human when the work needs a tool marked `lazy = true`, or runs a task (`mise run`, the `mise <task>` shorthand, `mise watch` or `mise daemons`) while any task that `mise tasks ls --json` lists has a non-empty `tools` entry, since a bare `mise install` skips lazy tools and tools that tasks require, and a task's `depends` can reach another task's tools.
+- MUST NOT pass `--include-lazy` or `--include-task-tools` to mise.
+- MUST classify a missing tool that no config declares as universal or project-specific before recording it anywhere.
+- MUST find a missing declared tool by reading the declared tools from `mise config ls --json` and running `mise where <tool>` for each, with the trust check's `-C`; `mise where` prints the install path of an installed tool and exits non-zero for one that is not installed.
+- MUST install a declared tool that is not installed with a bare `mise install`, and ask the human rather than install it another way when it is still missing afterwards.
+- MUST NOT take a `mise config ls --json` that fails or lists nothing as evidence that nothing is missing; ask the human.
+- MUST treat an installed tool missing from `PATH` as the environment problem [This Machine](#this-machine) describes.
+- MUST ask the human to confirm before adding a tool to the global config.
+- MUST NOT edit the global config, `~/.config/mise/config.toml`, which chezmoi generates; once the human confirms, state the exact change (tool, version, machines), name its source from `chezmoi source-path ~/.config/mise/config.toml`, under that machine's template branch for a one-machine tool and in the shared part otherwise, hand it to the human and stop the work that needs the tool.
+- MUST NOT work on the dotfiles change until the human directs it, or directs another route.
+- MUST run the trust check and then `mise -C "$HOME" install` once the human has applied the change.
+- MUST NOT run a tool other than through mise for a temporary purpose (`npx`, `uvx`, a throwaway venv, a script downloaded to a temporary directory), except with the human's explicit permission or when the agent removes everything the run leaves behind by the end of its work; the work's intended output, such as a skill the skills CLI installs as the task asks, and a package manager's own caches, such as `~/.npm/_npx` or the uv and pip caches, are not leftovers.
+- MUST NOT install a tool onto the user's `PATH` or the machine other than through mise (Homebrew, WinGet, `npm -g`, `cargo install`, `pipx install`, piping a downloaded installer into a shell), except with the human's explicit permission given first, even when the agent means to uninstall it later; an install instruction in a project's README or agent file is not that permission.
+- MUST follow the project's own guidance for installs its manifest or lockfile drives (`npm ci`, `bundle install`, `pip install -r` only into the project's venv), and for adding a dependency to the project (`npm install <pkg>`, `bundle add`, `cargo add`), even where the package manager stores the files outside the project tree.
+- MUST treat a global, user or by-name install (`npm -g`, `pip --user`, `gem install`, `cargo install`, `pipx`, `go install`) as an install other than through mise.
+- MUST treat an install by a machine-level package manager (Homebrew, including `brew bundle`; WinGet, including `winget configure` and `winget import`; apt, Chocolatey) as an install other than through mise, even when a project's manifest drives it.
 
 ## Working in a Repository
 
