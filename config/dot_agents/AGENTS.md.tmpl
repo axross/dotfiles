@@ -38,7 +38,7 @@ This section is the machine-level rule for installing tools, and it prevails ove
 **Guidelines:**
 
 - MUST record a universal tool only in the global mise config, `~/.config/mise/config.toml`, and only through the global-addition rules in this section.
-- MUST record a project tool that no config declares in `mise.local.toml` at the repository root, or at the root of the nested project in a monorepo.
+- MUST record a project tool, including a project version of a tool the global config declares, only in `mise.local.toml` at the repository root, or at the root of the nested project in a monorepo.
 - MUST treat a declared tool as a project tool when its effective version comes from a config other than the global one, as the `source` in `mise -C <dir> ls --current --json` shows, with `<dir>` the trust check's `-C`, including a project version of a tool the global config declares.
 - When a tool the work needs is missing and no config declares it, MUST classify it as universal or project-specific before recording it anywhere, judging whether it is clearly project-specific.
 - MUST ask the human when it is unclear whether a tool is universal or project-specific, or when `mise -C <dir> ls --current --json` cannot show where a declared tool's version comes from, as with a declared tool whose `latest` version mise cannot resolve.
@@ -62,7 +62,7 @@ This section is the machine-level rule for installing tools, and it prevails ove
 - MUST report a failed `mise install` after writing an entry, and leave the entry in place.
 - MUST ask the human how to proceed once it has reported such a failure.
 - MUST run the trust check and then a bare `mise install` before `mise exec` or `mise run`, which install declared but missing tools silently.
-- MUST run the trust check before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from any config mise loads, including an untrusted tools-only one.
+- MUST run the trust check, with `-C` the directory the command runs in, before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from any config mise loads, including an untrusted tools-only one.
 - MUST classify a tool run through a shim as universal or project-specific only once the trust check lists nothing untrusted.
 - MUST run `mise where <tool>` for a project's tool run through a shim, and treat it as a missing declared tool when it exits non-zero.
 - MUST ask the human when the work needs a tool marked `lazy = true`, or runs a task (`mise run`, the `mise <task>` shorthand, `mise watch` or `mise daemons`) while any task that `mise tasks ls --json` lists has a non-empty `tools` entry, since a bare `mise install` skips lazy tools and tools that tasks require, and a task's `depends` can reach another task's tools.
