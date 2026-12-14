@@ -11,7 +11,7 @@ file, a mode or content differs from what the source implies, or a change must b
 shown safe for a machine you are not sitting at. Every step below runs against a
 scratch home, so nothing writes to the real home directory. The commands were
 run with chezmoi v2.75.0 (`chezmoi --version`) from this checkout. Run them from
-the repository root so mise can resolve its tools. [Verification
+the repository root, because they pass `$PWD` as the chezmoi source. [Verification
 commands](./verification-commands.md) says which checks a finished change owes;
 this page is for finding out why one of them fails.
 
@@ -327,14 +327,14 @@ gives for the changed surface against the scratch home: `jq empty` on rendered
 JSON, `cmp` of the lockfile ([Deployed file list](./verification-commands.md#deployed-file-list))
 and of the two agreements, `bash -n` and the status
 line fixture run ([Claude settings, hooks and status line](./verification-commands.md#claude-settings-hooks-and-status-line)),
-a TOML parser ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
+a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
 and the private-machine text search ([Agreement text](./verification-commands.md#agreement-text)).
 When one fails, read it this way:
 
 - `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise.
 - A `cmp` difference on the lockfile means the template did not include the machine's lockfile as literal bytes. A difference between the two agreements means the shared template rendered different text for the two hosts.
 - `bash -n` parses a script without running it, so it cannot find a missing command. Run the status line with fixture JSON, including missing values such as `{}`, to see whether it degrades gracefully.
-- This repository names no TOML parser. macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it.
+- This repository names no TOML parser for `starship.toml`. macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it. The mise file needs none: `mise config ls --json` parses it.
 
 Do not run a shell script that touches the real home as part of this check. Hook
 and status-line behavior that depends on the real environment (a new shell, a

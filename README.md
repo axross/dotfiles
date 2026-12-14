@@ -87,7 +87,7 @@ want, use `chezmoi edit` to combine them in the source, then preview again.
 | What changed at home | How to keep the change |
 | --- | --- |
 | A managed file copied as-is, such as the global Git ignore file | If you want the entire home version, run `chezmoi re-add "$HOME/.gitignore_global"`. This replaces the source file with the home copy. |
-| A file generated from a template, such as `~/mise.toml` | Run `chezmoi edit "$HOME/mise.toml"` and make the intended edit in the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/mise.toml"`. |
+| A file generated from a template, such as `~/.config/mise/config.toml` | Run `chezmoi edit "$HOME/.config/mise/config.toml"` and make the intended edit in the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/.config/mise/config.toml"`. |
 | A new file you want to manage | Run `chezmoi add` with the file's path after checking that its contents belong in this public repository. For a machine-specific file, limit its targets in `config/.chezmoiignore`. Update the [deployment inventory](./docs/profiles.md#deployed-files), the file counts in [Verification commands](./docs/contributing/testing/verification-commands.md) and step 4 of [Setup](#setup). |
 | A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
 | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |

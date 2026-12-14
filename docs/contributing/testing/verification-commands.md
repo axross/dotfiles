@@ -9,8 +9,10 @@ description: "Choose and run the checks a configuration change owes, render each
 This repository has no test suite, formatter or linter, and no CI beyond the
 post-push review. Verification is the set of checks below, run by hand or by an
 agent before a change is pushed and again before it is reported done. Run
-commands from the repository so mise can resolve its tools; a missing tool is an
-environment problem to fix or report, never a reason to skip a check. When a
+commands from the repository root, because they pass `$PWD` as the chezmoi source.
+A missing tool is an environment problem to fix or report, never a reason to
+skip a check; the machine agreement's [Installing Tools](../../../config/dot_agents/AGENTS.md.tmpl)
+section says how to get a tool that is not installed. When a
 check fails and the cause is not obvious, use [Debugging a configuration
 change](./debugging-configuration.md).
 
@@ -29,7 +31,7 @@ union.
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
-| `config/mise.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
+| `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml` or `.github/scripts/read-head.sh` | None | The hand checks in [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow); a live run is the only proof the reader installs and the review posts. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../../../AGENTS.md#differences-between-the-two-definitions), applied to both files of a pair. |
@@ -192,7 +194,10 @@ The block clears those variables for the children and restores them afterwards,
 so it is valid from any parent shell. It points `MISE_CACHE_DIR` at a scratch
 directory and `MISE_STATE_DIR` at a copy of `~/.local/state/mise`, so mise's
 trust record carries over while the real state stays untouched, and it reads the
-real `~/mise.toml`. Set `$renderedHome` to the scratch home, then run the block:
+real `~/.config/mise/config.toml`, which needs no trust record. The state copy
+and its trust-record reason stay for as long as the old `~/mise.toml` or an
+owner-managed `~/mise.local.toml` that needs trust exists. Set `$renderedHome` to
+the scratch home, then run the block:
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
@@ -254,10 +259,51 @@ Windows. See [Check attributes and modes](./debugging-configuration.md#check-att
 
 ### TOML and tool definitions
 
-Check TOML syntax using an available parser, for example `tomllib` from Python
-3.11 or later, against the rendered `mise.toml` and `starship.toml` for each
-machine. Confirm the selected mise definitions: the shared tools for every
-machine and the two Windows tools, PowerShell and Python, only for `axpc`.
+Check the rendered `starship.toml` for each machine with an available TOML
+parser, for example `tomllib` from Python 3.11 or later. Check the rendered
+`.config/mise/config.toml` with mise itself, which parses it offline. Run mise
+under `env -i` so that inherited `__MISE_*`, `XDG_CONFIG_HOME` and
+`MISE_CONFIG_DIR` values cannot reach it, with `HOME` set to the scratch home,
+scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a directory outside that
+home. Take mise's directory from `env -i`, because in zsh with mise activation
+`command -v mise` names a shell function, not the binary. The block uses the
+`check_home` variable the setup block defined and the session's `jq`:
+
+```bash
+mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
+mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX")
+env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
+  MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
+  mise -C "$mise_scratch" config ls --json | jq -r '.[] | .path, (.tools | join(" "))'
+rm -rf "$mise_scratch"
+```
+
+The command exits 0 and prints one configuration, the rendered
+`.config/mise/config.toml`, with the machine's tools: the shared tools for every
+machine and the two Windows tools, PowerShell and Python, only for `axpc`. A
+parse error exits non-zero. The Windows form below sets and restores the
+variables instead of clearing the environment. It is unverified until the native
+post-merge run on `axpc`.
+
+```powershell
+$renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('mise-check-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
+$saved = @{}
+foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+try {
+  foreach ($n in 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE') { Remove-Item "Env:\$n" -ErrorAction Ignore }
+  $env:USERPROFILE = $renderedHome; $env:HOME = $renderedHome
+  $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
+  $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
+  mise -C $scratch config ls --json
+} finally {
+  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
+  Remove-Item -Recurse -Force -LiteralPath $scratch
+}
+```
+
 After applying to a real home, `mise -C "$HOME" config ls` and
 `mise -C "$HOME" ls --current` show what mise resolved.
 
@@ -303,8 +349,15 @@ error and still exits 0; that is expected, and the run is rendered output on a
 substituted OS, not native evidence of Git Bash path conversion. Repeat with a
 fixture holding the fields the change touches. For the session-start hook, run
 it with `CLAUDE_ENV_FILE` pointing at a temporary file: it must exit 0, and a
-second run must not add a second line. Keep the real `HOME`; with a different
-one mise does not trust the home configuration and the hook fails by design.
+second run must not add a second line. A scratch `HOME` works. With mise
+2026.12.6 on `axmb` on 2026-12-14, the hook exited 0 twice and wrote the shims
+activation line once under `env -i` with a scratch `HOME`, scratch `MISE_*_DIR`
+values, `MISE_OFFLINE=1`, stdin from `/dev/null` and a working directory outside
+the scratch home, with the old `~/mise.toml` layout and with the new
+`~/.config/mise/config.toml` one. Run it that way, with a timeout, so the real
+mise state stays untouched, and stop any process still running from the scratch
+directory (`pgrep -f` with its path) before removing it, because `timeout` does
+not reach orphaned children.
 
 ### Skill sets and lockfiles
 
