@@ -177,3 +177,13 @@ the rules.
   conda, packslip, spm or http backend, and 369 of the 1,093 registry names in
   mise 2026.12.6. The maintainer's decision that a registry hit suffices accepts
   it.
+- `treemd` is declared on every machine through the `github:Epistates/treemd`
+  backend, which downloads a release asset from GitHub. The maintainer decided
+  this on 2026-12-14 because the mise registry has no entry for `treemd`, so
+  the rule above that a registry hit suffices does not cover it. The entry sets
+  `rename_exe = "treemd"` because, as read from the mise 2026.12.6 source and
+  not yet observed, the github backend renames only a lone binary, so the macOS
+  archive, which also holds `LICENSE` and `treemd.1`, would otherwise leave the
+  command named after its asset, `treemd-aarch64-apple-darwin`. The post-merge
+  check of the mise install directory on `axmb` confirms it. This page makes no
+  claim about how mise verifies the download.

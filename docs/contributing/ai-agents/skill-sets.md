@@ -66,8 +66,10 @@ hook, status-line and provisioning scripts here.
 | `axross/secret-skills` | Private | All machines |
 | `axross/parsable-skills` | Private | `pbmb` |
 
-The recorded global sets currently contain eight skills on `axmb` and `axpc`,
-and ten on `pbmb`. The lockfiles hold the authoritative names. Installing from
+The recorded global sets currently contain nine skills on `axmb`, eight on
+`axpc` and ten on `pbmb`. `effective-data-querying` was added on `axmb` on
+2026-12-14; `axpc` and `pbmb` gain it when their lockfiles are recorded after
+their own add. The lockfiles hold the authoritative names. Installing from
 upstream without a revision selector takes its current content, so the CLI
 can update the generated lockfile during restoration. The project set's
 bodies and lockfile are already included in a normal clone.
