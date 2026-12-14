@@ -88,22 +88,23 @@ keep, copy them into the template, and delete it by hand: `rm ~/mise.toml`, or
 above and `mise -C "$HOME" ls --current`: every tool that reported `~/mise.toml`
 as its source now reports `~/.config/mise/config.toml`.
 
-The change adds no `config/.chezmoiremove` entry. The maintainer rejected it:
+The repository adds no `config/.chezmoiremove` entry. The maintainer rejected it:
 chezmoi would prompt, and abort without a terminal, when the home file was
 edited after chezmoi wrote it.
 
 An unmanaged `~/.config/mise/config.toml` that exists before the first apply,
-for example one that `mise use -g` created, is overwritten by it. `chezmoi diff`
-shows such a file as modified rather than added, so adopt or discard its
-contents before applying.
+for example one that `mise use -g` created, is overwritten by it. With chezmoi
+2.75.0, `chezmoi diff` shows such a file as modified rather than added, so adopt
+or discard its contents before applying.
 
 ## Edit the global configuration
 
 Edit the template with `chezmoi edit "$HOME/.config/mise/config.toml"`, then
 inspect and apply its diff. `mise use -g`, `mise settings set` and similar
-commands write into the chezmoi-managed file. The file then shows as drift in
-`chezmoi diff`, `chezmoi apply` asks before replacing it, and the change is lost
-if the owner accepts. Make the change in the template instead. See
+commands write into the chezmoi-managed file. With chezmoi 2.75.0, the file then
+shows as drift in `chezmoi diff`, `chezmoi apply` asks before replacing it, and
+the change is lost if the owner accepts. Make the change in the template
+instead. See
 [mise config](https://mise.jdx.dev/configuration.html) and
 [mise exec](https://mise.jdx.dev/cli/exec.html).
 
@@ -122,8 +123,8 @@ A file with a table-form tool entry (`[[tools.<name>]]` or an inline table),
 - `mise install` and its dry-run forms trust either kind, with or without a
   terminal, even when the install fails.
 
-Read the file before running mise under home. `mise trust <dir>/<file>` trusts
-the whole directory, not that file alone.
+Read the file before running mise under home. With mise 2026.12.6,
+`mise trust <dir>/<file>` trusts the whole directory, not that file alone.
 
 ## Agents and tool installation
 
@@ -136,11 +137,13 @@ which owns the rules. This page records why they are what they are.
 **Why an agent never grants trust.** Trust persists for a directory and its git
 worktrees. With mise 2026.12.6, trust recorded for a repository's main checkout
 also covered the same path in a linked worktree, including a worktree created
-later and a config added to it afterwards: on 2026-12-14 a scratch worktree of a
-trusted scratch repository was listed trusted after its `mise.toml` gained a
-`[hooks]` entry. A config trusted once can therefore run unprompted wherever
-the path is shared, so the agent asks the human to trust a directory or to run
-the install.
+later and a config changed or added in that directory afterwards, while a config
+in another directory of the worktree needed its own trust: on 2026-12-14 a
+scratch worktree of a trusted scratch repository was listed trusted after its
+`mise.toml` gained a `[hooks]` entry, and loaded a new `mise.local.toml` with an
+`[env]` table, but not a `mise.toml` in a subdirectory. A directory trusted once
+can therefore run a changed config unprompted wherever the path is shared, so
+the agent asks the human to trust a directory or to run the install.
 
 **Rejected alternatives.**
 
@@ -154,7 +157,7 @@ the install.
   file content, trusts per file, turns off implicit trust and does not share
   trust across git worktrees, so it would remove the worktree risk. It was not
   adopted on 2026-12-13: the owner would have to re-trust every config after
-  each edit, and this change keeps the machine's mise settings unchanged.
+  each edit, and the deployed file sets no mise settings.
 
 **Left unrestricted.** The maintainer chose to leave the destructive commands
 `mise uninstall`, `mise prune`, `mise implode` and `mise cache clear` outside
