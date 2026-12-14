@@ -79,18 +79,18 @@ untrusted plain tools-only configuration.
 
 ## Retire the old `~/mise.toml`
 
-An earlier version of this repository generated `~/mise.toml`. Chezmoi leaves a
-home file in place once it stops managing it, so the old file stays after the
-first apply. Until it is deleted both files declare the same tools and
-resolution does not change. After the first apply, check the file for edits to
-keep, copy them into the template, and delete it by hand: `rm ~/mise.toml`, or
-`Remove-Item "$HOME\mise.toml"` in PowerShell on `axpc`. Then run the check
-above and `mise -C "$HOME" ls --current`: every tool that reported `~/mise.toml`
-as its source now reports `~/.config/mise/config.toml`.
+An earlier version of this repository generated `~/mise.toml`. With chezmoi
+2.75.0, a home file stays in place once chezmoi stops managing it, so the old
+file stays after the first apply. Until it is deleted both files declare the
+same tools and resolution does not change. After the first apply, check the file
+for edits to keep, copy them into the template, and delete it by hand:
+`rm ~/mise.toml`, or `Remove-Item "$HOME\mise.toml"` in PowerShell on `axpc`.
+Then run the check above and `mise -C "$HOME" ls --current`: every tool that
+reported `~/mise.toml` as its source now reports `~/.config/mise/config.toml`.
 
 The repository adds no `config/.chezmoiremove` entry. The maintainer rejected it:
-chezmoi would prompt, and abort without a terminal, when the home file was
-edited after chezmoi wrote it.
+with chezmoi 2.75.0 it would prompt, and abort without a terminal, when the
+home file was edited after chezmoi wrote it.
 
 An unmanaged `~/.config/mise/config.toml` that exists before the first apply,
 for example one that `mise use -g` created, is overwritten by it. With chezmoi
@@ -118,8 +118,9 @@ A file with a table-form tool entry (`[[tools.<name>]]` or an inline table),
 
 - A mise command run without a terminal, such as an agent's, a hook's or a
   script's, refuses to load configuration under home.
-- In an interactive terminal, the config-loading commands trust it on first use
-  and say so (`mise trusted ~ because you ran a mise command there`).
+- In an interactive terminal, the config-loading commands trust a file that
+  needs trust on first use and say so (`mise trusted ~ because you ran a mise
+  command there`); a plain tools-only file stays untrusted.
 - `mise install` and its dry-run forms trust either kind, with or without a
   terminal, even when the install fails.
 

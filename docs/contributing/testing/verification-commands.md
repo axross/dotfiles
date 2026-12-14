@@ -292,7 +292,7 @@ the native post-merge run on `axpc`.
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
-# Outside the user profile: under it, mise would read a real ~/mise.toml as an ancestor config.
+# Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
 $scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
