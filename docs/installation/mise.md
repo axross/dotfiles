@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: mise tools
-description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, and why agents never grant mise trust themselves.
+description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, why agents never grant mise trust themselves, and the query-tool exception to the agent's trust and install rules.
 ---
 
 # mise tools
@@ -154,26 +154,18 @@ trust.
 or to install a missing tool. These tools only make a read cheaper, and every
 query has a bounded fallback: the routes of the `effective-data-querying` skill,
 or a size check, a search and a line range. Stopping a task to ask costs more
-than the fallback loses. The rules are:
+than the fallback loses. The Effective Data Querying bullets in the template's
+Response Approach state the rules; this page records why they hold:
 
-- Before a query tool's first run in a directory, through a shim or as a command
-  not yet known to be installed, the agent runs the trust check with `-C` the
-  directory the query runs in. Output that lists no untrusted directory lets the
-  tool run. That includes `No trusted config files found.`, which is what the
-  check usually prints, as the global configuration needs no trust. Where the
-  output lists an untrusted directory, or the check fails to run, the agent does
-  not run the tool there and falls back instead of asking the human to trust the
-  directory.
-- A query tool that does not run is not a missing tool the work needs, so the
-  agent falls back and does not follow Installing Tools' `mise where` and install
-  rules for it. It does not stop or ask because a shim or the shell's
-  command-not-found handler installs a query tool declared by the global config
-  or by a config the trust check does not list as untrusted. It reports what such
-  an install installed and any file it created or changed, found with
-  `git status`, and does not commit that file except where the project's
-  guidance says to.
-- A documented command or check that names one of these tools, or a task that
-  needs one for something other than querying, still follows Installing Tools.
+- The trust check still precedes a query tool's first run in a directory, but
+  an untrusted directory, or a check that fails to run, means a fallback rather
+  than a question. `No trusted config files found.`, which mise 2026.12.6 printed
+  with only the global configuration present, lets the tool run.
+- A query tool that does not run means a fallback, not Installing Tools'
+  `mise where` and install rules, and an install a shim or the shell's
+  command-not-found handler makes on its own does not stop the task. A
+  documented command or check that names one of these tools still follows
+  Installing Tools, because there the tool is the work, not a way to read.
 - The rules sit in two places in
   [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
   Querying bullets in Response Approach, and a sentence at the end of the
