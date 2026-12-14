@@ -231,8 +231,9 @@ the rules.
 - During an agent session, a shim or the shell's command-not-found handler may
   install a query tool (`jq`, `yq`, `treemd` or `rg`) that the global config or
   a config not listed as untrusted declares, under the query-tool exception
-  above, including `treemd`, whose `github:` download is the case above. The maintainer accepted this on 2026-12-14. The agent reports such an
-  install and the files it changed, and does not commit them. Which path
+  above, including `treemd`, whose `github:` download is the case above. The
+  maintainer accepted this on 2026-12-14. The agent reports such an install and
+  the files it changed, and does not commit them. Which path
   installs a tool that was never installed is unverified: mise 2026.12.6 builds
   shims only for installed versions, as read from its source and not observed,
   so the shim may not trigger an install at all.
