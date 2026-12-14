@@ -415,9 +415,12 @@ change adds no new prompt; if the changed template adds one, stop and hand the
 `chezmoi init` to the maintainer, since an agent run has no terminal to answer
 it.
 
-If the pull fails because the checkout has local commits, do not reconcile it on
-the maintainer's behalf; report it, and see step 2 of README's procedure for how a
-stopped pull is reconciled. When `chezmoi diff` is explained, apply and verify:
+If the pull fails because the checkout has local commits, stop and report the
+failure. Do not reconcile the commits on the maintainer's behalf. Step 2 of the
+README's [Apply dotfiles to a machine](../../README.md#apply-dotfiles-to-a-machine)
+explains how the maintainer can reconcile them.
+
+When `chezmoi diff` is explained, apply and verify:
 
 ```bash
 chezmoi apply -v
