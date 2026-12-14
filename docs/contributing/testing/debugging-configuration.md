@@ -39,8 +39,9 @@ defines `machine`, `target_os`, `check_tmp`, `check_home` and the `check_args`
 array that every command below uses, and it sets `umask 022`, which the mode
 checks below depend on. Variables and arrays do not survive between separate
 tool calls or shells, so run the setup block again at the top of each script or
-session. Remove the scratch directory when you are done (`rm -rf "$check_tmp"`)
-and never point `--destination` at a directory you care about.
+session. Each run creates a new scratch directory; when you are done, [remove
+every one it printed](./verification-commands.md#remove-a-scratch-directory), and
+never point `--destination` at a directory you care about.
 
 chezmoi prints `warning: config file template has changed, run chezmoi init to
 regenerate config file` to standard error with this hand-written config. It is
@@ -211,7 +212,8 @@ rather than switching branches, so the working tree you are editing stays put:
 ```bash
 umask 022
 base=origin/main    # the revision before the change
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX")
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$scratch"
 mkdir "$scratch/old"
 git archive "$base" | tar -x -C "$scratch/old"
 render() {  # source machine os output-directory
@@ -231,7 +233,6 @@ for pair in axmb:darwin pbmb:darwin axpc:windows; do
     echo "$m: changed"; diff -rq "$scratch/old-$m" "$scratch/new-$m"
   fi
 done
-rm -rf "$scratch"
 ```
 
 The loop was run between two commits of this repository and listed the changed
@@ -240,7 +241,9 @@ target for each machine. `diff -r` compares content only: a mode-only change
 `stat` output or run `chezmoi diff` against the old scratch home for any
 attribute change. The pair list must match
 [`machines.json`](../../../config/.chezmoidata/machines.json); update the loop
-when a machine is added.
+when a machine is added. When you are done, [remove its scratch
+directory](./verification-commands.md#remove-a-scratch-directory), which is
+separate from the setup block's.
 
 ## Check machine selection
 
@@ -269,7 +272,8 @@ source. The shared scratch home from the setup block stays untouched, so every
 other command on this page keeps running as the machine you chose there:
 
 ```bash
-mm_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mismatch.XXXXXXXX")
+mm_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mismatch.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$mm_tmp"
 mkdir -p "$mm_tmp/home"
 printf '[data]\nmachine = "axpc"\n' > "$mm_tmp/chezmoi.toml"
 chezmoi --source "$PWD" --destination "$mm_tmp/home" --config "$mm_tmp/chezmoi.toml" \
@@ -284,7 +288,9 @@ is the evidence that rejection came before any write. Repeat with `managed` and
 `apply --dry-run` for the same conclusion. Check each combination of the three
 registry entries and the two operating systems after changing the registry or
 either template: three supported pairs render, and each of the other three
-combinations fails. Remove `$mm_tmp` when you are done.
+combinations fails. When you are done, [remove this scratch
+directory](./verification-commands.md#remove-a-scratch-directory) too; it is
+separate from the setup block's.
 
 Explicit reselection is `chezmoi init --prompt` on a real machine. That
 command changes the real config, so test the prompt logic with the simulation

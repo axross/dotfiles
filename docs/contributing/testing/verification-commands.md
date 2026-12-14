@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Verification commands"
-description: "Choose and run the checks a configuration change owes, render each machine in a scratch home and report what ran."
+description: "Choose and run the checks a configuration change owes, render each machine in a scratch home, remove scratch directories and report what ran."
 ---
 
 # Verification commands
@@ -49,9 +49,9 @@ branch that only one machine reaches can still break another's render.
 A scratch home, local config, state and cache make the render independent of
 the real home. The first Bash block below sets up a scratch home for macOS
 `axmb` and keeps the argument array `check_args`; set `machine` and `target_os`
-to `pbmb`/`darwin` or `axpc`/`windows` for the other rendered cases. A different
-OS value exercises template output on this host; it is not native evidence
-([Windows](#windows)). The setup block is also the setup for [Debugging a
+to `pbmb`/`darwin` or `axpc`/`windows` for the other rendered cases. It prints
+the scratch directory it creates. A different OS value exercises template
+output on this host; it is not native evidence ([Windows](#windows)). The setup block is also the setup for [Debugging a
 configuration change](./debugging-configuration.md#reproduce-in-a-scratch-home),
 which stops after it and runs its own commands against the same variables.
 
@@ -64,7 +64,8 @@ block in the shell that ran the setup, or repeat the setup first.
 umask 022
 machine=axmb
 target_os=darwin
-check_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-check.XXXXXXXX")
+check_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-check.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$check_tmp"
 check_home="$check_tmp/home"
 mkdir -p "$check_home"
 printf '[data]\nmachine = "%s"\n' "$machine" > "$check_tmp/chezmoi.toml"
@@ -89,15 +90,16 @@ bash -n "$check_home/.claude/hooks/session-start.sh"
 bash -n "$check_home/.claude/statusline.sh"
 ```
 
-Inspect the result, then remove the scratch directory with `rm -rf "$check_tmp"`.
-Expect every command that evaluates targets (`apply`, `verify`, `diff`,
-`status` and `dump`, but not `managed`, `ignored`, `cat` or `data`) to print a
-stderr warning that the config file template has changed; the scratch config is
+Inspect the result. Expect every command that evaluates targets (`apply`,
+`verify`, `diff`, `status` and `dump`, but not `managed`, `ignored`, `cat` or
+`data`) to print a stderr warning that the config file template has changed; the scratch config is
 deliberately hand-written
 ([why](./debugging-configuration.md#reproduce-in-a-scratch-home)). `verify`
 exits 0 and the final `diff` is empty when the apply converged. The block does
 not stop at a failing command, so read each printed `rc=` value: every one must
-be 0, and the `diff` output must be empty.
+be 0, and the `diff` output must be empty. Keep the scratch home for the checks
+below, and [remove its directory](#remove-a-scratch-directory) when every check
+that uses it has run.
 
 ## Checks for each surface
 
@@ -271,22 +273,24 @@ home. Take mise's directory from `env -i`, because in zsh with mise activation
 
 ```bash
 mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
-mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX")
+mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$mise_scratch"
 env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
   MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
   mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
   jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json"
 echo "rc=$?"
-rm -rf "$mise_scratch"
 ```
 
 mise writes its output to a file first, so `jq` runs only when mise succeeded,
 and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
-prints one configuration, the rendered `.config/mise/config.toml`, with the
-machine's tools: the shared tools for every machine and the two Windows tools,
-PowerShell and Python, only for `axpc`, then `rc=0`. A parse error makes mise
-exit non-zero, so the block prints no configuration and `rc` is not 0. The
-Windows form below sets and restores the variables instead of clearing the
+prints a `Scratch directory:` line and then one configuration, the rendered
+`.config/mise/config.toml`, with the machine's tools: the shared tools for every
+machine and the two Windows tools, PowerShell and Python, only for `axpc`, then
+`rc=0`. A parse error makes mise exit non-zero, so the block prints no
+configuration and `rc` is not 0. When you are done, [remove its scratch
+directory](#remove-a-scratch-directory); it is separate from the setup block's
+scratch home. The Windows form below sets and restores the variables instead of clearing the
 environment, and prints mise's exit status the same way. It is unverified until
 the native post-merge run on `axpc`.
 
@@ -365,8 +369,8 @@ values, `MISE_OFFLINE=1`, stdin from `/dev/null` and a working directory outside
 the scratch home, with the old `~/mise.toml` layout and with the new
 `~/.config/mise/config.toml` one. Run it that way, with a timeout, so the real
 mise state stays untouched, and stop any process still running from the scratch
-directory (`pgrep -f` with its path) before removing it, because `timeout` does
-not reach orphaned children.
+directory (`pgrep -f` with its path) before [removing it](#remove-a-scratch-directory),
+because `timeout` does not reach orphaned children.
 
 ### Skill sets and lockfiles
 
@@ -416,6 +420,97 @@ and 7 startup](#check-the-powershell-profiles), SSH ACL and parsing, Claude junc
 agreement files are regular files. These need a native Windows run; a render on
 another OS cannot show them ([Windows evidence](./debugging-configuration.md#windows-evidence)).
 
+## Remove a scratch directory
+
+Remove each scratch directory a setup block printed by writing its path
+literally; never remove it through the shell variable. A scratch directory holds
+what a check needs outside the checkout: a scratch home with its config, state
+and cache, or the docs check's installed validators. Each Bash block that
+creates a scratch directory in this guide, in [Debugging
+configuration](./debugging-configuration.md) and in [Check the
+docs](../documentation.md#check-the-docs) prints the directory it creates on a
+line such as
+`Scratch directory: /private/var/folders/ab/cd1234/T/living-project-documentation.Q1w2E3r4`.
+Each run prints a new one, so a session that ran setup blocks more than once has
+several.
+
+When every check that uses a directory has run, whatever the result, including
+after a failed or interrupted run:
+
+1. Copy the whole path after `Scratch directory:`, including any double slash such as `…/T//dotfiles-check.Ab12Cd34`.
+2. Check the path. It lies under `$TMPDIR` or under the directory `(cd "${TMPDIR:-/tmp}" && pwd -P)` prints (on macOS a `/private/var/…` form), and it ends in the block's `mktemp` prefix plus eight characters.
+3. Remove it with the path written literally in single quotes, as a command of its own, not inside `sh -c` or `bash -c`.
+4. Run the existence check. Expect `removed`; if it prints `still-there`, report the path.
+
+For the example path above, remove it:
+
+```sh
+rm -rf '/private/var/folders/ab/cd1234/T/living-project-documentation.Q1w2E3r4'
+```
+
+Then check it is gone:
+
+```sh
+if [ -e '/private/var/folders/ab/cd1234/T/living-project-documentation.Q1w2E3r4' ]; then echo still-there; else echo removed; fi
+```
+
+Repeat for each printed directory. If the line is lost, for example to `tail`,
+list the candidates with the prefix from the block's `mktemp` line, for example
+`ls -ltd "${TMPDIR:-/tmp}"/dotfiles-check.*` (it prints an error when nothing
+matches). Pick the one whose time matches your run and remove it by its literal
+path; never remove the parent or a glob, which can hold other sessions'
+directories. These blocks are procedures run step by step, so the removal is a
+step of its own rather than part of the block.
+
+A scratch directory you create yourself rather than through a block follows the
+same rule. The scratch `HOME` and `MISE_*_DIR` for the session-start hook check
+in [Claude settings, hooks and status
+line](#claude-settings-hooks-and-status-line) are an example. Print its path
+when you create it with `printf 'Scratch directory: %s\n' "<variable>"`, then
+remove it by that literal path.
+
+The path is written out because of Claude Code's permission check. In auto mode,
+its [classifier](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default)
+blocks a recursive forced delete whose target is a shell variable it cannot
+resolve; the page says the block "clears when you name the exact path being
+deleted". For a variable assigned from a directory-printing substitution such as
+`$(pwd)`, which is the form the old docs check used, the page's [rewrite
+guidance](https://code.claude.com/docs/en/permission-modes#rewrite-a-flagged-command)
+also gives a literal path as the remedy, and an unanswered prompt for such a
+critical-path removal times out and is denied ([time limits and
+denials](https://code.claude.com/docs/en/permission-modes#time-limits-and-denials-in-auto-and-bypasspermissions-modes)).
+In other modes a literal removal can be an ordinary approval prompt, which for a
+background subagent surfaces in the main session. In a `claude -p` or Agent SDK
+run, a call that needs approval is denied unless an allow rule, a hook or
+another approval route approves it ([tool calls denied in `claude -p` and Agent
+SDK runs](https://code.claude.com/docs/en/permission-modes#which-mode-a-non-interactive-run-starts-in)).
+The removal also runs as a command of its own, because the page's rule for
+[removals inside nested commands and inline
+scripts](https://code.claude.com/docs/en/permission-modes#removals-inside-nested-commands-and-inline-scripts)
+matches what was observed: in Claude Code 2.1.340 in auto mode, a literal
+`rm -rf` sharing a command line with `sh -c '<script>'` was refused with
+"could not check the script for dangerous removals".
+
+Observed on 2026-12-13, in Claude Code 2.1.340 in auto mode: the check denied
+two background subagents the removal of the docs check's scratch directory
+through `$validator_tmp` ([run-state record of the
+denial](https://github.com/axross/dotfiles/issues/24#issuecomment-7712076361)),
+and on the same version a background subagent removed a directory under
+`$TMPDIR` by its literal path without a prompt ([run-state record of the
+probe](https://github.com/axross/dotfiles/issues/24#issuecomment-7681938683)).
+After a Claude Code upgrade, re-check that a literal-path removal still runs. If
+a literal removal is denied, stop and report the path left behind.
+
+The maintainer rejected two alternatives: keeping the variable removal and
+asking a person to approve it, because an unattended run has nobody to approve
+it; and leaving the directory in place, because each docs check leaves its npm
+packages and a Python virtual environment behind. This section does not cover
+the PowerShell blocks' `Remove-Item` in [Check the PowerShell
+profiles](#check-the-powershell-profiles) and in the Windows form of [TOML and
+tool definitions](#toml-and-tool-definitions): the same classifier rule names
+`Remove-Item -Recurse -Force $dir`, so those removals may be denied too; they
+run on `axpc` and have not been checked there.
+
 ## Report what ran
 
 A report of verification MUST state:
@@ -423,7 +518,7 @@ A report of verification MUST state:
 - each check that ran, with the machine and OS pair it covered and whether the OS was substituted;
 - each failure, with its command and message, and what was changed in response;
 - each check that could not run, and why (for example, no native Windows host, or no TOML parser), and what remains unverified as a result;
-- that the scratch directories were removed.
+- that each scratch directory was removed as [Remove a scratch directory](#remove-a-scratch-directory) sets out, or the path left behind and why.
 
 This repository has no CI beyond the post-push review, so these results are the
 evidence that a change renders; the review does not replace them. A
