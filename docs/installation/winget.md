@@ -163,7 +163,9 @@ where.exe rg
 ```
 
 In a new terminal, `where.exe rg` lists the mise shim,
-`%LOCALAPPDATA%\mise\shims\rg.exe`. This is unverified until it runs on `axpc`.
+`%LOCALAPPDATA%\mise\shims\rg.exe`, and no path under WinGet's
+`BurntSushi.ripgrep.MSVC` package directory. This is unverified until it runs
+on `axpc`.
 
 ## Why Git for Windows is declared
 

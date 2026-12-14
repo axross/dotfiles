@@ -185,5 +185,8 @@ the rules.
   not yet observed, the github backend renames only a lone binary, so the macOS
   archive, which also holds `LICENSE` and `treemd.1`, would otherwise leave the
   command named after its asset, `treemd-aarch64-apple-darwin`. The post-merge
-  check of the mise install directory on `axmb` confirms it. This page makes no
-  claim about how mise verifies the download.
+  check of the mise install directory on `axmb` confirms it. treemd v0.13.0
+  publishes a Windows asset for x64 only, so `axpc` must be x64, as the
+  maintainer confirmed on 2026-12-14; the `axpc` install is unverified until
+  `mise -C "$HOME" install` runs there. This page makes no claim about how mise
+  verifies the download.
