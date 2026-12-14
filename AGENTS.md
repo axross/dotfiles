@@ -257,7 +257,7 @@ Host syntax differs in every pair's front matter. The Claude Code files give `mo
 
 ## Environment gotchas
 
-- mise's global config applies everywhere, and a project config can override it. For a `mise` command that acts on a scratch directory, pass `-C <dir>` instead of changing into it, because mise loads that directory's config, which may need trust. The machine agreement's [Installing Tools](./config/dot_agents/AGENTS.md.tmpl) section says how to get a tool that is missing.
+- mise's global config applies everywhere, and a project config can override it. For a `mise` command that acts on a scratch directory, pass `-C <dir>` instead of changing into it, because a `cd` in a shell with mise activation makes the hook load that directory's config, which may need trust; run the trust check with the same `-C`. The machine agreement's [Installing Tools](./config/dot_agents/AGENTS.md.tmpl) section says how to get a tool that is missing.
 - Claude's fixed PATH snapshots can omit mise tools. The managed session-start hook prepares Bash. Interactive PowerShell gets mise and Starship from the managed profiles, while an agent's `-NoProfile` PowerShell inherits `PATH` from its launcher.
 - Git commits and tags use the machine's signing configuration. Report signing failure instead of disabling it.
 - `git config --global` updates a home output. Review and adopt that change before applying again. On Windows, use `git config --file "$HOME/.gitconfig.local"` for owner-managed machine values.

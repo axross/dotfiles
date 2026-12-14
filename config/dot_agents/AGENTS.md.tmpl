@@ -59,16 +59,19 @@ This section is the machine-level rule for installing tools, and it prevails ove
 - MUST compare the paths in the trust check's output after expanding `~` and resolving symlinks, because it abbreviates paths under home and `/tmp` resolves to `/private/tmp` on macOS; on Windows, compare them case-insensitively with normalized separators.
 - MUST report what each bare `mise install` installed, and any file it created or changed, such as a lock file when the project enables mise's `lockfile` setting, using `git status` to find them.
 - MUST NOT commit a file that a bare `mise install` created or changed, except where the project's guidance says to.
-- MUST report a failed `mise install` after writing an entry, and leave the entry in place.
+- MUST report a failed `mise install` after writing an entry.
+- MUST leave the entry in place after such a failure.
 - MUST ask the human how to proceed once it has reported such a failure.
 - MUST run the trust check and then a bare `mise install` before `mise exec` or `mise run`, which install declared but missing tools silently.
 - MUST run the trust check, with `-C` the directory the command runs in, before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from any config mise loads, including an untrusted tools-only one.
-- MUST classify a tool run through a shim as universal or project-specific only once the trust check lists nothing untrusted.
-- MUST run `mise where <tool>` for a project's tool run through a shim, and treat it as a missing declared tool when it exits non-zero.
+- MUST classify the tool that provides a command run through a shim as universal or project-specific only once the trust check lists nothing untrusted, naming the tool as the keys of `mise -C <dir> ls --current --json` show it, such as `node` for `npm` and `npx`.
+- MUST run `mise where <tool>` for a project's tool run through a shim, with `<tool>` the name of the tool that provides the command and not the command's own name, and treat it as a missing declared tool when it exits non-zero.
+- MUST ask the human when it is unclear which declared tool provides a command.
 - MUST ask the human when the work needs a tool marked `lazy = true`, or runs a task (`mise run`, the `mise <task>` shorthand, `mise watch` or `mise daemons`) while any task that `mise tasks ls --json` lists has a non-empty `tools` entry, since a bare `mise install` skips lazy tools and tools that tasks require, and a task's `depends` can reach another task's tools.
 - MUST NOT pass `--include-lazy` or `--include-task-tools` to mise.
 - When a tool the work needs is missing and a config declares it, MUST find the missing declared tool by reading the declared tools from `mise config ls --json` and running `mise where <tool>` for each, with the trust check's `-C`; `mise where` prints the install path of an installed tool and exits non-zero for one that is not installed.
-- MUST install a declared tool that is not installed with a bare `mise install`, and ask the human rather than install it another way when it is still missing afterwards.
+- MUST install a declared tool that is not installed with a bare `mise install`.
+- MUST ask the human, rather than install it another way, when a declared tool is still missing after a bare `mise install`.
 - MUST NOT take a `mise config ls --json` that fails or lists nothing as evidence that nothing is missing; ask the human.
 - MUST treat an installed tool missing from `PATH` as the environment problem [This Machine](#this-machine) describes.
 - MUST ask the human to confirm before adding a tool to the global config.
