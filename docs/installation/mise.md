@@ -157,8 +157,9 @@ or a size check, a search and a line range. Stopping a task to ask costs more
 than the fallback loses. The Effective Data Querying bullets in the template's
 Response Approach state the rules; this page records why they hold:
 
-- The trust check still precedes a query tool's first run in a directory, but
-  an untrusted directory, or a check that fails to run, means a fallback rather
+- The trust check still precedes a query tool's first run in a directory,
+  through a shim or as a command not yet known to be installed, but an
+  untrusted directory, or a check that fails to run, means a fallback rather
   than a question. `No trusted config files found.`, which mise 2026.12.6 printed
   with only the global configuration present, lets the tool run.
 - A query tool that does not run means a fallback, not Installing Tools'
@@ -230,7 +231,7 @@ the rules.
 - During an agent session, a shim or the shell's command-not-found handler may
   install a query tool (`jq`, `yq`, `treemd` or `rg`) that the global config or
   a config not listed as untrusted declares, under the query-tool exception
-  above. The maintainer accepted this on 2026-12-14. The agent reports such an
+  above, including `treemd`, whose `github:` download is the case above. The maintainer accepted this on 2026-12-14. The agent reports such an
   install and the files it changed, and does not commit them. Which path
   installs a tool that was never installed is unverified: mise 2026.12.6 builds
   shims only for installed versions, as read from its source and not observed,
