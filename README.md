@@ -2,7 +2,7 @@
 
 My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
 
-## Setup
+## Set up a new machine
 
 Set up a new machine with these steps:
 
@@ -115,25 +115,43 @@ Work through these steps; on first setup, or to apply only a local source edit, 
 
 ## Bring machine changes back into dotfiles
 
-When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout. Run `chezmoi diff` before applying again. In this diff, removed lines are in your home file and added lines are what chezmoi would write. If both versions contain edits you want, use `chezmoi edit` to combine them in the source, then preview again.
+When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout. Work through these steps:
 
-Keep the change according to what changed at home:
+1. **Find what changed at home.**
 
-| What changed at home | How to keep the change |
-| --- | --- |
-| A managed file copied as-is, such as the global Git ignore file | To keep the entire home version, run `chezmoi re-add "$HOME/.gitignore_global"`; this replaces the source file. |
-| A file generated from a template, such as `~/.config/mise/config.toml` | Run `chezmoi edit "$HOME/.config/mise/config.toml"` to edit the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/.config/mise/config.toml"`. |
-| A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
-| A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
-| The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
+   Run `chezmoi diff` before applying again:
 
-`~/.agents/AGENTS.md` and `~/.codex/AGENTS.md` share one agreement. To keep an edit from either copy, put it in the shared template with `chezmoi edit "$HOME/.agents/AGENTS.md"`; the next apply updates both copies.
+   ```sh
+   chezmoi diff
+   ```
 
-On Windows, keep private Git and SSH settings in `~/.gitconfig.local` and `~/.ssh/config.local`, as [Windows setup](./docs/setting-up-a-machine.md#windows) describes.
+   In this diff, removed lines are in your home file and added lines are what chezmoi would write.
 
-After editing the source, preview and apply from step 3 of [Apply dotfiles to a machine](#apply-dotfiles-to-a-machine).
+2. **Bring the change into the source.**
 
-To share the change, open a pull request from a working branch and, after the merge, apply it on each affected machine, as [Change delivery](./docs/contributing/change-delivery.md) describes.
+   Keep the change according to what changed at home:
+
+   | What changed at home | How to keep the change |
+   | --- | --- |
+   | A managed file copied as-is, such as the global Git ignore file | To keep the entire home version, run `chezmoi re-add "$HOME/.gitignore_global"`; this replaces the source file. |
+   | A file generated from a template, such as `~/.config/mise/config.toml` | Run `chezmoi edit "$HOME/.config/mise/config.toml"` to edit the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/.config/mise/config.toml"`. |
+   | A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
+   | A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
+   | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
+
+   If both versions contain edits you want, use `chezmoi edit` to combine them in the source, then preview again.
+
+   `~/.agents/AGENTS.md` and `~/.codex/AGENTS.md` share one agreement. To keep an edit from either copy, put it in the shared template with `chezmoi edit "$HOME/.agents/AGENTS.md"`; the next apply updates both copies.
+
+   On Windows, keep private Git and SSH settings in `~/.gitconfig.local` and `~/.ssh/config.local`, as [Windows setup](./docs/setting-up-a-machine.md#windows) describes.
+
+3. **Preview and apply.**
+
+   After editing the source, preview and apply from step 3 of [Apply dotfiles to a machine](#apply-dotfiles-to-a-machine).
+
+4. **Share the change.**
+
+   To share the change, open a pull request from a working branch and, after the merge, apply it on each affected machine, as [Change delivery](./docs/contributing/change-delivery.md) describes.
 
 ## Development
 
