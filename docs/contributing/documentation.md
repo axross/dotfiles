@@ -153,9 +153,9 @@ The block works in bash and zsh, also when run again in the same shell, and
 ends with the check's own exit status: 0 when it passes, 1 for findings to
 fix, and 2 when the check could not run. A failed setup step also ends with 2.
 
-Whatever the exit status, [remove the scratch
-directory](./testing/verification-commands.md#remove-a-scratch-directory) by the
-path the block printed. The skill's [validators
+If the block printed a scratch directory, whatever the exit status, [remove
+it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
+the block printed. The skill's [validators
 reference](../../.agents/skills/living-project-documentation/references/validators.md),
 at the revision `skills-lock.json` records, still removes through
 `$validator_tmp`, which Claude Code's permission check can deny to a background

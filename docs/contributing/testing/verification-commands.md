@@ -51,7 +51,8 @@ the real home. The first Bash block below sets up a scratch home for macOS
 `axmb` and keeps the argument array `check_args`; set `machine` and `target_os`
 to `pbmb`/`darwin` or `axpc`/`windows` for the other rendered cases. It prints
 the scratch directory it creates. A different OS value exercises template
-output on this host; it is not native evidence ([Windows](#windows)). The setup block is also the setup for [Debugging a
+output on this host; it is not native evidence ([Windows](#windows)). The setup
+block is also the setup for [Debugging a
 configuration change](./debugging-configuration.md#reproduce-in-a-scratch-home),
 which stops after it and runs its own commands against the same variables.
 
@@ -92,8 +93,8 @@ bash -n "$check_home/.claude/statusline.sh"
 
 Inspect the result. Expect every command that evaluates targets (`apply`,
 `verify`, `diff`, `status` and `dump`, but not `managed`, `ignored`, `cat` or
-`data`) to print a stderr warning that the config file template has changed; the scratch config is
-deliberately hand-written
+`data`) to print a stderr warning that the config file template has changed; the
+scratch config is deliberately hand-written
 ([why](./debugging-configuration.md#reproduce-in-a-scratch-home)). `verify`
 exits 0 and the final `diff` is empty when the apply converged. The block does
 not stop at a failing command, so read each printed `rc=` value: every one must
@@ -288,11 +289,12 @@ prints a `Scratch directory:` line and then one configuration, the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
 machine and the two Windows tools, PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
-configuration and `rc` is not 0. When you are done, [remove its scratch
+configuration and `rc` is not 0. The Windows form below sets and restores the
+variables instead of clearing the environment, and prints mise's exit status the
+same way. It is unverified until the native post-merge run on `axpc`. When you
+are done with the Bash block, [remove its scratch
 directory](#remove-a-scratch-directory); it is separate from the setup block's
-scratch home. The Windows form below sets and restores the variables instead of clearing the
-environment, and prints mise's exit status the same way. It is unverified until
-the native post-merge run on `axpc`.
+scratch home.
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
@@ -472,24 +474,31 @@ remove it by that literal path.
 The path is written out because of Claude Code's permission check. In auto mode,
 its [classifier](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default)
 blocks a recursive forced delete whose target is a shell variable it cannot
-resolve; the page says the block "clears when you name the exact path being
-deleted". For a variable assigned from a directory-printing substitution such as
-`$(pwd)`, which is the form the old docs check used, the page's [rewrite
+resolve. Claude Code's permission modes documentation says the block "clears
+when you name the exact path being deleted".
+
+A variable assigned from a directory-printing substitution such as
+`$(cd … && pwd -P)` is a critical-path removal. The documentation's [rewrite
 guidance](https://code.claude.com/docs/en/permission-modes#rewrite-a-flagged-command)
-also gives a literal path as the remedy, and an unanswered prompt for such a
-critical-path removal times out and is denied ([time limits and
+gives a literal path as the remedy, and an unanswered prompt for such a removal
+times out and is denied ([time limits and
 denials](https://code.claude.com/docs/en/permission-modes#time-limits-and-denials-in-auto-and-bypasspermissions-modes)).
 In other modes a literal removal can be an ordinary approval prompt, which for a
-background subagent surfaces in the main session. In a `claude -p` or Agent SDK
-run, a call that needs approval is denied unless an allow rule, a hook or
-another approval route approves it ([tool calls denied in `claude -p` and Agent
-SDK runs](https://code.claude.com/docs/en/permission-modes#which-mode-a-non-interactive-run-starts-in)).
-The removal also runs as a command of its own, because the page's rule for
+background subagent [surfaces in the main
+session](https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background).
+In Claude Code v2.1.302 or later, a `claude -p` or Agent SDK run denies a call
+that needs approval unless an allow rule, a hook or another approval route
+approves it ([tool calls denied in `claude -p` and Agent SDK
+runs](https://code.claude.com/docs/en/permission-modes#which-mode-a-non-interactive-run-starts-in)).
+
+The removal also runs as a command of its own. The documentation's rule for
 [removals inside nested commands and inline
 scripts](https://code.claude.com/docs/en/permission-modes#removals-inside-nested-commands-and-inline-scripts)
-matches what was observed: in Claude Code 2.1.340 in auto mode, a literal
+matches what was observed on 2026-12-13 in Claude Code 2.1.340 in auto mode
+([run-state record](https://github.com/axross/dotfiles/issues/24)): a literal
 `rm -rf` sharing a command line with `sh -c '<script>'` was refused with
-"could not check the script for dangerous removals".
+"could not check the script for dangerous removals". That wording is the
+observed message, which differs from the documented one.
 
 Observed on 2026-12-13, in Claude Code 2.1.340 in auto mode: the check denied
 two background subagents the removal of the docs check's scratch directory
@@ -518,7 +527,7 @@ A report of verification MUST state:
 - each check that ran, with the machine and OS pair it covered and whether the OS was substituted;
 - each failure, with its command and message, and what was changed in response;
 - each check that could not run, and why (for example, no native Windows host, or no TOML parser), and what remains unverified as a result;
-- that each scratch directory was removed as [Remove a scratch directory](#remove-a-scratch-directory) sets out, or the path left behind and why.
+- that each scratch directory was removed as [Remove a scratch directory](#remove-a-scratch-directory) sets out or by the PowerShell block's own cleanup, or the path left behind and why.
 
 This repository has no CI beyond the post-push review, so these results are the
 evidence that a change renders; the review does not replace them. A
