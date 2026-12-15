@@ -163,7 +163,8 @@ stay in the checkout and use `mise exec -- npx.cmd`. The skill commands use
 `npx.cmd` so PowerShell selects the executable wrapper.
 
 Chezmoi deploys both PowerShell profiles, one for Windows PowerShell 5.1 and
-one for PowerShell 7, and each sets two Claude Code variables, then starts
+one for PowerShell 7, and each sets `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` and, inside Rex,
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`, then starts
 Starship and activates mise ([why one shared body](./profiles.md#deployed-files)).
 Note that:
 
@@ -210,10 +211,12 @@ application and global skills do not depend on these project links.
 This step applies to a machine that runs Rex. Claude Code starts in the classic
 TUI inside Rex when `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` is set, and the
 managed PowerShell profile sets it only in a terminal where Claude Code is typed
-at the prompt. A command that Rex starts itself (`rex run`, or the COMMAND of
-`rex split`, `rex new` or `rex window new`) does not load the profile
-(observed on `axpc` on 2026-12-14), so the Rex server's environment has to
-carry the variable ([why](./claude-code-tui.md#why)). The step is manual and
+at the prompt. A command started by `rex run` does not load the profile
+(observed on `axpc` on 2026-12-14 with
+`rex run --keep-open -- cmd /c "set REX_BLOCK & set MISE_SHELL"`), and the
+COMMAND of `rex split`, `rex new` and `rex window new` is expected to behave the
+same per Rex 1.0.1's help, not yet observed on Windows. So the Rex server's
+environment has to carry the variable ([why](./claude-code-tui.md#why)). The step is manual and
 outside chezmoi, because applying configuration must not reinstall services.
 
 The flag rules below are from the Rex 1.0.1 Windows documentation
@@ -254,6 +257,8 @@ is expected from that documentation, not yet observed.
    ```powershell
    rex run --keep-open -- cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN
    ```
+
+   Then close that window.
 
    It prints `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when the server carries
    the flag, and "Environment variable CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN not

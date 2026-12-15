@@ -75,7 +75,7 @@ If the flag fails to reach terminals, the profile's `REX_BLOCK` check still cove
 
 ## Using fullscreen inside Rex, and `/tui`
 
-`/tui` with no argument prints the active renderer. `/tui <classic|fullscreen>` saves the `tui` key of `~/.claude/settings.json`; the installed Claude Code 2.1.340 advertises these names, so this page does not use `/tui default` or `/tui classic`.
+`/tui` with no argument prints the active renderer. `/tui <classic|fullscreen>` saves the `tui` key of `~/.claude/settings.json`; Claude Code 2.1.340 advertises these names, so this page does not use `/tui default` or `/tui classic`.
 
 - Inside Rex, `/tui fullscreen` is expected to save the setting while the renderer stays classic, because the variable takes precedence. Expected from Claude Code's docs, not yet observed.
 - To use fullscreen for one launch inside Rex, start Claude Code without the variable: `env -u CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN claude` on macOS, or `Remove-Item Env:CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` in that terminal before `claude` on Windows.
@@ -87,8 +87,7 @@ These results need the change applied and Rex restarted, so they are checked aft
 
 - Session Restore resumes Claude Code in the classic renderer on all three machines.
 - `/tui fullscreen` inside Rex leaves the renderer classic and leaves no drift in `~/.claude/settings.json`.
+- On Windows, `rex split`, `rex new` and `rex window new` start their COMMAND without loading the PowerShell profile, as `rex run` does (observed for `rex run`). Inferred from Rex 1.0.1's help, not yet observed on Windows.
 - On Windows, `rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` passes the variable to terminals and to `rex run`, `rex split`, `rex new` and `rex window new` commands.
 
 A follow-up change replaces each expectation with the observed result, naming the machine, date, command and the Claude Code and Rex versions.
-
-Back to [Machines and source layout](./profiles.md).
