@@ -130,21 +130,21 @@ describes which decisions belong in living documentation.
 
 ## Check the docs
 
-From the repository root, prepare the skill's checks in the scratch location
-of your choice, then run the whole-root check:
+From the repository root, prepare the skill's checks in a new scratch directory,
+then run the whole-root check:
 
 ```sh
 skill_dir="$PWD/.agents/skills/living-project-documentation"
 check_rc=2
-validator_tmp=$(mktemp -d "${TMPDIR:-/tmp}/living-project-documentation.XXXXXXXX") &&
-  validator_tmp=$(cd "$validator_tmp" && pwd -P) &&
+tmp_parent=$(cd "${TMPDIR:-/tmp}" && pwd -P) &&
+  validator_tmp=$(mktemp -d "$tmp_parent/living-project-documentation.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$validator_tmp" &&
   cp -R "$skill_dir/scripts" "$validator_tmp/" &&
   npm ci --prefix "$validator_tmp/scripts" --ignore-scripts &&
   python3 -m venv "$validator_tmp/venv" &&
   "$validator_tmp/venv/bin/pip" install PyYAML==6.0.3 &&
   curl -fsSL https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/527e81aff55992be21507e97004286789126f88c/skills/okf-generate/scripts/validate.py -o "$validator_tmp/venv/validate-okf-v0.3.py" &&
   { PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" --source-root . docs; check_rc=$?; }
-[ -n "$validator_tmp" ] && rm -rf "$validator_tmp"
 (exit "$check_rc")
 ```
 
@@ -152,8 +152,18 @@ The block works in bash and zsh, also when run again in the same shell, and
 ends with the check's own exit status: 0 when it passes, 1 for findings to
 fix, and 2 when the check could not run. A failed setup step also ends with 2.
 
-The scratch path is resolved with `pwd -P` before `npm ci` sees it. On macOS
-both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp` point into
-`/private`), and npm 11 rejects a `--prefix` that passes through one with
-`Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from the
-repository, not from inside the scratch directory.
+If the block printed a scratch directory, whatever the exit status, [remove
+it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
+the block printed. The skill's [validators
+reference](../../.agents/skills/living-project-documentation/references/validators.md),
+at the revision `skills-lock.json` records, still removes through
+`$validator_tmp`, which Claude Code's permission check can deny to a background
+subagent; run this page's block and remove by its printed path instead.
+Reassess this note when the skill is refreshed.
+
+The scratch directory's parent is resolved with `pwd -P` before `mktemp`
+creates the directory, so the printed path is the resolved one that `npm ci`
+sees. On macOS both `$TMPDIR` and `/tmp` sit behind a symlink (`/var` and `/tmp`
+point into `/private`), and npm 11 rejects a `--prefix` that passes through one
+with `Missing: scripts@ from lock file`. `npm ci` is run with `--prefix` from
+the repository, not from inside the scratch directory.
