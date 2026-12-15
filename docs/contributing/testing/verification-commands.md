@@ -380,7 +380,7 @@ orphaned children.
 ### Skill sets and lockfiles
 
 Check skill-set overlap with the selected generated global lockfile and the
-project lockfile, `skills-lock.json`. Seven skills are in both sets by design;
+project lockfile, `skills-lock.json`. Nine skills are in both sets by design;
 see [Skill sets](../ai-agents/skill-sets.md). Inspect installed global skills
 only after explicit CLI installation. Verify `SKILL.md` and Claude's links or
 junctions, honoring `CLAUDE_CONFIG_DIR` and the actual CLI lockfile path. Check

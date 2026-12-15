@@ -17,7 +17,7 @@ feature — goes through `loop-engineering`: plan → plan review → approve �
 verify → pre-push review → post-push review → address → ready. Load its full
 body and [Multiagent Orchestration](../../.agents/skills/multiagent-orchestration/SKILL.md)
 before planning, assignments or edits. Read both from the project copy by path:
-seven of this repository's project skills also exist in the global set, and
+nine of this repository's project skills also exist in the global set, and
 Claude Code prefers the personal copy of a same-named skill, so a session reads
 the project body at `./.agents/skills/<name>/SKILL.md` rather than relying on
 discovery (see [Skill sets](./ai-agents/skill-sets.md)). Loop owns phases,
@@ -487,13 +487,14 @@ before the apply leaves both undone.
 
 ### Hand off the other machines
 
-A run cannot reach another machine, and a run on no machine of the maintainer's
-reaches none. For each remaining affected machine it gives the maintainer, as a
-manual step in its completion report and in the run-state comment, the blocks
-above for that machine, plus the native checks: the bash blocks for `axmb` and
-`pbmb`, with that machine's name in the lockfile check, and the PowerShell
-blocks for `axpc`, including its lockfile check. The maintainer pastes each block only after reading the previous
-one's output, and stops where [Apply on the run's own machine](#apply-on-the-runs-own-machine)
+A run does not perform the post-merge apply on another machine, even when a
+remote session can reach it. For each remaining affected machine it gives the
+maintainer, as a manual step in its completion report and in the run-state
+comment, the blocks above for that machine, plus the native checks: the bash
+blocks for `axmb` and `pbmb`, with that machine's name in the lockfile check,
+and the PowerShell blocks for `axpc`, including its lockfile check. The
+maintainer pastes each block only after reading the previous one's output, and
+stops where [Apply on the run's own machine](#apply-on-the-runs-own-machine)
 says to stop: before the pull unless the checkout is clean on `main` tracking
 `origin/main` and the diff is empty (apart from the merged lockfile), and before
 the apply unless the diff shows only this change. Edits made at home are adopted

@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Skill sets"
-description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the seven skills in both and which copy a host selects."
+description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the nine skills in both and which copy a host selects."
 ---
 
 # Skill sets
@@ -20,6 +20,9 @@ every command for both.
 
 Global skills include private upstreams, while dotfiles is public. Keep their
 bodies outside the source tree and install them with authenticated Git access.
+The CLI also uses the machine's `gh` login, as a clone fallback after a Git
+authentication failure and for version checks; see
+[CLI pitfalls](./install-skills.md#cli-pitfalls).
 The decision and its register entry are
 [Global skill bodies stay out of the repository](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
 The lockfile template uses `include` to copy the selected JSON as literal
@@ -66,18 +69,26 @@ hook, status-line and provisioning scripts here.
 | `axross/secret-skills` | Private | All machines |
 | `axross/parsable-skills` | Private | `pbmb` |
 
-The recorded global sets currently contain nine skills on `axmb`, eight on
-`axpc` and ten on `pbmb`. `effective-data-querying` was added on `axmb` on
-2026-12-14; `axpc` and `pbmb` gain it when their lockfiles are recorded after
-their own add. The lockfiles hold the authoritative names. Installing from
-upstream without a revision selector takes its current content, so the CLI
-can update the generated lockfile during restoration. The project set's
-bodies and lockfile are already included in a normal clone.
+The recorded global sets currently contain eleven skills on `axmb`, eleven on
+`axpc` and thirteen on `pbmb`. `effective-data-querying` was added on `axmb` on
+2026-12-14 and on `pbmb` and `axpc` on 2026-12-15. The lockfiles hold the
+authoritative names. Installing from upstream without a revision selector takes
+its current content, so the CLI can update the generated lockfile during
+restoration. The project set's bodies and lockfile are already included in a
+normal clone.
+
+As of 2026-12-15, `loop-engineering` and `multiagent-orchestration` are global
+so the machine agreement can route a repository that adopts the Loop
+Engineering change loop to them. They are not loaded for change work in a
+repository that adopts no such loop, and a globally installed skill's defaults
+impose no loop there. The global copies come from upstream HEAD and can differ
+from the project copies `AGENTS.md` links.
 
 ## Skills in both sets
 
-Seven skills are in both the global set and the project set:
+Nine skills are in both the global set and the project set:
 `agent-skill-authoring`, `agent-skill-management`, `conventional-commits`,
+`loop-engineering`, `multiagent-orchestration`,
 `product-requirement-document-authoring`, `professional-behavior`,
 `software-development` and `technical-document-authoring`.
 
