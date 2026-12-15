@@ -1,0 +1,212 @@
+---
+type: "Convention"
+title: "Child sessions in Rex"
+description: "Why an agent session starts a child session in a new Rex pane and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
+---
+
+# Child sessions in Rex
+
+The machine agreement's `Sessions and Subagents` section
+([`config/dot_agents/AGENTS.md.tmpl`](../../../config/dot_agents/AGENTS.md.tmpl))
+owns the rules and the routing for a child session. The deployed protocol,
+`~/.agents/docs/rex.md`
+([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
+owns the commands. This page keeps the reasons, the accepted risks and the dated
+observations, and it is the only place that maps the protocol onto Loop
+Engineering and records the maintainer's judgements about that mapping.
+[Agent sessions](./sessions.md#subagents) covers subagents, which are a
+different thing.
+
+## Session, subagent and Rex session
+
+An **agent session** is a separate top-level Claude Code or Codex process with
+its own conversation, context and permission prompts, which the human talks to
+directly. A **subagent** is a worker the host runs inside a session: it has no
+dialogue of its own with the human, gets only the brief its session writes and
+returns its result only to that session. A **Rex session** is Rex's group of tabs
+and panes. A **child session** is an agent session that a parent session starts;
+it is not the parent's subagent, and it is not a review child in Multiagent
+Orchestration's sense, so it is not a review route.
+
+The maintainer confirmed the subagent's purpose in session on 2026-12-15: it
+exists so that context the main agent need not keep for long, such as a fetched
+page's whole HTML or the full text of a file being edited, stays out of the main
+agent's context. That keeps the main context from swelling, lets the main agent
+focus on the knowledge and understanding that matter, and holds down the cost of
+re-reading the cache. A child session serves another purpose: a self-contained
+unit of work that needs its own dialogue with the human.
+
+## Decisions
+
+These are the maintainer's decisions of 2026-12-15, given in session.
+
+- A child session runs in a new pane of the same Rex session, with Codex or Claude Code. Outside Rex the parent asks the human.
+- Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
+- The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
+- The human works with the child in its pane until its task ends. The child then reports to the parent by typing a prefixed line into the parent's pane, and the parent closes the pane.
+- Every child in a git repository gets its own worktree, following the project's rules.
+- Worktrees and panes a child used MUST be cleaned up when its task ends. This supersedes an earlier "leave worktrees in place".
+- A child's task ends by its delivery flow: for pull-request work, the merge or close, after which the branch is no longer needed and the worktree is removed.
+- A deletion that would lose unmerged commits or uncommitted files takes a second question that names the loss.
+- Where Release's conditions (below) do not allow removal, the parent asks the human whether it may delete the worktree and branch, with deletion as the first choice.
+- The parent closes the pane and releases the resources after the report without asking the human first.
+- The deployed document is an OS-branched template, and its reports are guarded. Residual risks 1 to 4 below were accepted and are disclosed, without further mitigation.
+- A Codex child whose sandbox blocks a needed command asks the human to approve it in its pane. No launch flag is relaxed for this.
+- This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
+
+## The report channel
+
+A child reports by typing one line into the parent's pane with `rex send`, then
+pressing Enter with `rex send-key`. The line starts with
+`[child-session report <child's pane id>]` and an outcome word (`merged`,
+`closed`, `done`, `failed` or `abandoned`). It carries no branch name or path,
+because the parent created the branch and worktree and knows them, and at most
+300 characters. The child keeps only ASCII letters, digits, space and
+`. , : - _ # [ ] ( ) =`, which removes control bytes, escape sequences, newlines,
+backslashes and every non-ASCII character, then checks the final string. It
+sends only if the parent's pane still runs the process the parent recorded at
+launch (`REX_PARENT_PID`, checked against `.foreground.pid` and
+`.foreground.name`), so neither a shell nor a later session in that pane
+receives it. The deployed document has the commands.
+
+Two alternatives were rejected. Having the human press Enter, or having the
+parent read the child's pane, is safe, but neither arrives by itself, and the
+point of the report is that the parent acts when the task ends.
+
+The accepted residual risks are the four the deployed document lists. A typed
+report can answer a prompt the parent is showing, including a deletion question
+(risk 1, with risk 3 for two children at once); it can be appended to a draft the
+human was writing (2); two reports can interleave (3); and any process in the Rex
+session can type into the parent's pane, so a child steered by untrusted content
+can send unprefixed text that the parent cannot tell from the human (4). The
+process check cannot see any of them. The maintainer accepted all four on
+2026-12-15. With risks 1 and 3, a stray report could answer yes to a deletion
+question. The second question that names any loss limits that to clean, fully
+merged or loss-free cases for one stray report. Both questions list deletion
+first, so two stray Enters can still confirm a named loss, which the maintainer
+accepted and the document discloses.
+
+## Worktrees and clean-up
+
+The parent creates the child's worktree, following the project's own rules where
+its agent file or a document it routes to has them. Otherwise the worktree lives
+in a sibling `<repo name>.worktrees` directory of the main worktree, on a new
+`--no-track` branch from the default branch. The brief goes in a file beside it,
+so that no brief text passes through the pane's login shell. The parent never
+passes a CLI's own `--worktree` flag, because it would create the worktree where
+the parent does not know it.
+
+After a report the parent reads the state itself and applies the document's
+decision table, which stands alone in every repository, and the report is only a
+prompt. A merged change whose tip is the final head and whose worktree is clean
+is removed, worktree first and then the local branch. A recorded dependent change
+keeps both. A non-pull-request worktree that is clean is removed and its branch
+is kept. In every other case the parent asks the human, with deletion as the
+first choice and a second question that names any loss. A repository with no
+hosting remote (no git remote configured) has no pull requests; any configured
+remote the parent cannot query is treated as one that cannot be reached, and the
+parent asks the human for the state and head. An open pull request reported
+`merged`, `closed` or `done` keeps the pane, the worktree and the branch, and the
+parent asks; a `failed` or `abandoned` report still gets the deletion question. A
+parent that is not driving a change loop has no record of a dependent change, so
+that row applies only where the record exists.
+
+`git worktree remove` without `--force` refuses a worktree with uncommitted or
+untracked files and, by git's own definition of a clean worktree, deletes ignored
+files. The document says so. Claude Code (`~/.claude.json`) and Codex
+(`~/.codex/config.toml`) keep per-project entries that outlive a removed
+worktree, and agents do not edit those files.
+
+## How this meets Loop Engineering here
+
+A loop-driving parent records each child's pane label, worktree name and branch
+(relative, no ids or absolute paths) as created resources at its run-state
+checkpoints. The parent's release of them follows Loop Engineering's
+[Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
+That section says release "is a later, separate entry … entered when a human
+message or a fresh session shows the change merged or closed", and its first
+guideline says to "enter release only when a human message or a fresh session
+shows the change merged or closed, and MUST NOT arm a subscription, a scheduled
+check-in or polling to observe one".
+
+A child doing pull-request work ends its task only after a human message in its
+pane says that the pull request merged or closed, and it arms no listener, poll
+or check-in. The parent treats the report only as a prompt and re-derives the
+merged or closed state and the final head from the hosting service before it
+releases anything under that section's conditions. So release is entered on a
+human message, as the section requires, without any subscription or polling. The
+merged row and the dependent-change row of the decision table are Release's
+own rows. The maintainer judged on 2026-12-15 that this is not a departure from
+Loop Engineering, so no register entry is added.
+
+Two parts of the table go beyond Release, and the maintainer judged each not a
+departure on 2026-12-15.
+
+1. **A deletion Release would not do on its own** (`--force` or `-D` on a closed,
+   failed, abandoned or not-qualifying branch). The parent first keeps everything
+   as Release requires and asks. Only the human's yes, and a second yes naming
+   any loss, directs the deletion, so it is the human's operation, outside the
+   limits Release sets on what a run does unprompted.
+2. **Removing a clean non-pull-request worktree while keeping its branch.**
+   Release is entered only after a merge or close, so it does not reach
+   non-pull-request work.
+
+For this repository, a worktree child's task ends after the post-merge steps
+[Change delivery](../change-delivery.md#tracking-issue-completion) gives a
+worktree session: verifying the tracking scope and closing completed issues. A
+worktree session runs on no machine, so it hands the real-home apply to the
+maintainer ([Apply on the run's own machine](../change-delivery.md#apply-on-the-runs-own-machine)).
+The child's branch is never checked out in the source checkout, so "apply comes
+before release" does not hold its worktree.
+
+## This repository
+
+- Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed document names no project, so the parent takes the name from the project's rules.
+- `/.claude/worktrees/` is ignored by `.gitignore`. The default `<repo name>.worktrees` directory lies outside the checkout instead.
+- A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
+- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The parent runs the machine agreement's trust check on the worktree before launching and stops on anything untrusted.
+- A worktree is not the chezmoi-managed checkout, so a child never runs the real-home apply.
+
+## Why the document is a template
+
+The commands differ by operating system: POSIX shell on macOS, PowerShell 7 on
+Windows (process ancestry, `$LASTEXITCODE` checks, the sanitizer, and `Directory.Delete`
+instead of `rmdir`). One source with an OS branch renders each machine's file, and
+the deployed file names no project, no issue and no machine.
+`config/dot_agents/docs/` therefore holds deployed machine documents, unlike the
+checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner)).
+
+## Why the agreement section is short
+
+Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
+files once it is reached. If the global file counts toward it (an inference), this
+repository's own `AGENTS.md` is already cut today: before this change
+`~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. The
+section is held to at most 3,072 bytes so that it limits
+further loss, and the document carries the detail. If it ever exceeds that, the
+Rex-session definition and the sentence that a child follows the project's rules
+itself move to the document first, then the outside-Rex sentence. The task-end
+definition, the report prefix and its never-the-human rule, the routing table and
+the worktree rule stay in the section.
+
+## Observations
+
+Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
+2.1.346, git 2.54.0 and pwsh 7.6.6:
+
+- The slug filter prints `gpt-6.3-astra` and `gpt-6.2-sol` on live `codex debug models` data, `gpt-7-astra` over `gpt-6.10-astra` and `gpt-6.9-astra` on test data, and exits 1 with no match.
+- `claude --help` describes `opus` and `sonnet` as aliases for the latest model and `--effort` as `low`, `medium`, `high`, `xhigh` or `max`.
+- `rex send` sends text exactly, so control bytes pass through. `rex block inspect` exits 2 on an empty id and 3 on an unknown one, and `rex block call -b <pane> process` reports `.child.pid`, `.foreground.pid` and `.foreground.name` (`claude` here).
+- The parent's process ancestry from a Claude Code Bash tool call contained both `.child.pid` and `.foreground.pid` of its pane.
+- pwsh 7.6.6 appends a newline when it pipes a string to a native command, and `[version]'6'` throws.
+- `git worktree remove` without `--force` refused a worktree with an untracked file and removed one whose only extra file was ignored.
+- `git branch -r --contains <tip>` printed nothing for an unpushed commit.
+- `~/.codex/AGENTS.md` was 20,677 bytes and this repository's `AGENTS.md` 22,199 (after the change that installed the loop skills globally), against Codex's documented 32 KiB combined default.
+
+The live child-session checks (idle and mid-turn reports between Claude Code and
+Codex parents and children, the cleanup cases, and the Windows round trip on
+`axpc`) are recorded on the tracking issue's run state, not here, because they
+spend real usage and one needs the Windows machine. Until they are recorded, the
+deployed document marks the matching claims unverified.
+
+Back to [Development agents](./index.md).

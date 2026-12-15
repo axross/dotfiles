@@ -51,12 +51,13 @@ ownership.
 
 ## Deployed files
 
-All three machines receive twelve files:
+All three machines receive thirteen files:
 
 - `~/.config/mise/config.toml` and `~/.config/starship.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
+- `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: POSIX shell commands on macOS and PowerShell 7 commands on Windows.
 - `~/.claude/settings.json`, `~/.claude/hooks/session-start.sh` and `~/.claude/statusline.sh`.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
@@ -65,7 +66,7 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making sixteen payloads. It also creates
+`~/.config/karabiner/karabiner.json`, making seventeen payloads. It also creates
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
@@ -76,7 +77,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twelve common payloads, making fifteen. Its
+PowerShell 5.1), to the thirteen common payloads, making sixteen. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,

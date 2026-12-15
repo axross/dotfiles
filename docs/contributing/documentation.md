@@ -23,6 +23,7 @@ Put a claim where the person who needs it would look:
 - **`CLAUDE.md`** imports `AGENTS.md` and holds only what differs for Claude Code, such as how its tools start a subagent.
 - **`REVIEW.md`** holds the rules a posted review applies.
 - **`docs/`** owns how the repository and its tools behave, the procedures for operating them, and the reasons for its design.
+- **`config/dot_agents/docs/`** holds deployed machine documents that the machine agreement links, such as `~/.agents/docs/rex.md`. Unlike the checkout-only `docs/`, they are deployed to every machine's home, so they name no project, issue or machine, and link no page under `docs/`.
 
 Keep a decision's reason beside the decision. A claim that was observed
 with a specific tool version names that version.

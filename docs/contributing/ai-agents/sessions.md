@@ -174,7 +174,9 @@ skills: the skills CLI never carries them, and they never appear in
 `skills-lock.json`. Their frontmatter configures Claude Code. The two
 definitions of a role are not identical, and each file is held to the
 [byte-identical rule and adopted hashes](../../../AGENTS.md#differences-between-the-two-definitions),
-which also list the differences and the maintainer-decision requirement.
+which also list the differences and the maintainer-decision requirement. A child
+session is a separate agent session, not a subagent; see
+[Child sessions in Rex](./child-sessions.md).
 
 | Role | Claude Code definition | Model and effort | Use |
 | ---- | ---------------------- | ---------------- | --- |
