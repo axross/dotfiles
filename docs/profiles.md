@@ -67,7 +67,10 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.config/karabiner/karabiner.json`, making sixteen payloads. It also creates
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
-the Apple silicon Homebrew path `/opt/homebrew`.
+the Apple silicon Homebrew path `/opt/homebrew`. It also exports
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
+Code starts in the classic TUI inside Rex ([why, and which starts are
+covered](./claude-code-tui.md)).
 
 Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
@@ -90,7 +93,11 @@ that includes it, so `chezmoi edit` of a profile opens that include template,
 not the body. One body keeps the two profiles from drifting apart, which two
 copies would allow unless a manual `cmp` caught it, and it follows the
 lockfile include above rather than a template under `.chezmoitemplates/`,
-which holds only the machine-validation helper. The body starts Starship and activates mise, each only when the
+which holds only the machine-validation helper. The body first sets two
+Claude Code variables, ahead of the tool blocks so that an error in one cannot
+skip them: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` to `1` only when `REX_BLOCK` is
+set, and `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` to `1` always
+([why](./claude-code-tui.md)). It then starts Starship and activates mise, each only when the
 command exists, so a shell opened before `winget configure` has installed them
 starts without errors. In Windows PowerShell 5.1 it also sets
 `MISE_PWSH_CHPWD_WARNING` to `0`, because mise has no `cd` hook there and
