@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: mise tools
-description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, and why agents never grant mise trust themselves.
+description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, why agents never grant mise trust themselves, and the query-tool exception to the agent's trust and install rules.
 ---
 
 # mise tools
@@ -144,7 +144,39 @@ scratch worktree of a trusted scratch repository was listed trusted after its
 `mise.toml` gained a `[hooks]` entry, and loaded a new `mise.local.toml` with an
 `[env]` table, but not a `mise.toml` in a subdirectory. A directory trusted once
 can therefore run a changed config unprompted wherever the path is shared, so
-the agent asks the human to trust a directory or to run the install.
+the agent asks the human to trust a directory or to run the install. The one
+exception is the query-tool exception below, which never asks and never grants
+trust.
+
+**The query-tool exception (2026-12-14).** The maintainer decided on
+2026-12-14 that when an agent queries a file or a command's output with `jq`,
+`yq`, `treemd` or `rg` to keep a read bounded, it does not stop to ask for trust
+or to install a missing tool. These tools only make a read cheaper, and every
+query has a bounded fallback: the routes of the `effective-data-querying` skill,
+or a size check, a search and a line range. Stopping a task to ask costs more
+than the fallback loses. The Effective Data Querying bullets in the template's
+Response Approach state the rules; this page records why they hold:
+
+- The trust check still precedes a query tool's first run in a directory,
+  through a shim or as a command not yet known to be installed, but an
+  untrusted directory, or a check that fails to run, means a fallback rather
+  than a question. `No trusted config files found.`, which mise 2026.12.6 printed
+  with only the global configuration present, lets the tool run.
+- A query tool that does not run means a fallback, not Installing Tools'
+  `mise where` and install rules, and an install a shim or the shell's
+  command-not-found handler makes on its own does not stop the task. A
+  documented command or check that names one of these tools still follows
+  Installing Tools, because there the tool is the work, not a way to read.
+- The rules sit in two places in
+  [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
+  Querying bullets in Response Approach, and a sentence at the end of the
+  Installing Tools introduction that names those bullets as the only exception
+  to its rules, so a reader of either section meets the other.
+- A query tool whose command is not found (`command -v` prints nothing) is
+  reported in the completion summary. A tool that is found but fails its version
+  check, and a fallback in an untrusted directory, are not reported.
+  axross/skills#1048 may revisit this by suggesting the install of a missing
+  query tool.
 
 **Rejected alternatives.**
 
@@ -159,6 +191,12 @@ the agent asks the human to trust a directory or to run the install.
   trust across git worktrees, so it would remove the worktree risk. It was not
   adopted on 2026-12-13: the owner would have to re-trust every config after
   each edit, and the deployed file sets no mise settings.
+- Asking the human to trust a directory before a query tool runs there, rejected
+  on 2026-12-14 for the query-tool exception: a query is a read, and the
+  fallback loses less than the stop costs. The exception does not trust the
+  directory either, so it leaves the persistence above untouched.
+- Installing a missing query tool mid-task, with the Installing Tools rules, for
+  the same reason. The agent falls back and reports a command that is not found.
 
 **Left unrestricted.** The maintainer chose to leave the destructive commands
 `mise uninstall`, `mise prune`, `mise implode` and `mise cache clear` outside
@@ -177,3 +215,25 @@ the rules.
   conda, packslip, spm or http backend, and 369 of the 1,093 registry names in
   mise 2026.12.6. The maintainer's decision that a registry hit suffices accepts
   it.
+- `treemd` is declared on every machine through the `github:Epistates/treemd`
+  backend, which downloads a release asset from GitHub. The maintainer decided
+  this on 2026-12-14 because the mise registry has no entry for `treemd`, so
+  the rule above that a registry hit suffices does not cover it. The entry sets
+  `rename_exe = "treemd"` because, as read from the mise 2026.12.6 source and
+  not yet observed, the github backend renames only a lone binary, so the macOS
+  archive, which also holds `LICENSE` and `treemd.1`, would otherwise leave the
+  command named after its asset, `treemd-aarch64-apple-darwin`. The post-merge
+  check of the mise install directory on `axmb` confirms it. treemd v0.13.0
+  publishes a Windows asset for x64 only, so `axpc` must be x64, as the
+  maintainer confirmed on 2026-12-14; the `axpc` install is unverified until
+  `mise -C "$HOME" install` runs there. This page makes no claim about how mise
+  verifies the download.
+- During an agent session, a shim or the shell's command-not-found handler may
+  install a query tool (`jq`, `yq`, `treemd` or `rg`) that the global config or
+  a config not listed as untrusted declares, under the query-tool exception
+  above, including `treemd`, whose `github:` download is the case above. The
+  maintainer accepted this on 2026-12-14. The agent reports such an install and
+  the files it changed, and does not commit them. Which path
+  installs a tool that was never installed is unverified: mise 2026.12.6 builds
+  shims only for installed versions, as read from its source and not observed,
+  so the shim may not trigger an install at all.

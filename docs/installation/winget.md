@@ -13,11 +13,11 @@ Brewfile: chezmoi deploys it to Windows only, and macOS lists it under
 `chezmoi ignored`. Applying configuration installs nothing; the owner runs the
 commands below.
 
-The file declares eight command-line tools that WinGet manages on `axpc`:
-act, chezmoi, fresh-editor, Git for Windows, lazygit, mise, ripgrep and
-Starship. Preinstalled Windows apps, GUI applications, fonts and Microsoft
-Store packages stay outside it and are installed individually. Tools that mise
-manages, such as `gh`, are not declared here, so each tool has one installer.
+The file declares seven command-line tools that WinGet manages on `axpc`:
+act, chezmoi, fresh-editor, Git for Windows, lazygit, mise and Starship.
+Preinstalled Windows apps, GUI applications, fonts and Microsoft Store packages
+stay outside it and are installed individually. Tools that mise manages, such
+as `gh` and `rg`, are not declared here, so each tool has one installer.
 Git for Windows and chezmoi are setup prerequisites that the file also
 declares so they are updated with the rest.
 
@@ -147,7 +147,27 @@ where.exe gh
 In a new terminal, `where.exe gh` lists the mise shim,
 `%LOCALAPPDATA%\mise\shims\gh.exe`, and no `C:\Program Files\GitHub CLI` path.
 
-## Why Git for Windows and ripgrep are declared
+## Remove the WinGet ripgrep
+
+ripgrep was installed with WinGet on `axpc`. On 2026-12-14 the maintainer moved
+it to mise, which declares `ripgrep` in the shared part of the global
+configuration, so that it keeps a single installer, as `gh` does. The file no
+longer declares `BurntSushi.ripgrep.MSVC`, and removing an entry uninstalls
+nothing, so remove the package explicitly. Install the mise copy first so `rg`
+stays available:
+
+```powershell
+mise -C "$HOME" install
+winget uninstall --id BurntSushi.ripgrep.MSVC -e
+where.exe rg
+```
+
+In a new terminal, `where.exe rg` lists the mise shim,
+`%LOCALAPPDATA%\mise\shims\rg.exe`, and no path under WinGet's
+`BurntSushi.ripgrep.MSVC` package directory. This is unverified until it runs
+on `axpc`.
+
+## Why Git for Windows is declared
 
 Windows does not ship Git, and the only `git` on the `PATH` of `axpc` used to be
 copies that other applications bundled. The managed Claude hook and status line
@@ -158,11 +178,6 @@ installs it under `C:\Program Files\Git` and adds only its `cmd` directory to
 the machine `PATH`, so `C:\Program Files\Git\bin\bash.exe` is not on `PATH`.
 Declaring it keeps it updated with the other tools. Check that `where.exe git`
 lists `C:\Program Files\Git\cmd\git.exe` before any bundled copy.
-
-ripgrep was already installed with WinGet on `axpc`. The maintainer kept it there
-rather than moving it to mise or removing it, so declaring it gives it the same
-update path as the rest; `where.exe rg` lists only a path under WinGet's
-`BurntSushi.ripgrep.MSVC` package directory.
 
 ## Modules and failures
 

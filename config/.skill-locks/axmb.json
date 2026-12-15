@@ -41,6 +41,16 @@
       "sourceUrl": "https://github.com/axross/skills.git",
       "updatedAt": "2026-12-08T21:18:55.640Z"
     },
+    "effective-data-querying": {
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
+      "installedAt": "2026-12-14T19:14:09.430Z",
+      "skillFolderHash": "99b91b5dba8f9c1efca967b730802399c2925004",
+      "skillPath": "skills/effective-data-querying/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/axross/skills.git",
+      "updatedAt": "2026-12-14T19:14:09.430Z"
+    },
     "product-requirement-document-authoring": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
       "installedAt": "2026-07-29T19:17:37.951Z",

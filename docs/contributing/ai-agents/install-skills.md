@@ -288,13 +288,16 @@ mise's Node and make it available to the shell. Complete
 [CLI lockfile selection](#select-the-global-cli-lockfile) before running any
 installation command. After reconciling differences, read sources and skill
 names from the actual selected CLI lockfile (`$skills_lock` or `$skillsLock`).
-On macOS, these commands restore the common set currently recorded for both
-Mac machines:
+On macOS, these commands restore the intended common set of both Mac machines.
+`axmb` records `effective-data-querying` since its own add on 2026-12-14; `pbmb`
+records it after it runs these commands, and `axpc` after it runs the Windows
+commands below:
 
 ```sh
 npx skills add axross/skills --global --agent claude-code universal --yes \
   --skill agent-skill-authoring --skill agent-skill-management \
-  --skill conventional-commits --skill product-requirement-document-authoring \
+  --skill conventional-commits --skill effective-data-querying \
+  --skill product-requirement-document-authoring \
   --skill professional-behavior --skill software-development \
   --skill technical-document-authoring
 npx skills add axross/secret-skills --global --agent claude-code universal --yes \
@@ -308,7 +311,7 @@ npx skills add axross/parsable-skills --global --agent claude-code universal --y
   --skill parsable-github-operation --skill parsable-jira-operation
 ```
 
-On Windows, run these PowerShell commands for the two upstreams and all eight
+On Windows, run these PowerShell commands for the two upstreams and all nine
 skills. The argument array keeps the public skill list together and uses
 PowerShell's native array splatting:
 
@@ -318,7 +321,8 @@ $commonSkillArgs = @(
     'skills', 'add', 'axross/skills', '--global',
     '--agent', 'claude-code', 'universal', '--yes',
     '--skill', 'agent-skill-authoring', '--skill', 'agent-skill-management',
-    '--skill', 'conventional-commits', '--skill', 'product-requirement-document-authoring',
+    '--skill', 'conventional-commits', '--skill', 'effective-data-querying',
+    '--skill', 'product-requirement-document-authoring',
     '--skill', 'professional-behavior', '--skill', 'software-development',
     '--skill', 'technical-document-authoring'
 )

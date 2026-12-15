@@ -51,14 +51,6 @@ properties:
         source: winget
         useLatest: true
     - resource: Microsoft.WinGet.DSC/WinGetPackage
-      id: ripgrep
-      directives:
-        description: Install or upgrade ripgrep
-      settings:
-        id: BurntSushi.ripgrep.MSVC
-        source: winget
-        useLatest: true
-    - resource: Microsoft.WinGet.DSC/WinGetPackage
       id: starship
       directives:
         description: Install or upgrade Starship

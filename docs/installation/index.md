@@ -6,6 +6,6 @@ with explicit commands after inspecting the applied files.
 - [Applying configuration](./install-command.md) — source roots, machine selection, diffs and local changes.
 - [Homebrew packages](./homebrew.md) — install or update the macOS Brewfile.
 - [WinGet packages](./winget.md) — check, install or update the Windows WinGet Configuration file.
-- [mise tools](./mise.md) — install the selected tools from mise's global configuration, retire the old `~/mise.toml`, and why agents never grant mise trust themselves.
+- [mise tools](./mise.md) — install the selected tools from mise's global configuration, retire the old `~/mise.toml`, why agents never grant mise trust themselves, and the query-tool exception to the agent's trust and install rules.
 - [Updating packages](./updating.md) — update packages or tools after setup.
 - [Restoring global skills](../contributing/ai-agents/install-skills.md#restore-global-skills) — install the selected machine's skill set and record CLI output.
