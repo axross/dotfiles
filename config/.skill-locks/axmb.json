@@ -2,24 +2,24 @@
   "dismissed": {},
   "skills": {
     "agent-skill-authoring": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "installedAt": "2026-07-29T19:17:37.949Z",
-      "skillFolderHash": "e4330482420f7b8d495cfaae76054e4f9f373287",
+      "skillFolderHash": "e6e19fe6e4547f0ba333d4e97f37e973784ccfaf",
       "skillPath": "skills/agent-skill-authoring/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.628Z"
+      "updatedAt": "2026-12-15T15:11:45.866Z"
     },
     "agent-skill-management": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "installedAt": "2026-07-30T15:55:23.480Z",
-      "skillFolderHash": "a4edd2a08bfac9ce4620d90e207c5029556d4ce1",
+      "skillFolderHash": "2c889c4aa193a103f420fd709176d23f03c17b0a",
       "skillPath": "skills/agent-skill-management/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.638Z"
+      "updatedAt": "2026-12-15T15:11:45.866Z"
     },
     "axross-voice-profile": {
       "commit": "6cdb272bdf1a60b08bcc5f1a6f142ada718eef13",
@@ -62,14 +62,14 @@
       "updatedAt": "2026-12-08T21:18:55.643Z"
     },
     "professional-behavior": {
-      "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
+      "commit": "42795d63d857ea17367a5b28495066107f1db9eb",
       "installedAt": "2026-07-30T15:55:23.481Z",
-      "skillFolderHash": "3e883d938c0c9897e0ec0ffabdd38bbdad8ded5d",
+      "skillFolderHash": "43014b5e473097a6bafd392f4c07c1257d59b099",
       "skillPath": "skills/professional-behavior/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-08T21:18:55.645Z"
+      "updatedAt": "2026-12-15T15:11:45.866Z"
     },
     "software-development": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
