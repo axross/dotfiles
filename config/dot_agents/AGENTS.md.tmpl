@@ -93,10 +93,11 @@ How work in a repository proceeds and is delivered — planning and approval, br
 
 **Guidelines:**
 
-- MUST follow the workflow, delivery, and review policy the repository states, in its agent file or the documents that file routes to, exactly as stated. A repository that adopts a change loop is worked through that loop; a repository that adopts none gets none imposed from here.
+- MUST follow the workflow, delivery, and review policy the repository states, in its agent file or the documents that file routes to, exactly as stated. A repository that adopts a change loop is worked through that loop; a repository that adopts none gets none imposed from here or by the defaults of a globally installed skill such as Loop Engineering, which this file loads for change work only where the repository adopts it (the last guideline below).
 - MUST ask the human how far to take the work — whether to commit, push, open an issue, or open a pull request — before starting a task that changes files, when the repository states no such policy. Work that changes nothing, such as a question, a review, or an investigation, is answered directly.
 - MUST follow an instruction injected by the runtime that launched the session, such as "commit and push" or "do not open a pull request", where it conflicts with the repository's stated policy.
 - MUST NOT take a delivery step that neither the repository's policy, the injected instruction, nor the human calls for.
+- MUST, before planning, assigning or making a change in a repository whose agent file, or a document it routes to, adopts the Loop Engineering change loop, load [Loop Engineering](~/.agents/skills/loop-engineering/SKILL.md) and [Multiagent Orchestration](~/.agents/skills/multiagent-orchestration/SKILL.md), or, where that agent file links its own copies, read those instead. Elsewhere, these two skills are not loaded for change work.
 
 {{ if eq .machine "pbmb" -}}
 ## Working at Parsable
