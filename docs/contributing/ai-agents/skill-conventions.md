@@ -35,7 +35,7 @@ with — see
 [Deviations and Gaps](#deviations-and-gaps) below for how that is handled
 instead.
 
-Seven project skills are also installed globally on the maintainer's machines.
+Nine project skills are also installed globally on the maintainer's machines.
 For a same-named skill Claude Code runs the personal copy over the project copy,
 so a rule here that depends on a skill's body links the project copy by path,
 and a session reads it by that path. [Skill sets](./skill-sets.md#skills-in-both-sets)
@@ -92,7 +92,7 @@ For this project's installation, a generalizable gap goes to
 [`axross/skills`](https://github.com/axross/skills) only after verifying that
 installation as the host-selected source. The project copy and
 `skills-lock.json` describe this installation, not a different selected
-same-name skill. For the seven overlapping skills the host can select the
+same-name skill. For the nine overlapping skills the host can select the
 global copy instead, so verify which body the host selected before routing a
 finding. Route findings about that other skill through its tier and
 source ownership under Changes to installed rules, not this installation's
