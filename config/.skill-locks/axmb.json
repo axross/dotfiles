@@ -51,6 +51,26 @@
       "sourceUrl": "https://github.com/axross/skills.git",
       "updatedAt": "2026-12-14T19:14:09.430Z"
     },
+    "loop-engineering": {
+      "commit": "94f93a49fccd6c70dbaa663401031c0f05017b4f",
+      "installedAt": "2026-12-15T20:52:55.689Z",
+      "skillFolderHash": "20d473837a709f582fac8b0282f45242f0f538d1",
+      "skillPath": "skills/loop-engineering/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/axross/skills.git",
+      "updatedAt": "2026-12-15T20:52:55.689Z"
+    },
+    "multiagent-orchestration": {
+      "commit": "94f93a49fccd6c70dbaa663401031c0f05017b4f",
+      "installedAt": "2026-12-15T20:52:55.689Z",
+      "skillFolderHash": "f1ec1926ef7ffdb374501efe082d32fbf57bfbf0",
+      "skillPath": "skills/multiagent-orchestration/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/axross/skills.git",
+      "updatedAt": "2026-12-15T20:52:55.689Z"
+    },
     "product-requirement-document-authoring": {
       "commit": "46d954facfd7e03fb0eb3ce4da09cd87e110a071",
       "installedAt": "2026-07-29T19:17:37.951Z",
