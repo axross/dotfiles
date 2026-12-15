@@ -163,11 +163,15 @@ stay in the checkout and use `mise exec -- npx.cmd`. The skill commands use
 `npx.cmd` so PowerShell selects the executable wrapper.
 
 Chezmoi deploys both PowerShell profiles, one for Windows PowerShell 5.1 and
-one for PowerShell 7, and each starts Starship and then activates mise
-([why one shared body](./profiles.md#deployed-files)). Note that:
+one for PowerShell 7, and each sets two Claude Code variables, then starts
+Starship and activates mise ([why one shared body](./profiles.md#deployed-files)).
+Note that:
 
-- Each line is skipped until `winget configure` has installed Starship and mise,
-  so a shell opened earlier starts without errors and keeps its old `PATH`.
+- The Starship and mise lines are skipped until `winget configure` has installed
+  Starship and mise, so a shell opened earlier starts without errors and keeps
+  its old `PATH`. The two Claude Code lines do not wait for either, because they
+  need no tool; [Claude Code's TUI inside and outside Rex](./claude-code-tui.md)
+  says why they are there.
 - Windows PowerShell 5.1 has no mise `cd` hook, and mise prints a warning about
   that at every start. The profile sets `MISE_PWSH_CHPWD_WARNING` to `0`, the
   variable mise's own warning names (mise 2026.12.6, read on 2026-12-13), to
@@ -201,6 +205,66 @@ Developer Mode, run `git config core.symlinks true` in this checkout, preserve
 any local changes and check out `.claude/skills` again. Chezmoi configuration
 application and global skills do not depend on these project links.
 
+### Pass the classic-renderer variable to the Rex server
+
+This step applies to a machine that runs Rex. Claude Code starts in the classic
+TUI inside Rex when `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` is set, and the
+managed PowerShell profile sets it only in a terminal where Claude Code is typed
+at the prompt. A command that Rex starts itself (`rex run`, or the COMMAND of
+`rex split`, `rex new` or `rex window new`) does not load the profile
+(observed on `axpc` on 2026-12-14), so the Rex server's environment has to
+carry the variable ([why](./claude-code-tui.md#why)). The step is manual and
+outside chezmoi, because applying configuration must not reinstall services.
+
+The flag rules below are from the Rex 1.0.1 Windows documentation
+(windows/running.md, read 2026-12-15) and were not exercised. The step's effect
+is expected from that documentation, not yet observed.
+
+1. Read the flags already installed. The sign-in entry holds them, and the step
+   applies only when the Windows Service is not installed, because the Service
+   refuses `--env`:
+
+   ```powershell
+   Get-ItemPropertyValue HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name 'Rex Server'
+   Get-Service 'RexServer-*' -ErrorAction Ignore
+   ```
+
+   When the `Rex Server` value is absent, there are no flags to carry over. When
+   the second command lists a service, the step does not apply.
+
+2. Install the sign-in entry with the variable, writing every flag from step 1
+   after `--` as well, because `-- <flags>` replaces the installed flags
+   silently:
+
+   ```powershell
+   rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1
+   ```
+
+   A later plain `rex server install --user` keeps the flag, while
+   `rex server install --user --` removes it, so keep `-- --env ...` whenever
+   you pass `--`.
+
+3. Restart the server by signing out and in. Or, from a terminal outside Rex,
+   run `rex server stop` and then `rex server install --user`. Do not run
+   `rex server stop` in a Rex terminal: it ends every program running in Rex's
+   sessions, including the terminal that typed it and any agent session there.
+
+4. After each restart, check:
+
+   ```powershell
+   rex run --keep-open -- cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN
+   ```
+
+   It prints `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when the server carries
+   the flag, and "Environment variable CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN not
+   defined" when it does not. If it prints "not defined" after a restart, sign
+   out and in, because any `rex` command run between `rex server stop` and
+   `rex server install --user` autostarts a server without the flag.
+
+The flag does not outlive a server started any other way, `rex server uninstall`
+or a disabled startup entry; [the page on the TUI](./claude-code-tui.md#the-windows-server-flag)
+lists the cases.
+
 ## Check the result
 
 `chezmoi verify` succeeds and a second `chezmoi diff` is empty. In a new shell,
@@ -208,6 +272,12 @@ check the Git identity and signing configuration, mise tool availability and
 Starship. On macOS, also verify zsh startup and Karabiner. On Windows, check
 SSH ownership and ACL with `Get-Acl`, parse the configured host with the actual
 `ssh.exe -G <host>`, and test the PowerShell versions you use.
+
+Check the Claude Code TUI with `/tui` in Claude Code, which prints the active
+renderer: classic in a terminal inside Rex, fullscreen outside it
+([the launch paths this covers](./claude-code-tui.md#covered-starts)). On a
+Windows machine that runs Rex, also
+[check the server flag](#pass-the-classic-renderer-variable-to-the-rex-server).
 
 Start a new Claude session and verify both SessionStart hooks, mise-managed
 commands, the status line and global skill discovery. Compare
