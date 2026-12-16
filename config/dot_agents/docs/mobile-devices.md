@@ -22,7 +22,7 @@ Use these fixed targets; a newer generation requires a human decision:
 | Agent_Pixel_10_Pro_API_37 | official `pixel_10_pro` | Android 17, API 37.0, `system-images;android-37.0;google_apis;arm64-v8a` |
 
 Run the following blocks in one dedicated Bash shell. Stop on any failed check;
-if the shell exits, recover the claim before continuing. Check the SDK location
+if the shell exits, use [fresh-shell recovery](#recover-and-clean-up). Check the SDK location
 rather than assuming a PATH alias selects the right avdmanager:
 
 ```bash
@@ -34,6 +34,15 @@ jq --version
 avdmanager="$ANDROID_HOME/cmdline-tools/24.0/bin/avdmanager"
 emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
+android_environment() {
+  test "${ANDROID_USER_HOME:-$HOME/.android}" = "$HOME/.android" &&
+    test "${ANDROID_AVD_HOME:-$HOME/.android/avd}" = "$HOME/.android/avd" &&
+    test "${ANDROID_EMULATOR_HOME+x}" != x &&
+    test "${ADB_SERVER_SOCKET+x}" != x &&
+    test "${ANDROID_ADB_SERVER_ADDRESS+x}" != x &&
+    test "${ANDROID_ADB_SERVER_PORT+x}" != x
+}
+android_environment
 for tool in "$avdmanager" "$emulator" "$adb"; do
   test -x "$tool" || exit 1
 done
@@ -78,9 +87,11 @@ work=$(mktemp -d "$state/in-use/run.XXXXXXXX")
 printf 'Claim token: %s\nWork directory: %s\n' "$owner" "$work"
 ```
 
-Keep that token and work path in private session state. Do not install an exit
-trap that releases the claim: an interruption may leave a device running.
-Use these helpers in the same shell:
+Independently retain the printed token and absolute work path in private session
+state outside the claim directory. Recovery must compare that original token,
+never adopt the token currently in the claim. If either retained value is lost,
+stop for ownership reconciliation. Do not release the claim in an exit trap.
+The next block defines helpers only; it is safe to reload during recovery:
 
 ```bash
 claim() {
@@ -95,7 +106,7 @@ uuid_file() {
     test "$(wc -l < "$1" | tr -d ' ')" = 1 &&
     LC_ALL=C grep -Eq '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$' "$1"
 }
-# Bound a command, including a hung adb/simctl call, to this many seconds.
+# bound commands to their limit and any shared deadline
 limited() {
   local seconds=$1 child end rc=0
   shift
@@ -114,25 +125,53 @@ limited() {
     sleep 1
   done
   wait "$child" || rc=$?
+  if test "$rc" = 0 && (( SECONDS >= end )); then return 124; fi
   return "$rc"
 }
+pause() {
+  local seconds=$1
+  if test -n "${deadline:-}"; then
+    (( SECONDS < deadline )) || return 124
+    (( seconds <= deadline - SECONDS )) || seconds=$((deadline - SECONDS))
+  fi
+  sleep "$seconds"
+  if test -n "${deadline:-}" && (( SECONDS >= deadline )); then return 124; fi
+  return 0
+}
 ```
+
+Save initial inventories once, before provisioning or booting. Current checks
+write different files, preserving these baselines for cleanup:
+
+```bash
+claim
+android_environment
+(set -C; limited 10 xcrun simctl list devices --json > "$work/simulators.initial.json")
+(set -C; limited 10 "$adb" devices -l > "$work/android.initial.txt")
+(set -C; limited 10 "$emulator" -list-avds > "$work/avds.initial.txt")
+```
+
+Before changing any device-wide setting, save the target identity, query command,
+original value and exact restoration command in `$work/settings.before`. Restore
+and requery each saved setting before cleanup. If its original value was not
+saved, stop rather than guess.
 
 ## Create or reuse the Apple devices
 
 Operate one target at a time. Select `kind=iphone` first, then repeat this section
-with `kind=ipad`. The inventory query requires a unique matching name across all
-runtimes, not merely the first result:
+with `kind=ipad`. Require a unique matching name across all runtimes.
+This block defines helpers only:
 
 ```bash
-kind=iphone
-case "$kind" in
-  iphone) name='Agent iPhone 18 Pro'; type='com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro' ;;
-  ipad) name='Agent iPad A16'; type='com.apple.CoreSimulator.SimDeviceType.iPad-A16' ;;
-  *) exit 1 ;;
-esac
-runtime='com.apple.CoreSimulator.SimRuntime.iOS-27-2'
-record="$state/$kind.udid"
+sim_select() {
+  case "$kind" in
+    iphone) name='Agent iPhone 18 Pro'; type='com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro' ;;
+    ipad) name='Agent iPad A16'; type='com.apple.CoreSimulator.SimDeviceType.iPad-A16' ;;
+    *) return 1 ;;
+  esac
+  runtime='com.apple.CoreSimulator.SimRuntime.iOS-27-2'
+  record="$state/$kind.udid"
+}
 sim_inventory() {
   limited 10 xcrun simctl list devices --json > "$work/simulators.json"
 }
@@ -147,13 +186,27 @@ sim_check() {
       .deviceTypeIdentifier == $t and .runtime == $r and .isAvailable == true)
   ' "$work/simulators.json" >/dev/null
 }
+sim_capture() {
+  sim_check || return 1
+  shot="$work/$kind-$SECONDS.png"
+  test ! -e "$shot" || return 1
+  limited 10 xcrun simctl io "$udid" screenshot "$shot" || return 1
+  limited 5 sips -g pixelWidth -g pixelHeight "$shot"
+}
+```
+
+Select and provision the target:
+
+```bash
+kind=iphone
+sim_select
 claim
 sim_inventory
 matches=$(jq --arg n "$name" '[.devices[][] | select(.name == $n)] | length' "$work/simulators.json")
 if test ! -e "$record" && test ! -L "$record" && test "$matches" = 0; then
   (set -C; xcrun simctl create "$name" "$type" "$runtime" > "$work/$kind.new.udid")
   uuid_file "$work/$kind.new.udid"
-  # A separate, non-clobbering record preserves each target's identity.
+  # save a separate record without clobbering existing evidence
   (set -C; cat "$work/$kind.new.udid" > "$record")
 fi
 sim_check
@@ -171,39 +224,52 @@ hold the cooperative claim. Record the intention before boot, then record succes
 sim_check
 jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null
 printf '%s\n' "$udid" > "$work/$kind.starting"
-xcrun simctl boot "$udid"
+deadline=$((SECONDS + 180))
+limited 180 xcrun simctl boot "$udid"
 printf '%s\n' "$udid" > "$work/$kind.started"
 limited 180 xcrun simctl bootstatus "$udid" -b
-sim_check
-xcrun simctl io "$udid" screenshot "$work/$kind.png"
-sips -g pixelWidth -g pixelHeight "$work/$kind.png"
+unset deadline
+deadline=$((SECONDS + 60))
+sim_capture
 ```
 
-Open the PNG with your image viewer and verify its content. A boot logo or
-placeholder icons do not establish screen readiness. For up to 60 seconds,
-recheck with `sim_check` and recapture at five-second intervals to a fresh path,
-for example `"$work/$kind-$(date +%s).png"`, using the same screenshot command.
-Inspect each capture; stop and recover if the expected screen never renders.
-`simctl` here treats
-`-` as a literal screenshot filename; use a file. A timeout ends this wait and
-goes to [recovery](#recover-and-clean-up); keep the identity records.
+Open `$shot` with your image viewer. If it shows a boot logo or placeholder
+icons, run `pause 5; sim_capture` and inspect the fresh capture. All identity
+checks, captures and pauses share the 60-second screen deadline. After the
+expected screen renders, require `(( SECONDS < deadline ))`, then run
+`unset deadline`. On timeout, keep the records and
+[recover](#recover-and-clean-up). `simctl` treats `-` as a literal filename here;
+use a file.
 
 ## Create or reuse the Android device
 
-Use the standard AVD (Android Virtual Device) home. Stop if environment overrides
-point elsewhere; reconcile that location rather than creating a second copy:
+Use the standard AVD (Android Virtual Device) home and local default adb server.
+`android_environment` rejects location and server overrides, including any set
+`ANDROID_EMULATOR_HOME`, `ADB_SERVER_SOCKET`, `ANDROID_ADB_SERVER_ADDRESS` or
+`ANDROID_ADB_SERVER_PORT`. Reconcile overrides before any Android operation.
+This block defines helpers only:
 
 ```bash
-test "${ANDROID_USER_HOME:-$HOME/.android}" = "$HOME/.android"
-test "${ANDROID_AVD_HOME:-$HOME/.android/avd}" = "$HOME/.android/avd"
-avd='Agent_Pixel_10_Pro_API_37'
-image='system-images;android-37.0;google_apis;arm64-v8a'
-avdroot="$HOME/.android/avd"
-avddir="$avdroot/$avd.avd"
-ini="$avdroot/$avd.ini"
-marker="$avddir/.agent-mobile-instance"
+android_select() {
+  avd='Agent_Pixel_10_Pro_API_37'
+  image='system-images;android-37.0;google_apis;arm64-v8a'
+  avdroot="$HOME/.android/avd"
+  avddir="$avdroot/$avd.avd"
+  ini="$avdroot/$avd.ini"
+  marker="$avddir/.agent-mobile-instance"
+  port=5580
+  serial="emulator-$port"
+}
+ports_free() {
+  local rc=0
+  android_environment || return 1
+  lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.current" || rc=$?
+  test "$rc" = 0 || test "$rc" = 1 || return 1
+  test ! -s "$work/ports.current"
+}
 key() { awk -F= -v k="$2" '$1 == k {sub(/^[^=]*=/, ""); print}' "$1"; }
 android_check() {
+  android_environment || return 1
   claim && uuid_file "$state/android.instance" && uuid_file "$marker" || return 1
   cmp -s "$state/android.instance" "$marker" || return 1
   test -f "$state/android.avd" && test ! -L "$state/android.avd" &&
@@ -223,13 +289,47 @@ android_check() {
   limited 10 "$emulator" -list-avds > "$work/avds" || return 1
   test "$(grep -Fxc "$avd" "$work/avds")" = 1
 }
+android_live() {
+  android_check || return 1
+  kill -0 "$emulator_pid" 2>/dev/null || return 1
+  test "$(ps -p "$emulator_pid" -o lstart=)" = "$emulator_start" || return 1
+  ps -p "$emulator_pid" -o command= > "$work/emulator.command" || return 1
+  local command
+  command=" $(cat "$work/emulator.command") "
+  case "$command" in " $ANDROID_HOME/emulator/"*) ;; *) return 1 ;; esac
+  case "$command" in *" -avd $avd "*) ;; *) return 1 ;; esac
+  case "$command" in *" -port $port "*) ;; *) return 1 ;; esac
+  limited 5 "$adb" -s "$serial" emu avd name > "$work/live.avd" || return 1
+  printf '%s\nOK\n' "$avd" > "$work/expected.avd" || return 1
+  tr -d '\r' < "$work/live.avd" > "$work/live.clean" || return 1
+  cmp -s "$work/expected.avd" "$work/live.clean"
+}
+android_capture() {
+  android_live || return 1
+  shot="$work/android-$SECONDS.png"
+  test ! -e "$shot" || return 1
+  limited 10 "$adb" -s "$serial" exec-out screencap -p > "$shot" || return 1
+  limited 5 sips -g pixelWidth -g pixelHeight "$shot"
+}
+```
+
+Select an unused even console port (default 5580). Check both ports before
+creating a missing AVD and again before boot; never kill a holder to free them:
+
+```bash
+android_select
 claim
+android_environment
 limited 10 "$emulator" -list-avds > "$work/avds"
+avd_match=0
+grep -Fxq "$avd" "$work/avds" || avd_match=$?
+case "$avd_match" in 0|1) ;; *) exit "$avd_match" ;; esac
 if test ! -e "$state/android.avd" && test ! -L "$state/android.avd" &&
    test ! -e "$state/android.instance" && test ! -L "$state/android.instance" &&
    test ! -e "$ini" && test ! -L "$ini" &&
    test ! -e "$avddir" && test ! -L "$avddir" &&
-   ! grep -Fxq "$avd" "$work/avds"; then
+   test "$avd_match" = 1; then
+  ports_free
   printf 'no\n' | "$avdmanager" create avd --name "$avd" --package "$image" --device pixel_10_pro
   uuidgen > "$work/new.instance"
   uuid_file "$work/new.instance"
@@ -248,25 +348,23 @@ records. A copied/restored directory can retain the UUID and pass the comparison
 the marker cannot establish provenance. **If you learn of any copy or restore,
 stop until ownership is reconciled**, even when all checks pass.
 
-Before boot, inspect `ps -axo pid=,command=`, `"$adb" devices -l`, the AVD's lock
-files and both TCP ports. Stop if the AVD has a process or a held lock, or either port is in
-use. Choose an unused even console port; never kill a holder to free it:
+Before boot, inspect the current process/device inventories and AVD lock
+holders. Stop if this target is busy; recheck both ports:
 
 ```bash
-port=5580
-serial="emulator-$port"
 android_check
 ps -axo pid=,command= | grep -F -- "$avd" > "$work/processes.before" || test "$?" = 1
-"$adb" devices -l > "$work/adb.before"
-# Inspect both saved inventories for this AVD/serial and any competing use.
+limited 10 "$adb" devices -l > "$work/android.current.txt"
+# inspect current process/device inventories for competing use
 find "$avddir" -name '*.lock' -print
-# Empty lock files can persist after shutdown; inspect holders with lsof.
+# empty lock files can persist; check their holders
 lsof +D "$avddir" > "$work/avd.holders" || test "$?" = 1
 test ! -s "$work/avd.holders"
-lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.before" || test "$?" = 1
-test ! -s "$work/ports.before"
-# Continue only after confirming no AVD process, held lock or selected serial exists.
+ports_free
+# continue only with no AVD process, held lock or selected serial
+printf '%s\n' "$port" > "$work/android.port"
 printf '%s\n' "$serial" > "$work/android.starting"
+deadline=$((SECONDS + 180))
 "$emulator" -avd "$avd" -port "$port" -no-window -no-audio -no-snapshot \
   > "$work/emulator.log" 2>&1 &
 emulator_pid=$!
@@ -281,23 +379,7 @@ exact `-avd` name and `-port`. Stop if it exited or the PID/port was reused.
 Only then ask that serial for its AVD name; require exactly the name plus `OK`:
 
 ```bash
-android_live() {
-  android_check || return 1
-  kill -0 "$emulator_pid" 2>/dev/null || return 1
-  test "$(ps -p "$emulator_pid" -o lstart=)" = "$emulator_start" || return 1
-  ps -p "$emulator_pid" -o command= > "$work/emulator.command" || return 1
-  local command
-  command=" $(cat "$work/emulator.command") "
-  case "$command" in " $ANDROID_HOME/emulator/"*) ;; *) return 1 ;; esac
-  case "$command" in *" -avd $avd "*) ;; *) return 1 ;; esac
-  case "$command" in *" -port $port "*) ;; *) return 1 ;; esac
-  limited 5 "$adb" -s "$serial" emu avd name > "$work/live.avd" || return 1
-  printf '%s\nOK\n' "$avd" > "$work/expected.avd" || return 1
-  tr -d '\r' < "$work/live.avd" > "$work/live.clean" || return 1
-  cmp -s "$work/expected.avd" "$work/live.clean"
-}
-# Inspect the process first. Startup can take a few seconds before adb connects.
-deadline=$((SECONDS + 180))
+# keep the startup deadline set immediately before launching the emulator
 ready=false
 while (( SECONDS < deadline )); do
   android_check
@@ -305,24 +387,19 @@ while (( SECONDS < deadline )); do
   if android_live && limited 5 "$adb" -s "$serial" shell getprop sys.boot_completed > "$work/boot"; then
     if test "$(tr -d '\r\n' < "$work/boot")" = 1; then ready=true; break; fi
   fi
-  sleep 2
+  pause 2 || break
 done
-unset deadline
 "$ready"
-android_live
-limited 10 "$adb" -s "$serial" exec-out screencap -p > "$work/android.png"
-sips -g pixelWidth -g pixelHeight "$work/android.png"
+unset deadline
+deadline=$((SECONDS + 60))
+android_capture
 ```
 
-The calls share a 180-second deadline; the final polling pause can add two
-seconds. Open the screenshot and verify its content. If a boot logo or
-placeholder screen remains, allow at most 60 more seconds for screen readiness.
-Recheck `android_live` before each recapture at five-second intervals, using the
-same screenshot command with a fresh path such as
-`"$work/android-$(date +%s).png"`. Inspect each capture; stop and recover if the
-expected screen never renders. A timeout
-requires recovery; it never discards records or grants authority to kill a
-process whose identity is uncertain.
+Startup calls and polling pauses share the 180-second deadline. Open `$shot`;
+if the expected screen has not rendered, run `pause 5; android_capture` and
+inspect each fresh capture. These retries share the 60-second screen deadline;
+require `(( SECONDS < deadline ))` before `unset deadline`. A timeout keeps the
+claim and records for recovery.
 
 ## Install, launch and observe an app
 
@@ -346,7 +423,7 @@ limited 15 xcrun simctl spawn "$udid" log stream --style compact \
   --predicate "subsystem == '$bundle'" > "$work/apple-app.log" || test "$?" = 124
 ```
 
-`simctl openurl "$udid" '<app-owned-url>'` supports app deep links. `simctl io`
+`xcrun simctl openurl "$udid" '<app-owned-url>'` supports app deep links. `xcrun simctl io`
 supports screenshots; it does not provide general tapping or text entry. Use
 Simulator's UI or a repository-approved automation tool for those actions,
 confirming the selected device in the UI first. Do not add an automation service.
@@ -375,50 +452,127 @@ Choose coordinates/text from the actual app screen. For a local dev server,
 first inspect `"$adb" -s "$serial" reverse --list` after `android_live`. If a
 mapping already occupies the needed device port, stop. Otherwise create only
 that mapping with `"$adb" -s "$serial" reverse --no-rebind tcp:<device-port> tcp:<host-port>`
-after `android_live`, record it, then remove only that mapping at cleanup with
-`"$adb" -s "$serial" reverse --remove tcp:<device-port>` after `android_live`.
+after `android_live`. Save both endpoints in `$work/reverse.owned`, for example
+`tcp:8081 tcp:8081`, only after creation succeeds. Before cleanup, recheck
+`android_live`, save a fresh `"$adb" -s "$serial" reverse --list` and compare
+both endpoint columns with the saved pair. Require exactly one mapping with the
+same device **and** host endpoint before running
+`"$adb" -s "$serial" reverse --remove tcp:<device-port>` after another
+`android_live`. A missing, different or ambiguous mapping stops cleanup;
+leave it intact until ownership is reconciled.
 Do not use `reverse --remove-all`, `forward --remove-all`, `disconnect` without
 a target, `kill-server`, broad log clearing or commands affecting all devices.
 
 ## Recover and clean up
 
-After timeout, failed creation or interruption, keep the claim and identity
-records. Inspect private `*.starting`, `*.started`, `android.pid`, process
-command lines and current inventories. A create that succeeded before its record
-was saved leaves an orphan; stop for reconciliation rather than adopting it.
-A boot that succeeded before its success record was written needs the same
-ownership check. A stale claim is never proof that its holder is gone.
+After timeout, failed creation, `set -e` exit or interruption, keep the claim
+and records. In a fresh Bash shell, run the discovery block, then reload only
+the **definition-only** helper blocks under Claim the set, Create or reuse the
+Apple devices, and Create or reuse the Android device. Do not rerun claim
+creation, initial snapshots, provisioning or boot blocks.
+
+Fill in the token and work path retained independently by this session. Never
+read the claim's current token as your expected token:
+
+```bash
+set -euo pipefail
+umask 077
+state="$HOME/.local/state/agent-mobile-devices"
+owner='ORIGINAL_RETAINED_TOKEN'
+work='/absolute/original/retained/work/path'
+unset deadline
+test ! -L "$state"
+test "$(stat -f %Lp "$state")" = 700
+uuid_file "$state/in-use/owner"
+claim
+test "$(dirname "$work")" = "$state/in-use"
+test -d "$work"
+test ! -L "$work"
+test "$(cd "$work" && pwd -P)" = "$work"
+```
+
+Stop if either retained value or any required evidence is missing. For each
+Apple target this run started, set `kind=iphone` or `kind=ipad`, call `sim_select`,
+then `sim_check`. Require `uuid_file "$work/$kind.started"` and equality with
+`$udid` before cleanup. If only `*.starting` exists, reconcile ownership before
+acting; a partially completed create or boot never authorizes adoption.
+
+For Android cleanup, run `android_select` to restore the fixed target paths.
+Require regular, non-symlinked, nonempty `android.port`, `android.starting`,
+`android.pid` and `android.start-time` files under the verified `$work`, then
+reload their values without executing their contents:
+
+```bash
+for evidence in android.port android.starting android.pid android.start-time; do
+  test -f "$work/$evidence" || exit 1
+  test ! -L "$work/$evidence" || exit 1
+  test -s "$work/$evidence" || exit 1
+done
+port=$(cat "$work/android.port")
+serial=$(cat "$work/android.starting")
+emulator_pid=$(cat "$work/android.pid")
+emulator_start=$(cat "$work/android.start-time")
+case "$port" in ''|*[!0-9]*) exit 1 ;; esac
+case "$emulator_pid" in ''|*[!0-9]*) exit 1 ;; esac
+(( port >= 5554 && port <= 5682 && port % 2 == 0 && emulator_pid > 0 ))
+test "$serial" = "emulator-$port"
+if kill -0 "$emulator_pid" 2>/dev/null; then
+  android_live
+else
+  android_check
+  ports_free
+  limited 10 "$adb" devices -l > "$work/android.current.txt"
+  awk -v s="$serial" '$1 == s {found=1} END {exit found ? 1 : 0}' "$work/android.current.txt"
+fi
+```
+
+`android_live` rechecks the recorded PID/start time, process command, instance
+markers and serial/AVD name. If the process has already exited, confirm its
+serial is absent and both ports are free instead of issuing shutdown. If a PID,
+serial or port was reused, stop. A stale claim alone proves no ownership.
 
 Restore temporary device settings and verify them against the starting state.
 Remove only this run's port mappings. Uninstall only builds this run installed,
 when their app data is disposable and no other work needs them; otherwise keep
-and report them. Use `sim_check` before `simctl uninstall "$udid" "$bundle"`
-and `android_live` before `adb -s "$serial" uninstall "$package"`.
+and report them. Use `sim_check` before `xcrun simctl uninstall "$udid" "$bundle"`
+and `android_live` before `"$adb" -s "$serial" uninstall "$package"`.
 
-Shut down only targets this run started, after rechecking identities:
+For each Apple target this run started, restore its selection with `sim_select`
+and check its evidence. Skip shutdown if it is already `Shutdown`:
 
 ```bash
-# Repeat with the matching kind/name/type/record variables for each Apple target.
 sim_check
+uuid_file "$work/$kind.started"
 test "$(cat "$work/$kind.started")" = "$udid"
-xcrun simctl shutdown "$udid"
-# Requery inventory and require Shutdown before considering cleanup successful.
+if ! jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null; then
+  limited 30 xcrun simctl shutdown "$udid"
+fi
+# require shutdown before considering cleanup successful
 sim_check
 jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null
-# For Android, verify process identity and serial/AVD immediately before kill.
+```
+
+For a still-running Android process this run started, verify its identity again
+before shutdown. Skip this block if recovery confirmed it already exited:
+
+```bash
 android_live
 limited 10 "$adb" -s "$serial" emu kill
-# Wait up to 30 seconds for the recorded process to exit; never kill a reused PID.
-end=$((SECONDS + 30))
-while kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < end )); do sleep 1; done
+# wait at most 30 seconds for exit; never kill a reused PID
+deadline=$((SECONDS + 30))
+while kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < deadline )); do pause 1 || break; done
+unset deadline
 if kill -0 "$emulator_pid" 2>/dev/null; then
   echo "Emulator still running; retain claim and stop" >&2
   exit 1
 fi
 ```
 
-Confirm the serial disappeared, both ports were released, and unrelated device
-states match the starting inventories. Leave the shared adb server running.
+Save fresh simulator and Android inventories under `$work` and compare them with
+`simulators.initial.json`, `android.initial.txt` and `avds.initial.txt`. Require
+the run's Android serial to disappear, both ports to be free and unrelated device
+identities/states to match their initial snapshots. Account for newly provisioned
+dedicated targets separately. Leave the shared adb server running.
 If any resource cannot be confirmed safe, retain the claim and private evidence,
 report the exact uncertainty and stop. Never delete a target to clear a lock.
 

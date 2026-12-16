@@ -444,18 +444,32 @@ the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
 
 ### Agreement text
 
-For the mobile-device guide, parse every `bash` fence with `bash -n` and read the
-rendered guide on `axmb`. Check fixed selections against installed definitions:
-iPhone 18 Pro and iPad (A16), iOS 27.2; official `pixel_10_pro`, Command-line
-Tools 24.0, Android 17 API 37.0 Google APIs arm64-v8a. Check the guide for project,
-issue and machine names and checkout-only links, using the patterns below.
-Exercise creation/reuse, unmatched records, duplicate/busy targets, AVD marker
-failures (missing, empty, malformed, symlinked and different UUID), known copies,
-claim contention, both occupied ports and bounded waits with disposable inputs.
-Use disposable command substitutes for app installation, launch, interaction,
-logs and connection cleanup. Native smoke evidence boots, captures a valid PNG
-and shuts down each selected device, comparing unrelated states before/after;
-it does not claim application testing. Keep raw device evidence local.
+For the mobile-device guide, keep raw device evidence local and run this checklist:
+
+- Parse every `bash` fence with `bash -n` and read the rendered guide on `axmb`.
+  Check fixed selections against installed definitions: iPhone 18 Pro and iPad
+  (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
+  API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
+  checkout-only links with the patterns below.
+- Exercise first creation, reuse, unmatched records, duplicate/busy targets,
+  interrupted creation and missing prerequisites with disposable inventories.
+  Confirm errors from the AVD-name search cannot authorize creation.
+- Exercise missing, empty, malformed, symlinked and different AVD instance
+  markers, plus known copies. Require unchanged records and no device operation.
+- Exercise claim contention and each occupied emulator port separately, including
+  an empty inventory/record store. Require no AVD creation or boot. Reject all
+  documented Android location and adb-server overrides before Android operations.
+- Exercise hung simulator boot/status, Android readiness and screenshot retries.
+  Confirm calls and pauses obey their shared deadlines and records survive.
+- Recover in a fresh shell using the original independently retained token/work
+  path and helper-only blocks. Verify missing or mismatched evidence stops
+  cleanup; compare preserved initial inventories and setting originals afterwards.
+- Use disposable command substitutes for app installation, launch, interaction,
+  logs and connection cleanup. Replace a reverse mapping's host endpoint and
+  confirm cleanup leaves it intact.
+- Boot, capture a readable PNG and shut down each selected device natively,
+  comparing unrelated states before/after. Report this as device smoke evidence,
+  never application testing.
 
 Compare generated private-machine agreement text against
 `parsable|pbmb|caisoftware|PBRNR|PBESC`, which must not match:
