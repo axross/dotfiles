@@ -13,6 +13,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Setting up a machine](./setting-up-a-machine.md) — install chezmoi, select the machine, apply settings and install tools and skills.
 - [Machines and source layout](./profiles.md) — find a deployed file, understand templates and add a machine.
 - [Claude Code's TUI inside and outside Rex](./claude-code-tui.md) — which renderer Claude Code starts on each machine, why Rex gets the classic one, and the launch paths and Windows Rex server step that decide it.
+- [Codex starts inline on every machine](./codex-tui.md) — which TUI Codex starts, why it is inline everywhere, and what that does not cover.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
 
 ## Changing the repository
@@ -26,6 +27,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Set up a new machine](./setting-up-a-machine.md#initialize-and-apply)
 - [Find which files a machine receives](./profiles.md#deployed-files)
 - [Find out why Claude Code is classic inside Rex and fullscreen elsewhere](./claude-code-tui.md)
+- [Find out why Codex starts inline on every machine](./codex-tui.md)
 - [Add a machine](./profiles.md#add-a-machine)
 - [Preview and apply a change from GitHub](../README.md#apply-dotfiles-to-a-machine)
 - [Verify a configuration change in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home)
