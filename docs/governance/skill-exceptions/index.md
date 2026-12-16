@@ -6,6 +6,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 
 | When changing | Read |
 | --- | --- |
+| Waiting for a required interactive Codex reply | [Codex human waits](./codex-human-waits.md) |
 | Credentials in the Claude CI review job | [Claude CI credentials](./claude-ci-credentials.md) |
 | Claude CI reporting, required context or subagent hash verification | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
 | Linking a pull request that affects a machine to its tracking issue | [Machine-affecting pull request links](./machine-change-issue-links.md) |

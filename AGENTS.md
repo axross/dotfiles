@@ -116,7 +116,9 @@ Choose guidance from the actual session and changed surface:
   Consult [Agent sessions](./docs/contributing/ai-agents/sessions.md) for
   startup, hooks, settings and the subagent definitions.
 - **Codex:** [Host delivery and reviewer selection](./docs/contributing/ai-agents/host-delivery.md)
-  covers Codex subagents and waiting.
+  covers Codex subagents and waiting. MUST read its
+  [required interactive question exception](./docs/contributing/ai-agents/host-delivery.md#required-interactive-questions-in-codex)
+  before waiting for a human reply in Codex.
 - **GitHub:** load [GitHub Operation](./.agents/skills/github-operation/SKILL.md)
   for reads and writes. [Change delivery](./docs/contributing/change-delivery.md)
   owns the delivery sequence. [Change authority](./docs/governance/change-authority.md)

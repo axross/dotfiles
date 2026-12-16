@@ -107,17 +107,17 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the fifteen common files plus four files on both Macs and one additional
+Check the sixteen common files plus four files on both Macs and one additional
 guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty entries on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+list has twenty-one entries on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
 Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 20 for `axmb`, 19 for `pbmb` and 18 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 21 for `axmb`, 20 for `pbmb` and 19 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 For `mobile-devices.md`, check that only `axmb` manages the guide and that both
@@ -344,7 +344,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty files on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+   - The managed list has twenty-one files on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -496,11 +496,14 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
   grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
 chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directories.md" |
   grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
+chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/codex-questions.md" |
+  grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
 ```
 
-Run all three for `axmb` and `axpc` (the personal machines); no output is the passing
-result. The second and third commands cover `rex.md` and
-`mise-disposable-directories.md`, which the agreement links. With the same
+Run all four for `axmb` and `axpc` (the personal machines); no output is the passing
+result. The additional commands cover all three deployed guides the agreement links.
+
+With the same
 scratch setup, check the deployed mobile-device guide only on `axmb`. No output
 from these searches is the passing result:
 
@@ -546,7 +549,8 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires. Run
-this over the rendered `mise-disposable-directories.md` for each of the three
+this over both rendered `mise-disposable-directories.md` and
+`codex-questions.md` (substitute the filename below) for each of the three
 machines; no output from either command is the passing result:
 
 ```bash
@@ -555,6 +559,23 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directo
 chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directories.md" |
   grep -nE '\]\([^)]*docs/' | grep -vE '\]\(~/\.agents/docs/'
 ```
+
+For `codex-questions.md`, verify that each rendered guide matches the source
+byte for byte and its home-relative skill and reference links resolve in the
+installed global set. Follow the conditional route in both agreements. Codex
+reads the guide at every session start after Professional Behavior and Effective
+Data Querying, including read-only work, and re-reads after context loss before
+asking again. Other hosts can skip it. Claude keeps its import and mechanism.
+Follow the project's Codex route through Host delivery to the active exception
+register and both named Loop clauses.
+
+Walk the guide through a matching answer, partial answers with and without a
+lost remaining prompt, unrelated input, timeout, cancellation, missing tools,
+a failed wait and forced handoff. Check preserved answers, recovery of only
+outstanding applicable items, no resends of live prompts and no time-based
+approval. Check optional and synchronous questions, agents without a human
+channel and machine-event waits remain excluded. These are document checks.
+Report observed live controls separately and do not infer them from rendering.
 
 `rex.md` and `mise-disposable-directories.md` also embed the POSIX and
 PowerShell scripts that their procedures run, and nothing else runs them, so

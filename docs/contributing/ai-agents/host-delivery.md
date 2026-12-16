@@ -145,6 +145,22 @@ subscription event, conflicts with this rule: the run reports the conflict and
 does not keep watching. Ending a watch works around no host prohibition or
 tool usage condition, which stay boundaries.
 
+## Required interactive questions in Codex
+
+For a required interactive Codex question in this repository, follow the deployed
+[Waiting for required replies](../../../config/dot_agents/docs/codex-questions.md)
+procedure. The maintainer permits keeping the active turn open after an accepted
+asynchronous question, once permitted independent work is exhausted and the host
+supports input-interruptible waiting. The
+[active exception](../../governance/skill-exceptions/codex-human-waits.md)
+records the two affected Loop rules, source revision, decision and limits.
+
+This exception changes only the human wait's turn boundary. Work that needs the
+answer remains blocked, including implementation before plan approval. It does
+not change CI, review or worker waits, grant monitoring permission, or apply to
+other repositories. Follow the procedure's recovery and handoff rules when the
+prompt is lost or active-turn waiting cannot continue.
+
 ## Subagents
 
 Role selection depends on the actual host and assignment.
