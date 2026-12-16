@@ -38,7 +38,7 @@ unit of work that needs its own dialogue with the human.
 
 ## Decisions
 
-These are the maintainer's decisions of 2026-12-15, given in session.
+These are the maintainer's decisions of 2026-12-15, given in session:
 
 - A child session runs in a new pane of the same Rex session, with Codex or Claude Code. Outside Rex the parent asks the human.
 - Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
@@ -140,7 +140,7 @@ own rows. The maintainer judged on 2026-12-15 that this is not a departure from
 Loop Engineering, so no register entry is added.
 
 Two parts of the table go beyond Release, and the maintainer judged each not a
-departure on 2026-12-15.
+departure on 2026-12-15:
 
 1. **A deletion Release would not do on its own** (`--force` or `-D` on a closed,
    failed, abandoned or not-qualifying branch). The parent first keeps everything
@@ -160,6 +160,8 @@ The child's branch is never checked out in the source checkout, so "apply comes
 before release" does not hold its worktree.
 
 ## This repository
+
+The protocol meets this repository's rules in these ways:
 
 - Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed document names no project, so the parent takes the name from the project's rules.
 - `/.claude/worktrees/` is ignored by `.gitignore`. The default `<repo name>.worktrees` directory lies outside the checkout instead.
@@ -181,10 +183,11 @@ checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner))
 Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
 files once it is reached. If the global file counts toward it (an inference), this
 repository's own `AGENTS.md` is already cut today: before this change
-`~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. The
-section is held to at most 3,072 bytes so that it limits
-further loss, and the document carries the detail. If it ever exceeds that, the
-Rex-session definition and the sentence that a child follows the project's rules
+`~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
+`~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) is 23,661 bytes on
+`axmb` and the new section is 2,984 bytes. The section is held to at most 3,072
+bytes so that it limits further loss, and the document carries the detail. If
+it ever exceeds that, the Rex-session definition and the sentence that a child follows the project's rules
 itself move to the document first, then the outside-Rex sentence. The task-end
 definition, the report prefix and its never-the-human rule, the routing table and
 the worktree rule stay in the section.
@@ -204,13 +207,15 @@ Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
 - `~/.codex/AGENTS.md` was 20,677 bytes and this repository's `AGENTS.md` 22,199 (after the change that installed the loop skills globally), against Codex's documented 32 KiB combined default.
 
 Live child-session runs on `axmb` on the same day covered idle and mid-turn
-reports between Claude Code and Codex parents and children, clean-up rows 4, 6
-and 7 with both deletion questions, and a child whose guard was blocked. They
-found three faults the deployed document now handles: Codex's alternate screen
-hid the report from `rex capture` (fixed with `--no-alt-screen` and a
-blank-skipping check), a Codex parent kept a report typed with an immediate
-Enter unsubmitted (fixed with a one-second pause and an input-box check), and a
-Claude Code child in an untrusted repository first shows the folder trust
+reports between Claude Code and Codex parents and children, clean-up rows 6
+and 7 with both deletion questions, one case of row 4 (a `merged` report with no
+pull request found, where the remote's default branch did not contain the tip),
+and a child whose guard was blocked. They found three faults the deployed
+document now handles: Codex's alternate screen hid the report from `rex capture`
+(fixed with `--no-alt-screen` and a blank-skipping check), a Codex parent kept a
+report typed with an immediate Enter unsubmitted (fixed with a one-second pause
+and an input-box check, which was observed only against a Codex parent's layout
+and does not see a Claude Code parent's input line), and a Claude Code child in an untrusted repository first shows the folder trust
 prompt. The tracking issue's run state records the case list. The Windows round
 trip on `axpc` and the cases the deployed document lists as untested remain
 unverified.

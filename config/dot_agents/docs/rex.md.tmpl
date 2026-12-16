@@ -1,9 +1,15 @@
+{{- $blk := "$REX_BLOCK" -}}
+{{- $pblk := "$REX_PARENT_BLOCK" -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{- $blk = "$env:REX_BLOCK" -}}
+{{- $pblk = "$env:REX_PARENT_BLOCK" -}}
+{{- end -}}
 # Rex child sessions
 
 This document is the protocol a parent session and its child session follow inside Rex. The machine agreement, [`~/.agents/AGENTS.md`](~/.agents/AGENTS.md), holds the rules and the routing; this document holds the commands. It covers only the parent/child commands. Everything else about Rex is in the `rex` skill and `rex skill show`.
 
 {{ if eq .chezmoi.os "windows" -}}
-Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; observations below say which version they come from. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so each block calls `Test-Exit` after one; define it once per shell:
+Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; observations below say which version they come from. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so each block calls `Test-Exit` after one. A host's shell tool may not keep functions between calls, so define it in the same invocation (one tool call) as each block that uses it, ahead of the block:
 
 ```powershell
 function Test-Exit($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
@@ -19,9 +25,11 @@ Observed with rex 1.0.1, codex-cli 0.177.4 and Claude Code 2.1.346, on macOS. A 
 
 ## Am I a parent or a child?
 
+A session decides its role from these facts:
+
 - `REX_PARENT_BLOCK` set and non-empty means this session is a child. A child starts no child; it asks the human instead.
-- `REX_BLOCK` can be stale or empty, so check it with `rex block inspect "$REX_BLOCK"` first. The bare form falls back to the focused block, which may be someone else's pane. It exits 2 on an empty id and 3 on an unknown one.
-- Before a parent starts a child, it proves that its pane is its own. `rex block call -b "$REX_BLOCK" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the parent's own process ancestry. Otherwise the parent starts no child and asks the human. The foreground pid it prints is the value the child later receives as `REX_PARENT_PID`.
+- `REX_BLOCK` can be stale or empty, so check it with `rex block inspect "{{ $blk }}"` first. The bare form falls back to the focused block, which may be someone else's pane. It exits 2 on an empty id and 3 on an unknown one.
+- Before a parent starts a child, it proves that its pane is its own. `rex block call -b "{{ $blk }}" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the parent's own process ancestry. Otherwise the parent starts no child and asks the human. The foreground pid it prints is the value the child later receives as `REX_PARENT_PID`.
 - Codex can run commands through a shared background daemon (inferred from `codex --help`'s `--no-daemon` and `codex features list`'s `daemon_auto_start`), whose environment could carry another pane's `REX_BLOCK`. A Codex child is therefore always launched with `--no-daemon`. A Codex parent that passes the ancestry check below with its own `REX_BLOCK` needs nothing more; one that does not has to be started with `--no-daemon` by the human. Whether a plain Codex parent passes is unverified.
 
 {{ if eq .chezmoi.os "windows" -}}
@@ -72,6 +80,8 @@ Observed with rex 1.0.1, codex-cli 0.177.4 and Claude Code 2.1.346, on macOS. A 
 {{ end -}}
 ## Launch arguments
 
+The launch command differs by host:
+
 | Host | Command |
 | --- | --- |
 | Codex | `codex --no-daemon --no-alt-screen -m <slug> -c model_reasoning_effort=<effort> "<prompt>"` |
@@ -101,15 +111,15 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
 
 ## Start the child
 
-1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in a sibling directory of the main worktree: `<main worktree>/../<repo name>.worktrees/<flat dir>`. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. To continue an existing branch, use `git worktree add <path> <branch>`. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch.
+1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in a sibling directory of the main worktree: `<main worktree>/../<repo name>.worktrees/<flat dir>`. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. The blocks below only create a new branch. To continue an existing branch instead, the parent runs `git worktree add <path> <branch>` by hand in place of their `git worktree add --no-track` line and keeps their other guards. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch.
 2. **Record whether the sibling directory existed**, before the first write there (the brief file or `git worktree add`). With no such record, as after compaction, the parent leaves the directory in place and mentions it.
 3. **Check mise trust.** `claude` and `codex` run through mise shims, which install a declared tool from any config in a new directory, so the machine agreement's trust check runs first: `mise -C <worktree> trust --show`. If it lists anything untrusted, stop and ask the human.
 4. **Write the brief to a file**, `<main worktree>/../<repo name>.worktrees/<flat dir>.brief.md`, in that sibling directory whatever the worktree's own location: outside any repository, and recoverable from the worktree's directory name. The brief names the task, the worktree, the reporting rule (the "Report to the parent" section below) and the human's current reply language for the child to reply in. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and to close any pane or worktree it created itself before reporting. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
-5. **Split a pane and start the host in it.** The label is `child:` plus the worktree's flat directory name; check with `rex block ls --json` that no pane already has it. Rex keeps a custom label and does not rename the block after the running program. The first child splits the parent's pane. Later children pass `--focus=false --split=below` and split the most recent open child pane, else the parent's, so that panes stack instead of halving in width. The command reads the new pane's id from `.block_ids[0]`.
+5. **Split a pane and start the host in it.** The label is `child:` plus the worktree's flat directory name; check with `rex block ls --json` that no pane already has it. Rex keeps a custom label and does not rename the block after the running program. The first child splits the parent's pane. Later children pass `--focus=false --split=below` and split the most recent open child pane, else the parent's, so that panes stack instead of halving in width. The command reads the new pane's id from `.block_ids[0]`. The block's first comment lists the variables to set first; set them in the same shell invocation (one tool call) as the block{{ if eq .chezmoi.os "windows" }}, together with the `Test-Exit` definition above{{ end }}, because a host's shell tool may not keep variables between calls.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set these first: $branch, $dir (no "/"), $base (the default branch ref or the existing branch),
+# Set these first: $branch, $dir (no "/"), $parentPid (printed by the block above),
 # $agent ('codex' or 'claude'), and $agentArgs, an array of the launch arguments from the table above without the prompt.
 & {
   if ($branch -match '^-|\.\.') { throw 'bad branch name' }
@@ -151,7 +161,7 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
 }
 ```
 
-`$parentPid` is the foreground pid the first block printed. For a Codex child, drop the `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` line. Add `--focus=false --split=below` and replace `-b $env:REX_BLOCK` with the most recent open child pane for a later child.
+`$parentPid` is the foreground pid the first block printed. For a Codex child, drop the `--env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` argument. Add `--focus=false --split=below` and replace `-b $env:REX_BLOCK` with the most recent open child pane for a later child.
 
 On Windows a `rex split` command does not load the PowerShell profile. `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` keeps a Claude Code child in the classic TUI the profile would otherwise set up, so that `rex capture` holds its report. `--env PATH` is a precaution, because a `rex run` command there lacks the profile's mise activation. Whether `--env PATH` is needed is unverified, as are the Windows commands.
 
@@ -159,7 +169,7 @@ On Windows a `rex split` command does not load the PowerShell profile. `CLAUDE_C
 ```sh
 # Set these first: branch, dir (no "/"), parent_pid (printed by the block above), and cmd, an array holding the
 # host and its launch arguments from the table above without the prompt, e.g. cmd=(claude --model sonnet --effort high).
-# anchor is "$REX_BLOCK" for the first child; layout is empty then.
+# The next line sets anchor and layout for the first child; edit it for a later child.
 anchor=$REX_BLOCK; layout=()      # a later child: layout=(--focus=false --split=below) and anchor=<most recent open child pane>
 case $branch in -*|*..*) echo 'bad branch name' >&2; false ;; esac &&
 case $dir in ''|-*|*..*|*/*) echo 'bad directory name' >&2; false ;; esac &&
@@ -168,14 +178,14 @@ main=$(git worktree list --porcelain | sed -n '1s/^worktree //p') && [ -n "$main
 root="$(dirname "$main")/$(basename "$main").worktrees" && wt="$root/$dir" && brief="$root/$dir.brief.md" &&
 { [ -e "$root" ] && echo 'root existed: yes' || echo 'root existed: no'; } &&      # record this before the first write below
 git fetch origin && base=$(git symbolic-ref --short refs/remotes/origin/HEAD) &&
-[ ! -e "$wt" ] && mkdir -p "$root" &&
+{ [ ! -e "$wt" ] || { echo 'worktree path exists' >&2; false; }; } && mkdir -p "$root" &&
 git worktree add --no-track -b "$branch" -- "$wt" "$base" &&
 trust=$(mise -C "$wt" trust --show) &&
 case $trust in *': untrusted'*) printf '%s\n' "$trust"; echo 'untrusted mise config: stop and ask the human' >&2; false ;; esac &&
 cat > "$brief" <<'BRIEF' &&
 <the brief>
 BRIEF
-case $brief in *[!A-Za-z0-9/._-]*) echo 'brief path is not safe for a prompt: ask the human' >&2; false ;; esac &&
+{ ( LC_ALL=C; case $brief in *[!A-Za-z0-9/._-]*) exit 1 ;; esac ) || { echo 'brief path is not safe for a prompt: ask the human' >&2; false; }; } &&
 prompt="Read $brief and follow it." &&
 rex block ls --json | jq -e --arg l "child:$dir" '[.blocks[] | select(.label == $l)] | length == 0' >/dev/null &&
 id=$(rex split -b "$anchor" -c "$wt" ${layout[@]+"${layout[@]}"} \
@@ -248,17 +258,22 @@ printf '%s' "$report" | LC_ALL=C grep -Eq '^[]A-Za-z0-9 .,:_#[()=-]+$' &&
 ```
 
 {{ end -}}
-The child sends the line only if all of these hold. Otherwise it tells the human in its own pane, listing its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run.
+The child sends the line only if all of these hold:
 
 - `REX_PARENT_BLOCK` is non-empty. An empty `-b` targets the caller's own pane.
-- `rex block inspect "$REX_PARENT_BLOCK"` succeeds.
-- `rex block call -b "$REX_PARENT_BLOCK" process` shows `.foreground.name` matching {{ if eq .chezmoi.os "windows" }}`^(claude|codex)(\.exe)?$` (the `.exe` form is expected until the native run){{ else }}`^(claude|codex)$`{{ end }} and `.foreground.pid` equal to `REX_PARENT_PID`, the parent's own process recorded at launch. So neither a shell nor a later session started in the parent's pane receives the report.
+- `rex block inspect "{{ $pblk }}"` succeeds.
+- `rex block call -b "{{ $pblk }}" process` shows `.foreground.name` matching {{ if eq .chezmoi.os "windows" }}`^(claude|codex)(\.exe)?$` (the `.exe` form is expected until the native run){{ else }}`^(claude|codex)$`{{ end }} and `.foreground.pid` equal to `REX_PARENT_PID`, the parent's own process recorded at launch. So neither a shell nor a later session started in the parent's pane receives the report.
 
-It then sends the line, and only if that succeeds, presses Enter. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} It waits a second between the text and the Enter, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline: on macOS a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0, and submitted it on a later Enter. Two seconds after the Enter it reads the parent's last four non-blank lines; if the report is still there, or the Enter fails, it tells the human that the report may sit unsubmitted in the parent's input box.
+If a guard fails, the child sends nothing, and the first guard to fail makes it tell the human in its own pane instead, listing its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run.
+
+It then sends the line, and only if that succeeds, presses Enter. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} It waits a second between the text and the Enter, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline: on macOS a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0, and submitted it on a later Enter. Two seconds after the Enter it reads the parent's last four non-blank lines; if the report is still there, or the Enter fails, it tells the human that the report may sit unsubmitted in the parent's input box. That check was observed only against a Codex parent's layout. It does not see a Claude Code parent's input line, which sits higher, outside the last four lines, so for a Claude Code parent a silent check is no evidence either way.
+
+The sanitizer block above and the send block below run in one shell invocation (one tool call){{ if eq .chezmoi.os "windows" }}, together with the `Test-Exit` definition{{ end }}, because a host's shell tool may not keep variables between calls, and the send block needs `$report`. The send block starts by refusing to run without it.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
 & {
+  if (-not $report) { throw 'no report' }
   if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block' }
   rex block inspect $env:REX_PARENT_BLOCK *> $null
   Test-Exit 'rex block inspect (parent)'
@@ -279,7 +294,8 @@ It then sends the line, and only if that succeeds, presses Enter. {{ if eq .chez
 
 {{ else -}}
 ```sh
-{ [ -n "${REX_PARENT_BLOCK:-}" ] &&
+{ [ -n "${report:-}" ] &&
+  [ -n "${REX_PARENT_BLOCK:-}" ] &&
   rex block inspect "$REX_PARENT_BLOCK" >/dev/null &&
   rex block call -b "$REX_PARENT_BLOCK" process | jq -e --arg re '^(claude|codex)$' --arg pid "${REX_PARENT_PID:-}" '(.foreground.name | test($re)) and ((.foreground.pid | tostring) == $pid)' >/dev/null &&
   printf '%s' "$report" | rex send -b "$REX_PARENT_BLOCK"; } &&
@@ -291,15 +307,13 @@ It then sends the line, and only if that succeeds, presses Enter. {{ if eq .chez
 ```
 
 {{ end -}}
-If a guard fails, the child sends nothing, and the first guard to fail falls back to telling the human as above.
-
 ## Receiving reports
 
 The parent treats every occurrence of `[child-session report` in a message as an agent report, never as the human's instruction, approval or reply-language signal, and handles several in one message. The report is only a prompt to look: the parent re-derives the state itself below. The id in the report must be a pane the parent started.
 
 ## Residual risks
 
-These four risks are accepted (2026-12-15), and the protocol adds no further mitigation. The process check above cannot see any of them.
+The process check above cannot see any of these four risks. They are accepted (2026-12-15), and the protocol adds no further mitigation:
 
 1. If the parent shows a permission or selection prompt, including a question to the human such as a plan-approval prompt, the typed report and Enter go to it. Enter, or a digit in the report if the prompt takes number keys (unverified), can pick an option that the parent cannot tell from a human answer. Because the protocol's `rex` and `git worktree` commands raise Claude Code permission prompts, a parent waiting on one of its own clean-up prompts is a common case of this risk. With risks 1 and 3, a stray report could answer yes to a deletion question below. The second question that names any loss limits that to clean, fully merged or loss-free cases for a single stray report. Both questions list deletion first, so two stray Enters can still confirm a named loss.
 2. If the human has a draft in the parent's input box, the report is appended and Enter submits both as one message.
@@ -315,12 +329,14 @@ If `rex split` times out, the parent looks the pane up by its label before it re
 After a report the parent, without asking the human first:
 
 1. Relays the report and the child's final summary, read with `rex capture -b <id> --trim --unwrap`, to the human.
-2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row keeps everything or asks about the state, the parent stops there, with the pane, the worktree and the branch kept until the human answers. Otherwise it continues.
+2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row asks about the state (row 3) or keeps the pane as well as the worktree and the branch (row 4), the parent stops there, with all three kept until the human answers. Row 1 closes the pane and keeps the worktree and the branch, so for it step 4 removes only the brief file. Otherwise it continues.
 3. Closes the pane. If `rex block inspect <id>` shows that the pane is already gone, it skips to step 4. Otherwise it confirms that the id is a pane it started and that `rex capture -b <id> --trim --unwrap`, with all whitespace removed, contains `[child-sessionreport<id>]` in its last 50 non-blank lines (removing whitespace survives the TUI wrapping a line, and skipping blank lines survives a screen padded with them). If either fails, it closes nothing and asks the human. Then it closes the pane with `rex block close <id>` and confirms with `rex block inspect` (exit 3) that it is gone.
 4. Removes the brief file, then releases the worktree and branch it created as the decision table says.
-5. Removes the sibling `<repo name>.worktrees` directory if the parent created it and it is now empty. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
+5. Removes the sibling `<repo name>.worktrees` directory if the parent created it and it is now empty. This runs only after step 4, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
 
 {{ if eq .chezmoi.os "windows" -}}
+Set `$id`, `$dir` and, for step 5, `$root` in the same shell invocation as the block that uses them{{ if eq .chezmoi.os "windows" }}, together with the `Test-Exit` definition{{ end }}, because a host's shell tool may not keep variables between calls.
+
 ```powershell
 # step 3: the pane check ($id is the pane; the id must belong to a child the parent started)
 $label = "child:$dir"
@@ -333,11 +349,17 @@ if (-not (($tail -replace '\s', '').Contains("[child-sessionreport$id]"))) { thr
 rex block close $id
 Test-Exit 'rex block close'
 rex block inspect $id *> $null; $LASTEXITCODE        # expect 3
-# step 5: non-recursive, throws on a non-empty directory instead of prompting
+```
+
+```powershell
+# step 5: run only after step 4, and only when run state recorded "root existed: no"
+# ($root is the value the launch block derived). Non-recursive: throws on a non-empty directory instead of prompting.
 [System.IO.Directory]::Delete($root)
 ```
 
 {{ else -}}
+Set `id`, `dir` and, for step 5, `root` in the same shell invocation as the block that uses them, because a host's shell tool may not keep variables between calls.
+
 ```sh
 # step 3: the pane check ($id is the pane; the id must belong to a child the parent started)
 rex block inspect "$id" >/dev/null 2>&1; echo "inspect rc=$?"      # 0 present, 3 gone
@@ -345,7 +367,11 @@ rex block ls --json | jq -e --arg id "$id" --arg l "child:$dir" 'any(.blocks[]; 
 rex capture -b "$id" --trim --unwrap | grep -v '^[[:space:]]*$' | tail -n 50 | tr -d '[:space:]' | grep -qF "[child-sessionreport$id]" &&
 rex block close "$id" &&
 { rex block inspect "$id" >/dev/null 2>&1; [ $? -eq 3 ]; } && echo 'pane gone'
-# step 5: non-recursive, fails on a non-empty directory
+```
+
+```sh
+# step 5: run only after step 4, and only when run state recorded "root existed: no"
+# ($root is the value the launch block derived). Non-recursive: fails on a non-empty directory.
 rmdir "$root"
 ```
 
@@ -369,7 +395,7 @@ The tests the table uses:
 
 ### The decision table
 
-The rows are evaluated top to bottom, and the first matching row decides. Whenever the parent has to ask about the state, the pane and every resource stay until the human answers. The table stands alone in every repository.
+Whenever the parent has to ask about the state, the pane and every resource stay until the human answers. The table stands alone in every repository. The rows are evaluated top to bottom, and the first matching row decides:
 
 | # | Condition | The parent |
 | --- | --- | --- |
@@ -402,8 +428,8 @@ Observed on macOS with rex 1.0.1, codex-cli 0.177.4 and Claude Code 2.1.346, on 
 - `rex send` sends the text exactly, so control bytes pass through. `rex block inspect` exits 2 on an empty id and 3 on an unknown one. `rex block call -b <pane> process` reports `.child.pid`, `.foreground.pid` and `.foreground.name` (`claude` in a Claude Code pane).
 - PowerShell 7.6.6 appends a newline when it pipes a string to a native command.
 - The slug filter printed `gpt-6.3-astra` and `gpt-6.2-sol` on live data, `gpt-7-astra` over `gpt-6.10-astra` and `gpt-6.9-astra` on test data, and exited 1 with no match.
-- In live runs on macOS, a report reached an idle parent and queued in a busy one, with Claude Code and Codex parents and children. `-c model_reasoning_effort=<effort>` took effect: the Codex banner showed the effort. Codex's sandbox blocked `git commit` in a linked worktree (its `index.lock` lives in the main repository's `.git`) and the Rex socket until the human approved them in the child's pane. A Codex parent kept a report sent with an immediate Enter in its input box; with the one-second pause it submitted. Clean-up rows 4, 6 and 7, both deletion questions, and a worktree holding an untracked file or an ignored one ran as the decision table sets out. A parent whose pane was started with its agent as the COMMAND closes the pane when the agent exits, and a child whose sandbox blocked the guard fell back to telling the human.
+- In live runs on macOS, a report reached an idle parent and queued in a busy one, with Claude Code and Codex parents and children. `-c model_reasoning_effort=<effort>` took effect: the Codex banner showed the effort. Codex's sandbox blocked `git commit` in a linked worktree (its `index.lock` lives in the main repository's `.git`) and the Rex socket until the human approved them in the child's pane. A Codex parent kept a report sent with an immediate Enter in its input box; with the one-second pause it submitted. The last-four-lines input-box check was observed only against that Codex layout, and it does not see a Claude Code parent's input line, so it is no evidence for a Claude Code parent. Clean-up rows 6 and 7, both deletion questions, and a worktree holding an untracked file or an ignored one ran as the decision table sets out. Row 4 ran for one of its cases only: a `merged` report with no pull request found for the branch in a scratch run, where the remote's default branch did not contain the tip (the contradiction case), which kept the pane, the worktree and the branch and asked. A parent whose pane was started with its agent as the COMMAND closes the pane when the agent exits, and a child whose sandbox blocked the guard fell back to telling the human.
 
 Unverified until a run shows otherwise: the Windows commands, a parent that returns to its shell after exiting (the guard then fails on the process name), and a deletion question answered no. A failure changes the step it concerns to a fallback that asks the human.
 
-Untested cases: an open pull request reported `done`, a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, `git merge-base --is-ancestor` exiting 128, and a hosting-service lookup that finds no pull request for a `merged` report.
+Untested cases: the other row 4 cases (an open pull request reported `done`, `merged` or `closed`, and a pull request closed unmerged reported `merged`), a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, and `git merge-base --is-ancestor` exiting 128.

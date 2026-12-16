@@ -349,6 +349,47 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
 ```
 
+`rex.md` also embeds the POSIX and PowerShell scripts that the Rex child-session
+protocol runs, and nothing else runs them, so check that each parses. Do it for
+a macOS render and a Windows render: run the [setup
+block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
+with `axpc`/`windows`, and run the block below in the shell of each setup. It
+extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) into the
+scratch directory the setup printed, and the checks that follow parse them:
+
+```bash
+if [ "$target_os" = windows ]; then rex_lang=powershell rex_ext=ps1; else rex_lang=sh rex_ext=sh; fi
+rex_blocks="$check_tmp/rex-blocks-$target_os"; mkdir -p "$rex_blocks"
+chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
+  awk -v dir="$rex_blocks" -v lang="$rex_lang" -v ext="$rex_ext" '
+    inb && /^```/ { inb = 0; close(f); next }
+    !inb && $0 == "```" lang { inb = 1; f = sprintf("%s/block-%02d.%s", dir, ++n, ext); next }
+    inb { print > f }'
+ls "$rex_blocks"
+```
+
+On `darwin`, run the first loop: `bash -n` and `zsh -n` on every extracted
+block. On `windows`, run the second: it parses each block with the PowerShell
+parser, using the `pwsh` that mise installs (`mise where powershell`, after the
+trust check for the checkout):
+
+```bash
+for f in "$rex_blocks"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
+for f in "$rex_blocks"/*.ps1; do
+  "$(mise -C "$PWD" where powershell)/pwsh" -NoProfile -Command '& { param($f)
+    $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
+    if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+  }' "$f" || echo "parse error: $f"
+done
+```
+
+No `syntax error` or `parse error` line is the passing result for the render's
+loop. Parsing does not run the scripts, so it is not evidence that they behave
+as written; the Windows form stays unverified until a native run. When both
+renders are done, [remove the scratch directories](#remove-a-scratch-directory)
+that hold them.
+
 ### Git and SSH identity
 
 Check the rendered Git identity for the selected machine
