@@ -504,26 +504,55 @@ On a creation timeout, interrupted launch or failed rename, reconcile IDs and ow
 
 After a report the parent, without asking the human first:
 
-1. Relays the report and the child's final summary, read with `rex capture -b <id> --trim --unwrap`, to the human.
+1. Relays the report and the child's final summary, read with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`, to the human.
 2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row asks about the state (row 3) or keeps the pane as well as the worktree and the branch (row 4), the parent stops there, with all three kept until the human answers. Row 1 closes the pane and keeps the worktree and the branch, so for it step 4 removes only the brief file. Otherwise it continues.
-3. Closes only the verified child pane, never its shared tab or neighboring shells. If `rex block inspect <id>` shows that the pane is already gone, it skips to step 4. Otherwise it confirms that the id is a pane it started and that `rex capture -b <id> --trim --unwrap`, with all whitespace removed, contains `[child-sessionreport<id>]` in its last 50 non-blank lines (removing whitespace survives the TUI wrapping a line, and skipping blank lines survives a screen padded with them). If either fails, it closes nothing and asks the human. Then it closes the pane with `rex block close <id>` and confirms with `rex block inspect` (exit 3) that it is gone.
+3. Closes only the verified child pane, never its shared tab or neighboring shells. Restore its full ID, session/window IDs and the parent's full ID and window from the private launch record. Reject missing, mismatched or stale inputs.
+
+   If the child is present in that recorded scope, verify its membership and the report marker in its last 50 non-blank captured lines before closing it with explicit session, window and block targets. Remove whitespace when matching `[child-sessionreport<id>]` to survive wrapping.
+
+   A scoped inspect exit 3 alone does not prove the child is gone: it may have moved to another session or window. Both for an already missing child and after close, require scoped inspect exit 3 plus a successful all-session full-ID listing that proves the child absent. Require canonical lowercase full block IDs on every listing line; reject empty, duplicate, shortened or malformed output, and require the recorded live parent ID as a completeness check. Keep unrelated IDs private.
+
+   If the child appears anywhere, a check fails or absence is uncertain, preserve the brief, worktree and branch, stop before step 4 and ask the human. Never search by display name or close a relocated child automatically.
 4. Rechecks the layout to confirm unrelated panes remain, then removes the brief file, then releases the worktree and branch it created as the decision table says.
 5. Removes the sibling `<repo name>.worktrees` directory if the parent created it and it is now empty. This runs only after step 4, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
 
 {{ if eq .chezmoi.os "windows" -}}
-Set `$sessionId`, `$windowId`, `$id`, `$dir` from the verified launch record and, for step 5, `$root` in the same shell invocation as the block that uses them, together with the `Test-Exit` definition, because a host's shell tool may not keep variables between calls.
+Set `$sessionId`, `$windowId`, `$id`, `$parentBlock`, `$parentWindow`, `$dir` from the verified private launch record and, for step 5, `$root` in the same shell invocation as the block that uses them, together with the `Test-Exit` definition, because a host's shell tool may not keep variables between calls.
 
 ```powershell
-# step 3: the pane check ($id is the pane; the id must belong to a child the parent started)
-rex block inspect $id *> $null; $LASTEXITCODE        # 0 present, 3 gone
-rex block ls -s $sessionId -w $windowId --json | jq -e --arg id $id 'any(.blocks[]; .block_id == $id)' | Out-Null
-Test-Exit 'the id is not a child pane this parent started'
-$tail = (rex capture -b $id --trim --unwrap | Where-Object { $_ -match '\S' } | Select-Object -Last 50) -join ''
-Test-Exit 'rex capture'
-if (-not (($tail -replace '\s', '').Contains("[child-sessionreport$id]"))) { throw 'no report line in the capture: close nothing and ask the human' }
-rex block close $id
-Test-Exit 'rex block close'
-rex block inspect $id *> $null; $LASTEXITCODE        # expect 3
+# step 3: use only IDs from this parent's verified private launch record
+& {
+  if (-not $sessionId -or -not $windowId -or -not $parentWindow) { throw 'missing scope: preserve resources and ask the human' }
+  $fullBlock = '^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  if ($id -cnotmatch $fullBlock -or $parentBlock -cnotmatch $fullBlock -or $id -eq $parentBlock) { throw 'invalid child/parent IDs: preserve resources and ask the human' }
+  $parent = rex block inspect -s $sessionId -w $parentWindow $parentBlock --json
+  Test-Exit 'inspect recorded parent (preserve resources and ask on failure)'
+  $parent | jq -e --arg s $sessionId --arg w $parentWindow --arg b $parentBlock '.session_id == $s and .block.window_id == $w and .block.block_id == $b' | Out-Null
+  Test-Exit 'stale parent scope: preserve resources and ask the human'
+  function Confirm-ChildAbsent {
+    $allBlocks = @(rex block ls -A -q --short=false)
+    Test-Exit 'all-session listing: preserve resources and ask the human'
+    $null = $allBlocks | jq -Rse --arg re $fullBlock --arg p $parentBlock --arg b $id 'gsub("\r\n"; "\n") | sub("\r$"; "") | split("\n") | if .[-1] == "" then .[0:-1] else . end | (length > 0) and all(.[]; test($re)) and (length == (unique | length)) and (index($p) != null) and (index($b) == null)'
+    Test-Exit 'child moved or listing incomplete/invalid: preserve resources and ask the human'
+  }
+  $info = rex block inspect -s $sessionId -w $windowId $id --json 2>$null
+  $inspectRc = $LASTEXITCODE
+  if ($inspectRc -eq 0) {
+    $info | jq -e --arg s $sessionId --arg w $windowId --arg b $id '.session_id == $s and .block.window_id == $w and .block.block_id == $b' | Out-Null
+    Test-Exit 'child membership: preserve resources and ask the human'
+    $capture = rex capture -s $sessionId -w $windowId -b $id --trim --unwrap
+    Test-Exit 'rex capture: preserve resources and ask the human'
+    $tail = ($capture | Where-Object { $_ -match '\S' } | Select-Object -Last 50) -join ''
+    if (-not (($tail -replace '\s', '').Contains("[child-sessionreport$id]"))) { throw 'no report marker: close nothing, preserve resources and ask the human' }
+    rex block close -s $sessionId -w $windowId $id
+    Test-Exit 'close child: preserve resources and ask the human'
+    $null = rex block inspect -s $sessionId -w $windowId $id --json 2>$null
+    $inspectRc = $LASTEXITCODE
+  }
+  if ($inspectRc -ne 3) { throw 'scoped absence unverified: preserve resources and ask the human' }
+  Confirm-ChildAbsent
+  'pane gone: step 4 may proceed'
+}
 ```
 
 ```powershell
@@ -533,15 +562,35 @@ rex block inspect $id *> $null; $LASTEXITCODE        # expect 3
 ```
 
 {{ else -}}
-Set `session_id`, `window_id`, `id`, `dir` from the verified launch record and, for step 5, `root` in the same shell invocation as the block that uses them, because a host's shell tool may not keep variables between calls.
+Set `session_id`, `window_id`, `id`, `parent_block`, `parent_window`, `dir` from the verified private launch record and, for step 5, `root` in the same shell invocation as the block that uses them, because a host's shell tool may not keep variables between calls.
 
 ```sh
-# step 3: the pane check ($id is the pane; the id must belong to a child the parent started)
-rex block inspect "$id" >/dev/null 2>&1; echo "inspect rc=$?"      # 0 present, 3 gone
-rex block ls -s "$session_id" -w "$window_id" --json | jq -e --arg id "$id" 'any(.blocks[]; .block_id == $id)' >/dev/null &&
-rex capture -b "$id" --trim --unwrap | grep -v '^[[:space:]]*$' | tail -n 50 | tr -d '[:space:]' | grep -qF "[child-sessionreport$id]" &&
-rex block close "$id" &&
-{ rex block inspect "$id" >/dev/null 2>&1; [ $? -eq 3 ]; } && echo 'pane gone'
+# step 3: use only IDs from this parent's verified private launch record
+(
+  [ -n "${session_id:-}" ] && [ -n "${window_id:-}" ] && [ -n "${parent_window:-}" ] || { echo 'missing scope: preserve resources and ask the human' >&2; exit 1; }
+  full_block='^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  jq -ne --arg re "$full_block" --arg b "${id:-}" --arg p "${parent_block:-}" '($b | test($re)) and ($p | test($re)) and $b != $p' >/dev/null || { echo 'invalid child/parent IDs: preserve resources and ask the human' >&2; exit 1; }
+  parent=$(rex block inspect -s "$session_id" -w "$parent_window" "$parent_block" --json) &&
+  printf '%s' "$parent" | jq -e --arg s "$session_id" --arg w "$parent_window" --arg b "$parent_block" '.session_id == $s and .block.window_id == $w and .block.block_id == $b' >/dev/null || { echo 'stale parent scope: preserve resources and ask the human' >&2; exit 1; }
+  confirm_child_absent() {
+    all_blocks=$(rex block ls -A -q --short=false) &&
+    printf '%s' "$all_blocks" | jq -Rse --arg re "$full_block" --arg p "$parent_block" --arg b "$id" 'gsub("\r\n"; "\n") | sub("\r$"; "") | split("\n") | if .[-1] == "" then .[0:-1] else . end | (length > 0) and all(.[]; test($re)) and (length == (unique | length)) and (index($p) != null) and (index($b) == null)' >/dev/null
+  }
+  inspect_rc=0
+  info=$(rex block inspect -s "$session_id" -w "$window_id" "$id" --json 2>/dev/null) || inspect_rc=$?
+  case $inspect_rc in
+    0)
+      printf '%s' "$info" | jq -e --arg s "$session_id" --arg w "$window_id" --arg b "$id" '.session_id == $s and .block.window_id == $w and .block.block_id == $b' >/dev/null || exit 1
+      capture=$(rex capture -s "$session_id" -w "$window_id" -b "$id" --trim --unwrap) || exit 1
+      printf '%s' "$capture" | grep -v '^[[:space:]]*$' | tail -n 50 | tr -d '[:space:]' | grep -qF "[child-sessionreport$id]" || { echo 'no report marker: close nothing, preserve resources and ask the human' >&2; exit 1; }
+      rex block close -s "$session_id" -w "$window_id" "$id" || exit 1
+      inspect_rc=0
+      rex block inspect -s "$session_id" -w "$window_id" "$id" --json >/dev/null 2>&1 || inspect_rc=$?
+      ;;
+  esac
+  [ "$inspect_rc" -eq 3 ] && confirm_child_absent || { echo 'child moved or absence/listing unverified: preserve resources and ask the human' >&2; exit 1; }
+  echo 'pane gone: step 4 may proceed'
+)
 ```
 
 ```sh
@@ -551,6 +600,8 @@ rmdir "$root"
 ```
 
 {{ end -}}
+Any non-zero result or exception from step 3 stops this procedure before resource release: preserve the brief, worktree and branch and ask the human. A moved child is still running even when the old scoped inspect exits 3. Use only the successful `pane gone` result to enter step 4. Rex 1.0.1's all-session ID route is `rex block ls -A -q --short=false`; its all-session JSON route is unsupported. The parent keeps the full listing in local variables and emits no unrelated IDs.
+
 ### Reading the state
 
 Whenever the repository has a hosting remote, the parent looks up every branch it created and never trusts the report. It reads the state and the head commit from the hosting service. On GitHub, run this from the repository, with {{ if eq .chezmoi.os "windows" }}`$branch`{{ else }}`branch`{{ end }} set to the bare branch name in the same shell invocation, because a host's shell tool may not keep variables between calls:
