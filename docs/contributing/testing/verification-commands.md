@@ -338,7 +338,9 @@ limit to report. Run these checks:
    Confirm these results:
 
    - The managed list has nineteen files on each Mac and eighteen on Windows.
-   - `.codex/config.toml` is the only Codex file in the list.
+   - `.codex/config.toml`, which carries the Codex preferences, and
+     `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
+     files in the list.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
    - Unrelated Codex files remain untouched.

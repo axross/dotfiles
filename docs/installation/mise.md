@@ -198,20 +198,21 @@ The exception stays narrow:
 
 **Why the procedure is a separate deployed file.** Every session on every
 machine loads the machine agreement, and the full rules for this exception are
-long and used by few sessions. The maintainer decided to split
-them, in the session of 2026-12-15 and 2026-12-16 that opened the tracking
-issue: the agreement carries a core of at most 1,536 bytes that names the events
-at which a session must read
+long and used by few sessions. The maintainer decided to split them, in the
+session of 2026-12-15 and 2026-12-16 that opened the tracking issue: the
+agreement carries a core of at most 1,536 bytes that names the events at which
+a session must read
 [the deployed procedure](../../config/dot_agents/docs/mise-disposable-directories.md.tmpl),
 `~/.agents/docs/mise-disposable-directories.md`, and the procedure has no size
 budget (maintainer, 2026-12-16). This follows the pattern of
-`~/.agents/docs/rex.md`. The read triggers key on what the agent can observe without the procedure: a linked git worktree
-of any checkout, or a clone or directory it made in a temporary area. The
-procedure then decides whether the directory is disposable, so the triggers can
-fire more often than the exception applies, and a session that never reads the
-procedure holds no permission and falls back to the ask rule. The core also
-names the scratch-state experiment in the ask rule, a clarification: that rule
-technically still applied to an experiment's untrusted directory.
+`~/.agents/docs/rex.md`. The read triggers key on what the agent can observe
+without the procedure: a linked git worktree of any checkout, or a clone or
+directory it made in a temporary area. The procedure then decides whether the
+directory is disposable, so the triggers can fire more often than the exception
+applies, and a session that never reads the procedure holds no permission and
+falls back to the ask rule. The core also names the scratch-state experiment in
+the ask rule, a clarification: that rule technically still applied to an
+experiment's untrusted directory.
 
 **Where the exception is inert.** This checkout has no mise config at its root,
 and the maintainer decided on 2026-12-15 not to add one in this change. Until one
@@ -373,11 +374,12 @@ Response Approach state the rules; this page records why they hold:
 
 The maintainer chose to leave the destructive commands `mise uninstall`,
 `mise prune`, `mise implode` and `mise cache clear` outside the rules. The
-disposable-directory cleanup adds one rule for `mise uninstall` and nothing else:
-it runs `mise uninstall` only with an exact recorded `<tool>@<version>` that
-`mise ls --prunable` lists and a `--dry-run` that names exactly that version,
-passes the version after `--`, and never uses `--all` or `--project`. `mise prune`, `mise implode`,
-`mise cache clear` and any `mise uninstall` outside that cleanup stay unrestricted.
+disposable-directory cleanup adds one rule for `mise uninstall` and nothing
+else: it runs `mise uninstall` only with an exact recorded `<tool>@<version>`
+that `mise ls --prunable` lists and a `--dry-run` that names exactly that
+version, passes the version after `--`, and never uses `--all` or `--project`.
+`mise prune`, `mise implode`, `mise cache clear` and any `mise uninstall`
+outside that cleanup stay unrestricted.
 
 ### Accepted residual risks
 
