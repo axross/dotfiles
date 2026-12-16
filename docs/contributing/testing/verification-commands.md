@@ -29,8 +29,8 @@ union.
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](#machine-selection-and-initialization). |
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
-| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](#codex-preferences-and-local-state). |
+| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
@@ -107,16 +107,16 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the thirteen common files plus four macOS-only files, or three Windows-only
+Check the fourteen common files plus four macOS-only files, or three Windows-only
 files, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has seventeen entries on macOS and sixteen on Windows. macOS also creates the
+list has eighteen entries on macOS and seventeen on Windows. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 17 for `axmb` and `pbmb` and 16 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 18 for `axmb` and `pbmb` and 17 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 ### Machine selection and initialization
@@ -337,7 +337,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has seventeen files on each Mac and sixteen on Windows.
+   - The managed list has eighteen files on each Mac and seventeen on Windows.
    - Only `.codex/config.toml` was added to the prior inventory.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
@@ -438,12 +438,81 @@ Compare generated private-machine agreement text against
 ```bash
 chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
+chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
+  grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
 ```
 
-Run it for `axmb` and `axpc` (the personal machines); no output is the passing
-result. Also confirm that the two agreement copies are identical (`cmp`), that
-`CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and
-that every skill link in the rendered text is a home-relative path.
+Run both for `axmb` and `axpc` (the personal machines); no output is the passing
+result. The second command covers `rex.md`, which the agreement links. Also
+confirm that the two agreement copies are identical (`cmp`), that `CLAUDE.md`
+starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
+skill link in the rendered text is a home-relative path. `rex.md` is a template
+with an OS branch, so also read the rendered file for `axmb` (POSIX shell
+blocks) and for `axpc` (PowerShell blocks). The
+`Sessions and Subagents` section is at most 3,072 bytes, measured from its
+heading to the next heading in the rendered agreement:
+
+```bash
+chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
+  awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
+```
+
+`rex.md` also embeds the POSIX and PowerShell scripts that the Rex child-session
+protocol runs, and nothing else runs them, so check that each parses. Do it for
+a macOS render and a Windows render: run the [setup
+block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
+with `axpc`/`windows`, and run the block below in the shell of each setup. It
+extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) into the
+scratch directory the setup printed, and the checks that follow parse them. At
+this revision the `darwin` render holds 9 `sh` blocks and the `windows` render
+10 `powershell` blocks; `ls` prints one file per block, so a different count
+means the document or the extraction changed, and the checks below then need a
+second look:
+
+```bash
+if [ "$target_os" = windows ]; then rex_lang=powershell rex_ext=ps1; else rex_lang=sh rex_ext=sh; fi
+rex_blocks="$check_tmp/rex-blocks-$target_os"; mkdir -p "$rex_blocks"
+chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
+  awk -v dir="$rex_blocks" -v lang="$rex_lang" -v ext="$rex_ext" '
+    inb && /^```/ { inb = 0; close(f); next }
+    !inb && $0 == "```" lang { inb = 1; f = sprintf("%s/block-%02d.%s", dir, ++n, ext); next }
+    inb { print > f }'
+ls "$rex_blocks"
+```
+
+On `darwin`, run `bash -n` and `zsh -n` on every extracted block:
+
+```bash
+for f in "$rex_blocks"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
+```
+
+On `windows`, parse each block with the PowerShell parser. That needs the `pwsh`
+that mise installs (`mise where powershell`, after the trust check for the
+checkout). The global mise config declares powershell only for `axpc`, so on a
+Mac the check works only if powershell is installed there. The block below
+checks `mise where powershell` first. When it fails, the block prints `unchecked`
+and parses nothing: report the PowerShell blocks as unchecked, not as parse
+errors.
+
+```bash
+if pwsh_home=$(mise -C "$PWD" where powershell); then
+  for f in "$rex_blocks"/*.ps1; do
+    "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
+      $errors = $null
+      [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
+      if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+    }' "$f" || echo "parse error: $f"
+  done
+else
+  echo "unchecked: powershell is not installed, so the PowerShell blocks were not parsed"
+fi
+```
+
+No `syntax error` or `parse error` line is the passing result for the render's
+loop, and an `unchecked` line is not a pass. Parsing does not run the scripts,
+so it is not evidence that they behave as written; the Windows form stays
+unverified until a native run. When both renders are done, [remove the scratch
+directories](#remove-a-scratch-directory) that hold them.
 
 ### Git and SSH identity
 
