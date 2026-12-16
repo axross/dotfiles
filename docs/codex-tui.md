@@ -72,16 +72,18 @@ later version.
 
 ## Observed
 
-On 2026-12-16, after the apply, the maintainer started `codex` in a Rex pane
-and at a prompt outside Rex on each machine (the maintainer's report). Every
-start stayed off the alternate screen: the prompt line from before the launch
-stayed above Codex's output, and the output stayed in the terminal's scrollback
-after Codex exited.
+On 2026-12-16, after the apply that wrote both keys, the maintainer started
+`codex` in a Rex pane and at a prompt outside Rex on each machine (the
+maintainer's report). Every start stayed off the alternate screen: the prompt
+line from before the launch stayed above Codex's output, and the output stayed
+in the terminal's scrollback after Codex exited.
 
 | Machine | Result | Codex |
 | --- | --- | --- |
 | `axmb` | Inline inside and outside Rex. | codex-cli 0.177.4 |
-| `pbmb` | Inline inside and outside Rex. | Not recorded. |
-| `axpc` | Inline inside and outside Rex. | Not recorded. |
+| `pbmb` | Inline inside and outside Rex. | Not reported. |
+| `axpc` | Inline inside and outside Rex. | Not reported. |
 
-The `axmb` version was read after the starts.
+The `axmb` version was read after the starts. `rex capture` was not part of
+the check, and the Rex version and the terminal used outside Rex were not
+recorded.
