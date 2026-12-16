@@ -120,7 +120,7 @@
   "opaqueWindows" false "surface" "#0d1117"
   "semanticColors" (dict "diffAdded" "#3fb950" "diffRemoved" "#f85149" "skill" "#bc8cff")) -}}
 {{- $_ := set $config "desktop" $desktop -}}
-{{- /* Local approvals and hooks always belong to the existing destination. */ -}}
+{{- /* local approvals and hooks always belong to the existing destination. */ -}}
 {{- $machine := dict "config" $config "machine" .machine -}}
 {{- with $machine -}}
   {{- if eq .machine "axmb" -}}
@@ -155,18 +155,16 @@
 {{- end -}}
 {{- $_ := set $config "projects" $projects -}}
 
-{{- /* Serialize scalar globals first, then tables in the requested groups.
-      Unknown tables remain in the core group and retain their local values. */ -}}
 {{- $globals := dict -}}
 {{- $core := list -}}
 {{- $integrations := list "plugins" "marketplaces" "mcp_servers" "apps" "skills" -}}
 {{- $last := list "desktop" "hooks" "projects" -}}
 {{- range $key, $value := $config -}}
-  {{- $table := kindIs "map" $value -}}
+  {{- $isTable := kindIs "map" $value -}}
   {{- if and (kindIs "slice" $value) (not (empty $value)) -}}
-    {{- $table = kindIs "map" (first $value) -}}
+    {{- $isTable = kindIs "map" (first $value) -}}
   {{- end -}}
-  {{- if $table -}}
+  {{- if $isTable -}}
     {{- if not (or (has $key $integrations) (has $key $last)) }}{{ $core = append $core $key }}{{ end -}}
   {{- else -}}
     {{- $_ := set $globals $key $value -}}
