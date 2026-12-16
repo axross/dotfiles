@@ -4,14 +4,15 @@
 {{- if hasKey .config "windows" }}{{ $_ := unset .config.windows "sandbox" }}{{ end -}}
 {{- end -}}
 
-{{- define "codex-local" -}}
-{{- range list "apps" "hooks" -}}
-  {{- if hasKey $.local . }}{{ $_ := set $.config . (get $.local .) }}{{ end -}}
+{{- define "codex-ascii-fold" -}}
+{{- $path := .path -}}
+{{- range regexFindAll "[A-Z]" $path -1 -}}
+  {{- $path = replace . (lower .) $path -}}
 {{- end -}}
+{{- $_ := set . "path" $path -}}
 {{- end -}}
 
 {{- define "codex-axmb" -}}
-{{- template "codex-local" . -}}
 {{- template "codex-mac" . -}}
 {{- $_ := set . "eligible" (list
   ".local/share/chezmoi"
@@ -21,13 +22,11 @@
 {{- end -}}
 
 {{- define "codex-pbmb" -}}
-{{- template "codex-local" . -}}
 {{- template "codex-mac" . -}}
 {{- $_ := set . "eligible" (list ".local/share/chezmoi") -}}
 {{- end -}}
 
 {{- define "codex-axpc" -}}
-{{- template "codex-local" . -}}
 {{- $_ := set .config "windows" (mergeOverwrite (get .config "windows" | default dict) (dict "sandbox" "elevated")) -}}
 {{- $_ := set . "eligible" (list ".local/share/chezmoi" "repository/runners") -}}
 {{- end -}}
@@ -59,7 +58,7 @@
 {{- end -}}
 
 {{- $config := dict -}}
-{{- if trim .chezmoi.stdin -}}
+{{- if .chezmoi.stdin -}}
   {{- $config = fromToml .chezmoi.stdin -}}
 {{- end -}}
 {{- if hasKey $config "default_permissions" -}}
@@ -121,10 +120,8 @@
   "opaqueWindows" false "surface" "#0d1117"
   "semanticColors" (dict "diffAdded" "#3fb950" "diffRemoved" "#f85149" "skill" "#bc8cff")) -}}
 {{- $_ := set $config "desktop" $desktop -}}
-{{- $local := pick $config "apps" "hooks" -}}
-{{- $_ := unset $config "apps" -}}
-{{- $_ := unset $config "hooks" -}}
-{{- $machine := dict "config" $config "local" $local "machine" .machine -}}
+{{- /* Local approvals and hooks always belong to the existing destination. */ -}}
+{{- $machine := dict "config" $config "machine" .machine -}}
 {{- with $machine -}}
   {{- if eq .machine "axmb" -}}
     {{ template "codex-axmb" . }}
@@ -136,18 +133,23 @@
     {{- fail "Unsupported Codex machine" -}}
   {{- end -}}
 {{- end -}}
-{{- $home := replace "\\" "/" .chezmoi.destDir | trimSuffix "/" -}}
+{{- $separator := "/" -}}
+{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|\\\\)` .chezmoi.destDir) -}}
+  {{- $separator = "\\" -}}
+{{- end -}}
+{{- $home := trimSuffix $separator .chezmoi.destDir -}}
 {{- $eligible := list -}}
 {{- range $machine.eligible -}}
-  {{- $path := printf "%s/%s" $home . -}}
-  {{- if eq $.machine "axpc" }}{{ $path = lower $path }}{{ end -}}
-  {{- $eligible = append $eligible $path -}}
+  {{- $relative := replace "/" $separator . -}}
+  {{- $key := dict "path" (printf "%s%s%s" $home $separator $relative) -}}
+  {{- if eq $.machine "axpc" }}{{ template "codex-ascii-fold" $key }}{{ end -}}
+  {{- $eligible = append $eligible $key.path -}}
 {{- end -}}
 {{- $projects := get $config "projects" | default dict -}}
 {{- range $path, $project := $projects -}}
-  {{- $match := $path -}}
-  {{- if eq $.machine "axpc" }}{{ $match = replace "\\" "/" $match | lower }}{{ end -}}
-  {{- if and (eq (get $project "trust_level") "trusted") (not (has $match $eligible)) -}}
+  {{- $key := dict "path" $path -}}
+  {{- if eq $.machine "axpc" }}{{ template "codex-ascii-fold" $key }}{{ end -}}
+  {{- if and (eq (get $project "trust_level") "trusted") (not (has $key.path $eligible)) -}}
     {{- $_ := unset $projects $path -}}
   {{- end -}}
 {{- end -}}
