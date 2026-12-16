@@ -1,7 +1,7 @@
 ---
 type: "Specification"
 title: "Codex starts inline on every machine"
-description: "Which TUI Codex starts on each machine, why it starts inline everywhere and not only inside Rex, which settings and launch options can override that, how /tui and an apply interact, and that no start has been observed yet."
+description: "Which TUI Codex starts on each machine, why it starts inline everywhere and not only inside Rex, which settings and launch options can override that, how /tui and an apply interact, and what was observed on each machine."
 ---
 
 # Codex starts inline on every machine
@@ -24,7 +24,8 @@ inside Rex ([Claude Code's TUI](./claude-code-tui.md)).
 
 Codex starts inline, without the alternate screen. Its output stays in the
 terminal's scrollback, and inside Rex in Rex's scrollback and `rex capture`.
-This is expected, not yet observed; see [Observed](#observed).
+[Observed](#observed) records the starts that confirmed the alternate-screen
+and scrollback parts; `rex capture` was not checked.
 
 ## Scope
 
@@ -71,4 +72,18 @@ later version.
 
 ## Observed
 
-Not yet observed.
+On 2026-12-16, after the apply that wrote both keys, the maintainer started
+`codex` in a Rex pane and at a prompt outside Rex on each machine (the
+maintainer's report). Every start stayed off the alternate screen: the prompt
+line from before the launch stayed above Codex's output, and the output stayed
+in the terminal's scrollback after Codex exited.
+
+| Machine | Result | Codex |
+| --- | --- | --- |
+| `axmb` | Inline inside and outside Rex. | codex-cli 0.177.4 |
+| `pbmb` | Inline inside and outside Rex. | Not reported. |
+| `axpc` | Inline inside and outside Rex. | Not reported. |
+
+The `axmb` version was read after the starts. `rex capture` was not part of
+the check, and the Rex version and the terminal used outside Rex were not
+recorded.
