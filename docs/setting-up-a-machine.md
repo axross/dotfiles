@@ -214,9 +214,10 @@ managed PowerShell profile sets it only in a terminal where Claude Code is typed
 at the prompt. A command started by `rex run` does not load the profile
 (maintainer's report, `axpc`, 2026-12-14, with
 `rex run --keep-open -- cmd /c "set REX_BLOCK & set MISE_SHELL"`). The COMMAND
-of `rex split`, `rex new` and `rex window new` behaves the same: on `axpc` on
-2026-12-15 (Rex 1.0.1), after the server step below, each of them printed
-`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL` (the
+of `rex split` and `rex window new` behaves the same: on `axpc` on 2026-12-15
+(Rex 1.0.1), after the server step below, each of them printed
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL`, and a `rex new`
+start also had the variable (the
 [TUI page](./claude-code-tui.md#the-windows-server-flag) quotes the commands).
 So the Rex server's environment has to carry the variable
 ([why](./claude-code-tui.md#why)). The step is manual and outside chezmoi,
@@ -229,9 +230,10 @@ after the server step, commands started by `rex run`, `rex split`,
 `rex window new` and `rex new` carried the variable. The route exercised is the
 maintainer's report (the date it ran is not recorded):
 `rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
-then, from outside Rex, `rex server stop` followed by `rex server install --user`.
-The order of that route relative to the observations is not recorded. These
-were not exercised, so each is documentation, not exercised:
+then, from outside Rex, `rex server stop` followed by
+`rex server install --user`. The order of that route relative to the
+observations is not recorded. The following were not exercised, so each is
+documentation, not exercised:
 
 - autostart after `rex server stop` (step 4's last sentence relies on it);
 - carrying over earlier flags (steps 1 and 2);
@@ -254,7 +256,8 @@ observations with their commands.
    When the `Rex Server` value is absent, there are no flags to carry over. When
    the second command lists a service, the step does not apply.
 
-   On `axpc` on 2026-12-15, after the step, the check session read the `Rex Server` value
+   On `axpc` on 2026-12-15, after the step, a Rex check session opened from
+   `pbmb` with `rex -S axpc new --keep-open` read the `Rex Server` value
    (`"C:\Program Files\Rex Server\rex.exe" server start --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`)
    and found no `RexServer-*` service. The commands it used are not recorded, so
    these two commands are not shown to have been run as written.
@@ -292,7 +295,8 @@ observations with their commands.
    (documentation, not exercised).
 
    This command was not run in that exact form. The check on `axpc` on
-   2026-12-15 used `cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`.
+   2026-12-15 used
+   `cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`.
 
 The flag does not outlive a server started any other way, `rex server uninstall`
 or a disabled startup entry; [the page on the TUI](./claude-code-tui.md#the-windows-server-flag)
