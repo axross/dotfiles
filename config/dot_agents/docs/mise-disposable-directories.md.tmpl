@@ -128,6 +128,8 @@ ver_ok() ( LC_ALL=C; v=$1
   case $n in '' | [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*) exit 1 ;; esac )
 # Worktree roots listed by a repository, from the NUL-separated form; a failing command fails the function.
 wt_roots() ( set -o pipefail; git -C "$1" worktree list --porcelain -z | tr '\0' '\n' | sed -n 's/^worktree //p' )
+# The NUL-separated worktree list of a repository as lines; a failing git fails the function, not just tr.
+wt_list() ( set -o pipefail; git -C "$1" worktree list --porcelain -z | tr '\0' '\n' )
 # The trust check as 'trusted|untrusted<TAB>resolved path' lines.
 trust_lines() (
   out=$(mise -C "$1" trust --show) || exit 1
@@ -154,6 +156,7 @@ prov_ok() (
   from=$(git -C "$1" reflog show --format=%gs "$br" | tail -n 1)
   case $from in 'branch: Created from '*) from=${from#'branch: Created from '} ;; *) echo 'provenance unknown: ask the human'; exit 1 ;; esac
   from=${from#refs/}
+  LC_ALL=C
   case $from in
     '' | HEAD | *[!A-Za-z0-9._/-]*) ref= ;;
     heads/* | remotes/origin/*) ref=refs/$from ;;
@@ -202,7 +205,7 @@ prov_ok "$dir"
 
 ### A clone
 
-A clone gets one of two routes. In both, the source's `origin` is the trusted checkout's `origin` remote.
+A clone gets one of two routes. In both, the clone's `origin` must be the trusted checkout itself, that is, an absolute path that resolves by the path rule to the checkout's root, or the trusted checkout's own `origin` URL; and the clone's directory must not lie inside a submodule (`git -C <clone> rev-parse --show-superproject-working-tree` prints nothing). A clone of any other repository follows the ask rule.
 
 - **(a)** The clone's own `origin` URL equals the trusted checkout's `origin` URL, and its branch passes the provenance test above.
 - **(b)** The agent creates its working branch in the clone from `origin/<default branch>`, so that the oldest reflog entry reads `Created from origin/<default branch>`. The default branch comes from the trusted checkout (`git -C <trusted> symbolic-ref --short refs/remotes/origin/HEAD`), never from the clone, whose `origin/HEAD` points at the source's checked-out branch. When the trusted checkout has no value, the ask rule applies.
@@ -214,14 +217,20 @@ A clone made from a local checkout path has that path as its `origin`, so it tak
 # Set first: $clone and $trusted. Prints 'clone ok' or the reason it fails; run the helper block first.
 if (-not (Test-InTemp $clone)) { 'clone is not strictly inside a temporary area: ask the human'; return }
 if (-not (Test-TrustedSource $trusted)) { 'the checkout is not a trusted source: ask the human'; return }
+$ourl = git -C $clone remote get-url origin
+if ($LASTEXITCODE -ne 0 -or -not $ourl) { 'the clone has no origin: ask the human'; return }
+$turl = git -C $trusted remote get-url origin
+$same = ($LASTEXITCODE -eq 0 -and $turl -and $ourl -ceq $turl)
+if (-not $same -and [System.IO.Path]::IsPathRooted($ourl)) { $same = (Get-RealPath $ourl) -ieq (Get-RealPath $trusted) }
+if (-not $same) { 'the clone origin is neither the trusted checkout nor its origin URL: ask the human'; return }
+if (git -C $clone rev-parse --show-superproject-working-tree) { 'inside a submodule: ask the human'; return }
 $def = git -C $trusted symbolic-ref --short refs/remotes/origin/HEAD
 if ($LASTEXITCODE -ne 0 -or -not $def) { 'no default branch in the trusted checkout: ask the human'; return }
 $br = git -C $clone symbolic-ref --short -q HEAD
 if ($LASTEXITCODE -ne 0 -or -not $br) { 'detached HEAD: ask the human'; return }
 $first = (git -C $clone reflog show --format=%gs $br | Select-Object -Last 1)
 if ($first -ceq "branch: Created from $def") { 'clone ok: route (b)'; return }
-$url = git -C $trusted remote get-url origin
-if ($url -and (git -C $clone remote get-url origin) -ceq $url) { Test-Provenance $clone } else { 'clone origin differs: ask the human' }
+if ($turl -and $ourl -ceq $turl) { Test-Provenance $clone } else { 'clone origin differs: ask the human' }
 ```
 {{ else -}}
 ```sh
@@ -229,11 +238,18 @@ if ($url -and (git -C $clone remote get-url origin) -ceq $url) { Test-Provenance
 clone_ok() (
   in_temp "$1" || { echo 'clone is not strictly inside a temporary area: ask the human'; exit 1; }
   src_trusted "$2" || { echo 'the checkout is not a trusted source: ask the human'; exit 1; }
+  ourl=$(git -C "$1" remote get-url origin) && [ -n "$ourl" ] || { echo 'the clone has no origin: ask the human'; exit 1; }
+  turl=$(git -C "$2" remote get-url origin 2>/dev/null) || turl=
+  same=no
+  [ -n "$turl" ] && [ "$ourl" = "$turl" ] && same=yes
+  case $ourl in /*) [ "$(real "$ourl")" = "$(real "$2")" ] && same=yes ;; esac
+  [ "$same" = yes ] || { echo 'the clone origin is neither the trusted checkout nor its origin URL: ask the human'; exit 1; }
+  [ -z "$(git -C "$1" rev-parse --show-superproject-working-tree)" ] || { echo 'inside a submodule: ask the human'; exit 1; }
   def=$(git -C "$2" symbolic-ref --short refs/remotes/origin/HEAD) && [ -n "$def" ] || { echo 'no default branch in the trusted checkout: ask the human'; exit 1; }
   br=$(git -C "$1" symbolic-ref --short -q HEAD) || { echo 'detached HEAD: ask the human'; exit 1; }
   first=$(git -C "$1" reflog show --format=%gs "$br" | tail -n 1)
   [ "$first" = "branch: Created from $def" ] && { echo 'clone ok: route (b)'; exit 0; }
-  url=$(git -C "$2" remote get-url origin) && [ -n "$url" ] && [ "$(git -C "$1" remote get-url origin)" = "$url" ] || { echo 'clone origin differs: ask the human'; exit 1; }
+  [ -n "$turl" ] && [ "$ourl" = "$turl" ] || { echo 'clone origin differs: ask the human'; exit 1; }
   prov_ok "$1" && echo 'clone ok: route (a)'
 )
 clone_ok "$clone" "$trusted"
@@ -333,17 +349,19 @@ Create the **neutral directory** first. It is an empty directory that the agent 
 # Creates the neutral directory and prints it. Remove it afterwards by its literal path, in a command of its own.
 $neutral = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString('N')))).FullName
 $out = mise -C $neutral trust --show
-if ($LASTEXITCODE -ne 0 -or ($out -cmatch ': untrusted')) { 'no neutral directory: keep the uninstall for the maintainer'; Remove-Item -LiteralPath $neutral } else { "Scratch directory: $neutral" }
+if ($LASTEXITCODE -ne 0 -or ($out -cmatch ': untrusted')) { 'no neutral directory: do not install; ask the human'; Remove-Item -LiteralPath $neutral } else { "Scratch directory: $neutral" }
 ```
 {{ else -}}
 ```sh
 # Creates the neutral directory and prints it. Remove it afterwards by its literal path, in a command of its own.
-neutral=$(mktemp -d "${TMPDIR:-/tmp}/mise-neutral.XXXXXXXX") &&
-  out=$(mise -C "$neutral" trust --show) &&
-  case $out in
-    *untrusted*) echo 'no neutral directory: keep the uninstall for the maintainer'; rmdir "$neutral" ;;
-    *) printf 'Scratch directory: %s\n' "$neutral" ;;
-  esac
+if neutral=$(mktemp -d "${TMPDIR:-/tmp}/mise-neutral.XXXXXXXX") && out=$(mise -C "$neutral" trust --show) &&
+  case $out in *untrusted*) false ;; *) true ;; esac; then
+  printf 'Scratch directory: %s\n' "$neutral"
+else
+  [ -n "${neutral:-}" ] && rmdir "$neutral"
+  unset neutral
+  echo 'no neutral directory: do not install; ask the human'
+fi
 ```
 {{ end -}}
 
@@ -377,13 +395,15 @@ foreach ($e in $new) {
 {{ else -}}
 ```sh
 # Set first: dir (the disposable directory) and neutral. Run the helper block first.
+jq --version >/dev/null 2>&1 || echo 'jq does not run: the two listings print below, compare them by eye'
 if before=$(mise -C "$neutral" ls --installed --json); then
   mise -C "$dir" install; echo "install rc=$?"
   if after=$(mise -C "$neutral" ls --installed --json); then
     jq -nr --argjson b "$before" --argjson a "$after" '
       def n: to_entries[] | .key as $t | .value[] | "\($t)@\(.version)";
       ([$a | n]) - ([$b | n]) | .[]
-      | if test("\\A[A-Za-z0-9][A-Za-z0-9@._:/-]*@[A-Za-z0-9][A-Za-z0-9._+-]*\\z") then "record: \(.)" else "reject: \(@json)" end'
+      | if test("\\A[A-Za-z0-9][A-Za-z0-9@._:/-]*@[A-Za-z0-9][A-Za-z0-9._+-]*\\z") then "record: \(.)" else "reject: \(@json)" end' ||
+      { echo 'jq failed: compare the two listings by eye'; printf 'before: %s\nafter: %s\n' "$before" "$after"; }
   else
     echo 'after-listing failed: report the install as unrecorded'
   fi
@@ -404,7 +424,7 @@ The record goes where the work keeps its state, as relative entries only: no abs
 
 Before it returns, an agent removes each clone and work directory that it created, as the cleanup below sets out. Its report hands its caller only the record of the directories that remain, and the version list.
 
-A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](~/.agents/docs/rex.md), whose filter removes `@` and `/`. It otherwise removes the directory or asks the human before it ends.
+A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](~/.agents/docs/rex.md), whose filter removes `@` and `/`. Any other session removes the directory or asks the human before it ends.
 
 ## Clean up
 
@@ -444,6 +464,8 @@ A directory that stays keeps everything, including its record.
 
 Untrust each recorded directory with `mise -C <that dir> trust --untrust -- <that dir>`. It removes the directory's trust whether or not the directory holds a config, and it succeeds for a path that holds no record. It fails for a path that does not exist, whatever the `-C`, and the record then stays, so that a new directory at the same path inherits it.
 
+A clone or work directory that is gone has no source to check, so the holder keeps its record and reports it; only a gone worktree with a source can take the steps below.
+
 When the path is gone and nothing occupies it or its worktree root, the holder recreates the path as an empty directory, untrusts it with that directory as `-C` and `--` before the path, and removes only the levels it created, one at a time and non-recursively. `mise trust --show` does not list the recreated empty directory as trusted, but untrusting it removes the record. The report says that the untrust of a recreated path was issued.
 
 **Occupied** means that anything exists at the path or at the worktree's top directory, or that the source's `git worktree list --porcelain` has an entry there. If anything occupies either, keep that record and report it. A recorded subdirectory that vanished inside a worktree that still exists is likewise kept and reported. This worktree root is a different thing from the `<repo>.worktrees` directory that [Rex child sessions](~/.agents/docs/rex.md) calls `root`.
@@ -460,6 +482,7 @@ function Get-GonePath([string]$p) {
   while (-not (Test-Path -LiteralPath $p)) { $rest = '\' + (Split-Path -Leaf $p) + $rest; $parent = Split-Path -Parent $p; if (-not $parent) { break }; $p = $parent }
   (Get-RealPath $p) + $rest
 }
+$rel = $rel.TrimEnd("`r")
 if (-not (Test-DirEntry $rel)) { "reject: $rel"; return }
 $root = $dir.TrimEnd('\', '/'); $target = if ($rel -ceq '.') { $root } else { Join-Path $root ($rel -replace '/', '\') }
 $here = { param($p) [bool](Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue) }
@@ -520,7 +543,7 @@ untrust_entry() (
   { [ -e "$target" ] || [ -L "$target" ] || [ -e "$root" ] || [ -L "$root" ]; } &&
     { echo "keep: $2 is occupied, or vanished inside a directory that still exists"; exit 1; }
   [ -n "$3" ] || { echo "keep: $root is gone and has no source to check"; exit 1; }
-  list=$(git -C "$3" worktree list --porcelain -z | tr '\0' '\n') || { echo 'keep: the source listing failed'; exit 1; }
+  list=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
   want=$(gone_path "$root")
   hit=$(printf '%s\n' "$list" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done)
   if [ -n "$hit" ]; then
@@ -528,7 +551,7 @@ untrust_entry() (
     [ "$4" = yes ] && [ "$(printf '%s\n' "$only" | grep -c .)" = 1 ] && [ "$(gone_path "$only")" = "$want" ] ||
       { echo "keep: the source still lists $root"; exit 1; }
     git -C "$3" worktree prune || { echo 'keep: prune failed'; exit 1; }
-    again=$(git -C "$3" worktree list --porcelain -z | tr '\0' '\n') || { echo 'keep: the source listing failed'; exit 1; }
+    again=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
     printf '%s\n' "$again" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done | grep -q yes &&
       { echo 'keep: the entry is still listed'; exit 1; }
   fi
@@ -549,7 +572,7 @@ untrust_entry "$dir" "$rel" "$src" "$created"
 
 ### Remove
 
-Stop any process that the agent started from a recorded version. Then remove the clone or work directory by its literal path, in a command of its own, never through a variable, a glob or a parent:
+Remove does not proceed after an untrust that failed: the agent keeps the directory and its record, and reports the failure. Stop any process that the agent started from a recorded version. Then remove the clone or work directory by its literal path, in a command of its own, never through a variable, a glob or a parent:
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -567,13 +590,13 @@ When the host denies the removal, keep the directory and its record, and report 
 
 This step runs with `-C` a neutral directory: an empty directory that the agent creates in a temporary area for it, whose trust check lists nothing untrusted (the neutral-directory block above). It removes that directory afterwards by its literal path, in a command of its own.
 
-Read `mise -C <neutral dir> ls --prunable --json`. For each version in the record that it lists, run `mise -C <neutral dir> uninstall --dry-run -- <tool>@<exact version>`. When its `uninstall` line names exactly that version, run the same command without `--dry-run`. In this cleanup, never use `--all`, `--project` or `mise prune`. `uninstall` removes the version's install directory, its shims and its per-version cache for every project; mise offers no protection to a process that another session started from it. A prefix that matches several versions fails, which is why the entry carries the exact version. `--dry-run` for a version that is not installed prints only a warning and exits 0, so the check requires the `uninstall` line.
+Read `mise -C <neutral dir> ls --prunable --json`. For each version in the record that it lists, run `mise -C <neutral dir> uninstall --dry-run -- <tool>@<exact version>`. When its `uninstall` line names exactly that version, run the same command without `--dry-run`. In this cleanup, never use `--all`, `--project` or `mise prune`. `uninstall` removes the version's install directory, its shims and its per-version cache for every project; mise offers no protection to a process that another session started from it. A prefix that matches several versions fails, which is why the entry carries the exact version. `--dry-run` for a version that is not installed prints only a warning and exits 0, so the check requires the `uninstall` line. With `--quiet` or `MISE_QUIET` set, `--dry-run` prints no such line and every version is kept for the human, so run these commands without it.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
 # Set first: $neutral and $versions (the recorded version entries). Run the helper block first.
 $pj = mise -C $neutral ls --prunable --json
-if ($LASTEXITCODE -ne 0) { 'cannot list prunable versions: keep every version for the maintainer'; return }
+if ($LASTEXITCODE -ne 0) { 'cannot read the prunable list: keep every version for the human'; return }
 $o = ($pj -join "`n") | ConvertFrom-Json
 $prunable = @(foreach ($p in $o.PSObject.Properties) { foreach ($v in $p.Value) { '{0}@{1}' -f $p.Name, $v.version } })
 foreach ($v in $versions) {
@@ -581,16 +604,15 @@ foreach ($v in $versions) {
   if (-not (Test-VersionEntry $v)) { "reject: $v"; continue }
   if ($prunable -cnotcontains $v) { "kept (not prunable): $v"; continue }
   $out = mise -C $neutral uninstall --dry-run -- $v 2>&1 | ForEach-Object { "$_".TrimEnd("`r") }
-  if (-not ($out | Where-Object { $_ -cmatch ('^mise ' + [regex]::Escape($v) + '\s+uninstall$') })) { "kept for the maintainer: mise uninstall -- $v"; continue }
+  if (-not ($out | Where-Object { $_ -cmatch ('^mise ' + [regex]::Escape($v) + '\s+uninstall$') })) { "kept for the human: mise uninstall -- $v"; continue }
   mise -C $neutral uninstall -- $v
-  if ($LASTEXITCODE -eq 0) { "uninstalled: $v" } else { "kept for the maintainer: mise uninstall -- $v" }
+  if ($LASTEXITCODE -eq 0) { "uninstalled: $v" } else { "kept for the human: mise uninstall -- $v" }
 }
 ```
 {{ else -}}
 ```sh
 # Set first: neutral and versions (the recorded version entries, one per line). Run the helper block first.
-if pj=$(mise -C "$neutral" ls --prunable --json); then
-  prunable=$(printf '%s' "$pj" | jq -r 'to_entries[] | .key as $t | .value[] | "\($t)@\(.version)"')
+if pj=$(mise -C "$neutral" ls --prunable --json) && prunable=$(printf '%s' "$pj" | jq -r 'to_entries[] | .key as $t | .value[] | "\($t)@\(.version)"'); then
   printf '%s\n' "$versions" | while IFS= read -r v; do
     ver_ok "$v" || { echo "reject: $v"; continue; }
     printf '%s\n' "$prunable" | grep -qxF -- "$v" || { echo "kept (not prunable): $v"; continue; }
@@ -598,11 +620,11 @@ if pj=$(mise -C "$neutral" ls --prunable --json); then
     if printf '%s\n' "$out" | awk -v want="$v" '$1=="mise" && $2==want && $3=="uninstall" {ok=1} END{exit !ok}' && mise -C "$neutral" uninstall -- "$v"; then
       echo "uninstalled: $v"
     else
-      echo "kept for the maintainer: mise uninstall -- $v"
+      echo "kept for the human: mise uninstall -- $v"
     fi
   done
 else
-  echo 'cannot list prunable versions: keep every version for the maintainer'
+  echo 'cannot read the prunable list: keep every version for the human'
 fi
 ```
 {{ end -}}
@@ -611,7 +633,7 @@ fi
 
 - A directory that stays because of [Decide](#decide) keeps its trust, its versions and its record. One whose removal the host denies after [Untrust](#untrust) keeps its versions and record, and the report says that its trust was already removed.
 - A recorded version that is not prunable stays in the record, and each later cleanup from that record checks it again. When no recorded directory remains, the version is dropped and reported as kept in use.
-- When no neutral directory's trust check lists nothing untrusted, as on Windows when the profile holds an untrusted config, the uninstall is kept for the maintainer. The version stays in the report with its exact `uninstall` command and is not dropped.
+- When no neutral directory's trust check lists nothing untrusted, as on Windows when the profile holds an untrusted config, the uninstall is kept for the human. The version stays in the report with its exact `uninstall` command and is not dropped.
 - The report lists what the agent trusted, installed, untrusted, removed, uninstalled and kept, with the reason for each kept item.
 
 ## The rest of Installing Tools still applies
