@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Change delivery"
-description: "Plan and deliver a repository change, apply a merged change to each affected machine, complete its tracking issue and recover interrupted delivery."
+description: "Plan and deliver a repository change, apply a merged change to each affected machine, release the mise trust and installed versions a run recorded, complete its tracking issue and recover interrupted delivery."
 ---
 
 # Change delivery
@@ -511,6 +511,66 @@ deletes the run's local branch, which cannot happen while that branch is checked
 out in the source checkout, and the apply above moves the checkout to `main`. So
 the run applies first and releases its recorded resources afterwards, and a stop
 before the apply leaves both undone.
+
+### Release the mise trust and versions a run recorded
+
+A run that works in a disposable directory of a trusted checkout, as the
+[procedure](../../config/dot_agents/docs/mise-disposable-directories.md.tmpl)
+defines it, can leave mise trust and installed tool versions behind. The run
+records them as created resources, and Release frees them in the order below.
+The departure from Loop Engineering's Release a Finished Change is in
+[the register entry](../governance/skill-exceptions/mise-trust-and-install-release.md).
+The checkout has no root mise config yet, so until the maintainer adds and
+trusts one no worktree of this repository passes the procedure's trusted-source
+test, and the worktree record below stays empty. A child session's worktree under
+[Rex child sessions](./ai-agents/child-sessions.md) is outside the procedure and
+outside this record.
+
+**What is recorded.**
+
+- A run records each worktree under the source checkout root that is a
+  disposable directory in which it ran a bare `mise install` or granted trust,
+  with that worktree's trusted directories.
+- It also records the run's list of newly installed versions, including those
+  from an outside-root worktree's install, so that Release's `mise ls --prunable`
+  check keeps a version whose worktree still exists.
+- These go in run state as created resources, at the next checkpoint and before
+  the run stops or hands off. The ready report's list of created resources that
+  a later release will free or keep names the run's mise trust and version
+  records.
+
+**How entries are identified.**
+
+- A worktree is identified by its path relative to the source checkout root.
+- Each trusted directory is identified relative to its worktree.
+- Each version is recorded as `tool@exact-version`.
+- Release rejects a recorded entry that fails the procedure's strict entry form
+  (including an absolute path, a `..` component, a leading `-` and shell
+  metacharacters), or whose resolved path, symlinks followed, leaves its
+  worktree.
+- A worktree outside the source root is not written to run state, and is
+  reported as kept. Its versions still enter the run-wide list. If every
+  recorded worktree is outside the root, Release drops the version at the first
+  Release as kept in use, and nothing uninstalls it after that worktree is
+  removed.
+
+**At each Release entry,** for each recorded worktree:
+
+1. Release first decides whether it will remove the worktree or the worktree is
+   already gone. If neither, it keeps the entry.
+2. Otherwise, it untrusts the recorded directories as the procedure's Untrust
+   step sets out.
+3. It stops the run's recorded processes and performs the working-copy removal
+   it already performs.
+4. After the removal, it runs the procedure's Uninstall step over the whole
+   version list. It drops a version only when no recorded worktree remains, and
+   never drops one kept for the maintainer.
+
+A host-owned worktree is left to the host, as Release says. Its recorded trust
+is cleaned up at a later Release entry, once the worktree is gone. The
+procedure is a `.tmpl` file, so its steps have no rendered anchors; this
+paragraph names them by their headings, Decide, Untrust, Remove, Uninstall and
+Keep and report.
 
 ### Hand off the other machines
 

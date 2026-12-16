@@ -171,7 +171,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 18 on macOS, 17 on Windows
+chezmoi "${check_args[@]}" managed --include files                           # 19 on macOS, 18 on Windows
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -371,7 +371,7 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints seventeen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints eighteen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |

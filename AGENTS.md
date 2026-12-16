@@ -46,6 +46,7 @@ distinguishes, so a session does not have to open the index for one of these.
 | The Claude CI review workflow or its secret | [Claude review adapter](./docs/operations/ci/claude-review-adapter.md) |
 | Adding, renaming, or correcting a document under `docs/` | [Documentation](./docs/contributing/documentation.md) |
 | The machine agreement's child-session rules, or `~/.agents/docs/rex.md` | [Child sessions in Rex](./docs/contributing/ai-agents/child-sessions.md) |
+| The machine agreement's mise trust rules, or `~/.agents/docs/mise-disposable-directories.md` | [mise tools](./docs/installation/mise.md) |
 
 ## Response Approach
 
@@ -156,7 +157,7 @@ layout belongs to [Agent Skills](./docs/contributing/ai-agents/skill-conventions
 | `config/` | Home-relative chezmoi source files, attributes and templates |
 | `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` | Static machine registry and shared validation template |
 | `config/.skill-locks/` | Each machine's CLI-generated global lockfile, included as literal bytes |
-| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` |
+| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` and `~/.agents/docs/mise-disposable-directories.md` |
 | `config/dot_claude/` | Installed Claude settings, hook, status line and host mechanics |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools with the Windows machine additions, deployed as mise's global config |
