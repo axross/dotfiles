@@ -183,7 +183,7 @@ The protocol meets this repository's rules in these ways:
 
 ## Why the document is a template
 
-The commands differ by operating system: POSIX shell on macOS, PowerShell 7 on
+The Rex commands differ by operating system: Bash or Zsh on macOS, PowerShell 7 on
 Windows (process ancestry, `$LASTEXITCODE` checks, the sanitizer, and `Directory.Delete`
 instead of `rmdir`). One source with an OS branch renders each machine's file, and
 the deployed file names no project, no issue and no machine.
