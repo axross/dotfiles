@@ -129,9 +129,9 @@ worktree, and agents do not edit those files.
 
 ## How this meets Loop Engineering here
 
-A loop-driving parent records each child's purpose names, worktree name and branch
-(relative, no IDs or absolute paths) in public run state at its checkpoints.
-Full session/window/block IDs, raw creation responses, process identities and
+A loop-driving parent records each child's role, relative worktree name and branch
+only in public run state at its checkpoints. Rex purpose names, full
+session/window/block IDs, raw creation responses, process identities and
 absolute paths stay in private session state for launch reconciliation and
 cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
 [Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
@@ -194,10 +194,13 @@ checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner))
 
 Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
 files once it is reached. If the global file counts toward it (an inference), this
-repository's own `AGENTS.md` is already cut today: before this change
+repository's own `AGENTS.md` could be cut. Historical measurements from the
+2026-12-15 introduction were as follows: before that change
 `~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
-`~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) is 23,661 bytes on
-`axmb` and the new section is 2,984 bytes. The section is held to at most 3,072
+`~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) was 23,661 bytes on
+`axmb` and the new section was 2,984 bytes. These are historical figures, not
+current measurements; use [Agreement text](../testing/verification-commands.md#agreement-text)
+to measure all three current renders and the combined figure. The section is held to at most 3,072
 bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the

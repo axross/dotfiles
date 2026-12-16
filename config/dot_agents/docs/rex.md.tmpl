@@ -37,25 +37,25 @@ A Rex session groups related work, a tab is a switchable layout, and every pane 
 
 An agent conversation is an agent session, not a Rex session. Record full returned IDs separately from display names and worktree names. Names may repeat; they never authorize input, retries or deletion. Never operate an existing Rex session, window or block without its explicit ID. Before using a recorded block, inspect it and verify its session and window membership. Stop on missing or conflicting identity.
 
-The examples below open ordinary shells. Choose purpose names for your task and record each creation response privately in the session before the next step. Never put raw responses, terminal IDs or absolute paths in public issues, pull requests or committed run state. `new` names the session and first window, but its first block needs a separate rename. `window new` also needs that block rename. A failed rename leaves the created shell in place: inspect and rename that same ID, never create another one to fix its name.
+The examples below open ordinary shells. Choose purpose names for your task and record each creation response privately in the session before the next step. Public run state may record the role, relative worktree name and branch only; keep Rex names and IDs, raw responses and absolute paths private. `new` names the session and first window, but its first block needs a separate rename. `window new` also needs that block rename. A failed rename leaves the created shell in place: inspect and rename that same ID, never create another one to fix its name.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
 $created = rex new 'Checkout' --window 'Payment failures' --json
 Test-Exit 'rex new'
+$created
 $s = $created | jq -er '.session_id'; Test-Exit 'session id'
 $w = $created | jq -er '.initial_windows[0].window_id'; Test-Exit 'window id'
 $b = $created | jq -er '.initial_windows[0].block_ids[0]'; Test-Exit 'block id'
 rex block rename -s $s -w $w $b 'Trace retries'
 Test-Exit 'name first pane'
-# Another shell tab in this recorded session:
 $created = rex window new -s $s 'Compare receipts' --json
 Test-Exit 'rex window new'
+$created
 $w = $created | jq -er '.window_id'; Test-Exit 'window id'
 $b = $created | jq -er '.block_ids[0]'; Test-Exit 'block id'
 rex block rename -s $s -w $w $b 'Inspect receipts'
 Test-Exit 'name first pane'
-# An additional shell beside that explicit block:
 rex split -s $s -w $w -b $b --label 'Compare totals' --json
 Test-Exit 'rex split'
 ```
@@ -63,16 +63,16 @@ Test-Exit 'rex split'
 {{ else -}}
 ```sh
 created=$(rex new 'Checkout' --window 'Payment failures' --json) &&
+printf '%s\n' "$created" &&
 s=$(printf '%s' "$created" | jq -er '.session_id') &&
 w=$(printf '%s' "$created" | jq -er '.initial_windows[0].window_id') &&
 b=$(printf '%s' "$created" | jq -er '.initial_windows[0].block_ids[0]') &&
 rex block rename -s "$s" -w "$w" "$b" 'Trace retries' &&
-# Another shell tab in this recorded session:
 created=$(rex window new -s "$s" 'Compare receipts' --json) &&
+printf '%s\n' "$created" &&
 w=$(printf '%s' "$created" | jq -er '.window_id') &&
 b=$(printf '%s' "$created" | jq -er '.block_ids[0]') &&
 rex block rename -s "$s" -w "$w" "$b" 'Inspect receipts' &&
-# An additional shell beside that explicit block:
 rex split -s "$s" -w "$w" -b "$b" --label 'Compare totals' --json
 ```
 
@@ -85,22 +85,26 @@ A session decides its role from these facts:
 
 - `REX_PARENT_BLOCK` set and non-empty means this session is a child. A child starts no child; it asks the human instead.
 - `REX_BLOCK` can be stale or empty, so check it with `rex block inspect "{{ $blk }}" --json` first. The bare form falls back to the focused block, which may be someone else's pane. It exits 2 on an empty id and 3 on an unknown one.
-- Before a parent starts a child, it proves that its pane is its own. `rex block call -b "{{ $blk }}" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the parent's own process ancestry. Otherwise the parent starts no child and asks the human. The foreground pid it prints is the value the child later receives as `REX_PARENT_PID`.
+- Before a parent starts a child, it proves that its pane is its own. `rex block call -b "{{ $blk }}" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the parent's own process ancestry. Otherwise the parent starts no child and asks the human. The foreground PID it records is the value the child later receives as `REX_PARENT_PID`.
 - Codex can run commands through a shared background daemon (inferred from `codex --help`'s `--no-daemon` and `codex features list`'s `daemon_auto_start`), whose environment could carry another pane's `REX_BLOCK`. A Codex child is therefore always launched with `--no-daemon`. A Codex parent that passes the ancestry check below with its own `REX_BLOCK` needs nothing more; one that does not has to be started with `--no-daemon` by the human. Whether a plain Codex parent passes is unverified.
+
+Define the check function in the same shell invocation as every block that calls it. Initially run the full block below and keep its recorded block, window, Rex session and foreground PID in private session state. At launch, restore those original values and define the function again without re-running the initial recording lines: replacing the record with live values would hide a moved parent.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-& {
+function Get-ParentIdentity($blockId, $expectedSession, $expectedWindow) {
   if ($env:REX_PARENT_BLOCK) { throw 'this session is a child' }
-  if (-not $env:REX_BLOCK) { throw 'REX_BLOCK is empty' }
-  rex block inspect $env:REX_BLOCK *> $null
-  Test-Exit 'rex block inspect (REX_BLOCK is stale)'
-  $proc = rex block call -b $env:REX_BLOCK process
+  if (-not $blockId -or $env:REX_BLOCK -ne $blockId) { throw 'parent block is empty or changed' }
+  $inspectArgs = @('block', 'inspect', $blockId, '--json')
+  if ($expectedSession) { $inspectArgs += @('-s', $expectedSession, '-w', $expectedWindow) }
+  $identity = rex @inspectArgs
+  Test-Exit 'inspect parent block'
+  $identity | jq -e --arg b $blockId '.block.block_id == $b and (.session_id | type == "string" and length > 0) and (.block.window_id | type == "string" and length > 0)' | Out-Null
+  Test-Exit 'parent identity'
+  $proc = rex block call -b $blockId process
   Test-Exit 'rex block call'
-  $childPid = $proc | jq -er '.child.pid'
-  Test-Exit 'child pid'
-  $fgPid = $proc | jq -er '.foreground.pid'
-  Test-Exit 'foreground pid'
+  $childPid = $proc | jq -er '.child.pid'; Test-Exit 'child pid'
+  $fgPid = $proc | jq -er '.foreground.pid'; Test-Exit 'foreground pid'
   $chain = @(); $p = $PID
   while ($p -gt 0 -and $chain.Count -lt 64) {
     $chain += $p
@@ -109,16 +113,29 @@ A session decides its role from these facts:
     $p = $row.ParentProcessId
   }
   if (($chain -notcontains [int]$childPid) -or ($chain -notcontains [int]$fgPid)) { throw 'this pane is not this session''s own' }
-  $fgPid   # the value for REX_PARENT_PID
+  $result = $identity | jq -c --arg pid $fgPid '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
+  Test-Exit 'parent identity record'
+  $result
 }
+$parentIdentity = Get-ParentIdentity $env:REX_BLOCK
+$parentIdentity
+$parentBlock = $parentIdentity | jq -er '.block_id'; Test-Exit 'parent block'
+$parentWindow = $parentIdentity | jq -er '.window_id'; Test-Exit 'parent window'
+$sessionId = $parentIdentity | jq -er '.session_id'; Test-Exit 'parent session'
+$parentPid = $parentIdentity | jq -er '.parent_pid'; Test-Exit 'parent pid'
 ```
 
 {{ else -}}
 ```sh
-(
+check_parent() (
+  block_id=$1
   [ -z "${REX_PARENT_BLOCK:-}" ] || { echo 'this session is a child' >&2; exit 1; }
-  { [ -n "${REX_BLOCK:-}" ] && rex block inspect "$REX_BLOCK" >/dev/null; } || { echo 'REX_BLOCK is empty or stale' >&2; exit 1; }
-  proc=$(rex block call -b "$REX_BLOCK" process) || exit 1
+  [ -n "$block_id" ] && [ "${REX_BLOCK:-}" = "$block_id" ] || { echo 'parent block is empty or changed' >&2; exit 1; }
+  inspect_args=(block inspect "$block_id" --json)
+  if [ -n "${2:-}" ]; then inspect_args+=(-s "$2" -w "$3"); fi
+  identity=$(rex "${inspect_args[@]}") || exit 1
+  printf '%s' "$identity" | jq -e --arg b "$block_id" '.block.block_id == $b and (.session_id | type == "string" and length > 0) and (.block.window_id | type == "string" and length > 0)' >/dev/null || exit 1
+  proc=$(rex block call -b "$block_id" process) || exit 1
   child_pid=$(printf '%s' "$proc" | jq -er '.child.pid') || exit 1
   fg_pid=$(printf '%s' "$proc" | jq -er '.foreground.pid') || exit 1
   pid=$$; seen_child=no; seen_fg=no
@@ -129,12 +146,18 @@ A session decides its role from these facts:
     [ -n "$pid" ] || break
   done
   { [ "$seen_child" = yes ] && [ "$seen_fg" = yes ]; } || { echo "this pane is not this session's own" >&2; exit 1; }
-  printf '%s\n' "$fg_pid"   # the value for REX_PARENT_PID
+  printf '%s' "$identity" | jq -c --arg pid "$fg_pid" '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
 )
+parent_identity=$(check_parent "${REX_BLOCK:-}") &&
+printf '%s\n' "$parent_identity" &&
+parent_block=$(printf '%s' "$parent_identity" | jq -er '.block_id') &&
+parent_window=$(printf '%s' "$parent_identity" | jq -er '.window_id') &&
+session_id=$(printf '%s' "$parent_identity" | jq -er '.session_id') &&
+parent_pid=$(printf '%s' "$parent_identity" | jq -er '.parent_pid')
 ```
 
 {{ end -}}
-After the ancestry check succeeds, read `rex block inspect <parent-block-id> --json`. Record `.session_id`, `.block.window_id` and `.block.block_id` as the parent session, window and block IDs. Require the last to equal the explicit parent block and all three to be non-empty. Check the window with `rex window inspect -s <parent-session-id> <parent-window-id> --json`. Every launch uses that verified session ID. Re-run the ancestry and membership checks immediately before creation; a stale or unverifiable parent is a stop, not permission to open work elsewhere.
+The launch blocks below call this function again after preparing the worktree and brief, then require every recorded identity field to match. A stale or unverifiable parent is a stop, not permission to open work elsewhere. Keep the original identity values when the session context resets; if they cannot be recovered, ask the human instead of replacing them.
 
 ## Launch arguments
 
@@ -174,11 +197,11 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
 3. **Check mise trust.** `claude` and `codex` run through mise shims, which install a declared tool from any config in a new directory, so the machine agreement's trust check runs first: `mise -C <worktree> trust --show`. If it lists anything untrusted, stop and ask the human.
 4. **Write the brief to a file**, `<main worktree>/../<repo name>.worktrees/<flat dir>.brief.md`, in that sibling directory whatever the worktree's own location: outside any repository, and recoverable from the worktree's directory name. The brief names the task, the worktree, the reporting rule (the "Report to the parent" section below) and the human's current reply language for the child to reply in. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and to close any pane or worktree it created itself before reporting. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
 5. **Choose and record the placement.** Serialize launches. The first child and every unrelated child get a new tab in the verified parent Rex session, without splitting the parent. Only share with an existing closely related child when seeing the tasks together helps the human, such as dependent work or complementary investigations. When uncertain, use a new tab. Record the reason, explicit anchor and window IDs, and a pre-creation `rex block ls -s <session-id> --json` snapshot. Check the anchor's membership and count all blocks in its window immediately before splitting, including ordinary shells. Require a known count from one to three; zero, four or more, a missing count or unrelated work means a new tab.
-6. **Launch once and verify.** The default blocks below use `rex run`, which creates a tab and a pane. `--label` names the pane; rename the returned window before declaring success. Set `task_name` / `$taskName` to a purpose such as `Trace retries`, and `tab_name` / `$tabName` to `Payment failures`. Set `session_id` / `$sessionId` to the verified parent session ID. Set these and the block's other inputs in the same shell invocation{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}. Preserve the raw creation response and every returned ID in private session state before renaming; public run state contains only relative resource names. The worktree directory is a separate identifier, never the display name.
+6. **Launch once and verify.** The default blocks below use `rex run`, which creates a tab and a pane. `--label` names the pane; rename the returned window before declaring success. Set `task_name` / `$taskName` to a purpose such as `Trace retries`, and `tab_name` / `$tabName` to `Payment failures`. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid` from the initial private record and define the check function above in this invocation. Set these and the block's other inputs in the same shell invocation{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}. Preserve the raw creation response and every returned ID in private session state before renaming; public run state contains only the role, relative worktree name and branch, never Rex names or IDs. The worktree directory is a separate identifier, never the display name.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set these first: $branch, $dir (no "/"), $parentPid (printed by the ancestry check under "Am I a parent or a child?"),
+# Set these first: $branch, $dir (no "/"), $parentPid (from the original private parent identity record),
 # $agent ('codex' or 'claude'), and $agentArgs, an array of the launch arguments from the table above without the prompt.
 & {
   if ($branch -match '^-|\.\.') { throw 'bad branch name' }
@@ -209,6 +232,9 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
   if ($briefArg -cnotmatch '^[A-Za-z0-9:/._-]+$') { throw 'brief path is not safe for a prompt: ask the human' }
   $prompt = "Read $briefArg and follow it."
   if (-not $sessionId -or -not $env:REX_BLOCK -or -not $taskName -or -not $tabName) { throw 'missing verified parent identity or purpose name' }
+  $liveParent = Get-ParentIdentity $parentBlock $sessionId $parentWindow
+  $liveParent | jq -e --arg b $parentBlock --arg w $parentWindow --arg s $sessionId --arg pid $parentPid '.block_id == $b and .window_id == $w and .session_id == $s and .parent_pid == $pid' | Out-Null
+  Test-Exit 'parent moved or foreground PID changed: stop'
   # $shareRelated is true only for a confirmed related-child comparison; default is false.
   $split = $false
   $createArgs = @('run', '-s', $sessionId)
@@ -218,19 +244,20 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
     Test-Exit 'inspect anchor'
     $anchor | jq -e --arg s $sessionId --arg w $targetWindowId --arg b $anchorId '.session_id == $s and .block.window_id == $w and .block.block_id == $b' | Out-Null
     Test-Exit 'anchor membership'
+    $window = rex window inspect -s $sessionId $targetWindowId --json
+    Test-Exit 'inspect shared tab'
+    $existingTabName = $window | jq -er '.label'; Test-Exit 'shared tab name'
     $before = rex block ls -s $sessionId -w $targetWindowId --json
     Test-Exit 'read target panes'
     $before | jq -e '.blocks | type == "array" and (length >= 1 and length <= 3)' | Out-Null
     if ($LASTEXITCODE -eq 0) {
       $split = $true
-      $window = rex window inspect -s $sessionId $targetWindowId --json
-      Test-Exit 'inspect shared tab'
-      $tabName = $window | jq -er '.label'; Test-Exit 'shared tab name'
+      $tabName = $existingTabName
       $createArgs = @('split', '-s', $sessionId, '-w', $targetWindowId, '-b', $anchorId, '--focus=false', '--split=below')
     }
   }
   $created = rex @createArgs -c $wt `
-    --env "REX_PARENT_BLOCK=$env:REX_BLOCK" --env "REX_PARENT_PID=$parentPid" `
+    --env "REX_PARENT_BLOCK=$parentBlock" --env "REX_PARENT_PID=$parentPid" `
     --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 --env PATH `
     --label $taskName --json -- $agent @agentArgs $prompt
   Test-Exit 'create child (reconcile before retry on failure)'
@@ -245,13 +272,13 @@ On macOS on 2026-12-15, with codex-cli 0.177.4, it printed `gpt-6.3-astra` and `
 }
 ```
 
-`$parentPid` is the foreground pid the ancestry check under "Am I a parent or a child?" printed. For a Codex child, drop the `--env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` argument.
+`$parentPid` is the foreground PID from the original private parent identity record. For a Codex child, drop the `--env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` argument.
 
 On Windows a `rex run` or `rex split` command does not load the PowerShell profile. `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` keeps a Claude Code child in the classic TUI the profile would otherwise set up, so that `rex capture` holds its report. `--env PATH` is a precaution, because a `rex run` command there lacks the profile's mise activation. Whether `--env PATH` is needed is unverified, as are the Windows commands.
 
 {{ else -}}
 ```sh
-# Set these first: branch, dir (no "/"), parent_pid (printed by the ancestry check under "Am I a parent or a child?"), and cmd, an array holding the
+# Set these first: branch, dir (no "/"), parent_pid (from the original private parent identity record), and cmd, an array holding the
 # host and its launch arguments from the table above without the prompt, e.g. cmd=(claude --model sonnet --effort high).
 case $branch in -*|*..*) echo 'bad branch name' >&2; false ;; esac &&
 case $dir in ''|-*|*..*|*/*) echo 'bad directory name' >&2; false ;; esac &&
@@ -270,6 +297,8 @@ BRIEF
 { ( LC_ALL=C; case $brief in *[!A-Za-z0-9/._-]*) exit 1 ;; esac ) || { echo 'brief path is not safe for a prompt: ask the human' >&2; false; }; } &&
 prompt="Read $brief and follow it." &&
 [ -n "${session_id:-}" ] && [ -n "${REX_BLOCK:-}" ] && [ -n "${task_name:-}" ] && [ -n "${tab_name:-}" ] &&
+live_parent=$(check_parent "$parent_block" "$session_id" "$parent_window") &&
+printf '%s' "$live_parent" | jq -e --arg b "$parent_block" --arg w "$parent_window" --arg s "$session_id" --arg pid "$parent_pid" '.block_id == $b and .window_id == $w and .session_id == $s and .parent_pid == $pid' >/dev/null &&
 # share_related=yes only for a confirmed related-child comparison; default is no.
 {
   split=no
@@ -278,20 +307,21 @@ prompt="Read $brief and follow it." &&
     [ -n "${target_window_id:-}" ] && [ -n "${anchor_id:-}" ] &&
     anchor=$(rex block inspect -s "$session_id" "$anchor_id" --json) &&
     printf '%s' "$anchor" | jq -e --arg s "$session_id" --arg w "$target_window_id" --arg b "$anchor_id" '.session_id == $s and .block.window_id == $w and .block.block_id == $b' >/dev/null &&
+    window=$(rex window inspect -s "$session_id" "$target_window_id" --json) &&
+    existing_tab_name=$(printf '%s' "$window" | jq -er '.label') &&
     before=$(rex block ls -s "$session_id" -w "$target_window_id" --json) || { echo 'target identity/read failed: stop' >&2; false; }
   else
     before='{}'
   fi &&
   if [ "${share_related:-no}" = yes ] && printf '%s' "$before" | jq -e '.blocks | type == "array" and (length >= 1 and length <= 3)' >/dev/null; then
-    window=$(rex window inspect -s "$session_id" "$target_window_id" --json) &&
-    tab_name=$(printf '%s' "$window" | jq -er '.label') &&
+    tab_name=$existing_tab_name &&
     split=yes && create_args=(split -s "$session_id" -w "$target_window_id" -b "$anchor_id" --focus=false --split=below)
   else
     : # new tab for independent, full or unknown layouts
   fi
 } &&
 created=$(rex "${create_args[@]}" -c "$wt" \
-  --env REX_PARENT_BLOCK="$REX_BLOCK" --env REX_PARENT_PID="$parent_pid" \
+  --env REX_PARENT_BLOCK="$parent_block" --env REX_PARENT_PID="$parent_pid" \
   --label "$task_name" --json -- "${cmd[@]}" "$prompt") &&
 printf '%s\n' "$created" &&      # persist privately before renaming
 id=$(printf '%s' "$created" | jq -er '.block_ids[0]') &&
