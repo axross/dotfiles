@@ -8,7 +8,7 @@ Work through these steps in order:
 
 1. **Save existing settings.**
 
-   If this machine already has Git, SSH or Claude settings, or a PowerShell profile, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
+   If this machine already has Git, SSH, Claude or Codex settings, or a PowerShell profile, [back them up before the first apply](./docs/setting-up-a-machine.md#preserve-existing-configuration).
 
 2. **Install chezmoi.**
 
@@ -53,11 +53,16 @@ Work through these steps in order:
 
 chezmoi reads the files and templates in the local checkout's `config/` directory and writes the selected machine's settings to your home directory.
 
-Work through these steps; on first setup, or to apply only a local source edit, skip to step 3:
+Before the first preview, [start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration).
+Keep writers paused through the pull and verification. Use a private local
+terminal outside agent logs; stop if private inspection is unavailable.
+Preparation does not apply configuration. Work through these steps; on first
+setup, or to apply only a local source edit, skip to step 3:
 
 1. **Check for edits on this machine.**
 
-   Before pulling, run `chezmoi diff` with the checkout on `main` (step 2 says how to get there):
+   Before pulling, [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
+   with the checkout on `main` (step 2 says how to get there):
 
    ```sh
    chezmoi diff
@@ -93,7 +98,8 @@ Work through these steps; on first setup, or to apply only a local source edit, 
 
 3. **Preview the changes.**
 
-   Show what an apply would change in your home directory:
+   [Take a new snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
+   after the pull, or before the first apply on a new machine:
 
    ```sh
    chezmoi diff
@@ -103,19 +109,28 @@ Work through these steps; on first setup, or to apply only a local source edit, 
 
 4. **Apply and verify.**
 
-   Once the preview matches what you want, apply and verify:
+   Once the preview matches what you want,
+   [compare the destination immediately before apply](./docs/installation/install-command.md#compare-immediately-before-apply).
+   On changed input, stop and repeat the snapshot and preview. Run the one apply
+   for this procedure, then verify locally:
 
    ```sh
-   chezmoi apply -v
+   chezmoi apply
    chezmoi verify
    chezmoi diff
    ```
 
    A successful `verify` and an empty final `diff` mean the managed files match.
+   Complete [native access checks before resuming writers](./docs/installation/install-command.md#verify-before-resuming-writers).
 
 ## Bring machine changes back into dotfiles
 
-When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout. Work through these steps:
+When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout.
+Codex integrations and approval state stay local; follow [editing Codex configuration](./docs/installation/install-command.md#edit-codex-configuration)
+before changing public preferences. Before viewing a diff,
+[start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration),
+then [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview).
+Neither phase applies configuration. Work through these steps:
 
 1. **Find what changed at home.**
 
@@ -137,6 +152,7 @@ When you or an application edits a file in your home directory, the change stays
    | A file generated from a template, such as `~/.config/mise/config.toml` | Run `chezmoi edit "$HOME/.config/mise/config.toml"` to edit the shared or machine-specific part of the template. Check the result with `chezmoi diff "$HOME/.config/mise/config.toml"`. |
    | A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
    | A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
+   | Codex preferences or local state | Edit the shared modifier templates for public preferences; keep integrations and approvals local. Never add or re-add the live TOML. Follow [the Codex editing guide](./docs/installation/install-command.md#edit-codex-configuration). |
    | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
 
    If both versions contain edits you want, use `chezmoi edit` to combine them in the source, then preview again.

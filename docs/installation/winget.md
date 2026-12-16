@@ -114,8 +114,10 @@ mise reshim
 ```
 
 Installed tools under `%LOCALAPPDATA%\mise` stay in place for the new binary.
-Run `chezmoi apply` before removing Starship, so that the deployed
-`~/.config/mise/config.toml` no longer lists it. Delete a stale `~/mise.toml`
+Follow [Inspect and apply](./install-command.md#inspect-and-apply) before
+removing Starship, so that the deployed `~/.config/mise/config.toml` no longer
+lists it. The protected procedure includes private preview and verification.
+Delete a stale `~/mise.toml`
 too ([retire it](./mise.md#retire-the-old-misetoml)); until then a
 `mise install` or `mise exec` under home would install Starship again from that
 file. Then open a new shell and check that:

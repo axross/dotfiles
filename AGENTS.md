@@ -158,6 +158,7 @@ layout belongs to [Agent Skills](./docs/contributing/ai-agents/skill-conventions
 | `config/.skill-locks/` | Each machine's CLI-generated global lockfile, included as literal bytes |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` |
 | `config/dot_claude/` | Installed Claude settings, hook, status line and host mechanics |
+| `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools with the Windows machine additions, deployed as mise's global config |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
 | `docs/` | Checkout-only living documentation in OKF format |

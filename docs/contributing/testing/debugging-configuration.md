@@ -58,6 +58,23 @@ Then reproduce in the order that narrows the failure fastest:
 With a fresh scratch home, the first `diff` and the dry run report every file as
 new. That is correct and is the baseline, not a finding.
 
+## Debug the Codex modifier
+
+Use synthetic TOML in `$check_home/.codex/config.toml`, never a real Codex
+configuration. The `modify_private_config.toml` source reads existing destination
+state and delegates with `includeTemplate` to helpers under `.chezmoitemplates/`.
+Named machine blocks must be defined and called in the same parse context;
+calling external names directly from the standalone modifier parser does not
+register them (chezmoi v2.75.0). Check empty and populated destinations.
+
+Follow [Codex preferences and local state](./verification-commands.md#codex-preferences-and-local-state)
+for malformed TOML, named permission profiles, local-state preservation,
+trust filtering and changed-after-preview cases. Both malformed TOML and
+`default_permissions` selection must fail without replacing the destination.
+Do not use `--force` to bypass a real conflict. Before inspecting any real
+file or error, switch to the [private local procedure](../../installation/install-command.md#privately-preview-codex-configuration);
+raw output must not enter agent logs.
+
 ## Inspect template data
 
 Templates read `.machine` and `.machines` from data and `.chezmoi.os` and
@@ -154,7 +171,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 17 on macOS, 16 on Windows
+chezmoi "${check_args[@]}" managed --include files                           # 18 on macOS, 17 on Windows
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -306,11 +323,11 @@ the modes back:
 stat -f '%Lp %N' "$check_home/.claude/hooks/session-start.sh" \
   "$check_home/.claude/statusline.sh" "$check_home/.config/karabiner" \
   "$check_home/.config/karabiner/karabiner.json" "$check_home/.ssh" \
-  "$check_home/.ssh/config"
+  "$check_home/.ssh/config" "$check_home/.codex/config.toml"
 ```
 
 Expected: `755` for the two Claude scripts, `700` for `.config/karabiner` and
-`.ssh`, and `644` for the two JSON and config children (BSD `stat` on macOS; use
+`.ssh`, `600` for `.codex/config.toml`, and `644` for the two JSON and config children (BSD `stat` on macOS; use
 `stat -c '%a %n'` with GNU coreutils). To see the target state without applying, dump it:
 
 ```bash
@@ -354,9 +371,10 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints sixteen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints seventeen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
+| Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |
 | Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
 | Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./verification-commands.md#check-the-powershell-profiles) runs it. |
 | Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
