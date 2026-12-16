@@ -355,7 +355,11 @@ a macOS render and a Windows render: run the [setup
 block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
 with `axpc`/`windows`, and run the block below in the shell of each setup. It
 extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) into the
-scratch directory the setup printed, and the checks that follow parse them:
+scratch directory the setup printed, and the checks that follow parse them. At
+this revision the `darwin` render holds 9 `sh` blocks and the `windows` render
+10 `powershell` blocks; `ls` prints one file per block, so a different count
+means the document or the extraction changed, and the checks below then need a
+second look:
 
 ```bash
 if [ "$target_os" = windows ]; then rex_lang=powershell rex_ext=ps1; else rex_lang=sh rex_ext=sh; fi
@@ -368,27 +372,39 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
 ls "$rex_blocks"
 ```
 
-On `darwin`, run the first loop: `bash -n` and `zsh -n` on every extracted
-block. On `windows`, run the second: it parses each block with the PowerShell
-parser, using the `pwsh` that mise installs (`mise where powershell`, after the
-trust check for the checkout):
+On `darwin`, run `bash -n` and `zsh -n` on every extracted block:
 
 ```bash
 for f in "$rex_blocks"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
-for f in "$rex_blocks"/*.ps1; do
-  "$(mise -C "$PWD" where powershell)/pwsh" -NoProfile -Command '& { param($f)
-    $errors = $null
-    [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
-    if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
-  }' "$f" || echo "parse error: $f"
-done
+```
+
+On `windows`, parse each block with the PowerShell parser. That needs the `pwsh`
+that mise installs (`mise where powershell`, after the trust check for the
+checkout). The global mise config declares powershell only for `axpc`, so on a
+Mac the check works only if powershell is installed there. The block below
+checks `mise where powershell` first. When it fails, the block prints `unchecked`
+and parses nothing: report the PowerShell blocks as unchecked, not as parse
+errors.
+
+```bash
+if pwsh_home=$(mise -C "$PWD" where powershell); then
+  for f in "$rex_blocks"/*.ps1; do
+    "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
+      $errors = $null
+      [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
+      if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+    }' "$f" || echo "parse error: $f"
+  done
+else
+  echo "unchecked: powershell is not installed, so the PowerShell blocks were not parsed"
+fi
 ```
 
 No `syntax error` or `parse error` line is the passing result for the render's
-loop. Parsing does not run the scripts, so it is not evidence that they behave
-as written; the Windows form stays unverified until a native run. When both
-renders are done, [remove the scratch directories](#remove-a-scratch-directory)
-that hold them.
+loop, and an `unchecked` line is not a pass. Parsing does not run the scripts,
+so it is not evidence that they behave as written; the Windows form stays
+unverified until a native run. When both renders are done, [remove the scratch
+directories](#remove-a-scratch-directory) that hold them.
 
 ### Git and SSH identity
 

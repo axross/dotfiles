@@ -187,8 +187,9 @@ repository's own `AGENTS.md` is already cut today: before this change
 `~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) is 23,661 bytes on
 `axmb` and the new section is 2,984 bytes. The section is held to at most 3,072
 bytes so that it limits further loss, and the document carries the detail. If
-it ever exceeds that, the Rex-session definition and the sentence that a child follows the project's rules
-itself move to the document first, then the outside-Rex sentence. The task-end
+it ever exceeds that, the Rex-session definition and the sentence that a child
+follows the project's rules itself move to the document first, then the
+outside-Rex sentence. The task-end
 definition, the report prefix and its never-the-human rule, the routing table and
 the worktree rule stay in the section.
 
@@ -208,16 +209,19 @@ Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
 
 Live child-session runs on `axmb` on the same day covered idle and mid-turn
 reports between Claude Code and Codex parents and children, clean-up rows 6
-and 7 with both deletion questions, one case of row 4 (a `merged` report with no
-pull request found, where the remote's default branch did not contain the tip),
-and a child whose guard was blocked. They found three faults the deployed
-document now handles: Codex's alternate screen hid the report from `rex capture`
-(fixed with `--no-alt-screen` and a blank-skipping check), a Codex parent kept a
-report typed with an immediate Enter unsubmitted (fixed with a one-second pause
-and an input-box check, which was observed only against a Codex parent's layout
-and does not see a Claude Code parent's input line), and a Claude Code child in an untrusted repository first shows the folder trust
-prompt. The tracking issue's run state records the case list. The Windows round
-trip on `axpc` and the cases the deployed document lists as untested remain
-unverified.
+and 7 with both deletion questions, one case of row 4 (a child reported
+`merged` for a branch with no pull request; the scratch remote was a local path,
+so the parent asked the human for the state, who confirmed there was no pull
+request, and row 4 kept the pane, the worktree and the branch and asked), and a
+child whose guard was blocked. They found three faults the deployed document now
+handles: Codex's alternate screen hid the report from `rex capture` (fixed with
+`--no-alt-screen` and a blank-skipping check), a Codex parent kept a report
+typed with an immediate Enter unsubmitted (fixed with a one-second pause and an
+input-box check, which was observed only against a Codex parent's layout; a
+status line or an agent panel below a Claude Code parent's input line can push it
+out of the last four lines), and a Claude Code child in an untrusted repository
+first shows the folder trust prompt. The tracking issue's run state records the
+case list. The Windows round trip on `axpc` and the cases the deployed document
+lists as untested remain unverified.
 
 Back to [Development agents](./index.md).
