@@ -166,8 +166,13 @@ where.exe rg
 
 In a new terminal, `where.exe rg` lists the mise shim,
 `%LOCALAPPDATA%\mise\shims\rg.exe`, and no path under WinGet's
-`BurntSushi.ripgrep.MSVC` package directory. This is unverified until it runs
-on `axpc`.
+`BurntSushi.ripgrep.MSVC` package directory. This ran on `axpc` on 2026-12-15
+(local time), with WinGet v1.30.320. The uninstall reported "Successfully
+uninstalled", and `where.exe rg` in a new process listed the mise install's
+`rg.exe` and the mise shim and no WinGet path. WinGet's message said it
+preserved `PATH` entries whose ownership it could not establish, and the user
+`PATH` still lists the removed `ripgrep-15.2.0-x86_64-pc-windows-msvc`
+directory, which no longer exists; remove that entry by hand if wanted.
 
 ## Why Git for Windows is declared
 
