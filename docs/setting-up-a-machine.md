@@ -40,8 +40,13 @@ These secrets stay outside the repository. See the
 
 ## Preserve existing configuration
 
+Before viewing a real diff, follow the [private Codex preflight](./installation/install-command.md#privately-preview-codex-configuration).
+Pause writers through verification, back up privately, inspect all output outside
+agent logs, and compare destination presence and bytes immediately before apply.
+Stop on changed input, a named permission profile or unavailable safe inspection.
+
 Before the first apply, save independent copies of existing `~/.gitconfig`,
-`~/.ssh/config`, managed Claude files, on Windows both PowerShell profiles
+`~/.ssh/config`, managed Claude files, `~/.codex/config.toml`, on Windows both PowerShell profiles
 (`~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`), and both the
 home and actual CLI skill lockfiles. The first apply overwrites a differing
@@ -65,14 +70,16 @@ so an independently updated XDG copy is included in this comparison.
 
 ## Initialize and apply
 
-After the configuration preflight, run these commands in the existing terminal:
+After the configuration preflight, run these commands one at a time in the
+private local terminal. Review the diff and compare the Codex snapshot before
+running apply:
 
 ```sh
 chezmoi cd
 chezmoi init https://github.com/axross/dotfiles.git
 chezmoi managed --include files
 chezmoi diff
-chezmoi apply -v
+chezmoi apply
 chezmoi verify
 ```
 
@@ -290,8 +297,12 @@ commands, the status line and global skill discovery. Compare
 machine agreements. Check the `CLAUDE.md` import. See the repository's
 [verification gates](./contributing/testing/verification-commands.md).
 
+For Codex, check mode `0600` on macOS and [compare native ACLs](./installation/install-command.md#privately-preview-codex-configuration)
+on Windows. A broadened or unverified Windows ACL keeps setup pending.
+
 ## Recover from a failure
 
+For Codex, use the [private backup recovery steps](./installation/install-command.md#privately-preview-codex-configuration); do not restore approvals blindly.
 A failed template or machine check requires correcting selection or source
 before retrying. A destination conflict requires comparing and preserving the
 local change before replacement. A tool or skill command may fail after files

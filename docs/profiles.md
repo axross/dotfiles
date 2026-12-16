@@ -44,16 +44,16 @@ lockfiles remain separate, byte-preserved JSON files under
 lockfile template. The Windows PowerShell profile body is the second source
 that templates include: `config/.powershell/profile.ps1` is included by the two
 profile templates under `config/Documents/`. Its leading `.` keeps chezmoi from
-deploying it, as with `.skill-locks/`. Only the reusable machine-validation
-helper belongs in `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
+deploying it, as with `.skill-locks/`. Reusable machine validation and the Codex modifier templates belong in
+`.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
 installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
 ownership.
 
 ## Deployed files
 
-All three machines receive twelve files:
+All three machines receive thirteen files:
 
-- `~/.config/mise/config.toml` and `~/.config/starship.toml`.
+- `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
@@ -65,7 +65,7 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making sixteen payloads. It also creates
+`~/.config/karabiner/karabiner.json`, making seventeen payloads. It also creates
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
@@ -76,7 +76,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twelve common payloads, making fifteen. Its
+PowerShell 5.1), to the thirteen common payloads, making sixteen. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,
@@ -93,7 +93,7 @@ that includes it, so `chezmoi edit` of a profile opens that include template,
 not the body. One body keeps the two profiles from drifting apart, which two
 copies would allow unless a manual `cmp` caught it, and it follows the
 lockfile include above rather than a template under `.chezmoitemplates/`,
-which holds only the machine-validation helper. The body first sets two
+which holds reusable template helpers. The body first sets two
 Claude Code variables, ahead of the tool blocks so that an error in one cannot
 skip them: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` to `1` only when `REX_BLOCK` is
 set, and `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` to `1` always
@@ -123,6 +123,60 @@ the deployment source while the owner edits inside `config/`: a copy named
 (mise 2026.12.6). [mise tools](./installation/mise.md) covers installing from it.
 Permissions are encoded using chezmoi's attributes and the destination machine's umask. See
 [applying configuration](./installation/install-command.md).
+
+## Codex preferences and local state
+
+`config/dot_codex/modify_private_config.toml` modifies `~/.codex/config.toml`.
+It uses `includeTemplate` to pass the existing TOML and machine data to shared
+helper `.chezmoitemplates/codex-config`, where named machine blocks are defined and
+called in the same parse context. Only repository templates supply executable
+template text. `private_` makes the file `0600` on macOS; Windows requires a
+[native ACL check](./installation/install-command.md#privately-preview-codex-configuration).
+Other Codex files, including logs and session state, remain unmanaged.
+
+Shared preferences select `gpt-6.3-astra`, high reasoning, memories,
+`on-request` approval, `auto_review` and `workspace-write`. Only `axpc` uses the
+elevated Windows sandbox. The status line lists `model-with-reasoning`,
+`current-dir`, `thread-name` and `weekly-limit` in that order, with sidebar width
+36 percent. Desktop uses GitHub light and dark themes, `STEPS_COMMANDS`,
+`cmdAlways`, code font size 14, context usage and suggestions. Both
+`preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true.
+Only Macs select `codex-system` and disable the menu bar item. Prior work-Mac
+font overrides and Windows theme and link overrides are removed.
+
+Enabled plugins are GitHub (`github@openai-curated`); the bundled Browser,
+Computer Use, Unified Computer Use, Codex App Tools, Sites, Plan and Visualize;
+and the primary-runtime Documents, PDF, Presentations, Spreadsheets and Template
+Creator. Other plugin options stay local; applying preferences installs no plugin.
+Sections use
+ordinary TOML tables in global, core, plugins and integrations, desktop, hooks,
+and projects order, with one blank line between sections and no empty sections.
+
+The modifier preserves unrelated settings, local notifications, marketplaces,
+MCP servers and environment, connector approvals, hook state, local skill
+choices and onboarding markers. It does not copy them between machines or
+restore records deleted locally. An empty destination receives preferences
+without trust or approvals. Malformed TOML or a `default_permissions` selection
+stops replacement; the latter takes precedence over the sandbox preference and
+must be resolved explicitly before retrying.
+
+Project filtering retains existing trusted entries only at these locations,
+relative to the destination home:
+
+| Machine | Eligible existing trust |
+| --- | --- |
+| `axmb` | `.local/share/chezmoi` and `Repositories/{polyproxy,btnopen.com,juicio,runners,claude-loop-template,secret-skills,skills,dotfiles}` |
+| `pbmb` | `.local/share/chezmoi` |
+| `axpc` | `.local/share/chezmoi` and `repository/runners` |
+
+Missing entries stay absent. Every explicit untrusted entry survives, including
+unlisted children of a trusted repository. Output keys use native absolute
+paths, with ASCII case variations matched on Windows; literal `~` keys do not
+match Codex CLI 0.177.4's absolute project lookup. A later preview can remove
+newly trusted locations outside this list: inspect it before each apply.
+A static copy would overwrite integration updates and restore revoked approvals;
+a separate private source would require manual synchronization after client edits.
+See [editing Codex configuration](./installation/install-command.md#edit-codex-configuration).
 
 ## Add a machine
 

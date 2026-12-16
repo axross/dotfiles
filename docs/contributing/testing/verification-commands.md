@@ -30,6 +30,7 @@ union.
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text). |
+| `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](#codex-preferences-and-local-state). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
@@ -106,16 +107,16 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the twelve common files plus four macOS-only files, or three Windows-only
+Check the thirteen common files plus four macOS-only files, or three Windows-only
 files, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has sixteen entries on macOS and fifteen on Windows. macOS also creates the
+list has seventeen entries on macOS and sixteen on Windows. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 16 for `axmb` and `pbmb` and 15 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 17 for `axmb` and `pbmb` and 16 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 ### Machine selection and initialization
@@ -321,6 +322,59 @@ try {
 
 After applying to a real home, `mise -C "$HOME" config ls` and
 `mise -C "$HOME" ls --current` show what mise resolved.
+
+### Codex preferences and local state
+
+Use the [scratch setup](#render-a-machine-in-a-scratch-home) for each machine.
+Use synthetic values only: never copy real Codex files, previews, logs or errors
+into scratch evidence. Real-home operations instead follow the
+[private preflight](../../installation/install-command.md#privately-preview-codex-configuration).
+An empty input and a populated input must both resolve the named machine
+blocks through `includeTemplate` and produce valid TOML. Parse with an available
+TOML parser, such as Python 3.11+ `tomllib`; a missing parser is an environment
+limit to report. Run these checks:
+
+1. Render a fresh home, inspect managed paths and diff, dry-run, apply, verify
+   and confirm an empty final diff. Expect seventeen files on each Mac and
+   sixteen on Windows. Confirm only `.codex/config.toml` was added to the prior
+   inventory, no project or hook trust or connector approval was seeded, and
+   unrelated Codex files remain untouched. On macOS confirm mode `0600`.
+2. Seed synthetic existing TOML with per-machine notifications, plugin options,
+   marketplaces, nested MCP environment values, connector approvals, hooks,
+   local skills and unrelated application/onboarding state. Preview and apply;
+   verify common preferences against [the configuration contract](../../profiles.md#codex-preferences-and-local-state),
+   and confirm each machine retains only its own local values. Check ordinary
+   tables, section order, exactly one blank line between sections, no empty
+   sections and no inline tables. Reapply; expect no change.
+3. Seed every eligible trusted project plus an unlisted trusted sibling and an
+   explicit untrusted child under a trusted parent. Expect nine trusted entries
+   for `axmb`, one for `pbmb` and two for `axpc`; retain the parent and denial,
+   remove the sibling's trust. Test omitted entries, literal tilde keys, Windows
+   drive paths and ASCII case variations. Every untrusted record survives;
+   missing or deleted entries remain absent.
+4. Remove a connector approval and a hook trust record; apply again and confirm
+   both remain absent. Seed `features.memory_tool = false`; expect only canonical
+   `features.memories = true` for that feature. Check obsolete personality and
+   JS REPL preferences, default service tier, default memory generation/use,
+   fullscreen/status color flags and empty font overrides are omitted.
+5. Supply malformed TOML, then separately `default_permissions` selecting
+   `:danger-full-access` and `:read-only`. Expect failure and byte-identical
+   destination after each attempted apply. Do not capture real errors.
+6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
+   in scratch with a synthetic MCP environment marker. Save a private backup
+   and preview snapshot; capture raw output only inside the private scratch
+   directory. Check the final file retains the marker and sanitized evidence
+   excludes it. Remove an approval after preview; confirm the immediate byte
+   comparison fails and apply is withheld. Take a new snapshot and repeat
+   preview, compare and apply; confirm the approval stays absent. Also test
+   present-to-absent and absent-to-present comparisons. Treat unavailable
+   private inspection or exclusive access as a stop with no apply.
+
+Inspect the public source diff for private values, and [remove scratch
+inputs and outputs](#remove-a-scratch-directory). These checks establish
+procedure and rendered settings only. Live power management and installed
+plugin availability are outside scope. Native Windows paths and ACLs require
+the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
 
 ### Agreement text
 

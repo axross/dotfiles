@@ -301,6 +301,15 @@ before review, and re-check the list against the merged diff.
 
 ### Apply on the run's own machine
 
+**Protect the Codex destination before every real preview.** Follow the
+[private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
+before the pre-pull diff below as well as the post-pull preview. Pause other
+writers through verification. Keep the backup, raw config, full diffs, verbose
+output and errors in the operator's private local terminal, outside agent tools
+and logs. If that cannot be done, stop before preview or apply and hand the
+inspection to the maintainer; report only sanitized outcomes. This changes no
+checkout, drift or authority stop below.
+
 After the maintainer reports integration, a run applies the change to the
 machine its own session runs on if that machine is affected. The standing
 delivery grant covers this effect, and nothing else on the real home: the run
@@ -420,10 +429,14 @@ failure. Do not reconcile the commits on the maintainer's behalf. Step 2 of the
 README's [Apply dotfiles to a machine](../../README.md#apply-dotfiles-to-a-machine)
 explains how the maintainer can reconcile them.
 
-When `chezmoi diff` is explained, apply and verify:
+When `chezmoi diff` is explained and has been inspected in full privately,
+compare Codex's destination presence and bytes with the preview snapshot
+immediately before apply. Stop on a change and repeat the full private preview.
+If `default_permissions` is selected, stop and resolve it explicitly before
+retrying. Keep writers paused, then apply and verify in the private terminal:
 
 ```bash
-chezmoi apply -v
+chezmoi apply
 chezmoi verify
 chezmoi diff
 ```
@@ -464,10 +477,19 @@ chezmoi diff
 ```
 
 `Compare-Object` prints nothing when the managed list is unchanged. Stop here
-unless the diff shows only changes the merged pull request explains. Then:
+unless the diff shows only changes the merged pull request explains.
+
+Before the PowerShell apply block, perform the same private snapshot comparison
+of presence and content; stop and repeat preview if either changed. Compare
+`Get-Acl "$HOME/.codex/config.toml"` before and after, including owner,
+inheritance and effective readers. For a new file compare with the private user
+directory's expected readers. Keep `axpc` pending if access broadened, includes
+unexpected readers or cannot be verified. On Macs confirm the file is `0600`.
+Resume writers only after successful verification, and remove temporary preview
+snapshots privately as the preflight describes.
 
 ```powershell
-chezmoi apply -v
+chezmoi apply
 chezmoi verify
 chezmoi diff
 jq empty "$HOME/.claude/settings.json"
@@ -499,6 +521,13 @@ says to stop: before the pull unless the checkout is clean on `main` tracking
 `origin/main` and the diff is empty (apart from the merged lockfile), and before
 the apply unless the diff shows only this change. Edits made at home are adopted
 first.
+
+Include the [private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
+with every handoff, covering backup, paused writers, full private preview,
+immediate presence/content comparison, recovery and sanitized reporting. No
+machine is applied and verified until these checks finish. Native Windows
+Codex path matching and the before/after `Get-Acl` comparison remain the
+maintainer's checks after merge; do not infer them from a substituted render.
 
 On Windows, add the native checks the change needs, for example SSH ACLs with
 `Get-Acl` and `ssh.exe -G <host>`, `jq empty "$HOME/.claude/settings.json"`, or
