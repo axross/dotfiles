@@ -6,7 +6,7 @@ description: "Choose and run the checks a configuration change owes, render each
 
 # Verification commands
 
-This repository has no test suite, formatter or linter, and no CI beyond the
+This repository has no general test suite, formatter or linter, and no CI beyond the
 post-push review. Verification is the set of checks below, run by hand or by an
 agent before a change is pushed and again before it is reported done. Run
 commands from the repository root, because they pass `$PWD` as the chezmoi source.
@@ -34,7 +34,7 @@ union.
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
-| `.github/workflows/claude-review.yaml` or `.github/scripts/read-head.sh` | None | The hand checks in [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow); a live run is the only proof the reader installs and the review posts. |
+| `.github/workflows/claude-review.yaml` or `.github/scripts/test-claude-review.sh` | None | Run `bash .github/scripts/test-claude-review.sh` and follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). Only a live run can show the plugin posting a review. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../../../AGENTS.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](#skill-sets-and-lockfiles): the three name lists must match. |

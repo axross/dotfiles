@@ -1,6 +1,6 @@
 # Testing and verification
 
-This repository has no test suite, formatter or linter. Verification is a scratch-home render of each affected machine plus checks of the generated files.
+Render configuration in a scratch home for each affected machine. For review automation, use the [local workflow checks](../../operations/ci/claude-review-adapter.md#checking-the-workflow).
 
 - [Verification commands](./verification-commands.md) — choose checks for the changed surface, run the scratch-home render, [remove scratch directories](./verification-commands.md#remove-a-scratch-directory) and report what ran.
 - [Debugging a configuration change](./debugging-configuration.md) — reproduce a failure in a scratch home, inspect template data and rendered output, and tell substituted-OS renders from native Windows evidence.

@@ -81,11 +81,12 @@ after a fix batch.
 
 ### Review coverage evidence
 
-For every round, the author MUST compare the reviewer-origin result with
-[`REVIEW.md`](../../REVIEW.md)'s Reporting section. In recoverable run state,
-saved through the [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md), correlate the request and posted
-result with the reviewed material identity, including the commit and PR-body
-criteria. Keep the following facts separate:
+For every round, the delivery agent or manual PR author MUST compare the
+reviewer-origin result with [`REVIEW.md`](../../REVIEW.md)'s Reporting section.
+Correlate the request and posted result with the reviewed material identity,
+including the commit and PR-body criteria. An agent saves the evidence in
+recoverable run state through the [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md).
+A manual author saves it in the PR description. Keep the following facts separate:
 
 - Which policy was available at a named revision.
 - What input the reviewer is actually known to have consumed.
@@ -109,7 +110,11 @@ The author MUST keep the review gate unresolved and the PR in draft for any of
 these blockers:
 
 - No posted post-push review identifiable against the reviewed material.
-- A reported unchecked item, which the driver sorts under
+- For Claude CI, an uncertain target or instruction source, ambiguous or
+  partial delivery, any nonempty inline buffer, a failed or unconfirmed inline
+  post, or missing current
+  [subagent hash evidence](#claude-ci-review).
+- A reported unchecked item, which the delivery agent or manual PR author sorts under
   [Review Completion Evidence](../../.agents/skills/loop-engineering/references/post-push-review.md#review-completion-evidence):
   - Material outside required review scope never holds the gate.
   - Reachable required material gets one re-request, which counts as a round,
@@ -132,24 +137,23 @@ review is silent about them, as
 [Report what ran](../contributing/testing/verification-commands.md#report-what-ran)
 requires.
 
-The Claude CI review takes no assignment that could ask for reachability. For
-it the driver judges for itself whether the route could have given the
-reviewer each reported unchecked item, and treats input it did not observe as
-unknown.
+The Claude CI review takes no assignment that could ask for reachability. The
+delivery agent or manual PR author judges whether the route could have given
+Claude each reported unchecked item, treating unobserved input as unknown.
 
 ### Claude CI review
 
-The default route uses the in-repository reviewer in
-[`claude-review.yaml`](../../.github/workflows/claude-review.yaml). It applies
-[`REVIEW.md`](../../REVIEW.md) through its system prompt. The reviewer runs on a
-GitHub-hosted `ubuntu-latest` runner in the `default` permission mode with a
-fixed shell set and reads the pull request's head files only through a
-root-owned reader, as the
-[adapter](../operations/ci/claude-review-adapter.md#what-the-reviewer-can-run)
-describes, together with the limits of the review job's `git` deny. The job's
-token holds only `contents: read` and `id-token: write`, and the tokens the
-reviewer can still read are an accepted exception the [register](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-records.
+The default route runs Anthropic's official code-review plugin synchronously
+with comments enabled through [`claude-review.yaml`](../../.github/workflows/claude-review.yaml).
+The reviewer follows [the adapter's reviewer procedure](../operations/ci/claude-review-adapter.md#reviewer-procedure)
+and the verified target's review rules. Only the default branch currently
+qualifies as a trusted merge target. The checkout and the Action's restored
+configuration must agree with that target. Missing policy, changed source
+revisions or uncertain instruction sources leave review incomplete.
+
+See [the adapter](../operations/ci/claude-review-adapter.md#what-the-reviewer-can-run)
+for the reviewer's tools and [the credential register](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
+for residual access and enforcement limits.
 
 The job reviews only a pull request whose head is in this repository and whose
 author is an owner, member or collaborator, and a request on any other pull
@@ -157,12 +161,12 @@ request fails at the job's first step and posts no review. A pull request from
 a fork therefore gets no Claude CI review, and how to review it is the
 maintainer's decision.
 
-**No review has run yet.** The repository secret `CLAUDE_CODE_OAUTH_TOKEN`
-exists. The Claude GitHub App is reported installed by the maintainer on
-2026-12-10 (maintainer's local date), not confirmed by a run, and no run of the workflow has been observed.
-Read this section as the intended route, not as evidence that it works. The first run is the
-maintainer's to watch, and the [secrets page](../operations/ci/secrets.md#claude-review-route)
-lists what to check when no review appears.
+The release-tag and marketplace dependencies can change independently. Local
+checks establish the configuration's properties. Only a real run establishes
+execution and publication. The [secrets page](../operations/ci/secrets.md#claude-review-route)
+owns installation evidence. The
+[adapter](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)
+owns missing-review diagnostics.
 
 A request for this route uses a dedicated `@claude review` comment on the pull
 request. Only repository owners, members and collaborators can request it; the
@@ -176,11 +180,50 @@ selection and its grounds are recorded as above. Only a completed assessment
 of the current material supplies [review evidence](#review-coverage-evidence).
 An empty result, silent skip or failed job leaves that obligation outstanding.
 
-The workflow's own result is not a pull request check, and `gh event listen`
-does not deliver it as a check suite or review event for the pull request. Wait
-for it as
+Before each request, the delivery agent or manual PR author MUST verify the
+six subagent definitions from a clean checkout at the reviewed head. Run the
+`shasum` command in [the adopted revision](../../AGENTS.md#differences-between-the-two-definitions)
+and compare the results with the trusted target's hashes. A changed definition
+needs the maintainer decision, paired updates and agreement changes required
+there. Record the reviewed head SHA and comparison for this round. An agent
+uses run state and a manual author uses the PR description. Missing, stale or
+unexplained mismatching evidence blocks completion. Claude inspects the diff
+for those requirements without running the hash command.
+
+Save the request time, PR number, target branch, base and head SHAs and the PR
+body's acceptance criteria. Wait as
 [Waiting on CI and Review](../contributing/ai-agents/host-delivery.md#waiting-on-ci-and-review)
-describes, by watching the workflow run, then read the posted review back.
+describes. The comment-triggered run belongs to the default branch, so its
+workflow `head_sha` is not the reviewed PR head.
+
+The delivery agent or manual PR author MUST verify publication for every round.
+
+1. Identify the matching `issue_comment` job by the PR and request time. Require
+   a successful Review job and read its logged PR, target, base and head.
+   Compare them with the saved values and the current PR. Inspect intervening
+   pushes, retargets and criteria edits. A retarget can invalidate review even
+   at an unchanged head.
+2. Inspect the Action's normal
+   [buffering and replay logs](../operations/ci/claude-review-adapter.md#inspect-publication-logs-for-every-round).
+   Any nonempty buffer, failed replay or partial or uncertain publication
+   blocks the round even when the job succeeded or all replay candidates
+   later posted. Missing or inconclusive required log evidence also blocks.
+3. Read every page of the round's inline comments, reviews and top-level
+   comments. Match `claude[bot]` posts to that job before any later request.
+   Exclude request comments and automated status messages. Match each inline's
+   `original_commit_id` to the reviewed head. A standalone post without a SHA
+   requires an unambiguous matching job with unchanged target, head and criteria.
+4. Accept the plugin's [native output](../../REVIEW.md#adopted-review-arrangements)
+   only when the round is identifiable and complete. Inline findings alone can
+   suffice, as can a native no-findings comment. Preserve each finding for
+   disposition. Require visible notices for missing required coverage or
+   unanchorable findings. A tally is optional.
+5. Record the publication and log evidence in agent run state or the manual PR
+   description. Job success alone, an early stop or missing output leaves the
+   gate open. Stale, ambiguous, partial or failed posts cannot complete review.
+   Any [unconfirmed inline delivery](../../REVIEW.md#claude-ci-publication-failures)
+   blocks, including a buffered tool response or one failed finding among
+   successful posts. Silent omissions can escape detection.
 
 The trigger comment only starts the round. The workflow's review prompt is fixed,
 and review scope lives in [`REVIEW.md`](../../REVIEW.md). Any other text in the
@@ -192,43 +235,16 @@ otherwise treat as a reason to stop. Naming files in
 the comment covers nothing: the reviewer reads what the pull request and
 `REVIEW.md` set, not what the comment lists.
 
-If a request produces no assessment, check the following, in this order:
+For a missing or incomplete assessment, follow
+[the adapter's diagnosis order](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results).
+It covers admission, required policy and skills, authentication, plugin skips
+and publication failures.
 
-1. the [app installation and
-   credentials](../operations/ci/secrets.md#claude-review-route);
-2. the [workflow gate](../operations/ci/claude-review-adapter.md#workflow-request-and-identity-checks)
-   (a skipped Review job means the gate rejected the comment),
-   and the job's first step, which refuses a [pull request from another
-   repository or by an author who is not an owner, member or
-   collaborator](../operations/ci/claude-review-adapter.md#pull-request-source-guard);
-3. the job's Install Head Reader step, which fails the job before any model call
-   when its prerequisites are missing;
-4. the action's fetch of the default branch, whose failure fails the job before
-   any model call; [Action admission and missing
-   results](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)
-   says how to recognise and check it;
-5. on a later round, a successful job that posted nothing: the `code-review`
-   command's first step lists conditions under which it stops without posting,
-   such as an earlier Claude comment on the pull request. The workflow prompt
-   overrides the draft and already-commented conditions, but the plugin is
-   unpinned and that step's wording can change. The job's log does not give the
-   reason: without `show_full_output` the action prints only the init message and
-   a result summary (`subtype`, `is_error`, `num_turns`, `total_cost_usd`,
-   `permission_denials_count` and similar), read from
-   `base-action/src/run-claude-sdk.ts` at `8ce9314f`. A low `num_turns` with
-   `is_error: false` and no posted comment suggests an early stop; then compare
-   the command's current step 1 with the
-   [adapter](../operations/ci/claude-review-adapter.md#comments-from-accounts-that-are-not-trusted).
-   Do not turn on `show_full_output` or step debug logging (`ACTIONS_STEP_DEBUG`)
-   to diagnose it: either prints every message and tool result into this public
-   repository's Actions log, which can include secrets.
-
-Resolving a trigger failure can start a review; the findings and required
-checks still determine readiness. The workflow is guarded by no automated
-check in this repository, as the adapter's
+Resolving a trigger failure can start a review. Findings and required checks
+still determine readiness. The adapter's
 [Checking the workflow](../operations/ci/claude-review-adapter.md#checking-the-workflow)
-section says, and a successful job is no review evidence unless it posted a
-result.
+section gives the local regression checks. A successful job supplies no review
+completion evidence unless it posted a qualifying result.
 
 ### Alternative Claude Code review subagent
 
