@@ -1,0 +1,180 @@
+{{- define "codex-mac" -}}
+{{- $_ := set .config.desktop "dock-icon-preference" "codex-system" -}}
+{{- $_ := set .config.desktop "mac-menu-bar-enabled" false -}}
+{{- if hasKey .config "windows" }}{{ $_ := unset .config.windows "sandbox" }}{{ end -}}
+{{- end -}}
+
+{{- define "codex-local" -}}
+{{- range list "apps" "hooks" -}}
+  {{- if hasKey $.local . }}{{ $_ := set $.config . (get $.local .) }}{{ end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "codex-axmb" -}}
+{{- template "codex-local" . -}}
+{{- template "codex-mac" . -}}
+{{- $_ := set . "eligible" (list
+  ".local/share/chezmoi"
+  "Repositories/polyproxy" "Repositories/btnopen.com" "Repositories/juicio"
+  "Repositories/runners" "Repositories/claude-loop-template"
+  "Repositories/secret-skills" "Repositories/skills" "Repositories/dotfiles") -}}
+{{- end -}}
+
+{{- define "codex-pbmb" -}}
+{{- template "codex-local" . -}}
+{{- template "codex-mac" . -}}
+{{- $_ := set . "eligible" (list ".local/share/chezmoi") -}}
+{{- end -}}
+
+{{- define "codex-axpc" -}}
+{{- template "codex-local" . -}}
+{{- $_ := set .config "windows" (mergeOverwrite (get .config "windows" | default dict) (dict "sandbox" "elevated")) -}}
+{{- $_ := set . "eligible" (list ".local/share/chezmoi" "repository/runners") -}}
+{{- end -}}
+
+{{- /* toToml handles escaping and arrays of tables; omit its empty parent
+      headers and indentation, and separate every remaining section once. */ -}}
+{{- define "codex-toml" -}}
+{{- $pending := "" -}}
+{{- $lines := list -}}
+{{- range splitList "\n" (toToml .value) -}}
+  {{- $line := trim . -}}
+  {{- if hasPrefix "[" $line -}}
+    {{- $pending = $line -}}
+    {{- if hasPrefix "[[" $line -}}
+      {{- if $lines }}{{ $lines = append $lines "" }}{{ end -}}
+      {{- $lines = append $lines $pending -}}
+      {{- $pending = "" -}}
+    {{- end -}}
+  {{- else if $line -}}
+    {{- if $pending -}}
+      {{- if $lines }}{{ $lines = append $lines "" }}{{ end -}}
+      {{- $lines = append $lines $pending -}}
+      {{- $pending = "" -}}
+    {{- end -}}
+    {{- $lines = append $lines $line -}}
+  {{- end -}}
+{{- end -}}
+{{- if $lines }}{{ $_ := set .out "sections" (append .out.sections (join "\n" $lines)) }}{{ end -}}
+{{- end -}}
+
+{{- $config := dict -}}
+{{- if trim .chezmoi.stdin -}}
+  {{- $config = fromToml .chezmoi.stdin -}}
+{{- end -}}
+{{- if hasKey $config "default_permissions" -}}
+  {{- fail "Codex default_permissions conflicts with managed sandbox settings; resolve the selection privately before retrying" -}}
+{{- end -}}
+{{- $_ := unset $config "personality" -}}
+{{- if eq (get $config "service_tier") "default" }}{{ $_ := unset $config "service_tier" }}{{ end -}}
+{{- $_ := set $config "model" "gpt-6.3-astra" -}}
+{{- $_ := set $config "model_reasoning_effort" "high" -}}
+{{- $_ := set $config "approval_policy" "on-request" -}}
+{{- $_ := set $config "approvals_reviewer" "auto_review" -}}
+{{- $_ := set $config "sandbox_mode" "workspace-write" -}}
+{{- $features := get $config "features" | default dict -}}
+{{- range list "memory_tool" "js_repl" "js_repl_tools_only" }}{{ $_ := unset $features . }}{{ end -}}
+{{- $_ := set $features "memories" true -}}
+{{- $_ := set $config "features" $features -}}
+{{- if hasKey $config "memories" -}}
+  {{- $_ := unset $config.memories "generate_memories" -}}
+  {{- $_ := unset $config.memories "use_memories" -}}
+{{- end -}}
+{{- $tui := get $config "tui" | default dict -}}
+{{- $_ := unset $tui "theme" -}}
+{{- range list "fullscreen_transcript" "status_line_use_colors" -}}
+  {{- if and (hasKey $tui .) (eq (get $tui .) true) }}{{ $_ := unset $tui . }}{{ end -}}
+{{- end -}}
+{{- $_ := set $tui "status_line" (list "model-with-reasoning" "current-dir" "thread-name" "weekly-limit") -}}
+{{- $_ := set $tui "sidebar_width_percent" 36 -}}
+{{- $_ := set $config "tui" $tui -}}
+{{- $plugins := get $config "plugins" | default dict -}}
+{{- range list
+  "github@openai-curated"
+  "browser@openai-bundled" "computer-use@openai-bundled"
+  "unified-computer-use@openai-bundled" "codex-app-tools@openai-bundled"
+  "sites@openai-bundled" "plan@openai-bundled" "visualize@openai-bundled"
+  "documents@openai-primary-runtime" "pdf@openai-primary-runtime"
+  "presentations@openai-primary-runtime" "spreadsheets@openai-primary-runtime"
+  "template-creator@openai-primary-runtime" -}}
+  {{- $_ := set $plugins . (mergeOverwrite (get $plugins . | default dict) (dict "enabled" true)) -}}
+{{- end -}}
+{{- $_ := set $config "plugins" $plugins -}}
+{{- $desktop := get $config "desktop" | default dict -}}
+{{- range list "code-review-github-link-target" "dock-icon-preference" "mac-menu-bar-enabled" -}}
+  {{- $_ := unset $desktop . -}}
+{{- end -}}
+{{- $preferences := dict
+  "conversationDetailMode" "STEPS_COMMANDS"
+  "ambient-suggestions-enabled" true
+  "keepRemoteControlAwakeWhilePluggedIn" true "preventSleepWhileRunning" true
+  "composerEnterBehavior" "cmdAlways" "show-context-window-usage" true
+  "appearanceLightCodeThemeId" "github" "appearanceDarkCodeThemeId" "github"
+  "codeFontSize" 14 -}}
+{{- $_ := mergeOverwrite $desktop $preferences -}}
+{{- $_ := set $desktop "appearanceLightChromeTheme" (dict
+  "accent" "#0969da" "contrast" 45 "ink" "#1f2328"
+  "opaqueWindows" false "surface" "#ffffff"
+  "semanticColors" (dict "diffAdded" "#1a7f37" "diffRemoved" "#cf222e" "skill" "#8250df")) -}}
+{{- $_ := set $desktop "appearanceDarkChromeTheme" (dict
+  "accent" "#1f6feb" "contrast" 60 "ink" "#e6edf3"
+  "opaqueWindows" false "surface" "#0d1117"
+  "semanticColors" (dict "diffAdded" "#3fb950" "diffRemoved" "#f85149" "skill" "#bc8cff")) -}}
+{{- $_ := set $config "desktop" $desktop -}}
+{{- $local := pick $config "apps" "hooks" -}}
+{{- $_ := unset $config "apps" -}}
+{{- $_ := unset $config "hooks" -}}
+{{- $machine := dict "config" $config "local" $local "machine" .machine -}}
+{{- with $machine -}}
+  {{- if eq .machine "axmb" -}}
+    {{ template "codex-axmb" . }}
+  {{- else if eq .machine "pbmb" -}}
+    {{ template "codex-pbmb" . }}
+  {{- else if eq .machine "axpc" -}}
+    {{ template "codex-axpc" . }}
+  {{- else -}}
+    {{- fail "Unsupported Codex machine" -}}
+  {{- end -}}
+{{- end -}}
+{{- $home := replace "\\" "/" .chezmoi.destDir | trimSuffix "/" -}}
+{{- $eligible := list -}}
+{{- range $machine.eligible -}}
+  {{- $path := printf "%s/%s" $home . -}}
+  {{- if eq $.machine "axpc" }}{{ $path = lower $path }}{{ end -}}
+  {{- $eligible = append $eligible $path -}}
+{{- end -}}
+{{- $projects := get $config "projects" | default dict -}}
+{{- range $path, $project := $projects -}}
+  {{- $match := $path -}}
+  {{- if eq $.machine "axpc" }}{{ $match = replace "\\" "/" $match | lower }}{{ end -}}
+  {{- if and (eq (get $project "trust_level") "trusted") (not (has $match $eligible)) -}}
+    {{- $_ := unset $projects $path -}}
+  {{- end -}}
+{{- end -}}
+{{- $_ := set $config "projects" $projects -}}
+
+{{- /* Serialize scalar globals first, then tables in the requested groups.
+      Unknown tables remain in the core group and retain their local values. */ -}}
+{{- $globals := dict -}}
+{{- $core := list -}}
+{{- $integrations := list "plugins" "marketplaces" "mcp_servers" "apps" "skills" -}}
+{{- $last := list "desktop" "hooks" "projects" -}}
+{{- range $key, $value := $config -}}
+  {{- $table := kindIs "map" $value -}}
+  {{- if and (kindIs "slice" $value) (not (empty $value)) -}}
+    {{- $table = kindIs "map" (first $value) -}}
+  {{- end -}}
+  {{- if $table -}}
+    {{- if not (or (has $key $integrations) (has $key $last)) }}{{ $core = append $core $key }}{{ end -}}
+  {{- else -}}
+    {{- $_ := set $globals $key $value -}}
+  {{- end -}}
+{{- end -}}
+{{- $out := dict "sections" list -}}
+{{- template "codex-toml" (dict "value" $globals "out" $out) -}}
+{{- range concat $core $integrations $last -}}
+  {{- if hasKey $config . -}}
+    {{- template "codex-toml" (dict "value" (dict . (get $config .)) "out" $out) -}}
+  {{- end -}}
+{{- end -}}
+{{ join "\n\n" $out.sections }}
