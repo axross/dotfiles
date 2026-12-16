@@ -55,16 +55,21 @@ empty listing fails it. A pass is not evidence that the directory is trusted,
 because a plain tools-only configuration loads untrusted (mise 2026.12.6).
 
 In bash or zsh on macOS, run it in a subshell as written. It was verified under
-both on `axmb`. On `axpc` use the PowerShell form below. The shell form also
-works in Git Bash only where `python3` is present, which stays unverified until
-the native post-merge run.
+both on `axmb`. On `axpc` use the PowerShell form below. The shell form does not
+work in Git Bash there. On 2026-12-15, with mise 2026.12.6 and GNU bash 5.3.20
+from Git for Windows, the mise-installed Windows `python3` (Python 3.13.18)
+printed the tool list with CRLF line endings, so every name but the last kept a
+trailing carriage return, and the recipe printed `missing:` for 11 of the 13
+declared tools, all installed (`github:Epistates/treemd` still resolved with its
+carriage return), and `rc=1`. The date is local time.
 
 ```sh
 ( set -o pipefail; rc=0; list=$(mise -C "<dir>" config ls --json | python3 -c 'import json,sys; print("\n".join(sorted({t for c in json.load(sys.stdin) for t in c.get("tools", [])})))') || { echo "error: cannot list declared tools"; rc=1; }; [ -n "$list" ] || { echo "error: no declared tools"; rc=1; }; while IFS= read -r t; do [ -n "$t" ] || continue; mise -C "<dir>" where "$t" >/dev/null 2>&1 || { echo "missing: $t"; rc=1; }; done <<< "$list"; echo "rc=$rc" )
 ```
 
-In PowerShell 7 and Windows PowerShell 5.1 on `axpc`. This form is unverified
-until the native post-merge run, which covers both editions:
+In PowerShell 7 and Windows PowerShell 5.1 on `axpc`. This form printed `rc=0`
+on 2026-12-15 (local time), with mise 2026.12.6, in PowerShell 7.6.6 and in
+Windows PowerShell 5.1.26100.10248:
 
 ```powershell
 $rc = 0; $json = mise -C "<dir>" config ls --json; if ($LASTEXITCODE -ne 0) { 'error: cannot list declared tools'; $rc = 1 }; $tools = @(@($json | ConvertFrom-Json) | ForEach-Object { $_ } | ForEach-Object { $_.tools } | ForEach-Object { $_ } | Sort-Object -Unique); if ($tools.Count -eq 0) { 'error: no declared tools'; $rc = 1 }; foreach ($t in $tools) { mise -C "<dir>" where $t *> $null; if ($LASTEXITCODE -ne 0) { "missing: $t"; $rc = 1 } }; "rc=$rc"
