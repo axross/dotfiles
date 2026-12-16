@@ -219,15 +219,19 @@ the rules.
   backend, which downloads a release asset from GitHub. The maintainer decided
   this on 2026-12-14 because the mise registry has no entry for `treemd`, so
   the rule above that a registry hit suffices does not cover it. The entry sets
-  `rename_exe = "treemd"` because, as read from the mise 2026.12.6 source and
-  not yet observed, the github backend renames only a lone binary, so the macOS
-  archive, which also holds `LICENSE` and `treemd.1`, would otherwise leave the
-  command named after its asset, `treemd-aarch64-apple-darwin`. The post-merge
-  check of the mise install directory on `axmb` confirms it. treemd v0.13.0
-  publishes a Windows asset for x64 only, so `axpc` must be x64, as the
-  maintainer confirmed on 2026-12-14; the `axpc` install is unverified until
-  `mise -C "$HOME" install` runs there. This page makes no claim about how mise
-  verifies the download.
+  `rename_exe = "treemd"` because, as read from the mise 2026.12.6 source, the
+  github backend renames only a lone binary, so the macOS archive, which also
+  holds `LICENSE` and `treemd.1`, would otherwise leave the command named after
+  its asset, `treemd-aarch64-apple-darwin`. With that entry and mise 2026.12.6,
+  the install on `axmb` on 2026-12-14 installed the archive's
+  `treemd-aarch64-apple-darwin` as `treemd`, beside `LICENSE` and `treemd.1`,
+  and running `treemd` from the install directory with `--version` printed
+  `treemd 0.13.0`. treemd v0.13.0 publishes a Windows asset for x64 only, so
+  `axpc` must be x64, as the maintainer confirmed on 2026-12-14. With the same
+  entry and mise 2026.12.6, the install on `axpc` on 2026-12-15 left `LICENSE`
+  and `treemd.exe`, and running `treemd.exe` from the install directory with
+  `--version` printed `treemd 0.13.0`. Both dates are local time. This page
+  makes no claim about how mise verifies the download.
 - During an agent session, a shim or the shell's command-not-found handler may
   install a query tool (`jq`, `yq`, `treemd` or `rg`) that the global config or
   a config not listed as untrusted declares, under the query-tool exception
