@@ -78,7 +78,7 @@ export PATH="$scratch/bin:$PATH"
 export GUARD_REPOSITORY=axross/dotfiles GUARD_PULL_NUMBER=55 PR_NUMBER=55 GITHUB_REPOSITORY=axross/dotfiles REVIEW_BRANCH=main
 export CHECKOUT_SHA=1111111111111111111111111111111111111111 EXPECTED_HEAD=2222222222222222222222222222222222222222
 export RESTORED_SHA="$CHECKOUT_SHA" API_RESPONSE="$scratch/pr.json" GITHUB_OUTPUT="$scratch/output" GH_CALLS="$scratch/gh-calls" API_FAIL=0
-jq -n --arg base "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '{number:55,state:"open",author_association:"OWNER",base:{ref:"main",sha:$base,repo:{full_name:"axross/dotfiles"}},head:{sha:$head,repo:{full_name:"axross/dotfiles"}}}' > "$scratch/valid.json"
+jq -n --arg base "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '{number:55,state:"open",author_association:"OWNER",base:{ref:"main",sha:$base,repo:{full_name:"axross/dotfiles",default_branch:"main"}},head:{sha:$head,repo:{full_name:"axross/dotfiles"}}}' > "$scratch/valid.json"
 case_count=0
 
 run_case() {
@@ -109,7 +109,7 @@ for change in '.author_association="CONTRIBUTOR"' '.author_association="NONE"' '
   run_case guard fail "$change"
   run_case target fail "$change"
 done
-for change in '.base.ref="other"' '.base.sha="3333333333333333333333333333333333333333"' '.head.sha="3333333333333333333333333333333333333333"'; do
+for change in '.base.repo.default_branch="trunk"' 'del(.base.repo.default_branch)' '.base.ref="other"' '.base.sha="3333333333333333333333333333333333333333"' '.head.sha="3333333333333333333333333333333333333333"'; do
   run_case target fail "$change"
   run_case audit fail "$change"
 done

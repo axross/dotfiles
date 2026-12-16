@@ -50,7 +50,9 @@ The guard records the head SHA. The checkout explicitly selects the event
 repository's default branch with credential persistence disabled. The target
 check requires the same PR identity, trusted repositories, author,
 default-branch target and head SHA. Its base SHA must equal the checkout
-commit, and required policy files must exist. It logs the verified PR, target,
+commit, and required policy files must exist. Before and after the Action,
+the PR response's `base.repo.default_branch` must match the event's default
+branch. A missing or changed value fails the job. It logs the verified PR, target,
 base and head. Other merge targets are unsupported and stop before Claude.
 
 The Action receives that same branch as `base_branch`. At
@@ -65,10 +67,11 @@ including when Claude has already posted. The delivery driver or manual author
 also checks intervening pushes, retargets and criteria edits under the
 [completion rules](../../governance/post-push-review.md#review-coverage-evidence).
 
-The job retains only `contents: read` and `id-token: write`. Its PR lookup
-depends on this repository's public visibility. A private repository needs its
-own authenticated lookup and permission assessment. A lookup refusal fails
-closed and requires diagnosis before another round.
+All three PR lookups authenticate with the job's `github.token` through
+`GH_TOKEN`. The job retains only `contents: read` and `id-token: write`.
+Check [PR endpoint access](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)
+again before using this setup in a private repository. A lookup refusal
+fails the job and requires diagnosis before another round.
 
 ### Comments from accounts that are not trusted
 

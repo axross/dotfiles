@@ -151,14 +151,9 @@ qualifies as a trusted merge target. The checkout and the Action's restored
 configuration must agree with that target. Missing policy, changed source
 revisions or uncertain instruction sources leave review incomplete.
 
-The reviewer runs on a GitHub-hosted `ubuntu-latest` runner in `default`
-permission mode. The shell set contains `gh pr view`, `gh pr diff` and
-`gh pr comment`, subject to explicit denials. Effort remains unset. The job
-holds `contents: read` and `id-token: write`. The Action exchanges the OpenID
-Connect token for the Claude GitHub App token with a contents-read request.
-Requested access does not establish the effective token permissions. The
-[credential register](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-records residual access and enforcement limits.
+See [the adapter](../operations/ci/claude-review-adapter.md#what-the-reviewer-can-run)
+for the reviewer's tools and [the credential register](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
+for residual access and enforcement limits.
 
 The job reviews only a pull request whose head is in this repository and whose
 author is an owner, member or collaborator, and a request on any other pull
