@@ -84,29 +84,74 @@ that a model follows them or that tokens cannot leak.
 
 ## Action admission and missing results
 
-Inspect the run matching the request time and PR number. A rejected comment
-produces a skipped Review job. No run can mean disabled Actions or a workflow
-absent from the default branch. A cancelled or failed run leaves review unmet.
-Wait by [the host procedure](../../contributing/ai-agents/host-delivery.md#waiting-on-ci-and-review),
-then read all pages of review and conversation comments.
+Use the run matching the request time and PR number. Wait by
+[the host procedure](../../contributing/ai-agents/host-delivery.md#waiting-on-ci-and-review).
+For a missing, failed or incomplete round, diagnose these layers in order.
 
-For a failed or empty round, inspect the steps in order.
-
-1. Check the source guard's PR and author refusal or lookup error.
-2. Check isolation dependency installation, checkout and target verification.
-3. Check the App installation, OAuth authentication and OIDC exchange using
-   [the secret recovery procedure](./secrets.md#when-a-review-request-produces-no-review).
-4. Check the Action's Git authentication and configuration fetch. A failure
+1. Find the run in Actions or with `gh run list --workflow claude-review.yaml`.
+   No run can mean disabled Actions or a workflow absent from the default
+   branch. A skipped Review job means the request gate rejected the comment.
+   Compare the comment with [the gate](#workflow-request-and-identity-checks).
+2. Check the source guard against the PR metadata. It refuses a closed PR,
+   an outside head or base repository, an untrusted PR author or invalid head
+   identity. Lookup and parse failures also stop it. A false result alone does
+   not identify the failed predicate.
+3. Check isolation dependency installation, checkout and target verification.
+   A missing policy file or required review skill leaves the round incomplete,
+   whether found by the target step or the reviewer. The target and checkout
+   must agree under [the source requirements](#pull-request-source-guard).
+4. Check App installation, OAuth authentication and OIDC exchange using
+   [the setup and secret recovery steps](./secrets.md#when-a-review-request-produces-no-review).
+5. Check the Action's Git authentication and configuration fetch. A failure
    after `Restoring ... from origin/<branch>` can prevent the reviewer starting.
    Checkout persists no credential, so this fetch relies on the App setup.
-5. Check the final source audit and published output. A successful Action with
-   no assessment can indicate a plugin skip. The workflow overrides skips for
-   drafts, trivial changes and previous Claude comments.
+6. Check for a plugin skip or early stop. The plugin skips closed PRs and can
+   change its conditions independently. The workflow overrides its draft,
+   trivial-change and already-commented skips. The normal
+   [SDK result log](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/run-claude-sdk.ts)
+   includes `is_error`, `num_turns` and `permission_denials_count`.
+   Few turns with `is_error: false` and no assessment suggest an early stop.
+   The metadata does not identify which check ran. Compare the current plugin
+   command with the fixed assignment.
+7. Check the final source audit and
+   [publication logs](#inspect-publication-logs-for-every-round), then correlate
+   every page of review and conversation comments with the round. A cancelled
+   or failed job leaves review unmet even when some comments appeared.
 
 Keep `show_full_output` and `ACTIONS_STEP_DEBUG` disabled. Detailed messages and
 tool results can expose credentials in this public repository's logs. Correct
 the evidenced cause before another authorized request. A successful job alone
 never supplies the missing assessment or confirms every inline post.
+
+### Inspect publication logs for every round
+
+The delivery agent or manual PR author MUST inspect the Claude Review step's
+normal logs for buffering and replay on every round, including successful jobs.
+Record that evidence with the round's publication evidence. If the required
+logs are unavailable or inconclusive, leave delivery unconfirmed.
+
+At v1.0.298, [the Action entry point](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/entrypoints/run.ts)
+can replay buffered inline comments after the reviewer's session ends.
+[The replay implementation](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/entrypoints/post-buffered-inline-comments.ts)
+logs `Found N buffered inline comment(s)`, each posting result and
+`Posted N/M`. An individual posting error is logged and caught, so a partial
+replay can leave the job successful.
+
+This workflow supplies OAuth credentials and no `anthropic_api_key` input.
+The replay therefore skips classification and tries to post every candidate
+whose `confirmed` value is not false. OAuth authentication does not disable
+the replay. Calls marked `confirmed: false` are never posted.
+
+Any nonempty buffer blocks this round because final inline findings must be
+confirmed and posted during the reviewer's turn. Full replay cannot repair
+that failure. Apply these cases when comparing logs and actual comments.
+
+| Normal log evidence | Completion consequence |
+| --- | --- |
+| `No buffered inline comments` | No buffering is reported. Verify the source, current posts and all other completion conditions. |
+| `Found 2 buffered inline comment(s)` and `Posted 1/2` | Block. Record the partial replay and identify the failed finding, even if the job succeeded. |
+| A nonempty buffer and `Posted 2/2` | Block. Record that all replay candidates posted after the session and check for duplicates before another round. |
+| A nonempty buffer with filtered, unposted, failed or uncertain results | Block and identify each missing or unconfirmed finding. |
 
 ## What the reviewer can run
 
