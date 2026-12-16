@@ -6,6 +6,7 @@ Configure a coding agent, install and verify its skills, or resume its work.
 - [Agent Skills](./skill-conventions.md) — Apply project skills, identify applicable rules and handle departures from installed guidance.
 - [Skill sets](./skill-sets.md) — Compare the global and project skill sets, their upstreams, lockfiles and overlap, and know which copy a host selects.
 - [Install and manage skills](./install-skills.md) — Refresh the project set, handle upstream renames, verify loading in the active host, and restore, change and record the global set.
+- [Child sessions in Rex](./child-sessions.md) — Why a child session runs in its own Rex pane and worktree, how it reports and is cleaned up, the risks accepted and how this meets Loop Engineering here.
 - [Host delivery and reviewer selection](./host-delivery.md) — Wait on CI and review across hosts, select subagents across hosts, use Codex subagents and record an unavailable role.
 - [Save and resume a development run](./run-state-checkpoints.md) — Write issue or PR checkpoints and recover the approved plan, authority, next action and the machines still to apply.
 
