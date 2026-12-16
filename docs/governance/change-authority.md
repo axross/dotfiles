@@ -323,8 +323,9 @@ automatically.
 
 Merge mechanics, as of the ruleset read back on 2026-12-11 (see
 [Secrets](../operations/ci/secrets.md#protection-of-the-default-branch)): the
-ruleset on the default branch requires one approving review. The Claude CI
-review and agent runs post COMMENT reviews and never an approval, and the
+ruleset on the default branch requires one approving review. Neither Claude CI
+nor agent runs supply an approval under the
+[review arrangements](../../REVIEW.md#adopted-review-arrangements). The
 maintainer cannot approve their own pull request, so a merge goes through the
 maintainer's admin bypass or another collaborator's approval. Agents still never
 push to the default branch and never merge.
