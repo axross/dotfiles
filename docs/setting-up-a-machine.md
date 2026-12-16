@@ -211,39 +211,27 @@ application and global skills do not depend on these project links.
 This step applies to a machine that runs Rex. Claude Code starts in the classic
 TUI inside Rex when `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` is set, and the
 managed PowerShell profile sets it only in a terminal where Claude Code is typed
-at the prompt. A command started by `rex run` does not load the profile
-(maintainer's report, `axpc`, 2026-12-14, with
-`rex run --keep-open -- cmd /c "set REX_BLOCK & set MISE_SHELL"`). The COMMAND
-of `rex split` and `rex window new` behaves the same: on `axpc` on 2026-12-15
-(Rex 1.0.1), after the server step below, each of them printed
-`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL`, and a `rex new`
-start also had the variable (the
-[TUI page](./claude-code-tui.md#the-windows-server-flag) quotes the commands).
-So the Rex server's environment has to carry the variable
-([why](./claude-code-tui.md#why)). The step is manual and outside chezmoi,
-because applying configuration must not reinstall services.
+at the prompt. A COMMAND given to `rex run`, `rex split` or `rex window new`
+does not load the profile ([observed on `axpc`, Rex 1.0.1,
+2026-12-15](./claude-code-tui.md#the-windows-server-flag)), so the Rex server's
+environment has to carry the variable ([why](./claude-code-tui.md#why)). The
+step is manual and outside chezmoi, because applying configuration must not
+reinstall services.
 
 The retention and restart rules below are from the Rex Windows documentation
-(windows/running.md, read 2026-12-15, documentation version not recorded). Each
-is documentation, not exercised, unless this paragraph says otherwise. The
-step's effect was observed on `axpc` on 2026-12-15 (Rex 1.0.1):
-after the server step, commands started by `rex run`, `rex split`,
-`rex window new` and `rex new` carried the variable. The route exercised is the
-maintainer's report (the date it ran is not recorded):
-`rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
-then, from outside Rex, `rex server stop` followed by
-`rex server install --user`. The order of that route relative to the
-observations is not recorded. These were not exercised and stay documentation,
-not exercised:
+(windows/running.md, read 2026-12-15, documentation version not recorded). The
+step's observed effect on `axpc`, and the route the maintainer reported for it
+(the date it ran, and its order relative to the observations, are not
+recorded), are on [the page on the
+TUI](./claude-code-tui.md#the-windows-server-flag). The rules below, which steps
+1 to 4 rely on, were not exercised and stay documentation, not exercised:
 
 - autostart after `rex server stop` (step 4's last sentence relies on it);
 - carrying over earlier flags (steps 1 and 2);
 - signing out and in (step 3);
 - `rex server install --user --` removing flags (step 2);
-- whether a later plain `rex server install --user` keeps the flag (step 2).
-
-[The page on the TUI](./claude-code-tui.md#the-windows-server-flag) lists the
-observations with their commands.
+- whether a later plain `rex server install --user` keeps the flag (steps 2 and
+  3).
 
 1. Read the flags already installed. The sign-in entry holds them, and the step
    applies only when the Windows Service is not installed, because the Service
@@ -257,11 +245,11 @@ observations with their commands.
    When the `Rex Server` value is absent, there are no flags to carry over. When
    the second command lists a service, the step does not apply.
 
-   On `axpc` on 2026-12-15, after the step, a Rex check session opened from
-   `pbmb` with `rex -S axpc new --keep-open` read the `Rex Server` value
-   (`"C:\Program Files\Rex Server\rex.exe" server start --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`)
-   and found no `RexServer-*` service. The commands it used are not recorded, so
-   these two commands are not shown to have been run as written.
+   On `axpc` on 2026-12-15, after the step, the `Rex Server` value and the
+   `RexServer-*` service listing were read ([the
+   values](./claude-code-tui.md#the-windows-server-flag)), but the commands used
+   are not recorded, so these two commands are not shown to have been run as
+   written.
 
 2. Install the sign-in entry with the variable, writing every flag from step 1
    after `--` as well, because `-- <flags>` replaces the installed flags
