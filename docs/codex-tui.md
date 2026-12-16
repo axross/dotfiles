@@ -75,18 +75,24 @@ switch would need one of two things:
 - `fullscreen_transcript = false` is what `/tui` writes for Scrollback, and
   Codex's default is `true`, which is Fullscreen.
 - `alternate_screen = "never"` matches `--no-alt-screen`.
-- The default, `auto`, skips the alternate screen in Zellij, per the Codex
-  config reference read 2026-12-16. Per the 0.177.4 source, it also skips it in
-  Terminal.app over SSH.
+- The default, `auto`, is not a dependable off switch. In the 0.177.4 source it
+  skips the alternate screen only where a probe finds Terminal.app over SSH.
+  The current Codex config reference, read 2026-12-16 and not tied to a
+  version, says `auto` skips it in Zellij; the 0.177.4 source shows no such
+  case.
 - In the 0.177.4 source, the fullscreen transcript needs both the transcript
   setting and the alternate screen. Either key alone ends it, and the two are
   applied independently. Managing both keeps Codex inline whichever key a later
   version weighs.
 
-The source claims here and above were read at the `rust-v0.177.4` tag of
-openai/codex (`codex-rs/tui/src/transcript_mode.rs`, `determine_alt_screen_mode`
-in `codex-rs/tui/src/lib.rs`, and the defaults in
-`codex-rs/config/src/types.rs`). Codex was not run.
+The source claims on this page were read at the `rust-v0.177.4` tag of
+openai/codex: `codex-rs/tui/src/transcript_mode.rs`, `determine_alt_screen_mode`
+in `codex-rs/tui/src/lib.rs` with the terminal probe it uses,
+`codex-rs/tui/src/app/tui_mode_picker.rs` for `/tui`, the sidebar's gating in
+`codex-rs/tui/src/app/side.rs`, `codex-rs/tui/src/cli.rs` for
+`--no-alt-screen`, and the defaults in `codex-rs/config/src/types.rs`. The
+environment variables come from the strings of the installed 0.177.4 binary,
+and the `-c` deprecation from its `--help`. Codex was not run.
 
 ## Observed
 

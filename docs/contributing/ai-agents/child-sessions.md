@@ -221,9 +221,9 @@ typed with an immediate Enter unsubmitted (fixed with a one-second pause and an
 input-box check, which was observed only against a Codex parent's layout, in a
 TUI mode the run did not record, and is unobserved against a Codex parent in the
 [inline TUI](../../codex-tui.md) that the managed Codex configuration now
-selects; a status line or an agent panel below a Claude Code parent's input line
-can push it out of the last four lines), and a Claude Code child in an untrusted repository
-first shows the folder trust prompt. The tracking issue's run state records the
+selects; a status line or an agent panel below a Claude Code parent's input
+line can push it out of the last four lines), and a Claude Code child in an
+untrusted repository first shows the folder trust prompt. The tracking issue's run state records the
 case list. The Windows round trip on `axpc` and the cases the deployed document
 lists as untested remain unverified.
 

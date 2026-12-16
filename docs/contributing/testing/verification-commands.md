@@ -357,8 +357,8 @@ limit to report. Run these checks:
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
    and confirm each machine retains only its own local values. Expect
    `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`
-   for every input, and a seeded `sidebar_width_percent` kept as it was. Check these
-   formatting properties, then reapply and expect no change:
+   for every input, and a seeded `sidebar_width_percent` kept as it was. Check
+   these formatting properties, then reapply and expect no change:
 
    - Ordinary tables in the specified section order.
    - Exactly one blank line between sections.
