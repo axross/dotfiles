@@ -1,15 +1,16 @@
 ---
 type: "Procedure"
 title: "Host delivery and reviewer selection"
-description: "Wait on CI and review across hosts, select subagents across hosts, use Codex subagents and record an unavailable role."
+description: "Wait for required Codex replies or CI and review results, select subagents across hosts and record an unavailable role."
 ---
 
 # Host delivery and reviewer selection
 
-Once the draft pull request opens, the authoring host determines how the run
-watches for a result. This guide holds the waiting rules for local and cloud
-sessions, the subagent assignments that apply across hosts, the Codex subagents
-and the record of an unavailable role. Claude Code's plan-gate confirmation, its
+This guide covers required interactive Codex replies, waiting on CI and review
+in local and cloud sessions, subagent assignments across hosts and unavailable
+roles. Follow [Required interactive questions in Codex](#required-interactive-questions-in-codex)
+for a human reply and [Waiting on CI and Review](#waiting-on-ci-and-review)
+for machine results. Claude Code's plan-gate confirmation, its
 waiting rules and its reviewer instances are in
 [Claude Code's entry guidance](../../../CLAUDE.md), and its subagent
 definitions are in [Agent Sessions](./sessions.md#subagents).
@@ -19,8 +20,10 @@ definitions are in [Agent Sessions](./sessions.md#subagents).
 The portable rule is
 [Loop Engineering's Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound).
 It owns subscription-first monitoring, the check-in condition, the ban on
-polling within a turn, the deadline and its budget resets, human waits, and
-teardown at each stop. This section owns what that rule leaves to the host.
+polling within a turn, the deadline and its budget resets, and teardown at each
+stop. Its human-wait rule applies subject to the
+[required interactive Codex question exception](#required-interactive-questions-in-codex).
+This section owns what that rule leaves to the host.
 A scheduler's expiry or cloud environment's lifetime is not that deadline.
 Authorization and recovery state belong to
 [Loop Engineering's scoped operation grants](../../../.agents/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).

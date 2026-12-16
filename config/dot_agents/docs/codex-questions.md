@@ -31,15 +31,17 @@ subscriptions or permission to monitor them.
 
 ## Wait and reconcile replies
 
+Follow these steps while the required reply remains pending.
+
 1. Preserve the accepted question, its choices and every open decision. Finish
    permitted independent work while holding dependent work.
-2. If a required reply is still pending and independent work is exhausted, use
-   the runtime's input-interruptible `clock.sleep` in the same active turn,
+2. Use the runtime's input-interruptible `clock.sleep` in the same active turn
+   once independent work is exhausted and a required reply is still pending,
    where available and permitted. Pass a valid duration in milliseconds within
    its current contract, for example, `1800000` when that duration is allowed.
    Follow any stricter host limit. Do not substitute shell sleep or polling.
-3. After every wake, including timeout, unrelated input and a partial reply,
-   inspect incoming messages and match answers to each open decision. Preserve
+3. Inspect incoming messages after every wake, including timeout, unrelated
+   input and a partial reply. Match answers to each open decision. Preserve
    all received answers, recompute which questions still apply, and continue
    only work those answers release. A report of clicking a choice without its
    matching answer does not settle the decision.
@@ -52,9 +54,8 @@ subscriptions or permission to monitor them.
 
 If the human reports some answers and says the remaining controls disappeared,
 first retain the answers and recompute the outstanding applicable questions.
-Recover only those missing items under Professional Behavior. Present them in
-plain text first, then through an eligible mechanism. Match later bare replies
-to the open decisions, including after a resend, and resolve each decision once.
+Recover only those missing items under
+[Recovering an Unanswered Question](~/.agents/skills/professional-behavior/references/asking-the-human.md#recovering-an-unanswered-question).
 A timeout, unrelated input or partial answer alone is no evidence of loss.
 
 Honor a stop or changed instruction immediately. Reassess the open decisions
@@ -66,7 +67,6 @@ required decisions unresolved and dependent work blocked.
 If input-interruptible waiting is unavailable, fails, becomes prohibited, or
 the host forces a handoff, stop waiting and report the limitation. At handoff,
 leave each outstanding applicable question answerable in text with its choices
-and consequences unless continued access to its controls is confirmed. State
-what is blocked and what can resume after a matching answer. An agent unable
-to reach the human returns the question and partial results to its caller. It
-does not assume a live channel or an answer.
+and consequences unless continued access to its controls is confirmed. Follow
+[Returning a Question You Cannot Ask](~/.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
+when the human cannot be reached.

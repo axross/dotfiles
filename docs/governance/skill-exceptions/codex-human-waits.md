@@ -18,10 +18,10 @@ The exception changes only when the turn ends. Dependent work remains blocked.
 The project lockfile records Loop Engineering from `axross/skills` at
 `864b6e64850530246ef8f2338df34abc8a9094bc`, computed hash
 `d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`.
-Two rules at that adoption revision require human waits to end the turn.
+The affected rules at that adoption revision are listed below.
 
-- [Advance or Stop](../../../.agents/skills/loop-engineering/references/phase-progression.md#advance-or-stop): “MUST end the turn for a human wait”.
-- [Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound): “Human waits end the turn and are never polled.”
+- [Advance or Stop](../../../.agents/skills/loop-engineering/references/phase-progression.md#advance-or-stop) says “MUST end the turn for a human wait”.
+- [Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound) states “Human waits end the turn and are never polled.”
 
 Ending a turn can remove the question controls before the human answers,
 forcing them to reconstruct question and answer pairs in chat. The maintainer
