@@ -40,7 +40,7 @@ requested with an `@claude review` comment, for Claude Code, Codex and a manual
 change alike. The explicitly selected
 [alternative Claude Code review subagent](../../governance/post-push-review.md#alternative-claude-code-review-subagent)
 is awaited through its own completion notification instead. This repository has
-no test suite and no CI beyond that review, so a pull request can have no
+no CI beyond that review, so a pull request can have no
 required checks.
 
 ### Local sessions

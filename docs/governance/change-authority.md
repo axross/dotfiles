@@ -171,22 +171,17 @@ The Claude CI review is the default post-push review request for every
 authoring host. A request for it is a dedicated top-level comment that starts
 the `claude-review.yaml` job, which can:
 
-- start only for a pull request whose head is in this repository and whose
-  author is an owner, member or collaborator: its first step reads the pull
-  request and fails the job otherwise, as
+- start Claude only for a pull request from this repository by an owner,
+  member or collaborator targeting the verified default branch, as
   [the adapter](../operations/ci/claude-review-adapter.md#pull-request-source-guard)
   describes
-- run on a GitHub-hosted `ubuntu-latest` runner, a fresh virtual machine per
-  job, not a self-hosted runner, and execute a third-party artificial
-  intelligence action with the `Read`, `Grep` and `Glob` tools and the
-  following shell set:
-  - `gh pr view`
-  - `gh pr diff`
-  - `gh pr comment`
-  - a root-owned head reader
-  - Claude Code's built-in read-only commands, without `git`
-  - the review plugin's declared `gh` commands
-- let the Anthropic action read pull request content and fetch its review plugin
+- run on a fresh GitHub-hosted `ubuntu-latest` virtual machine, install
+  subprocess isolation dependencies and run Anthropic's release-tagged
+  Action with its official marketplace code-review plugin
+- let Claude inspect the diff and necessary context with `Read`, `Grep`,
+  `Glob`, `gh pr view` and `gh pr diff`. The only permitted writes are
+  advisory output through `gh pr comment` with a literal body and inline
+  findings through the inline comment tool on the requested pull request
 - pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
 - let the action request a GitHub OpenID Connect identity token through the
   job's `id-token: write` permission, and exchange it for the Claude GitHub App
@@ -195,15 +190,11 @@ the `claude-review.yaml` job, which can:
 - give the job's own token these permissions:
   - `contents: read`
   - `id-token: write`
-- leave the App token, the OAuth token and the job token readable by the
-  reviewer, including through a `gh pr comment` that reads a file and posts it,
-  as [the register entry for the
-  review job's tokens](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
-  records
-- let `gh pr comment` reach other pull requests that the App token reaches,
-  including one in another repository, which the same register entry records
+- expose credentials and wider App access despite the command restrictions
+  and subprocess isolation. The [credential exception](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)
+  records this risk. The grant excludes all other writes, including edits
+  to code, pull request creation and comments on other targets
 - incur charges through the Anthropic action
-- publish findings to the pull request through the Anthropic action
 
 The selected Claude Code review subagent, when the maintainer explicitly
 selects that alternative, may:
@@ -332,8 +323,9 @@ automatically.
 
 Merge mechanics, as of the ruleset read back on 2026-12-11 (see
 [Secrets](../operations/ci/secrets.md#protection-of-the-default-branch)): the
-ruleset on the default branch requires one approving review. The Claude CI
-review and agent runs post COMMENT reviews and never an approval, and the
+ruleset on the default branch requires one approving review. Neither Claude CI
+nor agent runs supply an approval under the
+[review arrangements](../../REVIEW.md#adopted-review-arrangements). The
 maintainer cannot approve their own pull request, so a merge goes through the
 maintainer's admin bypass or another collaborator's approval. Agents still never
 push to the default branch and never merge.

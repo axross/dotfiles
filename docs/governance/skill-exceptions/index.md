@@ -7,7 +7,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 | When changing | Read |
 | --- | --- |
 | Credentials in the Claude CI review job | [Claude CI credentials](./claude-ci-credentials.md) |
-| How the Claude CI review posts its result | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
+| Claude CI reporting, required context or subagent hash verification | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
 | Linking a pull request that affects a machine to its tracking issue | [Machine-affecting pull request links](./machine-change-issue-links.md) |
 | Committing or installing skills, or recording a skill set's lockfile | [Global skill bodies](./global-skill-bodies.md) |
 | Recording or releasing a worktree's mise trust or the tool versions a run installed | [mise trust and installed versions](./mise-trust-and-install-release.md) |

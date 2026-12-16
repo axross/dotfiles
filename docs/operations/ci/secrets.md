@@ -26,7 +26,7 @@ subagent route does not use this workflow or its repository secret.
 | ---- | ---- | -------- | ------------ |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Secret | Yes (for the reviewer to run) | The Claude Review step fails at environment validation. Without a posted assessment, verify the secret and follow the [adapter diagnostics](./claude-review-adapter.md#action-admission-and-missing-results). The [post-push review criteria](../../governance/post-push-review.md#claude-ci-review) identify the result needed to count this round. |
 
-What is known and unknown about the setup:
+The following setup observations were recorded on 2026-12-11.
 
 - **The secret exists.** An agent verified the name `CLAUDE_CODE_OAUTH_TOKEN`
   in the repository's Actions secrets through the secrets API. The API
@@ -40,13 +40,15 @@ What is known and unknown about the setup:
   the action requests. The Claude Review step requests `contents: read`,
   `pull_requests: write` and `issues: write` through `additional_permissions`, as
   the [adapter](./claude-review-adapter.md#job-permissions-and-the-tokens-the-reviewer-can-reach)
-  reads from the pinned action's source. The maintainer reported the installation on 2026-12-10 (maintainer's local date).
+  reads from the selected Action source. The maintainer reported the
+  installation on 2026-12-10 (maintainer's local date).
   An agent could not confirm it: the installations API answered HTTP 403 to the
   operator's token, which is not authorized to a GitHub App. The first review
   run is the first observed evidence.
-- **No run has happened.** No run of the workflow has been observed, so no
-  claim here shows the route works. The first run's outcome, read from the
-  Actions run list, is the first evidence.
+- **No run was observed at that checkpoint.** Source inspection shows how the
+  Action obtains and uses credentials. A matching successful run and its
+  published review supply live evidence. Neither proves the effective App
+  token scope or that every required check ran.
 
 How this repository's secret value was generated is not recorded here. The
 repair path below uses `claude setup-token`. The current workflow does not
@@ -56,39 +58,20 @@ decision and workflow change.
 
 ### When a review request produces no review
 
-Setup, settings and secrets are the maintainer's to change, and an agent does
-not change them. The maintainer checks these in order and reports what each
-shows:
+Follow [the adapter's diagnosis order](./claude-review-adapter.md#action-admission-and-missing-results)
+to identify the failing layer. For an installation or authentication failure,
+the maintainer performs the following setup-specific checks. Setup, settings
+and secrets remain the maintainer's to change.
 
-1. **Was a run started?** Open the repository's Actions tab, or run
-   `gh run list --workflow claude-review.yaml`, and look for a run created at the
-   time of the request comment. A run whose Review job is skipped means the
-   gate rejected the comment: it was not a newly created pull request comment
-   containing the trigger phrase, or its author was not an owner, member or
-   collaborator. No run at all means the workflow file is not on the default
-   branch yet, or Actions is disabled.
-2. **Does the App's installation include this repository?** Check the
-   repository's installed GitHub Apps for the Claude GitHub App and its
-   repository access. Without it, the job's token exchange fails after the
-   checkout and head-reader steps.
-3. **Is the secret present and valid?** Confirm the name exists and, if the
-   Claude Review step reports an authentication failure, regenerate the token
-   with `claude setup-token` and replace the secret.
-4. **Did the first step refuse the pull request?** A run that fails at Guard
-   Pull Request Source, the job's first step, reached a pull request whose head
-   is not in this repository or whose author is not an owner, member or
-   collaborator, or it could not read the pull request. The step's message says
-   which. The [adapter](./claude-review-adapter.md#pull-request-source-guard)
-   describes the guard.
-5. **Which later step failed?** Follow the
-   [adapter diagnostics](./claude-review-adapter.md#action-admission-and-missing-results):
-   a failure in Install Head Reader names the prerequisite it found missing, and
-   a failure at the action's fetch of the default branch is a token placement
-   problem.
+1. Check the repository's installed GitHub Apps for the Claude GitHub App and
+   its access to this repository. Without that access, the token exchange
+   fails. The installation's granted permissions show its ceiling.
+2. Confirm that `CLAUDE_CODE_OAUTH_TOKEN` exists. If the Claude Review step
+   reports an authentication failure, regenerate the token with
+   `claude setup-token` and replace the secret.
 
-Resolving a failure only makes a review possible. The run still needs a posted
-result that the [review coverage evidence](../../governance/post-push-review.md#review-coverage-evidence)
-rules accept.
+Return to [the adapter](./claude-review-adapter.md#action-admission-and-missing-results)
+after repair to verify publication and the round's completion evidence.
 
 ## Protection of the default branch
 
@@ -113,16 +96,17 @@ On 2026-12-11 the maintainer enabled the ruleset "Default branch protection"
 - bypass only for `RepositoryRole` 5 (admin) with `bypass_mode: pull_request`;
   no GitHub App is on the bypass list.
 
-A leaked App token can therefore no longer push to `main` directly or merge a
-pull request it opened. The ruleset does not cover a non-default branch, and the
-review job now narrows the App token's request to `contents: read`,
+With that recorded ruleset, a leaked App token cannot push to `main` directly
+or merge a pull request it opened. The ruleset does not cover a non-default
+branch. The review job narrows the App token's request to `contents: read`,
 `pull_requests: write` and `issues: write`, so a leaked token should hold neither
 contents write nor `workflows`. The Claude App very likely holds `workflows` on
 the installation, since its public metadata requests it, but the job's request
 leaves it out. Whether the server honours the narrowed request stays inferred, since
 no run shows the token's scope; the first live run shows only whether the
 review posts with it. The installation's granted permissions could not be read
-(the installations API answered HTTP 403), as the register entry records. Rulesets
+(the installations API answered HTTP 403), as the
+[setup observations](#claude-review-route) record. Rulesets
 are a repository settings change, excluded from the agents'
 [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
 so an agent does not change them.
@@ -149,8 +133,9 @@ requests.
   so an agent does not renew it unasked. Renewing sets a fresh six months, and
   the read-back above is then updated:
   `gh api -X PUT repos/axross/dotfiles/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
-- **It is the only mitigation chosen.** The workflow keeps its tool list, and no
-  commenter guard or per-pull-request lock is added.
-- **It leaves earlier text.** Text written before the limit, such as older issues
-  or comments, is still readable through the plugin's `gh issue view` and
-  `gh search`, and the protection lapses if the limit expires or is removed.
+- **It complements the review guards.** The workflow also checks the requester,
+  PR author and trusted target, restricts tools and enables subprocess isolation.
+  No additional commenter guard or per-pull-request lock is added.
+- **It leaves earlier text.** Older PR comments remain readable through
+  `gh pr view --comments`. The plugin's extra issue and search commands are
+  denied. The protection lapses if the limit expires or is removed.
