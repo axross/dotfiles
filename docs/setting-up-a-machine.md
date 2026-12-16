@@ -223,17 +223,18 @@ So the Rex server's environment has to carry the variable
 ([why](./claude-code-tui.md#why)). The step is manual and outside chezmoi,
 because applying configuration must not reinstall services.
 
-The flag rules below are from the Rex Windows documentation (windows/running.md,
-read 2026-12-15, documentation version not recorded) and are documentation, not
-exercised. The step's effect was observed on `axpc` on 2026-12-15 (Rex 1.0.1):
+The retention and restart rules below are from the Rex Windows documentation
+(windows/running.md, read 2026-12-15, documentation version not recorded). Each
+is documentation, not exercised, unless this paragraph says otherwise. The
+step's effect was observed on `axpc` on 2026-12-15 (Rex 1.0.1):
 after the server step, commands started by `rex run`, `rex split`,
 `rex window new` and `rex new` carried the variable. The route exercised is the
 maintainer's report (the date it ran is not recorded):
 `rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
 then, from outside Rex, `rex server stop` followed by
 `rex server install --user`. The order of that route relative to the
-observations is not recorded. The following were not exercised, so each is
-documentation, not exercised:
+observations is not recorded. These were not exercised and stay documentation,
+not exercised:
 
 - autostart after `rex server stop` (step 4's last sentence relies on it);
 - carrying over earlier flags (steps 1 and 2);

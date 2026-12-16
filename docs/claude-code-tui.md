@@ -20,8 +20,8 @@ evidence differs by machine:
 Rex is a terminal with a built-in multiplexer. It is installed outside this
 repository, its Windows app is in alpha, and it sets `REX_BLOCK` and other
 `REX_` variables in each terminal it opens. Rex is 1.0.1 on all three machines.
-Its commit `fd6318a` (built 2026-12-03) is recorded for `axpc` and `pbmb` only:
-on `axpc` by the maintainer's report (`rex version`, 2026-12-15), and on `pbmb`
+Its commit `fd6318a` is recorded for `axpc` and `pbmb` only: on `axpc` by the
+maintainer's report (`rex version`, 2026-12-15, built 2026-12-03), and on `pbmb`
 from `rex version` read after the observations (about 00:05Z on 2026-12-16).
 
 The observations on this page used these Claude Code versions:
@@ -42,7 +42,7 @@ The observations on this page used these Claude Code versions:
 | `"tui": "fullscreen"` in `~/.claude/settings.json` | All three machines, from `config/dot_claude/settings.json.tmpl`, immediately before `"theme"`, where Claude Code writes it | Fullscreen renderer for every launch unless a variable below or Claude Code's own automatic choice overrides it. |
 | `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set | macOS: `~/.zshenv` (`config/dot_zshenv`), right after `EDITOR`. Windows: the shared PowerShell profile body (`config/.powershell/profile.ps1`), above the Starship and mise blocks | Classic renderer at startup inside Rex. |
 | `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, always | Windows only, the same profile body | Repaints every cell on every frame in fullscreen. |
-| `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` in the Rex server's environment | Windows only, a one-time manual step outside chezmoi: [pass the variable to the Rex server](./setting-up-a-machine.md#pass-the-classic-renderer-variable-to-the-rex-server) | Gives it to commands Rex starts, which do not load the profile. |
+| `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` in the Rex server's environment | Windows only, a one-time manual step outside chezmoi: [pass the variable to the Rex server](./setting-up-a-machine.md#pass-the-classic-renderer-variable-to-the-rex-server) | Gives it to commands Rex starts; the `rex run`, `rex split` and `rex window new` COMMANDs were observed not to load the profile. |
 
 ## Why
 
@@ -97,7 +97,7 @@ A server started by a `rex` command, `rex server start` or the sign-in entry pas
 What was observed on `axpc` (2026-12-15, Rex 1.0.1, run from `pbmb` with `rex -S axpc ...`):
 
 - **Before the server step**, one start: `rex -S axpc new <label> --keep-open -- pwsh -NoProfile -EncodedCommand <script>` printed `REX_BLOCK` set and no `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`. The script printed `REX_BLOCK`, `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` and `MISE_SHELL`; its text was not kept. This is the only baseline.
-- **After the server step**, the `Rex Server` Run value was `"C:\Program Files\Rex Server\rex.exe" server start --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, and no `RexServer-*` service existed. The commands that read them are not recorded.
+- **After the server step**, the `Rex Server` Run value (under `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run`) was `"C:\Program Files\Rex Server\rex.exe" server start --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, and no `RexServer-*` service existed. The commands that read them are not recorded.
 - **After the server step**, the first three commands below printed `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL`, and the fourth printed the variable as `1`:
   - `rex -S axpc run -s <session> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
   - `rex -S axpc split -b <block> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
@@ -122,7 +122,7 @@ If the flag fails to reach terminals, the profile's `REX_BLOCK` check still cove
 - **The contract.** Inside Rex, `/tui fullscreen` switches the running session to fullscreen. This is accepted as the intended behavior on all three machines (maintainer's decision, 2026-12-15). The maintainer reported it on `pbmb` and `axpc` (2026-12-15, Claude Code 2.1.347; on `pbmb` the version was read after the observations, about 00:05Z on 2026-12-16): `/tui` printed `classic` in a session started inside Rex, and after `/tui fullscreen` the session ran fullscreen. It is not observed on `axmb`.
 - **No drift.** Afterwards `chezmoi diff ~/.claude/settings.json` was empty on `pbmb` and `axpc` (maintainer's report, 2026-12-15), so the switch left the managed file unchanged.
 - **The next start (inferred, not observed).** The next Claude Code started inside Rex is classic again. The basis is that sessions started inside Rex printed classic (the starting state, maintainer's report) and that the saved setting was unchanged afterwards (the empty diff), so the variable still sets the startup renderer.
-- **Drift from other `/tui` changes.** A `/tui` that changes the saved value, such as switching to the classic renderer, writes `~/.claude/settings.json`, which then shows as drift before the next apply. Observed on `pbmb` on 2026-12-14 (Claude Code 2.1.340): the file held `"tui": "default"` between `awaySummaryEnabled` and `theme`, which the managed template lacked before this change. Discard drift with `chezmoi diff ~/.claude/settings.json` then `chezmoi apply ~/.claude/settings.json`, or adopt it as [Bring machine changes back into dotfiles](../README.md#bring-machine-changes-back-into-dotfiles) describes.
+- **Drift from other `/tui` changes.** A `/tui` that changes the saved value, such as switching to the classic renderer, writes `~/.claude/settings.json`, which then shows as drift before the next apply. Observed on `pbmb` on 2026-12-14 (Claude Code 2.1.340): the file held `"tui": "default"` between `awaySummaryEnabled` and `theme`, which the managed template lacked before the `tui` setting was managed. Discard drift with `chezmoi diff ~/.claude/settings.json` then `chezmoi apply ~/.claude/settings.json`, or adopt it as [Bring machine changes back into dotfiles](../README.md#bring-machine-changes-back-into-dotfiles) describes.
 
 ## No recorded observation
 
