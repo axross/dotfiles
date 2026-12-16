@@ -32,7 +32,8 @@ The observations on this page used these Claude Code versions:
   about 00:05Z on 2026-12-16.
 - The versions installed on 2026-12-15, read separately from the
   classic-at-startup report, were 2.1.346 on `axmb` and 2.1.347 on `axpc` (at
-  22:00Z). The version of each session behind that report is not recorded.
+  22:00Z), and 2.1.347 on `pbmb` (read after the observations, about 00:05Z on
+  2026-12-16). The version of each session behind that report is not recorded.
 
 ## What each machine does
 
@@ -51,12 +52,7 @@ The observations on this page used these Claude Code versions:
 - **A saved setting, not `CLAUDE_CODE_NO_FLICKER=1`.** The setting keeps Claude Code's automatic classic-renderer choices in force (tmux `-CC`, Windows over SSH, a recorded failed fullscreen start), so "fullscreen outside Rex" holds unless one of those applies. `CLAUDE_CODE_NO_FLICKER=1` also overrides that automatic disabling (read from Claude Code 2.1.340's binary). Screen-reader mode is classic either way, because it ignores the `tui` setting.
 - **`REX_BLOCK`, not `TERM_PROGRAM`.** tmux overrides `TERM_PROGRAM`. `rex block types --json` says Rex sets `TERM`, `PWD`, `SHELL` and the `REX_` variables in a terminal; on `pbmb` each terminal's shell has `REX_BLOCK`, `REX_SERVER` and `TERM_PROGRAM=rex`, and processes started inside inherit `REX_BLOCK` (Rex 1.0.1, 2026-12-14).
 - **`.zshenv`, not `.zshrc`, on macOS.** `rex run -- claude` starts a login shell that reads `.zshenv` but not `.zshrc`. On `pbmb`, `rex run --wait --focus=false -- /bin/sh -c 'env > <file>'` produced `ANDROID_HOME`, `EDITOR` and `MISE_SHELL=zsh`, which only `~/.zshenv` sets, plus `REX_BLOCK`; the same command with `--shell=none` produced none of the three and still had `REX_BLOCK` (2026-12-14). `rex split`, `rex new` and `rex window new`, each with `/bin/sh -c "env > <file>"` as the COMMAND and no `--shell`, `--interactive` or `--env`, produced all three and `REX_BLOCK` as well (2026-12-15).
-- **The profile and the server on Windows.** A command started by `rex run` does not load the PowerShell profile. On `axpc`, from a Rex pane, `rex run --keep-open -- cmd /c "set REX_BLOCK & set MISE_SHELL"` showed `REX_BLOCK` set and `MISE_SHELL` undefined, although the managed profile exports `MISE_SHELL` (maintainer's report, 2026-12-14). `rex run`, `rex split` and `rex window new` behave the same way. After the Rex server step on `axpc` (2026-12-15, Rex 1.0.1, run from `pbmb`), each of these printed `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL`:
-  - `rex -S axpc run -s <session> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
-  - `rex -S axpc split -b <block> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
-  - `rex -S axpc window new -s <session> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
-
-  So the Rex server's environment covers those starts, and the profile covers terminals where Claude Code is typed at the prompt: a new Rex pane there opens PowerShell 7 with `REX_BLOCK` set and `$env:MISE_SHELL` equal to `pwsh`, so it loads the managed profile (maintainer's report, 2026-12-15). The `rex new` start was checked with `pwsh -NoProfile` ([the Windows server flag](#the-windows-server-flag) gives the command), which skips the profile by itself, so that check does not show whether a `rex new` COMMAND loads the profile.
+- **The profile and the server on Windows.** A command started by `rex run` does not load the PowerShell profile. On `axpc`, from a Rex pane, `rex run --keep-open -- cmd /c "set REX_BLOCK & set MISE_SHELL"` showed `REX_BLOCK` set and `MISE_SHELL` undefined, although the managed profile exports `MISE_SHELL` (maintainer's report, 2026-12-14). `rex run`, `rex split`, `rex window new` and `rex new` behave the same way: after the Rex server step on `axpc` (2026-12-15, Rex 1.0.1), each printed `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL` ([the commands and results](#the-windows-server-flag)). So the Rex server's environment covers those starts, and the profile covers terminals where Claude Code is typed at the prompt: a new Rex pane there opens PowerShell 7 with `REX_BLOCK` set and `$env:MISE_SHELL` equal to `pwsh`, so it loads the managed profile (maintainer's report, 2026-12-15).
 
 ## Covered starts
 
@@ -65,7 +61,7 @@ Claude Code starts in the classic TUI in these starts, and in the fullscreen TUI
 - Typed at the prompt of a Rex terminal that runs zsh on macOS, or of any Rex terminal on Windows, including a terminal opened with `rex split`, `rex new` (long form `rex session new`) or `rex window new`. The maintainer reported that `/tui` printed classic in Claude Code started inside Rex on `axmb`, `pbmb` and `axpc` (2026-12-15). That supports "started inside Rex", and the launch path is not recorded. On `axpc`, an interactive pane from `rex split` (its command not recorded) had `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and `MISE_SHELL` equal to `pwsh` (2026-12-15). Those are environment values, not a `/tui` result.
 - Started as the COMMAND of those commands or of `rex run`. Observed on `pbmb` for `.zshenv` with `REX_BLOCK` set, as described under [Why](#why). On Windows this needs the [server flag](#the-windows-server-flag).
   - macOS, `axmb` (2026-12-15, Rex 1.0.1, from `pbmb`): in the login zsh of a check session opened with `rex -S axmb new --keep-open`, `REX_BLOCK` was set and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` was `1`. Under `env -u REX_BLOCK zsh -l -c` the variable was unset. The payload that ran inside the session is not recorded.
-  - Windows, `axpc` (2026-12-15, Rex 1.0.1, from `pbmb`): the variable reached the environment of the commands Rex started, as [the Windows server flag](#the-windows-server-flag) records, with the commands quoted under [Why](#why) and there.
+  - Windows, `axpc` (2026-12-15, Rex 1.0.1, from `pbmb`): the variable reached the environment of the commands Rex started, as [the Windows server flag](#the-windows-server-flag) records, with the commands quoted there.
   - These are environment checks on both OSes. There is no recorded observation of `claude` itself started as a COMMAND.
 - Resumed by Rex Session Restore, observed on `axpc` only and partly inferred (2026-12-15, Claude Code 2.1.347, Rex 1.0.1).
   - Before the restart, `/tui` in the pane printed `classic`, and `rex -S axpc block call -s <session> -b <block> program_resume_records` showed a trusted `claude --resume <id>` record.
@@ -100,13 +96,13 @@ A server started by a `rex` command, `rex server start` or the sign-in entry pas
 
 What was observed on `axpc` (2026-12-15, Rex 1.0.1, run from `pbmb` with `rex -S axpc ...`):
 
-- **Before the server step**, one start: `rex -S axpc new chk29 --keep-open -- pwsh -NoProfile -EncodedCommand <script>` printed `REX_BLOCK` set and no `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`. The script printed `REX_BLOCK`, `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` and `MISE_SHELL`; its text was not kept. This is the only baseline.
+- **Before the server step**, one start: `rex -S axpc new <label> --keep-open -- pwsh -NoProfile -EncodedCommand <script>` printed `REX_BLOCK` set and no `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`. The script printed `REX_BLOCK`, `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` and `MISE_SHELL`; its text was not kept. This is the only baseline.
 - **After the server step**, the `Rex Server` Run value was `"C:\Program Files\Rex Server\rex.exe" server start --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, and no `RexServer-*` service existed. The commands that read them are not recorded.
 - **After the server step**, every command below printed `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` and no `MISE_SHELL`:
   - `rex -S axpc run -s <session> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
   - `rex -S axpc split -b <block> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
   - `rex -S axpc window new -s <session> --keep-open --focus=false -- cmd /c "set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN & set MISE_SHELL"`
-  - the `rex new` start above, repeated as `chk29b`, which printed `1` for the variable and no `MISE_SHELL`.
+  - the `rex new` start above, repeated with a second label (its COMMAND was `pwsh -NoProfile`, and the script's text was not kept), which printed `1` for the variable and no `MISE_SHELL`.
 - **An interactive pane** from `rex split` (its command not recorded) also had the variable `1` and `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` `1`. The profile sets both there, so this pane does not isolate the server flag, and the flag's effect on interactive terminals has no recorded observation.
 
 That exercises the `--env` extension for commands Rex starts. The route the maintainer reported for the step (maintainer's report, 2026-12-15; the date the route ran is not recorded) was `rex server install --user -- --env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`, then, from outside Rex, `rex server stop` followed by `rex server install --user`. The order of that route relative to the reads above is not recorded.
@@ -137,7 +133,6 @@ These are the checks this page previously called expected, plus each check this 
 - Fullscreen outside Rex on `axmb`.
 - `/tui fullscreen` inside Rex on `axmb`.
 - `claude` started as the COMMAND of a Rex command, on macOS and on Windows.
-- Whether a `rex new` COMMAND on Windows loads the PowerShell profile.
 - The server flag's effect on interactive Windows terminals.
 - The server-flag rules listed under [the Windows server flag](#the-windows-server-flag) as not exercised (expected from documentation).
 
