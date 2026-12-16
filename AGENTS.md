@@ -13,8 +13,9 @@ lists the checks for each changed surface, and
 [debugging configuration](./docs/contributing/testing/debugging-configuration.md)
 says how to reproduce a configuration problem without touching a real home.
 [docs/index.md](./docs/index.md) indexes the project's typed engineering
-documentation; see [Routing a Change](#routing-a-change). The repository has no
-test suite, formatter or linter.
+documentation; see [Routing a Change](#routing-a-change). The repository has
+a local regression check for the review workflow and no general test suite,
+formatter or linter.
 
 This project's fixed agent-comment marker is `<!-- ai-agent -->`. Its default
 branch is `main`, which agents never push to
