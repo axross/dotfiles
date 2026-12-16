@@ -24,7 +24,8 @@ inside Rex ([Claude Code's TUI](./claude-code-tui.md)).
 
 Codex starts inline, without the alternate screen. Its output stays in the
 terminal's scrollback, and inside Rex in Rex's scrollback and `rex capture`.
-[Observed](#observed) records the starts that confirmed it.
+[Observed](#observed) records the starts that confirmed the alternate-screen
+and scrollback parts; `rex capture` was not checked.
 
 ## Scope
 
@@ -72,12 +73,15 @@ later version.
 ## Observed
 
 On 2026-12-16, after the apply, the maintainer started `codex` in a Rex pane
-and at a prompt outside Rex on each machine. Every start stayed off the
-alternate screen: the prompt line from before the launch stayed above Codex's
-output, and the output stayed in the terminal's scrollback after Codex exited.
+and at a prompt outside Rex on each machine (the maintainer's report). Every
+start stayed off the alternate screen: the prompt line from before the launch
+stayed above Codex's output, and the output stayed in the terminal's scrollback
+after Codex exited.
 
 | Machine | Result | Codex |
 | --- | --- | --- |
 | `axmb` | Inline inside and outside Rex. | codex-cli 0.177.4 |
 | `pbmb` | Inline inside and outside Rex. | Not recorded. |
 | `axpc` | Inline inside and outside Rex. | Not recorded. |
+
+The `axmb` version was read after the starts.
