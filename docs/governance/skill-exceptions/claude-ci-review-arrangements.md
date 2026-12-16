@@ -1,32 +1,81 @@
 ---
 type: "Policy"
-title: "Posting shape of the Claude CI review"
-description: "The departure of the Claude CI review from the installed code-review skill in posting as loose comments, and what reopens it."
+title: "Claude CI review arrangements"
+description: "The native Claude CI reporting arrangement, its review-scope exceptions and the conditions that reopen them."
 ---
 
-# Posting shape of the Claude CI review
+# Claude CI review arrangements
 
-**Active only for the `review` job in [claude-review.yaml](../../../.github/workflows/claude-review.yaml) and the reviews it posts.** The Claude Code review subagent route is not covered: it posts one submitted COMMENT review and stays within the rules below. [Credentials in the Claude CI review job](./claude-ci-credentials.md) covers the job's token access separately.
+This page applies only to the `review` job in
+[claude-review.yaml](../../../.github/workflows/claude-review.yaml) and its
+posts. Other reviewers keep their existing scope and reporting rules.
+[Credentials in the Claude CI review job](./claude-ci-credentials.md) covers
+token access separately.
 
 ## Posting as separate comments
 
-**Rule departed from.** Code Review's [Reporting Shape](../../../.agents/skills/code-review/references/posted-review-policy.md#reporting-shape) section: "MUST post the whole review as one submission of the platform's review mechanism able to carry diff-anchored comments, chosen before the diff is read and never replaced by loose thread comments."
+Claude CI uses the official plugin's native labels, container and reporting
+filter under Code Review's [Project-Adopted Review Arrangements](../../../.agents/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements).
+That section permits this choice. The previous exception requiring loose
+inline comments plus a tally summary is retired. No separate departure from
+the default severity or summary rules is needed for this supported
+arrangement.
 
-**Departure.** The pinned action's reviewer posts each diff-anchored finding through its inline-comment tool and posts the tally summary with `gh pr comment`. The result is inline comments plus one top-level summary comment, not one submitted review. [REVIEW.md](../../../REVIEW.md#reporting) states the exception for this route, and the [post-push review policy](../post-push-review.md#claude-ci-review) says which result counts.
+[REVIEW.md](../../../REVIEW.md#adopted-review-arrangements) owns the current
+presentation. Identifiable inline findings alone or a native no-findings
+comment can complete a round. A reporting filter accepts the risk of silent
+omissions. It supplies no evidence that a required check ran. Visible notices
+remain mandatory for required coverage gaps, unanchorable findings and
+[failed or unconfirmed inline delivery](../../../REVIEW.md#claude-ci-publication-failures).
 
-**Local reason.** The workflow gives the reviewer a fixed tool list with no command that submits a review, and the action's inline-comment tool and `gh pr comment` are the two ways that list lets it post. Changing the posting would change the tool list the [adapter](../../operations/ci/claude-review-adapter.md#what-the-reviewer-can-run) fixes.
+## Required review context
 
-**Boundaries.** The review still carries one summary opening with the tally, no APPROVE or REQUEST_CHANGES verdict and each finding with a diff line anchored inline. The exception does not cover a review that posts a finding as loose thread prose or a second summary.
+Code Review's [Reading Surrounding Context](../../../.agents/skills/code-review/references/scoping.md#reading-surrounding-context)
+requires the full file containing every changed hunk. Claude CI instead reads
+the complete diff and the context needed to apply the required checks at the
+reviewed revision. Unrelated unchanged lines are optional. This exception
+does not exclude necessary context, the PR acceptance criteria or explicitly
+required scope. Missing required material keeps the review incomplete under
+[the coverage policy](../post-push-review.md#review-coverage-evidence).
 
-## Adoption
+The reason is that full-file retrieval cannot establish which lines the
+reviewer considered. The required diff, necessary context and explicit gap
+reporting define the scope the driver can assess without treating retrieval
+as proof of exhaustive review.
 
-The maintainer decided on 2026-12-10 to port the route, including this posting arrangement as the workflow and REVIEW.md state it. This entry records it as an adopted departure only from the maintainer's merge of axross/dotfiles#14, which predates the tracking-issue policy and has no tracking issue; until that merge a review reports it as an uncovered departure. The adoption revision of the installed code-review skill is [3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8), as `skills-lock.json` records. At that revision the rule reads as quoted above.
+Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+requires retrieval with the base checked out and forbids a head checkout.
+The job supplies only the trusted target checkout. If a separate PR checkout
+is independently available, Claude may inspect it only as data outside the
+workspace and every instruction path. This narrow exception permits reading
+that copy. It permits no loading of PR rules, hooks, settings or skills, and
+no execution of PR code, builds, lint or tests. The
+[reviewer procedure](../../operations/ci/claude-review-adapter.md#reviewer-procedure)
+governs those boundaries.
 
-The workflow's gate admits only the owner, member and collaborator associations, which is what Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci) rule requires of a trusted-author gate, so no departure is recorded for the trigger. The reviewer's own summary comment, which posts as `claude[bot]` and carries association `NONE`, is therefore not admitted and cannot start a run.
+## Subagent hash verification
 
-Reassess the decision when any of the following holds:
+The subagent-definition check in [REVIEW.md](../../../REVIEW.md#mandatory-checks)
+normally requires the reviewer to run the agreement's `shasum` command. Claude
+CI's shell set does not permit that command. The delivery agent or manual PR
+author performs it at the clean reviewed head and records the SHA and result
+for each round under [the publication procedure](../post-push-review.md#claude-ci-review).
+Claude still inspects proposed definition changes for the maintainer decision
+and paired updates. Missing or stale evidence and an unexplained mismatch
+block completion. Other reviewers still run the command themselves.
 
-- The installed code-review section named above differs from its text at `3eac48d`.
-- The action or the tool list gains a way to submit one review with inline comments.
-- The gate's `if` expression changes so that it admits an author outside the owner, member and collaborator associations, which would be a departure from the trusted-author rule that needs its own entry.
-- The maintainer withdraws the decision.
+## Adoption and reassessment
+
+The maintainer approved the plan in [dotfiles #55](https://github.com/axross/dotfiles/issues/55)
+at SHA-256 `bc9b3173929e1e4faea14a17da566b8fa9ab6a404cc25f07e328b11841a55739`
+on 2026-12-16. The revised arrangement and scope exceptions take effect only
+when the maintainer merges the pull request implementing that plan. Until
+then, the default branch's policy governs review. The installed Code Review
+revision is [3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8),
+as `skills-lock.json` records. This page applies the rules from that revision.
+
+Reassess when the applicable Code Review rules change, the plugin or Action
+changes, the workflow's trust or tool boundaries change, or a live run
+contradicts these assumptions. Reassess also if the author-side hash check
+changes or the maintainer withdraws the decision. A passing local check or
+an unobserved live result supplies no authority to widen an exception.
