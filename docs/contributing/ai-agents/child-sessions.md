@@ -203,10 +203,16 @@ Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
 - `git branch -r --contains <tip>` printed nothing for an unpushed commit.
 - `~/.codex/AGENTS.md` was 20,677 bytes and this repository's `AGENTS.md` 22,199 (after the change that installed the loop skills globally), against Codex's documented 32 KiB combined default.
 
-The live child-session checks (idle and mid-turn reports between Claude Code and
-Codex parents and children, the cleanup cases, and the Windows round trip on
-`axpc`) are recorded on the tracking issue's run state, not here, because they
-spend real usage and one needs the Windows machine. Until they are recorded, the
-deployed document marks the matching claims unverified.
+Live child-session runs on `axmb` on the same day covered idle and mid-turn
+reports between Claude Code and Codex parents and children, clean-up rows 4, 6
+and 7 with both deletion questions, and a child whose guard was blocked. They
+found three faults the deployed document now handles: Codex's alternate screen
+hid the report from `rex capture` (fixed with `--no-alt-screen` and a
+blank-skipping check), a Codex parent kept a report typed with an immediate
+Enter unsubmitted (fixed with a one-second pause and an input-box check), and a
+Claude Code child in an untrusted repository first shows the folder trust
+prompt. The tracking issue's run state records the case list. The Windows round
+trip on `axpc` and the cases the deployed document lists as untested remain
+unverified.
 
 Back to [Development agents](./index.md).
