@@ -1,7 +1,7 @@
 ---
 type: Procedure
 title: mise tools
-description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, why agents never grant mise trust themselves, and the query-tool exception to the agent's trust and install rules.
+description: Install and verify the machine's tools from mise's global configuration, retire the old `~/mise.toml`, where an agent may grant mise trust itself and why, and the query-tool exception to the agent's trust and install rules.
 ---
 
 # mise tools
@@ -140,20 +140,131 @@ without permission. Its source is
 [`config/dot_agents/AGENTS.md.tmpl`](../../config/dot_agents/AGENTS.md.tmpl),
 which owns the rules. This page records why they are what they are.
 
-**Why an agent never grants trust.** Trust persists for a directory and its git
-worktrees. With mise 2026.12.6, trust recorded for a repository's main checkout
-also covered the same path in a linked worktree, including a worktree created
-later and a config changed or added in that directory afterwards, while a config
-in another directory of the worktree needed its own trust: on 2026-12-14 a
-scratch worktree of a trusted scratch repository was listed trusted after its
-`mise.toml` gained a `[hooks]` entry, and loaded a new `mise.local.toml` with an
-`[env]` table, but not a `mise.toml` in a subdirectory. A directory trusted once
-can therefore run a changed config unprompted wherever the path is shared, so
-the agent asks the human to trust a directory or to run the install. The one
-exception is the query-tool exception below, which never asks and never grants
-trust.
+### Where an agent may grant trust, and why
 
-**The query-tool exception (2026-12-14).** The maintainer decided on
+Trust persists for a directory and its git worktrees. With mise 2026.12.6, trust
+recorded for a repository's main checkout also covered the same path in a linked
+worktree, including a worktree created later and a config changed or added in
+that directory afterwards, while a config in another directory of the worktree
+needed its own trust: on 2026-12-14 a scratch worktree of a trusted scratch
+repository was listed trusted after its `mise.toml` gained a `[hooks]` entry, and
+loaded a new `mise.local.toml` with an `[env]` table, but not a `mise.toml` in a
+subdirectory. A directory trusted once can therefore run a changed config
+unprompted wherever the path is shared. So the agent asks the human to trust a
+directory or to run the install, with three exceptions: the query-tool exception
+below, which never asks and never grants trust; the scratch-state experiment,
+whose `HOME` and `MISE_*` directories are all scratch; and, since 2026-12-15, a
+disposable directory.
+
+A **disposable directory** is a directory that exists only for the work at hand:
+a linked git worktree of a trusted checkout, a clone of one that the agent made
+in a temporary area, or a work directory that the agent created there. The
+maintainer decided on 2026-12-15 that the agent may trust such a directory itself
+and must undo it afterwards: it removes the trust it granted, removes any clone
+or work directory it created, and uninstalls the tool versions that its installs
+there newly added and that nothing else uses. The stop to ask had been firing in
+exactly these directories, and each lives only as long as its branch or the
+task, so a grant bounded by the directory's life, and undone at its end, gives up
+less than a grant that persists. Cleanup also applies in a worktree that
+inherits its source's trust, where the agent never runs `mise trust`, because the
+install there still adds versions to the store that every project shares.
+
+The exception stays narrow:
+
+- A copy of a trusted checkout is trusted whatever its configs contain,
+  including configs that the working branch changed or added, when its branch has
+  known provenance from the source's own repository. A source is trusted only
+  when the trust check with `-C` its root lists the root itself as trusted and
+  nothing as untrusted. A trusted ancestor such as home does not count, and
+  neither does a checkout in a temporary area.
+- In a work directory the agent trusts a directory only when it wrote every
+  mise config there itself.
+- It never covers third-party content, a read-only role (a reviewer or an
+  investigator), a plain file copy of a checkout, the maintainer's own checkouts,
+  home, or any directory outside a disposable directory.
+- It does not cover a `rex.md` child session's worktree. Step 3 of
+  [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still stops and
+  asks on any untrusted directory there, and a session whose `REX_PARENT_BLOCK`
+  is set never applies the exception to a linked worktree. Recording and
+  cleaning up installs in such a worktree waits for the follow-up issue
+  axross/dotfiles#52, which also carries the reconciliation of `rex.md` and
+  [Child sessions in Rex](../contributing/ai-agents/child-sessions.md) that #35
+  assigned to whichever of the two merged second. The maintainer confirmed on
+  2026-12-16 that until then an install in a child's worktree stays unrecorded
+  and uncleaned, as it was.
+
+**Why the procedure is a separate deployed file.** Every session on every
+machine loads the machine agreement, and the full rules for this exception are
+long and used by few sessions. The maintainer decided to split
+them, in the session of 2026-12-15 and 2026-12-16 that opened the tracking
+issue: the agreement carries a core of at most 1,536 bytes that names the events
+at which a session must read
+[the deployed procedure](../../config/dot_agents/docs/mise-disposable-directories.md.tmpl),
+`~/.agents/docs/mise-disposable-directories.md`, and the procedure has no size
+budget (maintainer, 2026-12-16). This follows the pattern of `~/.agents/docs/rex.md`. The read triggers
+key on what the agent can observe without the procedure: a linked git worktree
+of any checkout, or a clone or directory it made in a temporary area. The
+procedure then decides whether the directory is disposable, so the triggers can
+fire more often than the exception applies, and a session that never reads the
+procedure holds no permission and falls back to the ask rule. The core also
+names the scratch-state experiment in the ask rule, a clarification: that rule
+technically still applied to an experiment's untrusted directory.
+
+**Where the exception is inert.** This checkout has no mise config at its root,
+and the maintainer decided on 2026-12-15 not to add one in this change. Until one
+exists and the maintainer trusts it, this repository's own worktrees fail the
+trusted-source test, so the change-delivery and run-state records take effect
+only then. On a machine where home's trust check still lists an untrusted
+directory, a source checkout under home fails the same test, because the trust
+check lists home as a parent; that failure is safe, and the ask rule applies. A
+work directory outside home, such as one under macOS's `/tmp` or `$TMPDIR`, is
+not affected, and Windows' `%TEMP%`, which lies under the profile, is.
+
+**What a run records and how it cleans up.** A bare `mise install` in a
+disposable directory is recorded whether or not the agent granted trust there:
+the procedure lists the installed versions before and after it and records what
+the install added. The cleanup untrusts each recorded directory, removes a clone
+or work directory by its literal path, and uninstalls a recorded version only
+when `mise ls --prunable` lists it. It never runs `mise prune`, which would also
+remove versions that the work did not add, and `mise prune --configs` would
+revoke the trust of any trusted directory that is absent at that moment and
+print nothing about what it removed; mise forgets a dangling tracked-config
+record on its own, about a week after its last use. This repository's runs record
+a worktree's trust and the run's new versions as created resources, and the
+register entry [mise trust and installed versions](../governance/skill-exceptions/mise-trust-and-install-release.md)
+records the departure from Loop Engineering's Release a Finished Change that
+this needs. [Release the mise trust and versions a run recorded](../contributing/change-delivery.md#release-the-mise-trust-and-versions-a-run-recorded)
+sets out the steps.
+
+**How it composes with the scratch-state experiment.** In an experiment whose
+`HOME` and `MISE_*` directories are all scratch and removed afterwards, the
+record and the uninstall are moot, because removing that state is the cleanup.
+
+### Decisions
+
+- **2026-12-15.** The maintainer decided that an agent may trust a disposable
+  directory and must clean up after itself, including the tools it installed
+  there. A copy of a trusted checkout may be trusted whatever its configs hold,
+  and a worktree qualifies whoever created it. The rules for recording a project
+  tool do not govern a config that the agent writes in a work directory, so it
+  may name any backend. This checkout gets no root mise config in this change,
+  and no upstream issue is filed for Release's gap, which the departure from
+  Loop Engineering records in the register. The maintainer also accepted the
+  limit that the provenance test attests only the point at which a branch was
+  created.
+- **2026-12-16.** The maintainer set no size budget for the procedure, moved
+  the reconciliation of `rex.md` with this change to axross/dotfiles#52, and
+  confirmed the strict record-entry forms, that an occupied gone-worktree path
+  keeps its record and is reported, and the known limits below, including that
+  plugins and the shared download cache survive cleanup.
+- **Settled in the same session, on 2026-12-15 and 2026-12-16** (the plan does
+  not date each): the split into an agreement core of at most 1,536 bytes and a
+  deployed procedure, and that the ask rule names the scratch-state experiment
+  as well as the new exception.
+
+### The query-tool exception (2026-12-14)
+
+ The maintainer decided on
 2026-12-14 that when an agent queries a file or a command's output with `jq`,
 `yq`, `treemd` or `rg` to keep a read bounded, it does not stop to ask for trust
 or to install a missing tool. These tools only make a read cheaper, and every
@@ -175,18 +286,32 @@ Response Approach state the rules; this page records why they hold:
 - The rules sit in two places in
   [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
   Querying bullets in Response Approach, and a sentence at the end of the
-  Installing Tools introduction that names those bullets as the only exception
-  to its rules, so a reader of either section meets the other.
+  Installing Tools introduction that names those bullets as one of two
+  exceptions to its rules, so a reader of either section meets the other. The
+  other is the disposable-directory exception below. Until 2026-12-15 both
+  places called the query-tool rule the only exception.
+- The query-tool exception still neither asks nor grants trust, including in a
+  disposable directory. A query tool's fallback in an untrusted directory there
+  makes the trust check list an untrusted directory, which is also one of the
+  disposable-directory read triggers. The agent then reads the procedure and
+  decides that the exception does not apply, so the trigger can fire on a
+  fallback it did not need. The maintainer accepted that over-reading, because
+  it costs only the procedure's size and an agent that never reads the
+  procedure holds no permission.
 - A query tool whose command is not found (`command -v` prints nothing) is
   reported in the completion summary. A tool that is found but fails its version
   check, and a fallback in an untrusted directory, are not reported.
   axross/skills#1048 may revisit this by suggesting the install of a missing
   query tool.
 
-**Rejected alternatives.**
+### Rejected alternatives
 
 - An exception that lets the agent trust a directory whose only config is its
   own `mise.local.toml`, rejected on 2026-12-13 for the persistence above.
+  The 2026-12-15 decision narrows this to directories outside a disposable
+  directory. Inside a work directory the agent may trust a config it wrote
+  itself, because it removes the directory, and the trust with it, when its
+  work ends.
 - Reading an untrusted directory's mise configs and trusting it when they hold
   only plain tool versions, rejected in favour of asking: registry aliases,
   backend kinds and config forms kept appearing that such a classification would
@@ -202,16 +327,101 @@ Response Approach state the rules; this page records why they hold:
   directory either, so it leaves the persistence above untouched.
 - Installing a missing query tool mid-task, with the Installing Tools rules, for
   the same reason. The agent falls back and reports a command that is not found.
+- The maintainer rejected these alternatives to the disposable-directory design
+  on 2026-12-15:
+  - requiring a copy's configs to match its source's byte for byte;
+  - counting a source that has no root config, has only a trusted ancestor or
+    is in a temporary area;
+  - covering only worktrees that the agent or host created, and letting the
+    agent remove any clean, unlocked worktree whoever created it;
+  - applying the project-tool recording rules to a work directory's own config,
+    and trusting any directory in a temporary area;
+  - covering any clone whose `origin` matches a trusted checkout's, which a
+    directory can forge, or a clone outside the temporary areas;
+  - counting a plain file copy (`cp -R`) of a trusted checkout as a copy;
+  - trusting only branches that the agent or its parent created;
+  - leaving installed versions in the shared store, running `mise prune`, and
+    snapshotting installed versions around every command that can install;
+  - recording and cleaning installs only where the agent granted trust, which
+    misses inherited-trust worktrees;
+  - cleaning a worktree at the end of each session, or waiting for Release
+    without the record hand-back;
+  - for a worktree that is already gone: `mise prune --configs`, only reporting,
+    an empty config file with a confirming check, and untrusting a reoccupied
+    path;
+  - recording an outside worktree in run state by a root-relative `..` path or
+    a home-relative path;
+  - putting the whole procedure in the always-loaded agreement, only compressing
+    it there, or a 3,072-byte core budget;
+  - adding an ignored `mise.local.toml` or a tracked `mise.toml` to this
+    checkout's root in this change;
+  - running the uninstall with `-C "$HOME"`, which a home with an untrusted
+    config blocks;
+  - filing an upstream issue on `axross/skills` for the Release gap, and
+    extending Loop Engineering upstream first, which would block this change on
+    a reinstall;
+  - reconciling `rex.md` in this change, because twenty plan review rounds kept
+    finding new gaps there, so it moved to axross/dotfiles#52.
 
-**Left unrestricted.** The maintainer chose to leave the destructive commands
-`mise uninstall`, `mise prune`, `mise implode` and `mise cache clear` outside
-the rules.
 
-**Accepted residual risks.**
+### Left unrestricted
 
-- In a linked git worktree the trust check passes on the main checkout's trust,
-  so a changed config there can run through `mise install`, `exec` or `run`.
-  The maintainer accepted this on 2026-12-13.
+The maintainer chose to leave the destructive commands `mise uninstall`,
+`mise prune`, `mise implode` and `mise cache clear` outside the rules. The
+disposable-directory cleanup adds one rule for `mise uninstall` and nothing else:
+it runs `mise uninstall` only with an exact recorded `<tool>@<version>` that `mise ls --prunable` lists
+and a `--dry-run` that names exactly that version, passes the version after
+`--`, and never uses `--all` or `--project`. `mise prune`, `mise implode`,
+`mise cache clear` and any `mise uninstall` outside that cleanup stay unrestricted.
+
+### Accepted residual risks
+
+- A copy's configs run without review. In a linked git worktree the trust check
+  passes on the main checkout's trust, so a changed config there can run through
+  `mise install`, `exec` or `run`; the maintainer accepted this on 2026-12-13.
+  The 2026-12-15 decision widens it: in a copy, the agent may trust a config that
+  the working branch changed or added, and trust covers a config that is added
+  later to a trusted directory. Trusting a config lets it run hooks, `[env]`
+  templates, tasks and backends outside the host's per-command prompts, for as
+  long as the trust lasts and for any process that loads it, including later mise
+  commands, shims, shell-activation hooks and other sessions, and without the
+  maintainer seeing the config, where the ask rule used to show it. The
+  maintainer accepts this for disposable directories.
+- A config that the agent writes in a work directory may name any backend, such
+  as `npm:` or `github:`, because the project-tool recording rules do not govern
+  it. That rests on the cleanup, as the existing rule on temporary `npx` and
+  `uvx` runs does.
+- If a session ends before cleanup, the trust it left passes to a new directory
+  at the same path. So does the trust of a worktree that the host removes before
+  a later Release entry. Each clone and work directory has an unpredictable name
+  to make a reused path unlikely.
+- Trust exists before its record is persisted, until the next run-state
+  checkpoint.
+- "Nothing else uses it" covers only configs that mise has tracked. A source's
+  root config that mise never loaded does not keep a version after a sibling
+  worktree that selected it is removed.
+- In a project without run state, the record lives only in the report, and
+  removing a worktree triggers no cleanup.
+- A worktree outside the source root is cleaned up only by the session that holds
+  its report. Its directory entry is not written to run state, but its versions
+  enter the run-wide version list. If every recorded worktree is outside the
+  root, Release drops the version at its first Release as kept in use, and
+  nothing uninstalls it after that worktree is later removed.
+- Dangling tracked-config records stay until mise forgets them.
+- `mise uninstall` does not protect a process that another session started from
+  the version.
+- A handed record's version list is text that the holder cannot verify. A forged
+  entry could uninstall an unused, re-downloadable version that `ls --prunable`
+  lists.
+- The provenance test attests only the point at which a branch was created. A
+  branch created from `origin/main` and later reset to a fork head, or created
+  from a fork head fetched under `refs/remotes/origin/*` by a non-default
+  refspec, passes it. mise already inherits trust for a worktree's root config,
+  so the added exposure is non-root configs and non-inherited paths. A local
+  branch that already holds third-party content, such as one that
+  `gh pr checkout` created, passes too, because the reflog of a branch created
+  from it says `Created from <that branch>`. The maintainer accepted this limit
+  on 2026-12-15.
 - The agent checks only that a tool's name is in mise's registry, and mise
   installs from the first backend `mise registry <name>` prints. A name whose
   first backend is not `aqua:` or `core:` can download an unchecksummed asset
@@ -246,3 +456,104 @@ the rules.
   installs a tool that was never installed is unverified: mise 2026.12.6 builds
   shims only for installed versions, as read from its source and not observed,
   so the shim may not trigger an install at all.
+
+### Known limits of the record
+
+- Until the follow-up issue axross/dotfiles#52 lands, an install in a `rex.md`
+  child session's worktree is not recorded or cleaned up, as today (confirmed by
+  the maintainer on 2026-12-16).
+- A versioned tool whose version entry fails the strict form, such as a `ubi:`
+  name with brackets, is kept and reported.
+- A directory whose relative path has a character outside `[A-Za-z0-9._/-]` (a
+  space, non-ASCII, `@`, `+`, `~` or parentheses) is never trusted under the
+  exception and goes to the human.
+- An install made by a shim, `mise exec` or `mise run` without a preceding bare
+  `mise install` escapes the record.
+- Cleanup removes each version, its install directory, shims and per-version
+  cache. Plugins that mise installs for a configured tool, and the shared
+  download cache (`cache/downloads-cas`), are not in the record and survive
+  cleanup.
+- An install that another session makes at the same time can be attributed to
+  this run.
+- git older than 2.36, or a failing `git worktree list -z`, means a copy is not
+  confirmed and the ask rule applies.
+
+### Observed and unverified
+
+Observed with mise 2026.12.6 and Apple Git 2.54.0 on `axmb` on 2026-12-16 (local
+time), under `env -i` with a scratch `HOME` and scratch `MISE_*` directories,
+with `-C` and `git -C` and no `cd`, in disposable scratch repositories that were
+removed afterwards. The experiment installed no tool through a network backend,
+so its install steps used hand-made install directories for `node`.
+
+- **Trust check.** `mise trust --show` printed one `<dir>: trusted` or
+  `<dir>: untrusted` line per directory, abbreviated to `~` under home. A
+  repository with a trusted root config listed its root as trusted. A repository
+  with no config, under a trusted scratch-home config, listed only the ancestor,
+  so it fails the trusted-source test.
+- **Worktrees.** A worktree of a source with a trusted root config listed its root
+  as trusted, nested or sibling. A config added in a subdirectory of the worktree
+  listed as untrusted, and trusting it left the same path untrusted in the main
+  checkout and in a second worktree. `--untrust <dir>` revoked that directory
+  while the main checkout's trust stayed, and warned that a worktree root of a
+  trusted source "will still be trusted".
+- **Directory granularity.** After trusting one config, a sibling config in the
+  directory loaded trusted. A directory that held only `.config/mise.local.toml`
+  was listed untrusted, and trusting that file trusted the directory. Configs
+  under `.mise/`, `mise/` and `.config/mise/conf.d/`, and a `.tool-versions`
+  file, loaded after the directory was trusted.
+- **Before trust.** `mise config ls --json` and `mise ls --installed --json` with
+  `-C` a directory that held an untrusted `[env]` config failed. `-C` an empty
+  neutral directory succeeded and listed the same installed set, and the same
+  held for `ls --prunable` and `uninstall --dry-run`.
+- **A removed path.** `mise trust --untrust` failed with `Path does not exist`
+  for a removed worktree path and its subdirectory, and the record stayed. A new
+  worktree at the same path inherited the trust. After the path was recreated as
+  an empty directory, `--show` did not list it as trusted, and untrusting it
+  removed the record. `--untrust` succeeded for a path that held no record, and
+  `--` before the path worked. With two hand-deleted worktrees `git worktree
+  list --porcelain -z` showed two `prunable` entries, and with one it showed one.
+- **git.** `git reflog show --format=%gs <branch>` ended with
+  `branch: Created from <ref>` for `worktree add -b`, `-B` and `switch -c`, with
+  `Created from HEAD` for a branch created without a base, and with
+  `clone: from <url>` for a clone's first branch. In a local clone,
+  `symbolic-ref --short refs/remotes/origin/HEAD` named the source's checked-out
+  branch. `rev-parse --show-superproject-working-tree` printed the superproject
+  inside a submodule and its subdirectories, and nothing elsewhere.
+  `rev-parse --path-format=absolute --git-dir --git-common-dir` printed identical
+  paths in a main checkout and a clone, and different paths in a linked worktree,
+  also from a subdirectory. `git worktree list --porcelain -z` named the source
+  first, listed nested and sibling worktrees, and omitted a directory whose `.git`
+  file pointed into the source. The name left the list after `git worktree
+  remove`.
+- **Installed versions.** `mise ls --installed --json` listed versions keyed by
+  tool name, and the before-and-after comparison named the version that a stand-in
+  install added and not one already present, also when the install failed.
+  `mise ls --prunable --json` listed a version selected by a worktree's config
+  only after that worktree was removed, kept it while the worktree existed, and
+  listed unrelated unused versions as well. A source's root config that mise never
+  loaded did not keep a version after the worktree that selected it was removed.
+  `uninstall --dry-run <tool>@<version>` printed an `uninstall` line and a
+  `remove` line naming exactly that version, a warning only for a missing one, and
+  `node@20.9` failed with `multiple tools specified`. A real `uninstall` removed
+  the version.
+- **Tracked configs.** The tracked-config record of a removed worktree dangled
+  after the removal, as the plan review had also observed on 2026-12-15.
+- **Entry forms.** The strict directory and version forms matched the same
+  accept and reject table in bash 3.2.57, zsh 5.9 and PowerShell 7.6.6 under a
+  UTF-8 locale: the three accepted examples, a leading `-`, a multi-line value,
+  `é`, U+212A (the Kelvin sign) and a full-width digit.
+
+Observed only by the plan reviewers on 2026-12-15 and 2026-12-16, in the
+tracking issue's evidence comments, and not repeated here: a real bare
+`mise install` of `jq@1.7.1` through the `aqua` backend (its progress lines on
+stderr, `MISE_QUIET` suppressing them, and the per-version cache that
+`uninstall` removed while the shared download cache stayed); the version
+appearing in `ls --prunable` only after its directory was removed; and
+`mise prune --configs` revoking the trust of an absent directory.
+
+Unverified until a run shows otherwise: every PowerShell command and Git for
+Windows behavior, which stay unverified until a native run on `axpc`; a real
+network install through any backend in this experiment, including non-`aqua`
+backends; the removal of a real version's cache by the cleanup in this
+experiment; and a git older than 2.36.

@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Save and resume a development run"
-description: "Write issue or PR checkpoints and recover the approved plan, authority, next action and the machines still to apply."
+description: "Write issue or PR checkpoints and recover the approved plan, authority, next action, the machines still to apply and the mise trust and versions a run recorded."
 ---
 
 # Save and resume a development run
@@ -29,12 +29,12 @@ What each checkpoint preserves follows Loop Engineering's
 Pre-push finding durability follows its
 [Durable Parks](../../../.agents/skills/loop-engineering/references/pre-push-review.md#durable-parks)
 restrictions. This project adds no schema, adapter, or mandatory local state
-file beyond the field below. Public storage does not promise reviewer
+file beyond the fields below. Public storage does not promise reviewer
 invisibility, so a checkpoint never carries a secret, a private skill body or a
 machine-local path that is not already public in this repository.
 
-Add this field to every checkpoint from the first one that names an affected
-machine:
+Add the **Machines applied after merge** field to every checkpoint from the first
+one that names an affected machine:
 
 - **Machines applied after merge:** the machines the merged change affects, as
   decided under
@@ -47,6 +47,24 @@ machine:
   allowed it. A machine `handed to the maintainer` becomes `applied and verified`
   only on the maintainer's report, which the checkpoint cites. The run closes the
   tracking issue when every affected machine is `applied and verified`.
+
+Add these fields to every checkpoint of a run that works in a disposable directory
+of a trusted checkout, from the first checkpoint after it grants mise trust or
+runs a bare `mise install` there, and before the run stops or hands off:
+
+- **Worktrees with mise trust or installs:** each worktree under the source
+  checkout root in which the run granted trust or ran a bare `mise install`,
+  identified by its path relative to that root, with its trusted directories
+  identified relative to the worktree. A worktree outside the source root is not
+  recorded; the completion report lists it as kept. Root-relative worktree paths
+  already appear in public in this form (`.claude/worktrees/<name>`), so the
+  machine-local-path rule above is unchanged.
+- **Versions newly installed:** one list for the run, each entry recorded as
+  `tool@exact-version`, including the versions from an outside-root worktree's
+  install.
+
+[Release the mise trust and versions a run recorded](../change-delivery.md#release-the-mise-trust-and-versions-a-run-recorded)
+says how Release uses them and how entries are checked.
 
 Follow [Phase Reporting](../../../.agents/skills/loop-engineering/references/phase-reporting.md)
 when reporting a phase result or handoff: state the actual status and evidence
