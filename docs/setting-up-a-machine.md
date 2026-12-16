@@ -40,10 +40,9 @@ These secrets stay outside the repository. See the
 
 ## Preserve existing configuration
 
-Before viewing a real diff, follow the [private Codex preflight](./installation/install-command.md#privately-preview-codex-configuration).
-Pause writers through verification, back up privately, inspect all output outside
-agent logs, and compare destination presence and bytes immediately before apply.
-Stop on changed input, a named permission profile or unavailable safe inspection.
+Before inspection, [pause Codex writers and back up](./installation/install-command.md#pause-writers-and-back-up).
+Keep writers paused until verification. Preparation applies nothing; stop if
+private inspection is unavailable.
 
 Before the first apply, save independent copies of existing `~/.gitconfig`,
 `~/.ssh/config`, managed Claude files, `~/.codex/config.toml`, on Windows both PowerShell profiles
@@ -70,9 +69,10 @@ so an independently updated XDG copy is included in this comparison.
 
 ## Initialize and apply
 
-After the configuration preflight, run these commands one at a time in the
-private local terminal. Review the diff and compare the Codex snapshot before
-running apply:
+After preparation, run the commands below one at a time in the private local
+terminal. Before `diff`, [snapshot and preview](./installation/install-command.md#snapshot-and-preview).
+Before the single `apply`, [compare the destination](./installation/install-command.md#compare-immediately-before-apply).
+After apply, [verify before resuming writers](./installation/install-command.md#verify-before-resuming-writers):
 
 ```sh
 chezmoi cd

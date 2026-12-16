@@ -301,14 +301,12 @@ before review, and re-check the list against the merged diff.
 
 ### Apply on the run's own machine
 
-**Protect the Codex destination before every real preview.** Follow the
-[private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
-before the pre-pull diff below as well as the post-pull preview. Pause other
-writers through verification. Keep the backup, raw config, full diffs, verbose
-output and errors in the operator's private local terminal, outside agent tools
-and logs. If that cannot be done, stop before preview or apply and hand the
-inspection to the maintainer; report only sanitized outcomes. This changes no
-checkout, drift or authority stop below.
+**Protect the Codex destination before every real preview.** First,
+[pause writers and back up](../installation/install-command.md#pause-writers-and-back-up).
+Preparation applies nothing. Use a private local terminal outside agent logs;
+stop and hand inspection to the maintainer if private inspection is unavailable.
+Keep writers paused through the pull and verification. The existing checkout,
+drift and authority stops below remain in force.
 
 After the maintainer reports integration, a run applies the change to the
 machine its own session runs on if that machine is affected. The standing
@@ -364,7 +362,8 @@ only when the tree is clean. If the tree has uncommitted changes, `main` does no
 track `origin/main`, or another branch is checked out, **stop and report**
 without switching or applying: the changes are not the run's to discard.
 
-Then, before the pull, run `chezmoi diff`. It MUST be empty. A difference at this
+Then, before the pull, [snapshot and preview](../installation/install-command.md#snapshot-and-preview).
+The `chezmoi diff` MUST be empty. A difference at this
 point is not the merge's: it is an edit made in the home directory by hand or by
 an application, or a source change that was never applied, and the later apply
 would overwrite it. **Stop and report** without pulling or applying; the
@@ -394,8 +393,10 @@ machine's lockfile or a CLI run nobody recorded: stop, and decide with
 [Record a global lockfile](./ai-agents/install-skills.md#record-a-global-lockfile)
 before pulling.
 
-With the empty diff as a baseline, capture the managed target list, pull, and
-compare the list and the diff:
+With the empty diff as a baseline, keep writers paused. Run the following
+commands one at a time. After the pull, repeat
+[Snapshot and preview](../installation/install-command.md#snapshot-and-preview)
+before the final `chezmoi diff`; never apply during the pre-pull phase:
 
 ```bash
 managed_before="$(chezmoi managed)"
@@ -429,11 +430,11 @@ failure. Do not reconcile the commits on the maintainer's behalf. Step 2 of the
 README's [Apply dotfiles to a machine](../../README.md#apply-dotfiles-to-a-machine)
 explains how the maintainer can reconcile them.
 
-When `chezmoi diff` is explained and has been inspected in full privately,
-compare Codex's destination presence and bytes with the preview snapshot
-immediately before apply. Stop on a change and repeat the full private preview.
-If `default_permissions` is selected, stop and resolve it explicitly before
-retrying. Keep writers paused, then apply and verify in the private terminal:
+When the post-pull diff is explained and inspected in full privately,
+[compare immediately before apply](../installation/install-command.md#compare-immediately-before-apply).
+Stop on changed input and repeat the snapshot and preview. Resolve any
+`default_permissions` selection explicitly before retrying. Run the single
+apply below, with writers paused, then verify in the private terminal:
 
 ```bash
 chezmoi apply
@@ -441,7 +442,9 @@ chezmoi verify
 chezmoi diff
 ```
 
-`verify` MUST exit 0 and the final `diff` MUST be empty. Add the surface checks
+`verify` MUST exit 0 and the final `diff` MUST be empty. Complete
+[native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
+Add the surface checks
 the change calls for, using the rendered-file checks in
 [Verification commands](./testing/verification-commands.md#checks-for-each-surface)
 on the real home: for example `jq empty ~/.claude/settings.json` and `bash -n`
@@ -449,7 +452,9 @@ on a changed script, and `cmp ~/.agents/AGENTS.md ~/.codex/AGENTS.md` after an
 agreement change. Report any failure and leave the machine as it is; do not
 retry by overwriting local edits.
 
-On `axpc`, run the same sequence in PowerShell, with the same stops:
+On `axpc`, run the same sequence in PowerShell, with the same stops. Pause
+writers and prepare the backup first; [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
+before the pre-pull diff. Do not apply before the pull:
 
 ```powershell
 chezmoi git -- status -sb
@@ -467,7 +472,10 @@ $actual = chezmoi git -- hash-object --no-filters "$HOME\.agents\.skill-lock.jso
 if ($expected -eq $actual) { 'lockfile matches' } else { 'lockfile differs' }
 ```
 
-Stop unless it prints `lockfile matches`. Then:
+Stop unless it prints `lockfile matches`. Keep writers paused and run the
+following commands one at a time. Repeat
+[Snapshot and preview](../installation/install-command.md#snapshot-and-preview)
+after the pull and before the final diff:
 
 ```powershell
 $managedBefore = chezmoi managed
@@ -479,14 +487,9 @@ chezmoi diff
 `Compare-Object` prints nothing when the managed list is unchanged. Stop here
 unless the diff shows only changes the merged pull request explains.
 
-Before the PowerShell apply block, perform the same private snapshot comparison
-of presence and content; stop and repeat preview if either changed. Compare
-`Get-Acl "$HOME/.codex/config.toml"` before and after, including owner,
-inheritance and effective readers. For a new file compare with the private user
-directory's expected readers. Keep `axpc` pending if access broadened, includes
-unexpected readers or cannot be verified. On Macs confirm the file is `0600`.
-Resume writers only after successful verification, and remove temporary preview
-snapshots privately as the preflight describes.
+Before the single PowerShell apply below,
+[compare the destination](../installation/install-command.md#compare-immediately-before-apply).
+Stop on changed input and repeat the snapshot and preview. Keep writers paused:
 
 ```powershell
 chezmoi apply
@@ -494,6 +497,11 @@ chezmoi verify
 chezmoi diff
 jq empty "$HOME/.claude/settings.json"
 ```
+
+Complete [native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
+Compare the Windows file ACL before and after apply; for a new file compare
+with the private user directory's expected readers. Keep `axpc` pending when
+access broadened, readers are unexpected or verification is unavailable.
 
 Each block is pasted only after the previous one's output was read; never run
 them as one script. Add the other surface checks the change calls

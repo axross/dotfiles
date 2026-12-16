@@ -127,37 +127,58 @@ Permissions are encoded using chezmoi's attributes and the destination machine's
 ## Codex preferences and local state
 
 `config/dot_codex/modify_private_config.toml` modifies `~/.codex/config.toml`.
-It uses `includeTemplate` to pass the existing TOML and machine data to shared
+The modifier uses `includeTemplate` to pass the existing TOML and machine data to shared
 helper `.chezmoitemplates/codex-config`, where named machine blocks are defined and
 called in the same parse context. Only repository templates supply executable
 template text. `private_` makes the file `0600` on macOS; Windows requires a
 [native ACL check](./installation/install-command.md#privately-preview-codex-configuration).
-Other Codex files, including logs and session state, remain unmanaged.
+The machine agreement `~/.codex/AGENTS.md` is also managed, as the deployment
+inventory records. Other Codex files remain unmanaged, including logs and
+session state.
 
-Shared preferences select `gpt-6.3-astra`, high reasoning, memories,
-`on-request` approval, `auto_review` and `workspace-write`. Only `axpc` uses the
-elevated Windows sandbox. The status line lists `model-with-reasoning`,
-`current-dir`, `thread-name` and `weekly-limit` in that order, with sidebar width
-36 percent. Desktop uses GitHub light and dark themes, `STEPS_COMMANDS`,
-`cmdAlways`, code font size 14, context usage and suggestions. Both
-`preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true.
-Only Macs select `codex-system` and disable the menu bar item. Prior work-Mac
-font overrides and Windows theme and link overrides are removed.
+The modifier manages these common preferences:
 
-Enabled plugins are GitHub (`github@openai-curated`); the bundled Browser,
-Computer Use, Unified Computer Use, Codex App Tools, Sites, Plan and Visualize;
-and the primary-runtime Documents, PDF, Presentations, Spreadsheets and Template
-Creator. Other plugin options stay local; applying preferences installs no plugin.
-Sections use
-ordinary TOML tables in global, core, plugins and integrations, desktop, hooks,
-and projects order, with one blank line between sections and no empty sections.
+| Group | Managed values |
+| --- | --- |
+| Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
+| Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
+| Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order; sidebar width 36 percent. |
+| Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
+| Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
+| Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 
-The modifier preserves unrelated settings, local notifications, marketplaces,
-MCP servers and environment, connector approvals, hook state, local skill
-choices and onboarding markers. It does not copy them between machines or
-restore records deleted locally. An empty destination receives preferences
-without trust or approvals. Malformed TOML or a `default_permissions` selection
-stops replacement; the latter takes precedence over the sandbox preference and
+Prior work-Mac font overrides and Windows theme and link overrides are removed.
+The enabled plugins come from these sources:
+
+| Source | Enabled plugins |
+| --- | --- |
+| `openai-curated` | GitHub. |
+| `openai-bundled` | Browser, Computer Use, Unified Computer Use, Codex App Tools, Sites, Plan and Visualize. |
+| `openai-primary-runtime` | Documents, PDF, Presentations, Spreadsheets and Template Creator. |
+
+Other plugin options stay local; applying preferences installs no plugin.
+Ordinary TOML tables appear in this section order:
+
+1. Global settings.
+2. Core settings.
+3. Plugins and integrations.
+4. Desktop settings.
+5. Hooks.
+6. Projects.
+
+Exactly one blank line separates sections, and empty sections are omitted.
+The modifier preserves these local records:
+
+- Unrelated settings and application state, including onboarding markers.
+- Notifications and marketplaces.
+- MCP servers and their environment.
+- Connector approvals and hook state.
+- Local skill choices.
+
+The modifier neither copies local records between machines nor restores records
+deleted locally. An empty destination receives preferences without trust or
+approvals. Malformed TOML or a `default_permissions` selection stops replacement.
+The named permission selection takes precedence over the sandbox preference and
 must be resolved explicitly before retrying.
 
 Project filtering retains existing trusted entries only at these locations,
@@ -172,8 +193,9 @@ relative to the destination home:
 Missing entries stay absent. Every explicit untrusted entry survives, including
 unlisted children of a trusted repository. Output keys use native absolute
 paths, with ASCII case variations matched on Windows; literal `~` keys do not
-match Codex CLI 0.177.4's absolute project lookup. A later preview can remove
-newly trusted locations outside this list: inspect it before each apply.
+match Codex CLI 0.177.4's absolute project lookup. A later preview shows which newly trusted locations an apply would remove
+outside the eligible list. Inspect the preview before each apply; preview
+alone removes nothing.
 A static copy would overwrite integration updates and restore revoked approvals;
 a separate private source would require manual synchronization after client edits.
 See [editing Codex configuration](./installation/install-command.md#edit-codex-configuration).

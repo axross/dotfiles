@@ -349,15 +349,19 @@ limit to report. Run these checks:
 3. Seed every eligible trusted project plus an unlisted trusted sibling and an
    explicit untrusted child under a trusted parent. Expect nine trusted entries
    for `axmb`, one for `pbmb` and two for `axpc`; retain the parent and denial,
-   remove the sibling's trust. Test omitted entries, literal tilde keys, Windows
-   drive paths and ASCII case variations. Every untrusted record survives;
-   missing or deleted entries remain absent.
+   remove the sibling's trust. Test omitted entries and literal tilde keys. For native Windows drive keys,
+   retain eligible backslash paths with ASCII case variations; reject trusted
+   Unicode near-matches such as `reposİtory` and forward-slash drive aliases.
+   Preserve every explicit untrusted record, including those excluded spellings.
+   A Unix scratch home with a Windows OS override uses the Unix destination
+   root; that render does not establish native Windows path behavior. Missing
+   or deleted entries remain absent.
 4. Remove a connector approval and a hook trust record; apply again and confirm
    both remain absent. Seed `features.memory_tool = false`; expect only canonical
    `features.memories = true` for that feature. Check obsolete personality and
    JS REPL preferences, default service tier, default memory generation/use,
    fullscreen/status color flags and empty font overrides are omitted.
-5. Supply malformed TOML, then separately `default_permissions` selecting
+5. Supply malformed TOML, including NBSP-only input, then separately `default_permissions` selecting
    `:danger-full-access` and `:read-only`. Expect failure and byte-identical
    destination after each attempted apply. Do not capture real errors.
 6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)

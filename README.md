@@ -53,15 +53,16 @@ Work through these steps in order:
 
 chezmoi reads the files and templates in the local checkout's `config/` directory and writes the selected machine's settings to your home directory.
 
-Before any real-home preview, follow the [private Codex preflight](./docs/installation/install-command.md#privately-preview-codex-configuration):
-pause writers, back up privately and inspect output in a local terminal outside
-agent logs. Keep writers paused through verification; stop if that is unavailable.
-This applies to the pre-pull diff too. Work through these steps; on first setup,
-or to apply only a local source edit, skip to step 3:
+Before the first preview, [pause Codex writers and back up](./docs/installation/install-command.md#pause-writers-and-back-up).
+Keep writers paused through the pull and verification. Use a private local
+terminal outside agent logs; stop if private inspection is unavailable.
+Preparation does not apply configuration. Work through these steps; on first
+setup, or to apply only a local source edit, skip to step 3:
 
 1. **Check for edits on this machine.**
 
-   Before pulling, run `chezmoi diff` with the checkout on `main` (step 2 says how to get there):
+   Before pulling, [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
+   with the checkout on `main` (step 2 says how to get there):
 
    ```sh
    chezmoi diff
@@ -97,7 +98,8 @@ or to apply only a local source edit, skip to step 3:
 
 3. **Preview the changes.**
 
-   Show what an apply would change in your home directory:
+   [Take a new snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
+   after the pull, or before the first apply on a new machine:
 
    ```sh
    chezmoi diff
@@ -107,9 +109,10 @@ or to apply only a local source edit, skip to step 3:
 
 4. **Apply and verify.**
 
-   Once the preview matches what you want, compare Codex's destination presence
-   and bytes with the reviewed snapshot immediately before applying. On any
-   change, stop and repeat the private preview. Apply and verify locally:
+   Once the preview matches what you want,
+   [compare the destination immediately before apply](./docs/installation/install-command.md#compare-immediately-before-apply).
+   On changed input, stop and repeat the snapshot and preview. Run the one apply
+   for this procedure, then verify locally:
 
    ```sh
    chezmoi apply
@@ -118,12 +121,16 @@ or to apply only a local source edit, skip to step 3:
    ```
 
    A successful `verify` and an empty final `diff` mean the managed files match.
+   Complete [native access checks before resuming writers](./docs/installation/install-command.md#verify-before-resuming-writers).
 
 ## Bring machine changes back into dotfiles
 
 When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout.
 Codex integrations and approval state stay local; follow [editing Codex configuration](./docs/installation/install-command.md#edit-codex-configuration)
-and the private preflight before viewing any diff. Work through these steps:
+before changing public preferences. Before viewing a diff,
+[pause writers and back up](./docs/installation/install-command.md#pause-writers-and-back-up),
+then [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview).
+Neither phase applies configuration. Work through these steps:
 
 1. **Find what changed at home.**
 

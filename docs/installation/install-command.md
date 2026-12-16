@@ -33,16 +33,14 @@ revision before initialization, because passing a URL does not replace it.
 
 ## Inspect and apply
 
-Before any real-home `diff`, dry-run, apply or verify, complete the
-[private Codex preflight](#privately-preview-codex-configuration). Run these
-commands after initialization in that private local terminal, one at a time:
-
-```sh
-chezmoi managed
-chezmoi diff
-chezmoi apply -v
-chezmoi verify
-```
+Follow [Pause writers and back up](#pause-writers-and-back-up) before any real
+preview. After initialization, run `chezmoi managed` and compare its paths with
+the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
+then [Compare immediately before apply](#compare-immediately-before-apply).
+Run `chezmoi apply` once in the private terminal, then follow
+[Verify before resuming writers](#verify-before-resuming-writers).
+For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
+instead; its pre-pull check never applies configuration.
 
 `managed` lists target paths. Confirm that only the [machine's deployment
 list](../profiles.md#deployed-files) appears, especially when adopting a source
@@ -97,69 +95,117 @@ Before a real preview, follow the procedure below. For development, use only
 
 ## Privately preview Codex configuration
 
-Use this procedure for first migration and every reapply, including before the
-pre-pull drift check. The operator needs a local terminal and editor outside
-agent tools, session recording, screen sharing and captured logs. An agent
-must hand this inspection to the local operator if its tools would record raw
-output. Keep raw TOML, previews, verbose output and errors out of agent
-transcripts, diagnostics sent to others and public evidence. They can expose
-credentials, connector IDs, per-tool approvals, hook hashes and runtime paths.
-Mask private values before capturing any evidence; report only the result.
+Use these phases within the calling setup or update procedure. The preparation
+and preview phases never apply configuration. The caller runs its one apply
+only after the immediate comparison, then verifies before resuming writers.
 
-The procedure assumes exclusive access; it provides no atomic file lock. Stop
+The operator needs a private local terminal and editor. Keep these outside the
+inspection environment:
+
+- Agent tools and transcripts.
+- Session recording and captured logs.
+- Screen sharing and diagnostics sent to others.
+
+An agent hands inspection to the local operator when its tools would record
+raw output. Keep the following material private, including errors:
+
+- Raw TOML and full previews.
+- Verbose command output.
+- Credentials and connector IDs.
+- Individual tool approvals and hook hashes.
+- Local runtime paths.
+
+Mask private values before capturing evidence; report only the result. The
+procedure assumes exclusive access and provides no atomic file lock. Stop
 without applying if private, complete inspection or exclusive access is
-unavailable. Existing checkout, clean-home and merge-only stops in
+unavailable. Existing stops in
 [change delivery](../contributing/change-delivery.md#apply-on-the-runs-own-machine)
-still apply. In a real home, do not force an overwrite. Work through these steps:
+still apply. Do not force an overwrite in a real home.
 
-1. Pause every other writer to `~/.codex/config.toml`, including Codex desktop,
-   CLI and remote sessions, automatic sync and editors. Keep them paused until
-   verification finishes. If this interrupts the agent driving the run, hand
-   the remaining steps to the operator and resume the agent after verification.
-2. Save an independent backup before the first migration in an owner-only local
-   directory outside the checkout and all captured logs. On macOS use a `0700`
-   directory and `0600` backup; on Windows inspect that directory's ACL with
-   `Get-Acl` and restrict unexpected readers before copying. Record whether the
-   destination exists. If present, copy its bytes and preserve its original
-   permissions or ACL privately. Do not overwrite this recovery backup on a retry.
-3. Save a separate snapshot for this preview, with the same private protection,
-   and record whether the destination is present or absent. Read the existing
-   file locally in full if it exists. If TOML is invalid, stop and repair it privately. If it
-   selects `default_permissions`, stop and report that conflict privately;
-   explicitly resolve the selection before retrying, because it overrides the
+### Pause writers and back up
+
+Complete only this phase before the caller's first preview:
+
+1. Pause every other writer to `~/.codex/config.toml`. Include Codex desktop,
+   CLI and remote sessions, sync processes and editors. Keep writers paused
+   through any pull and until verification finishes. If pausing interrupts the
+   agent driving the run, hand the remaining steps to the operator and resume
+   the agent after verification.
+2. Save an independent backup before first migration in an owner-only local
+   directory outside the checkout and captured logs. On macOS use a `0700`
+   directory and `0600` backup. On Windows inspect the directory with `Get-Acl`
+   and restrict unexpected readers before copying. Record destination presence;
+   if present, copy its bytes and preserve its permissions or ACL privately.
+   Do not overwrite the recovery backup on a retry.
+
+Do not apply at this phase. For an update, proceed to the caller's pre-pull
+drift check. Stop on unexplained drift; never apply to make that check pass.
+
+### Snapshot and preview
+
+Run this phase for each preview. For an update, run it before the pre-pull
+drift check and repeat it after the pull, while writers remain paused:
+
+1. Save a separate snapshot with the backup's private protection. Record
+   whether the destination is present or absent. On Windows save its current
+   ACL privately for the before/after comparison; for an absent file record the
+   private user directory's expected readers. Read the existing file locally
+   in full if it exists. If TOML is invalid, stop and repair it privately. If
+   `default_permissions` is selected, stop and report the conflict privately;
+   explicitly resolve the selection before retrying because it overrides the
    requested sandbox. Do not silently discard the selection.
-4. Inspect the entire `chezmoi diff` locally, including all Codex removals and
-   retained integration values. Inspect a dry-run privately if needed. Never
-   send these commands' raw stdout or stderr through an agent tool. Check
-   trust filtering against the [eligible locations](../profiles.md#codex-preferences-and-local-state),
-   including any trust granted since the last apply. If inspection is incomplete,
-   unsafe or unexplained, stop. Reconcile intended source changes before retrying.
-5. Compare destination presence and bytes with the snapshot immediately before
-   apply. If the snapshot was absent, confirm the file is still absent. If it
-   was present, confirm it still exists and compare with `cmp -s` on macOS, or
-   compare `Get-FileHash -Algorithm SHA256` values locally in PowerShell. A failed
-   comparison or read is a stop. If presence or content changed, do not apply:
-   investigate the writer, take a new preview snapshot and repeat the full preview.
-6. Apply and verify in the same private local terminal, with writers still
-   paused. Run `chezmoi apply`, `chezmoi verify` and `chezmoi diff` one at a time;
-   keep errors local too. Expect successful verification and an empty final diff.
-   On macOS check `stat -f '%Lp' "$HOME/.codex/config.toml"` prints `600`.
-   On Windows compare `Get-Acl "$HOME/.codex/config.toml"` before and after:
-   inspect owner, inheritance and effective readers. For a new file compare with
-   the private user directory's expected readers. If readers broadened, access
-   is unexpected or the ACL cannot be verified, stop and keep the machine
-   pending; POSIX bits from Git Bash are insufficient.
-7. Resume writers after successful verification and retain the private recovery
-   backup until migration is accepted. Remove temporary preview snapshots and
-   any private output files locally. Record only sanitized success or failure,
-   the machine and whether the final diff was empty. If an error occurs, leave
-   writers paused while investigating; do not repeatedly overwrite local edits.
+2. Inspect the entire `chezmoi diff` locally. Include all Codex removals and
+   retained integration values. Inspect a dry-run privately if needed. Keep
+   stdout and stderr outside agent tools. Check trust filtering against the
+   [eligible locations](../profiles.md#codex-preferences-and-local-state),
+   including trust granted since the last apply. Stop if inspection is
+   incomplete, unsafe or unexplained.
 
-For recovery, compare the original backup with the current file privately,
-preserving any newer local changes before restoring intended values. Correct
-source or destination as appropriate, then repeat the whole preview procedure.
-Restoring a backup can restore revoked approvals, so inspect them explicitly;
-never restore it blindly or copy it into the public source.
+A successful preview writes nothing. Before a pull, return to the caller's
+clean-home and checkout checks; keep writers paused over the pull. After a
+pull or a source correction, take a new snapshot and repeat this phase. Proceed
+to comparison only when the caller's checks permit apply.
+
+### Compare immediately before apply
+
+Compare destination presence and bytes with the latest reviewed snapshot:
+
+- If the snapshot was absent, confirm the destination is still absent.
+- If the snapshot was present, confirm the destination still exists and compare
+  its bytes with `cmp -s` on macOS or compare `Get-FileHash -Algorithm SHA256`
+  values locally in PowerShell.
+- If comparison or reading fails, stop without applying.
+
+On changed presence or content, investigate the writer and repeat
+[Snapshot and preview](#snapshot-and-preview). With unchanged input, return
+to the caller's apply command and execute it exactly once, with writers paused.
+Do not restart the calling procedure or run another apply from this section.
+
+### Verify before resuming writers
+
+After the caller's single apply, keep writers paused and run these checks in
+the same private local terminal, one command at a time:
+
+1. Run `chezmoi verify`, then `chezmoi diff`, keeping errors local. Expect
+   verification to succeed and the final diff to be empty.
+2. Check native access. On macOS `stat -f '%Lp' "$HOME/.codex/config.toml"`
+   must print `600`. On Windows compare `Get-Acl "$HOME/.codex/config.toml"`
+   before and after apply, inspecting owner, inheritance and effective readers.
+   For a new file compare with the private user directory's expected readers.
+   Keep the machine pending if readers broadened, access is unexpected or the
+   ACL cannot be verified; Git Bash POSIX bits are insufficient.
+3. Resume writers only after successful verification. Retain the recovery
+   backup until migration is accepted. Remove preview snapshots and private
+   output files locally. Record only sanitized results with the machine and
+   final diff outcome.
+
+If a check fails, leave writers paused while investigating. Do not repeatedly
+overwrite local edits. For recovery, compare the original backup with the
+current file privately and preserve newer local changes before restoring
+intended values. Correct source or destination as appropriate, then repeat
+[Snapshot and preview](#snapshot-and-preview). Restoring a backup can restore
+revoked approvals: inspect them explicitly and never restore blindly or copy
+the backup into public source.
 
 ## Permissions
 
