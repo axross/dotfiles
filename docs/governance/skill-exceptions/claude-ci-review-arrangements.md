@@ -14,19 +14,16 @@ token access separately.
 
 ## Posting as separate comments
 
-Claude CI uses the official plugin's native labels, container and reporting
+Claude CI uses the official plugin's native presentation and reporting
 filter under Code Review's [Project-Adopted Review Arrangements](../../../.agents/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements).
 That section permits this choice. The previous exception requiring loose
 inline comments plus a tally summary is retired. No separate departure from
 the default severity or summary rules is needed for this supported
 arrangement.
 
-[REVIEW.md](../../../REVIEW.md#adopted-review-arrangements) owns the current
-presentation. Identifiable inline findings alone or a native no-findings
-comment can complete a round. A reporting filter accepts the risk of silent
-omissions. It supplies no evidence that a required check ran. Visible notices
-remain mandatory for required coverage gaps, unanchorable findings and
-[failed or unconfirmed inline delivery](../../../REVIEW.md#claude-ci-publication-failures).
+The reporting filter carries a risk of silent omissions. It supplies no
+evidence that a required check ran. See [the adopted presentation](../../../REVIEW.md#adopted-review-arrangements)
+and [required notices](../../../REVIEW.md#claude-ci-publication-failures).
 
 ## Required review context
 

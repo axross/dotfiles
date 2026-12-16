@@ -13,16 +13,17 @@ Run every mandatory check within the scope below. Use the
 [adopted arrangement](#adopted-review-arrangements) for reporting. Review the
 acceptance criteria carried in the pull request body's **Acceptance criteria**
 section. Do not open the tracking issue to find them. An absent criteria
-section is itself a finding, with the provider's adopted severity label.
+section is itself a finding. Posted reviews other than Claude CI label it Important.
 
 For reviewers other than Claude CI, this remains a strict review that reports
 every finding within the required scope.
 
 ## Adopted review arrangements
 
-Claude CI uses Anthropic's official code-review plugin's native labels and
-posts. Identifiable inline findings alone can complete a review. With no
-findings, the reviewer posts a native no-findings comment. No tally or separate
+Claude CI uses the native posts of Anthropic's official code-review plugin.
+Severity labels are optional for Claude CI. Identifiable inline findings
+alone can complete a review. With no findings, the reviewer posts a native
+no-findings comment. No tally or separate
 summary is required. Preserve the original findings and citations. This adopts
 Code Review's [Project-Adopted Review Arrangements](./.agents/skills/code-review/references/posted-review-policy.md#project-adopted-review-arrangements).
 The plugin's reporting filter does not waive the mandatory checks or an
@@ -86,8 +87,8 @@ deviation a human adopted that remains valid and the review exclusions below.
 **Guidelines:**
 
 - MUST flag an applicable hard-rule violation and cite its owning skill or
-  project convention and rule. Use the native label for Claude CI and Important
-  for other posted reviews.
+  project convention and rule. Posted reviews other than Claude CI MUST
+  label these violations Important.
 
 ## Mandatory checks
 
@@ -146,8 +147,8 @@ Run the following checks on every review and raise findings within their scope:
   records. The project set's bodies, links and `skills-lock.json` change
   together.
 - **Acceptance criteria** — check criteria that can be confirmed or refuted
-  from code changes. Report code-demonstrable violations, anchored inline when
-  they attach to a changed line, using the adopted severity label, and report
+  from code changes. Posted reviews other than Claude CI label violations
+  Important. Anchor violations inline when they attach to a changed line and report
   no-line findings in the required review output. MUST NOT raise a finding
   solely because a criterion needs native Windows, a real home directory,
   another machine or other verification outside code inspection. Do not re-run or judge evidence
@@ -164,8 +165,9 @@ Run the following checks on every review and raise findings within their scope:
 **Guidelines:**
 
 - MUST run every check above on every review.
-- MUST give each finding a severity label, `file:line` evidence, and a concrete
-  fix according to [Code Review](./.agents/skills/code-review/SKILL.md).
+- MUST give each finding a concrete fix and cite `file:line` where available.
+  Reviewers other than Claude CI MUST also give each finding a severity label
+  according to [Code Review](./.agents/skills/code-review/SKILL.md).
 
 The code-inspection exclusion does not waive implementation verification or
 self-review's reporting of required checks. Known unmet requirements remain

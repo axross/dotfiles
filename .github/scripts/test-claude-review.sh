@@ -105,7 +105,7 @@ for association in OWNER MEMBER COLLABORATOR; do
   run_case guard pass ".author_association = \"$association\""
   run_case target pass ".author_association = \"$association\""
 done
-for change in '.author_association="CONTRIBUTOR"' '.author_association="NONE"' '.head.repo=null' '.head.repo.full_name="outside/fork"' '.base.repo.full_name="outside/repo"' '.number=56' '.state="closed"' '.head.sha=null' '.head.sha="invalid"' 'null'; do
+for change in '.author_association="CONTRIBUTOR"' '.author_association="NONE"' '.head.repo=null' '.head.repo.full_name="outside/fork"' '.base.repo.full_name="outside/repo"' '.number=56' '.state="closed"' '.head.sha=null' '.head.sha="invalid"' '.head.sha += "\n"' 'null'; do
   run_case guard fail "$change"
   run_case target fail "$change"
 done

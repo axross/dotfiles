@@ -105,7 +105,8 @@ the installation, since its public metadata requests it, but the job's request
 leaves it out. Whether the server honours the narrowed request stays inferred, since
 no run shows the token's scope; the first live run shows only whether the
 review posts with it. The installation's granted permissions could not be read
-(the installations API answered HTTP 403), as the register entry records. Rulesets
+(the installations API answered HTTP 403), as the
+[setup observations](#claude-review-route) record. Rulesets
 are a repository settings change, excluded from the agents'
 [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations),
 so an agent does not change them.

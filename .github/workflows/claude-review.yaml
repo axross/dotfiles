@@ -43,7 +43,7 @@ jobs:
               if .number == $pr and .state == "open" and
                 .head.repo.full_name == $repository and .base.repo.full_name == $repository and
                 (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and
-                (.head.sha | type == "string" and test("^[0-9a-f]{40}$"))
+                (.head.sha | type == "string" and length == 40 and test("^[0-9a-f]{40}$"))
               then .head.sha else error("Untrusted PR source") end')"
           printf 'head_sha=%s\n' "$head" >> "$GITHUB_OUTPUT"
 
@@ -83,7 +83,8 @@ jobs:
               if .number == $pr and .state == "open" and
                 .base.repo.full_name == $repository and .head.repo.full_name == $repository and
                 .base.ref == $branch and .base.sha == $checkout and .head.sha == $head and
-                ($checkout | test("^[0-9a-f]{40}$")) and ($head | test("^[0-9a-f]{40}$")) and
+                ($checkout | length == 40 and test("^[0-9a-f]{40}$")) and
+                ($head | length == 40 and test("^[0-9a-f]{40}$")) and
                 (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
               then {pr: $pr, target: $branch, base: $checkout, head: $head}
               else error("Cannot verify the PR against the trusted checkout")
