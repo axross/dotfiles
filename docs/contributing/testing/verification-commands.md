@@ -107,8 +107,8 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the fifteen common files plus four macOS-only files, or three Windows-only
-files, against the
+Check the fifteen common files plus four files on both Macs and one additional
+guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
 list has twenty entries on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
@@ -450,7 +450,7 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   Check fixed selections against installed definitions: iPhone 18 Pro and iPad
   (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
   API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
-  checkout-only links with the patterns below.
+  checkout-only links with the explicit `axmb` guide checks below.
 - Exercise first creation, reuse, unmatched records, duplicate/busy targets,
   interrupted creation and missing prerequisites with disposable inventories.
   Confirm errors from the AVD-name search cannot authorize creation.
@@ -500,9 +500,28 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directo
 
 Run all three for `axmb` and `axpc` (the personal machines); no output is the passing
 result. The second and third commands cover `rex.md` and
-`mise-disposable-directories.md`, which the agreement links. Also
-confirm that the two agreement copies are identical (`cmp`), that `CLAUDE.md`
-starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
+`mise-disposable-directories.md`, which the agreement links. With the same
+scratch setup, check the deployed mobile-device guide only on `axmb`. No output
+from these searches is the passing result:
+
+```bash
+if test "$machine" = axmb; then
+  mobile_guide="$check_tmp/mobile-devices-rendered.md"
+  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
+  grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+  grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+  awk '{
+    line=$0
+    gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
+    if (line ~ /\]\([^)]*docs\//) print NR ":" $0
+  }' "$mobile_guide"
+fi
+```
+
+The guide checks use `$machine`, `$check_tmp`, `$check_home` and `check_args`
+from [the scratch setup](#render-a-machine-in-a-scratch-home); the other profiles
+skip this excluded target. Also confirm that the two agreement copies are
+identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
 skill link in the rendered text is a home-relative path. `rex.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
 each rendered file for `axmb` (POSIX shell blocks) and for `axpc` (PowerShell

@@ -179,13 +179,14 @@ chezmoi "${check_args[@]}" ignored
 ```
 
 `ignored` prints the targets [`config/.chezmoiignore`](../../../config/.chezmoiignore)
-excludes. For `axmb` it prints `Documents` and
-`configuration.winget`; `pbmb` additionally ignores
-`.agents/docs/mobile-devices.md`. For `axpc` it
-prints `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and
-`Repositories`, plus `.agents/docs/mobile-devices.md`. A file that is missing
-from `managed` and absent from `ignored`
-is either not a source file chezmoi recognizes, or its name has the wrong
+excludes. With chezmoi v2.75.0, scratch renders on this Mac (using an OS override
+for `axpc`) printed them in this order:
+
+- `axmb`: `Documents`, `configuration.winget`.
+- `pbmb`: `.agents/docs/mobile-devices.md`, `Documents`, `configuration.winget`.
+- `axpc`: `.agents/docs/mobile-devices.md`, `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
+
+A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
 against [chezmoi's source state attributes](https://www.chezmoi.io/reference/source-state-attributes/).
 The `.skill-locks/`, `.powershell/` and `.chezmoitemplates/` directories are not
