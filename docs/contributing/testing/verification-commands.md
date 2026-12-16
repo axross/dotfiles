@@ -387,7 +387,10 @@ limit to report. Run these checks:
    preferences are omitted:
 
    - Personality and JS REPL preferences.
-   - Default service tier and memory generation/use flags.
+   - Default service tier.
+   - Both memory flags under `[memories]`. Test each combination of
+     `generate_memories` and `use_memories` with each flag absent, `true`
+     or `false`. Every apply restores both enabled defaults.
    - Fullscreen and status color flags.
    - Empty font overrides.
 

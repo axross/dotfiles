@@ -99,6 +99,12 @@ Use these phases within the calling setup or update procedure. The preparation
 and preview phases never apply configuration. The caller runs its one apply
 only after the immediate comparison, then verifies before resuming writers.
 
+**Every apply enables memory generation and use on all three machines.**
+The modifier sets `features.memories = true` and removes both
+`memories.generate_memories` and `memories.use_memories`, even when either
+is explicitly `false`. Codex defaults both to `true`. If you need either
+disabled, stop before applying and change the shared policy first.
+
 The operator needs a private local terminal and editor. Keep these outside the
 inspection environment:
 
