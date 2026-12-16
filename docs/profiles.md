@@ -143,7 +143,8 @@ The modifier manages these common preferences:
 | --- | --- |
 | Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
-| Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order; sidebar width 36 percent. |
+| Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
+| Terminal UI | `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`: Codex starts inline ([why, and what this does not cover](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |

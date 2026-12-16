@@ -81,11 +81,12 @@
 {{- end -}}
 {{- $tui := get $config "tui" | default dict -}}
 {{- $_ := unset $tui "theme" -}}
-{{- range list "fullscreen_transcript" "status_line_use_colors" -}}
+{{- range list "status_line_use_colors" -}}
   {{- if and (hasKey $tui .) (eq (get $tui .) true) }}{{ $_ := unset $tui . }}{{ end -}}
 {{- end -}}
 {{- $_ := set $tui "status_line" (list "model-with-reasoning" "current-dir" "thread-name" "weekly-limit") -}}
-{{- $_ := set $tui "sidebar_width_percent" 36 -}}
+{{- $_ := set $tui "fullscreen_transcript" false -}}
+{{- $_ := set $tui "alternate_screen" "never" -}}
 {{- $_ := set $config "tui" $tui -}}
 {{- $plugins := get $config "plugins" | default dict -}}
 {{- range list

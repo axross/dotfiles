@@ -351,11 +351,14 @@ limit to report. Run these checks:
    - Marketplaces and nested MCP environment values.
    - Connector approvals and hooks.
    - Local skills and unrelated application state, including onboarding markers.
+   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
 
    Preview and apply the result. Compare common preferences with
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
-   and confirm each machine retains only its own local values. Check these
-   formatting properties, then reapply and expect no change:
+   and confirm each machine retains only its own local values. Expect
+   `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`
+   for every input, and a seeded `sidebar_width_percent` kept as it was. Check
+   these formatting properties, then reapply and expect no change:
 
    - Ordinary tables in the specified section order.
    - Exactly one blank line between sections.
@@ -393,7 +396,7 @@ limit to report. Run these checks:
    - Both memory flags under `[memories]`. Test each combination of
      `generate_memories` and `use_memories` with each flag absent, `true`
      or `false`. Every apply restores both enabled defaults.
-   - Fullscreen and status color flags.
+   - The status color flag.
    - Empty font overrides.
 
 5. Supply each invalid or conflicting input separately:
