@@ -106,8 +106,9 @@ first choice and a second question that names any loss. A repository with no
 hosting remote (no git remote configured) has no pull requests; any configured
 remote the parent cannot query is treated as one that cannot be reached, and the
 parent asks the human for the state and head. An open pull request reported
-`merged`, `closed` or `done` keeps the pane, the worktree and the branch, and the
-parent asks; a `failed` or `abandoned` report still gets the deletion question. A
+`merged`, `closed` or `done`, a `merged` or `closed` report with no pull request,
+and a `merged` report on a pull request closed unmerged keep the pane, the
+worktree and the branch, and the parent asks; a `failed` or `abandoned` report still gets the deletion question. A
 parent that is not driving a change loop has no record of a dependent change, so
 that row applies only where the record exists.
 
@@ -189,9 +190,9 @@ repository's own `AGENTS.md` is already cut today: before this change
 bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
-outside-Rex sentence. The task-end
-definition, the report prefix and its never-the-human rule, the routing table and
-the worktree rule stay in the section.
+outside-Rex sentence. The task-end definition, the report prefix and its
+never-the-human rule, the routing table and the worktree rule stay in the
+section.
 
 ## Observations
 
@@ -211,7 +212,7 @@ Live child-session runs on `axmb` on the same day covered idle and mid-turn
 reports between Claude Code and Codex parents and children, clean-up rows 6
 and 7 with both deletion questions, one case of row 4 (a child reported
 `merged` for a branch with no pull request; the scratch remote was a local path,
-so the parent asked the human for the state, who confirmed there was no pull
+so the parent asked the human for the state; the human confirmed there was no pull
 request, and row 4 kept the pane, the worktree and the branch and asked), and a
 child whose guard was blocked. They found three faults the deployed document now
 handles: Codex's alternate screen hid the report from `rex capture` (fixed with
