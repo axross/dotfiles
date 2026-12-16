@@ -60,7 +60,8 @@ work in Git Bash there. On 2026-12-15, with mise 2026.12.6 and GNU bash 5.3.20
 from Git for Windows, the mise-installed Windows `python3` (Python 3.13.18)
 printed the tool list with CRLF line endings, so every name but the last kept a
 trailing carriage return, and the recipe printed `missing:` for 11 of the 13
-declared tools, all installed, and `rc=1`. The date is local time.
+declared tools, all installed (`github:Epistates/treemd` still resolved with its
+carriage return), and `rc=1`. The date is local time.
 
 ```sh
 ( set -o pipefail; rc=0; list=$(mise -C "<dir>" config ls --json | python3 -c 'import json,sys; print("\n".join(sorted({t for c in json.load(sys.stdin) for t in c.get("tools", [])})))') || { echo "error: cannot list declared tools"; rc=1; }; [ -n "$list" ] || { echo "error: no declared tools"; rc=1; }; while IFS= read -r t; do [ -n "$t" ] || continue; mise -C "<dir>" where "$t" >/dev/null 2>&1 || { echo "missing: $t"; rc=1; }; done <<< "$list"; echo "rc=$rc" )
