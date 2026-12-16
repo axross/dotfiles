@@ -15,3 +15,6 @@ Repositories
 Documents
 configuration.winget
 {{ end }}
+{{ if ne .machine "axmb" }}
+.agents/docs/mobile-devices.md
+{{ end }}

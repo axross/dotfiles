@@ -111,13 +111,20 @@ Check the fifteen common files plus four macOS-only files, or three Windows-only
 files, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has nineteen entries on macOS and eighteen on Windows. macOS also creates the
+list has twenty entries on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 19 for `axmb` and `pbmb` and 18 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 20 for `axmb`, 19 for `pbmb` and 18 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
+
+For `mobile-devices.md`, check that only `axmb` manages the guide and that both
+of its agreements link to `~/.agents/docs/mobile-devices.md`. Confirm the other
+profiles have neither link nor managed path. Before applying those profiles,
+seed an unrelated file at that destination; confirm it survives byte for byte.
+A guide-only change affects `axmb`; shared ignore-rule edits affect all three.
 
 ### Machine selection and initialization
 
@@ -337,7 +344,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has nineteen files on each Mac and eighteen on Windows.
+   - The managed list has twenty files on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -436,6 +443,19 @@ plugin availability are outside scope. Native Windows paths and ACLs require
 the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
 
 ### Agreement text
+
+For the mobile-device guide, parse every `bash` fence with `bash -n` and read the
+rendered guide on `axmb`. Check fixed selections against installed definitions:
+iPhone 18 Pro and iPad (A16), iOS 27.2; official `pixel_10_pro`, Command-line
+Tools 24.0, Android 17 API 37.0 Google APIs arm64-v8a. Check the guide for project,
+issue and machine names and checkout-only links, using the patterns below.
+Exercise creation/reuse, unmatched records, duplicate/busy targets, AVD marker
+failures (missing, empty, malformed, symlinked and different UUID), known copies,
+claim contention, both occupied ports and bounded waits with disposable inputs.
+Use disposable command substitutes for app installation, launch, interaction,
+logs and connection cleanup. Native smoke evidence boots, captures a valid PNG
+and shuts down each selected device, comparing unrelated states before/after;
+it does not claim application testing. Keep raw device evidence local.
 
 Compare generated private-machine agreement text against
 `parsable|pbmb|caisoftware|PBRNR|PBESC`, which must not match:

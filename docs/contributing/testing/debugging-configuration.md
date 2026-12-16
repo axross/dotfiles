@@ -171,7 +171,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 19 on macOS, 18 on Windows
+chezmoi "${check_args[@]}" managed --include files                           # 20 axmb, 19 pbmb, 18 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -179,10 +179,12 @@ chezmoi "${check_args[@]}" ignored
 ```
 
 `ignored` prints the targets [`config/.chezmoiignore`](../../../config/.chezmoiignore)
-excludes. For `axmb` and `pbmb` it prints `Documents` and then
-`configuration.winget` (observed with chezmoi v2.74.2). For `axpc` it
+excludes. For `axmb` it prints `Documents` and
+`configuration.winget`; `pbmb` additionally ignores
+`.agents/docs/mobile-devices.md`. For `axpc` it
 prints `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and
-`Repositories`. A file that is missing from `managed` and absent from `ignored`
+`Repositories`, plus `.agents/docs/mobile-devices.md`. A file that is missing
+from `managed` and absent from `ignored`
 is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
 against [chezmoi's source state attributes](https://www.chezmoi.io/reference/source-state-attributes/).
@@ -371,7 +373,7 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints eighteen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints eighteen entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets plus `.agents/docs/mobile-devices.md`. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |
