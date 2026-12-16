@@ -177,6 +177,9 @@ The exception stays narrow:
   when the trust check with `-C` its root lists the root itself as trusted and
   nothing as untrusted. A trusted ancestor such as home does not count, and
   neither does a checkout in a temporary area.
+- A clone qualifies only when its `origin` is the trusted checkout itself or
+  has the trusted checkout's own `origin` URL, and not inside a submodule, so a
+  clone of an unrelated repository goes to the human.
 - In a work directory the agent trusts a directory only when it wrote every
   mise config there itself.
 - It never covers third-party content, a read-only role (a reviewer or an
@@ -201,8 +204,8 @@ issue: the agreement carries a core of at most 1,536 bytes that names the events
 at which a session must read
 [the deployed procedure](../../config/dot_agents/docs/mise-disposable-directories.md.tmpl),
 `~/.agents/docs/mise-disposable-directories.md`, and the procedure has no size
-budget (maintainer, 2026-12-16). This follows the pattern of `~/.agents/docs/rex.md`. The read triggers
-key on what the agent can observe without the procedure: a linked git worktree
+budget (maintainer, 2026-12-16). This follows the pattern of
+`~/.agents/docs/rex.md`. The read triggers key on what the agent can observe without the procedure: a linked git worktree
 of any checkout, or a clone or directory it made in a temporary area. The
 procedure then decides whether the directory is disposable, so the triggers can
 fire more often than the exception applies, and a session that never reads the
@@ -264,7 +267,7 @@ record and the uninstall are moot, because removing that state is the cleanup.
 
 ### The query-tool exception (2026-12-14)
 
- The maintainer decided on
+The maintainer decided on
 2026-12-14 that when an agent queries a file or a command's output with `jq`,
 `yq`, `treemd` or `rg` to keep a read bounded, it does not stop to ask for trust
 or to install a missing tool. These tools only make a read cheaper, and every
@@ -286,10 +289,11 @@ Response Approach state the rules; this page records why they hold:
 - The rules sit in two places in
   [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
   Querying bullets in Response Approach, and a sentence at the end of the
-  Installing Tools introduction that names those bullets as one of two
-  exceptions to its rules, so a reader of either section meets the other. The
-  other is the disposable-directory exception below. Until 2026-12-15 both
-  places called the query-tool rule the only exception.
+  Installing Tools introduction that names those bullets as one of three
+  exceptions to its rules, so a reader of either section meets the others. The
+  others are the scratch-state experiment, which the ask rule also names, and
+  the disposable-directory exception below. Until 2026-12-15 both places
+  called the query-tool rule the only exception.
 - The query-tool exception still neither asks nor grants trust, including in a
   disposable directory. A query tool's fallback in an untrusted directory there
   makes the trust check list an untrusted directory, which is also one of the
@@ -360,18 +364,19 @@ Response Approach state the rules; this page records why they hold:
   - filing an upstream issue on `axross/skills` for the Release gap, and
     extending Loop Engineering upstream first, which would block this change on
     a reinstall;
+  - leaving the scratch-state experiment unnamed in the ask rule, which
+    technically left that rule applying to an experiment's untrusted directory;
   - reconciling `rex.md` in this change, because twenty plan review rounds kept
     finding new gaps there, so it moved to axross/dotfiles#52.
-
 
 ### Left unrestricted
 
 The maintainer chose to leave the destructive commands `mise uninstall`,
 `mise prune`, `mise implode` and `mise cache clear` outside the rules. The
 disposable-directory cleanup adds one rule for `mise uninstall` and nothing else:
-it runs `mise uninstall` only with an exact recorded `<tool>@<version>` that `mise ls --prunable` lists
-and a `--dry-run` that names exactly that version, passes the version after
-`--`, and never uses `--all` or `--project`. `mise prune`, `mise implode`,
+it runs `mise uninstall` only with an exact recorded `<tool>@<version>` that
+`mise ls --prunable` lists and a `--dry-run` that names exactly that version,
+passes the version after `--`, and never uses `--all` or `--project`. `mise prune`, `mise implode`,
 `mise cache clear` and any `mise uninstall` outside that cleanup stay unrestricted.
 
 ### Accepted residual risks
