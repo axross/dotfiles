@@ -302,7 +302,7 @@ before review, and re-check the list against the merged diff.
 ### Apply on the run's own machine
 
 **Protect the Codex destination before every real preview.** First,
-[pause writers and back up](../installation/install-command.md#pause-writers-and-back-up).
+[start the private Codex procedure through the backup step](../installation/install-command.md#privately-preview-codex-configuration).
 Preparation applies nothing. Use a private local terminal outside agent logs;
 stop and hand inspection to the maintainer if private inspection is unavailable.
 Keep writers paused through the pull and verification. The existing checkout,
@@ -499,9 +499,6 @@ jq empty "$HOME/.claude/settings.json"
 ```
 
 Complete [native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
-Compare the Windows file ACL before and after apply; for a new file compare
-with the private user directory's expected readers. Keep `axpc` pending when
-access broadened, readers are unexpected or verification is unavailable.
 
 Each block is pasted only after the previous one's output was read; never run
 them as one script. Add the other surface checks the change calls

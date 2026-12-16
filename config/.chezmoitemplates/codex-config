@@ -72,7 +72,7 @@
 {{- $_ := set $config "approvals_reviewer" "auto_review" -}}
 {{- $_ := set $config "sandbox_mode" "workspace-write" -}}
 {{- $features := get $config "features" | default dict -}}
-{{- range list "memory_tool" "js_repl" "js_repl_tools_only" }}{{ $_ := unset $features . }}{{ end -}}
+{{- range list "memory_tool" "js_repl" "js_repl_tools_only" "personality" }}{{ $_ := unset $features . }}{{ end -}}
 {{- $_ := set $features "memories" true -}}
 {{- $_ := set $config "features" $features -}}
 {{- if hasKey $config "memories" -}}
@@ -134,10 +134,10 @@
   {{- end -}}
 {{- end -}}
 {{- $separator := "/" -}}
-{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|\\\\)` .chezmoi.destDir) -}}
+{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|//|\\\\)` .chezmoi.destDir) -}}
   {{- $separator = "\\" -}}
 {{- end -}}
-{{- $home := trimSuffix $separator .chezmoi.destDir -}}
+{{- $home := replace "/" $separator .chezmoi.destDir | trimSuffix $separator -}}
 {{- $eligible := list -}}
 {{- range $machine.eligible -}}
   {{- $relative := replace "/" $separator . -}}

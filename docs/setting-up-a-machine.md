@@ -40,7 +40,7 @@ These secrets stay outside the repository. See the
 
 ## Preserve existing configuration
 
-Before inspection, [pause Codex writers and back up](./installation/install-command.md#pause-writers-and-back-up).
+Before inspection, [start the private Codex procedure through the backup step](./installation/install-command.md#privately-preview-codex-configuration).
 Keep writers paused until verification. Preparation applies nothing; stop if
 private inspection is unavailable.
 

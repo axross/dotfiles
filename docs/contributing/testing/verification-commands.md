@@ -373,6 +373,8 @@ limit to report. Run these checks:
 
    - Omitted entries and literal tilde keys.
    - Eligible native Windows backslash paths with ASCII case variations.
+     Test both drive and UNC destinations with forward slashes in
+     `.chezmoi.destDir`. Expect both native trust keys to survive.
    - Trusted Unicode near-matches such as `reposİtory`, which must be rejected.
    - Trusted forward-slash drive aliases, which must be rejected.
    - Explicit untrusted records with any spelling above, which must survive.
@@ -386,7 +388,7 @@ limit to report. Run these checks:
    `features.memories = true` for that feature. Confirm these obsolete or default
    preferences are omitted:
 
-   - Personality and JS REPL preferences.
+   - Both `personality` and `features.personality`, plus JS REPL preferences.
    - Default service tier.
    - Both memory flags under `[memories]`. Test each combination of
      `generate_memories` and `use_memories` with each flag absent, `true`

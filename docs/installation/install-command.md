@@ -33,7 +33,7 @@ revision before initialization, because passing a URL does not replace it.
 
 ## Inspect and apply
 
-Follow [Pause writers and back up](#pause-writers-and-back-up) before any real
+[Start the private Codex procedure through the backup step](#privately-preview-codex-configuration) before any real
 preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
 then [Compare immediately before apply](#compare-immediately-before-apply).

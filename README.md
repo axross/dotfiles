@@ -53,7 +53,7 @@ Work through these steps in order:
 
 chezmoi reads the files and templates in the local checkout's `config/` directory and writes the selected machine's settings to your home directory.
 
-Before the first preview, [pause Codex writers and back up](./docs/installation/install-command.md#pause-writers-and-back-up).
+Before the first preview, [start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration).
 Keep writers paused through the pull and verification. Use a private local
 terminal outside agent logs; stop if private inspection is unavailable.
 Preparation does not apply configuration. Work through these steps; on first
@@ -128,7 +128,7 @@ setup, or to apply only a local source edit, skip to step 3:
 When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout.
 Codex integrations and approval state stay local; follow [editing Codex configuration](./docs/installation/install-command.md#edit-codex-configuration)
 before changing public preferences. Before viewing a diff,
-[pause writers and back up](./docs/installation/install-command.md#pause-writers-and-back-up),
+[start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration),
 then [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview).
 Neither phase applies configuration. Work through these steps:
 
