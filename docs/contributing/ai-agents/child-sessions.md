@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child session in a new Rex pane and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child session in a named Rex tab by default and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -11,7 +11,7 @@ The machine agreement's `Sessions and Subagents` section
 owns the rules and the routing for a child session. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns the commands. This page keeps the reasons, the accepted risks and the dated
+owns naming commands for ordinary shells and children, placement, lookup and recovery. This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
 [Agent sessions](./sessions.md#subagents) covers subagents, which are a
@@ -36,11 +36,18 @@ focus on the knowledge and understanding that matter, and holds down the cost of
 re-reading the cache. A child session serves another purpose: a self-contained
 unit of work that needs its own dialogue with the human.
 
+A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
+
 ## Decisions
 
-These are the maintainer's decisions of 2026-12-15, given in session:
+The naming and placement decisions below were adopted on 2026-12-16 in [the approved plan](https://github.com/axross/dotfiles/issues/58). The remaining decisions were given in session on 2026-12-15:
 
-- A child session runs in a new pane of the same Rex session, with Codex or Claude Code. Outside Rex the parent asks the human.
+- Give every new Rex session, tab and pane a short purpose name, including ordinary shells and the initial tab and pane. A tool, number or path alone is insufficient. Preserve existing names.
+- Open each child in its own tab in the verified parent Rex session by default. Share only with an existing closely related child when comparison helps the human, such as dependent tasks or complementary investigations. Count all panes, including shells, immediately before splitting; only a known count of one to three qualifies. Full, unrelated or uncertain targets get a new tab. An unverifiable parent session stops the launch.
+- Recheck after splitting. A concurrent addition that exceeds four panes requires moving only the verified new child to a fresh named tab, without starting it twice, and checking both layouts. An uncertain identity or unsafe recovery keeps work in place and asks the human. Do not report success while the limit is exceeded or unverified.
+- Serialize launches and record session/window/block IDs separately from names and worktree identifiers. Reconcile partial creation and naming failures before retrying. Duplicate names never authorize a second launch, input or deletion. Report each child's names and IDs so the human can find it after an interruption.
+
+- Run the child with Codex or Claude Code in that same Rex session. Outside Rex the parent asks the human.
 - Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
 - The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
 - The human works with the child in its pane until its task ends. The child then reports to the parent by typing a prefixed line into the parent's pane, and the parent closes the pane.
@@ -53,6 +60,8 @@ These are the maintainer's decisions of 2026-12-15, given in session:
 - The deployed document is an OS-branched template, and its reports are guarded. Residual risks 1 to 4 below were accepted and are disclosed, without further mitigation.
 - A Codex child whose sandbox blocks a needed command asks the human to approve it in its pane. No launch flag is relaxed for this.
 - This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
+
+Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
 
 ## The report channel
 
@@ -120,9 +129,11 @@ worktree, and agents do not edit those files.
 
 ## How this meets Loop Engineering here
 
-A loop-driving parent records each child's pane label, worktree name and branch
-(relative, no ids or absolute paths) as created resources at its run-state
-checkpoints. The parent's release of them follows Loop Engineering's
+A loop-driving parent records each child's purpose names, worktree name and branch
+(relative, no IDs or absolute paths) in public run state at its checkpoints.
+Full session/window/block IDs, raw creation responses, process identities and
+absolute paths stay in private session state for launch reconciliation and
+cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
 [Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
 That section says release "is a later, separate entry … entered when a human
 message or a fresh session shows the change merged or closed", and its first
