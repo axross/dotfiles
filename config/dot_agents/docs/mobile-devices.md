@@ -38,6 +38,10 @@ android_environment() {
   test "${ANDROID_USER_HOME:-$HOME/.android}" = "$HOME/.android" &&
     test "${ANDROID_AVD_HOME:-$HOME/.android/avd}" = "$HOME/.android/avd" &&
     test "${ANDROID_EMULATOR_HOME+x}" != x &&
+    test "${ANDROID_SDK_HOME+x}" != x &&
+    test "${ANDROID_PREFS_ROOT+x}" != x &&
+    test "${TEST_TMPDIR+x}" != x &&
+    test "${ANDROID_SDK_ROOT-$ANDROID_HOME}" = "$ANDROID_HOME" &&
     test "${ADB_SERVER_SOCKET+x}" != x &&
     test "${ANDROID_ADB_SERVER_ADDRESS+x}" != x &&
     test "${ANDROID_ADB_SERVER_PORT+x}" != x
@@ -122,7 +126,7 @@ limited() {
       wait "$child" 2>/dev/null || true
       return 124
     fi
-    sleep 1
+    sleep 0.1
   done
   wait "$child" || rc=$?
   if test "$rc" = 0 && (( SECONDS >= end )); then return 124; fi
@@ -143,16 +147,16 @@ adb_server_check() {
   android_environment || return 1
   limited 3 "$adb" version > "$work/adb.client" || return 1
   test "$(head -n 1 "$work/adb.client")" = 'Android Debug Bridge version 1.0.41' || return 1
-  lsof -nP -a -iTCP:5037 -sTCP:LISTEN -Fpcn > "$work/adb.listener" 2> "$work/adb.query.err" || rc=$?
+  limited 5 lsof -nP -a -iTCP:5037 -sTCP:LISTEN -Fpcn > "$work/adb.listener" 2> "$work/adb.query.err" || rc=$?
   test ! -s "$work/adb.query.err" || return 1
-  test "$rc" = 0 || test "$rc" = 1 || return 1
+  test "$rc" = 0 || test "$rc" = 1 || return "$rc"
   test -s "$work/adb.listener" || return 0
   test "$rc" = 0 || return 1
   pid=$(awk '/^p/ {print substr($0,2)}' "$work/adb.listener")
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
   test "$(awk '/^c/ {print substr($0,2)}' "$work/adb.listener")" = adb || return 1
   test "$(awk '/^n/ {print substr($0,2)}' "$work/adb.listener")" = 127.0.0.1:5037 || return 1
-  lsof -nP -a -p "$pid" -d txt "$adb" > "$work/adb.executable" 2> "$work/adb.query.err" || return 1
+  limited 5 lsof -nP -a -p "$pid" -d txt "$adb" > "$work/adb.executable" 2> "$work/adb.query.err" || return "$?"
   test ! -s "$work/adb.query.err" && test -s "$work/adb.executable" || return 1
   reply=$(limited 5 /bin/bash -o pipefail -c 'printf "000Chost:version" | nc -w 2 127.0.0.1 5037') || return 1
   test "$reply" = OKAY00040029
@@ -178,10 +182,12 @@ adb_server_check
 (set -C; limited 10 "$emulator" -list-avds > "$work/avds.initial.txt")
 ```
 
-Before changing any device-wide setting, save the target identity, query command,
-original value and exact restoration command in `$work/settings.before`. Restore
-and requery each saved setting before cleanup. If its original value was not
-saved, stop rather than guess.
+For each device-wide setting you change, follow this checklist:
+
+1. Save the target identity, query command, original value and exact restoration
+   command in `$work/settings.before` before mutation.
+2. Restore the saved original and requery it before cleanup.
+3. Stop if the original was not saved or restoration cannot be verified.
 
 ## Create or reuse the Apple devices
 
@@ -217,7 +223,7 @@ sim_capture() {
   sim_check || return 1
   shot="$work/$kind-$SECONDS.png"
   test ! -e "$shot" || return 1
-  limited 10 xcrun simctl io "$udid" screenshot "$shot" || return 1
+  limited 30 xcrun simctl io "$udid" screenshot "$shot" || return 1
   limited 5 sips -g pixelWidth -g pixelHeight "$shot"
 }
 ```
@@ -272,8 +278,10 @@ use a file.
 
 Use the standard AVD (Android Virtual Device) home and local default adb server.
 `android_environment` rejects location and server overrides, including any set
-`ANDROID_EMULATOR_HOME`, `ADB_SERVER_SOCKET`, `ANDROID_ADB_SERVER_ADDRESS` or
-`ANDROID_ADB_SERVER_PORT`. Reconcile overrides before any Android operation.
+`ANDROID_EMULATOR_HOME`, `ANDROID_SDK_HOME`, `ANDROID_PREFS_ROOT`, `TEST_TMPDIR`,
+`ADB_SERVER_SOCKET`, `ANDROID_ADB_SERVER_ADDRESS` or `ANDROID_ADB_SERVER_PORT`.
+If set, `ANDROID_SDK_ROOT` must equal `ANDROID_HOME`. Reconcile overrides before
+any Android operation.
 This block defines helpers only:
 
 ```bash
@@ -290,9 +298,24 @@ android_select() {
 ports_free() {
   local rc=0
   android_environment || return 1
-  lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.current" 2> "$work/ports.err" || rc=$?
-  test "$rc" = 0 || test "$rc" = 1 || return 1
+  limited 5 lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.current" 2> "$work/ports.err" || rc=$?
+  test "$rc" = 0 || test "$rc" = 1 || return "$rc"
   test ! -s "$work/ports.err" && test ! -s "$work/ports.current"
+}
+processes_free() {
+  local rc=0
+  android_environment || return 1
+  limited 5 ps -axo pid=,command= 2> "$work/processes.err" |
+    awk -v a="$avd" '
+      NF < 2 || $1 !~ /^[0-9]+$/ {exit 2}
+      $2 ~ /(^|\/)(emulator|qemu-system-[[:alnum:]_-]+)$/ {
+        for (i=3; i<=NF; i++)
+          if (($i == "-avd" && $(i+1) == a) || $i == "@" a) {print; break}
+      }
+      END {if (!NR) exit 2}
+    ' > "$work/processes.current" || rc=$?
+  test "$rc" = 0 || return "$rc"
+  test ! -s "$work/processes.err" && test ! -s "$work/processes.current"
 }
 key() { awk -F= -v k="$2" '$1 == k {sub(/^[^=]*=/, ""); print}' "$1"; }
 android_check() {
@@ -319,9 +342,10 @@ android_check() {
 android_live() {
   android_check || return 1
   kill -0 "$emulator_pid" 2>/dev/null || return 1
-  test "$(ps -p "$emulator_pid" -o lstart=)" = "$emulator_start" || return 1
-  ps -p "$emulator_pid" -o command= > "$work/emulator.command" || return 1
-  local command
+  local command current_start
+  current_start=$(limited 5 ps -p "$emulator_pid" -o lstart=) || return "$?"
+  test -n "$current_start" && test "$current_start" = "$emulator_start" || return 1
+  limited 5 ps -p "$emulator_pid" -o command= > "$work/emulator.command" || return "$?"
   command=" $(cat "$work/emulator.command") "
   case "$command" in " $ANDROID_HOME/emulator/"*) ;; *) return 1 ;; esac
   case "$command" in *" -avd $avd "*) ;; *) return 1 ;; esac
@@ -357,6 +381,7 @@ if test ! -e "$state/android.avd" && test ! -L "$state/android.avd" &&
    test ! -e "$ini" && test ! -L "$ini" &&
    test ! -e "$avddir" && test ! -L "$avddir" &&
    test "$avd_match" = 1; then
+  processes_free
   ports_free
   printf 'no\n' | "$avdmanager" create avd --name "$avd" --package "$image" --device pixel_10_pro
   uuidgen > "$work/new.instance"
@@ -381,14 +406,14 @@ holders. Stop if this target is busy; recheck both ports:
 
 ```bash
 android_check
-ps -axo pid=,command= | awk -v a="$avd" 'index($0,a)' > "$work/processes.before"
+processes_free
 adb_server_check
 limited 10 "$adb" devices -l > "$work/android.current.txt"
 # inspect current process/device inventories for competing use
 find "$avddir" -name '*.lock' -print
 # empty lock files can persist; check their holders
 holders_rc=0
-lsof +D "$avddir" > "$work/avd.holders" 2> "$work/holders.err" || holders_rc=$?
+limited 5 lsof +D "$avddir" > "$work/avd.holders" 2> "$work/holders.err" || holders_rc=$?
 case "$holders_rc" in 0|1) ;; *) exit "$holders_rc" ;; esac
 test ! -s "$work/holders.err"
 test ! -s "$work/avd.holders"
@@ -401,12 +426,13 @@ deadline=$((SECONDS + 180))
   > "$work/emulator.log" 2>&1 &
 emulator_pid=$!
 printf '%s\n' "$emulator_pid" > "$work/android.pid"
-emulator_start=$(ps -p "$emulator_pid" -o lstart=)
+emulator_start=$(limited 5 ps -p "$emulator_pid" -o lstart=)
+test -n "$emulator_start"
 printf '%s\n' "$emulator_start" > "$work/android.start-time"
 ```
 
 Check process identity before **every** targeted adb operation, including shutdown. Inspect
-`ps -p "$emulator_pid" -o command=` for the SDK emulator/qemu executable, the
+`limited 5 ps -p "$emulator_pid" -o command=` for the SDK emulator/qemu executable, the
 exact `-avd` name and `-port`. Stop if it exited or the PID/port was reused.
 Only then ask that serial for its AVD name; require exactly the name plus `OK`:
 
@@ -460,7 +486,9 @@ supports screenshots; it does not provide general tapping or text entry. Use
 Simulator's UI or a repository-approved automation tool for those actions,
 confirming the selected device in the UI first. Do not add an automation service.
 
-For Android, use the verified serial for each operation:
+For Android, use the verified serial for each operation. For an APK marked
+`android:testOnly="true"`, use `install -t "$apk"` in the installation command;
+use plain `install` for other supplied APKs:
 
 ```bash
 apk='/absolute/path/to/test.apk'
@@ -607,14 +635,17 @@ if kill -0 "$emulator_pid" 2>/dev/null; then
 fi
 ```
 
-Run `adb_server_check` before collecting fresh Android inventories. Save fresh
-simulator and Android inventories under `$work` and compare them with
-`simulators.initial.json`, `android.initial.txt` and `avds.initial.txt`. Require
-the run's Android serial to disappear, both ports to be free and unrelated device
-identities/states to match their initial snapshots. Account for newly provisioned
-dedicated targets separately. Leave the shared adb server running.
-If any resource cannot be confirmed safe, retain the claim and private evidence,
-report the exact uncertainty and stop. Never delete a target to clear a lock.
+Complete this final cleanup checklist before releasing the claim:
+
+1. Run `adb_server_check` before collecting fresh Android inventories. Save fresh
+   simulator and Android inventories under `$work` and compare them with
+   `simulators.initial.json`, `android.initial.txt` and `avds.initial.txt`.
+2. Require the run's Android serial to disappear, both ports to be free and
+   unrelated identities/states to match their initial snapshots. Account for
+   newly provisioned dedicated targets separately.
+3. Retain the claim and private evidence if any resource cannot be confirmed safe;
+   report the exact uncertainty and stop. Never delete a target to clear a lock.
+4. Leave the shared adb server running.
 
 After confirmed cleanup, remove only the work directory printed by this run
 (after inspecting its contents), then release only your own claim:

@@ -460,13 +460,19 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   an empty inventory/record store. Require no AVD creation or boot. Reject all
   documented Android location and adb-server overrides before Android operations.
   Inject `lsof` status 1 with diagnostics and a failed process inventory; both
-  must stop before creation or boot.
+  must stop before creation or boot. Cover `ANDROID_SDK_HOME`,
+  `ANDROID_PREFS_ROOT`, `TEST_TMPDIR` and inconsistent `ANDROID_SDK_ROOT`.
+  Provide a competing emulator/qemu process with the exact AVD token but no
+  records or files; require no creation. Repeat before boot, and confirm the
+  checking shell/awk command and an unrelated AVD do not block it.
 - Exercise the adb-server preflight with no listener, the selected compatible
   server, an incompatible protocol, an unknown executable and query errors.
   Require every unsafe case to stop before a server-using adb call, including
   fresh-shell recovery, without replacing the shared server.
 - Exercise hung simulator boot/status, Android readiness and screenshot retries.
-  Confirm calls and pauses obey their shared deadlines and records survive.
+  Hang each process/start-time/command and lsof identity/port/holder probe too.
+  Confirm calls and pauses obey their shared deadlines, query timeouts prevent
+  device mutation, and records survive.
 - Recover in a fresh shell using the original independently retained token/work
   path and helper-only blocks. Verify missing or mismatched evidence stops
   cleanup; compare preserved initial inventories and setting originals afterwards.
@@ -474,7 +480,8 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   and stops on unknown states or a failed state query.
 - Use disposable command substitutes for app installation, launch, interaction,
   logs and connection cleanup. Replace a reverse mapping's host endpoint and
-  confirm cleanup leaves it intact.
+  confirm cleanup leaves it intact. Check the `install -t` example for a
+  test-only APK.
 - Boot, capture a readable PNG and shut down each selected device natively,
   comparing unrelated states before/after. Report this as device smoke evidence,
   never application testing.
