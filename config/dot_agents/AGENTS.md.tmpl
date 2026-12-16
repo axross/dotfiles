@@ -130,6 +130,15 @@ A Parsable repository is one whose GitHub owner is `parsable`, as `git remote ge
 - MUST load [Product Requirement Document Authoring](~/.agents/skills/product-requirement-document-authoring/SKILL.md) before drafting or reviewing what a ticket or requirement should say.
 
 {{ end -}}
+{{ if eq .machine "axmb" -}}
+## Mobile devices
+
+Before provisioning or operating dedicated mobile simulators or emulators, read
+[Dedicated mobile devices](~/.agents/docs/mobile-devices.md). It owns device
+selection, claims, identity checks, debugging and cleanup across repositories.
+App repositories own their build and run commands.
+
+{{ end -}}
 ## Waiting on GitHub
 
 `gh event listen` blocks until a pull request event arrives, so a session can wait on a pull request without polling. It covers only five events: a review submitted, a state change such as merge, close, or ready for review, a push to the head branch, a merge conflict, and a completed check suite — not comments or review requests — and only for pull requests on `github.com`. It takes the pull request URL with `--resource` and full event type names such as `com.github.pull_request.review.submitted.v1` with `--event`; `gh event listen --help` lists them all.

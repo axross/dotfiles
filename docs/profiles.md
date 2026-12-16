@@ -67,7 +67,12 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making nineteen payloads. It also creates
+`~/.config/karabiner/karabiner.json`, making nineteen payloads on `pbmb`. The private Mac
+`axmb` also receives
+`~/.agents/docs/mobile-devices.md`, making twenty files. That guide owns the
+dedicated simulator and emulator workflow and is linked only from the `axmb`
+agreements; it is ignored on `pbmb` and `axpc`, preserving any unrelated file
+already at that path. Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude

@@ -107,17 +107,24 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the fifteen common files plus four macOS-only files, or three Windows-only
-files, against the
+Check the fifteen common files plus four files on both Macs and one additional
+guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has nineteen entries on macOS and eighteen on Windows. macOS also creates the
+list has twenty entries on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 19 for `axmb` and `pbmb` and 18 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 20 for `axmb`, 19 for `pbmb` and 18 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
+
+For `mobile-devices.md`, check that only `axmb` manages the guide and that both
+of its agreements link to `~/.agents/docs/mobile-devices.md`. Confirm the other
+profiles have neither link nor managed path. Before applying those profiles,
+seed an unrelated file at that destination; confirm it survives byte for byte.
+A guide-only change affects `axmb`; shared ignore-rule edits affect all three.
 
 ### Machine selection and initialization
 
@@ -337,7 +344,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has nineteen files on each Mac and eighteen on Windows.
+   - The managed list has twenty files on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -437,6 +444,48 @@ the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
 
 ### Agreement text
 
+For the mobile-device guide, keep raw device evidence local and run this checklist:
+
+- Parse every `bash` fence with `bash -n` and read the rendered guide on `axmb`.
+  Check fixed selections against installed definitions: iPhone 18 Pro and iPad
+  (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
+  API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
+  checkout-only links with the explicit `axmb` guide checks below.
+- Exercise first creation, reuse, unmatched records, duplicate/busy targets,
+  interrupted creation and missing prerequisites with disposable inventories.
+  Confirm errors from the AVD-name search cannot authorize creation.
+- Exercise missing, empty, malformed, symlinked and different AVD instance
+  markers, plus known copies. Require unchanged records and no device operation.
+- Exercise claim contention and each occupied emulator port separately, including
+  an empty inventory/record store. Require no AVD creation or boot. Reject all
+  documented Android location and adb-server overrides before Android operations.
+  Inject `lsof` status 1 with diagnostics and a failed process inventory; both
+  must stop before creation or boot. Cover `ANDROID_SDK_HOME`,
+  `ANDROID_PREFS_ROOT`, `TEST_TMPDIR` and inconsistent `ANDROID_SDK_ROOT`.
+  Provide a competing emulator/qemu process with the exact AVD token but no
+  records or files; require no creation. Repeat before boot, and confirm the
+  checking shell/awk command and an unrelated AVD do not block it.
+- Exercise the adb-server preflight with no listener, the selected compatible
+  server, an incompatible protocol, an unknown executable and query errors.
+  Require every unsafe case to stop before a server-using adb call, including
+  fresh-shell recovery, without replacing the shared server.
+- Exercise hung simulator boot/status, Android readiness and screenshot retries.
+  Hang each process/start-time/command and lsof identity/port/holder probe too.
+  Confirm calls and pauses obey their shared deadlines, query timeouts prevent
+  device mutation, and records survive.
+- Recover in a fresh shell using the original independently retained token/work
+  path and helper-only blocks. Verify missing or mismatched evidence stops
+  cleanup; compare preserved initial inventories and setting originals afterwards.
+  Confirm Apple cleanup skips `Shutdown`, shuts down only `Booted` or `Booting`,
+  and stops on unknown states or a failed state query.
+- Use disposable command substitutes for app installation, launch, interaction,
+  logs and connection cleanup. Replace a reverse mapping's host endpoint and
+  confirm cleanup leaves it intact. Check the `install -t` example for a
+  test-only APK.
+- Boot, capture a readable PNG and shut down each selected device natively,
+  comparing unrelated states before/after. Report this as device smoke evidence,
+  never application testing.
+
 Compare generated private-machine agreement text against
 `parsable|pbmb|caisoftware|PBRNR|PBESC`, which must not match:
 
@@ -451,9 +500,28 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directo
 
 Run all three for `axmb` and `axpc` (the personal machines); no output is the passing
 result. The second and third commands cover `rex.md` and
-`mise-disposable-directories.md`, which the agreement links. Also
-confirm that the two agreement copies are identical (`cmp`), that `CLAUDE.md`
-starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
+`mise-disposable-directories.md`, which the agreement links. With the same
+scratch setup, check the deployed mobile-device guide only on `axmb`. No output
+from these searches is the passing result:
+
+```bash
+if test "$machine" = axmb; then
+  mobile_guide="$check_tmp/mobile-devices-rendered.md"
+  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
+  grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+  grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+  awk '{
+    line=$0
+    gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
+    if (line ~ /\]\([^)]*docs\//) print NR ":" $0
+  }' "$mobile_guide"
+fi
+```
+
+The guide checks use `$machine`, `$check_tmp`, `$check_home` and `check_args`
+from [the scratch setup](#render-a-machine-in-a-scratch-home); the other profiles
+skip this excluded target. Also confirm that the two agreement copies are
+identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
 skill link in the rendered text is a home-relative path. `rex.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
 each rendered file for `axmb` (POSIX shell blocks) and for `axpc` (PowerShell
