@@ -75,7 +75,8 @@ switch would need one of two things:
 - `fullscreen_transcript = false` is what `/tui` writes for Scrollback, and
   Codex's default is `true`, which is Fullscreen.
 - `alternate_screen = "never"` matches `--no-alt-screen`.
-- The default, `auto`, is not a dependable off switch. In the 0.177.4 source it
+- The default, `auto`, does not reliably keep Codex off the alternate screen.
+  In the 0.177.4 source it
   skips the alternate screen only where a probe finds Terminal.app over SSH.
   The current Codex config reference, read 2026-12-16 and not tied to a
   version, says `auto` skips it in Zellij; the 0.177.4 source shows no such
@@ -86,13 +87,22 @@ switch would need one of two things:
   version weighs.
 
 The source claims on this page were read at the `rust-v0.177.4` tag of
-openai/codex: `codex-rs/tui/src/transcript_mode.rs`, `determine_alt_screen_mode`
-in `codex-rs/tui/src/lib.rs` with the terminal probe it uses,
-`codex-rs/tui/src/app/tui_mode_picker.rs` for `/tui`, the sidebar's gating in
-`codex-rs/tui/src/app/side.rs`, `codex-rs/tui/src/cli.rs` for
-`--no-alt-screen`, and the defaults in `codex-rs/config/src/types.rs`. The
-environment variables come from the strings of the installed 0.177.4 binary,
-and the `-c` deprecation from its `--help`. Codex was not run.
+openai/codex, under `codex-rs/`:
+
+- `tui/src/transcript_mode.rs`, for when the transcript is fullscreen.
+- `determine_alt_screen_mode` in `tui/src/lib.rs`, with the probe for `auto` in
+  `tui/src/terminal_capabilities.rs`,
+  `tui/src/terminal_capabilities/terminal_identity.rs` and
+  `tui/src/terminal_capabilities/terminal_probe.rs`.
+- `tui/src/app/tui_mode_picker.rs`, which writes the `/tui` choice, and
+  `tui/src/chatwidget/tui_mode_picker.rs`, which marks the current one.
+- `workspace_enabled` in `tui/src/local_settings.rs` and its caller in
+  `tui/src/app/side.rs`, for the sidebar.
+- `tui/src/cli.rs`, for `--no-alt-screen`.
+- `config/src/types.rs`, for the defaults.
+
+The environment variables come from the strings of the installed 0.177.4
+binary, and the `-c` deprecation from its `--help`. Codex was not run.
 
 ## Observed
 
