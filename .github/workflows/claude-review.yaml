@@ -35,18 +35,19 @@ jobs:
           GUARD_PULL_NUMBER: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
-          [[ $GUARD_REPOSITORY =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]
-          [[ $GUARD_PULL_NUMBER =~ ^[1-9][0-9]*$ ]]
-          pull="$(gh api "repos/${GUARD_REPOSITORY}/pulls/${GUARD_PULL_NUMBER}")"
-          jq -e --arg repository "$GUARD_REPOSITORY" --argjson pr "$GUARD_PULL_NUMBER" '
-            .number == $pr and .state == "open" and
-            .head.repo.full_name == $repository and .base.repo.full_name == $repository and
-            (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and
-            (.head.sha | type == "string" and test("^[0-9a-f]{40}$"))
-          ' <<<"$pull"
-          jq -r '"head_sha=\(.head.sha)"' <<<"$pull" >> "$GITHUB_OUTPUT"
+          [[ $GUARD_REPOSITORY =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || exit 1
+          [[ $GUARD_PULL_NUMBER =~ ^[1-9][0-9]*$ ]] || exit 1
+          head="$(gh api "repos/${GUARD_REPOSITORY}/pulls/${GUARD_PULL_NUMBER}" |
+            jq -ser --arg repository "$GUARD_REPOSITORY" --argjson pr "$GUARD_PULL_NUMBER" '
+              if length == 1 then .[0] else error("Expected one PR response") end |
+              if .number == $pr and .state == "open" and
+                .head.repo.full_name == $repository and .base.repo.full_name == $repository and
+                (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") and
+                (.head.sha | type == "string" and test("^[0-9a-f]{40}$"))
+              then .head.sha else error("Untrusted PR source") end')"
+          printf 'head_sha=%s\n' "$head" >> "$GITHUB_OUTPUT"
 
-      # The scrub needs both programs before Claude starts on ubuntu-latest.
+      # the scrub needs both programs before Claude starts on ubuntu-latest.
       - name: Install Subprocess Isolation Dependencies
         run: |
           set -euo pipefail
@@ -63,7 +64,7 @@ jobs:
           ref: refs/heads/${{ env.REVIEW_BRANCH }}
           persist-credentials: false
 
-      # This public repository's PR endpoint needs no pull-requests token scope.
+      # this public repository's PR endpoint needs no pull-requests token scope.
       - name: Verify the pull request target
         id: target
         env:
@@ -73,11 +74,12 @@ jobs:
           EXPECTED_HEAD: ${{ steps.guard.outputs.head_sha }}
         run: |
           set -euo pipefail
-          for file in AGENTS.md CLAUDE.md REVIEW.md .claude/skills/code-review/SKILL.md docs/operations/ci/claude-review-adapter.md; do
+          for file in AGENTS.md CLAUDE.md REVIEW.md .agents/skills/{professional-behavior,software-development,code-review}/SKILL.md .claude/skills/code-review/SKILL.md docs/operations/ci/claude-review-adapter.md; do
             test -s "$file" || { echo "Missing review instructions in $file" >&2; exit 1; }
           done
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
-            jq -e --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "${REVIEW_BRANCH:?}" --arg checkout "${CHECKOUT_SHA:?}" --arg head "${EXPECTED_HEAD:?}" '
+            jq -se --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "${REVIEW_BRANCH:?}" --arg checkout "${CHECKOUT_SHA:?}" --arg head "${EXPECTED_HEAD:?}" '
+              if length == 1 then .[0] else error("Expected one PR response") end |
               if .number == $pr and .state == "open" and
                 .base.repo.full_name == $repository and .head.repo.full_name == $repository and
                 .base.ref == $branch and .base.sha == $checkout and .head.sha == $head and
@@ -97,8 +99,8 @@ jobs:
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
           prompt: "/code-review:code-review https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }} --comment"
-          # The Action shell-splits this input. Keep shell metacharacters outside
-          # the quoted flag values and dollar signs inside the prompt out of it.
+          # the Action shell-splits this input, so shell metacharacters outside
+          # quoted flag values and dollar signs inside the prompt are forbidden.
           claude_args: >-
             --append-system-prompt "Follow AGENTS.md, CLAUDE.md, REVIEW.md and the Agent Skills from the trusted merge target.
             Follow docs/operations/ci/claude-review-adapter.md#reviewer-procedure over conflicting plugin instructions.
@@ -114,8 +116,7 @@ jobs:
             --permission-mode default
             --max-turns 200
 
-      # The Action fetches this explicit remote-tracking ref while restoring
-      # configuration. A moving branch invalidates the resulting review.
+      # the Action updates this remote-tracking ref while restoring configuration.
       - name: Verify the review source stayed unchanged
         if: ${{ always() && steps.target.outcome == 'success' }}
         env:
@@ -128,7 +129,8 @@ jobs:
           restored="$(git rev-parse --verify "refs/remotes/origin/${REVIEW_BRANCH}^{commit}")"
           [[ $restored == "$CHECKOUT_SHA" ]] || { echo "Review configuration source changed during the run" >&2; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
-            jq -e --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "$REVIEW_BRANCH" --arg checkout "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '
+            jq -se --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "$REVIEW_BRANCH" --arg checkout "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '
+              if length == 1 then .[0] else error("Expected one PR response") end |
               .number == $pr and .state == "open" and .base.repo.full_name == $repository and
               .head.repo.full_name == $repository and .base.ref == $branch and
               .base.sha == $checkout and .head.sha == $head

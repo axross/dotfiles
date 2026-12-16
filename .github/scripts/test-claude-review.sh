@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Check the trusted workflow locally with synthetic API responses and commands.
 set -euo pipefail
 
 workflow="${1:-.github/workflows/claude-review.yaml}"
@@ -12,7 +11,6 @@ yq --version | grep -q 'mikefarah/yq'
 jq --version >/dev/null
 yq -o=json '.' "$workflow" > "$scratch/workflow.json"
 
-# These are the security boundary and invocation, independent of the scripts.
 jq -e '
   .on == {issue_comment: {types: ["created"]}} and .permissions == {} and
   (.jobs | keys) == ["review"] and
@@ -24,6 +22,8 @@ jq -e '
     (.if | gsub("\\s+"; " ")) == "github.event.issue.pull_request && contains(github.event.comment.body, '\''@claude review'\'') && (github.event.comment.author_association == '\''OWNER'\'' || github.event.comment.author_association == '\''MEMBER'\'' || github.event.comment.author_association == '\''COLLABORATOR'\'')" and
     (.steps | map(.id // .name)) == ["guard", "Install Subprocess Isolation Dependencies", "checkout", "target", "claude", "Verify the review source stayed unchanged"] and
     (.steps[] | select(.id == "checkout") | .with.ref == "refs/heads/${{ env.REVIEW_BRANCH }}" and .with."persist-credentials" == false) and
+    (.steps[] | select(.id == "guard") | .env.GUARD_REPOSITORY == "${{ github.repository }}" and .env.GUARD_PULL_NUMBER == "${{ github.event.issue.number }}") and
+    ([.steps[] | select(.id == "target" or .name == "Verify the review source stayed unchanged") | .env.EXPECTED_HEAD == "${{ steps.guard.outputs.head_sha }}" and .env.CHECKOUT_SHA == "${{ steps.checkout.outputs.commit }}" and .env.PR_NUMBER == "${{ github.event.issue.number }}"] == [true, true]) and
     (.steps[] | select(.id == "claude") | .uses == "anthropics/claude-code-action@v1.0.298" and
       .with.base_branch == "${{ env.REVIEW_BRANCH }}" and (.with | has("github_token") | not) and
       .with.additional_permissions == "contents: read" and
@@ -37,8 +37,8 @@ args="$(cat "$scratch/args")"
 for required in '--permission-mode default' 'synchronously' 'complete diff' 'acceptance criteria' 'necessary context' 'explicitly assigned' 'confirmed: true' 'buffered response' 'visible PR comment' 'unanchorable findings' 'missing required coverage' 'unconfirmed inline delivery' 'No other writes' 'Never load its instructions' 'create a PR' 'docs/operations/ci/claude-review-adapter.md#reviewer-procedure'; do
   [[ $args == *"$required"* ]] || { echo "Missing review instruction: $required" >&2; exit 1; }
 done
-[[ $args != *'--settings'* && $args != *'--effort'* && $args != *'read-head'* ]]
-[[ $args == *'--allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"'* ]]
+[[ $args != *'--settings'* && $args != *'--effort'* && $args != *'read-head'* ]] || exit 1
+[[ $args == *'--allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"'* ]] || exit 1
 denials="$(jq -r '.jobs.review.steps[] | select(.id == "claude") | .with.claude_args | capture("--disallowedTools \"(?<tools>[^\"]+)\"").tools' "$scratch/workflow.json")"
 for denied in WebFetch WebSearch Task Agent Edit Write NotebookEdit 'Read(./.git/**)' 'Read(//proc/**)' 'Bash(gh pr comment *--body-file*)' 'Bash(gh pr comment -F*)' 'Bash(gh pr comment * -F*)' 'Bash(gh pr comment *--attach*)' 'Bash(git:*)' 'Bash(gh issue view:*)' 'Bash(gh issue list:*)' 'Bash(gh search:*)' 'Bash(gh pr list:*)'; do
   jq -en --arg tools "$denials" --arg denied "$denied" '$tools | split(",") | index($denied) != null' >/dev/null || { echo "Missing tool denial: $denied" >&2; exit 1; }
@@ -53,13 +53,16 @@ jq -e '.jobs.review.steps[-1].if == "${{ always() && steps.target.outcome == '\'
 for step in guard target audit; do
   bash -n "$scratch/$step.sh"
 done
-mkdir -p "$scratch/bin" "$scratch/policy/.claude/skills/code-review" "$scratch/policy/docs/operations/ci"
-for file in AGENTS.md CLAUDE.md REVIEW.md .claude/skills/code-review/SKILL.md docs/operations/ci/claude-review-adapter.md; do
+policy_files=(AGENTS.md CLAUDE.md REVIEW.md .agents/skills/{professional-behavior,software-development,code-review}/SKILL.md .claude/skills/code-review/SKILL.md docs/operations/ci/claude-review-adapter.md)
+mkdir -p "$scratch/bin"
+for file in "${policy_files[@]}"; do
+  mkdir -p "$scratch/policy/$(dirname "$file")"
   printf 'trusted fixture\n' > "$scratch/policy/$file"
 done
 cat > "$scratch/bin/gh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+printf 'called\n' >> "$GH_CALLS"
 [[ $* == 'api repos/axross/dotfiles/pulls/55' ]] || exit 1
 [[ ${API_FAIL:-0} == 0 ]] || exit 1
 cat "$API_RESPONSE"
@@ -74,19 +77,28 @@ chmod +x "$scratch/bin/gh" "$scratch/bin/git"
 export PATH="$scratch/bin:$PATH"
 export GUARD_REPOSITORY=axross/dotfiles GUARD_PULL_NUMBER=55 PR_NUMBER=55 GITHUB_REPOSITORY=axross/dotfiles REVIEW_BRANCH=main
 export CHECKOUT_SHA=1111111111111111111111111111111111111111 EXPECTED_HEAD=2222222222222222222222222222222222222222
-export RESTORED_SHA="$CHECKOUT_SHA" API_RESPONSE="$scratch/pr.json" GITHUB_OUTPUT="$scratch/output" API_FAIL=0
+export RESTORED_SHA="$CHECKOUT_SHA" API_RESPONSE="$scratch/pr.json" GITHUB_OUTPUT="$scratch/output" GH_CALLS="$scratch/gh-calls" API_FAIL=0
 jq -n --arg base "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '{number:55,state:"open",author_association:"OWNER",base:{ref:"main",sha:$base,repo:{full_name:"axross/dotfiles"}},head:{sha:$head,repo:{full_name:"axross/dotfiles"}}}' > "$scratch/valid.json"
-cases=0
+case_count=0
 
 run_case() {
   local step="$1" expectation="$2" change="$3" result=0
-  cases=$((cases + 1))
+  case_count=$((case_count + 1))
+  : > "$GITHUB_OUTPUT"
+  : > "$GH_CALLS"
   jq "$change" "$scratch/valid.json" > "$API_RESPONSE"
-  (cd "$scratch/policy" && env API_FAIL="${API_FAIL:-0}" BASH_ENV= bash "$scratch/$step.sh") > "$scratch/result" 2>&1 || result=$?
+  (cd "$scratch/policy" && env API_FAIL="${API_FAIL:-0}" GUARD_PULL_NUMBER="$GUARD_PULL_NUMBER" GUARD_REPOSITORY="$GUARD_REPOSITORY" BASH_ENV= bash "$scratch/$step.sh") > "$scratch/result" 2>&1 || result=$?
   if [[ $expectation == pass && $result -ne 0 ]] || [[ $expectation == fail && $result -eq 0 ]]; then
     printf 'Unexpected %s result for %s (%s)\n' "$result" "$step" "$change" >&2
     cat "$scratch/result" >&2
     exit 1
+  fi
+  if [[ $step == guard ]]; then
+    if [[ $expectation == pass ]]; then
+      [[ $(cat "$GITHUB_OUTPUT") == "head_sha=$EXPECTED_HEAD" ]] || { echo "Invalid guard output" >&2; exit 1; }
+    else
+      [[ ! -s $GITHUB_OUTPUT ]] || { echo "Rejected PR produced guard output" >&2; exit 1; }
+    fi
   fi
 }
 for association in OWNER MEMBER COLLABORATOR; do
@@ -101,15 +113,33 @@ for change in '.base.ref="other"' '.base.sha="3333333333333333333333333333333333
   run_case target fail "$change"
   run_case audit fail "$change"
 done
-API_FAIL=1 run_case guard fail '.'
-API_FAIL=1 run_case target fail '.'
-GUARD_PULL_NUMBER='55;false' run_case guard fail '.'
-GUARD_REPOSITORY='invalid' run_case guard fail '.'
-mv "$scratch/policy/REVIEW.md" "$scratch/missing-policy"
+API_FAIL=1
+run_case guard fail '.'
 run_case target fail '.'
-mv "$scratch/missing-policy" "$scratch/policy/REVIEW.md"
+API_FAIL=0
+GUARD_PULL_NUMBER='55;false'
+run_case guard fail '.'
+[[ ! -s $GH_CALLS ]] || { echo "Invalid PR number reached gh" >&2; exit 1; }
+GUARD_PULL_NUMBER=55
+GUARD_REPOSITORY=invalid
+run_case guard fail '.'
+[[ ! -s $GH_CALLS ]] || { echo "Invalid repository reached gh" >&2; exit 1; }
+GUARD_REPOSITORY=axross/dotfiles
+for step in guard target audit; do
+  run_case "$step" fail '., .'
+  run_case "$step" fail '(.head.sha="3333333333333333333333333333333333333333"), .'
+done
+for file in "${policy_files[@]}"; do
+  mv "$scratch/policy/$file" "$scratch/missing-policy"
+  run_case target fail '.'
+  [[ ! -s $GH_CALLS ]] || { echo "Missing policy reached gh" >&2; exit 1; }
+  mv "$scratch/missing-policy" "$scratch/policy/$file"
+done
+run_case guard pass '.'
+EXPECTED_HEAD="$(sed -n 's/^head_sha=//p' "$GITHUB_OUTPUT")"
 run_case target pass '.'
 grep -q '"head": "2222222222222222222222222222222222222222"' "$scratch/result"
 run_case audit pass '.'
-RESTORED_SHA=3333333333333333333333333333333333333333 run_case audit fail '.'
-printf 'Claude review workflow checks passed (%s cases).\n' "$cases"
+RESTORED_SHA=3333333333333333333333333333333333333333
+run_case audit fail '.'
+printf 'Claude review workflow checks passed (%s cases).\n' "$case_count"
