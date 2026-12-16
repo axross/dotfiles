@@ -138,7 +138,33 @@ pause() {
   if test -n "${deadline:-}" && (( SECONDS >= deadline )); then return 124; fi
   return 0
 }
+adb_server_check() {
+  local rc=0 pid reply
+  android_environment || return 1
+  limited 3 "$adb" version > "$work/adb.client" || return 1
+  test "$(head -n 1 "$work/adb.client")" = 'Android Debug Bridge version 1.0.41' || return 1
+  lsof -nP -a -iTCP:5037 -sTCP:LISTEN -Fpcn > "$work/adb.listener" 2> "$work/adb.query.err" || rc=$?
+  test ! -s "$work/adb.query.err" || return 1
+  test "$rc" = 0 || test "$rc" = 1 || return 1
+  test -s "$work/adb.listener" || return 0
+  test "$rc" = 0 || return 1
+  pid=$(awk '/^p/ {print substr($0,2)}' "$work/adb.listener")
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  test "$(awk '/^c/ {print substr($0,2)}' "$work/adb.listener")" = adb || return 1
+  test "$(awk '/^n/ {print substr($0,2)}' "$work/adb.listener")" = 127.0.0.1:5037 || return 1
+  lsof -nP -a -p "$pid" -d txt "$adb" > "$work/adb.executable" 2> "$work/adb.query.err" || return 1
+  test ! -s "$work/adb.query.err" && test -s "$work/adb.executable" || return 1
+  reply=$(limited 5 /bin/bash -o pipefail -c 'printf "000Chost:version" | nc -w 2 127.0.0.1 5037') || return 1
+  test "$reply" = OKAY00040029
+}
 ```
+
+Before any server-using adb call, including recovery, check the listener with
+`adb_server_check`. It permits no listener, or the selected adb executable on
+loopback with protocol 41 (`0029` hexadecimal), matching client 1.0.41. It uses
+`nc` for a read-only version query so an incompatible client cannot kill the
+shared server. Diagnostics, another executable, an unknown listener or a
+protocol mismatch mean stop; do not restart or replace that server.
 
 Save initial inventories once, before provisioning or booting. Current checks
 write different files, preserving these baselines for cleanup:
@@ -147,6 +173,7 @@ write different files, preserving these baselines for cleanup:
 claim
 android_environment
 (set -C; limited 10 xcrun simctl list devices --json > "$work/simulators.initial.json")
+adb_server_check
 (set -C; limited 10 "$adb" devices -l > "$work/android.initial.txt")
 (set -C; limited 10 "$emulator" -list-avds > "$work/avds.initial.txt")
 ```
@@ -263,9 +290,9 @@ android_select() {
 ports_free() {
   local rc=0
   android_environment || return 1
-  lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.current" || rc=$?
+  lsof -nP -iTCP:"$port" -iTCP:"$((port + 1))" > "$work/ports.current" 2> "$work/ports.err" || rc=$?
   test "$rc" = 0 || test "$rc" = 1 || return 1
-  test ! -s "$work/ports.current"
+  test ! -s "$work/ports.err" && test ! -s "$work/ports.current"
 }
 key() { awk -F= -v k="$2" '$1 == k {sub(/^[^=]*=/, ""); print}' "$1"; }
 android_check() {
@@ -299,6 +326,7 @@ android_live() {
   case "$command" in " $ANDROID_HOME/emulator/"*) ;; *) return 1 ;; esac
   case "$command" in *" -avd $avd "*) ;; *) return 1 ;; esac
   case "$command" in *" -port $port "*) ;; *) return 1 ;; esac
+  adb_server_check || return 1
   limited 5 "$adb" -s "$serial" emu avd name > "$work/live.avd" || return 1
   printf '%s\nOK\n' "$avd" > "$work/expected.avd" || return 1
   tr -d '\r' < "$work/live.avd" > "$work/live.clean" || return 1
@@ -353,12 +381,16 @@ holders. Stop if this target is busy; recheck both ports:
 
 ```bash
 android_check
-ps -axo pid=,command= | grep -F -- "$avd" > "$work/processes.before" || test "$?" = 1
+ps -axo pid=,command= | awk -v a="$avd" 'index($0,a)' > "$work/processes.before"
+adb_server_check
 limited 10 "$adb" devices -l > "$work/android.current.txt"
 # inspect current process/device inventories for competing use
 find "$avddir" -name '*.lock' -print
 # empty lock files can persist; check their holders
-lsof +D "$avddir" > "$work/avd.holders" || test "$?" = 1
+holders_rc=0
+lsof +D "$avddir" > "$work/avd.holders" 2> "$work/holders.err" || holders_rc=$?
+case "$holders_rc" in 0|1) ;; *) exit "$holders_rc" ;; esac
+test ! -s "$work/holders.err"
 test ! -s "$work/avd.holders"
 ports_free
 # continue only with no AVD process, held lock or selected serial
@@ -491,11 +523,14 @@ test ! -L "$work"
 test "$(cd "$work" && pwd -P)" = "$work"
 ```
 
-Stop if either retained value or any required evidence is missing. For each
-Apple target this run started, set `kind=iphone` or `kind=ipad`, call `sim_select`,
-then `sim_check`. Require `uuid_file "$work/$kind.started"` and equality with
-`$udid` before cleanup. If only `*.starting` exists, reconcile ownership before
-acting; a partially completed create or boot never authorizes adoption.
+Stop if either retained value or any required evidence is missing. Recover each
+Apple target this run started in order:
+
+1. Set `kind=iphone` or `kind=ipad` and run `sim_select`.
+2. Run `sim_check` to verify the target against its private record.
+3. Run `uuid_file "$work/$kind.started"` and require its contents to equal
+   `$udid` before cleanup. If only `*.starting` exists, stop for ownership
+   reconciliation; a partial create or boot never authorizes adoption.
 
 For Android cleanup, run `android_select` to restore the fixed target paths.
 Require regular, non-symlinked, nonempty `android.port`, `android.starting`,
@@ -521,6 +556,7 @@ if kill -0 "$emulator_pid" 2>/dev/null; then
 else
   android_check
   ports_free
+  adb_server_check
   limited 10 "$adb" devices -l > "$work/android.current.txt"
   awk -v s="$serial" '$1 == s {found=1} END {exit found ? 1 : 0}' "$work/android.current.txt"
 fi
@@ -544,9 +580,12 @@ and check its evidence. Skip shutdown if it is already `Shutdown`:
 sim_check
 uuid_file "$work/$kind.started"
 test "$(cat "$work/$kind.started")" = "$udid"
-if ! jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null; then
-  limited 30 xcrun simctl shutdown "$udid"
-fi
+sim_state=$(jq -er --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state' "$work/simulators.json")
+case "$sim_state" in
+  Shutdown) ;;
+  Booted|Booting) limited 30 xcrun simctl shutdown "$udid" ;;
+  *) exit 1 ;;
+esac
 # require shutdown before considering cleanup successful
 sim_check
 jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null
@@ -568,7 +607,8 @@ if kill -0 "$emulator_pid" 2>/dev/null; then
 fi
 ```
 
-Save fresh simulator and Android inventories under `$work` and compare them with
+Run `adb_server_check` before collecting fresh Android inventories. Save fresh
+simulator and Android inventories under `$work` and compare them with
 `simulators.initial.json`, `android.initial.txt` and `avds.initial.txt`. Require
 the run's Android serial to disappear, both ports to be free and unrelated device
 identities/states to match their initial snapshots. Account for newly provisioned

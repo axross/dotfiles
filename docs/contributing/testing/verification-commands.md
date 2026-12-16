@@ -459,11 +459,19 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
 - Exercise claim contention and each occupied emulator port separately, including
   an empty inventory/record store. Require no AVD creation or boot. Reject all
   documented Android location and adb-server overrides before Android operations.
+  Inject `lsof` status 1 with diagnostics and a failed process inventory; both
+  must stop before creation or boot.
+- Exercise the adb-server preflight with no listener, the selected compatible
+  server, an incompatible protocol, an unknown executable and query errors.
+  Require every unsafe case to stop before a server-using adb call, including
+  fresh-shell recovery, without replacing the shared server.
 - Exercise hung simulator boot/status, Android readiness and screenshot retries.
   Confirm calls and pauses obey their shared deadlines and records survive.
 - Recover in a fresh shell using the original independently retained token/work
   path and helper-only blocks. Verify missing or mismatched evidence stops
   cleanup; compare preserved initial inventories and setting originals afterwards.
+  Confirm Apple cleanup skips `Shutdown`, shuts down only `Booted` or `Booting`,
+  and stops on unknown states or a failed state query.
 - Use disposable command substitutes for app installation, launch, interaction,
   logs and connection cleanup. Replace a reverse mapping's host endpoint and
   confirm cleanup leaves it intact.
