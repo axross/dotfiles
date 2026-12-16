@@ -424,7 +424,7 @@ The record goes where the work keeps its state, as relative entries only: no abs
 
 Before it returns, an agent removes each clone and work directory that it created, as the cleanup below sets out. Its report hands its caller only the record of the directories that remain, and the version list.
 
-A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](~/.agents/docs/rex.md), whose filter removes `@` and `/`. Any other session removes the directory or asks the human before it ends.
+A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](~/.agents/docs/rex.md), whose filter removes `@` and `/`. A session that has no caller to receive its record and no run state that holds it removes the directory or asks the human before it ends.
 
 ## Clean up
 
@@ -464,7 +464,7 @@ A directory that stays keeps everything, including its record.
 
 Untrust each recorded directory with `mise -C <that dir> trust --untrust -- <that dir>`. It removes the directory's trust whether or not the directory holds a config, and it succeeds for a path that holds no record. It fails for a path that does not exist, whatever the `-C`, and the record then stays, so that a new directory at the same path inherits it.
 
-A clone or work directory that is gone has no source to check, so the holder keeps its record and reports it; only a gone worktree with a source can take the steps below.
+A clone or work directory has no source listing to consult, so a gone one takes only the occupied check below; only a gone worktree also takes the source-listing and prune checks.
 
 When the path is gone and nothing occupies it or its worktree root, the holder recreates the path as an empty directory, untrusts it with that directory as `-C` and `--` before the path, and removes only the levels it created, one at a time and non-recursively. `mise trust --show` does not list the recreated empty directory as trusted, but untrusting it removes the record. The report says that the untrust of a recreated path was issued.
 
@@ -482,6 +482,7 @@ function Get-GonePath([string]$p) {
   while (-not (Test-Path -LiteralPath $p)) { $rest = '\' + (Split-Path -Leaf $p) + $rest; $parent = Split-Path -Parent $p; if (-not $parent) { break }; $p = $parent }
   (Get-RealPath $p) + $rest
 }
+if (-not $dir) { 'reject: no directory'; return }
 $rel = $rel.TrimEnd("`r")
 if (-not (Test-DirEntry $rel)) { "reject: $rel"; return }
 $root = $dir.TrimEnd('\', '/'); $target = if ($rel -ceq '.') { $root } else { Join-Path $root ($rel -replace '/', '\') }
@@ -493,24 +494,26 @@ if (Test-Path -LiteralPath $target -PathType Container) {
   return
 }
 if ((& $here $target) -or (& $here $root)) { "keep: $rel is occupied, or vanished inside a directory that still exists"; return }
-if (-not $src) { "keep: $root is gone and has no source to check"; return }
-$list = git -C $src worktree list --porcelain -z
-if ($LASTEXITCODE -ne 0) { "keep: the source listing failed"; return }
-$text = (($list -join "`n") -split "`0" | ForEach-Object { $_.TrimEnd("`r") })
-$want = Get-GonePath $root
-$entries = @(); $prunable = @(); $cur = $null
-foreach ($l in $text) {
-  if ($l -cmatch '^worktree (.*)$') { $cur = Get-GonePath $Matches[1]; $entries += $cur }
-  elseif ($l -cmatch '^prunable' -and $cur) { $prunable += $cur }
-}
-if ($entries -contains $want) {
-  if (-not ($created -and $prunable.Count -eq 1 -and $prunable[0] -ieq $want)) { "keep: the source still lists $root"; return }
-  git -C $src worktree prune
-  if ($LASTEXITCODE -ne 0) { "keep: prune failed"; return }
-  $again = git -C $src worktree list --porcelain -z
+if ($src) {
+  # A gone worktree: the source's listing must not name it, or only as the one prunable entry the holder created.
+  $list = git -C $src worktree list --porcelain -z
   if ($LASTEXITCODE -ne 0) { "keep: the source listing failed"; return }
-  $left = (($again -join "`n") -split "`0") | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -cmatch '^worktree ' } | ForEach-Object { Get-GonePath $_.Substring(9) }
-  if ($left -contains $want) { "keep: the entry is still listed"; return }
+  $text = (($list -join "`n") -split "`0" | ForEach-Object { $_.TrimEnd("`r") })
+  $want = Get-GonePath $root
+  $entries = @(); $prunable = @(); $cur = $null
+  foreach ($l in $text) {
+    if ($l -cmatch '^worktree (.*)$') { $cur = Get-GonePath $Matches[1]; $entries += $cur }
+    elseif ($l -cmatch '^prunable' -and $cur) { $prunable += $cur }
+  }
+  if ($entries -contains $want) {
+    if (-not ($created -and $prunable.Count -eq 1 -and $prunable[0] -ieq $want)) { "keep: the source still lists $root"; return }
+    git -C $src worktree prune
+    if ($LASTEXITCODE -ne 0) { "keep: prune failed"; return }
+    $again = git -C $src worktree list --porcelain -z
+    if ($LASTEXITCODE -ne 0) { "keep: the source listing failed"; return }
+    $left = (($again -join "`n") -split "`0") | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -cmatch '^worktree ' } | ForEach-Object { Get-GonePath $_.Substring(9) }
+    if ($left -contains $want) { "keep: the entry is still listed"; return }
+  }
 }
 # Recreate the missing levels, untrust the target, and remove only the levels this block created, innermost first.
 $made = @(); $p = $target
@@ -525,7 +528,7 @@ if ($rc -ne 0) { throw 'mise trust --untrust failed' }
 {{ else -}}
 ```sh
 # Set first: dir (the disposable directory, from your own knowledge or run state), rel (one recorded directory entry),
-# src (the source checkout of a worktree, empty for a clone or work directory) and created (yes when the holder or its parent created the worktree).
+# src (the source checkout of a worktree, empty only for a clone or work directory) and created (yes when the holder or its parent created the worktree).
 # Run the helper block first. Prints what it did; a kept record prints 'keep:' and the reason.
 gone_path() (
   p=$1; rest=
@@ -533,6 +536,7 @@ gone_path() (
   printf '%s%s\n' "$(real "$p")" "$rest"
 )
 untrust_entry() (
+  [ -n "$1" ] || { echo 'reject: no directory'; exit 1; }
   dir_ok "$2" || { echo "reject: $2"; exit 1; }
   root=${1%/}; target=$root/$2; [ "$2" = . ] && target=$root
   if [ -d "$target" ]; then
@@ -542,18 +546,19 @@ untrust_entry() (
   fi
   { [ -e "$target" ] || [ -L "$target" ] || [ -e "$root" ] || [ -L "$root" ]; } &&
     { echo "keep: $2 is occupied, or vanished inside a directory that still exists"; exit 1; }
-  [ -n "$3" ] || { echo "keep: $root is gone and has no source to check"; exit 1; }
-  list=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
-  want=$(gone_path "$root")
-  hit=$(printf '%s\n' "$list" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done)
-  if [ -n "$hit" ]; then
-    only=$(printf '%s\n' "$list" | awk '/^worktree /{p=substr($0,10)} /^prunable/{print p}')
-    [ "$4" = yes ] && [ "$(printf '%s\n' "$only" | grep -c .)" = 1 ] && [ "$(gone_path "$only")" = "$want" ] ||
-      { echo "keep: the source still lists $root"; exit 1; }
-    git -C "$3" worktree prune || { echo 'keep: prune failed'; exit 1; }
-    again=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
-    printf '%s\n' "$again" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done | grep -q yes &&
-      { echo 'keep: the entry is still listed'; exit 1; }
+  if [ -n "$3" ]; then   # a gone worktree: the source's listing must not name it, or only as the one prunable entry the holder created
+    list=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
+    want=$(gone_path "$root")
+    hit=$(printf '%s\n' "$list" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done)
+    if [ -n "$hit" ]; then
+      only=$(printf '%s\n' "$list" | awk '/^worktree /{p=substr($0,10)} /^prunable/{print p}')
+      [ "$4" = yes ] && [ "$(printf '%s\n' "$only" | grep -c .)" = 1 ] && [ "$(gone_path "$only")" = "$want" ] ||
+        { echo "keep: the source still lists $root"; exit 1; }
+      git -C "$3" worktree prune || { echo 'keep: prune failed'; exit 1; }
+      again=$(wt_list "$3") || { echo 'keep: the source listing failed'; exit 1; }
+      printf '%s\n' "$again" | sed -n 's/^worktree //p' | while IFS= read -r w; do [ "$(gone_path "$w")" = "$want" ] && echo yes; done | grep -q yes &&
+        { echo 'keep: the entry is still listed'; exit 1; }
+    fi
   fi
   # Recreate the missing levels, untrust the target, and remove only the levels this function created, innermost first.
   p=$target; make=; undo=
@@ -590,7 +595,7 @@ When the host denies the removal, keep the directory and its record, and report 
 
 This step runs with `-C` a neutral directory: an empty directory that the agent creates in a temporary area for it, whose trust check lists nothing untrusted (the neutral-directory block above). It removes that directory afterwards by its literal path, in a command of its own.
 
-Read `mise -C <neutral dir> ls --prunable --json`. For each version in the record that it lists, run `mise -C <neutral dir> uninstall --dry-run -- <tool>@<exact version>`. When its `uninstall` line names exactly that version, run the same command without `--dry-run`. In this cleanup, never use `--all`, `--project` or `mise prune`. `uninstall` removes the version's install directory, its shims and its per-version cache for every project; mise offers no protection to a process that another session started from it. A prefix that matches several versions fails, which is why the entry carries the exact version. `--dry-run` for a version that is not installed prints only a warning and exits 0, so the check requires the `uninstall` line. With `--quiet` or `MISE_QUIET` set, `--dry-run` prints no such line and every version is kept for the human, so run these commands without it.
+Read `mise -C <neutral dir> ls --prunable --json`. For each version in the record that it lists, run `mise -C <neutral dir> uninstall --dry-run -- <tool>@<exact version>`. When its `uninstall` line names exactly that version, run the same command without `--dry-run`. In this cleanup, never use `--all`, `--project` or `mise prune`. `uninstall` removes the version's install directory, its shims and its per-version cache for every project; mise offers no protection to a process that another session started from it. A prefix that matches several versions fails, which is why the entry carries the exact version. `--dry-run` for a version that is not installed prints only a warning and exits 0, so the check requires the `uninstall` line. With `--quiet` or `MISE_QUIET` set, `--dry-run` prints no such line and every version is kept for the human, so run these commands without it. When `jq` cannot read the prunable list, the block keeps every version for the human; read `mise -C <neutral dir> ls --prunable --json` by eye and apply the same dry-run check by hand.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
