@@ -334,45 +334,90 @@ blocks through `includeTemplate` and produce valid TOML. Parse with an available
 TOML parser, such as Python 3.11+ `tomllib`; a missing parser is an environment
 limit to report. Run these checks:
 
-1. Render a fresh home, inspect managed paths and diff, dry-run, apply, verify
-   and confirm an empty final diff. Expect seventeen files on each Mac and
-   sixteen on Windows. Confirm only `.codex/config.toml` was added to the prior
-   inventory, no project or hook trust or connector approval was seeded, and
-   unrelated Codex files remain untouched. On macOS confirm mode `0600`.
-2. Seed synthetic existing TOML with per-machine notifications, plugin options,
-   marketplaces, nested MCP environment values, connector approvals, hooks,
-   local skills and unrelated application/onboarding state. Preview and apply;
-   verify common preferences against [the configuration contract](../../profiles.md#codex-preferences-and-local-state),
-   and confirm each machine retains only its own local values. Check ordinary
-   tables, section order, exactly one blank line between sections, no empty
-   sections and no inline tables. Reapply; expect no change.
-3. Seed every eligible trusted project plus an unlisted trusted sibling and an
-   explicit untrusted child under a trusted parent. Expect nine trusted entries
-   for `axmb`, one for `pbmb` and two for `axpc`; retain the parent and denial,
-   remove the sibling's trust. Test omitted entries and literal tilde keys. For native Windows drive keys,
-   retain eligible backslash paths with ASCII case variations; reject trusted
-   Unicode near-matches such as `reposİtory` and forward-slash drive aliases.
-   Preserve every explicit untrusted record, including those excluded spellings.
+1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
+   Confirm these results:
+
+   - The managed list has seventeen files on each Mac and sixteen on Windows.
+   - Only `.codex/config.toml` was added to the prior inventory.
+   - No project or hook trust was seeded.
+   - No connector approval was seeded.
+   - Unrelated Codex files remain untouched.
+   - The macOS file mode is `0600`.
+   - Verification succeeds and the final diff is empty.
+
+2. Seed populated synthetic TOML with these per-machine records:
+
+   - Notifications and plugin options.
+   - Marketplaces and nested MCP environment values.
+   - Connector approvals and hooks.
+   - Local skills and unrelated application state, including onboarding markers.
+
+   Preview and apply the result. Compare common preferences with
+   [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
+   and confirm each machine retains only its own local values. Check these
+   formatting properties, then reapply and expect no change:
+
+   - Ordinary tables in the specified section order.
+   - Exactly one blank line between sections.
+   - No empty sections or inline tables.
+
+3. Seed these project records:
+
+   - Every eligible trusted project.
+   - An unlisted trusted sibling.
+   - An explicit untrusted child under a trusted parent.
+
+   Expect nine trusted entries for `axmb`, one for `pbmb` and two for `axpc`.
+   Retain the parent and denial; remove the sibling's trust. Exercise these
+   path cases:
+
+   - Omitted entries and literal tilde keys.
+   - Eligible native Windows backslash paths with ASCII case variations.
+   - Trusted Unicode near-matches such as `reposİtory`, which must be rejected.
+   - Trusted forward-slash drive aliases, which must be rejected.
+   - Explicit untrusted records with any spelling above, which must survive.
+
    A Unix scratch home with a Windows OS override uses the Unix destination
    root; that render does not establish native Windows path behavior. Missing
    or deleted entries remain absent.
-4. Remove a connector approval and a hook trust record; apply again and confirm
+
+4. Remove a connector approval and a hook trust record. Apply again and confirm
    both remain absent. Seed `features.memory_tool = false`; expect only canonical
-   `features.memories = true` for that feature. Check obsolete personality and
-   JS REPL preferences, default service tier, default memory generation/use,
-   fullscreen/status color flags and empty font overrides are omitted.
-5. Supply malformed TOML, including NBSP-only input, then separately `default_permissions` selecting
-   `:danger-full-access` and `:read-only`. Expect failure and byte-identical
-   destination after each attempted apply. Do not capture real errors.
+   `features.memories = true` for that feature. Confirm these obsolete or default
+   preferences are omitted:
+
+   - Personality and JS REPL preferences.
+   - Default service tier and memory generation/use flags.
+   - Fullscreen and status color flags.
+   - Empty font overrides.
+
+5. Supply each invalid or conflicting input separately:
+
+   - Malformed TOML, including NBSP-only input.
+   - `default_permissions = ":danger-full-access"`.
+   - `default_permissions = ":read-only"`.
+
+   Expect failure and a byte-identical destination after each attempted apply.
+   Do not capture real errors.
+
 6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
-   in scratch with a synthetic MCP environment marker. Save a private backup
-   and preview snapshot; capture raw output only inside the private scratch
-   directory. Check the final file retains the marker and sanitized evidence
-   excludes it. Remove an approval after preview; confirm the immediate byte
-   comparison fails and apply is withheld. Take a new snapshot and repeat
-   preview, compare and apply; confirm the approval stays absent. Also test
-   present-to-absent and absent-to-present comparisons. Treat unavailable
-   private inspection or exclusive access as a stop with no apply.
+   in scratch with a synthetic MCP environment marker. Complete each phase in
+   the documented order:
+
+   - Save a private backup and preview snapshot.
+   - Capture raw output only inside the private scratch directory.
+   - Remove an approval after preview; confirm the immediate byte comparison
+     fails and apply is withheld.
+   - Take a new snapshot and repeat preview.
+   - Compare immediately before applying once; confirm the approval stays absent.
+   - Verify before resuming simulated writers.
+   - Confirm the final file retains the marker and sanitized evidence excludes it.
+
+   Check both presence transitions and the inspection stop:
+
+   - Present-to-absent input requires a new preview.
+   - Absent-to-present input requires a new preview.
+   - Unavailable private inspection or exclusive access stops without apply.
 
 Inspect the public source diff for private values, and [remove scratch
 inputs and outputs](#remove-a-scratch-directory). These checks establish
