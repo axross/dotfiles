@@ -49,6 +49,14 @@ deploying it, as with `.skill-locks/`. Reusable machine validation and the Codex
 installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
 ownership.
 
+Keep `~/Library/Developer/XCTestDevices` outside symlink management. agent-device
+startup on macOS removes even an owner-created link; Xcode first-launch cleanup
+can delete the linked device set. With the main path absent, startup can restore
+`XCTestDevices.agent-device-backup`. The deployed mobile-device guide requires a
+pre-start check on both paths, including dangling links and legacy backups,
+for Android work too. Stop for owner reconciliation and leave both untouched
+when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
+
 ## Deployed files
 
 All three machines receive sixteen files:
@@ -125,7 +133,11 @@ the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`,
-mise's global configuration. The `.tmpl` suffix is what keeps mise from loading
+mise's global configuration. Only `axmb` adds `npm:agent-device` with
+`version = "latest"` and `node = "latest"`; the latter binds the CLI launcher to
+mise's Node separately from an application's Node. The tool workflow is in the
+deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-private-mac)
+owns installation and launcher verification. The `.tmpl` suffix is what keeps mise from loading
 the deployment source while the owner edits inside `config/`: a copy named
 `config.toml` there was discovered through mise's `mise/config.toml` pattern
 (mise 2026.12.6). [mise tools](./installation/mise.md) covers installing from it.

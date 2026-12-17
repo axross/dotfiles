@@ -11,7 +11,8 @@ installs mise. On Windows, the [WinGet Configuration file](./winget.md)
 installs mise and Starship before these commands.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`
-with the common tools and, on `axpc`, PowerShell and Python. That is mise's
+with the common tools, agent-device only on `axmb`, and PowerShell and Python
+only on `axpc`. That is mise's
 global configuration, which applies in every directory. It needs no trust step
 and has no home-only scope. With mise 2026.12.6 and only this file present,
 mise used it from inside and outside home without a warning, and
@@ -42,6 +43,45 @@ from their checkout without changing mise's working directory to home. See
 Setting `MISE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `MISE_GLOBAL_CONFIG_FILE` to a
 different location leaves the deployed file unused. Run
 `mise -C <directory outside home> config ls` to see which file mise reads.
+
+## agent-device on the private Mac
+
+Only `axmb` receives this global tool entry:
+
+```toml
+[[tools."npm:agent-device"]]
+version = "latest"
+node = "latest"
+```
+
+The shared `node` declaration remains `latest`. mise's embedded npm installer
+binds the CLI executable to an absolute mise-managed Node path at installation;
+it leaves PATH and the project's selected Node unchanged. Other npm installers
+cannot apply this binding. Do not change a project's Node to make this global
+CLI run. See [mise's Node binding](https://mise.jdx.dev/dev-tools/backends/npm.html#node).
+
+After the approved apply and the machine agreement's trust check, use the bare
+home install above. Inspect `mise -C "$HOME" ls --current --json`, locate the
+installed `npm:agent-device` executable and inspect its actual launcher. Record
+the resolved CLI and bound Node versions locally. From a trusted app checkout
+that selects a different installed Node, check both `node --version` and the
+agent-device launcher's actual interpreter: the former stays project-selected,
+the latter stays bound. `agent-device --version` alone does not prove Node
+selection. Do not install tools through a shim while doing this check.
+
+The binding is fixed when installed: resolving a newer Node that still matches
+`latest` does not rewrite an existing launcher. Recheck after changing mise's
+npm installer, reinstalling/updating agent-device, changing the Node request or
+when the launcher no longer agrees with its recorded interpreter. An agent
+stops for the owner rather than running `mise upgrade` or inventing a reinstall
+command. The device guide's tested contract is agent-device v0.22.5; if latest
+resolves differently, compare current help and the matching upstream sources
+before device use. Configuration application performs no package installation.
+
+The operating guide is `~/.agents/docs/mobile-devices.md`, deployed and linked
+only on `axmb`. It owns real-home host claims, private per-run daemon state,
+startup hazards, guarded provisioning, Japanese input and verified cleanup.
+App repositories still own builds, accounts, test policy and dev-server ports.
 
 ## Check that every declared tool is installed
 
