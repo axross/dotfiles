@@ -39,7 +39,7 @@ rather than assuming a PATH alias selects the right avdmanager:
 
 ```bash
 set -euo pipefail
-# Reject operator overrides before ANY agent-device call, including status.
+# reject operator overrides before any agent-device call, including status.
 overrides=$(env | sed -n 's/^\(AGENT_DEVICE_[^=]*\)=.*/\1/p')
 test -z "$overrides"
 xcode-select -p
@@ -106,7 +106,8 @@ state="$HOME/.local/state/agent-mobile-devices"
 test ! -L "$state"
 mkdir -p "$state"
 test "$(stat -f %Lp "$state")" = 700
-test ! -e "$state/in-use" && test ! -L "$state/in-use"
+test ! -e "$state/in-use" || exit 1
+test ! -L "$state/in-use" || exit 1
 kind=iphone
 case "$kind" in iphone|ipad|android) ;; *) exit 1 ;; esac
 test ! -L "$state/guards"
@@ -128,10 +129,14 @@ The next block defines helpers only; it is safe to reload during recovery:
 
 ```bash
 claim() {
-  test ! -e "$state/in-use" && test ! -L "$state/in-use" &&
-    test -d "$guard" && test ! -L "$guard" &&
-    test -f "$guard/owner" && test ! -L "$guard/owner" &&
-    test "$(cat "$guard/owner")" = "$owner"
+  test ! -e "$state/in-use" || return 1
+  test ! -L "$state/in-use" || return 1
+  test -d "$guard" || return 1
+  test ! -L "$guard" || return 1
+  test -f "$guard/owner" || return 1
+  test ! -L "$guard/owner" || return 1
+  test "$(cat "$guard/owner")" = "$owner" || return 1
+  return 0
 }
 uuid_file() {
   test -f "$1" && test ! -L "$1" &&
@@ -214,20 +219,43 @@ Define this helper, then call it before **every potentially daemon-starting
 command**, including discovery, snapshots, session listing and retries:
 
 ```bash
+tool_identity() {
+  case "$agent_cli" in /*) ;; *) return 1 ;; esac
+  case "$agent_node" in /*) ;; *) return 1 ;; esac
+  test -x "$agent_cli" || return 1
+  test -x "$agent_node" || return 1
+  test "$(shasum -a 256 "$agent_cli" | awk '{print $1}')" = "$cli_sha" || return 1
+  test "$(shasum -a 256 "$agent_node" | awk '{print $1}')" = "$node_sha"
+}
 xctest_paths_safe() {
-  local developer="$HOME/Library/Developer" entry backup
-  test -d "$developer" && test -r "$developer" && test -x "$developer" || return 1
-  entry="$developer/XCTestDevices"
-  backup="$entry.agent-device-backup"
-  test ! -L "$entry" || return 1
-  if test ! -e "$entry"; then
-    test ! -e "$backup" && test ! -L "$backup" || return 1
-  fi
+  tool_identity || return 1
+  "$agent_node" - "$HOME/Library/Developer" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+function inspect(p) {
+  try { return fs.lstatSync(p); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+try {
+  const parent = process.argv[2];
+  const directory = inspect(parent);
+  if (!directory || !directory.isDirectory() || directory.isSymbolicLink()) throw Error('unsafe parent');
+  fs.accessSync(parent, fs.constants.R_OK | fs.constants.X_OK);
+  const entry = path.join(parent, 'XCTestDevices');
+  const current = inspect(entry);
+  const backup = inspect(entry + '.agent-device-backup');
+  if (current?.isSymbolicLink() || (!current && backup)) throw Error('unsafe device path');
+} catch { process.exitCode = 1; }
+NODE
 }
 ```
 
-Use the inspected mise executable by its absolute path as `$agent_cli`, retained
-with the run; do not let a project PATH select a different copy.
+Use the inspected mise executable and its bound Node by absolute paths,
+`$agent_cli` and `$agent_node`. Retain both paths, SHA-256 values and the verified
+package/build identity independently in private run state outside the guard.
+Never fall back to PATH. The helper uses nonfollowing `lstatSync` on the parent
+and both children: only `ENOENT` means missing; every other metadata error stops,
+even when the main path exists. A symlinked parent or child is not followed.
 Check installed version/help through that executable with the explicit bootstrap
 config below against the
 [v0.22.5 command contract](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/commands.md)
@@ -245,7 +273,14 @@ First create this run's bootstrap config (no target selection or daemon start):
 
 ```bash
 agent_cli='/absolute/path/to/verified/mise/agent-device'
-test -x "$agent_cli"
+agent_node='/absolute/path/to/verified/mise/node'
+case "$agent_cli" in /*) ;; *) exit 1 ;; esac
+case "$agent_node" in /*) ;; *) exit 1 ;; esac
+test -x "$agent_cli" || exit 1
+test -x "$agent_node" || exit 1
+cli_sha=$(shasum -a 256 "$agent_cli" | awk '{print $1}')
+node_sha=$(shasum -a 256 "$agent_node" | awk '{print $1}')
+tool_identity || exit 1
 cli_state=$(mktemp -d "$state/cli.XXXXXXXX")
 config="$work/agent-device.json"
 status_config="$work/agent-device-status.json"
@@ -255,6 +290,9 @@ printf '%s\n' "$session" > "$work/cli-session"
 printf '%s\n' "$PWD" > "$work/cli-workspace"
 jq -n --arg state "$cli_state" '{stateDir:$state}' > "$status_config"
 cp "$status_config" "$config"
+printf '%s\n' "$agent_cli" > "$work/cli-executable"
+printf '%s\n' "$agent_node" > "$work/cli-node"
+limited 10 "$agent_cli" --config "$status_config" --version > "$work/cli-version"
 ```
 
 These helpers only define commands and can be reloaded during recovery:
@@ -262,6 +300,7 @@ These helpers only define commands and can be reloaded during recovery:
 ```bash
 claims_snapshot() {
   claim || return 1
+  tool_identity || return 1
   limited 10 "$agent_cli" --config "$status_config" device status --json \
     > "$work/claims.current.json" || return 1
   limited 10 "$agent_cli" --config "$status_config" device status --stale --json \
@@ -270,8 +309,9 @@ claims_snapshot() {
 ad() {
   local seconds=$1
   shift
-  claim && xctest_paths_safe || return 1
-  # Complete the manual host-daemon/claim/recovery check before startup/restart.
+  claim || return 1
+  xctest_paths_safe || return 1
+  # complete the manual host-daemon/claim/recovery check before startup/restart.
   limited "$seconds" env AGENT_DEVICE_SESSION="$session" AGENT_DEVICE_SESSION_LOCK=reject \
     "$agent_cli" --config "$config" --session "$session" --session-lock reject "$@"
 }
@@ -662,6 +702,16 @@ else
 fi
 mv "$work/config.selected.json" "$config"
 claims_snapshot
+(set -C; cat "$work/claims.current.json" > "$work/claims.pre-open.json")
+(set -C; cat "$work/claims.stale.json" > "$work/claims.pre-open-stale.json")
+```
+
+Inspect both preserved pre-open files now. Stop on a live/stale/uncertain target
+owner, unrelated reclaimable owner, pending recovery or a daemon/build mismatch.
+Do not execute the next block until this inspection passes; a successful status
+command alone grants nothing. Keep these files unchanged for failure recovery.
+
+```bash
 if test "$kind" = android; then
   android_live
   ad 750 open --platform android --serial "$serial" --no-test-ime --timeout 600000 --json > "$work/open.json"
@@ -691,14 +741,14 @@ after `android_live` and `adb_server_check`.
 app='/absolute/path/to/supplied/build'
 bundle='com.example.test'
 ad 180 install "$app"
-# For Android, bundle is the selected package identifier.
+# for Android, bundle is the selected package identifier.
 if test "$kind" = android; then
   ad 750 open "$bundle" --no-test-ime --timeout 600000
 else
   ad 750 open "$bundle" --timeout 600000
 fi
 ad 60 snapshot -i --depth 4 --timeout 30000
-# Replace @e1 with a ref from that snapshot, never a remembered ref.
+# replace @e1 with a ref from that snapshot, never a remembered ref.
 ad 60 press @e1
 ad 60 snapshot -i --depth 4 --timeout 30000
 ad 60 screenshot "$work/current.png"
@@ -846,14 +896,14 @@ guard="$state/guards/$kind"
 owner='ORIGINAL_RETAINED_TOKEN'
 work='/absolute/original/retained/work/path'
 unset deadline
-test ! -L "$state"
-test "$(stat -f %Lp "$state")" = 700
-uuid_file "$guard/owner"
-claim
-test "$(dirname "$work")" = "$guard"
-test -d "$work"
-test ! -L "$work"
-test "$(cd "$work" && pwd -P)" = "$work"
+test ! -L "$state" || exit 1
+test "$(stat -f %Lp "$state")" = 700 || exit 1
+uuid_file "$guard/owner" || exit 1
+claim || exit 1
+test "$(dirname "$work")" = "$guard" || exit 1
+test -d "$work" || exit 1
+test ! -L "$work" || exit 1
+test "$(cd "$work" && pwd -P)" = "$work" || exit 1
 ```
 
 If interruption preceded CLI config creation, skip CLI reload and do not call
@@ -865,21 +915,42 @@ for reconciliation. Missing CLI files are expected only when retained progress
 proves they were never created. Otherwise reload the retained config,
 CLI state, session and workspace paths; read these
 files as data, never source them. Match independently retained CLI/daemon and
-guard identities. Inspect host claims, stale claims and pending IME recovery
-before any restart. After matching them to the independently retained paths,
-reload the original run's values in its original workspace:
+guard identities. Before the first Node or CLI call, restore the independently
+retained absolute paths and hashes below. Match the launcher, Node and installed
+package/build to their original identities, then compare the saved CLI version;
+unknown identity/build means stop, never select a replacement through PATH.
+Inspect daemon builds, both host-claim views and pending IME recovery before any
+restart. The pre-config branch above makes no Node or CLI call. After matching
+them to the independently retained paths, reload the original run's values in its original workspace:
 
 ```bash
+agent_cli='ORIGINAL_RETAINED_ABSOLUTE_CLI'
+agent_node='ORIGINAL_RETAINED_ABSOLUTE_NODE'
+cli_sha='ORIGINAL_RETAINED_CLI_SHA256'
+node_sha='ORIGINAL_RETAINED_NODE_SHA256'
+tool_identity || exit 1
 config="$work/agent-device.json"
 status_config="$work/agent-device-status.json"
+for evidence in cli-executable cli-node cli-state cli-session cli-workspace cli-version; do
+  test -f "$work/$evidence" || exit 1
+  test ! -L "$work/$evidence" || exit 1
+  test -s "$work/$evidence" || exit 1
+done
+test "$(cat "$work/cli-executable")" = "$agent_cli" || exit 1
+test "$(cat "$work/cli-node")" = "$agent_node" || exit 1
 cli_state=$(cat "$work/cli-state")
 session=$(cat "$work/cli-session")
 workspace=$(cat "$work/cli-workspace")
-test "$PWD" = "$workspace"
-test -f "$config" && test ! -L "$config"
-test -f "$status_config" && test ! -L "$status_config"
-test -d "$cli_state" && test ! -L "$cli_state"
-test "$(stat -f %Lp "$cli_state")" = 700
+test "$PWD" = "$workspace" || exit 1
+test -f "$config" || exit 1
+test ! -L "$config" || exit 1
+test -f "$status_config" || exit 1
+test ! -L "$status_config" || exit 1
+test -d "$cli_state" || exit 1
+test ! -L "$cli_state" || exit 1
+test "$(stat -f %Lp "$cli_state")" = 700 || exit 1
+limited 10 "$agent_cli" --config "$status_config" --version > "$work/cli-version.recovery"
+cmp -s "$work/cli-version" "$work/cli-version.recovery" || exit 1
 ```
 
 Resume only your own run; a foreign claim or pending recovery
@@ -911,14 +982,14 @@ emulator_pid=$(cat "$work/android.pid")
 emulator_start=$(cat "$work/android.start-time")
 case "$port" in ''|*[!0-9]*) exit 1 ;; esac
 case "$emulator_pid" in ''|*[!0-9]*) exit 1 ;; esac
-(( port >= 5554 && port <= 5682 && port % 2 == 0 && emulator_pid > 0 ))
-test "$serial" = "emulator-$port"
+(( port >= 5554 && port <= 5682 && port % 2 == 0 && emulator_pid > 0 )) || exit 1
+test "$serial" = "emulator-$port" || exit 1
 if kill -0 "$emulator_pid" 2>/dev/null; then
-  android_live
+  android_live || exit 1
 else
-  android_check
-  ports_free
-  adb_server_check
+  android_check || exit 1
+  ports_free || exit 1
+  adb_server_check || exit 1
   limited 10 "$adb" devices -l > "$work/android.current.txt"
   awk -v s="$serial" '$1 == s {found=1} END {exit found ? 1 : 0}' "$work/android.current.txt"
 fi
@@ -939,9 +1010,9 @@ For each Apple target this run started, restore its selection with `sim_select`
 and check its evidence. Skip shutdown if it is already `Shutdown`:
 
 ```bash
-sim_check
-uuid_file "$work/$kind.started"
-test "$(cat "$work/$kind.started")" = "$udid"
+sim_check || exit 1
+uuid_file "$work/$kind.started" || exit 1
+test "$(cat "$work/$kind.started")" = "$udid" || exit 1
 sim_state=$(jq -er --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state' "$work/simulators.json")
 case "$sim_state" in
   Shutdown) ;;
@@ -949,7 +1020,7 @@ case "$sim_state" in
   *) exit 1 ;;
 esac
 # require shutdown before considering cleanup successful
-sim_check
+sim_check || exit 1
 jq -e --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].state == "Shutdown"' "$work/simulators.json" >/dev/null
 ```
 
@@ -957,7 +1028,7 @@ For a still-running Android process this run started, verify its identity again
 before shutdown. Skip this block if recovery confirmed it already exited:
 
 ```bash
-android_live
+android_live || exit 1
 limited 10 "$adb" -s "$serial" emu kill
 # wait at most 30 seconds for exit; never kill a reused PID
 deadline=$((SECONDS + 30))
@@ -993,12 +1064,12 @@ uncertainty. Then remove only the work directory printed by this run
 (after inspecting its contents), then release only your own claim:
 
 ```bash
-claim
-test "$(dirname "$work")" = "$guard"
-test -d "$work"
-test ! -L "$work"
+claim || exit 1
+test "$(dirname "$work")" = "$guard" || exit 1
+test -d "$work" || exit 1
+test ! -L "$work" || exit 1
 rm -r -- "$work"
-claim
+claim || exit 1
 rm -- "$guard/owner"
 rmdir "$guard"
 ```
