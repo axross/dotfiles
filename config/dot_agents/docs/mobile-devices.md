@@ -227,6 +227,23 @@ tool_identity() {
   test "$(shasum -a 256 "$agent_cli" | awk '{print $1}')" = "$cli_sha" || return 1
   test "$(shasum -a 256 "$agent_node" | awk '{print $1}')" = "$node_sha"
 }
+config_identity() {
+  case "$config_phase" in bootstrap|selected) ;; *) return 1 ;; esac
+  test ! -e "$work/config.selected.json" || return 1
+  test ! -L "$work/config.selected.json" || return 1
+  for file in "$config" "$status_config"; do
+    test -f "$file" || return 1
+    test ! -L "$file" || return 1
+  done
+  test "$(shasum -a 256 "$config" | awk '{print $1}')" = "$config_sha" || return 1
+  test "$(shasum -a 256 "$status_config" | awk '{print $1}')" = "$status_sha" || return 1
+  jq -e --arg state "$cli_state" '. == {stateDir:$state}' "$status_config" >/dev/null || return 1
+  jq -e --arg state "$cli_state" '.stateDir == $state' "$config" >/dev/null || return 1
+  case "$config_phase" in
+    bootstrap) cmp -s "$config" "$status_config" ;;
+    selected) jq -e --arg session "$session" '.session == $session and (.devicePin|type) == "object"' "$config" >/dev/null ;;
+  esac
+}
 xctest_paths_safe() {
   tool_identity || return 1
   "$agent_node" - "$HOME/Library/Developer" <<'NODE'
@@ -290,6 +307,19 @@ printf '%s\n' "$session" > "$work/cli-session"
 printf '%s\n' "$PWD" > "$work/cli-workspace"
 jq -n --arg state "$cli_state" '{stateDir:$state}' > "$status_config"
 cp "$status_config" "$config"
+config_sha=$(shasum -a 256 "$config" | awk '{print $1}')
+status_sha=$(shasum -a 256 "$status_config" | awk '{print $1}')
+config_phase=bootstrap
+```
+
+Retain both digests, `cli_state` and the completed `bootstrap` config phase
+independently outside the guard before the first CLI call. Never reconstruct
+these expected values from current files during recovery. Stop if retention or
+completion is uncertain, including interruption before version evidence exists.
+Bootstrap permits only nonstarting identity/status reads; `ad` requires selection.
+
+```bash
+config_identity || exit 1
 printf '%s\n' "$agent_cli" > "$work/cli-executable"
 printf '%s\n' "$agent_node" > "$work/cli-node"
 limited 10 "$agent_cli" --config "$status_config" --version > "$work/cli-version"
@@ -301,6 +331,7 @@ These helpers only define commands and can be reloaded during recovery:
 claims_snapshot() {
   claim || return 1
   tool_identity || return 1
+  config_identity || return 1
   limited 10 "$agent_cli" --config "$status_config" device status --json \
     > "$work/claims.current.json" || return 1
   limited 10 "$agent_cli" --config "$status_config" device status --stale --json \
@@ -310,6 +341,8 @@ ad() {
   local seconds=$1
   shift
   claim || return 1
+  test "$config_phase" = selected || return 1
+  config_identity || return 1
   xctest_paths_safe || return 1
   # complete the manual host-daemon/claim/recovery check before startup/restart.
   android_environment || return 1
@@ -732,19 +765,18 @@ Use supplied builds and identifiers from the app's own instructions. Rerun
 `sim_check` or `android_live` before operations. Never select `booted`, a
 first-device default, a name alone for Android, `adb -d` or `adb -e`.
 
-For the eligible cold iOS path above, use the exact UDID with
-`ad 750 open --platform ios --udid "$udid" --timeout 600000 --json` when the restoration path above permits it.
-Do not run a separate native boot on that path: plain close needs proof that
-its own open booted the device. Record starting/started evidence and inspect
-open's selected identity before any app command. For the guarded native path,
-run that same app-less open after boot. Android uses the guarded fixed-port
-native boot above: the CLI cannot prove this exact cold serial/port before the
-emulator exists. Verify `android_live`, then claim the exact live serial.
+Use the guarded open block below only after pinning and claim inspection.
+On the cold iOS route, let that app-less open perform the boot; a separate native
+boot would lose CLI boot ownership. The native-preboot route opens the already
+running target. Android retains the verified fixed-port boot and exact serial.
 
 Build the final config with jq **after** verified selection, preserving JSON
-quoting and pinning the device even before its session exists:
+quoting and pinning the device even before its session exists. First retain
+`config_phase=promoting` independently outside the guard; no CLI call or automatic
+recovery is permitted until promotion and its new digests are retained complete:
 
 ```bash
+config_phase=promoting
 if test "$kind" = android; then
   android_live
   adb_server_check
@@ -759,6 +791,17 @@ else
       devicePin:{platform:"ios",udid:$udid}}' > "$work/config.selected.json"
 fi
 mv "$work/config.selected.json" "$config"
+config_sha=$(shasum -a 256 "$config" | awk '{print $1}')
+status_sha=$(shasum -a 256 "$status_config" | awk '{print $1}')
+config_phase=selected
+```
+
+Retain the new digests and completed `selected` phase independently before
+continuing. Interruption during generation, move or retention is unresolved:
+keep all evidence and stop; matching some current files never authorizes adoption.
+
+```bash
+config_identity || exit 1
 claims_snapshot
 (set -C; cat "$work/claims.current.json" > "$work/claims.pre-open.json")
 (set -C; cat "$work/claims.stale.json" > "$work/claims.pre-open-stale.json")
@@ -955,13 +998,19 @@ Never stop a shared daemon or use a broad process kill.
 
 Complete restoration and shutdown in order:
 
-1. After the last runner exits, recheck exclusive ownership. Compare complete
+1. Recheck exclusive ownership after the last runner exits. Compare complete
    keyboard/accessibility exports and relevant global keys with originals.
    Restore only attributable changes, preserving types and absence. For a boolean
    use `sim_check` then bounded `xcrun simctl spawn "$udid" defaults write
    <domain> <key> -bool <original-value>`. For original absence, skip an already
-   absent key or use bounded `defaults delete <domain> <key>`. Keep unrelated
-   OS-managed availability caches; reconcile unknown relevant differences.
+   absent key. Delete only when the original was absent and the key is currently
+   present in a fresh export from the running simulator: run `sim_check`,
+   confirm its `Booted` state, then
+   `limited 10 xcrun simctl spawn "$udid" defaults delete <domain> <key>`.
+   Run `sim_check` again and re-export with
+   `limited 10 xcrun simctl spawn "$udid" defaults export <domain> -`; confirm
+   the key is absent. A failed read is not proof. Never run host `defaults delete`.
+   Keep unrelated OS-managed caches and reconcile unknown relevant differences.
 2. Compare the post-teardown app inventory with the saved pre-helper baseline:
    use `sim_check` then `limited 15 xcrun simctl listapps "$udid"`, or
    `android_adb 10 shell pm list packages -3` against `$work/packages.before.txt`.
@@ -971,13 +1020,13 @@ Complete restoration and shutdown in order:
    `android_adb 30 uninstall <helper-id>`. Preserve a helper present in the
    original inventory and verify the resulting inventory. Cold CLI use requires
    its pre-established post-shutdown cleanup route; otherwise it was ineligible.
-3. For Android, restore settings while running, requery through `android_adb`,
+3. Restore Android settings while running, requery through `android_adb`,
    allow at least 2.5 seconds after the last write, then use the guarded native
    shutdown below. Keep the guard, repeat identity/claim/process/port/server
    checks, and cold-boot the same AVD with `-no-snapshot`. Compare originals
    **before app/helper use**, then shut down again. A pre-shutdown-only match
    cannot establish persistence.
-4. For iOS, re-export and compare complete keyboard/accessibility domains and
+4. Re-export and compare complete iOS keyboard/accessibility domains and
    relevant global keys. After verified shutdown inspect backing plists with
    `plutil -p` (`NSGlobalDomain` uses `.GlobalPreferences.plist`). If a cold
    verification is needed, repeat guarded identity checks and compare before a
@@ -1024,6 +1073,11 @@ guard identities. Before the first Node or CLI call, restore the independently
 retained absolute paths and hashes below. Match the launcher, Node and installed
 package/build to their original identities, then compare the saved CLI version;
 unknown identity/build means stop, never select a replacement through PATH.
+Use independently retained digests and completed config phase to verify both
+config files before **any** recovered CLI call. The status config must be exactly
+`{stateDir: <retained cli_state>}` with no pin or other defaults. A pending or
+uncertain transition, changed bytes or missing independent evidence means stop;
+never regenerate expected hashes from the files being checked.
 Inspect daemon builds, both host-claim views and pending IME recovery before any
 restart. The pre-config branch above makes no Node or CLI call. After matching
 them to the independently retained paths, reload the original run's values in its original workspace:
@@ -1033,6 +1087,10 @@ agent_cli='ORIGINAL_RETAINED_ABSOLUTE_CLI'
 agent_node='ORIGINAL_RETAINED_ABSOLUTE_NODE'
 cli_sha='ORIGINAL_RETAINED_CLI_SHA256'
 node_sha='ORIGINAL_RETAINED_NODE_SHA256'
+config_sha='ORIGINAL_RETAINED_CONFIG_SHA256'
+status_sha='ORIGINAL_RETAINED_STATUS_SHA256'
+config_phase='ORIGINAL_RETAINED_COMPLETED_CONFIG_PHASE'
+cli_state='ORIGINAL_RETAINED_CLI_STATE'
 tool_identity || exit 1
 config="$work/agent-device.json"
 status_config="$work/agent-device-status.json"
@@ -1043,7 +1101,7 @@ for evidence in cli-executable cli-node cli-state cli-session cli-workspace cli-
 done
 test "$(cat "$work/cli-executable")" = "$agent_cli" || exit 1
 test "$(cat "$work/cli-node")" = "$agent_node" || exit 1
-cli_state=$(cat "$work/cli-state")
+test "$(cat "$work/cli-state")" = "$cli_state" || exit 1
 session=$(cat "$work/cli-session")
 workspace=$(cat "$work/cli-workspace")
 test "$PWD" = "$workspace" || exit 1
@@ -1054,6 +1112,7 @@ test ! -L "$status_config" || exit 1
 test -d "$cli_state" || exit 1
 test ! -L "$cli_state" || exit 1
 test "$(stat -f %Lp "$cli_state")" = 700 || exit 1
+config_identity || exit 1
 limited 10 "$agent_cli" --config "$status_config" --version > "$work/cli-version.recovery"
 cmp -s "$work/cli-version" "$work/cli-version.recovery" || exit 1
 ```

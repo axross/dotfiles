@@ -554,8 +554,8 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
 
 Run these steps in order, retaining the native guard:
 
-1. Before helper use, save complete keyboard/accessibility/NSGlobalDomain
-   originals and app inventories. Native iOS exports follow boot and precede CLI
+1. Save complete keyboard/accessibility/NSGlobalDomain originals and app
+   inventories before helper use. Native iOS exports follow boot and precede CLI
    open. Cold CLI iOS must first prove app-less open and capture `listapps`
    before a runner; choose native preboot if post-close restoration or helper
    removal needs a running device. Reuse Android `$work/packages.before.txt`.
@@ -573,6 +573,8 @@ Run these steps in order, retaining the native guard:
    On Android allow settings writes to settle, shut down, repeat identity/claim/
    port/server checks, cold-boot the same AVD with `-no-snapshot`, compare originals
    before helper/app use, and shut down again.
+
+#### Check shared agreement text
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and
