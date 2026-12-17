@@ -524,8 +524,8 @@ skip this excluded target. Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
 skill link in the rendered text is a home-relative path. `rex.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
-each rendered file for `axmb` (POSIX shell blocks) and for `axpc` (PowerShell
-blocks). The
+each rendered file for `axmb` (Bash/Zsh blocks in `rex.md`, POSIX shell
+blocks in `mise-disposable-directories.md`) and for `axpc` (PowerShell blocks). The
 `Sessions and Subagents` section is at most 3,072 bytes, measured from its
 heading to the next heading in the rendered agreement:
 
@@ -556,8 +556,8 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directo
   grep -nE '\]\([^)]*docs/' | grep -vE '\]\(~/\.agents/docs/'
 ```
 
-`rex.md` and `mise-disposable-directories.md` also embed the POSIX and
-PowerShell scripts that their procedures run, and nothing else runs them, so
+`rex.md` embeds Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
+embeds POSIX shell and PowerShell scripts. These procedures are their only callers, so
 check that each parses. Do it for
 a macOS render and a Windows render: run the [setup
 block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
