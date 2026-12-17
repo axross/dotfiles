@@ -6,11 +6,12 @@ description: "Wait for required Codex replies or CI and review results, select s
 
 # Host delivery and reviewer selection
 
-This guide covers required interactive Codex replies, waiting on CI and review
-in local and cloud sessions, subagent assignments across hosts and unavailable
-roles. Follow [Required interactive questions in Codex](#required-interactive-questions-in-codex)
+Follow [Required interactive questions in Codex](#required-interactive-questions-in-codex)
 for a human reply and [Waiting on CI and Review](#waiting-on-ci-and-review)
-for machine results. Claude Code's plan-gate confirmation, its
+for machine results. Use [Subagents](#subagents) to select a role or
+[record an unavailable role](#record-an-unavailable-role).
+
+Claude Code's plan-gate confirmation, its
 waiting rules and its reviewer instances are in
 [Claude Code's entry guidance](../../../CLAUDE.md), and its subagent
 definitions are in [Agent Sessions](./sessions.md#subagents).

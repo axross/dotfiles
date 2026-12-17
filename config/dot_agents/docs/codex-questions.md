@@ -47,7 +47,8 @@ When a partial reply reports lost controls, keep the answers and recover only
 the missing questions that still apply. Cancellation leaves open decisions unresolved.
 
 If waiting fails or is unavailable, report the limitation and hand off.
-At handoff, restate outstanding questions with their choices and consequences
-unless continued access to the controls is confirmed. Keep dependent work
-blocked until the human answers. If you cannot reach the human, follow
+At handoff, follow
+[Awaiting a Reply](~/.agents/skills/professional-behavior/references/asking-the-human.md#awaiting-a-reply)
+to keep outstanding questions answerable in text unless continued access to
+the controls is confirmed. Keep dependent work blocked. If you cannot reach the human, follow
 [Returning a Question You Cannot Ask](~/.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask).

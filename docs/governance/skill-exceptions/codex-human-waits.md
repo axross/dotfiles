@@ -35,7 +35,8 @@ redistribute the installed skills.
 ## Scope and reassessment
 
 The departure covers only required interactive Codex questions in dotfiles.
-Professional Behavior still owns asking, delivery, recovery and handoff.
+[Professional Behavior](../../../.agents/skills/professional-behavior/SKILL.md)
+still governs human questions.
 Approval requirements, including plan approval before implementation, remain
 in force. Neither a submission receipt nor silence supplies an answer.
 Machine-event waits keep their existing rules, including waits for CI and
