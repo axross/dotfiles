@@ -18,10 +18,14 @@ for tool installation and mise trust. Missing prerequisites mean stop, not downl
 or target substitution. Do not reset, erase, delete or adopt a device by default.
 Keep UDIDs, logs, screenshots and app data local. Do not put them in reports.
 
-Start with [prerequisites](#discover-prerequisites), then the
-[native guard](#guard-native-work) and [daemon startup checks](#check-every-daemon-startup)
-before provisioning or operating. Use [recovery and cleanup](#recover-and-clean-up)
-after interruption. Retained ownership evidence is required there too.
+Before provisioning or operating, follow these checks in order:
+
+1. [Discover prerequisites](#discover-prerequisites).
+2. [Guard native work](#guard-native-work).
+3. [Check every daemon startup](#check-every-daemon-startup).
+
+After an interruption, use [recovery and cleanup](#recover-and-clean-up)
+with retained ownership evidence.
 
 ## Reusable task request
 
@@ -995,6 +999,10 @@ keyboard/language and synthetic field in-session, then check persistence after
 teardown as below.
 
 ## Recover and clean up
+
+After a timeout, failed creation, `set -e` exit or interruption, keep the claim
+and records. Skip the in-session steps for now and start with the paragraph
+below that begins “After timeout, failed creation” to recover in a fresh Bash shell.
 
 Restore in-session changes before close, then use plain `ad 180 close --json` and
 save its result. Never use forced shutdown to bypass ownership. For a CLI-owned

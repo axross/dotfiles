@@ -35,7 +35,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Deliver a change and apply it after merge](./contributing/change-delivery.md)
 - [Find who may merge, push or change settings](./governance/change-authority.md#authorizing-delivery-operations)
 - [Restore or record global agent skills](./contributing/ai-agents/install-skills.md)
-- [Choose a home and OKF type for new documentation](./contributing/documentation.md#choose-a-subject)
+- [Choose a home and OKF type for new documentation](./contributing/documentation.md#choose-the-owner)
 - [Look up a project term](./glossary.md)
 
 [Repository introduction](../README.md) · [Agent agreement](../AGENTS.md)
