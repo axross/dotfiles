@@ -2,14 +2,26 @@
 
 Use this guide as an agent operating reusable test devices on this Mac. Success
 means the selected device is ready, its screenshot is readable, and cleanup
-leaves other devices unchanged. You need Bash, jq, Xcode's selected command-line
-tools and the installed Android SDK. App repositories own build/run commands,
-accounts and test frameworks; read their guidance before installing a build.
+leaves other devices unchanged. You need Bash, jq, mise-managed agent-device and
+Node, Xcode's selected command-line tools and the installed Android SDK. App
+repositories own build/run commands, accounts and test frameworks; read their
+guidance before installing a build.
 
 Follow [the machine agreement](~/.agents/AGENTS.md) for tool installation and
 mise trust. Missing prerequisites mean stop, not download, license acceptance
 or target substitution. Do not reset, erase, delete or adopt a device by default.
 Keep UDIDs, logs, screenshots and app data local. Do not put them in reports.
+
+## Reusable task request
+
+> Read `~/.agents/docs/mobile-devices.md` and this repository's build and test
+> instructions. Use the dedicated [iPhone / iPad / Pixel] to [specific task] with
+> agent-device. Provision only a missing matching target, claim it, verify its
+> identity, launch the intended app, inspect and act from current UI evidence,
+> and capture a local screenshot. Test ordinary Japanese composition, candidate
+> selection and committed text separately if input is in scope. Restore settings,
+> close the session and verify shutdown and claim release. Stop on contention,
+> mismatched records or unsafe recovery, preserving private evidence.
 
 ## Discover prerequisites
 
@@ -27,7 +39,11 @@ rather than assuming a PATH alias selects the right avdmanager:
 
 ```bash
 set -euo pipefail
+# Reject operator overrides before ANY agent-device call, including status.
+overrides=$(env | sed -n 's/^\(AGENT_DEVICE_[^=]*\)=.*/\1/p')
+test -z "$overrides"
 xcode-select -p
+xcodebuild -checkFirstLaunchStatus
 xcrun simctl help >/dev/null
 jq --version
 : "${ANDROID_HOME:?Set ANDROID_HOME to the installed SDK after checking it}"
@@ -71,11 +87,18 @@ an implicit command-line tools download. Do not accept licenses, install a
 runtime or change the selected Xcode here. To reassess generations, compare these inventories with official
 platform definitions, then ask before changing this selection.
 
-## Claim the set
+## Guard native work
 
-All sessions using these devices cooperate through one directory claim. Claim
-before changing devices or records. An occupied claim blocks you even if it
-looks old. Never remove another session's claim:
+Use agent-device's host claim for app operations. Native creation, external
+builds, fixed-port Android boot and post-close restoration ignore CLI claims;
+keep a cooperative per-device guard for those gaps. Check the legacy whole-set
+`in-use` guard first and again before mutation; it blocks every device. Never
+remove another run's guard, including an old-looking one. Before every native
+mutation, inspect both host-claim views with `claims_snapshot` below: the exact
+target must be unclaimed or demonstrably owned by this run. Before its first
+CLI claim, any live, stale or uncertain target claim blocks native work. A
+cooperative guard cannot exclude an external tool that ignores it.
+Choose one target for this shell (`iphone`, `ipad` or `android`):
 
 ```bash
 umask 077
@@ -83,11 +106,17 @@ state="$HOME/.local/state/agent-mobile-devices"
 test ! -L "$state"
 mkdir -p "$state"
 test "$(stat -f %Lp "$state")" = 700
-test ! -L "$state/in-use"
-mkdir "$state/in-use"  # fails if any session already holds the set
+test ! -e "$state/in-use" && test ! -L "$state/in-use"
+kind=iphone
+case "$kind" in iphone|ipad|android) ;; *) exit 1 ;; esac
+test ! -L "$state/guards"
+mkdir -p "$state/guards"
+guard="$state/guards/$kind"
+test ! -L "$guard"
+mkdir "$guard"  # fails if a session already holds this target
 owner=$(uuidgen)
-printf '%s\n' "$owner" > "$state/in-use/owner"
-work=$(mktemp -d "$state/in-use/run.XXXXXXXX")
+printf '%s\n' "$owner" > "$guard/owner"
+work=$(mktemp -d "$guard/run.XXXXXXXX")
 printf 'Claim token: %s\nWork directory: %s\n' "$owner" "$work"
 ```
 
@@ -99,9 +128,10 @@ The next block defines helpers only; it is safe to reload during recovery:
 
 ```bash
 claim() {
-  test -d "$state/in-use" && test ! -L "$state/in-use" &&
-    test -f "$state/in-use/owner" && test ! -L "$state/in-use/owner" &&
-    test "$(cat "$state/in-use/owner")" = "$owner"
+  test ! -e "$state/in-use" && test ! -L "$state/in-use" &&
+    test -d "$guard" && test ! -L "$guard" &&
+    test -f "$guard/owner" && test ! -L "$guard/owner" &&
+    test "$(cat "$guard/owner")" = "$owner"
 }
 uuid_file() {
   test -f "$1" && test ! -L "$1" &&
@@ -170,6 +200,111 @@ loopback with protocol 41 (`0029` hexadecimal), matching client 1.0.41. It uses
 shared server. Diagnostics, another executable, an unknown listener or a
 protocol mismatch mean stop; do not restart or replace that server.
 
+## Check every daemon startup
+
+The following checks apply to Android too. On macOS, startup can unlink any
+`~/Library/Developer/XCTestDevices` symlink, including a user-created or dangling
+link. When the main path is absent, startup can restore
+`XCTestDevices.agent-device-backup`. Xcode first-launch cleanup can delete devices
+through a redirected path. Keep both paths outside symlink management. Do not
+unlink, move, restore or repair either path here; a hazard or inconclusive
+inspection requires owner reconciliation.
+
+Define this helper, then call it before **every potentially daemon-starting
+command**, including discovery, snapshots, session listing and retries:
+
+```bash
+xctest_paths_safe() {
+  local developer="$HOME/Library/Developer" entry backup
+  test -d "$developer" && test -r "$developer" && test -x "$developer" || return 1
+  entry="$developer/XCTestDevices"
+  backup="$entry.agent-device-backup"
+  test ! -L "$entry" || return 1
+  if test ! -e "$entry"; then
+    test ! -e "$backup" && test ! -L "$backup" || return 1
+  fi
+}
+```
+
+Use the inspected mise executable by its absolute path as `$agent_cli`, retained
+with the run; do not let a project PATH select a different copy.
+Check installed version/help through that executable with the explicit bootstrap
+config below against the
+[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/commands.md)
+and [sessions](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/sessions.md).
+If latest differs, recheck the installed contract before use; stop for a decision
+when this workflow no longer holds. First inspect the actual mise launcher and
+its bound Node: use the machine agreement's trust/install rules before mise or
+shims. Project Node selection remains the project's choice.
+
+Before the first startup or restart, inspect all local daemon processes,
+including custom state directories. Match PID, start time, executable/build and
+state records. Use the verified absolute `$agent_cli` and an explicit config on
+**every** CLI call, including status; never let cwd or user defaults choose it.
+First create this run's bootstrap config (no target selection or daemon start):
+
+```bash
+agent_cli='/absolute/path/to/verified/mise/agent-device'
+test -x "$agent_cli"
+cli_state=$(mktemp -d "$state/cli.XXXXXXXX")
+config="$work/agent-device.json"
+status_config="$work/agent-device-status.json"
+session="mobile-$(uuidgen)"
+printf '%s\n' "$cli_state" > "$work/cli-state"
+printf '%s\n' "$session" > "$work/cli-session"
+printf '%s\n' "$PWD" > "$work/cli-workspace"
+jq -n --arg state "$cli_state" '{stateDir:$state}' > "$status_config"
+cp "$status_config" "$config"
+```
+
+These helpers only define commands and can be reloaded during recovery:
+
+```bash
+claims_snapshot() {
+  claim || return 1
+  limited 10 "$agent_cli" --config "$status_config" device status --json \
+    > "$work/claims.current.json" || return 1
+  limited 10 "$agent_cli" --config "$status_config" device status --stale --json \
+    > "$work/claims.stale.json"
+}
+ad() {
+  local seconds=$1
+  shift
+  claim && xctest_paths_safe || return 1
+  # Complete the manual host-daemon/claim/recovery check before startup/restart.
+  limited "$seconds" env AGENT_DEVICE_SESSION="$session" AGENT_DEVICE_SESSION_LOCK=reject \
+    "$agent_cli" --config "$config" --session "$session" --session-lock reject "$@"
+}
+```
+
+Run `claims_snapshot` before native mutation, startup/restart and after close.
+Use the unpinned status config so target selection cannot hide other host claims.
+Read **both** results: in v0.22.5 stale `.data.claims` omits live records;
+`.data.devices` carries availability/owners in both views. An empty stale claim
+array alone never proves release. Inspect live, stale, unrelated and reclaimable
+owners; acquirable is not permission to adopt. Use the unpinned status config with
+`daemon status --state-dir <inspected-path> --json` to read each daemon's record
+without starting it. Stop on a different/unidentifiable build, uncertain
+compatibility, an unrelated stale claim, corrupt record or pending recovery.
+Never let the CLI replace another run's daemon, even idle; never force-release,
+blanket-release stale claims or stop a shared daemon.
+
+Keep the real HOME and shared host claims; use only the fresh private daemon
+state above. Before recovery can restart it, inspect its
+`android-test-ime-pending/` and `android-test-ime-flush/`, including unexpected or
+unreadable entries. Startup can restore Android keyboards even on an iOS request.
+A pending marker without a claim still blocks startup. Leave all records intact
+and stop if ownership or recovery is uncertain. Recheck after interruption.
+
+`ad` requires this guard through the final CLI call; do not release it early.
+Every ad call sets the session/lock environment explicitly, including recovery.
+Its first argument bounds the entire command: `ad 750 open ... --timeout 600000`
+allows the ten-minute open budget plus daemon-start margin. Use shorter explicit
+budgets for other calls. A timeout preserves evidence and requires inspection,
+not a blind retry. Before any CLI call that can use adb, run `adb_server_check`.
+The wrapper enforces path/guard/deadline checks; daemon/recovery inspection is
+still an operator step.
+
 Save initial inventories once, before provisioning or booting. Current checks
 write different files, preserving these baselines for cleanup:
 
@@ -191,8 +326,9 @@ For each device-wide setting you change, follow this checklist:
 
 ## Create or reuse the Apple devices
 
-Operate one target at a time. Select `kind=iphone` first, then repeat this section
-with `kind=ipad`. Require a unique matching name across all runtimes.
+Operate one target at a time. Use the `kind` whose guard this shell holds;
+repeat in a new guarded run for the other Apple target. Require a unique matching
+name across all runtimes.
 This block defines helpers only:
 
 ```bash
@@ -209,7 +345,7 @@ sim_inventory() {
   limited 10 xcrun simctl list devices --json > "$work/simulators.json"
 }
 sim_check() {
-  claim && uuid_file "$record" || return 1
+  test "$guard" = "$state/guards/$kind" && claim && uuid_file "$record" || return 1
   udid=$(cat "$record")
   sim_inventory || return 1
   jq -e --arg n "$name" --arg u "$udid" --arg t "$type" --arg r "$runtime" '
@@ -231,7 +367,6 @@ sim_capture() {
 Select and provision the target:
 
 ```bash
-kind=iphone
 sim_select
 claim
 sim_inventory
@@ -249,6 +384,13 @@ jq --arg u "$udid" '.devices[][] | select(.udid == $u) | {state, name}' "$work/s
 A record without its device, a device without its record, a duplicate name or a
 profile mismatch stops here. Keep both sides unchanged and ask for ownership
 reconciliation. Do not recreate, rename, overwrite or adopt automatically.
+
+Choose the boot path before mutation. Prefer a stopped-UDID app-less CLI open
+only when original preferences can be captured without a runner and restored
+and verified after automatic shutdown. Otherwise use this guarded native path:
+**boot, export originals, then open**. It keeps the simulator running after
+plain close for restoration of late runner writes. Stop before use if no safe
+restoration path exists.
 
 Require `Shutdown` before boot; an already booted device is busy even if you
 hold the cooperative claim. Record the intention before boot, then record success:
@@ -273,6 +415,31 @@ expected screen renders, require `(( SECONDS < deadline ))`, then run
 `unset deadline`. On timeout, keep the records and
 [recover](#recover-and-clean-up). `simctl` treats `-` as a literal filename here;
 use a file.
+
+After native boot, before any CLI app/runner/helper use, capture complete guest
+keyboard, accessibility and global domains and the installed app inventory:
+
+```bash
+for domain in com.apple.keyboard.preferences com.apple.Accessibility NSGlobalDomain; do
+  sim_check
+  (set -C; limited 10 xcrun simctl spawn "$udid" defaults export "$domain" - \
+    > "$work/$domain.before.plist")
+done
+sim_check
+(set -C; limited 15 xcrun simctl listapps "$udid" > "$work/apps.before.plist")
+```
+
+If export fails, inspect the verified simulator's backing preferences under
+`~/Library/Developer/CoreSimulator/Devices/<verified-UDID>/data/Library/Preferences/`
+to establish original absence; a failed command alone proves none. Record
+presence, types, values and exact restoration commands in `$work/settings.before`.
+Compare complete keyboard/accessibility exports later, not just three keys;
+use relevant saved keyboard/language/locale keys from the global export. Observed
+v0.22.5 changes include `DidShowContinuousPathIntroduction`,
+`MultilingualKeyboardTip`, `UIKeyboardDidShowInternationalInfoIntroduction`,
+`KeyboardLastUsed`, `KeyboardsCurrentAndNext`, `ApplicationAccessibilityEnabled`,
+`AccessibilityEnabled`, `AutomationEnabled` and
+`LocalizedStringLookupInfoEnabled`. Recheck the installed contract on updates.
 
 ## Create or reuse the Android device
 
@@ -320,6 +487,7 @@ processes_free() {
 key() { awk -F= -v k="$2" '$1 == k {sub(/^[^=]*=/, ""); print}' "$1"; }
 android_check() {
   android_environment || return 1
+  test "$guard" = "$state/guards/android" || return 1
   claim && uuid_file "$state/android.instance" && uuid_file "$marker" || return 1
   cmp -s "$state/android.instance" "$marker" || return 1
   test -f "$state/android.avd" && test ! -L "$state/android.avd" &&
@@ -459,56 +627,94 @@ inspect each fresh capture. These retries share the 60-second screen deadline;
 require `(( SECONDS < deadline ))` before `unset deadline`. A timeout keeps the
 claim and records for recovery.
 
-## Install, launch and observe an app
+## Claim, launch and operate with the CLI
 
-Use supplied builds and identifiers from the app's own instructions. Replace
-these sample paths and identifiers before running. Rerun the target check before
-each command. Do not use `booted`, `adb -d`, `adb -e` or a tool's first-device
-default. A project dev server may broadcast discovery to other devices; select
-this target explicitly and bind its listeners/forwards as that project requires.
+Use supplied builds and identifiers from the app's own instructions. Rerun
+`sim_check` or `android_live` before operations. Never select `booted`, a
+first-device default, a name alone for Android, `adb -d` or `adb -e`.
 
-For the selected simulator, use the recorded UDID:
+For iOS, the exact UDID can be cold-opened with `ad 750 open --platform ios --udid
+"$udid" --timeout 600000 --json` when the restoration path above permits it.
+Do not run a separate native boot on that path: plain close needs proof that
+its own open booted the device. Record starting/started evidence and inspect
+open's selected identity before any app command. For the guarded native path,
+run that same app-less open after boot. Android uses the guarded fixed-port
+native boot above: the CLI cannot prove this exact cold serial/port before the
+emulator exists. Verify `android_live`, then claim the exact live serial.
+
+Build the final config with jq **after** verified selection, preserving JSON
+quoting and pinning the device even before its session exists:
 
 ```bash
-app='/absolute/path/to/Test.app'
+if test "$kind" = android; then
+  android_live
+  adb_server_check
+  (set -C; limited 10 "$adb" -s "$serial" shell pm list packages -3 > "$work/packages.before.txt")
+  jq -n --arg state "$cli_state" --arg session "$session" --arg serial "$serial" \
+    '{stateDir:$state,session:$session,sessionLock:"reject",target:"mobile",
+      devicePin:{platform:"android",serial:$serial},androidDeviceAllowlist:$serial,testIme:false}' \
+    > "$work/config.selected.json"
+else
+  sim_check
+  jq -n --arg state "$cli_state" --arg session "$session" --arg udid "$udid" \
+    '{stateDir:$state,session:$session,sessionLock:"reject",target:"mobile",
+      devicePin:{platform:"ios",udid:$udid}}' > "$work/config.selected.json"
+fi
+mv "$work/config.selected.json" "$config"
+claims_snapshot
+if test "$kind" = android; then
+  android_live
+  ad 750 open --platform android --serial "$serial" --no-test-ime --timeout 600000 --json > "$work/open.json"
+else
+  sim_check
+  ad 750 open --platform ios --udid "$udid" --timeout 600000 --json > "$work/open.json"
+fi
+ad 30 session list --json > "$work/session.json"
+claims_snapshot
+```
+
+Require the selected device ID, platform, model/OS, workspace, named session and
+live host claim to match the private record. A CLI success alone is insufficient.
+On `DEVICE_IN_USE`, uncertain ownership, recovery warnings or ambiguity stop;
+retain evidence, never borrow the holder's session name. Keep the guard through all CLI calls, teardown and native restoration;
+`ad` deliberately refuses to run after its release.
+
+Launch/install through agent-device after claiming. Replace the sample app path
+and identifier with the repository's values. On Android use `--no-test-ime` on
+every `open`, `test` or `replay`; helper installation for snapshots is limited
+to the dedicated target. An external build/install command must hold both the
+CLI claim and the native guard, and target the exact ID. A test-only APK that
+requires native installation uses `adb -s "$serial" install -t "$apk"` only
+after `android_live` and `adb_server_check`.
+
+```bash
+app='/absolute/path/to/supplied/build'
 bundle='com.example.test'
-sim_check
-xcrun simctl install "$udid" "$app"
-sim_check
-xcrun simctl launch "$udid" "$bundle"
-sim_check
-limited 15 xcrun simctl spawn "$udid" log stream --style compact \
-  --predicate "subsystem == '$bundle'" > "$work/apple-app.log" || test "$?" = 124
+ad 180 install "$app"
+# For Android, bundle is the selected package identifier.
+if test "$kind" = android; then
+  ad 750 open "$bundle" --no-test-ime --timeout 600000
+else
+  ad 750 open "$bundle" --timeout 600000
+fi
+ad 60 snapshot -i --depth 4 --timeout 30000
+# Replace @e1 with a ref from that snapshot, never a remembered ref.
+ad 60 press @e1
+ad 60 snapshot -i --depth 4 --timeout 30000
+ad 60 screenshot "$work/current.png"
+sips -g pixelWidth -g pixelHeight "$work/current.png"
+limited 10 "$agent_cli" --config "$config" help logs
 ```
 
-`xcrun simctl openurl "$udid" '<app-owned-url>'` supports app deep links. `xcrun simctl io`
-supports screenshots; it does not provide general tapping or text entry. Use
-Simulator's UI or a repository-approved automation tool for those actions,
-confirming the selected device in the UI first. Do not add an automation service.
+Read the actual local PNG; dimensions do not prove readability. Refresh refs
+after navigation, dialogs, scrolling or input. Use scoped compact snapshots and
+bounded `wait` for a visible condition. Use current help for focused `logs read`
+limits and save raw diagnostics locally. For missing CLI diagnostics use the
+verified UDID's bounded `simctl ... log stream`, or `android_live` followed by
+serial-specific `logcat --pid`, never broad log clearing. Project guidance owns
+Metro and app listeners; inspect ownership before starting them.
 
-For Android, use the verified serial for each operation. For an APK marked
-`android:testOnly="true"`, use `install -t "$apk"` in the installation command;
-use plain `install` for other supplied APKs:
-
-```bash
-apk='/absolute/path/to/test.apk'
-package='com.example.test'
-activity='com.example.test/.MainActivity'
-android_live
-limited 30 "$adb" -s "$serial" install "$apk"
-android_live
-limited 10 "$adb" -s "$serial" shell am start -n "$activity"
-android_live
-app_pid=$(limited 5 "$adb" -s "$serial" shell pidof -s "$package")
-android_live
-limited 15 "$adb" -s "$serial" logcat --pid="$app_pid" > "$work/android-app.log" || test "$?" = 124
-android_live
-limited 5 "$adb" -s "$serial" shell input tap 100 200
-android_live
-limited 5 "$adb" -s "$serial" shell input text 'sample'
-```
-
-Choose coordinates/text from the actual app screen. For a local dev server,
+For a local dev server,
 first inspect `"$adb" -s "$serial" reverse --list` after `android_live`. If a
 mapping already occupies the needed device port, stop. Otherwise create only
 that mapping with `"$adb" -s "$serial" reverse --no-rebind tcp:<device-port> tcp:<host-port>`
@@ -523,13 +729,110 @@ leave it intact until ownership is reconciled.
 Do not use `reverse --remove-all`, `forward --remove-all`, `disconnect` without
 a target, `kill-server`, broad log clearing or commands affecting all devices.
 
+## Test ordinary Japanese input
+
+Before changing language/keyboard settings, save original presence and values,
+including Android default/enabled IMEs, language/locale and helper/accessibility
+settings. For the verified Pixel use `android_live` and `adb_server_check`
+before each saved `adb -s "$serial" shell` query: `getprop persist.sys.locale`,
+`getprop ro.product.locale`, `settings get secure default_input_method`,
+`settings get secure enabled_input_methods`, and
+`settings get secure show_ime_with_hard_keyboard`. Also save
+`pm list packages -3` and the keyboard UI's configured language/layout list.
+Keep system language unchanged if adding a keyboard suffices. On the observed
+iOS 27.2 Settings search field, Japanese – Romaji was already available:
+long-press the globe with `ad 60 longpress <x> <y>` and choose it from the current
+UI. On the observed Pixel API 37 Google APIs image, open Gboard Settings →
+Languages → Add keyboard → Japanese → QWERTY, then select it with the globe.
+Save the original layout list; do not add Japanese again if already present.
+
+Use `ad 60 snapshot --json` (without `-i`) to inspect keyboard key rectangles. Derive
+current viewport coordinates from that snapshot (no scale conversion from a
+resized image). Gboard can report duplicate labels: use clickable rectangles
+and verify their positions in the full screenshot. For a small batch, save this
+run's observed key centers as
+`$work/key-centers.json`, for example the shape
+`{"n":{"x":0,"y":0},"i":{"x":0,"y":0},"h":{"x":0,"y":0},"o":{"x":0,"y":0}}`;
+replace every zero with the observed center and confirm all points lie inside
+the current viewport before running:
+
+```bash
+jq -e '[.n,.i,.h,.o] | all(.[]; (.x|type) == "number" and
+  (.y|type) == "number" and .x > 0 and .y > 0)' "$work/key-centers.json" >/dev/null
+jq '["n","i","h","o","n","n"] as $keys |
+  . as $centers | [$keys[] | {command:"press",input:$centers[.]}]' \
+  "$work/key-centers.json" > "$work/japanese-steps.json"
+ad 120 batch --steps-file "$work/japanese-steps.json" --on-error stop --json
+ad 60 snapshot -i --json > "$work/composing.json"
+```
+
+On batch failure, inspect partial/dispatched steps and the current screen before
+retrying; earlier key presses may have happened. Inspect the **underlined `にほん`** composition and visible candidates. Select
+`日本` from a fresh snapshot/keyboard screenshot, then take another snapshot and
+read the focused field's committed text plus a local screenshot. Keep composition,
+candidate selection and committed text as three separate observations. Do not
+require blur in a search field that clears on losing focus. Restore the recorded
+original selection (English in this verification) and remove only a layout this
+run added; then verify the full originals.
+
+`fill`, `type`, clipboard/paste, raw adb text and a test IME can insert finished
+text without exercising Japanese conversion; they cannot establish this result.
+Do not install a new keyboard. If ordinary controls fail, collect focused local
+evidence, diagnose whether keyboard UI, candidate selection or commit failed,
+compare the available alternatives and ask the owner to choose before adopting
+any workaround or treating input verification as complete. Restore the original
+keyboard/language and synthetic field in-session, then check persistence after
+teardown as below.
+
 ## Recover and clean up
+
+Restore in-session changes before close, then use plain `ad 180 close --json` and
+save its result. Never use forced shutdown to bypass ownership. For a CLI-owned
+start require `data.shutdown.success`; for a native preboot, absence of shutdown
+is expected and the native guard still owes shutdown. Read warnings and require
+session disappearance and host claim release independently. A warm iOS runner
+can survive close: confirm the final runner has exited, stopping **only this
+run's verified daemon** with explicit config and
+`daemon stop --state-dir "$cli_state" --clean` if needed. Record its PID/start
+time before stopping and verify exit afterwards.
+Never stop a shared daemon or use a broad process kill.
+
+After the last runner exits, recheck exclusive ownership and compare complete
+keyboard/accessibility exports and relevant saved global keys with originals.
+Restore only changed attributable keys, preserving original types and absence: for a boolean,
+use `sim_check` then `xcrun simctl spawn "$udid" defaults write <domain> <key>
+-bool <original-value>`; for an originally absent key, recheck its presence and
+skip deletion if already absent, otherwise use `defaults delete <domain> <key>`.
+Use the saved actual type for strings, arrays and other values; do not coerce
+or replace a whole domain. Global preferences can acquire unrelated OS-managed
+availability-cache changes; never restore those. Classify differences by their
+owner and reconcile unknown relevant changes. Re-export and compare complete
+keyboard/accessibility domains and relevant global keys after restoration, then
+use `plutil -p` on the verified simulator's backing plists after shutdown to check
+persistence (`NSGlobalDomain` is backed by `.GlobalPreferences.plist`).
+
+Before native shutdown, compare `simctl listapps "$udid"` or
+`adb -s "$serial" shell pm list packages -3` against the saved **pre-helper**
+inventory. After CLI teardown and ownership checks, remove only newly added
+`com.callstack.agentdevice.runner.uitests.xctrunner` on iOS or
+`com.callstack.agentdevice.snapshothelper` on Android, using `sim_check` before
+`simctl uninstall` or `android_live`/`adb_server_check` before serial-specific
+`adb uninstall`. Never remove a pre-existing helper; verify the inventory again.
+App repositories decide cleanup of this run's own build and data.
+
+For Android, restore while running, requery, wait at least 2.5 seconds after the
+last settings write, then perform guarded shutdown. Under the same guard,
+repeat identity/host-claim/process/port/adb checks, cold-boot the same AVD with
+`-no-snapshot`, and compare originals **before app/helper use**. Shut it down
+again and verify. A match before shutdown that differs on cold boot fails.
+If iOS persistence needs a cold restart, use the same guarded identity checks
+and compare before any runner starts. Retain ownership evidence on any mismatch.
 
 After timeout, failed creation, `set -e` exit or interruption, keep the claim
 and records. In a fresh Bash shell, run the discovery block, then reload only
-the **definition-only** helper blocks under Claim the set, Create or reuse the
-Apple devices, and Create or reuse the Android device. Do not rerun claim
-creation, initial snapshots, provisioning or boot blocks.
+the **definition-only** helper blocks under Guard native work, Create or reuse
+the Apple devices, Create or reuse the Android device, and Check every daemon
+startup. Do not rerun claim creation, initial snapshots, provisioning or boot blocks.
 
 Fill in the token and work path retained independently by this session. Never
 read the claim's current token as your expected token:
@@ -538,21 +841,52 @@ read the claim's current token as your expected token:
 set -euo pipefail
 umask 077
 state="$HOME/.local/state/agent-mobile-devices"
+kind=iphone  # the original retained target
+guard="$state/guards/$kind"
 owner='ORIGINAL_RETAINED_TOKEN'
 work='/absolute/original/retained/work/path'
 unset deadline
 test ! -L "$state"
 test "$(stat -f %Lp "$state")" = 700
-uuid_file "$state/in-use/owner"
+uuid_file "$guard/owner"
 claim
-test "$(dirname "$work")" = "$state/in-use"
+test "$(dirname "$work")" = "$guard"
 test -d "$work"
 test ! -L "$work"
 test "$(cd "$work" && pwd -P)" = "$work"
 ```
 
-Stop if either retained value or any required evidence is missing. Recover each
-Apple target this run started in order:
+If interruption preceded CLI config creation, skip CLI reload and do not call
+`ad` or rerun setup to invent a new run. Under this sequence device mutation
+follows config creation: confirm from independently retained progress that none
+began, then clean up only this run's verified guard/local files. If any device
+operation or partial config creation may have begun, retain all evidence and stop
+for reconciliation. Missing CLI files are expected only when retained progress
+proves they were never created. Otherwise reload the retained config,
+CLI state, session and workspace paths; read these
+files as data, never source them. Match independently retained CLI/daemon and
+guard identities. Inspect host claims, stale claims and pending IME recovery
+before any restart. After matching them to the independently retained paths,
+reload the original run's values in its original workspace:
+
+```bash
+config="$work/agent-device.json"
+status_config="$work/agent-device-status.json"
+cli_state=$(cat "$work/cli-state")
+session=$(cat "$work/cli-session")
+workspace=$(cat "$work/cli-workspace")
+test "$PWD" = "$workspace"
+test -f "$config" && test ! -L "$config"
+test -f "$status_config" && test ! -L "$status_config"
+test -d "$cli_state" && test ! -L "$cli_state"
+test "$(stat -f %Lp "$cli_state")" = 700
+```
+
+Resume only your own run; a foreign claim or pending recovery
+requires reconciliation. If close already succeeded, do not reopen merely to
+retry cleanup. Continue guarded settings restoration and shutdown instead.
+Stop if either retained value or any required evidence is missing. Recover the
+Apple target this guarded run started:
 
 1. Set `kind=iphone` or `kind=ipad` and run `sim_select`.
 2. Run `sim_check` to verify the target against its private record.
@@ -647,18 +981,26 @@ Complete this final cleanup checklist before releasing the claim:
    report the exact uncertainty and stop. Never delete a target to clear a lock.
 4. Leave the shared adb server running.
 
-After confirmed cleanup, remove only the work directory printed by this run
+The real home may also hold this run's artifacts in `~/.agent-device/logs`,
+`~/.agent-device/apple-runner/derived` or `~/.agent-device/snapshot-source`, outside
+its private state. Inspect only artifacts whose identity/paths this run recorded;
+keep/report uncertain or shared files. Never sweep these caches.
+
+After confirmed cleanup, stop any remaining daemon this run owns and verify its
+exit and no host claim or pending recovery. Inspect and remove only this run's
+private CLI state directory by its retained literal path. Keep all state on
+uncertainty. Then remove only the work directory printed by this run
 (after inspecting its contents), then release only your own claim:
 
 ```bash
 claim
-test "$(dirname "$work")" = "$state/in-use"
+test "$(dirname "$work")" = "$guard"
 test -d "$work"
 test ! -L "$work"
 rm -r -- "$work"
 claim
-rm -- "$state/in-use/owner"
-rmdir "$state/in-use"
+rm -- "$guard/owner"
+rmdir "$guard"
 ```
 
 Keep `iphone.udid`, `ipad.udid`, `android.avd` and `android.instance` for the next

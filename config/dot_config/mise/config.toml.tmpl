@@ -3,6 +3,12 @@
 [[tools.node]]
 version = "latest"
 
+{{- if eq .machine "axmb" }}
+[[tools."npm:agent-device"]]
+version = "latest"
+node = "latest"
+{{- end }}
+
 [[tools.ruby]]
 version = "latest"
 

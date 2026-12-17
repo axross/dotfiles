@@ -295,7 +295,8 @@ mise writes its output to a file first, so `jq` runs only when mise succeeded,
 and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
 prints a `Scratch directory:` line and then one configuration, the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine and the two Windows tools, PowerShell and Python, only for `axpc`, then
+machine, `npm:agent-device` only for `axmb`, and the two Windows tools,
+PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
 configuration and `rc` is not 0. The Windows form below sets and restores the
 variables instead of clearing the environment, and prints mise's exit status the
@@ -329,6 +330,23 @@ try {
 
 After applying to a real home, `mise -C "$HOME" config ls` and
 `mise -C "$HOME" ls --current` show what mise resolved.
+
+#### Verify agent-device and its launcher
+
+Compare baseline and candidate scratch renders for all three profiles. Require
+identical managed lists and unchanged rendered files on `pbmb` and `axpc`,
+including seeded unrelated mobile guides. Only `axmb` gains the tool entry:
+`npm:agent-device` has both `version = "latest"` and `node = "latest"`.
+The shared Node definition and project Node selection remain unchanged.
+
+Use an isolated scratch HOME and mise data/state/cache to install just the
+rendered Node and CLI declarations with a bare install, following the machine
+agreement's scratch-state exception. Save resolved versions and inspect the
+actual executable launcher. Under a competing project Node require that the
+launcher runs the resolved latest Node and the project retains its own Node.
+Check installed CLI help against its versioned upstream contract. Keep this
+exact installation through device verification, then remove scratch resources.
+Do not apply candidate configuration or install into the real tool store.
 
 ### Codex preferences and local state
 
@@ -482,9 +500,64 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   logs and connection cleanup. Replace a reverse mapping's host endpoint and
   confirm cleanup leaves it intact. Check the `install -t` example for a
   test-only APK.
-- Boot, capture a readable PNG and shut down each selected device natively,
-  comparing unrelated states before/after. Report this as device smoke evidence,
-  never application testing.
+- In fixtures only, exercise live and dangling XCTestDevices links, an absent
+  main path plus a backup directory/link/other entry, and inconclusive path
+  inspection. Require both paths unchanged and no daemon start.
+- Seed foreign/unidentifiable daemons across state directories, an unrelated
+  stale host claim, and pending IME recovery without a claim. Read both normal
+  and stale JSON status through explicit unpinned config: an empty stale
+  `.data.claims` cannot prove no live owner; inspect `.data.devices` too. Require zero
+  starts, replacements or stops and unchanged claims/recovery records, even
+  when the requested platform is iOS. Cover legacy whole-set and per-device
+  guard contention; fresh-shell recovery must reject a different owner and handle
+  interruption before CLI config exists. Check override rejection before status,
+  jq-generated iOS/Android device pins, Android allowlist/testIme defaults,
+  platform-specific flags, wrapper deadlines and retention of its required guard.
+- Simulate a late accessibility write during close for absent, disabled and
+  enabled originals. Require restoration only after runner teardown and fresh
+  ownership checks. Reject Android settings that match before shutdown but
+  differ on cold boot; retain all private evidence on uncertainty.
+- Using the exact scratch-installed launcher, boot and claim all three dedicated
+  devices, launch an app, inspect and interact from compact current snapshots,
+  capture/read a local PNG and close. Native creation and exact-port Android
+  boot remain guarded. Use app-less CLI open first where safe; choose the iOS
+  boot path before any runner/helper setting change.
+- While each original session remains usable, open the exact ID under a different
+  session from another workspace. Require JSON `DEVICE_IN_USE` with matching
+  live owner/target and `DEVICE_CLAIM_LIVE_OWNER` across daemons. Timeout,
+  uncertain ownership and pending recovery do not prove contention.
+- On each target use the ordinary OS software keyboard, with Android
+  `--no-test-ime`, to compose `にほん`, choose `日本` and read back committed text
+  as separate observations. Use full JSON snapshots without `-i` for current
+  keyboard rectangles and viewport
+  coordinates; inspect underlined composition, choose the candidate, and read
+  focused committed text plus screenshot without requiring a clearing-field blur.
+  Restore the recorded original keyboard/layout selection and remove only added
+  layouts.
+  Finished text insertion cannot substitute. If normal
+  input fails, diagnose, compare alternatives and obtain the owner's decision
+  before any workaround or completion claim.
+- On the native iOS path require boot, then guest defaults export of complete
+  keyboard/accessibility/NSGlobalDomain originals, then CLI open. Compare complete
+  keyboard/accessibility domains and relevant global keys; preserve unrelated
+  OS-managed availability caches. Preserve types and absence across all attributable helper/UI changes, skipping delete for an
+  already absent key. Capture `simctl listapps` and Android `pm list packages -3`
+  before first helper use; after CLI teardown remove only newly added verified
+  runner/snapshot helpers and check inventories before native shutdown. Restore
+  in-session changes, close, inspect shutdown/warnings and verify claim release
+  independently. Confirm the final runner exits, stopping only the test daemon
+  if required, then restore late writes under the native guard. Recheck persisted
+  keyboard/accessibility domains, relevant global keys and backing plists with
+  `plutil -p` after teardown/shutdown. On Android allow settings writes to settle,
+  shut down, repeat identity/claim/port/adb checks and cold-boot the same AVD with
+  `-no-snapshot`; compare before helper/app use, then shut down again.
+- Require all owned targets shut down, no remaining CLI claim, unrelated
+  identities/states unchanged, and every temporary setting restored (including
+  original absence). Stop remaining test daemons and remove scratch resources
+  after their last use; inspect only recorded own artifacts outside the daemon
+  state, never sweep shared agent-device caches. Keep raw evidence private and
+  report only sanitized per-target results and limits. These checks establish virtual-device evidence,
+  never physical-device or application regression testing.
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and
@@ -524,6 +597,7 @@ if test "$machine" = axmb; then
   awk '{
     line=$0
     gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
+    gsub(/\]\(https?:\/\/[^)]*\)/, "", line)
     if (line ~ /\]\([^)]*docs\//) print NR ":" $0
   }' "$mobile_guide"
 fi
