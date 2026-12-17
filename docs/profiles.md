@@ -57,7 +57,7 @@ All three machines receive sixteen files:
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: POSIX shell commands on macOS and PowerShell 7 commands on Windows.
+- `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
 - `~/.claude/settings.json`, `~/.claude/hooks/session-start.sh` and `~/.claude/statusline.sh`.

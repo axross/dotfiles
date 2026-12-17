@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child session in a new Rex pane and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child session in a named Rex tab by default and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -11,7 +11,7 @@ The machine agreement's `Sessions and Subagents` section
 owns the rules and the routing for a child session. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns the commands. This page keeps the reasons, the accepted risks and the dated
+owns naming commands for ordinary shells and children, placement, lookup and recovery. This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
 [Agent sessions](./sessions.md#subagents) covers subagents, which are a
@@ -36,11 +36,18 @@ focus on the knowledge and understanding that matter, and holds down the cost of
 re-reading the cache. A child session serves another purpose: a self-contained
 unit of work that needs its own dialogue with the human.
 
+A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
+
 ## Decisions
 
-These are the maintainer's decisions of 2026-12-15, given in session:
+The naming and placement decisions below were adopted on 2026-12-16 in [the approved plan](https://github.com/axross/dotfiles/issues/58). The remaining decisions were given in session on 2026-12-15:
 
-- A child session runs in a new pane of the same Rex session, with Codex or Claude Code. Outside Rex the parent asks the human.
+- Give every new Rex session, tab and pane a short purpose name, including ordinary shells and the initial tab and pane. A tool, number or path alone is insufficient. Preserve existing names.
+- Open each child in its own tab in the verified parent Rex session by default. Share only with an existing closely related child when comparison helps the human, such as dependent tasks or complementary investigations. Count all panes, including shells, immediately before splitting; only a known count of one to three qualifies. Full, unrelated or uncertain targets get a new tab. An unverifiable parent session stops the launch.
+- Recheck after splitting. A concurrent addition that exceeds four panes requires moving only the verified new child to a fresh named tab, without starting it twice, and checking both layouts. An uncertain identity or unsafe recovery keeps work in place and asks the human. Do not report success while the limit is exceeded or unverified.
+- Serialize launches and record session/window/block IDs separately from names and worktree identifiers. Reconcile partial creation and naming failures before retrying. Duplicate names never authorize a second launch, input or deletion. Report each child's names and IDs so the human can find it after an interruption.
+
+- Run the child with Codex or Claude Code in that same Rex session. Outside Rex the parent asks the human.
 - Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
 - The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
 - The human works with the child in its pane until its task ends. The child then reports to the parent by typing a prefixed line into the parent's pane, and the parent closes the pane.
@@ -53,6 +60,8 @@ These are the maintainer's decisions of 2026-12-15, given in session:
 - The deployed document is an OS-branched template, and its reports are guarded. Residual risks 1 to 4 below were accepted and are disclosed, without further mitigation.
 - A Codex child whose sandbox blocks a needed command asks the human to approve it in its pane. No launch flag is relaxed for this.
 - This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
+
+Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
 
 ## The report channel
 
@@ -120,9 +129,11 @@ worktree, and agents do not edit those files.
 
 ## How this meets Loop Engineering here
 
-A loop-driving parent records each child's pane label, worktree name and branch
-(relative, no ids or absolute paths) as created resources at its run-state
-checkpoints. The parent's release of them follows Loop Engineering's
+A loop-driving parent records each child's role, relative worktree name and branch
+only in public run state at its checkpoints. Rex purpose names, full
+session/window/block IDs, raw creation responses, process identities and
+absolute paths stay in private session state for launch reconciliation and
+cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
 [Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
 That section says release "is a later, separate entry … entered when a human
 message or a fresh session shows the change merged or closed", and its first
@@ -172,7 +183,7 @@ The protocol meets this repository's rules in these ways:
 
 ## Why the document is a template
 
-The commands differ by operating system: POSIX shell on macOS, PowerShell 7 on
+The Rex commands differ by operating system: Bash or Zsh on macOS, PowerShell 7 on
 Windows (process ancestry, `$LASTEXITCODE` checks, the sanitizer, and `Directory.Delete`
 instead of `rmdir`). One source with an OS branch renders each machine's file, and
 the deployed file names no project, no issue and no machine.
@@ -183,10 +194,13 @@ checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner))
 
 Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
 files once it is reached. If the global file counts toward it (an inference), this
-repository's own `AGENTS.md` is already cut today: before this change
+repository's own `AGENTS.md` could be cut. Historical measurements from the
+2026-12-15 introduction were as follows: before that change
 `~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
-`~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) is 23,661 bytes on
-`axmb` and the new section is 2,984 bytes. The section is held to at most 3,072
+`~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) was 23,661 bytes on
+`axmb` and the new section was 2,984 bytes. These are historical figures, not
+current measurements; use [Agreement text](../testing/verification-commands.md#agreement-text)
+to measure all three current renders and the combined figure. The section is held to at most 3,072
 bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
