@@ -172,7 +172,8 @@ App repositories own their build and run commands.
 ## Host Routing
 
 - **Claude Code:** `~/.claude/CLAUDE.md` imports this file and holds the Claude Code mechanics for meeting it.
-- **Codex and other hosts:** follow the runtime's current tool contracts. [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns how a question reaches the human.
+- **Codex:** After Professional Behavior and Effective Data Querying, MUST read [Waiting for required replies](~/.agents/docs/codex-questions.md) at every session start, including read-only work, before asking a question. After context loss, MUST re-read it before asking another.
+- **Other hosts:** follow the runtime's current tool contracts. [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns how a question reaches the human.
 
 ## Skill Maintenance
 

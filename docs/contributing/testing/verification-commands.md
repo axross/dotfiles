@@ -107,17 +107,17 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the fifteen common files plus four files on both Macs and one additional
+Check the sixteen common files plus four files on both Macs and one additional
 guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty entries on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+list has twenty-one entries on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
 Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 20 for `axmb`, 19 for `pbmb` and 18 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 21 for `axmb`, 20 for `pbmb` and 19 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 For `mobile-devices.md`, check that only `axmb` manages the guide and that both
@@ -344,7 +344,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty files on `axmb`, nineteen on `pbmb` and eighteen on `axpc`.
+   - The managed list has twenty-one files on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -486,22 +486,33 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   comparing unrelated states before/after. Report this as device smoke evidence,
   never application testing.
 
-Compare generated private-machine agreement text against
-`parsable|pbmb|caisoftware|PBRNR|PBESC`, which must not match:
+Check for work-only names in the applied scratch files on private machines.
+Run this block on each profile. It defines the helper for later checks and
+skips the private-machine check on `pbmb`.
 
 ```bash
-chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
-  grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
-chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" |
-  grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
-chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directories.md" |
-  grep -E 'parsable|pbmb|caisoftware|PBRNR|PBESC'
+check_absent() {
+  query_rc=0
+  grep "$@" || query_rc=$?
+  case "$query_rc" in
+    1) echo 'clean (grep status 1)'; return 0 ;;
+    0) echo 'unexpected match (grep status 0)'; return 1 ;;
+    *) echo "query error (grep status $query_rc)"; return 2 ;;
+  esac
+}
+if [ "$machine" != pbmb ]; then
+  check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
+    "$check_home/.agents/AGENTS.md" \
+    "$check_home/.agents/docs/rex.md" \
+    "$check_home/.agents/docs/mise-disposable-directories.md" \
+    "$check_home/.agents/docs/codex-questions.md"
+fi
 ```
 
-Run all three for `axmb` and `axpc` (the personal machines); no output is the passing
-result. The second and third commands cover `rex.md` and
-`mise-disposable-directories.md`, which the agreement links. With the same
-scratch setup, check the deployed mobile-device guide only on `axmb`. No output
+Expect `clean` on both private machines and no output on `pbmb`.
+A match or a read error fails the check.
+
+With the same scratch setup, check the deployed mobile-device guide only on `axmb`. No output
 from these searches is the passing result:
 
 ```bash
@@ -545,16 +556,57 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 ```
 
 The deployed procedures name no project, issue or machine and link no page under
-`docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires. Run
-this over the rendered `mise-disposable-directories.md` for each of the three
-machines; no output from either command is the passing result:
+`docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
+Check both guides below on all three machines, using the helper defined above.
+The link check saves grep output before filtering permitted home-relative links
+so a failed read cannot become a clean result. Extract links individually so
+a permitted link cannot hide another link on the same line.
 
 ```bash
-chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directories.md" |
-  grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]'
-chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mise-disposable-directories.md" |
-  grep -nE '\]\([^)]*docs/' | grep -vE '\]\(~/\.agents/docs/'
+check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
+  "$check_home/.agents/docs/mise-disposable-directories.md" \
+  "$check_home/.agents/docs/codex-questions.md" && {
+  query_rc=0
+  doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
+    "$check_home/.agents/docs/mise-disposable-directories.md" \
+    "$check_home/.agents/docs/codex-questions.md") || query_rc=$?
+  if [ "$query_rc" -eq 0 ]; then
+    check_absent -vF '](~/.agents/docs/' <<< "$doc_links"
+  elif [ "$query_rc" -eq 1 ]; then
+    echo 'clean (no docs links)'
+  else
+    echo "query error (grep status $query_rc)"
+    (exit "$query_rc")
+  fi
+}
 ```
+
+Expect `clean` from both checks. Treat every match or query error as a failed
+check and resolve it before proceeding.
+
+For `codex-questions.md`, verify that each rendered guide matches the source
+byte for byte and its home-relative skill and reference links resolve in the
+installed global set. Follow the conditional route in both agreements. Codex
+reads the guide at every session start after Professional Behavior and Effective
+Data Querying, including read-only work, and re-reads after context loss before
+asking again. Other hosts can skip it. Claude keeps its import and mechanism.
+Follow the project's Codex route through Host delivery to the active exception
+register and both named Loop clauses.
+
+Check each reply path:
+
+- A matching answer releases only the work it settles.
+- A partial answer without a lost prompt preserves answers and keeps the live prompt pending.
+- A partial answer with a lost remaining prompt recovers only outstanding applicable items.
+- Unrelated input and timeout trigger a recheck without resending a live prompt or supplying approval.
+- Cancellation and changed instructions trigger reassessment without supplying an answer.
+- A failed or unavailable wait leaves pending decisions unresolved at handoff.
+- A forced handoff preserves an answer route for outstanding questions.
+- Optional and synchronous questions follow their usual rules.
+- Agents without a human channel and waits for machine events stay outside this procedure.
+
+These are document checks. Report observed live controls separately and do not
+infer them from rendering.
 
 `rex.md` embeds Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
 embeds POSIX shell and PowerShell scripts. These procedures are their only callers, so

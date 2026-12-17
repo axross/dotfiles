@@ -1,15 +1,17 @@
 ---
 type: "Procedure"
 title: "Host delivery and reviewer selection"
-description: "Wait on CI and review across hosts, select subagents across hosts, use Codex subagents and record an unavailable role."
+description: "Wait for required Codex replies or CI and review results, select subagents across hosts and record an unavailable role."
 ---
 
 # Host delivery and reviewer selection
 
-Once the draft pull request opens, the authoring host determines how the run
-watches for a result. This guide holds the waiting rules for local and cloud
-sessions, the subagent assignments that apply across hosts, the Codex subagents
-and the record of an unavailable role. Claude Code's plan-gate confirmation, its
+Follow [Required interactive questions in Codex](#required-interactive-questions-in-codex)
+for a human reply and [Waiting on CI and Review](#waiting-on-ci-and-review)
+for machine results. Use [Subagents](#subagents) to select a role or
+[record an unavailable role](#record-an-unavailable-role).
+
+Claude Code's plan-gate confirmation, its
 waiting rules and its reviewer instances are in
 [Claude Code's entry guidance](../../../CLAUDE.md), and its subagent
 definitions are in [Agent Sessions](./sessions.md#subagents).
@@ -19,8 +21,10 @@ definitions are in [Agent Sessions](./sessions.md#subagents).
 The portable rule is
 [Loop Engineering's Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound).
 It owns subscription-first monitoring, the check-in condition, the ban on
-polling within a turn, the deadline and its budget resets, human waits, and
-teardown at each stop. This section owns what that rule leaves to the host.
+polling within a turn, the deadline and its budget resets, and teardown at each
+stop. Its human-wait rule applies subject to the
+[required interactive Codex question exception](#required-interactive-questions-in-codex).
+This section owns what that rule leaves to the host.
 A scheduler's expiry or cloud environment's lifetime is not that deadline.
 Authorization and recovery state belong to
 [Loop Engineering's scoped operation grants](../../../.agents/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).
@@ -144,6 +148,14 @@ to keep watching past a stop, including one the host delivers such as a
 subscription event, conflicts with this rule: the run reports the conflict and
 does not keep watching. Ending a watch works around no host prohibition or
 tool usage condition, which stay boundaries.
+
+## Required interactive questions in Codex
+
+Check the [active exception](../../governance/skill-exceptions/codex-human-waits.md)
+for eligibility and scope. When it applies, follow
+[Waiting for required replies](../../../config/dot_agents/docs/codex-questions.md).
+Keep dependent work on hold. In particular, wait for plan approval before
+implementing the change.
 
 ## Subagents
 
