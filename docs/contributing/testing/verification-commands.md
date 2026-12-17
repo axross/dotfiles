@@ -513,6 +513,11 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   interruption before CLI config exists. Check override rejection before status,
   jq-generated iOS/Android device pins, Android allowlist/testIme defaults,
   platform-specific flags, wrapper deadlines and retention of its required guard.
+  Reject wrong kind/guard in both platform selectors before provisioning/marker
+  writes. Inject an incompatible PATH adb and absent/decoy inherited package
+  variables; native paths must use the verified absolute adb and retained bundle.
+  Exercise both Apple boot routes with missing/pre-existing/new helpers, requiring
+  pre-helper inventory and a proven post-close cleanup route before cold CLI use.
 - Simulate a late accessibility write during close for absent, disabled and
   enabled originals. Require restoration only after runner teardown and fresh
   ownership checks. Reject Android settings that match before shutdown but
@@ -537,20 +542,6 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   Finished text insertion cannot substitute. If normal
   input fails, diagnose, compare alternatives and obtain the owner's decision
   before any workaround or completion claim.
-- On the native iOS path require boot, then guest defaults export of complete
-  keyboard/accessibility/NSGlobalDomain originals, then CLI open. Compare complete
-  keyboard/accessibility domains and relevant global keys; preserve unrelated
-  OS-managed availability caches. Preserve types and absence across all attributable helper/UI changes, skipping delete for an
-  already absent key. Capture `simctl listapps` and Android `pm list packages -3`
-  before first helper use; after CLI teardown remove only newly added verified
-  runner/snapshot helpers and check inventories before native shutdown. Restore
-  in-session changes, close, inspect shutdown/warnings and verify claim release
-  independently. Confirm the final runner exits, stopping only the test daemon
-  if required, then restore late writes under the native guard. Recheck persisted
-  keyboard/accessibility domains, relevant global keys and backing plists with
-  `plutil -p` after teardown/shutdown. On Android allow settings writes to settle,
-  shut down, repeat identity/claim/port/adb checks and cold-boot the same AVD with
-  `-no-snapshot`; compare before helper/app use, then shut down again.
 - Require all owned targets shut down, no remaining CLI claim, unrelated
   identities/states unchanged, and every temporary setting restored (including
   original absence). Stop remaining test daemons and remove scratch resources
@@ -558,6 +549,30 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   state, never sweep shared agent-device caches. Keep raw evidence private and
   report only sanitized per-target results and limits. These checks establish virtual-device evidence,
   never physical-device or application regression testing.
+
+#### Restore and verify mobile devices
+
+Run these steps in order, retaining the native guard:
+
+1. Before helper use, save complete keyboard/accessibility/NSGlobalDomain
+   originals and app inventories. Native iOS exports follow boot and precede CLI
+   open. Cold CLI iOS must first prove app-less open and capture `listapps`
+   before a runner; choose native preboot if post-close restoration or helper
+   removal needs a running device. Reuse Android `$work/packages.before.txt`.
+2. Restore in-session changes and close; independently verify claim release,
+   shutdown results and final runner exit, stopping only the verified test daemon
+   if required. Compare complete keyboard/accessibility domains and relevant
+   global keys. Restore attributable differences with original types/absence,
+   skipping delete for an already absent key and preserving unrelated OS caches.
+3. Compare inventories and remove only newly added verified runner/snapshot
+   helpers through checked, bounded native commands. Preserve pre-existing
+   helpers. App-build removal needs the independently retained bundle plus
+   matching install/absence/cleanup-authority evidence in normal and fresh shells;
+   missing or inherited identifiers never authorize uninstall.
+4. Verify shutdown and persistence. On iOS compare backing plists with `plutil -p`.
+   On Android allow settings writes to settle, shut down, repeat identity/claim/
+   port/server checks, cold-boot the same AVD with `-no-snapshot`, compare originals
+   before helper/app use, and shut down again.
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and
