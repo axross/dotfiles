@@ -1,72 +1,53 @@
 # Waiting for required replies in Codex
 
-Keep a required question answerable in its original controls while waiting for
-the human's reply, where the current host and project permit it. Ending the
-turn can remove those controls and make the human reconstruct several answers
-in chat. This procedure applies only to Codex sessions with a human reply
-channel.
+Ending a turn can close the question controls before the human answers.
+Keep the turn open when the project and host allow it. A client may still
+close its controls.
 
 [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns
-question content, route selection, delivery, recovery and handoff. Read its
-[Asking the Human](~/.agents/skills/professional-behavior/references/asking-the-human.md)
-reference when asking or recovering a question. This guide adds the active-turn
-wait. It grants no approval or operation authority.
+[how to ask and deliver questions](~/.agents/skills/professional-behavior/references/asking-the-human.md).
+If the project requires ending the turn for a human wait, hand off unless it
+explicitly permits an exception.
 
-## Check whether an active-turn wait applies
+## When to wait
 
-Use this procedure only after an eligible `request_user_input_async` call has
-returned an acceptance receipt for a required reply. A receipt confirms
-submission, not an answer. Check the runtime's current tool contracts. The human's
-reply must be able to reach the active turn and interrupt its wait.
+Use this procedure only for a required human reply after
+`request_user_input_async` accepts the question. The host must be able to
+deliver a reply to the active turn and interrupt the wait. Keep dependent
+work on hold. A submission receipt or elapsed time never supplies approval.
 
-Project rules still govern progression. A project that requires a human wait
-to end the turn requires a handoff unless it explicitly permits an exception.
-Keep work that needs the answer blocked, including implementation that needs
-plan approval. This procedure does not relax approval requirements.
+Keep the existing rules for these cases:
 
-Optional questions, synchronous prompts, agents without a human channel, and
-waits for CI, automated reviews or workers are outside this procedure. Follow
-their existing rules. Do not use this wait as a substitute for machine-event
-subscriptions or permission to monitor them.
+- Optional questions and synchronous prompts.
+- Agents without a human reply channel.
+- CI and automated reviews.
+- Worker completion and other machine events.
 
-## Wait and reconcile replies
+## Wait in the current turn
 
-Follow these steps while the required reply remains pending.
+Repeat these steps while a required question remains open:
 
-1. Preserve the accepted question, its choices and every open decision. Finish
-   permitted independent work while holding dependent work.
-2. Use the runtime's input-interruptible `clock.sleep` in the same active turn
-   once independent work is exhausted and a required reply is still pending,
-   where available and permitted. Pass a valid duration in milliseconds within
-   its current contract, for example, `1800000` when that duration is allowed.
-   Follow any stricter host limit. Do not substitute shell sleep or polling.
-3. Inspect incoming messages after every wake, including timeout, unrelated
-   input and a partial reply. Match answers to each open decision. Preserve
-   all received answers, recompute which questions still apply, and continue
-   only work those answers release. A report of clicking a choice without its
-   matching answer does not settle the decision.
-4. Keep waiting only for still-required, applicable replies. A live prompt is
-   not resent merely because time passed, another message arrived or only some
-   answers arrived. If all required decisions are settled, resume the next
-   permitted action. Elapsed time and silence never supply approval.
+1. Finish authorized independent work. Preserve each open decision and its choices.
+2. Use `clock.sleep` if a reply is still required and the runtime permits it.
+   Pass a supported duration in milliseconds, such as `1800000` for 30 minutes.
+   Never substitute shell sleep or polling.
+3. Check for replies on every wake, even after a timeout or unrelated input.
+   Match answers to the open decisions and retain every answer received.
+4. Reassess which questions still apply. Resume only the work the answers
+   release. If a live prompt still needs a reply, wait again without resending it.
 
-## Recover a lost question or hand off
+## Interruptions and handoff
 
-If the human reports some answers and says the remaining controls disappeared,
-first retain the answers and recompute the outstanding applicable questions.
-Recover only those missing items under
+Honor a stop request or changed instruction immediately. A timeout or partial
+answer alone does not mean a prompt was lost.
+
+If a prompt disappears or delivery fails, follow
 [Recovering an Unanswered Question](~/.agents/skills/professional-behavior/references/asking-the-human.md#recovering-an-unanswered-question).
-A timeout, unrelated input or partial answer alone is no evidence of loss.
+When a partial reply reports lost controls, keep the answers and recover only
+the missing questions that still apply. Cancellation leaves open decisions unresolved.
 
-Honor a stop or changed instruction immediately. Reassess the open decisions
-against the new scope. Cancellation supplies no answer. Use Professional
-Behavior's recovery rules for prompts that are missing, closed, cancelled,
-errored or ended without an answer. Failed delivery, missing tools and unknown outcomes leave the
-required decisions unresolved and dependent work blocked.
-
-If input-interruptible waiting is unavailable, fails, becomes prohibited, or
-the host forces a handoff, stop waiting and report the limitation. At handoff,
-leave each outstanding applicable question answerable in text with its choices
-and consequences unless continued access to its controls is confirmed. Follow
-[Returning a Question You Cannot Ask](~/.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
-when the human cannot be reached.
+If waiting fails or is unavailable, report the limitation and hand off.
+At handoff, restate outstanding questions with their choices and consequences
+unless continued access to the controls is confirmed. Keep dependent work
+blocked until the human answers. If you cannot reach the human, follow
+[Returning a Question You Cannot Ask](~/.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask).

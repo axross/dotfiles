@@ -18,7 +18,7 @@ The exception changes only when the turn ends. Dependent work remains blocked.
 The project lockfile records Loop Engineering from `axross/skills` at
 `864b6e64850530246ef8f2338df34abc8a9094bc`, computed hash
 `d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`.
-The affected rules at that adoption revision are listed below.
+Apply this exception to the following two rules only:
 
 - [Advance or Stop](../../../.agents/skills/loop-engineering/references/phase-progression.md#advance-or-stop) says “MUST end the turn for a human wait”.
 - [Waiting Bound](../../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound) states “Human waits end the turn and are never polled.”
@@ -37,17 +37,15 @@ redistribute the installed skills.
 The departure covers only required interactive Codex questions in dotfiles.
 Professional Behavior still owns asking, delivery, recovery and handoff.
 Approval requirements, including plan approval before implementation, remain
-in force. A receipt, silence, elapsed time or failed delivery never supplies an
-answer. CI, review, worker and other machine-event waits keep their existing
-rules. This exception grants no watch or scheduling authority. Other hosts and
+in force. Neither a submission receipt nor silence supplies an answer.
+Machine-event waits keep their existing rules, including waits for CI and
+workers. This exception grants no watch or scheduling authority. Other hosts and
 other repositories receive no exception from this decision.
 
-Missing tools, a failed wait, a stop request or a required handoff use the
-question procedure's unresolved-decision and recovery rules. Static rendering
+Follow the question procedure if the wait cannot continue. Static rendering
 can verify the reading route, not whether every model follows it or every
 client preserves controls. No live-client guarantee is claimed.
 
-Reassess against both installed clauses when the skill revision changes, when
-question delivery or input-interruptible waiting changes, or when observed
-client behavior invalidates the workaround. Narrow or remove the exception
+Reassess both clauses whenever the skill revision or host behavior changes.
+Include any observed loss of controls during a wait. Narrow or remove the exception
 when the conflict ends, following the [register policy](./register-policy.md).

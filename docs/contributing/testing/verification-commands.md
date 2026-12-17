@@ -486,9 +486,9 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   comparing unrelated states before/after. Report this as device smoke evidence,
   never application testing.
 
-Check the already-applied scratch files for private-machine names. Define this
-helper in the scratch setup shell on all three machines. It distinguishes a clean grep status
-of 1 from matches (0) and read or command errors (greater than 1).
+Check for work-only names in the applied scratch files on private machines.
+Run this block on each profile. It defines the helper for later checks and
+skips the private-machine check on `pbmb`.
 
 ```bash
 check_absent() {
@@ -500,19 +500,19 @@ check_absent() {
     *) echo "query error (grep status $query_rc)"; return 2 ;;
   esac
 }
-check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
-  "$check_home/.agents/AGENTS.md" \
-  "$check_home/.agents/docs/rex.md" \
-  "$check_home/.agents/docs/mise-disposable-directories.md" \
-  "$check_home/.agents/docs/codex-questions.md"
+if [ "$machine" != pbmb ]; then
+  check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
+    "$check_home/.agents/AGENTS.md" \
+    "$check_home/.agents/docs/rex.md" \
+    "$check_home/.agents/docs/mise-disposable-directories.md" \
+    "$check_home/.agents/docs/codex-questions.md"
+fi
 ```
 
-Run the private-name command only for `axmb` and `axpc`. For `pbmb`, define
-only the helper for the later checks. Expect `clean`, with no
-matches or errors. The command covers the agreement and all three shared guides.
+Expect `clean` on both private machines and no output on `pbmb`.
+A match or a read error fails the check.
 
-With the same
-scratch setup, check the deployed mobile-device guide only on `axmb`. No output
+With the same scratch setup, check the deployed mobile-device guide only on `axmb`. No output
 from these searches is the passing result:
 
 ```bash
@@ -593,15 +593,17 @@ asking again. Other hosts can skip it. Claude keeps its import and mechanism.
 Follow the project's Codex route through Host delivery to the active exception
 register and both named Loop clauses.
 
-Walk the guide through this checklist.
+Check each reply path:
 
 - A matching answer releases only the work it settles.
 - A partial answer without a lost prompt preserves answers and keeps the live prompt pending.
 - A partial answer with a lost remaining prompt recovers only outstanding applicable items.
 - Unrelated input and timeout trigger a recheck without resending a live prompt or supplying approval.
 - Cancellation and changed instructions trigger reassessment without supplying an answer.
-- Missing tools, a failed wait and forced handoff leave decisions unresolved and questions answerable.
-- Optional and synchronous questions, agents without a human channel and machine-event waits remain excluded.
+- A failed or unavailable wait leaves pending decisions unresolved at handoff.
+- A forced handoff preserves an answer route for outstanding questions.
+- Optional and synchronous questions follow their usual rules.
+- Agents without a human channel and waits for machine events stay outside this procedure.
 
 These are document checks. Report observed live controls separately and do not
 infer them from rendering.
