@@ -6,8 +6,10 @@ description: "Which document owns a new or changed claim about this repository, 
 
 # Placing a documentation change
 
-The documentation is read in the checkout only; no separate manual is
-published. `docs/` is an [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md)
+The repository has two documentation collections. Contributors read `docs/`
+in the checkout. Agents receive a separate collection at `~/.agents/docs/`
+through the [scratch-home render and apply procedure](./testing/verification-commands.md#render-a-machine-in-a-scratch-home)
+while developing, and through chezmoi apply after integration. `docs/` is an [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md)
 bundle maintained with the project's `living-project-documentation` skill. Every
 page except an index starts with frontmatter giving its `type`, `title` and
 `description`; the description states the page's scope. The [root index](../index.md)
@@ -23,7 +25,7 @@ Put a claim where the person who needs it would look:
 - **`CLAUDE.md`** imports `AGENTS.md` and holds only what differs for Claude Code, such as how its tools start a subagent.
 - **`REVIEW.md`** holds the rules a posted review applies.
 - **`docs/`** owns how the repository and its tools behave, the procedures for operating them, and the reasons for its design.
-- **`config/dot_agents/docs/`** holds deployed machine documents that the machine agreement links, such as `~/.agents/docs/rex.md`. Unlike the checkout-only `docs/`, they are deployed to the selected machines' homes, so they name no project, issue or machine, and link no page under `docs/`. A selectively deployed guide has a matching agreement-link condition and ignore rule; `mobile-devices.md` is deployed only to `axmb`.
+- **`config/dot_agents/docs/`** holds deployed machine documents that the machine agreement links, such as `~/.agents/docs/rex.md`. Unlike the checkout-only `docs/`, they are deployed to the selected machines' homes, so they name no project, issue or machine, and link no page under `docs/`. Its `index.md.tmpl` renders an OKF 0.3 root index with entries for exactly the managed guides. Each guide is a Procedure that owns actions, prerequisites and recovery. The agreement owns mandatory reading. Keep their existing paths and headings usable. Use relative links within this collection. For separately installed agreements or skill references, state the exact literal home path and section to open as a runtime prerequisite. These resources are outside the bundle. A selectively deployed guide has matching index and agreement-link conditions and an ignore rule. `mobile-devices.md` is deployed only to `axmb`.
 
 Keep a decision's reason beside the decision. A claim that was observed
 with a specific tool version names that version.
@@ -153,14 +155,16 @@ The block works in bash and zsh, also when run again in the same shell, and
 ends with the check's own exit status: 0 when it passes, 1 for findings to
 fix, and 2 when the check could not run. A failed setup step also ends with 2.
 
-If the block printed a scratch directory, whatever the exit status, [remove
-it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
+After its last check, if the block printed a scratch directory, whatever the
+exit status, [remove it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
 the block printed. The skill's [validators
 reference](../../.agents/skills/living-project-documentation/references/validators.md),
 at the revision `skills-lock.json` records, still removes through
 `$validator_tmp`, which Claude Code's permission check can deny to a background
 subagent; run this page's block and remove by its printed path instead.
 Reassess this note when the skill is refreshed.
+
+When changing deployed guides, for each clean rendered collection also run [Deployed guide collection](./testing/verification-commands.md#deployed-guide-collection). Check the delivered files without a checkout source root. Checking source templates does not verify their selected links.
 
 The scratch directory's parent is resolved with `pwd -P` before `mktemp`
 creates the directory, so the printed path is the resolved one that `npm ci`

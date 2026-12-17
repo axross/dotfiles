@@ -1,3 +1,9 @@
+---
+type: "Procedure"
+title: "Dedicated mobile devices"
+description: "Prepare and claim dedicated simulators or emulators, operate from current evidence and recover with ownership checks."
+---
+
 # Dedicated mobile devices
 
 Use this guide as an agent operating reusable test devices on this Mac. Success
@@ -7,10 +13,15 @@ Node, Xcode's selected command-line tools and the installed Android SDK. App
 repositories own build/run commands, accounts and test frameworks; read their
 guidance before installing a build.
 
-Follow [the machine agreement](~/.agents/AGENTS.md) for tool installation and
-mise trust. Missing prerequisites mean stop, not download, license acceptance
+Follow the machine agreement at `~/.agents/AGENTS.md`, section "Installing Tools",
+for tool installation and mise trust. Missing prerequisites mean stop, not download, license acceptance
 or target substitution. Do not reset, erase, delete or adopt a device by default.
 Keep UDIDs, logs, screenshots and app data local. Do not put them in reports.
+
+Start with [prerequisites](#discover-prerequisites), then the
+[native guard](#guard-native-work) and [daemon startup checks](#check-every-daemon-startup)
+before provisioning or operating. Use [recovery and cleanup](#recover-and-clean-up)
+after interruption. Retained ownership evidence is required there too.
 
 ## Reusable task request
 
@@ -275,8 +286,8 @@ and both children: only `ENOENT` means missing; every other metadata error stops
 even when the main path exists. A symlinked parent or child is not followed.
 Check installed version/help through that executable with the explicit bootstrap
 config below against the
-[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/commands.md)
-and [sessions](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/sessions.md).
+[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/commands.md)
+and [sessions](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/sessions.md).
 If latest differs, recheck the installed contract before use; stop for a decision
 when this workflow no longer holds. First inspect the actual mise launcher and
 its bound Node: use the machine agreement's trust/install rules before mise or
@@ -903,7 +914,7 @@ log, reverse mapping, removal and shutdown. Its internal `android_live` identity
 probe necessarily calls the same absolute adb after server preflight. Host-wide
 version/inventory checks use that adb and server preflight without a device.
 
-Before CLI Android work, check its own resolver too: [v0.22.5 SDK setup](https://github.com/callstack/agent-device/blob/v0.22.5/packages/platform-android/src/sdk.ts)
+Before CLI Android work, check its own resolver too: [v0.22.5 SDK setup](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/packages/platform-android/src/sdk.ts)
 prepends detected SDK tool directories to the daemon's PATH. Confirm the
 installed contract and this fresh daemon's SDK environment resolve the same
 `$ANDROID_HOME/platform-tools/adb`; another root, cached daemon environment or

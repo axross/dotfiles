@@ -1,0 +1,44 @@
+---
+okf_version: "0.3"
+title: "Machine guides"
+description: "Find the installed procedure for Rex sessions, disposable mise directories and required Codex replies."
+---
+
+# Machine guides
+
+Choose the task you need on this machine. The agreement at
+`~/.agents/AGENTS.md` (also installed at `~/.codex/AGENTS.md`) owns required
+reading and authority. Browsing this index is optional.
+
+## Rex sessions
+
+Choose ordinary naming or the child launch and recovery steps:
+
+- [Name an ordinary session, tab or pane](./rex.md#name-sessions-tabs-and-panes).
+- [Check parent and child identity](./rex.md#am-i-a-parent-or-a-child), choose [launch arguments](./rex.md#launch-arguments) and [start a child](./rex.md#start-the-child).
+- [Recover a child's location](./rex.md#record-and-recover-the-child-location) or [handle launch failure](./rex.md#launch-failure).
+- [Receive reports](./rex.md#receiving-reports) and [release resources](./rex.md#clean-up) using the decision table.
+
+## mise directories
+
+Establish eligibility and limits before trusting or installing:
+
+- [Check disposable-directory eligibility](./mise-disposable-directories.md#what-counts-as-a-disposable-directory), including the [child worktree exclusion](./mise-disposable-directories.md#child-session-worktrees).
+- [Check before trusting](./mise-disposable-directories.md#before-trusting), apply the [limits](./mise-disposable-directories.md#limits) and [record installs](./mise-disposable-directories.md#install-and-record).
+- [Hand back records](./mise-disposable-directories.md#hand-back) or [clean up trust, directories and versions](./mise-disposable-directories.md#clean-up).
+
+## Required Codex replies
+
+Follow the route for live controls or recover only unanswered decisions:
+
+- [Check when waiting applies](./codex-questions.md#when-to-wait) and [keep a live question pending](./codex-questions.md#wait-in-the-current-turn).
+- [Recover lost controls or hand off unanswered decisions](./codex-questions.md#interruptions-and-handoff), retaining partial answers.
+{{ if eq .machine "axmb" }}
+## Dedicated mobile devices
+
+Check prerequisites and ownership before acting, including during recovery:
+
+- [Check device prerequisites](./mobile-devices.md#discover-prerequisites), [guard native work](./mobile-devices.md#guard-native-work) and [check daemon startup](./mobile-devices.md#check-every-daemon-startup).
+- [Claim and operate a device](./mobile-devices.md#claim-launch-and-operate-with-the-cli) from current UI evidence.
+- [Recover and clean up](./mobile-devices.md#recover-and-clean-up) with retained ownership evidence. Stop when ownership is uncertain.
+{{ end -}}

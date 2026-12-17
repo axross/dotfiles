@@ -1,6 +1,12 @@
+---
+type: "Procedure"
+title: "Disposable directories"
+description: "Check eligibility for the mise disposable-directory exception, record trust and installs, hand back records and clean up."
+---
+
 # Disposable directories
 
-This document is the procedure for the disposable-directory exception in the machine agreement's Installing Tools section, [`~/.agents/AGENTS.md`](~/.agents/AGENTS.md). The agreement holds the rule and the events at which to read this document; this document holds the conditions, the record and the cleanup. A session that has read it keeps it in force for its context and reads it again after a context loss.
+This document is the procedure for the disposable-directory exception in the machine agreement's Installing Tools section, `~/.agents/AGENTS.md`. The agreement holds the rule and the events at which to read this document; this document holds the conditions, the record and the cleanup. A session that has read it keeps it in force for its context and reads it again after a context loss.
 
 {{ if eq .chezmoi.os "windows" -}}
 Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; the last section says what was observed. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so the blocks check `$LASTEXITCODE` after the commands that matter. A host's shell tool may not keep functions or variables between calls, so run the helper block below in the same invocation (one tool call) as each block that uses it, ahead of that block.
@@ -8,6 +14,12 @@ Its commands are PowerShell 7 commands, for this machine. They are the expected 
 Its commands are POSIX shell commands (bash or zsh), for this machine. A host's shell tool may not keep functions or variables between calls, so run the helper block below in the same invocation (one tool call) as each block that uses it, ahead of that block. The commands use `-C` and `git -C` and never `cd`, because in a shell with mise activation a `cd` makes mise track the directory's config.
 {{ end -}}
 The machine agreement's Installing Tools rules still govern every tool this document names.
+
+Start with [eligibility](#what-counts-as-a-disposable-directory), including the
+[child session worktree exclusion](#child-session-worktrees), before using the
+[trust checks](#before-trusting). Keep the [helpers](#helpers) in the same shell
+invocation as their callers. Success includes [recorded installs](#install-and-record)
+and [cleanup](#clean-up). Use [Hand back](#hand-back) when another holder must finish.
 
 ## What counts as a disposable directory
 
@@ -17,7 +29,7 @@ The temporary areas are the host's session scratch area and the OS temporary dir
 
 A **copy** is either of these, and never a copy of third-party content:
 
-- **A linked git worktree** whose source passes the trusted-source test. Its source is the first entry of `git -C <candidate> worktree list --porcelain -z`; its own root (`git -C <candidate> rev-parse --show-toplevel`) is not that first entry; and `git -C <source> worktree list --porcelain -z` lists it. Every comparison uses the agreement's path rule. Whoever created the worktree does not matter. A child session's worktree under [Rex child sessions](~/.agents/docs/rex.md) is no copy; see [Child session worktrees](#child-session-worktrees).
+- **A linked git worktree** whose source passes the trusted-source test. Its source is the first entry of `git -C <candidate> worktree list --porcelain -z`; its own root (`git -C <candidate> rev-parse --show-toplevel`) is not that first entry; and `git -C <source> worktree list --porcelain -z` lists it. Every comparison uses the agreement's path rule. Whoever created the worktree does not matter. A child session's worktree under [Rex child sessions](./rex.md) is no copy; see [Child session worktrees](#child-session-worktrees).
 - **A clone** that the agent made in the current work, strictly inside a temporary area, from a trusted local checkout or that checkout's `origin` remote.
 
 A **work directory** is a directory that the agent created for the current work, strictly inside a temporary area. A copy placed there is a copy.
@@ -31,7 +43,7 @@ The exception never covers a copy whose checked-out content comes from a third p
 
 ### Child session worktrees
 
-A child session's worktree under [Rex child sessions](~/.agents/docs/rex.md) is outside the exception. A session recognises it by observable facts: a session whose `REX_PARENT_BLOCK` environment variable is set and non-empty never applies the exception to any linked worktree, and a parent treats a worktree that it created for a child under that document the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, until a child session's install record is handed to its parent. A session with `REX_PARENT_BLOCK` set still applies the exception to a clone or work directory that it creates itself.
+A child session's worktree under [Rex child sessions](./rex.md) is outside the exception. A session recognises it by observable facts: a session whose `REX_PARENT_BLOCK` environment variable is set and non-empty never applies the exception to any linked worktree, and a parent treats a worktree that it created for a child under that document the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, until a child session's install record is handed to its parent. A session with `REX_PARENT_BLOCK` set still applies the exception to a clone or work directory that it creates itself.
 
 ## Helpers
 
@@ -430,7 +442,7 @@ The record goes where the work keeps its state, as relative entries only: no abs
 
 Before it returns, an agent removes each clone and work directory that it created, as the cleanup below sets out. Its report hands its caller only the record of the directories that remain, and the version list.
 
-A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](~/.agents/docs/rex.md), whose filter removes `@` and `/`. A session with no caller to receive its record, no report to a human and no run state that holds the record removes the directory or asks the human before it ends.
+A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](./rex.md), whose filter removes `@` and `/`. A session with no caller to receive its record, no report to a human and no run state that holds the record removes the directory or asks the human before it ends.
 
 ## Clean up
 
@@ -474,7 +486,7 @@ The block takes the directory's kind, `worktree`, `clone` or `workdir`, and reje
 
 When the path is gone and nothing occupies it or its worktree root, the holder recreates the path as an empty directory, untrusts it with that directory as `-C` and `--` before the path, and removes only the levels it created, one at a time and non-recursively. `mise trust --show` does not list the recreated empty directory as trusted, but untrusting it removes the record. The report says that the untrust of a recreated path was issued.
 
-**Occupied** means that anything exists at the path or at the directory's own top directory (the worktree root, for a worktree). For a worktree only, it also means that the source's `git worktree list --porcelain` has an entry there. If anything occupies the path, keep that record and report it. A recorded subdirectory that vanished inside a directory that still exists is likewise kept and reported. This worktree root is a different thing from the `<repo>.worktrees` directory that [Rex child sessions](~/.agents/docs/rex.md) calls `root`.
+**Occupied** means that anything exists at the path or at the directory's own top directory (the worktree root, for a worktree). For a worktree only, it also means that the source's `git worktree list --porcelain` has an entry there. If anything occupies the path, keep that record and report it. A recorded subdirectory that vanished inside a directory that still exists is likewise kept and reported. This worktree root is a different thing from the `<repo>.worktrees` directory that [Rex child sessions](./rex.md) calls `root`.
 
 When the only evidence is a `prunable` entry for this worktree, and the holder or its parent created the worktree, the holder prunes only when `git -C <source> worktree list --porcelain -z` shows exactly one `prunable` entry and that entry's path matches this worktree's path by the path rule (resolving the nearest existing ancestor of the gone path and appending the rest). It then lists again and checks that the entry is gone. Otherwise, or when the source listing fails, the path counts as occupied, and the holder keeps the record and reports it.
 

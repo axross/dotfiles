@@ -30,7 +30,7 @@ union.
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](#codex-preferences-and-local-state). |
-| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text), and for an added or removed file under `config/dot_agents/docs/` the [Deployed file list](#deployed-file-list). |
+| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text), [Deployed guide collection](#deployed-guide-collection) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
@@ -107,18 +107,20 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the sixteen common files plus four files on both Macs and one additional
+Check the seventeen common files plus four files on both Macs and one additional
 guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-one entries on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
+list has twenty-two entries on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
 Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 21 for `axmb`, 20 for `pbmb` and 19 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 22 for `axmb`, 21 for `pbmb` and 20 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
+
+For the index and procedures, run [Deployed guide collection](#deployed-guide-collection).
 
 For `mobile-devices.md`, check that only `axmb` manages the guide and that both
 of its agreements link to `~/.agents/docs/mobile-devices.md`. Confirm the other
@@ -362,7 +364,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-one files on `axmb`, twenty on `pbmb` and nineteen on `axpc`.
+   - The managed list has twenty-two files on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -676,7 +678,7 @@ Expect `clean` from both checks. Treat every match or query error as a failed
 check and resolve it before proceeding.
 
 For `codex-questions.md`, verify that each rendered guide matches the source
-byte for byte and its home-relative skill and reference links resolve in the
+byte for byte and its home-relative skill and reference paths and named sections resolve in the
 installed global set. Follow the conditional route in both agreements. Codex
 reads the guide at every session start after Professional Behavior and Effective
 Data Querying, including read-only work, and re-reads after context loss before
@@ -834,6 +836,42 @@ fi
 `skill sets match` is the passing result; otherwise each `diff` shows the names
 that one list lacks, with `<` for the lockfile. Global skill bodies are never committed;
 see [Global skill bodies stay out of the repository](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
+
+### Deployed guide collection
+
+Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
+bundle. Use a clean home for this check. Test preservation of unrelated excluded
+files separately so they do not become part of the bundle under inspection.
+The index lists four guides on `axmb` and three on `pbmb` and `axpc`. Confirm
+that each index destination is managed, each managed guide is reached, and no
+excluded guide is listed. The agreement's index link is optional on both copies.
+
+Prepare the pinned validator once with [Check the docs](../documentation.md#check-the-docs).
+Retain `validator_tmp` and use the scratch render's `check_home` for each profile:
+
+```sh
+PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
+```
+
+Require exit 0 and zero errors, without `--source-root`. The check runs offline
+after setup. Confirm the installed destinations and Procedure types separately.
+A format check cannot decide whether a link answers the reader's question.
+Compare existing headings and fenced examples with the pre-change render.
+Follow these routes from the index and their original agreement callers:
+
+- Check Rex naming, parent/child identity, launch failure, location recovery and cleanup.
+- Check mise eligibility, the child worktree exclusion, handback and cleanup.
+- Check Codex live prompts, partial replies, lost controls and handoff.
+- Check mobile prerequisites, ownership checks and recovery on `axmb`.
+
+Open each external citation from the delivered guide and verify its pinned
+revision and cited file. Open literal installed prerequisite paths and their
+named sections. Their runtime availability is separate from offline bundle
+links. Keep all mandatory reads, authority and stop conditions intact. Report
+live controls, native Windows and device evidence separately.
+Remove every scratch directory after its last check, including the validator
+setup directory, as [Remove a scratch directory](#remove-a-scratch-directory)
+describes.
 
 ### Documentation
 
