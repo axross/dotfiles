@@ -59,13 +59,16 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive seventeen files:
+All three machines receive twenty files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear only on `axmb`.
+- `~/.agents/docs/installing-tools.md`, the conditional tool rules, including implicit installs and failures.
+- `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
+- `~/.agents/docs/rex-naming.md`, ordinary Rex naming, platform prerequisites and partial-creation recovery.
 - `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
@@ -77,9 +80,9 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making twenty-one payloads on `pbmb`. The private Mac
+`~/.config/karabiner/karabiner.json`, making twenty-four payloads on `pbmb`. The private Mac
 `axmb` also receives
-`~/.agents/docs/mobile-devices.md`, making twenty-two files. That guide owns the
+`~/.agents/docs/mobile-devices.md`, making twenty-five files. That guide owns the
 dedicated simulator and emulator workflow and is linked only from the `axmb`
 index and agreements. It is ignored on `pbmb` and `axpc`, preserving any unrelated file
 already at that path. Both Macs also create
@@ -93,7 +96,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the seventeen common payloads, making twenty. Its
+PowerShell 5.1), to the twenty common payloads, making twenty-three. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,

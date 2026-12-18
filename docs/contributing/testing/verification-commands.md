@@ -107,17 +107,17 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the seventeen common files plus four files on both Macs and one additional
+Check the twenty common files plus four files on both Macs and one additional
 guide on `axmb`, or three additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-two entries on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
+list has twenty-five entries on `axmb`, twenty-four on `pbmb` and twenty-three on `axpc`.
 Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 22 for `axmb`, 21 for `pbmb` and 20 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 25 for `axmb`, 24 for `pbmb` and 23 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 For the index and procedures, run [Deployed guide collection](#deployed-guide-collection).
@@ -364,7 +364,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-two files on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
+   - The managed list has twenty-five files on `axmb`, twenty-four on `pbmb` and twenty-three on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -596,6 +596,9 @@ if [ "$machine" != pbmb ]; then
   check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
     "$check_home/.agents/AGENTS.md" \
     "$check_home/.agents/docs/rex.md" \
+    "$check_home/.agents/docs/rex-naming.md" \
+    "$check_home/.agents/docs/installing-tools.md" \
+    "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md"
 fi
@@ -626,9 +629,9 @@ The guide checks use `$machine`, `$check_tmp`, `$check_home` and `check_args`
 from [the scratch setup](#render-a-machine-in-a-scratch-home); the other profiles
 skip this excluded target. Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
-skill link in the rendered text is a home-relative path. `rex.md` and
+skill link in the rendered text is a home-relative path. `rex.md`, `rex-naming.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
-each rendered file for `axmb` (Bash/Zsh blocks in `rex.md`, POSIX shell
+each rendered file for `axmb` (Bash/Zsh blocks in the Rex guides, POSIX shell
 blocks in `mise-disposable-directories.md`) and for `axpc` (PowerShell blocks). The
 `Sessions and Subagents` section is at most 3,072 bytes, measured from its
 heading to the next heading in the rendered agreement:
@@ -636,6 +639,14 @@ heading to the next heading in the rendered agreement:
 ```bash
 chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
+```
+
+Measure the disposable-directory core from its heading to the next heading;
+it is at most 1,536 bytes on every profile:
+
+```bash
+awk '/^### Disposable-directory read triggers/{f=1} f&&/^## /{exit} f' "$check_home/.agents/AGENTS.md" | wc -c
+wc -c "$check_home/.agents/AGENTS.md" AGENTS.md
 ```
 
 The whole rendered agreement is at most 32,768 bytes on each of the three
@@ -650,17 +661,24 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
-Check both guides below on all three machines, using the helper defined above.
+Check the naming, installation, GitHub wait, disposable-directory and Codex
+reply guides on all three machines, using the helper defined above.
 The link check saves grep output before filtering permitted home-relative links
 so a failed read cannot become a clean result. Extract links individually so
 a permitted link cannot hide another link on the same line.
 
 ```bash
 check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
+  "$check_home/.agents/docs/rex-naming.md" \
+  "$check_home/.agents/docs/installing-tools.md" \
+  "$check_home/.agents/docs/github-waits.md" \
   "$check_home/.agents/docs/mise-disposable-directories.md" \
   "$check_home/.agents/docs/codex-questions.md" && {
   query_rc=0
   doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
+    "$check_home/.agents/docs/rex-naming.md" \
+    "$check_home/.agents/docs/installing-tools.md" \
+    "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md") || query_rc=$?
   if [ "$query_rc" -eq 0 ]; then
@@ -701,7 +719,7 @@ Check each reply path:
 These are document checks. Report observed live controls separately and do not
 infer them from rendering.
 
-`rex.md` embeds Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
+`rex.md` and `rex-naming.md` embed Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
 embeds POSIX shell and PowerShell scripts. These procedures are their only callers, so
 check that each parses. Do it for
 a macOS render and a Windows render: run the [setup
@@ -709,15 +727,18 @@ block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
 with `axpc`/`windows`, and run the block below in the shell of each setup. It
 extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) of each
 document into its own directory under the scratch directory the setup printed,
-and the checks that follow parse them. At this revision the `darwin` render holds
-9 `sh` blocks in `rex.md` and 11 in `mise-disposable-directories.md` (20 in
-all), and the `windows` render holds 10 and 11 `powershell` blocks (21 in all);
+and the checks that follow parse them. The installation and GitHub wait guides
+currently contain no shell fences; still include them so relocated examples
+remain covered. Compare every fence language with the extracted files; do not
+silently skip a newly added language. At this revision the `darwin` render holds
+8 `sh` blocks in `rex.md` and 1 in `rex-naming.md` and 11 in `mise-disposable-directories.md` (20 in
+all), and the `windows` render holds 9, 2 and 11 `powershell` blocks (22 in all);
 `ls` prints one file per block, so a different count means the document or the
 extraction changed, and the checks below then need a second look:
 
 ```bash
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
-for doc in rex mise-disposable-directories; do
+for doc in rex rex-naming installing-tools github-waits mise-disposable-directories; do
   doc_blocks="$check_tmp/$doc-blocks-$target_os"; mkdir -p "$doc_blocks"
   chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" |
     awk -v dir="$doc_blocks" -v lang="$doc_lang" -v ext="$doc_ext" '
@@ -731,7 +752,7 @@ done
 On `darwin`, run `bash -n` and `zsh -n` on every extracted block:
 
 ```bash
-for f in "$check_tmp"/rex-blocks-"$target_os"/*.sh "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
+for f in "$check_tmp"/rex-blocks-"$target_os"/*.sh "$check_tmp"/rex-naming-blocks-"$target_os"/*.sh "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
 ```
 
 On `windows`, parse each block with the PowerShell parser. That needs the `pwsh`
@@ -744,7 +765,7 @@ errors.
 
 ```bash
 if pwsh_home=$(mise -C "$PWD" where powershell); then
-  for f in "$check_tmp"/rex-blocks-"$target_os"/*.ps1 "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.ps1; do
+  for f in "$check_tmp"/rex-blocks-"$target_os"/*.ps1 "$check_tmp"/rex-naming-blocks-"$target_os"/*.ps1 "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.ps1; do
     "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
       $errors = $null
       [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
@@ -842,7 +863,7 @@ see [Global skill bodies stay out of the repository](../../governance/skill-exce
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists four guides on `axmb` and three on `pbmb` and `axpc`. Confirm
+The index lists seven guides on `axmb` and six on `pbmb` and `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -859,7 +880,9 @@ A format check cannot decide whether a link answers the reader's question.
 Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
-- Check Rex naming, parent/child identity, launch failure, location recovery and cleanup.
+- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check installation triggers before mise, shims and unknown commands. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
+- Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
 - Check mobile prerequisites, ownership checks and recovery on `axmb`.
