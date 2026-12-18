@@ -664,7 +664,7 @@ if not b"".join(lines[start + 1:end]).strip():
     sys.exit("disposable-directory core is empty")
 size = len(b"".join(lines[start:end]))
 if size > 1536:
-    sys.exit(f"disposable-directory core exceeds 1536 bytes: {size}")
+    sys.exit("disposable-directory core exceeds 1536 bytes")
 print(f"disposable-directory core: {size} bytes")
 PY
 }
@@ -673,10 +673,12 @@ wc -c "$check_home/.agents/AGENTS.md" AGENTS.md
 ```
 
 With the function still defined, exercise its rejection paths in the same
-scratch directory. Every fixture must fail, and the valid render must pass:
+scratch directory. Fixture generation must succeed. Each rejection must have
+status 1 and exactly its expected reason; read failures, Python errors and
+unexpected output fail the check. The valid render must pass:
 
 ```bash
-python3 - "$check_tmp" <<'PY'
+python3 - "$check_tmp" <<'PY' || exit "$?"
 from pathlib import Path
 import sys
 
@@ -692,8 +694,15 @@ for name, text in fixtures.items():
     (root / f"core-{name}.md").write_text(text, encoding="utf-8")
 PY
 for fixture in missing multiple empty oversized; do
-  if check_disposable_core "$check_tmp/core-$fixture.md"; then
-    echo "unexpected pass: $fixture"
+  case "$fixture" in
+    missing|multiple) expected='expected exactly one disposable-directory core heading' ;;
+    empty) expected='disposable-directory core is empty' ;;
+    oversized) expected='disposable-directory core exceeds 1536 bytes' ;;
+  esac
+  fixture_rc=0
+  fixture_output=$(check_disposable_core "$check_tmp/core-$fixture.md" 2>&1) || fixture_rc=$?
+  if [ "$fixture_rc" -ne 1 ] || [ "$fixture_output" != "$expected" ]; then
+    printf 'unexpected fixture result: %s rc=%s\n%s\n' "$fixture" "$fixture_rc" "$fixture_output"
     exit 1
   fi
 done
@@ -777,26 +786,70 @@ a macOS render and a Windows render: run the [setup
 block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
 with `axpc`/`windows`, and run the block below in the shell of each setup. It
 extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) of each
-document into its own directory under the scratch directory the setup printed,
-and the checks that follow parse them. The installation and GitHub wait guides
-currently contain no shell fences; still include them so relocated examples
-remain covered. Compare every fence language with the extracted files; do not
-silently skip a newly added language. At this revision the `darwin` render holds
-8 `sh` blocks in `rex.md` and 1 in `rex-naming.md` and 11 in `mise-disposable-directories.md` (20 in
-all), and the `windows` render holds 8, 2 and 11 `powershell` blocks (21 in all);
-`ls` prints one file per block, so a different count means the document or the
-extraction changed, and the checks below then need a second look:
+document into its own new directory under the scratch directory the setup
+printed. It checks rendering and extraction separately, rejects unsupported
+fence languages and requires the expected count for every guide before parsing.
+Only the Rex child guide also has one non-executable `text` fence; require
+exactly that count and zero `text` fences in the other guides.
+The expected counts are Rex child 8, naming 6 on macOS or 7 on Windows,
+installation 0, GitHub waits 0 and disposable directories 11: totals 25 and 26.
+A zero is valid only for the two documented zero cases; empty extraction of a
+scripted guide fails. Use a fresh scratch setup for another extraction attempt:
 
 ```bash
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
 for doc in rex rex-naming installing-tools github-waits mise-disposable-directories; do
-  doc_blocks="$check_tmp/$doc-blocks-$target_os"; mkdir -p "$doc_blocks"
-  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" |
-    awk -v dir="$doc_blocks" -v lang="$doc_lang" -v ext="$doc_ext" '
-      inb && /^```/ { inb = 0; close(f); next }
-      !inb && $0 == "```" lang { inb = 1; f = sprintf("%s/block-%02d.%s", dir, ++n, ext); next }
-      inb { print > f }'
-  ls "$doc_blocks"
+  case "$doc" in
+    rex) expected=8 ;;
+    rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
+    installing-tools|github-waits) expected=0 ;;
+    mise-disposable-directories) expected=11 ;;
+  esac
+  doc_blocks="$check_tmp/$doc-blocks-$target_os"
+  mkdir "$doc_blocks" || exit "$?"
+  doc_render="$check_tmp/$doc-rendered.md"
+  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" > "$doc_render" || exit "$?"
+  python3 - "$doc_render" "$doc_blocks" "$doc_lang" "$doc_ext" "$expected" <<'PY' || exit "$?"
+from pathlib import Path
+import sys
+
+source, destination, language, extension, expected = sys.argv[1:]
+blocks = []
+body = None
+kind = None
+text_count = 0
+for line in Path(source).read_text(encoding="utf-8").splitlines(keepends=True):
+    fence = line.rstrip("\r\n")
+    if body is not None:
+        if fence == "```":
+            if kind == language:
+                blocks.append("".join(body))
+            else:
+                text_count += 1
+            body = None
+        else:
+            body.append(line)
+    elif fence.startswith("```"):
+        kind = fence[3:]
+        if kind not in (language, "text"):
+            sys.exit("unsupported fence: " + fence)
+        body = []
+if body is not None:
+    sys.exit("unclosed fence")
+expected_text = 1 if Path(source).name == "rex-rendered.md" else 0
+if text_count != expected_text:
+    sys.exit("unexpected text fence count")
+if len(blocks) != int(expected):
+    sys.exit(f"unexpected block count: {source}: {len(blocks)} != {expected}")
+for number, block in enumerate(blocks, 1):
+    if not block.strip():
+        sys.exit("empty script block")
+    (Path(destination) / f"block-{number:02d}.{extension}").write_text(block, encoding="utf-8")
+written = list(Path(destination).glob(f"*.{extension}"))
+if len(written) != int(expected):
+    sys.exit("extracted file count differs from expected count")
+print(f"{Path(source).name}: {len(written)} blocks")
+PY
 done
 ```
 
@@ -944,7 +997,7 @@ Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
 - Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
-- Check installation triggers before mise, shims and unknown commands. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
+- Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.

@@ -47,8 +47,13 @@ before each applicable action:
 - Running mise.
 - Running a tool through a shim for the first time in a directory.
 - Running a command not yet known to be installed.
+- Using a temporary tool outside mise, even without installing it, such as a downloaded script.
 - Installing a tool, explicitly or implicitly, including project dependencies and temporary tools.
 - Adding, editing or removing any global or project tool declaration, even when no installation is planned.
+
+With the same optional-query exception, MUST also read and follow that guide
+when a required tool or command is discovered missing, or a tool marked
+`lazy = true` is needed.
 
 An install approval never grants mise trust. The trust check is
 `mise -C <dir> trust --show`, with the same `-C` as the command it precedes;

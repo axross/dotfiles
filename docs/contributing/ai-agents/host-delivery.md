@@ -49,33 +49,23 @@ required checks.
 
 ### Local sessions
 
-A local Claude Code or Codex session on a maintainer machine waits with
-`gh event listen`, as the machine agreement's "Waiting on GitHub" section
-(`~/.agents/AGENTS.md`) requires. The command blocks until an event arrives, so
-the session never polls:
+Before a local GitHub wait, follow [Waiting on GitHub](../../../config/dot_agents/docs/github-waits.md).
+This checkout copy is usable before deployment; after apply the same guide is
+at `~/.agents/docs/github-waits.md`, reached from the machine agreement. It owns
+listener selection, attachment/reconnect reconciliation, expiry, failures and
+polling exceptions.
 
-- Pass the pull request URL with `--resource` and every event type the wait
-  cares about to one listener, comma-separated in `--event`. The five events are
-  `com.github.pull_request.review.submitted.v1`,
-  `com.github.pull_request.state.changed.v1`,
-  `com.github.pull_request.head.changed.v1`,
-  `com.github.pull_request.merge_conflict.v1` and
-  `com.github.pull_request.check_suite.status.changed.v1`. Comments and review
-  requests are not events.
-- Pass `--timeout` sized to the wait. Exit status 8 means it expired: read the
-  state and decide whether to listen again. Report any other non-zero exit as a
-  failure instead of falling back to polling.
-- Read the pull request's state after each attached status line the listener
-  prints to stderr, including after a reconnect, because events from before
-  attachment or during a disconnect are never delivered.
-- Treat an event as a signal to fetch what changed, through its `data.api_url`
-  or `gh pr checks` after a check suite event, not as the full state. Each check
-  suite reports separately, so waiting for all checks means repeating the listen
-  and then reading `gh pr checks` until none is pending.
-- On Claude Code, run the listener through the Bash tool with
-  `run_in_background` and wait for its attached status line with Monitor,
-  not a sleep loop. The session resumes when the listener exits.
-- `gh event listen` covers pull requests on `github.com` only.
+Use these full event IDs for the supported pull request events:
+
+- `com.github.pull_request.review.submitted.v1`
+- `com.github.pull_request.state.changed.v1`
+- `com.github.pull_request.head.changed.v1`
+- `com.github.pull_request.merge_conflict.v1`
+- `com.github.pull_request.check_suite.status.changed.v1`
+
+On Claude Code, run the listener through the Bash tool with
+`run_in_background` and wait for its attached status line with Monitor,
+not a sleep loop. The session resumes when the listener exits.
 
 Use the current PR head when reading check results. Read review results through
 the pull request's reviews and comments, paginated to completion; missing output
@@ -87,8 +77,8 @@ The Claude CI review needs one more step. Its workflow is triggered by an
 `issue_comment` event, so its run belongs to the default branch and is not a
 check suite on the pull request's head, and its output is comments and inline
 review comments that no `gh event listen` event delivers for the pull request.
-This is the machine agreement's case of a wait with no matching listener event,
-which that agreement permits to poll. After posting the trigger comment:
+This is the [guide's polling exception](../../../config/dot_agents/docs/github-waits.md#waiting-on-github)
+for a wait with no matching listener event. After posting the trigger comment:
 
 1. Find the run it started, matching `createdAt` to a time after the comment:
 
