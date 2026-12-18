@@ -55,6 +55,15 @@ stop and hand inspection to the maintainer if private inspection is unavailable.
 Keep writers paused through the pull and verification. The existing checkout,
 drift and authority stops below remain in force.
 
+On both OSes, run each command individually. Immediately after each command,
+check its exit status (`$?` in Bash, `$LASTEXITCODE` for native PowerShell
+commands and `$?` for PowerShell cmdlets) and inspect its output before running
+the next command.
+Stop on failure or unexplained output; use the documented comparison outcomes
+below, including `diff` exit 1 for explained list differences. Do not paste a
+whole fenced block or run the blocks as a script. A later success never clears
+an earlier failure.
+
 After the maintainer reports integration, a run applies the change to the
 machine its own session runs on if that machine is affected, subject to the
 current grant and host checks above. This procedure covers nothing else on the
@@ -126,7 +135,8 @@ difference is the merge's own, and it is the only one allowed before the pull:
 home copy must be byte-identical to the merged source. Check it after fetching,
 with this machine's name in place of `axmb`. Run each native command individually
 and check its exit status immediately (`$?` in Bash) before running the next.
-Stop on any failure. Require both object IDs to be nonempty before comparing:
+Stop on any failure, including a failed fetch, before reading or comparing
+object IDs or pulling. Require both object IDs to be nonempty before comparing:
 
 ```bash
 chezmoi git -- fetch
@@ -221,8 +231,9 @@ diff is empty, or shows only the lockfile the exception above allows. When it
 shows the lockfile, check it as the exception requires. Run each native command
 below individually and check `$LASTEXITCODE` immediately after each, before
 running another native command or relying on the comparison. Stop on any
-nonzero exit. Require both `$expected` and `$actual` to contain nonempty object
-IDs before comparing; two failed commands can otherwise appear to match:
+nonzero exit, including a failed fetch, before reading or comparing IDs or
+pulling. Require both `$expected` and `$actual` to contain nonempty object IDs
+before comparing; two failed commands can otherwise appear to match:
 
 ```powershell
 chezmoi git -- fetch
@@ -261,9 +272,11 @@ jq empty "$HOME/.claude/settings.json"
 
 Complete [native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
 
-Each block is pasted only after the previous one's output was read; never run
-them as one script. Add the other surface checks the change calls
-for, with `$HOME` rather than `~`, and the native checks under
+Run the commands individually, checking output and immediate exit status
+after each on both OSes as required above. Do not paste whole blocks or run
+them as a script. Stop on failure before the next command. Add the other
+surface checks the change calls for, with `$HOME` rather than `~`, and the
+native checks under
 [Hand off the other machines](#hand-off-the-other-machines).
 
 Apply comes before release. Loop Engineering's
@@ -287,13 +300,21 @@ Before preparing or issuing a handoff, MUST complete the
 A run does not perform the post-merge apply on another machine, even when a
 remote session can reach it. For each remaining affected machine it gives the
 maintainer, as a manual step in its completion report and in the run-state
-comment, the blocks above for that machine, plus the native checks: the bash
-blocks for `axmb` and `pbmb`, with that machine's name in the lockfile check,
-and the PowerShell blocks for `axpc`, including its lockfile check. The
-maintainer pastes each block only after reading the previous one's output, and
-stops where [Apply on the run's own machine](#apply-on-the-runs-own-machine)
-says to stop: before the pull unless the checkout is clean on `main` tracking
-`origin/main` and the diff is empty (apart from the merged lockfile), and before
+comment, individual commands for that machine plus the native checks: the
+Bash commands for `axmb` and `pbmb`, with that machine's name in the lockfile
+check, and the PowerShell commands for `axpc`, including its lockfile check.
+Provide the output and success checks alongside each command. Require the
+maintainer to run one command at a time and check its output and immediate
+exit status after each: `$?` in Bash, `$LASTEXITCODE` for native PowerShell
+commands and `$?` for PowerShell cmdlets. Do not hand over whole blocks to paste.
+Stop on a failed command, including fetch, before the next command, ID
+comparison or pull. Require successful fetch and both successful ID commands,
+nonempty object IDs and matching IDs before proceeding. Keep the documented
+comparison outcomes for explained differences; a comparison match never
+establishes that preceding commands succeeded. Also stop where
+[Apply on the run's own machine](#apply-on-the-runs-own-machine) says to stop:
+before the pull unless the checkout is clean on `main` tracking `origin/main`
+and the diff is empty (apart from the merged lockfile), and before
 the apply unless the diff shows only this change. Edits made at home are adopted
 first.
 
