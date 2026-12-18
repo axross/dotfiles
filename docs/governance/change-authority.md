@@ -78,7 +78,7 @@ Its covered effects, each performed without asking, are:
   entire scope is complete, and a human instruction to keep an issue open
   excludes that closure
 - append-only pushes of the working branch, including review fixes, except that
-  a [plan-gate delivery answer](../../CLAUDE.md#confirming-delivery-at-the-plan-gate)
+  a [plan-gate delivery answer](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
   of "neither" withholds this effect for that run: the branch stays local, and
   pushing it is the human's own act
 - creation of the draft pull request for new delivery
@@ -100,9 +100,9 @@ Its covered effects, each performed without asking, are:
   repository/policy material, and its one COMMENT-type review publication on
   that pull request, including inline findings
 - for a Claude Code run on that route, stopping a still-running `reviewer`
-  instance with `TaskStop`, as [Reviewer Instances](../../CLAUDE.md#reviewer-instances)
+  instance with `TaskStop`, as [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances)
   defines (see also
-  [Project-Specific Mechanics](../../CLAUDE.md#project-specific-mechanics) for
+  [Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics) for
   the tool's first use in a session); a `TaskStop` the grant covers is not
   closure
 - after the maintainer reports that the pull request is integrated, applying
@@ -154,7 +154,7 @@ grant to flip its pull request to ready.
   The grant is the maintainer's authorization, not a change to what a host
   allows. Claude Code's explicit-request condition on pull request creation
   is one such condition; a run meets it at the plan gate, as
-  [Claude Code's plan-gate confirmation](../../CLAUDE.md#confirming-delivery-at-the-plan-gate) describes.
+  [Claude Code's plan-gate confirmation](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate) describes.
 - MUST NOT read the grant as covering an effect it does not name, or a target
   it does not list.
 - MUST read the grant as it stands on the default branch. A change to this
@@ -226,7 +226,7 @@ definition, whether the instance is a pre-push review reader or a round's
 post-push review. The Codex `reviewer` definition carries neither the
 approve or request-changes prohibition nor the prohibition on starting or
 messaging other actors, and it never posts; the
-[differences between the two definitions](../../AGENTS.md#differences-between-the-two-definitions)
+[differences between the two definitions](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
 record the gap, and the list applies to a Codex instance only where its
 definition carries the matching instruction:
 

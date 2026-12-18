@@ -90,7 +90,7 @@ without subagents" gives a draft under the draft exception below, and "neither"
 opens no pull request. On a host that conditions pull request creation on a
 per-session request, the run MUST obtain that request at the plan gate, or when
 a new session resumes the run, and MUST NOT stop after push to ask for it;
-[Confirming Delivery at the Plan Gate](../../CLAUDE.md#confirming-delivery-at-the-plan-gate)
+[Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 describes Claude Code's plan-gate confirmation and what its other answers mean;
 the draft exception below states what "pull request without subagents" means.
 The run MUST, in order:
@@ -142,7 +142,7 @@ At the ready transition and at any reported stop, the run ends its watch as
 sets out.
 
 After approval, carry forward matching delivery and review grants. On Claude
-Code, [the plan-gate procedure](../../CLAUDE.md#confirming-delivery-at-the-plan-gate)
+Code, [the plan-gate procedure](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 specifies when confirmation is required. If the selected route needs an
 uncovered effect, obtain the missing permission while continuing independently
 authorized work. Other human waits are:
@@ -155,7 +155,7 @@ authorized work. Other human waits are:
 - pending review results when the human declined or withdrew watching, or when
   neither a permitted subscription nor an explicitly authorized check-in can
   deliver the result. An assigned subagent's completion notification can still
-  resume the run, as [Host Mechanics](../../CLAUDE.md#host-mechanics) describes.
+  resume the run, as [Host Mechanics](ai-agents/claude-code.md#host-mechanics) describes.
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
   answer on the human's behalf.
@@ -193,7 +193,7 @@ pre-push review gate reported unmet. Where the alternative review subagent is
 the selected route, no post-push reviewer can be spawned, so the post-push
 review gate is reported unmet as well. The exception excludes "neither", which
 opens no pull request.
-[Confirming Delivery at the Plan Gate](../../CLAUDE.md#confirming-delivery-at-the-plan-gate)
+[Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 states the confirmation itself and what its other answers mean; this section
 states what "pull request without subagents" means.
 
@@ -373,7 +373,7 @@ dotfiles](../../README.md#bring-machine-changes-back-into-dotfiles) describes.
 A global lockfile difference deserves the same stop, with one exception. The
 global skills CLI writes `~/.agents/.skill-lock.json` directly, so when the
 merged pull request recorded this machine's lockfile, as
-[The agent skill set](../../AGENTS.md#the-agent-skill-set) requires, the home
+[The agent skill set](configuration-safety.md#the-agent-skill-set) requires, the home
 copy already holds the new bytes and differs from `main` until the pull. That
 difference is the merge's own, and it is the only one allowed before the pull:
 `chezmoi diff` may show `.agents/.skill-lock.json` and nothing else, and the

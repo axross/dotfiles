@@ -182,7 +182,7 @@ An empty result, silent skip or failed job leaves that obligation outstanding.
 
 Before each request, the delivery agent or manual PR author MUST verify the
 six subagent definitions from a clean checkout at the reviewed head. Run the
-`shasum` command in [the adopted revision](../../AGENTS.md#differences-between-the-two-definitions)
+`shasum` command in [the adopted revision](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
 and compare the results with the trusted target's hashes. A changed definition
 needs the maintainer decision, paired updates and agreement changes required
 there. Record the reviewed head SHA and comparison for this round. An agent
@@ -270,7 +270,7 @@ does not disqualify an instance; sharing the author's context does.
    [GitHub Operation's channel selection](../../.agents/skills/github-operation/references/channel-selection.md#qualify-new-review-publication)
    describes. Record the delegation determination and its grounds in run state:
    the plan-gate delivery and route answers
-   ([Confirming Delivery at the Plan Gate](../../CLAUDE.md#confirming-delivery-at-the-plan-gate)),
+   ([Confirming Delivery at the Plan Gate](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)),
    the standing delivery grant, and the Agent tool's own usage conditions. If
    any check fails, the post-push review gate is unmet, including under the
    [draft exception for unavailable pre-push review](../contributing/change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable). Only a maintainer-selected change of
@@ -321,7 +321,7 @@ does not disqualify an instance; sharing the author's context does.
    [Delegation Matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
    and [Not counted](#not-counted) require, with `isolation: worktree` on the
    spawn call as
-   [Claude Code's Host Mechanics](../../CLAUDE.md#host-mechanics) states. Give
+   [Claude Code's Host Mechanics](../contributing/ai-agents/claude-code.md#host-mechanics) states. Give
    it that assignment as its prompt and `subagent_type: reviewer`. The spawn's
    `description` names the role and the round and embeds the round token. The
    spawn does not override the definition's model or effort.
@@ -330,10 +330,10 @@ does not disqualify an instance; sharing the author's context does.
    [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md):
    its role, round, observed status, publication and cleanup outcomes. Once
    the review is posted, record its locator and the commit the instance reports reading,
-   as [Reviewer Instances](../../CLAUDE.md#reviewer-instances) states. Also
+   as [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states. Also
    record the round token that step 2 defines and the expected commit. A resumed
    run uses the token to find the review, as
-   [Project-Specific Mechanics](../../CLAUDE.md#project-specific-mechanics)
+   [Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics)
    states. The expected commit is the head the
    assignment names, recorded at spawn; the reviewed commit is the one the
    instance reports, and Counting checks it against the expected one. Record no
@@ -351,8 +351,8 @@ does not disqualify an instance; sharing the author's context does.
    maintainer decision it cannot settle, it returns that decision and posts
    nothing, and the round does not count.
 6. **Wait and read back.** Follow the host's waiting procedure: on Claude Code,
-   [Waiting on a Pull Request](../../CLAUDE.md#waiting-on-a-pull-request) and
-   [Host Mechanics](../../CLAUDE.md#host-mechanics) for the instance's completion
+   [Waiting on a Pull Request](../contributing/ai-agents/claude-code.md#waiting-on-a-pull-request) and
+   [Host Mechanics](../contributing/ai-agents/claude-code.md#host-mechanics) for the instance's completion
    notification; the cross-host rule is
    [Waiting on CI and Review](../contributing/ai-agents/host-delivery.md#waiting-on-ci-and-review).
    Read the posted review back and confirm its state is submitted. Record the
@@ -409,18 +409,18 @@ None of these satisfies or substitutes for the post-push review:
   this repository has not verified, so record what the inspection found and
   never assert that a worktree was cleaned up.
 - Close out each reviewer instance of the round as
-  [Reviewer Instances](../../CLAUDE.md#reviewer-instances) states.
+  [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states.
 
 #### Run state and recovery
 
 On resume, reconcile the recorded request with the target's posted result,
 available return and lifecycle evidence before requesting another assessment.
 Use the round token to find the review, as
-[Project-Specific Mechanics](../../CLAUDE.md#project-specific-mechanics) states,
+[Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics) states,
 and retain a valid result for the recorded material. When no posted review
 matches a recorded round, leave publication pending. While an instance is
 still running or its outcome is unknown, keep the unresolved publication and
-cleanup pending under [Reviewer Instances](../../CLAUDE.md#reviewer-instances)
+cleanup pending under [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances)
 and follow [Waiting Bound](../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound)
 and the host's stop procedure. Missing evidence alone does not start a new
 assessment. Once a confirmed failure requires a new assessment, request a

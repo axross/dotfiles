@@ -14,7 +14,7 @@ for machine results. Use [Subagents](#subagents) to select a role or
 Claude Code's plan-gate confirmation, its
 waiting rules and its reviewer instances are in
 [Claude Code's entry guidance](../../../CLAUDE.md), and its subagent
-definitions are in [Agent Sessions](./sessions.md#subagents).
+definitions are in [Project subagents](subagents.md#subagents).
 
 ## Waiting on CI and Review
 
@@ -31,9 +31,9 @@ Authorization and recovery state belong to
 This project's [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations)
 covers neither subscriptions nor scheduling. On Claude Code, the watch decision
 is confirmed in the subscribing session's own conversation: at the
-[plan gate](../../../CLAUDE.md#confirming-delivery-at-the-plan-gate), in a
+[plan gate](claude-code.md#confirming-delivery-at-the-plan-gate), in a
 fresh session's prompt, or unprompted, as
-[Waiting on a Pull Request](../../../CLAUDE.md#waiting-on-a-pull-request)
+[Waiting on a Pull Request](claude-code.md#waiting-on-a-pull-request)
 describes.
 
 The awaited results are the same on every authoring host: the pull request's
@@ -104,9 +104,9 @@ its stops.
 
 A Claude Code cloud session may subscribe through the Claude Code Remote
 `subscribe_pr_activity` tool and release it with `unsubscribe_pr_activity`, with
-the human's consent. [Waiting on a Pull Request](../../../CLAUDE.md#waiting-on-a-pull-request)
+the human's consent. [Waiting on a Pull Request](claude-code.md#waiting-on-a-pull-request)
 names the tools and the scheduling ban, and
-[Host Mechanics](../../../CLAUDE.md#host-mechanics) states how a subagent's
+[Host Mechanics](claude-code.md#host-mechanics) states how a subagent's
 completion notification resumes the run. The two tools are pre-approved by
 [`.claude/settings.json`](../../../.claude/settings.json) where the session
 reads it, as [The Settings File](./sessions.md#the-settings-file) describes,
@@ -161,7 +161,7 @@ for skill loading. This guide maps those owners to host actors and invocation bo
 read-only work uses the read routing below without entering delivery.
 Claude Code's definitions, deny list, posting condition,
 missing-definition rule and delegation are in
-[Agent Sessions](./sessions.md#subagents), and a decision a subagent returns to
+[Project subagents](subagents.md#subagents), and a decision a subagent returns to
 its caller is handled as
 [Returning a Question You Cannot Ask](../../../.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
 states.
@@ -174,7 +174,7 @@ Claude Code `reviewer` posts only under the explicitly selected alternative.
 ### Investigator assignments
 
 This contract is cross-host. Claude Code's `investigator` definition is
-described in [Agent Sessions](./sessions.md#subagents).
+described in [Project subagents](subagents.md#subagents).
 
 For reads, keep the exact object of a judgment and the rules governing that
 judgment in the judging actor's context. Route other large material wanted
@@ -208,9 +208,9 @@ no registration in `.codex/config.toml` is needed. Each file follows the
 These definitions are project-owned configuration, outside the installed skills
 and `skills-lock.json`. Each role has a Claude Code counterpart in
 [`.claude/agents/`](../../../.claude/agents), and the two definitions of a role
-are not identical: [AGENTS.md lists every difference](../../../AGENTS.md#differences-between-the-two-definitions),
+are not identical: [Project subagents lists every difference](subagents.md#differences-between-the-two-definitions),
 including the posting exception described next. The
-[byte-identical rule and the adopted hashes](../../../AGENTS.md#differences-between-the-two-definitions)
+[byte-identical rule and the adopted hashes](subagents.md#differences-between-the-two-definitions)
 govern each file.
 
 The roles preserve the advisory assignments of their Claude Code
@@ -289,5 +289,5 @@ an unavailable or silent Claude CI review blocks the gate with no automatic
 fallback to the review subagent or any other route.
 On Claude Code, an unavailable `reviewer` leaves the explicitly selected child
 route unmet; the Claude CI route is assessed independently, as the
-[missing-definition rule](./sessions.md#missing-definitions) states.
+[missing-definition rule](subagents.md#missing-definitions) states.
 Do not use a CLI agent or persistent thread to bypass a missing role.

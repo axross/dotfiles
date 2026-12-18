@@ -132,7 +132,7 @@ Run the following checks on every review and raise findings within their scope:
   to it. Flag documentation that the change makes inaccurate.
 - **Subagent definitions** — each file under `.claude/agents/` and
   `.codex/agents/` still matches its SHA-256 in
-  [the adopted revision](./AGENTS.md#differences-between-the-two-definitions).
+  [the adopted revision](docs/contributing/ai-agents/subagents.md#differences-between-the-two-definitions).
   Reviewers other than Claude CI run the `shasum` command given there. For
   Claude CI, the delivery agent or manual PR author verifies the hashes at the
   reviewed head under [the publication procedure](./docs/governance/post-push-review.md#claude-ci-review).
