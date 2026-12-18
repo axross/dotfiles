@@ -339,11 +339,21 @@ After applying to a real home, `mise -C "$HOME" config ls` and
 
 Compare managed lists and rendered bytes for all three profiles against the
 expected changes. Check Windows preservation with a separately seeded unrelated
-mobile guide. Preserve the work Mac's instructions, identity and lockfile.
+mobile guide. On the work Mac, check that these remain unchanged:
+
+- Work-only instructions in both agreements
+- Git identity and signing settings
+- Skill lockfile
 
 When extending support from the private Mac alone to both Macs, require exactly
-five changed outputs on `pbmb` relative to that earlier release. Check
-the mise configuration, both agreements, the index and the newly managed guide.
+five changed outputs on `pbmb` relative to that earlier release:
+
+- `~/.config/mise/config.toml`
+- `~/.agents/AGENTS.md`
+- `~/.codex/AGENTS.md`
+- `~/.agents/docs/index.md`
+- `~/.agents/docs/mobile-devices.md` (newly managed)
+
 Require unchanged output on `axmb` and `axpc` for that migration.
 
 Both Macs declare the same tool entry:
@@ -631,9 +641,10 @@ if test "${target_os:?Run the scratch setup first}" = darwin; then
 fi
 ```
 
-The mobile guide checks use `$target_os`, `$check_tmp`, `$check_home` and `check_args`
-from [the scratch setup](#render-a-machine-in-a-scratch-home); Windows
-skips this excluded target. Also confirm that the two agreement copies are
+Run the mobile guide checks in the shell that ran
+[the scratch setup](#render-a-machine-in-a-scratch-home). Its `$target_os`
+selects both Mac profiles and skips the excluded Windows target.
+Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
 skill link in the rendered text is a home-relative path. `rex.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
