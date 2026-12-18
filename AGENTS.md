@@ -38,10 +38,11 @@ distinguishes, so a session does not have to open the index for one of these.
 | -------------- | -------- |
 | A machine, its deployed files or a template | [Configuration safeguards](./docs/contributing/configuration-safety.md) and [Machines and source layout](./docs/profiles.md) |
 | Verifying a change | [Verification commands](./docs/contributing/testing/verification-commands.md); for a rendered-file problem, [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) |
-| Delivering a change, selecting affected machines or completing a tracking issue | [Change delivery](./docs/contributing/change-delivery.md) |
-| Applying an integrated change to affected machines | [Post-merge application](./docs/contributing/post-merge-application.md) |
-| Recording or releasing disposable-directory mise resources | [Record and release mise resources](./docs/contributing/mise-resource-release.md) |
-| Writing a checkpoint or resuming a run | [Save and resume a development run](./docs/contributing/ai-agents/run-state-checkpoints.md) |
+| Project changes or tracking issue management, including integration reports | MUST read [Change delivery](./docs/contributing/change-delivery.md) for delivery, affected-machine selection and tracking completion. |
+| Applying an integrated change | MUST read [Post-merge application](./docs/contributing/post-merge-application.md) only when integration affects a machine; it owns application, other-machine handoff and machine status. Pre-PR and checkout-only integration skip application. |
+| Disposable-directory mise resource recording during development or cleanup at Release entry | MUST follow [Record and release mise resources](./docs/contributing/mise-resource-release.md) regardless of affected machines. |
+| Checkpoints at phase transitions, before review requests, after review results and before stops or handoffs | MUST follow [Write a checkpoint](./docs/contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint). |
+| Before resuming or expanding a run | MUST follow [state recovery](./docs/contributing/ai-agents/run-state-checkpoints.md#retrieve-state-on-resume) before assignments or implementation. |
 | Approval, delivery authorization, branches or merging | [Change authority](./docs/governance/change-authority.md) |
 | Assessing a departure from an installed skill | [Active skill exceptions](./docs/governance/skill-exceptions/index.md) |
 | Installing, refreshing or diagnosing a skill in either set | [Install and manage skills](./docs/contributing/ai-agents/install-skills.md) |
@@ -79,18 +80,8 @@ work:
   copy of a same-named skill over the project copy, as
   [Skill sets](./docs/contributing/ai-agents/skill-sets.md) records; the
   project copy is the one this project's guidance was written against.
-- MUST read [Change delivery](./docs/contributing/change-delivery.md) for
-  project changes or tracking issue management, including integration reports.
-  MUST read [Post-merge application](./docs/contributing/post-merge-application.md)
-  for application only when integration affects a machine. Pre-PR and
-  checkout-only integration skip application. For disposable-directory mise
-  resource recording during development or cleanup at Release entry, MUST follow
-  [Record and release mise resources](./docs/contributing/mise-resource-release.md)
-  regardless of affected machines. MUST follow [checkpoint writing](./docs/contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
-  at phase transitions, before review requests, after review results and before
-  stops or handoffs. Before resuming or expanding a run, MUST follow
-  [state recovery](./docs/contributing/ai-agents/run-state-checkpoints.md#retrieve-state-on-resume)
-  before assignments or implementation.
+- MUST follow the applicable [task-table routes](#routing-a-change) for changes,
+  tracking, resource recording and release, checkpoint writing and recovery.
 - MUST read [README.md](./README.md) and the relevant command guide it links
   before running project commands. Software Development owns the procedure when
   a command is undocumented.
@@ -114,12 +105,7 @@ ready or a reported stop naming an unmet gate, without a further prompt. That
 applies to every run by default. Where a host asks the plan-gate delivery
 question, the answer qualifies the request, as
 [Claude Code confirmation](./docs/contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate) states.
-[Change delivery](./docs/contributing/change-delivery.md) owns the delivery
-sequence and tracking completion. [Post-merge application](./docs/contributing/post-merge-application.md)
-owns application, other-machine handoff and machine status.
-[Record and release mise resources](./docs/contributing/mise-resource-release.md)
-owns the independent development records and Release cleanup. Where a host still
-requires a per-session confirmation, the run obtains it at the plan gate, or
+Where a host still requires a per-session confirmation, the run obtains it at the plan gate, or
 when a new session resumes the run, and never by stopping after push.
 
 ## Host and delivery routing
