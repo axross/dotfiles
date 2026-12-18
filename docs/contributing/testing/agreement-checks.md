@@ -6,21 +6,14 @@ description: "Check shared machine agreement text, Mac guide text, sizes, privac
 
 # Agreement checks
 
-Before running these checks, select the union of applicable surfaces in
-[Verification commands](./verification-commands.md#choose-checks-for-the-changed-surface).
-Run commands from the repository root. Use [the scratch-home setup and apply
-checks](./verification-commands.md#render-a-machine-in-a-scratch-home) for each selected
-profile; keep its variables and arrays in the same shell for dependent blocks.
-Never apply to the real home while developing. Before starting, read the
-[failure route](./verification-commands.md) and [scratch cleanup
-procedure](./verification-commands.md#remove-a-scratch-directory); retain scratch output
-until its last dependent check, then remove it even after failure or interruption.
-[Report what ran](./verification-commands.md#report-what-ran), including unchecked results.
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
 
 For changes to the mobile-device guide, also run [Mobile-device checks](./mobile-device-checks.md).
 For changes under `config/dot_agents/docs/`, also run [Deployed guide checks](./deployed-guide-checks.md).
 
 ## Check shared agreement text
+
+Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and

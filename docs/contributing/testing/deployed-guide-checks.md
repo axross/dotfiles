@@ -6,18 +6,11 @@ description: "Validate each clean applied machine guide collection as an indepen
 
 # Deployed guide checks
 
-Before running these checks, select the union of applicable surfaces in
-[Verification commands](./verification-commands.md#choose-checks-for-the-changed-surface).
-Run commands from the repository root. Use [the scratch-home setup and apply
-checks](./verification-commands.md#render-a-machine-in-a-scratch-home) for each selected
-profile; keep its variables and arrays in the same shell for dependent blocks.
-Never apply to the real home while developing. Before starting, read the
-[failure route](./verification-commands.md) and [scratch cleanup
-procedure](./verification-commands.md#remove-a-scratch-directory); retain scratch output
-until its last dependent check, then remove it even after failure or interruption.
-[Report what ran](./verification-commands.md#report-what-ran), including unchecked results.
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
 
 ## Deployed guide collection
+
+Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
 
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded

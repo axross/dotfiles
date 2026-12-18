@@ -8,13 +8,21 @@ description: "Choose and run the checks a configuration change owes, render each
 
 This repository has no general test suite, formatter or linter, and no CI beyond the
 post-push review. Verification is the set of checks below, run by hand or by an
-agent before a change is pushed and again before it is reported done. Run
-commands from the repository root, because they pass `$PWD` as the chezmoi source.
-A missing tool is an environment problem to fix or report, never a reason to
-skip a check; the machine agreement's [Installing Tools](../../../config/dot_agents/AGENTS.md.tmpl)
-section says how to get a tool that is not installed. When a
-check fails and the cause is not obvious, use [Debugging a configuration
-change](./debugging-configuration.md).
+agent before a change is pushed and again before it is reported done.
+
+## Shared verification prerequisites
+
+Before any check, MUST run commands from the [repository root](../../../README.md#development),
+because they pass `$PWD` as the chezmoi source, and select the [union of checks for every changed surface](#choose-checks-for-the-changed-surface).
+A missing tool is an environment problem to fix or report, never a reason to skip
+verification; follow the machine agreement's [Installing Tools](../../../config/dot_agents/AGENTS.md.tmpl#installing-tools) rules.
+For rendered checks, use the [scratch-home setup and apply checks](#render-a-machine-in-a-scratch-home)
+for every selected profile and keep variables, arrays and dependent blocks in the
+same shell. Never apply to the real home while developing.
+On an unexplained failure, use [Debugging configuration](./debugging-configuration.md).
+Retain scratch output until its last dependent check; before starting, read
+[cleanup](#remove-a-scratch-directory) and remove scratch directories even after
+failure or interruption. [Report what ran](#report-what-ran), including unchecked results.
 
 ## Choose checks for the changed surface
 

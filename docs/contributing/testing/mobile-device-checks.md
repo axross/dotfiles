@@ -6,20 +6,11 @@ description: "Exercise the mobile-device guide and restore dedicated virtual dev
 
 # Mobile-device checks
 
-Before running these checks, select the union of applicable surfaces in
-[Verification commands](./verification-commands.md#choose-checks-for-the-changed-surface).
-Run commands from the repository root. Use [the scratch-home setup and apply
-checks](./verification-commands.md#render-a-machine-in-a-scratch-home) for each selected
-profile; keep its variables and arrays in the same shell for dependent blocks.
-Never apply to the real home while developing. Before starting, read the
-[failure route](./verification-commands.md) and [scratch cleanup
-procedure](./verification-commands.md#remove-a-scratch-directory); retain scratch output
-until its last dependent check, then remove it even after failure or interruption.
-[Report what ran](./verification-commands.md#report-what-ran), including unchecked results.
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
 
 Also run the [shared agreement checks](./agreement-checks.md), including its helper
 and all shared Mac text checks in their documented shell order. Before any device
-provisioning or operation, read the deployed `~/.agents/docs/mobile-devices.md`; it owns device
+provisioning or operation, MUST read and follow the deployed `~/.agents/docs/mobile-devices.md`; it owns device
 selection, claims, identity checks and cleanup.
 
 For the mobile-device guide, keep raw device evidence local and run this checklist:
@@ -111,6 +102,10 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   never physical-device or application regression testing.
 
 ## Restore and verify mobile devices
+
+Before any restoration action, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and read and follow the deployed `~/.agents/docs/mobile-devices.md` for device
+selection, claims, identity checks and cleanup. Retain its native ownership guards.
 
 Run these steps in order, retaining the native guard:
 
