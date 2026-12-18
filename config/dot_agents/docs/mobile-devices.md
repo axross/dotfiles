@@ -757,14 +757,15 @@ claim and records for recovery.
 
 Before any Android CLI app or helper use, save the package baseline once.
 The identity checks refresh working files, so leave overwriting enabled for
-`android_adb`. Publish only a successful query. `link` creates the final name
+`android_adb`. With `pipefail`, a failed query or a write error from `cat`
+stops capture. After both commands succeed, `link` creates the final name
 without replacing any existing entry.
 
 ```bash
 baseline="$work/packages.before.txt"
 test ! -e "$baseline" && test ! -L "$baseline" || exit 1
 pending=$(mktemp "$work/packages.XXXXXXXX") || exit "$?"
-android_adb 10 shell pm list packages -3 > "$pending" || exit "$?"
+android_adb 10 shell pm list packages -3 | cat > "$pending" || exit "$?"
 packages_sha=$(shasum -a 256 < "$pending" | awk '{print $1}') || exit "$?"
 link "$pending" "$baseline" || exit "$?"
 unlink "$pending" || exit "$?"
