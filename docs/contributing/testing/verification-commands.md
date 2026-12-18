@@ -27,29 +27,40 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 ## Choose checks for the changed surface
 
 Before action, MUST follow this entry once for the current surfaces. Task links
-back here do not restart selection or setup.
+back here do not restart selection or setup. Complete the following steps:
 
 1. Follow [Shared verification prerequisites](#shared-verification-prerequisites),
    including cleanup, failure handling, retention and reporting.
-2. Select every applicable row below. When several surfaces change, run their
-   union. Selection does not start the linked procedures. Checkout-only
+2. Select every applicable row below and determine the machines affected using
+   [Change delivery's affected-machine table](../change-delivery.md#decide-the-affected-machines),
+   even when no selector row names the changed path. The render set is the union
+   of those machines and any additional profiles required by the selected checks,
+   including exclusion checks. Selection alone starts no procedure.
+   Checkout-only changes with no rendered checks need no render;
    documentation uses [Documentation](#documentation) and skips unrelated platform
-   and configuration checks; standalone questions require no change checks.
+   and configuration checks. Standalone questions require no change checks.
 3. Read the selected operation's task-specific prerequisites before setup or
-   action. Perform [scratch setup](#render-a-machine-in-a-scratch-home) only for
-   selected operations that need rendered output, for every machine they reach.
+   action. Perform [scratch setup](#render-a-machine-in-a-scratch-home) for that
+   machine union; skip it when the union is empty and no selected check needs
+   rendered output.
 4. Keep clean renders separate from seeded preservation or rejection cases.
    Run the clean inspection and apply sequence against a fresh destination.
    For seeded cases, use a separate scratch destination and seed specified inputs
-   before preview and apply, preserving the operation's order. Inspect
-   managed paths and diff before every apply. Rejection cases stop at the
-   expected failure rather than continuing into the clean apply sequence.
+   before preview and apply, preserving the operation's order. Inspect managed
+   paths and diff before every apply. If a preview fails as expected, record that
+   rejection and still exercise each required independent apply and destination
+   assertion in its own isolated case. Do not gate these rejection steps on a
+   successful preview or run the clean success sequence on invalid inputs.
+   If any outcome is unexpected, stop and diagnose it under the shared failure
+   route before continuing.
 
 Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
+| `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization). |
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |

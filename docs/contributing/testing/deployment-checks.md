@@ -44,8 +44,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Reject invalid machine and OS pairs before any destination write: three
 supported pairs render, and the other combinations fail with the destination
-still empty. Test initial selection, reuse and explicit reselection when
-changing init logic. The exact commands and the expected error for each pair are
+still empty. An expected preview failure does not replace the independent
+invalid-pair apply or its empty-destination assertion. Test initial selection,
+reuse and explicit reselection when changing init logic. The exact commands and
+the expected error for each pair are
 in [Check machine selection](./debugging-configuration.md#check-machine-selection).
 
 ## macOS-only files

@@ -139,6 +139,10 @@ render on another OS cannot run it, so report it as unverified there.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
+For `.gitattributes` changes, also check the `axpc` checkout's line endings
+natively, as [affected-machine selection](../change-delivery.md#decide-the-affected-machines)
+requires. A substituted-OS render cannot establish Windows checkout line endings.
+
 On Windows, check Git Bash path conversion, mise command access, [PowerShell 5.1
 and 7 startup](./windows-checks.md#check-the-powershell-profiles), SSH ACL and parsing, Claude junctions, and that the two
 agreement files are regular files. These need a native Windows run; a render on

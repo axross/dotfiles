@@ -98,8 +98,12 @@ limit to report. Run these checks:
    - `default_permissions = ":danger-full-access"`.
    - `default_permissions = ":read-only"`.
 
-   Expect failure and a byte-identical destination after each attempted apply.
-   Do not capture real errors.
+   Exercise preview and independent apply separately for each input in isolated
+   synthetic destinations. Expect rejection at each required step and assert
+   a byte-identical destination after each attempted apply, even if preview
+   already failed as expected. Complete before-apply inspections; do not gate
+   the rejection apply on preview success. Stop if the rejection or byte-preservation
+   assertions fail. Do not capture real errors.
 
 6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
    in scratch with a synthetic MCP environment marker. Complete each phase in

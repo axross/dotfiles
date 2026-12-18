@@ -247,7 +247,7 @@ from the checkout and read every hit, since the list can drift:
 - the machine names in [REVIEW.md](../REVIEW.md) and [Configuration safeguards](./contributing/configuration-safety.md#machines-and-deployed-configuration);
 - the machine and OS pairs in the
   [debugging procedure](./contributing/testing/debugging-configuration.md), which include its pair loop and its table of accepted and rejected pairs;
-- the machine rows in [Verification commands](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface) and counts in [Deployment checks](./contributing/testing/deployment-checks.md#deployed-file-list);
+- the machine rows in [Verification commands](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface) and the counts and machine-specific expectations in [Deployment checks](./contributing/testing/deployment-checks.md#deployed-file-list) and [Codex checks](./contributing/testing/codex-checks.md#codex-preferences-and-local-state);
 - the [glossary](./glossary.md) entry for a machine.
 
 Render and apply the proposed machine into an isolated home, check that its

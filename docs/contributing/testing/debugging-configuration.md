@@ -305,7 +305,11 @@ ls -A "$mm_tmp/home"
 `apply` fails with `Machine "axpc" is not configured for operating system
 darwin`, and `ls` prints nothing. An empty destination after the failed command
 is the evidence that rejection came before any write. Repeat with `managed` and
-`apply --dry-run` for the same conclusion. Check each combination of the three
+`apply --dry-run` for the same conclusion. Exercise each required rejection
+command independently in its own isolated destination and assert emptiness
+after each. Inspect `managed` and `diff` before an apply; their expected rejection
+does not skip the independent apply or its empty-destination assertion. Stop
+on any unexpected outcome. Check each combination of the three
 registry entries and the two operating systems after changing the registry or
 either template: three supported pairs render, and each of the other three
 combinations fails. When you are done, [remove this scratch
