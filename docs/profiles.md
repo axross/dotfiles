@@ -244,7 +244,7 @@ from the checkout and read every hit, since the list can drift:
 - the [affected-machines table and own-machine and handoff steps in change delivery](./contributing/change-delivery.md#decide-the-affected-machines);
 - the "Machines affected" and "Post-merge apply" sections of
   [the pull request template](../.github/pull_request_template.md);
-- the machine names in [REVIEW.md](../REVIEW.md) and [AGENTS.md](../AGENTS.md#machines-and-deployed-configuration);
+- the machine names in [REVIEW.md](../REVIEW.md) and [Configuration safeguards](./contributing/configuration-safety.md#machines-and-deployed-configuration);
 - the machine and OS pairs in the
   [debugging procedure](./contributing/testing/debugging-configuration.md), which include its pair loop and its table of accepted and rejected pairs;
 - the machine rows and counts in [Verification commands](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface);

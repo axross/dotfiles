@@ -171,7 +171,7 @@ Neither phase applies configuration. Work through these steps:
 
 ## Development
 
-Choose the guides for the work at hand; combine routes when several surfaces change.
+Choose the guides for the work at hand, combining the applicable routes when several surfaces change:
 
 - Agent sessions start with the [contributor agreement](./AGENTS.md); Claude Code also follows [CLAUDE.md](./CLAUDE.md).
 - Every change follows [Change delivery](./docs/contributing/change-delivery.md) and selects its checks from [Verification commands](./docs/contributing/testing/verification-commands.md).

@@ -23,9 +23,9 @@ conditions remain distinct.
 
 ## Host Mechanics
 
-Use `AskUserQuestion` for every human decision; subagents return decisions to their caller. Subagents run in
-the background and completion notifications resume the run. Before spawning, follow [Host
-Mechanics](./docs/contributing/ai-agents/claude-code.md#host-mechanics) for invocation and isolation.
+Use `AskUserQuestion` for every human decision. A subagent cannot ask the human; return its decisions to the caller
+under [Returning a Question You Cannot Ask](./.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask). Before spawning,
+follow [Host Mechanics](./docs/contributing/ai-agents/claude-code.md#host-mechanics) for invocation and isolation.
 A missing `node`, `npm` or `gh` is a PATH problem first: check the managed session-start hook in
 `config/dot_claude/hooks/executable_session-start.sh` before anything else; [Agent
 sessions](./docs/contributing/ai-agents/sessions.md#how-a-local-session-gets-mise) explains the fixed PATH.
@@ -40,12 +40,10 @@ public-state identifier exclusions and cleanup. Stopping is not closing.
 
 Before a listener or subscription, follow [Waiting on a Pull
 Request](./docs/contributing/ai-agents/claude-code.md#waiting-on-a-pull-request). Watching requires consent in
-this session's own conversation; that owner supplies local/cloud mechanisms, reconciliation, teardown and
-scheduling restrictions.
+this session's own conversation; the procedure routes to the host-specific waiting steps.
 
 ## Project-Specific Mechanics
 
 Before resuming approval or using `TaskStop`, follow [Project-Specific
-Mechanics](./docs/contributing/ai-agents/claude-code.md#project-specific-mechanics). Post-merge real-home
-apply is local to an affected machine; cloud sessions hand off every machine under [Change
-delivery](./docs/contributing/change-delivery.md#apply-a-merged-change-to-each-machine).
+Mechanics](./docs/contributing/ai-agents/claude-code.md#project-specific-mechanics), including the local/cloud
+boundary for post-merge application.

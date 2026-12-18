@@ -183,9 +183,10 @@ An empty result, silent skip or failed job leaves that obligation outstanding.
 Before each request, the delivery agent or manual PR author MUST verify the
 six subagent definitions from a clean checkout at the reviewed head. Run the
 `shasum` command in [the adopted revision](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
-and compare the results with the trusted target's hashes. A changed definition
-needs the maintainer decision, paired updates and agreement changes required
-there. Record the reviewed head SHA and comparison for this round. An agent
+and compare the results with the hash list in the trusted target's Project
+subagents reference. A changed definition needs the maintainer decision, paired
+updates and reference changes required there. Record the reviewed head SHA and
+comparison for this round. An agent
 uses run state and a manual author uses the PR description. Missing, stale or
 unexplained mismatching evidence blocks completion. Claude inspects the diff
 for those requirements without running the hash command.
@@ -333,9 +334,8 @@ does not disqualify an instance; sharing the author's context does.
    as [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states. Also
    record the round token that step 2 defines and the expected commit. A resumed
    run uses the token to find the review, as
-   [Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics)
-   states. The expected commit is the head the
-   assignment names, recorded at spawn; the reviewed commit is the one the
+   [Run state and recovery](#run-state-and-recovery) states. The expected commit
+   is the head the assignment names, recorded at spawn; the reviewed commit is the one the
    instance reports, and Counting checks it against the expected one. Record no
    agent id and no task id.
 5. **Post.** The instance posts exactly one submitted COMMENT-type review under
@@ -416,7 +416,7 @@ None of these satisfies or substitutes for the post-push review:
 On resume, reconcile the recorded request with the target's posted result,
 available return and lifecycle evidence before requesting another assessment.
 Use the round token to find the review, as
-[Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics) states,
+[Counting](#counting) requires,
 and retain a valid result for the recorded material. When no posted review
 matches a recorded round, leave publication pending. While an instance is
 still running or its outcome is unknown, keep the unresolved publication and

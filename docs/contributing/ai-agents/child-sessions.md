@@ -15,7 +15,7 @@ owns child placement, lookup and recovery. Ordinary naming, including its platfo
 ([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
-[Agent sessions](./sessions.md#subagents) covers subagents, which are a
+[Project subagents](./subagents.md#subagents) covers subagents, which are a
 different thing.
 
 ## Session, subagent and Rex session

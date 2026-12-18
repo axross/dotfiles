@@ -13,7 +13,7 @@ for machine results. Use [Subagents](#subagents) to select a role or
 
 Claude Code's plan-gate confirmation, its
 waiting rules and its reviewer instances are in
-[Claude Code's entry guidance](../../../CLAUDE.md), and its subagent
+[Claude Code change gates](./claude-code.md), and its subagent
 definitions are in [Project subagents](subagents.md#subagents).
 
 ## Waiting on CI and Review
@@ -24,7 +24,7 @@ It owns subscription-first monitoring, the check-in condition, the ban on
 polling within a turn, the deadline and its budget resets, and teardown at each
 stop. Its human-wait rule applies subject to the
 [required interactive Codex question exception](#required-interactive-questions-in-codex).
-This section owns what that rule leaves to the host.
+The following procedures own what that rule leaves to the host.
 A scheduler's expiry or cloud environment's lifetime is not that deadline.
 Authorization and recovery state belong to
 [Loop Engineering's scoped operation grants](../../../.agents/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants).
@@ -64,9 +64,9 @@ in `--event`. The full IDs for the supported pull request events are:
 - `com.github.pull_request.merge_conflict.v1`
 - `com.github.pull_request.check_suite.status.changed.v1`
 
-On Claude Code, run the listener through the Bash tool with
-`run_in_background` and wait for its attached status line with Monitor,
-not a sleep loop. The session resumes when the listener exits.
+On Claude Code, run the listener without `--follow` through the Bash tool with `run_in_background`. Wait for its
+attached status line with Monitor, not a sleep loop, and read the PR's current state after every attached line,
+including reconnects, under the machine guide. The session resumes when the listener exits.
 
 Use the current PR head when reading check results. Read review results through
 the pull request's reviews and comments, paginated to completion; missing output
@@ -102,16 +102,15 @@ its stops.
 
 ### Cloud sessions
 
-A Claude Code cloud session may subscribe through the Claude Code Remote
-`subscribe_pr_activity` tool and release it with `unsubscribe_pr_activity`, with
-the human's consent. [Waiting on a Pull Request](claude-code.md#waiting-on-a-pull-request)
-names the tools and the scheduling ban, and
-[Host Mechanics](claude-code.md#host-mechanics) states how a subagent's
-completion notification resumes the run. The two tools are pre-approved by
-[`.claude/settings.json`](../../../.claude/settings.json) where the session
-reads it, as [The Settings File](./sessions.md#the-settings-file) describes,
-and a permission rule is not a consent or a grant. The Claude CI
-review's run is awaited as described above.
+After the PR opens and this session's watching consent is confirmed, a Claude Code cloud session first reconciles
+any subscription in run state, then calls `mcp__claude-code-remote__subscribe_pr_activity`. Release it with
+`mcp__claude-code-remote__unsubscribe_pr_activity` when consent is withdrawn, at every named stop, and when the run ends
+short of ready. Servers registered as `Claude_Code_Remote` or `bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a` use that prefix
+instead. The [host mechanics](./claude-code.md#host-mechanics) describe subagent completion notifications.
+
+The two subscription tools are pre-approved in [`.claude/settings.json`](../../../.claude/settings.json) when the
+session reads it, as [The Settings File](./sessions.md#the-settings-file) describes. A permission rule supplies neither
+consent nor a grant. Await the Claude CI workflow run as described under Local sessions above.
 
 On Codex and other hosts, inspect the actual session's tools to establish which
 awaited results a subscription can deliver. Codex Cloud's
@@ -139,6 +138,9 @@ to keep watching past a stop, including one the host delivers such as a
 subscription event, conflicts with this rule: the run reports the conflict and
 does not keep watching. Ending a watch works around no host prohibition or
 tool usage condition, which stay boundaries.
+
+Waiting Bound decides whether a scheduled check-in is permitted. On Claude Code its ban includes `CronCreate`,
+`ScheduleWakeup`, `/loop`, and Claude Code Remote's `send_later` and trigger tools.
 
 ## Required interactive questions in Codex
 

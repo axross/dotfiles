@@ -101,22 +101,21 @@ the [post-push review policy](./docs/governance/post-push-review.md), then reach
 ready or a reported stop naming an unmet gate, without a further prompt. That
 applies to every run by default. Where a host asks the plan-gate delivery
 question, the answer qualifies the request, as
-[CLAUDE.md](./CLAUDE.md#confirming-delivery-at-the-plan-gate) states.
+[Claude Code confirmation](./docs/contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate) states.
 [Change delivery](./docs/contributing/change-delivery.md) owns the delivery
 sequence, the handoff boundary and the post-merge apply. Where a host still
 requires a per-session confirmation, the run obtains it at the plan gate, or
 when a new session resumes the run, and never by stopping after push;
-[CLAUDE.md](./CLAUDE.md#confirming-delivery-at-the-plan-gate) describes the
+[Claude Code confirmation](./docs/contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate) describes the
 Claude Code confirmation.
 
 ## Host and delivery routing
 
 Choose guidance from the actual session and changed surface:
 
-- **Claude Code:** [CLAUDE.md](./CLAUDE.md) is the entry file for how this host
-  meets the project's gates, including the plan-gate delivery confirmation.
-  Consult [Agent sessions](./docs/contributing/ai-agents/sessions.md) for
-  startup, hooks, settings and the subagent definitions.
+- **Claude Code:** before change actions, follow [Claude Code change gates](./docs/contributing/ai-agents/claude-code.md),
+  including plan-gate confirmation. [Agent sessions](./docs/contributing/ai-agents/sessions.md) owns startup, hooks and
+  settings; [Project subagents](./docs/contributing/ai-agents/subagents.md) owns role definitions.
 - **Codex:** [Host delivery and reviewer selection](./docs/contributing/ai-agents/host-delivery.md)
   covers Codex subagents and waiting. MUST read its
   [required interactive question exception](./docs/contributing/ai-agents/host-delivery.md#required-interactive-questions-in-codex)
@@ -186,7 +185,14 @@ remain protected.
 
 ## Environment gotchas
 
-Before mise trust, install, config writes or removal in scratch or linked worktrees, follow the machine tool rules
-and [disposable-directory procedure](~/.agents/docs/mise-disposable-directories.md); use `-C`, not shell `cd`.
-[Configuration safeguards](./docs/contributing/configuration-safety.md#environment-gotchas) owns PATH,
-signing, generated Git outputs and real-home safeguards.
+For every mise command that acts on a scratch directory, pass `-C <dir>` rather than changing into it; run the trust
+check with the same `-C`. A shell `cd` can make mise activation load a config before its trust is checked.
+Before mise work, follow the machine agreement's [tool rules](./config/dot_agents/AGENTS.md.tmpl), deployed at
+`~/.agents/AGENTS.md`.
+Before any mise trust, install, config write or removal in a linked worktree or a clone/directory made in a temporary
+area, read [Disposable directories](./config/dot_agents/docs/mise-disposable-directories.md.tmpl), deployed at
+`~/.agents/docs/mise-disposable-directories.md`. The removal trigger applies only where this session ran mise.
+The same guide is required when a trust check lists an untrusted directory there or when acting on a handed mise
+record; keep it in force and re-read after context loss. The machine agreement retains query fallbacks and stop rules.
+[Configuration safeguards](./docs/contributing/configuration-safety.md#environment-gotchas) owns PATH, signing,
+generated Git outputs and real-home safeguards.

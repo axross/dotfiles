@@ -6,19 +6,23 @@ description: "Choose the configured roles, brief them, preserve host boundaries 
 
 # Project subagents
 
-## Subagents
-
 Read before assigning a project subagent or changing a definition. Host invocation and grants govern availability.
+
+## Subagents
 
 Each role has a Claude Code definition in `.claude/agents/<name>.md` and a Codex definition in
 `.codex/agents/<name>.toml`. These repository files are not skills, are absent from `skills-lock.json`, and are not
 deployed by chezmoi. A child session is separate from a subagent; [Rex child sessions](./child-sessions.md) governs it.
+
+Choose the role for the assignment and retain its boundary:
 
 | Role | Assignment and boundary | Claude model / effort |
 | --- | --- | --- |
 | `investigator` | Read a large payload for one conclusion and precise locator; no editing or delegation. Return unresolved decisions, not the payload. | `sonnet` / `high` |
 | `implementer` | Implement settled decisions, verify, self-review and commit locally; no push, publication or plan changes. | `sonnet` / `high` |
 | `reviewer` | Independently judge a plan or change; no editing or delegation. Return privately except a Claude instance assigned a round's alternative post-push review. Codex never posts. | `sonnet` / `xhigh` |
+
+Prepare and accept role contributions under these requirements:
 
 - MUST give the implementer settled decisions, first reads, [verification checks](../testing/verification-commands.md)
   and required report. Missing decisions return to the caller.
@@ -38,7 +42,7 @@ the file adopted from there. The differences below are therefore inherited, not 
 **Guidelines:**
 
 - MUST keep each of the six files byte-identical to the adopted revision, the form it had when the maintainer adopted it
-  on 2026-12-11, unless the maintainer decides otherwise. This is the one statement of the rule; other pages link here.
+  on 2026-12-11, unless the maintainer decides otherwise. The byte-identical rule has one owner; other pages link here.
   A change to one file needs that decision and then goes into both files of its pair.
 - MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
 
