@@ -55,8 +55,8 @@ Use the checkpoint owner's field definitions and apply these rules:
   metacharacters), or whose resolved path, symlinks followed, leaves its
   worktree.
 - A worktree outside the source root is not written to run state, and is
-  reported as kept. Its versions still enter the run-wide list. If every
-  recorded worktree is outside the root, Release drops the version at the first
+  reported as kept in the completion report. Its versions still enter the
+  run-wide list. If every recorded worktree is outside the root, Release drops the version at the first
   Release as kept in use, and nothing uninstalls it after that worktree is
   removed.
 
@@ -65,15 +65,24 @@ Before step 1, apply Loop Engineering's
 subject to the [registered mise exception](../governance/skill-exceptions/mise-trust-and-install-release.md).
 Establish eligibility from current state, including recorded identities,
 remaining series dependencies and host limits; keep resources that do not
-qualify. For each eligible recorded worktree, proceed as follows:
+qualify.
+
+Handle recorded processes and port forwards independently of worktree, trust
+and version cleanup under those Loop Release conditions. Verify each recorded
+identity and current eligibility, stop eligible run processes and remove
+eligible port forwards even when a worktree is retained or untrust fails.
+Keep and report anything that does not qualify. This cleanup does not authorize
+removing a retained working copy or bypassing untrust.
+
+For each eligible recorded worktree, proceed as follows:
 
 1. Decide whether you will remove the worktree or it is already gone. If
    neither holds, keep the entry and skip steps 2–4 for that retained worktree.
 2. Untrust the recorded directories as the procedure's Untrust step sets out.
    If untrust fails, keep the directory and its record, report the failure and
    skip steps 3–4 for that worktree.
-3. Stop the run's recorded processes and remove the eligible working copy;
-   skip removal if the worktree is already gone.
+3. Remove the eligible working copy only after untrust and the required process
+   stops succeed; skip removal if the worktree is retained or already gone.
 4. Run the procedure's Uninstall step over the whole version list after removal.
    Drop a version only when no recorded worktree remains, and never drop one
    kept for the maintainer.

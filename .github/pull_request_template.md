@@ -29,7 +29,9 @@ including a single PR or the final part. A merge changes no machine's home;
 manual closure follows the full tracking issue completion conditions in
 docs/contributing/change-delivery.md#tracking-issue-completion.
 Use a closing keyword only for a single PR or final part that affects no
-machine, such as an edit confined to docs/. Put closing keywords only here in
+machine, such as an edit confined to docs/. Earlier parts' incomplete scope,
+verification, integration or machine application still block closing under the
+tracking issue completion conditions above. Put closing keywords only here in
 the body, never in commit messages. If there is no related issue, say so here
 instead of deleting the section.
 -->

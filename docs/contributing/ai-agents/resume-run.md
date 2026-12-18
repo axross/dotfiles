@@ -50,9 +50,16 @@ A resuming executor MUST use this procedure before acting on saved state:
    existing request or valid result before considering a new assessment, then
    use [Orchestration's checkpoint qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification)
    for the selected assignment. Resumption does not itself start another review.
-5. Read the **Machines applied after merge** field of the latest checkpoint. A
-   run resumed after the maintainer reports integration continues from there
-   by [rechecking affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
+5. Determine from the run's history whether the
+   [**Machines applied after merge** field is required](./run-state-checkpoints.md#write-a-checkpoint):
+   it is required only from the first checkpoint that names an affected machine.
+   Read it from the latest checkpoint when present.
+   Its absence can be legitimate in issue-less review recovery or a checkout-only
+   run that has not named an affected machine; absence alone does not establish
+   that no machine is affected. If a required field or supporting evidence is
+   missing, treat that state as unknown and hold dependent effects until it is
+   reconstructed. After the maintainer reports integration,
+   [recheck affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
    before applying or skipping application. Use
    [Post-merge application](../post-merge-application.md) for affected machines;
    never apply on a machine this session does not run on.

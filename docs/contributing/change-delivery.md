@@ -66,8 +66,10 @@ If an existing pull request has no tracking issue and needs fixes:
 
 1. Create the tracking issue.
 2. Link it in the existing pull request body as [After Approval](#after-approval-delivery-without-another-prompt)
-   step 2 sets out: with `Part of #N` when the pull request affects any machine,
-   and with a closing keyword only when it affects none. A closing keyword
+   step 2 sets out: with `Part of #N` when the pull request affects any machine
+   or is an intermediate part of a split change, and with a closing keyword
+   only for a single or final pull request that affects none, subject to
+   [tracking issue completion](#tracking-issue-completion). A closing keyword
    automatically closes the issue if the maintainer later merges the pull
    request; it does not authorize that merge.
 3. Publish the plan in the issue body.
@@ -252,8 +254,12 @@ run records that report. This departs from the installed pull request
 description rules, and the
 [register entry](../governance/skill-exceptions/machine-change-issue-links.md#linking-a-pull-request-that-affects-a-machine-to-its-tracking-issue)
 records the departure and its boundary. A pull request that affects no machine
-carries a closing keyword, and its merge closes the issue. A slice merged into an
-intermediate branch still needs its changes integrated into the default branch.
+carries a closing keyword only when it is a single PR or the final part of a
+split change; intermediate parts use `Part of #N`. Before adding a closing
+keyword, verify that earlier parts meet all completion obligations, including
+verification, integration and affected-machine application. Earlier incomplete
+work blocks closing even when this PR affects no machine. A slice merged into
+an intermediate branch still needs its changes integrated into the default branch.
 For a multi-PR task, the umbrella issue can be completed only after every part
 of its scope is complete, whether each slice reaches the default branch directly
 or through another PR. A broader parent with remaining work stays open. An
