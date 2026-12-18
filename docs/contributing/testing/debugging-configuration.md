@@ -286,10 +286,18 @@ from [Render one template](#render-one-template), and an empty config:
 | `darwin` | `nosuch` | Fails with `nosuch: invalid choice`. |
 | `linux` | any | Fails with `No machine is configured for operating system linux`. |
 
-For ordinary evaluation, use a scratch directory of its own, with a `machine`
-that disagrees with the overridden OS, and run a command that evaluates the
-source. The shared scratch home from the setup block stays untouched, so every
-other command on this page keeps running as the machine you chose there:
+Before this ordinary-evaluation example, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface),
+including failure handling and [scratch cleanup](./verification-commands.md#remove-a-scratch-directory).
+Use a separate scratch directory for each rejection case; the shared scratch
+home stays untouched. Do not paste the whole block. Run only through the config
+write first. Before the shown apply, inspect `managed --include files` and
+`diff`, replacing only the final `apply` subcommand and keeping exactly the
+same source, destination, config, state, cache and OS-override arguments.
+Each must reject the invalid pair with the destination still empty. Record
+these expected rejections and run the independent apply and `ls` assertion
+below; do not chain apply on preview success. Stop before apply on any unexpected
+outcome. Exercise `apply --dry-run` independently in another isolated destination
+with the same before-apply inspections and empty-destination assertion:
 
 ```bash
 mm_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mismatch.XXXXXXXX") &&
@@ -304,12 +312,7 @@ ls -A "$mm_tmp/home"
 
 `apply` fails with `Machine "axpc" is not configured for operating system
 darwin`, and `ls` prints nothing. An empty destination after the failed command
-is the evidence that rejection came before any write. Repeat with `managed` and
-`apply --dry-run` for the same conclusion. Exercise each required rejection
-command independently in its own isolated destination and assert emptiness
-after each. Inspect `managed` and `diff` before an apply; their expected rejection
-does not skip the independent apply or its empty-destination assertion. Stop
-on any unexpected outcome. Check each combination of the three
+is the evidence that rejection came before any write. Check each combination of the three
 registry entries and the two operating systems after changing the registry or
 either template: three supported pairs render, and each of the other three
 combinations fails. When you are done, [remove this scratch

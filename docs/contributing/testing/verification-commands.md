@@ -27,7 +27,11 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 ## Choose checks for the changed surface
 
 Before action, MUST follow this entry once for the current surfaces. Task links
-back here do not restart selection or setup. Complete the following steps:
+back here do not restart selection or setup. For development, complete the steps
+below. At the [post-merge rendered-file junction](../post-merge-application.md#apply-on-the-runs-own-machine),
+use this entry only to select applicable safe checks under that procedure's
+private preflight; do not run scratch setup, another apply or fixtures on the
+real home. Complete the following development steps:
 
 1. Follow [Shared verification prerequisites](#shared-verification-prerequisites),
    including cleanup, failure handling, retention and reporting.
@@ -68,7 +72,8 @@ Select all applicable rows from the following table:
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
-| `config/.skill-locks/<machine>.json` | The affected machine | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
+| `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
+| `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml` or `.github/scripts/test-claude-review.sh` | None | Run `bash .github/scripts/test-claude-review.sh` and follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). Only a live run can show the plugin posting a review. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |

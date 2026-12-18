@@ -6,7 +6,7 @@ Render configuration in a scratch home for each affected machine. For review aut
 - [Agreement checks](./agreement-checks.md) — shared agreement text, privacy, sizes, shared Mac text checks and rendered guide script syntax.
 - [Mobile-device checks](./mobile-device-checks.md) — mobile-specific exercises and ordered device restoration; also requires shared agreement checks.
 - [Deployed guide checks](./deployed-guide-checks.md) — validate each clean applied guide collection independently and trace its callers.
-- [Deployment checks](./deployment-checks.md) — check deployed inventory, machine selection, macOS exclusions and source attributes.
+- [Deployment checks](./deployment-checks.md) — check deployed inventory and lockfile bytes, machine selection, macOS exclusions and source attributes.
 - [Windows checks](./windows-checks.md) — check Windows exclusions, PowerShell profiles and native Windows behavior.
 - [Tool checks](./tool-checks.md) — check rendered TOML, mise definitions, agent-device launchers and Git and SSH identity.
 - [Codex checks](./codex-checks.md) — check Codex preferences and local state using private synthetic scratch inputs.

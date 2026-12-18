@@ -18,8 +18,27 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Validate rendered JSON with `jq empty` and each script with `bash -n`. Verify a
 shell or hook change in a new shell or harness session with isolated state: a
 syntax check does not show that a hook finds mise or `jq` on the `PATH` Claude
-exports. Check the real status-line command with supplied fixture JSON,
-including missing values:
+exports. Before executing the rendered status-line script, MUST prepare an
+isolated fixture runtime. Clear inherited values with `env -i`, set `HOME` and
+`CLAUDE_CONFIG_DIR` to the scratch home and its `.claude` directory, and set
+`XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `TMPDIR` to scratch locations.
+Use synthetic settings and fixture paths only; keep transcript and working-directory
+fixtures inside scratch. Remove credential environment values and isolate
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` too.
+
+The runtime MUST prevent host keychain access, real `security` execution, real
+credential reads and outbound network access, including background children.
+Use controlled, non-forwarding fixture implementations of `security` and `curl`
+that cannot obtain credentials or make requests, and enforce runtime isolation
+against host credential stores and network access. A scratch `HOME` alone does
+not isolate the macOS keychain. If these controls cannot be established, stop
+before execution and report the fixture unchecked; retain syntax-only evidence.
+
+Print any fixture scratch directory when creating it and retain it through the
+last dependent check. Use a timeout, stop verified remaining fixture children
+before cleanup, and follow [scratch cleanup](./verification-commands.md#remove-a-scratch-directory)
+even after failure. Check the rendered command with supplied synthetic fixture
+JSON, including missing values, only inside that isolated runtime:
 
 ```bash
 echo '{}' | bash "$check_home/.claude/statusline.sh"

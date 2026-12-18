@@ -209,13 +209,17 @@ chezmoi diff
 
 `verify` MUST exit 0 and the final `diff` MUST be empty. Complete
 [native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
-Add the surface checks
-the change calls for, using the rendered-file checks in
-[Verification commands](./testing/verification-commands.md#checks-for-each-surface)
-on the real home: for example `jq empty ~/.claude/settings.json` and `bash -n`
-on a changed script, and `cmp ~/.agents/AGENTS.md ~/.codex/AGENTS.md` after an
-agreement change. Report any failure and leave the machine as it is; do not
-retry by overwriting local edits.
+Select applicable surfaces using the [verification entry](./testing/verification-commands.md#choose-checks-for-the-changed-surface).
+This is the post-merge junction after the single apply: under the same private
+preflight, run only applicable safe, read-only checks of the already rendered
+files, such as `jq empty ~/.claude/settings.json`, `bash -n` on a changed script
+and `cmp ~/.agents/AGENTS.md ~/.codex/AGENTS.md` after an agreement change.
+Use actual real-home paths for these reads rather than scratch variables.
+Do not run a second apply, scratch setup, seeded rejection or executable fixture
+against the real home. Checks needing fixtures or isolated state belong in their
+separate scratch procedures, including the Claude status-line fixture; selecting
+a surface does not authorize those operations here. Report any failure and leave
+the machine as it is; do not retry by overwriting local edits.
 
 On `axpc`, run the same sequence in PowerShell, with the same stops. Pause
 writers and prepare the backup first; [snapshot and preview](../installation/install-command.md#snapshot-and-preview)

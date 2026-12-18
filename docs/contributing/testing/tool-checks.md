@@ -23,7 +23,20 @@ under `env -i` so that inherited `__MISE_*`, `XDG_CONFIG_HOME` and
 scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a directory outside that
 home. Take mise's directory from `env -i`, because in zsh with mise activation
 `command -v mise` names a shell function, not the binary. The block uses the
-`check_home` variable the setup block defined and the session's `jq`:
+`check_home` variable the setup block defined and the session's `jq`.
+
+Do not paste the Bash block whole. Run only through scratch-directory creation
+first. Before its `config ls --json`, repeat the entire shown `env -i` prefix
+with the same scratch `HOME`, `PATH`, `MISE_*_DIR`, `MISE_OFFLINE` and
+`-C "$mise_scratch"`, replacing `config ls --json` with `trust --show`.
+Inspect its exit status and output before running the remaining block. If the
+check fails or lists any untrusted directory, do not run `config ls`; follow the machine
+agreement's tool rules, including disposable-directory prerequisites and trust
+stops, rather than trusting implicitly. Continue only after a fresh successful
+check lists nothing untrusted; `No trusted config files found.` permits the
+query. These trust requirements also govern the Windows form below.
+
+Use the following example in those separate stages:
 
 ```bash
 mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
@@ -50,6 +63,19 @@ are done with the Bash block, [remove its scratch
 directory](./verification-commands.md#remove-a-scratch-directory); it is separate from the setup block's
 scratch home.
 
+Before executing the PowerShell form, insert a trust guard in the executed copy
+inside `try`, after setting all scratch environment values and immediately
+before `$json = mise -C $scratch config ls --json`. The guard MUST run
+`mise -C $scratch trust --show` in that same environment, capture `$LASTEXITCODE`
+immediately after a successful launch, and inspect the output under the stops
+above. Treat launch errors as guard failures rather than reading a stale exit
+code. On failure, an untrusted directory or an uninspected result, `throw`
+before `config ls`; do not continue merely
+because the command exited 0. Only a successful reviewed result listing nothing
+untrusted permits the query. Preserve `finally` unchanged so every guard failure
+still restores the environment and removes scratch state. Do not execute the
+unmodified whole block without this guard:
+
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
 # Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
@@ -73,8 +99,11 @@ try {
 }
 ```
 
-After applying to a real home, `mise -C "$HOME" config ls` and
-`mise -C "$HOME" ls --current` show what mise resolved.
+After applying to a real home under [Post-merge application](../post-merge-application.md),
+before either query below, run `mise -C "$HOME" trust --show` in the same
+environment and observe the same failure and untrusted-directory stops. Only
+then do `mise -C "$HOME" config ls` and `mise -C "$HOME" ls --current` show what
+mise resolved. These are post-merge queries, not scratch-development commands.
 
 ### Verify agent-device and its launcher
 
