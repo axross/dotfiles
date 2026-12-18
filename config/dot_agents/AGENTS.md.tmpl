@@ -134,7 +134,7 @@ A Parsable repository is one whose GitHub owner is `parsable`, as `git remote ge
 - MUST load [Product Requirement Document Authoring](~/.agents/skills/product-requirement-document-authoring/SKILL.md) before drafting or reviewing what a ticket or requirement should say.
 
 {{ end -}}
-{{ if eq .machine "axmb" -}}
+{{ if or (eq .machine "axmb") (eq .machine "pbmb") -}}
 ## Mobile devices
 
 Before provisioning or operating dedicated mobile simulators or emulators, read

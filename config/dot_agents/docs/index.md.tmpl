@@ -41,7 +41,7 @@ Follow the route for live controls or recover only unanswered decisions:
 
 - [Check when waiting applies](./codex-questions.md#when-to-wait) and [keep a live question pending](./codex-questions.md#wait-in-the-current-turn).
 - [Recover lost controls or hand off unanswered decisions](./codex-questions.md#interruptions-and-handoff), retaining partial answers.
-{{ if eq .machine "axmb" }}
+{{ if or (eq .machine "axmb") (eq .machine "pbmb") }}
 ## Dedicated mobile devices
 
 Check prerequisites and ownership before acting, including during recovery:

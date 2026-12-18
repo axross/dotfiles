@@ -107,26 +107,28 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the seventeen common files plus four files on both Macs and one additional
-guide on `axmb`, or three additional files on Windows, against the
+Check the seventeen common files plus five files on each Mac, or three
+additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-two entries on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
-Only `axmb` adds `~/.agents/docs/mobile-devices.md`. macOS also creates the
+list has twenty-two entries on each Mac and twenty on `axpc`.
+Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 22 for `axmb`, 21 for `pbmb` and 20 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 22 for each Mac and 20 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 For the index and procedures, run [Deployed guide collection](#deployed-guide-collection).
 
-For `mobile-devices.md`, check that only `axmb` manages the guide and that both
-of its agreements link to `~/.agents/docs/mobile-devices.md`. Confirm the other
-profiles have neither link nor managed path. Before applying those profiles,
+For `mobile-devices.md`, check that both Macs manage identical guide bytes and
+that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
+Confirm Windows has neither link nor managed path. Before applying Windows,
 seed an unrelated file at that destination; confirm it survives byte for byte.
-A guide-only change affects `axmb`; shared ignore-rule edits affect all three.
+Separately seed an unmanaged guide on the work Mac and rehearse the rollout
+stop: leave it unchanged and unadopted until its owner reconciles the conflict.
+A guide-only change affects both Macs; shared ignore-rule edits affect all three.
 
 ### Machine selection and initialization
 
@@ -297,7 +299,7 @@ mise writes its output to a file first, so `jq` runs only when mise succeeded,
 and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
 prints a `Scratch directory:` line and then one configuration, the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine, `npm:agent-device` only for `axmb`, and the two Windows tools,
+machine, `npm:agent-device` for both Macs, and the two Windows tools,
 PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
 configuration and `rc` is not 0. The Windows form below sets and restores the
@@ -336,8 +338,11 @@ After applying to a real home, `mise -C "$HOME" config ls` and
 #### Verify agent-device and its launcher
 
 Compare baseline and candidate scratch renders for all three profiles. Require
-identical managed lists and unchanged rendered files on `pbmb` and `axpc`,
-including seeded unrelated mobile guides. Only `axmb` gains the tool entry:
+identical managed lists and unchanged rendered bytes on `axmb` and `axpc`.
+Check Windows preservation with a separately seeded unrelated mobile guide.
+On `pbmb`, require exactly five changed outputs: the mise configuration, both
+agreements, the index and the newly managed guide. Preserve its work-only
+instructions, identity and lockfile. Both Macs declare the same tool entry:
 `npm:agent-device` has both `version = "latest"` and `node = "latest"`.
 The shared Node definition and project Node selection remain unchanged.
 
@@ -364,7 +369,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-two files on `axmb`, twenty-one on `pbmb` and twenty on `axpc`.
+   - The managed list has twenty-two files on each Mac and twenty on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -466,11 +471,11 @@ the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
 
 For the mobile-device guide, keep raw device evidence local and run this checklist:
 
-- Parse every `bash` fence with `bash -n` and read the rendered guide on `axmb`.
+- Parse every `bash` fence with `bash -n` and read the rendered guide on both Macs.
   Check fixed selections against installed definitions: iPhone 18 Pro and iPad
   (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
   API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
-  checkout-only links with the explicit `axmb` guide checks below.
+  checkout-only links with the explicit Mac guide checks below.
 - Exercise first creation, reuse, unmatched records, duplicate/busy targets,
   interrupted creation and missing prerequisites with disposable inventories.
   Confirm errors from the AVD-name search cannot authorize creation.
@@ -604,11 +609,11 @@ fi
 Expect `clean` on both private machines and no output on `pbmb`.
 A match or a read error fails the check.
 
-With the same scratch setup, check the deployed mobile-device guide only on `axmb`. No output
+With the same scratch setup, check the deployed mobile-device guide on both Macs. No output
 from these searches is the passing result:
 
 ```bash
-if test "$machine" = axmb; then
+if test "$target_os" = darwin; then
   mobile_guide="$check_tmp/mobile-devices-rendered.md"
   chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
   grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
@@ -623,8 +628,8 @@ fi
 ```
 
 The guide checks use `$machine`, `$check_tmp`, `$check_home` and `check_args`
-from [the scratch setup](#render-a-machine-in-a-scratch-home); the other profiles
-skip this excluded target. Also confirm that the two agreement copies are
+from [the scratch setup](#render-a-machine-in-a-scratch-home); Windows
+skips this excluded target. Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
 skill link in the rendered text is a home-relative path. `rex.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
@@ -842,7 +847,7 @@ see [Global skill bodies stay out of the repository](../../governance/skill-exce
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists four guides on `axmb` and three on `pbmb` and `axpc`. Confirm
+The index lists four procedures on each Mac and three on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -862,7 +867,7 @@ Follow these routes from the index and their original agreement callers:
 - Check Rex naming, parent/child identity, launch failure, location recovery and cleanup.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
-- Check mobile prerequisites, ownership checks and recovery on `axmb`.
+- Check mobile prerequisites, ownership checks and recovery on both Macs.
 
 Open each external citation from the delivered guide and verify its pinned
 revision and cited file. Open literal installed prerequisite paths and their

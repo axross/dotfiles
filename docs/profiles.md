@@ -65,7 +65,7 @@ All three machines receive seventeen files:
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear only on `axmb`.
+- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
 - `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
@@ -77,12 +77,14 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making twenty-one payloads on `pbmb`. The private Mac
-`axmb` also receives
-`~/.agents/docs/mobile-devices.md`, making twenty-two files. That guide owns the
-dedicated simulator and emulator workflow and is linked only from the `axmb`
-index and agreements. It is ignored on `pbmb` and `axpc`, preserving any unrelated file
-already at that path. Both Macs also create
+`~/.config/karabiner/karabiner.json`. Both Macs also receive
+`~/.agents/docs/mobile-devices.md`, making twenty-two files and four procedures
+on each. That shared guide owns the dedicated simulator and emulator workflow
+and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
+local device records. It is ignored on `axpc`, preserving any unrelated file
+already at that path. Before newly managing this guide on a Mac, stop if an
+unmanaged file already exists there; its owner must reconcile it before
+adoption or replacement. Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
@@ -93,7 +95,8 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the seventeen common payloads, making twenty. Its
+PowerShell 5.1), to the seventeen common payloads, making twenty files and three
+procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,
@@ -134,10 +137,10 @@ the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`,
-mise's global configuration. Only `axmb` adds `npm:agent-device` with
+mise's global configuration. Both `axmb` and `pbmb` add `npm:agent-device` with
 `version = "latest"` and `node = "latest"`; the latter binds the CLI launcher to
 mise's Node separately from an application's Node. The tool workflow is in the
-deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-private-mac)
+deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-macs)
 owns installation and launcher verification. The `.tmpl` suffix is what keeps mise from loading
 the deployment source while the owner edits inside `config/`: a copy named
 `config.toml` there was discovered through mise's `mise/config.toml` pattern
