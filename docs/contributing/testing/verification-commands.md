@@ -337,12 +337,16 @@ After applying to a real home, `mise -C "$HOME" config ls` and
 
 #### Verify agent-device and its launcher
 
-Compare baseline and candidate scratch renders for all three profiles. Require
-identical managed lists and unchanged rendered bytes on `axmb` and `axpc`.
-Check Windows preservation with a separately seeded unrelated mobile guide.
-On `pbmb`, require exactly five changed outputs: the mise configuration, both
-agreements, the index and the newly managed guide. Preserve its work-only
-instructions, identity and lockfile. Both Macs declare the same tool entry:
+Compare managed lists and rendered bytes for all three profiles against the
+expected changes. Check Windows preservation with a separately seeded unrelated
+mobile guide. Preserve the work Mac's instructions, identity and lockfile.
+
+When extending support from the private Mac alone to both Macs, require exactly
+five changed outputs on `pbmb` relative to that earlier release. Check
+the mise configuration, both agreements, the index and the newly managed guide.
+Require unchanged output on `axmb` and `axpc` for that migration.
+
+Both Macs declare the same tool entry:
 `npm:agent-device` has both `version = "latest"` and `node = "latest"`.
 The shared Node definition and project Node selection remain unchanged.
 
@@ -613,7 +617,7 @@ With the same scratch setup, check the deployed mobile-device guide on both Macs
 from these searches is the passing result:
 
 ```bash
-if test "$target_os" = darwin; then
+if test "${target_os:?Run the scratch setup first}" = darwin; then
   mobile_guide="$check_tmp/mobile-devices-rendered.md"
   chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
   grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
@@ -627,7 +631,7 @@ if test "$target_os" = darwin; then
 fi
 ```
 
-The guide checks use `$machine`, `$check_tmp`, `$check_home` and `check_args`
+The mobile guide checks use `$target_os`, `$check_tmp`, `$check_home` and `check_args`
 from [the scratch setup](#render-a-machine-in-a-scratch-home); Windows
 skips this excluded target. Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every

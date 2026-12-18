@@ -81,10 +81,10 @@ macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.agents/docs/mobile-devices.md`, making twenty-two files and four procedures
 on each. That shared guide owns the dedicated simulator and emulator workflow
 and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
-local device records. It is ignored on `axpc`, preserving any unrelated file
-already at that path. Before newly managing this guide on a Mac, stop if an
-unmanaged file already exists there; its owner must reconcile it before
-adoption or replacement. Both Macs also create
+local device records. Windows ignores the guide, preserving any unrelated file
+already at that path. Before first deployment on a Mac, follow the
+[conflict check for an unmanaged guide](./contributing/change-delivery.md#apply-on-the-runs-own-machine).
+Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
