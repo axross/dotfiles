@@ -12,7 +12,7 @@ owns the rules and the routing for a child session. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
-([source](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
+([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
 [Agent sessions](./sessions.md#subagents) covers subagents, which are a

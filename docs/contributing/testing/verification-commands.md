@@ -641,12 +641,63 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
 ```
 
-Measure the disposable-directory core from its heading to the next heading;
-it is at most 1,536 bytes on every profile:
+Measure exactly one nonempty disposable-directory core and require at most
+1,536 UTF-8 bytes on every profile. Missing, repeated or empty sections fail
+rather than reporting a misleading zero:
 
 ```bash
-awk '/^### Disposable-directory read triggers/{f=1} f&&/^## /{exit} f' "$check_home/.agents/AGENTS.md" | wc -c
+check_disposable_core() {
+  python3 - "$1" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+lines = Path(sys.argv[1]).read_bytes().splitlines(keepends=True)
+heading = b"### Disposable-directory read triggers"
+starts = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == heading]
+if len(starts) != 1:
+    sys.exit("expected exactly one disposable-directory core heading")
+start = starts[0]
+end = next((i for i in range(start + 1, len(lines))
+            if re.match(rb"^#{1,3} ", lines[i])), len(lines))
+if not b"".join(lines[start + 1:end]).strip():
+    sys.exit("disposable-directory core is empty")
+size = len(b"".join(lines[start:end]))
+if size > 1536:
+    sys.exit(f"disposable-directory core exceeds 1536 bytes: {size}")
+print(f"disposable-directory core: {size} bytes")
+PY
+}
+check_disposable_core "$check_home/.agents/AGENTS.md" || exit "$?"
 wc -c "$check_home/.agents/AGENTS.md" AGENTS.md
+```
+
+With the function still defined, exercise its rejection paths in the same
+scratch directory. Every fixture must fail, and the valid render must pass:
+
+```bash
+python3 - "$check_tmp" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+heading = "### Disposable-directory read triggers\n"
+fixtures = {
+    "missing": "## Other\ntext\n",
+    "multiple": (heading + "text\n") * 2,
+    "empty": heading + " \n## Next\n",
+    "oversized": heading + "x" * 1537 + "\n",
+}
+for name, text in fixtures.items():
+    (root / f"core-{name}.md").write_text(text, encoding="utf-8")
+PY
+for fixture in missing multiple empty oversized; do
+  if check_disposable_core "$check_tmp/core-$fixture.md"; then
+    echo "unexpected pass: $fixture"
+    exit 1
+  fi
+done
+check_disposable_core "$check_home/.agents/AGENTS.md"
 ```
 
 The whole rendered agreement is at most 32,768 bytes on each of the three
@@ -732,7 +783,7 @@ currently contain no shell fences; still include them so relocated examples
 remain covered. Compare every fence language with the extracted files; do not
 silently skip a newly added language. At this revision the `darwin` render holds
 8 `sh` blocks in `rex.md` and 1 in `rex-naming.md` and 11 in `mise-disposable-directories.md` (20 in
-all), and the `windows` render holds 9, 2 and 11 `powershell` blocks (22 in all);
+all), and the `windows` render holds 8, 2 and 11 `powershell` blocks (21 in all);
 `ls` prints one file per block, so a different count means the document or the
 extraction changed, and the checks below then need a second look:
 
@@ -749,13 +800,21 @@ for doc in rex rex-naming installing-tools github-waits mise-disposable-director
 done
 ```
 
-On `darwin`, run `bash -n` and `zsh -n` on every extracted block:
+On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
+guide directories, including the currently empty installation and GitHub wait
+directories. An unmatched glob is skipped:
 
 ```bash
-for f in "$check_tmp"/rex-blocks-"$target_os"/*.sh "$check_tmp"/rex-naming-blocks-"$target_os"/*.sh "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
+syntax_rc=0
+for f in "$check_tmp"/*-blocks-"$target_os"/*.sh; do
+  [ -f "$f" ] || continue
+  bash -n "$f" && zsh -n "$f" || { echo "syntax error: $f"; syntax_rc=1; }
+done
+(exit "$syntax_rc")
 ```
 
-On `windows`, parse each block with the PowerShell parser. That needs the `pwsh`
+On `windows`, parse every extracted file across the same guide directories
+with the PowerShell parser, skipping an unmatched glob. That needs the `pwsh`
 that mise installs (`mise where powershell`, after the trust check for the
 checkout). The global mise config declares powershell only for `axpc`, so on a
 Mac the check works only if powershell is installed there. The block below
@@ -764,17 +823,21 @@ and parses nothing: report the PowerShell blocks as unchecked, not as parse
 errors.
 
 ```bash
+syntax_rc=0
 if pwsh_home=$(mise -C "$PWD" where powershell); then
-  for f in "$check_tmp"/rex-blocks-"$target_os"/*.ps1 "$check_tmp"/rex-naming-blocks-"$target_os"/*.ps1 "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.ps1; do
+  for f in "$check_tmp"/*-blocks-"$target_os"/*.ps1; do
+    [ -f "$f" ] || continue
     "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
       $errors = $null
       [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
       if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
-    }' "$f" || echo "parse error: $f"
+    }' "$f" || { echo "parse error: $f"; syntax_rc=1; }
   done
 else
   echo "unchecked: powershell is not installed, so the PowerShell blocks were not parsed"
+  syntax_rc=2
 fi
+(exit "$syntax_rc")
 ```
 
 No `syntax error` or `parse error` line is the passing result for the render's

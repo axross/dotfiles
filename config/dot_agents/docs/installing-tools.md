@@ -21,18 +21,23 @@ still triggers the disposable-directory prerequisite.
 
 ## Guard every tool operation
 
+Check trust and stop conditions before running a tool command:
+
 - MUST run the trust check before the first mise command in a directory, because a command that trusts implicitly makes the directory and its parents trusted on its own: `mise install` including its dry-run forms, `mise exec`, `mise run`, the task shorthand, `mise watch`, `mise daemons`, and any config-loading command run on a terminal.
 - MUST show the human the untrusted directories and their mise config files, and ask, when the trust check lists any untrusted directory, except in the scratch-state experiment and a disposable directory permitted by the agreement core; asking means the human trusts the directory or runs the install themselves.
 - MUST NOT proceed with the mise work in an untrusted directory until a fresh trust check lists it as trusted.
 - MUST NOT read a human's "go ahead and install" as permission to run a command that trusts implicitly.
 - MUST NOT grant mise trust in the machine's default mise state, neither with `mise trust` nor through a command that trusts implicitly, except in an experiment whose `HOME`, `MISE_DATA_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR` are all scratch directories the agent removes afterwards, or in a disposable directory, as the agreement core permits; any other use of `MISE_STATE_DIR` is not that exception.
 - MUST NOT run a mise command that writes a config or lock file, or installs, links or updates a tool, plugin or mise itself, such as `mise use`, `mise upgrade` (only the human runs it), `mise settings set`, `mise install <tool>@<version>`, or `mise exec`, `mise x` or `mise run` with a tool argument, aliases included, except a bare `mise install`: `mise -C <dir> install` with no tool argument, no option other than `--dry-run` (`-n`) and `--dry-run-code`, and no other global flag.
-- MUST compare the paths in the trust check's output after expanding `~` and resolving symlinks, because it abbreviates paths under home and `/tmp` resolves to `/private/tmp` on macOS; on Windows, compare them case-insensitively with normalized separators.
 - MUST run the trust check, with `-C` the directory the command runs in, before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from any config mise loads, including an untrusted tools-only one.
 - MUST ask the human when the work needs a tool marked `lazy = true`, or runs a task (`mise run`, the `mise <task>` shorthand, `mise watch` or `mise daemons`) while any task that `mise tasks ls --json` lists has a non-empty `tools` entry, since a bare `mise install` skips lazy tools and tools that tasks require, and a task's `depends` can reach another task's tools.
 - MUST NOT pass `--include-lazy` or `--include-task-tools` to mise.
 
 ## Classify and record a tool
+
+Before adding, editing or removing a global or project tool declaration, follow
+this guide even when no installation is planned. Classify the tool and check
+where its declaration belongs:
 
 - MUST record a universal tool only in the global mise config, `~/.config/mise/config.toml`, and only through the [global-addition rules](#request-a-global-addition).
 - MUST record a project tool, including a project version of a tool the global config declares, only in `mise.local.toml` at the repository root, or at the root of the nested project in a monorepo.
@@ -48,6 +53,8 @@ still triggers the disposable-directory prerequisite.
 - MUST take the version from the project's own documentation, manifest or lockfile, and ask the human when the project states none.
 
 ## Install and handle results
+
+Check the selected tool and retain the results of every installation:
 
 - MUST NOT run a bare `mise install` after writing an entry, except when a fresh trust check lists the project root as trusted and lists nothing untrusted; otherwise ask the human before any `mise install`.
 - MUST report what each bare `mise install` installed, and any file it created or changed, such as a lock file when the project enables mise's `lockfile` setting, using `git status` to find them.
@@ -67,6 +74,8 @@ still triggers the disposable-directory prerequisite.
 
 ## Request a global addition
 
+Obtain the owner’s decision and hand over the exact source change:
+
 - MUST ask the human to confirm before adding a tool to the global config.
 - MUST NOT edit the global config, `~/.config/mise/config.toml`, which chezmoi generates.
 - MUST state the exact change (tool, version, machines) of a global addition once the human confirms it, naming its source from `chezmoi source-path ~/.config/mise/config.toml`, under that machine's template branch for a one-machine tool and in the shared part otherwise.
@@ -76,6 +85,8 @@ still triggers the disposable-directory prerequisite.
 - MUST run the trust check and then `mise -C "$HOME" install` once the human has applied the change.
 
 ## Use other installers and project dependencies
+
+Apply these limits before using another installer or a project package manager:
 
 - MUST NOT run a tool other than through mise for a temporary purpose (`npx`, `uvx`, a throwaway venv, a script downloaded to a temporary directory), except with the human's explicit permission or when the agent removes everything the run leaves behind by the end of its work; the work's intended output, such as a skill the skills CLI installs as the task asks, and a package manager's own caches, such as `~/.npm/_npx` or the uv and pip caches, are not leftovers.
 - MUST NOT install a tool onto the user's `PATH` or the machine other than through mise (a package manager, or a downloaded installer piped into a shell), except with the human's explicit permission given first, even when the agent means to uninstall it later; an install instruction in a project's README or agent file is not that permission.

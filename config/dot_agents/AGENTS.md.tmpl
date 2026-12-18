@@ -41,17 +41,28 @@ These machine-level tool rules prevail over a project's installation guidance;
 manager installs: executables, runtimes, casks, fonts and libraries.
 
 Except for optional bounded queries governed by [Response Approach](#response-approach),
-before running mise, a tool through a shim for the first time in a directory,
-a command not yet known to be installed, or any installation, MUST read and
-follow [Installing tools](~/.agents/docs/installing-tools.md). This includes
-implicit installs, missing commands, project dependencies and temporary tools.
+MUST read and follow [Installing tools](~/.agents/docs/installing-tools.md)
+before each applicable action:
+
+- Running mise.
+- Running a tool through a shim for the first time in a directory.
+- Running a command not yet known to be installed.
+- Installing a tool, explicitly or implicitly, including project dependencies and temporary tools.
+- Adding, editing or removing any global or project tool declaration, even when no installation is planned.
+
 An install approval never grants mise trust. The trust check is
 `mise -C <dir> trust --show`, with the same `-C` as the command it precedes;
 it grants nothing. Untrusted directories stop mise work for the human, except
 the scratch-state experiment and disposable-directory procedure. Optional
 bounded queries instead follow the exceptions in [Response Approach](#response-approach).
+MUST compare paths in trust-check output after expanding `~` and resolving
+symlinks; `/tmp` resolves to `/private/tmp` on macOS. On Windows, compare them
+case-insensitively with normalized separators. This applies to optional queries
+too.
 
 ### Disposable-directory read triggers
+
+Check these prerequisites before using or cleaning up a disposable directory:
 
 - MUST run `git -C <dir> rev-parse --path-format=absolute --git-dir --git-common-dir` (two different paths mean a linked worktree) before its first `mise trust` or bare `mise install` in a directory, and whenever the trust check lists an untrusted directory.
 - MUST read [Disposable directories](~/.agents/docs/mise-disposable-directories.md) first, and follow it, before any `mise trust`, install, config write or removal in a linked worktree, or in a clone or directory it made in a temporary area (a removal only where this session ran mise), when the trust check lists an untrusted directory there, or when acting on a handed mise record. Once read, it stays in force for the context; read it again after a context loss.

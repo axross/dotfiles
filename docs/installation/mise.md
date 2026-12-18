@@ -176,7 +176,7 @@ Read the file before running mise under home. With mise 2026.12.6,
 
 The machine agreement's Installing Tools section routes agents before a tool
 operation to `~/.agents/docs/installing-tools.md`
-([source](../../config/dot_agents/docs/installing-tools.md)). That guide tells an agent where to record
+([`config/dot_agents/docs/installing-tools.md`](../../config/dot_agents/docs/installing-tools.md)). That guide tells an agent where to record
 a tool it lacks, how to install it, what to ask first and what never to do
 without permission. The agreement source is
 [`config/dot_agents/AGENTS.md.tmpl`](../../config/dot_agents/AGENTS.md.tmpl),
@@ -253,9 +253,11 @@ without the procedure: a linked git worktree of any checkout, or a clone or
 directory it made in a temporary area. The procedure then decides whether the
 directory is disposable, so the triggers can fire more often than the exception
 applies, and a session that never reads the procedure holds no permission and
-falls back to the ask rule. The core also names the scratch-state experiment in
-the ask rule, a clarification: that rule technically still applied to an
-experiment's untrusted directory.
+falls back to the ask rule. Outside the core, the agreement retains path
+normalization for every trust-check result, including optional queries, and
+names the scratch-state experiment alongside the disposable-directory
+exception. The deployed installation guide owns the detailed ask rule; it also
+names the experiment so an untrusted scratch-state experiment remains covered.
 
 **Where the exception is inert.** This checkout has no mise config at its root,
 and the maintainer decided on 2026-12-15 not to add one in this change. Until one

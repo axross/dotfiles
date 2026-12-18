@@ -21,7 +21,7 @@ function Test-Exit($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit
 ```
 
 {{ else -}}
-Its commands run in Bash or Zsh; launch arrays require one of those shells, not plain `sh`, for this machine. They chain with `&&` so that a failure stops the chain.
+Its commands run in Bash or Zsh on this machine. They chain with `&&` so that a failure stops the chain.
 
 {{ end -}}
 Read ids with `jq -er`, never by cutting text. Claude Code raises a permission prompt for several of these commands (`rex`, `git worktree`); the human answers it in the pane that raised it. The machine agreement's Installing Tools rules govern every tool this document names.
