@@ -62,6 +62,8 @@ Host syntax differs in every pair's front matter. The Claude Code files give `mo
 files give `model_reasoning_effort` and, except for the `reviewer`, `model = "gpt-6.1-sol"`. The Codex `reviewer` names
 no model and so inherits the parent's.
 
+The adopted definitions differ as follows:
+
 - **`implementer`.** The descriptions and the instruction text are the same in both. Only the host syntax of the front
   matter differs.
 - **`investigator`.** The descriptions are the same.
@@ -115,8 +117,10 @@ Investigator keeps large logs, threads, trees and history out of the caller's co
 
 Qualify alternatives against the actual host and assignment before using them. Direct reading or implementation can
 qualify, but self-approval cannot replace missing plan or pre-push review. Record the unavailable checkpoint; preserve
-post-push review. A missing/unspawnable Claude reviewer leaves only the explicitly selected child route unmet; Claude CI
-is assessed independently and cannot be selected or replaced automatically. Follow the [no-substitute rule](../../governance/post-push-review.md#alternative-claude-code-review-subagent),
+post-push review. A missing or unspawnable reviewer leaves pre-push review unmet; use the
+[draft exception](../change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable) only within its conditions.
+An unavailable Claude reviewer leaves post-push review unmet only when the explicitly selected route uses that child.
+Claude CI is assessed independently and cannot be selected or replaced automatically. Follow the [no-substitute rule](../../governance/post-push-review.md#alternative-claude-code-review-subagent),
 [Review Terms](../../../.agents/skills/loop-engineering/references/review-workflow.md#review-terms),
 [Delegation Matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
 and [Not counted](../../governance/post-push-review.md#not-counted). Claude's alternative post-push spawn uses

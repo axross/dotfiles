@@ -89,10 +89,9 @@ sets](../../docs/contributing/ai-agents/skill-sets.md) owns both sets.
 
 Check these environment conditions before the operation they govern:
 
-- mise's global config applies everywhere, and a project config can override it. For a `mise` command that acts on a
-  scratch directory, pass `-C <dir>` instead of changing into it, because a `cd` in a shell with mise activation makes
-  the hook load that directory's config, which may need trust; run the trust check with the same `-C`. The machine
-  agreement's [Installing Tools](../../config/dot_agents/AGENTS.md.tmpl) section says how to get a tool that is missing.
+- mise's global config applies everywhere, and a project config can override it. Before scratch mise work, follow
+  [the agreement's scratch-directory rule](../../AGENTS.md#environment-gotchas). For a missing tool, follow the
+  machine agreement's [Installing Tools](../../config/dot_agents/AGENTS.md.tmpl) rules.
 - Claude's fixed PATH snapshots can omit mise tools. The managed session-start hook prepares Bash. Interactive
   PowerShell gets mise and Starship from the managed profiles, while an agent's `-NoProfile` PowerShell inherits `PATH`
   from its launcher.

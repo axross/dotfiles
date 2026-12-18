@@ -144,9 +144,12 @@ post-push review, not a lighter path.
 
 ## Skill maintenance
 
-Before skill changes or loading diagnostics, read [Configuration safeguards](./docs/contributing/configuration-safety.md#the-agent-skill-set), load
+Before skill changes, loading diagnostics or acting on an installed skill defect,
+read [Configuration safeguards](./docs/contributing/configuration-safety.md#the-agent-skill-set), load
 [Agent Skill Management](./.agents/skills/agent-skill-management/SKILL.md) and
 follow [Install and manage skills](./docs/contributing/ai-agents/install-skills.md).
+For a suspected installed skill defect, follow
+[Deviations and Gaps](./docs/contributing/ai-agents/skill-conventions.md#deviations-and-gaps) before acting.
 For content and metadata changes, also load
 [Agent Skill Authoring](./.agents/skills/agent-skill-authoring/SKILL.md). Source,
 installed copies, symlinks, and active loading have distinct evidence; their
@@ -160,9 +163,9 @@ repository-owned files.
 ## Machines and deployed configuration
 
 Before configuration work, read [Configuration
-safeguards](./docs/contributing/configuration-safety.md#machines-and-deployed-configuration). `axmb` is the
-private Mac, `pbmb` the work Mac and `axpc` private Windows; [profiles](./docs/profiles.md) owns inventory and
-selection. Never apply to the real home while developing: use a scratch home; only [post-merge
+safeguards](./docs/contributing/configuration-safety.md#machines-and-deployed-configuration);
+[profiles](./docs/profiles.md) owns machine inventory and selection. Never apply to the real home while developing:
+use a scratch home; only [post-merge
 delivery](./docs/contributing/change-delivery.md#apply-a-merged-change-to-each-machine) governs real-home
 application.
 

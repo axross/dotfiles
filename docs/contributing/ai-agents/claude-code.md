@@ -122,8 +122,11 @@ apply the rule for a merely completed/stopped child. Stopping is not closing.
 The dated premise, read on 2026-12-07 for the maintainer's other project, comes from
 [Resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents) and
 [Finished subagents](https://code.claude.com/docs/en/sub-agents#finished-subagents-in-the-panel-and-task-list):
-no individual close operation is described; `SendMessage` can resume a completed child or a `TaskStop` child after exit;
-a user `x` stop in `/tasks` or SDK `stop_task` does not auto-resume.
+
+- No individual close operation is described.
+- `SendMessage` can resume a completed child or a `TaskStop` child after its stopped run exits.
+- A child stopped by the user with `x` in `/tasks` or by an SDK `stop_task` request does not auto-resume.
+
 Re-read those sections when applying this rule. If they now document closure, follow the installed close/handoff rules.
 If unreadable, report missing lifecycle evidence and keep cleanup unresolved.
 
