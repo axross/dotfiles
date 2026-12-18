@@ -177,7 +177,8 @@ Choose the guides for the work at hand, combining the applicable routes when sev
 - For an agent session, start with the [contributor agreement](./AGENTS.md); in Claude Code, also follow [CLAUDE.md](./CLAUDE.md).
 - After integration, use [Post-merge application](./docs/contributing/post-merge-application.md) only for affected machines; checkout-only changes skip application.
 - For disposable-directory mise work, follow [resource recording and release](./docs/contributing/mise-resource-release.md), even when no machine is affected.
-- To checkpoint or resume a run, use [Save and resume a development run](./docs/contributing/ai-agents/run-state-checkpoints.md).
+- To record run state, use [Write a checkpoint](./docs/contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint).
+- Before assigning or implementing resumed or expanded work, use [Resume a development run](./docs/contributing/ai-agents/resume-run.md).
 - For any change, follow [Change delivery](./docs/contributing/change-delivery.md) and select checks from [Verification commands](./docs/contributing/testing/verification-commands.md).
 - For checkout-only documentation, read [Documentation maintenance](./docs/contributing/documentation.md). Configuration rendering and home application are skippable when no deployed surface changes.
 - For deployed configuration, read [Configuration safeguards](./docs/contributing/configuration-safety.md) and [Machines and source layout](./docs/profiles.md). Use [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) to investigate rendered files.

@@ -6,6 +6,11 @@ description: "Apply an integrated change on the run's own affected machine, hand
 
 # Post-merge application
 
+Use this guide for machine application, other-machine handoff and status
+after integration.
+
+## Mandatory entry checks
+
 Before any real preview or effect, on direct entry or resumption, MUST retrieve
 and check the [standing delivery grant](../governance/change-authority.md#authorizing-delivery-operations)
 from the current default branch against the proposed effects. Hold uncovered
@@ -15,7 +20,7 @@ tool usage limits even for a covered effect; never work around those boundaries.
 Use this procedure after the maintainer reports integration and
 [delivery's affected-machine decision](./change-delivery.md#decide-the-affected-machines)
 identifies at least one affected machine. Before acting on a resumed run,
-[retrieve and reconcile its state](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume).
+[retrieve and reconcile its state](./ai-agents/resume-run.md#retrieve-state-on-resume).
 Pre-PR work and checkout-only integration skip application.
 [Record and release mise resources](./mise-resource-release.md) is independent
 of affected-machine selection and owns development recording and Release cleanup. Delivery owns
@@ -28,16 +33,20 @@ change takes effect on a machine only when that machine pulls the merge and
 applies it. [README's "Apply dotfiles to a machine"](../../README.md#apply-dotfiles-to-a-machine)
 owns the general procedure and [Applying configuration](../installation/install-command.md)
 owns what the commands do; this procedure adds the decisions and stops that matter
-after a merge. Apply on the run's own machine only when eligible, release the
-recorded resources after application, hand off the other machines and record
-each outcome using the sections below.
+after a merge. Before acting, MUST complete the [mandatory entry checks](#mandatory-entry-checks).
 
 ### Decide the affected machines
+
+For this post-merge entry, MUST complete the [mandatory entry checks](#mandatory-entry-checks)
+before acting on the selection.
 
 Use [delivery's affected-machines table](./change-delivery.md#decide-the-affected-machines)
 and re-check the selection against the merged diff before application.
 
 ### Apply on the run's own machine
+
+Before pausing writers, making backups, previewing or applying, MUST complete
+the [mandatory entry checks](#mandatory-entry-checks).
 
 **Protect the Codex destination before every real preview.** First,
 [start the private Codex procedure through the backup step](../installation/install-command.md#privately-preview-codex-configuration).
@@ -115,7 +124,9 @@ copy already holds the new bytes and differs from `main` until the pull. That
 difference is the merge's own, and it is the only one allowed before the pull:
 `chezmoi diff` may show `.agents/.skill-lock.json` and nothing else, and the
 home copy must be byte-identical to the merged source. Check it after fetching,
-with this machine's name in place of `axmb`:
+with this machine's name in place of `axmb`. Run each native command individually
+and check its exit status immediately (`$?` in Bash) before running the next.
+Stop on any failure. Require both object IDs to be nonempty before comparing:
 
 ```bash
 chezmoi git -- fetch
@@ -123,7 +134,8 @@ chezmoi git -- rev-parse origin/main:config/.skill-locks/axmb.json
 chezmoi git -- hash-object --no-filters "$HOME/.agents/.skill-lock.json"
 ```
 
-The two object IDs must be equal. `hash-object --no-filters` hashes the file's
+Stop unless every native command succeeded, both object IDs are nonempty and
+the two IDs are equal. `hash-object --no-filters` hashes the file's
 raw bytes the way the stored blob was hashed, so equal IDs mean byte-identical
 content, and the comparison needs no byte pipe, which Windows PowerShell 5.1
 does not pass through intact. Any other lockfile difference may be another
@@ -206,7 +218,11 @@ chezmoi diff
 
 Stop here unless the status shows a clean `main` tracking `origin/main` and the
 diff is empty, or shows only the lockfile the exception above allows. When it
-shows the lockfile, check it as the exception requires:
+shows the lockfile, check it as the exception requires. Run each native command
+below individually and check `$LASTEXITCODE` immediately after each, before
+running another native command or relying on the comparison. Stop on any
+nonzero exit. Require both `$expected` and `$actual` to contain nonempty object
+IDs before comparing; two failed commands can otherwise appear to match:
 
 ```powershell
 chezmoi git -- fetch
@@ -215,7 +231,9 @@ $actual = chezmoi git -- hash-object --no-filters "$HOME\.agents\.skill-lock.jso
 if ($expected -eq $actual) { 'lockfile matches' } else { 'lockfile differs' }
 ```
 
-Stop unless it prints `lockfile matches`. Keep writers paused and run the
+Stop unless each native command succeeded (checked immediately with
+`$LASTEXITCODE`), both object IDs are nonempty and the comparison prints
+`lockfile matches`. Keep writers paused and run the
 following commands one at a time. Repeat
 [Snapshot and preview](../installation/install-command.md#snapshot-and-preview)
 after the pull and before the final diff:
@@ -263,6 +281,9 @@ machine is affected.
 
 ### Hand off the other machines
 
+Before preparing or issuing a handoff, MUST complete the
+[mandatory entry checks](#mandatory-entry-checks).
+
 A run does not perform the post-merge apply on another machine, even when a
 remote session can reach it. For each remaining affected machine it gives the
 maintainer, as a manual step in its completion report and in the run-state
@@ -276,7 +297,8 @@ says to stop: before the pull unless the checkout is clean on `main` tracking
 the apply unless the diff shows only this change. Edits made at home are adopted
 first.
 
-Include the [private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
+Include the [mandatory entry checks](#mandatory-entry-checks) and the
+[private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
 with every handoff, covering backup, paused writers, full private preview,
 immediate presence/content comparison, recovery and sanitized reporting. No
 machine is applied and verified until these checks finish. Native Windows
@@ -291,6 +313,11 @@ establish them. See
 
 ### Record each machine's status
 
+Before recording a post-integration status, MUST complete the
+[mandatory entry checks](#mandatory-entry-checks). The run records
+`applied and verified` itself only for application it performed on the machine
+its own session runs on, with the `chezmoi diff` outcome that allowed it.
+
 Record the outcome per machine in an append-only run-state comment on the
 tracking issue, using one of these four statuses:
 
@@ -303,6 +330,6 @@ tracking issue, using one of these four statuses:
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report. Then assess closure under the full
+is the maintainer's report, citing that report. Then assess closure under the full
 [Tracking issue completion](./change-delivery.md#tracking-issue-completion)
 decision; an umbrella issue stays open while accepted work remains unfinished.

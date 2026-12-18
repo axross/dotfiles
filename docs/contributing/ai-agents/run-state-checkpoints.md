@@ -1,18 +1,16 @@
 ---
 type: "Procedure"
 title: "Save and resume a development run"
-description: "Write issue or PR checkpoints and recover the approved plan, authority, next action, the machines still to apply and the mise trust and versions a run recorded."
+description: "Select authorized issue or PR storage and write checkpoints with review evidence, machine status and recorded mise resources; route detailed recovery separately."
 ---
 
 # Save and resume a development run
 
-Use this guide to save or recover a development run. For current work,
-[write a checkpoint](#write-a-checkpoint) at every boundary listed there;
-[storage and authorization](#storage-and-authorization) selects the issue or PR.
+Use this guide to select authorized storage and
+[write a checkpoint](#write-a-checkpoint) at every boundary listed there.
 Before assigning work or implementing a resumed or expanded run,
-[retrieve state on resume](#retrieve-state-on-resume). Reconcile completed or
-unknown effects against actual state before retrying; a completed push does
-not restart delivery. New work need not run recovery.
+[retrieve and reconcile its state](./resume-run.md#retrieve-state-on-resume).
+Detailed recovery and detection limits belong to [Resume a development run](./resume-run.md).
 
 ## Storage and authorization
 
@@ -29,7 +27,7 @@ Both publications are the status-comment and pull-request-description effects
 of the [standing delivery grant](../../governance/change-authority.md#authorizing-delivery-operations).
 A run still qualifies its route under GitHub Operation and validates the current
 default-branch grant before relying on it. [Write a checkpoint](#write-a-checkpoint)
-for its contents; [Retrieve state on resume](#retrieve-state-on-resume) owns recovery.
+for its contents; [Resume a development run](./resume-run.md) owns recovery.
 
 ## Write a checkpoint
 
@@ -66,13 +64,11 @@ one that names an affected machine:
   [Decide the affected machines](../change-delivery.md#decide-the-affected-machines),
   and for each one its status: `applied and verified`, `not affected`,
   `handed to the maintainer` or `pending`. Before the maintainer reports
-  integration, every affected machine is `pending`. The run records
-  `applied and verified` itself only for the application it performed on the
-  machine its own session runs on, together with the `chezmoi diff` outcome that
-  allowed it. A machine `handed to the maintainer` becomes `applied and verified`
-  only on the maintainer's report, which the checkpoint cites. Assess closure
-  under the full [Tracking issue completion](../change-delivery.md#tracking-issue-completion)
-  decision; an umbrella issue stays open while accepted work remains unfinished.
+  integration, every affected machine is `pending`. After integration, follow
+  [the status and evidence rules](../post-merge-application.md#record-each-machines-status)
+  for own-session application, the required `chezmoi diff` outcome and citing
+  maintainer reports. Assess closure under the full
+  [Tracking issue completion](../change-delivery.md#tracking-issue-completion) decision.
 
 When the [mise recording trigger](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
 applies, add these fields to every checkpoint:
@@ -114,68 +110,10 @@ alternative public destination or raw write route.
 
 ## Retrieve state on resume
 
-For a request to resume or expand an issue's change, recover its state before
-assigning work or implementing it. A standalone read-only question about an
-issue can be answered directly. Follow
-[Resuming and Handoff](../../../.agents/skills/loop-engineering/references/resuming-and-handoff.md)
-to preserve existing edits and resume the pending phase. If the scope expands,
-obtain [approval for the revised plan](../../../.agents/skills/loop-engineering/references/plan-document.md)
-before assigning or implementing the new work. For unchanged approved scope,
-use the [grants that cover the pending operations](../../../.agents/skills/loop-engineering/references/run-state-and-reporting.md#scoped-operation-grants)
-and hold any uncovered effect.
-
-A resuming executor MUST use this procedure before acting on saved state:
-
-1. Identify the work target from the current session or an explicit handoff.
-   From a PR, follow its tracking-issue link when present. Without an issue,
-   review-only recovery uses the [PR-description exception](#storage-and-authorization); fixes use
-   The Change Loop's issue-creation path. If the work target is absent or
-   ambiguous, ask the maintainer which run to resume rather than selecting
-   the newest unrelated issue or PR.
-2. Qualify a current read route that supplies full stored bodies under GitHub
-   Operation. Retrieve the tracking issue's complete body and **all pages** of
-   comments, including approval evidence. For issue-less review-only recovery,
-   retrieve the complete PR description and its Run state entries instead.
-3. Find this run's entries by their target and source-session locators, follow
-   predecessor links, and read the matching history in order. Do not infer
-   authority from the connected operator's login: agent publications share the
-   maintainer's identity. Follow recorded approval and human-decision evidence.
-4. Retrieve the standing grant from the current default branch, then apply
-   Loop Engineering's [Resuming and Handoff](../../../.agents/skills/loop-engineering/references/resuming-and-handoff.md)
-   to the retrieved issue or PR history. That capability owns reconciliation
-   and selection of the pending phase or effect. Reconcile the checkpoint's
-   existing request or valid result before considering a new assessment, then
-   use [Orchestration's checkpoint qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification)
-   for the selected assignment. Resumption does not itself start another review.
-5. Read the **Machines applied after merge** field of the latest checkpoint. A
-   run resumed after the maintainer reports integration continues from there
-   by [rechecking affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
-   before applying or skipping application. Use
-   [Post-merge application](../post-merge-application.md) for affected machines;
-   never apply on a machine this session does not run on.
-6. Append the recovery checkpoint to the applicable [issue or PR surface](#storage-and-authorization).
-
-For example, an authenticated GitHub CLI route qualified in the current session
-can retrieve stored fields with `gh api repos/axross/dotfiles/issues/ISSUE_NUMBER`
-and `gh api --paginate --slurp repos/axross/dotfiles/issues/ISSUE_NUMBER/comments`.
-The issue-less alternative reads
-`gh api repos/axross/dotfiles/pulls/PR_NUMBER`. Replace the numbered placeholders
-with the identified target and handle the structured response fields under
-Body Integrity. These are read examples, not mandatory tools or permission
-for raw writes.
+Before assigning or implementing resumed or expanded work, follow
+[Retrieve state on resume](./resume-run.md#retrieve-state-on-resume).
 
 ## What Catches a Loop Stopped Mid-Flight
 
-Nothing outside the session holds the loop. No hook inspects branch or pull
-request state: the managed session-start hook only puts mise's shims on `PATH`,
-and the project-entry hook only reminds a cloud session to read `AGENTS.md` (see
-[Sessions](./sessions.md#the-project-entry-hook)). This repository
-has no CI beyond the Claude review workflow, which runs on every new pull
-request comment and skips its Review job unless an owner, member or
-collaborator posts a review request (see the
-[adapter](../../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)). The catches that remain are
-human: the maintainer notices a missing draft pull request, or an open tracking
-issue whose run-state comment shows an affected machine still `pending` or
-`handed to the maintainer`. A run that resumes reads its run state and finishes
-from there, as [Retrieve state on resume](./run-state-checkpoints.md#retrieve-state-on-resume)
-describes.
+See [interrupted-loop recovery](./resume-run.md#what-catches-a-loop-stopped-mid-flight)
+for detection limits and how to resume.

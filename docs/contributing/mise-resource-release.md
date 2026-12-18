@@ -67,16 +67,16 @@ Establish eligibility from current state, including recorded identities,
 remaining series dependencies and host limits; keep resources that do not
 qualify. For each eligible recorded worktree, proceed as follows:
 
-1. Release first decides whether it will remove the worktree or the worktree is
-   already gone. If neither, it keeps the entry.
-2. Otherwise, it untrusts the recorded directories as the procedure's Untrust
-   step sets out. If untrust fails, keep the directory and its record, report
-   the failure and do not proceed to removal for that worktree.
-3. It stops the run's recorded processes and performs the working-copy removal
-   it already performs.
-4. After the removal, it runs the procedure's Uninstall step over the whole
-   version list. It drops a version only when no recorded worktree remains, and
-   never drops one kept for the maintainer.
+1. Decide whether you will remove the worktree or it is already gone. If
+   neither holds, keep the entry and skip steps 2–4 for that retained worktree.
+2. Untrust the recorded directories as the procedure's Untrust step sets out.
+   If untrust fails, keep the directory and its record, report the failure and
+   skip steps 3–4 for that worktree.
+3. Stop the run's recorded processes and remove the eligible working copy;
+   skip removal if the worktree is already gone.
+4. Run the procedure's Uninstall step over the whole version list after removal.
+   Drop a version only when no recorded worktree remains, and never drop one
+   kept for the maintainer.
 
 A host-owned worktree is left to the host, as Release says. Its recorded trust
 is cleaned up at a later Release entry, once the worktree is gone. The

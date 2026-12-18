@@ -12,7 +12,7 @@ application](./post-merge-application.md). After integration, use it only for
 affected machines. At phase transitions, review boundaries and stops,
 [write a checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint).
 Before resuming or expanding a run, [retrieve and reconcile saved
-state](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume).
+state](./ai-agents/resume-run.md#retrieve-state-on-resume).
 
 ## The Change Loop
 
@@ -330,9 +330,9 @@ for application outcomes and maintainer reports.
 Use [checkpoint storage and authorization](./ai-agents/run-state-checkpoints.md#storage-and-authorization)
 and [write a checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
 at each required boundary. Before acting on resumed state,
-[retrieve and reconcile it](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume).
+[retrieve and reconcile it](./ai-agents/resume-run.md#retrieve-state-on-resume).
 
 ## What Catches a Loop Stopped Mid-Flight
 
-See [interrupted-loop recovery](./ai-agents/run-state-checkpoints.md#what-catches-a-loop-stopped-mid-flight)
+See [interrupted-loop recovery](./ai-agents/resume-run.md#what-catches-a-loop-stopped-mid-flight)
 for what can detect a stopped run and how to resume it.

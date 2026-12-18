@@ -42,7 +42,7 @@ distinguishes, so a session does not have to open the index for one of these.
 | Applying an integrated change | MUST read [Post-merge application](./docs/contributing/post-merge-application.md) only when integration affects a machine; it owns application, other-machine handoff and machine status. Pre-PR and checkout-only integration skip application. |
 | Disposable-directory mise resource recording during development or cleanup at Release entry | MUST follow [Record and release mise resources](./docs/contributing/mise-resource-release.md) regardless of affected machines. |
 | Checkpoints at phase transitions, before review requests, after review results and before stops or handoffs | MUST follow [Write a checkpoint](./docs/contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint). |
-| Before resuming or expanding a run | MUST follow [state recovery](./docs/contributing/ai-agents/run-state-checkpoints.md#retrieve-state-on-resume) before assignments or implementation. |
+| Before resuming or expanding a run | MUST follow [state recovery](./docs/contributing/ai-agents/resume-run.md#retrieve-state-on-resume) before assignments or implementation. |
 | Approval, delivery authorization, branches or merging | [Change authority](./docs/governance/change-authority.md) |
 | Assessing a departure from an installed skill | [Active skill exceptions](./docs/governance/skill-exceptions/index.md) |
 | Installing, refreshing or diagnosing a skill in either set | [Install and manage skills](./docs/contributing/ai-agents/install-skills.md) |

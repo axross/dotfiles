@@ -16,7 +16,7 @@ Select the applicable route for each task below:
 | Integration report | [Decide affected machines from the merged diff](./change-delivery.md#decide-the-affected-machines), then [apply](./post-merge-application.md) for affected machines and assess [tracking issue completion](./change-delivery.md#tracking-issue-completion) | Application only when the merged-diff decision identifies no affected machine |
 | Disposable-directory mise recording or Release entry | [Record and release mise resources](./mise-resource-release.md), regardless of affected machines | Home application before merge or for unaffected machines |
 | Checkpoint boundary | [Write a checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint) at phase transitions, before review requests, after results and before stops or handoffs | Recovery unless resuming |
-| Resume or expand a run | [Retrieve state](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume) before assignments or implementation | Completed effects; reconcile actual state before retrying |
+| Resume or expand a run | [Retrieve state](./ai-agents/resume-run.md#retrieve-state-on-resume) before assignments or implementation | Completed effects; reconcile actual state before retrying |
 
 Browse the owning guides for the selected task:
 
@@ -24,7 +24,8 @@ Browse the owning guides for the selected task:
 - [Change delivery](./change-delivery.md) — plan and deliver a change, select affected machines and complete its tracking issue.
 - [Post-merge application](./post-merge-application.md) — apply on the eligible own machine, hand off others and record outcomes.
 - [Record and release mise resources](./mise-resource-release.md) — record trust and newly installed versions during development and release eligible resources at Release entry, independently of machine application.
-- [Save and resume a development run](./ai-agents/run-state-checkpoints.md) — select storage, write checkpoints and reconcile actual state before recovery.
+- [Run-state checkpoints](./ai-agents/run-state-checkpoints.md) — select authorized storage and write checkpoints.
+- [Resume a development run](./ai-agents/resume-run.md) — recover the approved plan and grants and reconcile actual effects before resumed assignments or implementation.
 - [Testing and verification](./testing/index.md) — choose the checks a change owes, render each machine in a scratch home and debug a failing render.
 - [Development agents](./ai-agents/index.md) — configure a coding agent, install the skill sets, check delegation and resume a run.
 - [Child sessions in Rex](./ai-agents/child-sessions.md) — name Rex sessions, tabs and panes (including shells), place children in separate tabs by default, and follow reporting and cleanup.

@@ -36,7 +36,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Apply an integrated change to affected machines](./contributing/post-merge-application.md)
 - [Record and release disposable-directory mise resources](./contributing/mise-resource-release.md)
 - [Write a checkpoint](./contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
-- [Resume an interrupted run](./contributing/ai-agents/run-state-checkpoints.md#retrieve-state-on-resume)
+- [Resume an interrupted run](./contributing/ai-agents/resume-run.md#retrieve-state-on-resume)
 - [Find who may merge, push or change settings](./governance/change-authority.md#authorizing-delivery-operations)
 - [Restore or record global agent skills](./contributing/ai-agents/install-skills.md)
 - [Choose a home and OKF type for new documentation](./contributing/documentation.md#choose-the-owner)

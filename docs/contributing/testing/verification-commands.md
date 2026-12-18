@@ -1092,9 +1092,10 @@ template, in local path and fragment checks; inspect bare path references too.
 
 When moving delivery procedures, compare the pre-change revision's complete
 heading list with the retained routes. Compare every moved operational section
-with its new owner, allowing only the required link and positional-reference
-repairs. Inventory every fenced example by language, order and body hash before
-and after the move, and require exact extraction coverage before parsing.
+with its new owner. Account for required link and positional-reference repairs;
+map every other edit to its governing authority, including warranted
+reconciliations. Reject unexplained differences. Inventory every fenced example
+by language, order and body hash before and after the move, and require exact extraction coverage before parsing.
 Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
 Parse all `powershell` examples with the PowerShell parser under
 [the installed-runtime and unchecked rules](#check-shared-agreement-text).
