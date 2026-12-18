@@ -171,7 +171,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 25 axmb, 24 pbmb, 23 axpc
+chezmoi "${check_args[@]}" managed --include files                           # 25 axmb, 25 pbmb, 23 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -183,7 +183,7 @@ excludes. With chezmoi v2.75.0, scratch renders on this Mac (using an OS overrid
 for `axpc`) printed them in this order:
 
 - `axmb`: `Documents`, `configuration.winget`.
-- `pbmb`: `.agents/docs/mobile-devices.md`, `Documents`, `configuration.winget`.
+- `pbmb`: `Documents`, `configuration.winget`.
 - `axpc`: `.agents/docs/mobile-devices.md`, `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
 
 A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong

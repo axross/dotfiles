@@ -163,7 +163,7 @@ layout belongs to [Agent Skills](./docs/contributing/ai-agents/skill-conventions
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` and `~/.agents/docs/mise-disposable-directories.md` |
 | `config/dot_claude/` | Installed Claude settings, hook, status line and host mechanics |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
-| `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, private-Mac agent-device with bound Node, and Windows additions, deployed as mise's global config |
+| `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device with bound Node, and Windows additions, deployed as mise's global config |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
 | `docs/` | Checkout-only living documentation in OKF format |
 | `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |

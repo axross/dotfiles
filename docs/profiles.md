@@ -65,7 +65,7 @@ All three machines receive twenty files:
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear only on `axmb`.
+- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
 - `~/.agents/docs/installing-tools.md`, the conditional tool rules, including implicit installs and failures.
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
 - `~/.agents/docs/rex-naming.md`, ordinary Rex naming, platform prerequisites and partial-creation recovery.
@@ -80,12 +80,14 @@ with `includeTemplate`. Machine and OS branches describe that machine's tools, i
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`, making twenty-four payloads on `pbmb`. The private Mac
-`axmb` also receives
-`~/.agents/docs/mobile-devices.md`, making twenty-five files. That guide owns the
-dedicated simulator and emulator workflow and is linked only from the `axmb`
-index and agreements. It is ignored on `pbmb` and `axpc`, preserving any unrelated file
-already at that path. Both Macs also create
+`~/.config/karabiner/karabiner.json`. Both Macs also receive
+`~/.agents/docs/mobile-devices.md`, making twenty-five files and seven procedures
+on each. That shared guide owns the dedicated simulator and emulator workflow
+and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
+local device records. Windows ignores the guide, preserving any unrelated file
+already at that path. Before first deployment on a Mac, follow the
+[conflict check for an unmanaged guide](./contributing/change-delivery.md#apply-on-the-runs-own-machine).
+Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
 `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
@@ -96,7 +98,8 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twenty common payloads, making twenty-three. Its
+PowerShell 5.1), to the twenty common payloads, making twenty-three files and six
+procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,
@@ -137,10 +140,10 @@ the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`,
-mise's global configuration. Only `axmb` adds `npm:agent-device` with
+mise's global configuration. Both `axmb` and `pbmb` add `npm:agent-device` with
 `version = "latest"` and `node = "latest"`; the latter binds the CLI launcher to
 mise's Node separately from an application's Node. The tool workflow is in the
-deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-private-mac)
+deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-macs)
 owns installation and launcher verification. The `.tmpl` suffix is what keeps mise from loading
 the deployment source while the owner edits inside `config/`: a copy named
 `config.toml` there was discovered through mise's `mise/config.toml` pattern
