@@ -107,17 +107,17 @@ that uses it has run.
 
 ### Deployed file list
 
-Check the seventeen common files plus five files on each Mac, or three
+Check the twenty common files plus five files on each Mac, or three
 additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-two entries on each Mac and twenty on `axpc`.
+list has twenty-five entries on each Mac and twenty-three on `axpc`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 22 for each Mac and 20 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 25 for each Mac and 23 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
 For the index and procedures, run [Deployed guide collection](#deployed-guide-collection).
@@ -383,7 +383,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-two files on each Mac and twenty on `axpc`.
+   - The managed list has twenty-five files on each Mac and twenty-three on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
@@ -615,6 +615,9 @@ if [ "$machine" != pbmb ]; then
   check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
     "$check_home/.agents/AGENTS.md" \
     "$check_home/.agents/docs/rex.md" \
+    "$check_home/.agents/docs/rex-naming.md" \
+    "$check_home/.agents/docs/installing-tools.md" \
+    "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md"
 fi
@@ -646,9 +649,9 @@ Run the mobile guide checks in the shell that ran
 selects both Mac profiles and skips the excluded Windows target.
 Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
-skill link in the rendered text is a home-relative path. `rex.md` and
+skill link in the rendered text is a home-relative path. `rex.md`, `rex-naming.md` and
 `mise-disposable-directories.md` are templates with an OS branch, so also read
-each rendered file for `axmb` (Bash/Zsh blocks in `rex.md`, POSIX shell
+each rendered file for `axmb` (Bash/Zsh blocks in the Rex guides, POSIX shell
 blocks in `mise-disposable-directories.md`) and for `axpc` (PowerShell blocks). The
 `Sessions and Subagents` section is at most 3,072 bytes, measured from its
 heading to the next heading in the rendered agreement:
@@ -656,6 +659,74 @@ heading to the next heading in the rendered agreement:
 ```bash
 chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
+```
+
+Measure exactly one nonempty disposable-directory core and require at most
+1,536 UTF-8 bytes on every profile. Missing, repeated or empty sections fail
+rather than reporting a misleading zero:
+
+```bash
+check_disposable_core() {
+  python3 - "$1" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+lines = Path(sys.argv[1]).read_bytes().splitlines(keepends=True)
+heading = b"### Disposable-directory read triggers"
+starts = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == heading]
+if len(starts) != 1:
+    sys.exit("expected exactly one disposable-directory core heading")
+start = starts[0]
+end = next((i for i in range(start + 1, len(lines))
+            if re.match(rb"^#{1,3} ", lines[i])), len(lines))
+if not b"".join(lines[start + 1:end]).strip():
+    sys.exit("disposable-directory core is empty")
+size = len(b"".join(lines[start:end]))
+if size > 1536:
+    sys.exit("disposable-directory core exceeds 1536 bytes")
+print(f"disposable-directory core: {size} bytes")
+PY
+}
+check_disposable_core "$check_home/.agents/AGENTS.md" || exit "$?"
+wc -c "$check_home/.agents/AGENTS.md" AGENTS.md
+```
+
+With the function still defined, exercise its rejection paths in the same
+scratch directory. Fixture generation must succeed. Each rejection must have
+status 1 and exactly its expected reason; read failures, Python errors and
+unexpected output fail the check. The valid render must pass:
+
+```bash
+python3 - "$check_tmp" <<'PY' || exit "$?"
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+heading = "### Disposable-directory read triggers\n"
+fixtures = {
+    "missing": "## Other\ntext\n",
+    "multiple": (heading + "text\n") * 2,
+    "empty": heading + " \n## Next\n",
+    "oversized": heading + "x" * 1537 + "\n",
+}
+for name, text in fixtures.items():
+    (root / f"core-{name}.md").write_text(text, encoding="utf-8")
+PY
+for fixture in missing multiple empty oversized; do
+  case "$fixture" in
+    missing|multiple) expected='expected exactly one disposable-directory core heading' ;;
+    empty) expected='disposable-directory core is empty' ;;
+    oversized) expected='disposable-directory core exceeds 1536 bytes' ;;
+  esac
+  fixture_rc=0
+  fixture_output=$(check_disposable_core "$check_tmp/core-$fixture.md" 2>&1) || fixture_rc=$?
+  if [ "$fixture_rc" -ne 1 ] || [ "$fixture_output" != "$expected" ]; then
+    printf 'unexpected fixture result: %s rc=%s\n%s\n' "$fixture" "$fixture_rc" "$fixture_output"
+    exit 1
+  fi
+done
+check_disposable_core "$check_home/.agents/AGENTS.md"
 ```
 
 The whole rendered agreement is at most 32,768 bytes on each of the three
@@ -670,17 +741,24 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
-Check both guides below on all three machines, using the helper defined above.
+Check the naming, installation, GitHub wait, disposable-directory and Codex
+reply guides on all three machines, using the helper defined above.
 The link check saves grep output before filtering permitted home-relative links
 so a failed read cannot become a clean result. Extract links individually so
 a permitted link cannot hide another link on the same line.
 
 ```bash
 check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
+  "$check_home/.agents/docs/rex-naming.md" \
+  "$check_home/.agents/docs/installing-tools.md" \
+  "$check_home/.agents/docs/github-waits.md" \
   "$check_home/.agents/docs/mise-disposable-directories.md" \
   "$check_home/.agents/docs/codex-questions.md" && {
   query_rc=0
   doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
+    "$check_home/.agents/docs/rex-naming.md" \
+    "$check_home/.agents/docs/installing-tools.md" \
+    "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md") || query_rc=$?
   if [ "$query_rc" -eq 0 ]; then
@@ -721,40 +799,141 @@ Check each reply path:
 These are document checks. Report observed live controls separately and do not
 infer them from rendering.
 
-`rex.md` embeds Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
+`rex.md` and `rex-naming.md` embed Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
 embeds POSIX shell and PowerShell scripts. These procedures are their only callers, so
 check that each parses. Do it for
 a macOS render and a Windows render: run the [setup
 block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
 with `axpc`/`windows`, and run the block below in the shell of each setup. It
 extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) of each
-document into its own directory under the scratch directory the setup printed,
-and the checks that follow parse them. At this revision the `darwin` render holds
-9 `sh` blocks in `rex.md` and 11 in `mise-disposable-directories.md` (20 in
-all), and the `windows` render holds 10 and 11 `powershell` blocks (21 in all);
-`ls` prints one file per block, so a different count means the document or the
-extraction changed, and the checks below then need a second look:
+document into its own new directory under the scratch directory the setup
+printed. It checks rendering and extraction separately, rejects unsupported
+fence languages and requires the expected count for every guide before parsing.
+Only the Rex child guide also has one non-executable `text` fence; require
+exactly that count and zero `text` fences in the other guides.
+The expected counts are Rex child 8, naming 6 on macOS or 7 on Windows,
+installation 0, GitHub waits 0 and disposable directories 11: totals 25 and 26.
+A zero is valid only for the two documented zero cases; empty extraction of a
+scripted guide fails. Use a fresh scratch setup for another extraction attempt:
 
 ```bash
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
-for doc in rex mise-disposable-directories; do
-  doc_blocks="$check_tmp/$doc-blocks-$target_os"; mkdir -p "$doc_blocks"
-  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" |
-    awk -v dir="$doc_blocks" -v lang="$doc_lang" -v ext="$doc_ext" '
-      inb && /^```/ { inb = 0; close(f); next }
-      !inb && $0 == "```" lang { inb = 1; f = sprintf("%s/block-%02d.%s", dir, ++n, ext); next }
-      inb { print > f }'
-  ls "$doc_blocks"
+for doc in rex rex-naming installing-tools github-waits mise-disposable-directories; do
+  case "$doc" in
+    rex) expected=8 ;;
+    rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
+    installing-tools|github-waits) expected=0 ;;
+    mise-disposable-directories) expected=11 ;;
+  esac
+  doc_blocks="$check_tmp/$doc-blocks-$target_os"
+  mkdir "$doc_blocks" || exit "$?"
+  doc_render="$check_tmp/$doc-rendered.md"
+  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" > "$doc_render" || exit "$?"
+  python3 - "$doc_render" "$doc_blocks" "$doc_lang" "$doc_ext" "$expected" <<'PY' || exit "$?"
+from pathlib import Path
+import hashlib
+import json
+import sys
+
+source, destination, language, extension, expected = sys.argv[1:]
+blocks = []
+body = None
+kind = None
+text_count = 0
+for line in Path(source).read_text(encoding="utf-8").splitlines(keepends=True):
+    fence = line.rstrip("\r\n")
+    if body is not None:
+        if fence == "```":
+            if kind == language:
+                blocks.append("".join(body))
+            else:
+                text_count += 1
+            body = None
+        else:
+            body.append(line)
+    elif fence.startswith("```"):
+        kind = fence[3:]
+        if kind not in (language, "text"):
+            sys.exit("unsupported fence: " + fence)
+        body = []
+if body is not None:
+    sys.exit("unclosed fence")
+expected_text = 1 if Path(source).name == "rex-rendered.md" else 0
+if text_count != expected_text:
+    sys.exit("unexpected text fence count")
+if len(blocks) != int(expected):
+    sys.exit(f"unexpected block count: {source}: {len(blocks)} != {expected}")
+manifest = {}
+for number, block in enumerate(blocks, 1):
+    if not block.strip():
+        sys.exit("empty script block")
+    name = f"block-{number:02d}.{extension}"
+    data = block.encode("utf-8")
+    (Path(destination) / name).write_bytes(data)
+    manifest[name] = hashlib.sha256(data).hexdigest()
+written = list(Path(destination).glob(f"*.{extension}"))
+if len(written) != int(expected):
+    sys.exit("extracted file count differs from expected count")
+(Path(destination) / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+print(f"{Path(source).name}: {len(written)} blocks")
+PY
 done
 ```
 
-On `darwin`, run `bash -n` and `zsh -n` on every extracted block:
+Before either parse loop, define this helper in the same shell invocation as
+the loop. It requires the exact per-guide files and extraction hashes, including
+the documented zero cases. Missing, partial, extra or unreadable inputs fail
+before parsing; the totals are 25 on macOS and 26 on Windows:
 
 ```bash
-for f in "$check_tmp"/rex-blocks-"$target_os"/*.sh "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.sh; do bash -n "$f" && zsh -n "$f" || echo "syntax error: $f"; done
+check_extracted_files() {
+  python3 - "$check_tmp" "$target_os" <<'PY'
+from pathlib import Path
+import hashlib
+import json
+import sys
+
+root, target = sys.argv[1:]
+if target not in ("darwin", "windows"):
+    sys.exit("unsupported parse target")
+extension = "ps1" if target == "windows" else "sh"
+counts = {"rex": 8, "rex-naming": 7 if target == "windows" else 6,
+          "installing-tools": 0, "github-waits": 0, "mise-disposable-directories": 11}
+if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:
+    sys.exit("unexpected extraction directories")
+for guide, count in counts.items():
+    directory = Path(root) / f"{guide}-blocks-{target}"
+    names = {f"block-{i:02d}.{extension}" for i in range(1, count + 1)}
+    if {p.name for p in directory.iterdir()} != names | {"manifest.json"}:
+        sys.exit(f"unexpected extracted files: {guide}")
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or set(manifest) != names:
+        sys.exit(f"unexpected extraction manifest: {guide}")
+    for name in names:
+        data = (directory / name).read_bytes()
+        if not data.strip() or hashlib.sha256(data).hexdigest() != manifest[name]:
+            sys.exit(f"partial or changed extracted input: {guide}/{name}")
+print(f"validated {sum(counts.values())} extracted files")
+PY
+}
 ```
 
-On `windows`, parse each block with the PowerShell parser. That needs the `pwsh`
+On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
+guide directories, including the currently empty installation and GitHub wait
+directories. An unmatched glob is skipped:
+
+```bash
+check_extracted_files || exit "$?"
+syntax_rc=0
+for f in "$check_tmp"/*-blocks-"$target_os"/*.sh; do
+  [ -f "$f" ] || continue
+  bash -n "$f" && zsh -n "$f" || { echo "syntax error: $f"; syntax_rc=1; }
+done
+(exit "$syntax_rc")
+```
+
+On `windows`, parse every extracted file across the same guide directories
+with the PowerShell parser, skipping an unmatched glob. That needs the `pwsh`
 that mise installs (`mise where powershell`, after the trust check for the
 checkout). The global mise config declares powershell only for `axpc`, so on a
 Mac the check works only if powershell is installed there. The block below
@@ -763,17 +942,25 @@ and parses nothing: report the PowerShell blocks as unchecked, not as parse
 errors.
 
 ```bash
+check_extracted_files || exit "$?"
+syntax_rc=0
 if pwsh_home=$(mise -C "$PWD" where powershell); then
-  for f in "$check_tmp"/rex-blocks-"$target_os"/*.ps1 "$check_tmp"/mise-disposable-directories-blocks-"$target_os"/*.ps1; do
+  for f in "$check_tmp"/*-blocks-"$target_os"/*.ps1; do
+    [ -f "$f" ] || continue
     "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
-      $errors = $null
-      [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
-      if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
-    }' "$f" || echo "parse error: $f"
+      try {
+        $text = Get-Content -Raw -LiteralPath $f -ErrorAction Stop
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+      } catch { Write-Error $_; exit 1 }
+    }' "$f" || { echo "parse error: $f"; syntax_rc=1; }
   done
 else
   echo "unchecked: powershell is not installed, so the PowerShell blocks were not parsed"
+  syntax_rc=2
 fi
+(exit "$syntax_rc")
 ```
 
 No `syntax error` or `parse error` line is the passing result for the render's
@@ -862,7 +1049,7 @@ see [Global skill bodies stay out of the repository](../../governance/skill-exce
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists four procedures on each Mac and three on `axpc`. Confirm
+The index lists seven guides on each Mac and six on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -879,7 +1066,9 @@ A format check cannot decide whether a link answers the reader's question.
 Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
-- Check Rex naming, parent/child identity, launch failure, location recovery and cleanup.
+- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
+- Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
 - Check mobile prerequisites, ownership checks and recovery on both Macs.

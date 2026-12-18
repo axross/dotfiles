@@ -1,0 +1,219 @@
+---
+type: "Procedure"
+title: "Rex naming"
+description: "Name ordinary Rex sessions, tabs and panes with platform prerequisites, explicit identities and recovery after partial creation."
+---
+
+# Rex naming
+
+Use this guide before creating any Rex session, tab or pane, including ordinary
+shells. The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and
+Subagents", owns the naming obligation. For a child launch, also read
+[Rex child sessions](./rex.md) before acting. Ordinary naming can skip that
+child launch, reporting and cleanup procedure. For other Rex tasks, consult
+`~/.agents/skills/rex/SKILL.md` when installed, or use `rex skill show`.
+
+{{ if eq .chezmoi.os "windows" -}}
+Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; the macOS version record follows these prerequisites. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so each block calls `Test-Exit` after one. A host's shell tool may not keep functions between calls, so define it in the same invocation (one tool call) as each block that uses it, ahead of the block:
+
+```powershell
+function Test-Exit($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
+```
+
+{{ else -}}
+Its commands run in Bash or Zsh on this machine. They chain with `&&` so that a failure stops the chain.
+
+{{ end -}}
+Read ids with `jq -er`, never by cutting text. Claude Code raises a permission prompt for several of these commands (`rex`, `git worktree`); the human answers it in the pane that raised it. The machine agreement's Installing Tools rules govern every tool this document names.
+
+Observed with rex 1.0.1, codex-cli 0.177.4 and Claude Code 2.1.346, on macOS. A claim here that was checked only on macOS says so; the Windows commands are expected until they have run natively.
+
+## Name sessions, tabs and panes
+
+{{ if eq .chezmoi.os "windows" -}}
+Before creating anything, follow the [PowerShell 7 setup for `Test-Exit`](#rex-naming).
+
+{{ end -}}
+Give every new level a short readable purpose name. For example, use `Checkout` for the Rex session, `Payment failures` for a tab and `Trace retries` for its pane. A tool name, number or path alone is insufficient. This applies to ordinary shells too, including the first tab and pane created together. Keep existing names intact.
+
+A Rex session groups related work, a tab is a switchable layout, and every pane can run its own shell. Rex uses the following terms and creation commands:
+
+| UI term | CLI term | Creates |
+| --- | --- | --- |
+| Rex session | session | `rex new` (also `rex session new`): a session, its first tab and pane. |
+| Tab | window | `rex window new -s <session-id>`: a tab and its first pane in that session. |
+| Pane | block | `rex split -s <session-id> -w <window-id> -b <block-id>`: a pane beside that explicit anchor. |
+
+An agent conversation is an agent session, not a Rex session. Record full returned IDs separately from display names and worktree names. Names may repeat; they never authorize input, retries or deletion. Never operate an existing Rex session, window or block without its explicit ID. Before using a recorded block, inspect it and verify its session and window membership. Stop on missing or conflicting identity.
+
+The examples open ordinary shells. Before each block, restore only the verified
+IDs and snapshots from private session state; define `Test-Exit` again in the
+same invocation on Windows. Keep raw responses, full IDs, before snapshots,
+absolute paths, pending operation and purpose names privately before the next action. Public
+run state may record only the role, relative worktree name and branch.
+
+Run one block at a time. At every inspection point compare the full IDs,
+session/window membership and names with the retained record. A failed command,
+missing response or conflicting identity stops the sequence. Never repair a
+failed rename by creating another shell.
+
+### Create and name a session
+
+First capture the complete session inventory privately; read it before creation:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+$beforeSessions = rex session ls --json
+Test-Exit 'before sessions'
+$beforeSessions
+```
+{{ else -}}
+```sh
+before_sessions=$(rex session ls --json) && printf '%s\n' "$before_sessions"
+```
+{{ end -}}
+
+Record the pending creation, then create once and inspect all returned levels:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+$created = rex new 'Checkout' --window 'Payment failures' --json
+Test-Exit 'rex new'
+$created
+$s = $created | jq -er '.session_id'; Test-Exit 'session id'
+$w = $created | jq -er '.initial_windows[0].window_id'; Test-Exit 'window id'
+$b = $created | jq -er '.initial_windows[0].block_ids[0]'; Test-Exit 'block id'
+rex session inspect $s --json; Test-Exit 'inspect session'
+rex window inspect -s $s $w --json; Test-Exit 'inspect window'
+rex block inspect -s $s $b --json; Test-Exit 'inspect first pane'
+```
+{{ else -}}
+```sh
+created=$(rex new 'Checkout' --window 'Payment failures' --json) &&
+printf '%s\n' "$created" &&
+s=$(printf '%s' "$created" | jq -er '.session_id') &&
+w=$(printf '%s' "$created" | jq -er '.initial_windows[0].window_id') &&
+b=$(printf '%s' "$created" | jq -er '.initial_windows[0].block_ids[0]') &&
+rex session inspect "$s" --json &&
+rex window inspect -s "$s" "$w" --json &&
+rex block inspect -s "$s" "$b" --json
+```
+{{ end -}}
+
+Stop and compare with the before snapshot. Confirm this new session and its
+initial window/pane, then record the pending rename. Rename only that pane,
+inspect its name and membership, and retain the window inventory for the next
+creation:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+rex block rename -s $s -w $w $b 'Trace retries'; Test-Exit 'name first pane'
+rex block inspect -s $s $b --json; Test-Exit 'inspect renamed pane'
+$beforeWindows = rex window ls -s $s --json
+Test-Exit 'before windows'
+$beforeWindows
+```
+{{ else -}}
+```sh
+rex block rename -s "$s" -w "$w" "$b" 'Trace retries' &&
+rex block inspect -s "$s" "$b" --json &&
+before_windows=$(rex window ls -s "$s" --json) && printf '%s\n' "$before_windows"
+```
+{{ end -}}
+
+### Create and name a tab
+
+After inspecting the renamed pane and window inventory, record the pending tab
+creation in the verified session. Create once, then inspect before renaming:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+$created = rex window new -s $s 'Compare receipts' --json
+Test-Exit 'rex window new'
+$created
+$w = $created | jq -er '.window_id'; Test-Exit 'window id'
+$b = $created | jq -er '.block_ids[0]'; Test-Exit 'block id'
+rex window inspect -s $s $w --json; Test-Exit 'inspect new window'
+rex block inspect -s $s $b --json; Test-Exit 'inspect new pane'
+```
+{{ else -}}
+```sh
+created=$(rex window new -s "$s" 'Compare receipts' --json) &&
+printf '%s\n' "$created" &&
+w=$(printf '%s' "$created" | jq -er '.window_id') &&
+b=$(printf '%s' "$created" | jq -er '.block_ids[0]') &&
+rex window inspect -s "$s" "$w" --json &&
+rex block inspect -s "$s" "$b" --json
+```
+{{ end -}}
+
+Compare with the retained window inventory and verify the new pane's membership.
+Record the pending rename, then inspect it and retain the complete tab and
+block inventory before any split:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+rex block rename -s $s -w $w $b 'Inspect receipts'; Test-Exit 'name first pane'
+rex block inspect -s $s $b --json; Test-Exit 'inspect renamed pane'
+$beforeSplit = rex window inspect -s $s $w --json
+Test-Exit 'before split window'
+$beforeSplit
+$beforeBlocks = rex block ls -s $s -w $w --json
+Test-Exit 'before split blocks'
+$beforeBlocks
+```
+{{ else -}}
+```sh
+rex block rename -s "$s" -w "$w" "$b" 'Inspect receipts' &&
+rex block inspect -s "$s" "$b" --json &&
+before_split=$(rex window inspect -s "$s" "$w" --json) && printf '%s\n' "$before_split" &&
+before_blocks=$(rex block ls -s "$s" -w "$w" --json) && printf '%s\n' "$before_blocks"
+```
+{{ end -}}
+
+### Split an ordinary pane
+
+Inspect the before snapshot, verify the anchor's full ID and membership, and
+record the pending split. Keep the anchor ID; the response names the new pane:
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+$created = rex split -s $s -w $w -b $b --label 'Compare totals' --json
+Test-Exit 'rex split'
+$created
+$newBlock = $created | jq -er '.block_ids[0]'; Test-Exit 'new block id'
+rex block inspect -s $s $newBlock --json; Test-Exit 'inspect split pane'
+rex window inspect -s $s $w --json; Test-Exit 'inspect split layout'
+```
+{{ else -}}
+```sh
+created=$(rex split -s "$s" -w "$w" -b "$b" --label 'Compare totals' --json) &&
+printf '%s\n' "$created" &&
+new_block=$(printf '%s' "$created" | jq -er '.block_ids[0]') &&
+rex block inspect -s "$s" "$new_block" --json &&
+rex window inspect -s "$s" "$w" --json
+```
+{{ end -}}
+
+Compare the new pane's full ID, label and membership with the before snapshot
+and creation response before reporting success.
+
+### Recover interrupted ordinary creation
+
+After a timeout, lost response or partial rename, create nothing again until
+the pending operation is reconciled. Restore the original private before
+snapshot and target IDs, then select the interrupted operation:
+
+- For session creation, compare `rex session ls --json` with the before session IDs.
+- For window creation, compare `rex window ls -s <session-id> --json` with the before window IDs.
+- For a split, compare `rex block ls -s <session-id> -w <window-id> --json` and `rex window inspect -s <session-id> <window-id> --json` with the before block IDs and layout.
+
+For every case, inspect each candidate's session, window and block using full
+IDs with the inspection commands above.
+
+Duplicate purpose names prove nothing. Reconcile the raw response when present,
+new IDs, names and membership with the pending operation. A concurrent creation,
+missing snapshot or uncertain identity stops recovery: preserve everything and
+ask the human. Do not retry creation, send input, rename or delete a candidate
+on uncertainty. A proven partial rename is repaired only on that verified ID,
+then inspected again. This recovery needs no child-session guide.

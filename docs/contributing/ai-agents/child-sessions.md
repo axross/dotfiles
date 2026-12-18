@@ -11,7 +11,8 @@ The machine agreement's `Sessions and Subagents` section
 owns the rules and the routing for a child session. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns naming commands for ordinary shells and children, placement, lookup and recovery. This page keeps the reasons, the accepted risks and the dated
+owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
+([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
 [Agent sessions](./sessions.md#subagents) covers subagents, which are a
@@ -36,7 +37,7 @@ focus on the knowledge and understanding that matter, and holds down the cost of
 re-reading the cache. A child session serves another purpose: a self-contained
 unit of work that needs its own dialogue with the human.
 
-A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
+A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed naming guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
 
 ## Decisions
 

@@ -13,17 +13,32 @@ reading and authority. Browsing this index is optional.
 ## Rex sessions
 
 {{ if eq .chezmoi.os "windows" -}}
-Start with the [PowerShell 7 setup for `Test-Exit`](./rex.md#rex-names-and-child-sessions).
+Start with the [PowerShell 7 setup for `Test-Exit`](./rex-naming.md#rex-naming).
 
 {{ end -}}
 Choose ordinary naming or the child launch and recovery steps:
 
-- [Name an ordinary session, tab or pane](./rex.md#name-sessions-tabs-and-panes).
+- [Name an ordinary session, tab or pane](./rex-naming.md#name-sessions-tabs-and-panes).
 - [Check parent and child identity](./rex.md#am-i-a-parent-or-a-child).
 - [Choose launch arguments](./rex.md#launch-arguments).
 - [Start a child](./rex.md#start-the-child).
 - [Recover a child's location](./rex.md#record-and-recover-the-child-location) or [handle launch failure](./rex.md#launch-failure).
 - [Receive reports](./rex.md#receiving-reports) and [release resources](./rex.md#clean-up) using the decision table.
+
+## Tool installation
+
+Choose the installation route before a tool command or declaration change:
+
+- [Check trust, classify tools and handle explicit or implicit installs](./installing-tools.md).
+- Optional bounded queries follow the machine agreement's "Response Approach"
+  instead; a query fallback in an untrusted linked worktree still requires the
+  [disposable-directory procedure](./mise-disposable-directories.md).
+
+## GitHub waits
+
+Select the wait procedure before starting a listener or polling:
+
+- [Select a listener and reconcile state, failures and unsupported events](./github-waits.md).
 
 ## mise directories
 

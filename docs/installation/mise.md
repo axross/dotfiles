@@ -175,11 +175,14 @@ Read the file before running mise under home. With mise 2026.12.6,
 
 ## Agents and tool installation
 
-The machine agreement's Installing Tools section tells an agent where to record
+The machine agreement's Installing Tools section routes agents before a tool
+operation to `~/.agents/docs/installing-tools.md`
+([`config/dot_agents/docs/installing-tools.md`](../../config/dot_agents/docs/installing-tools.md)). That guide tells an agent where to record
 a tool it lacks, how to install it, what to ask first and what never to do
-without permission. Its source is
+without permission. The agreement source is
 [`config/dot_agents/AGENTS.md.tmpl`](../../config/dot_agents/AGENTS.md.tmpl),
-which owns the rules. This page records why they are what they are.
+which owns the early triggers and disposable-directory core. The deployed
+installation guide owns the conditional rules. This page records their reasons.
 
 ### Where an agent may grant trust, and why
 
@@ -251,9 +254,11 @@ without the procedure: a linked git worktree of any checkout, or a clone or
 directory it made in a temporary area. The procedure then decides whether the
 directory is disposable, so the triggers can fire more often than the exception
 applies, and a session that never reads the procedure holds no permission and
-falls back to the ask rule. The core also names the scratch-state experiment in
-the ask rule, a clarification: that rule technically still applied to an
-experiment's untrusted directory.
+falls back to the ask rule. Outside the core, the agreement retains path
+normalization for every trust-check result, including optional queries, and
+names the scratch-state experiment alongside the disposable-directory
+exception. The deployed installation guide owns the detailed ask rule; it also
+names the experiment so an untrusted scratch-state experiment remains covered.
 
 **Where the exception is inert.** This checkout has no mise config at its root,
 and the maintainer decided on 2026-12-15 not to add one in this change. Until one
@@ -328,13 +333,13 @@ Response Approach state the rules; this page records why they hold:
   command-not-found handler makes on its own does not stop the task. A
   documented command or check that names one of these tools still follows
   Installing Tools, because there the tool is the work, not a way to read.
-- The rules sit in two places in
-  [the template](../../config/dot_agents/AGENTS.md.tmpl): the Effective Data
-  Querying bullets in Response Approach, and a sentence at the end of the
-  Installing Tools introduction that names those bullets as one of three
-  exceptions to its rules, so a reader of either section meets the others. The
-  others are the scratch-state experiment, which the ask rule also names, and
-  the disposable-directory exception below. Until 2026-12-15 both places
+- The [agreement template](../../config/dot_agents/AGENTS.md.tmpl) keeps the
+  Effective Data Querying bullets in Response Approach and the early Installing
+  Tools route. The deployed installation guide requires those agreement sections
+  before an operation. Optional bounded queries skip the detailed guide; the
+  agreement retains the query exception and disposable-directory read triggers.
+  The other exceptions are the scratch-state experiment and the disposable
+  directory described under "Where an agent may grant trust, and why". Until 2026-12-15 both places
   called the query-tool rule the only exception.
 - The query-tool exception still neither asks nor grants trust, including in a
   disposable directory. A query tool's fallback in an untrusted directory there
