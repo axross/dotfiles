@@ -12,6 +12,11 @@ reading and authority. Browsing this index is optional.
 
 ## Rex sessions
 
+{{ if eq .chezmoi.os "windows" -}}
+Start with the [PowerShell 7 setup](./rex.md#rex-names-and-child-sessions).
+Define `Test-Exit` in the same invocation as each block that calls it.
+
+{{ end -}}
 Choose ordinary naming or the child launch and recovery steps:
 
 - [Name an ordinary session, tab or pane](./rex.md#name-sessions-tabs-and-panes).
@@ -46,5 +51,6 @@ Check prerequisites and ownership before acting, including during recovery:
 - [Guard native work](./mobile-devices.md#guard-native-work).
 - [Check every daemon startup](./mobile-devices.md#check-every-daemon-startup).
 - [Claim and operate a device](./mobile-devices.md#claim-launch-and-operate-with-the-cli) from current UI evidence.
-- [Recover and clean up](./mobile-devices.md#recover-and-clean-up) with retained ownership evidence. Stop when ownership is uncertain.
+- [Recover after an interruption](./mobile-devices.md#recover-after-an-interruption) with retained ownership evidence. Stop when ownership is uncertain.
+- [Clean up an active session](./mobile-devices.md#recover-and-clean-up).
 {{ end -}}

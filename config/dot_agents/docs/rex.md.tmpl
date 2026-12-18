@@ -36,6 +36,11 @@ After an interruption, use [location recovery](#record-and-recover-the-child-loc
 
 ## Name sessions, tabs and panes
 
+{{ if eq .chezmoi.os "windows" -}}
+Before creating anything, include the [PowerShell 7 setup](#rex-names-and-child-sessions)
+above. Define `Test-Exit` in the same invocation as each example that calls it.
+
+{{ end -}}
 Give every new level a short readable purpose name. For example, use `Checkout` for the Rex session, `Payment failures` for a tab and `Trace retries` for its pane. A tool name, number or path alone is insufficient. This applies to ordinary shells too, including the first tab and pane created together. Keep existing names intact.
 
 A Rex session groups related work, a tab is a switchable layout, and every pane can run its own shell. Rex uses the following terms and creation commands:

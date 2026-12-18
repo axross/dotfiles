@@ -24,7 +24,7 @@ Before provisioning or operating, follow these checks in order:
 2. [Guard native work](#guard-native-work).
 3. [Check every daemon startup](#check-every-daemon-startup).
 
-After an interruption, use [recovery and cleanup](#recover-and-clean-up)
+After an interruption, use [fresh-shell recovery](#recover-after-an-interruption)
 with retained ownership evidence.
 
 ## Reusable task request
@@ -1000,9 +1000,11 @@ teardown as below.
 
 ## Recover and clean up
 
-After a timeout, failed creation, `set -e` exit or interruption, keep the claim
-and records. Skip the in-session steps for now and start with the paragraph
-below that begins “After timeout, failed creation” to recover in a fresh Bash shell.
+After a timeout, failed creation, `set -e` exit or interruption, start with
+[fresh-shell recovery](#recover-after-an-interruption). For an uninterrupted
+session, continue below.
+
+### Close an active session
 
 Restore in-session changes before close, then use plain `ad 180 close --json` and
 save its result. Never use forced shutdown to bypass ownership. For a CLI-owned
@@ -1014,6 +1016,8 @@ run's verified daemon** with explicit config and
 `daemon stop --state-dir "$cli_state" --clean` if needed. Record its PID/start
 time before stopping and verify exit afterwards.
 Never stop a shared daemon or use a broad process kill.
+
+### Verify restoration and shutdown
 
 Complete restoration and shutdown in order:
 
@@ -1050,6 +1054,10 @@ Complete restoration and shutdown in order:
    `plutil -p` (`NSGlobalDomain` uses `.GlobalPreferences.plist`). If a cold
    verification is needed, repeat guarded identity checks and compare before a
    runner starts. Preserve evidence on any mismatch.
+
+After restoration, continue to [final cleanup](#finish-cleanup).
+
+### Recover after an interruption
 
 After timeout, failed creation, `set -e` exit or interruption, keep the claim
 and records. In a fresh Bash shell, run the discovery block, then reload only
@@ -1194,6 +1202,14 @@ fi
 markers and serial/AVD name. If the process has already exited, confirm its
 serial is absent and both ports are free instead of issuing shutdown. If a PID,
 serial or port was reused, stop. A stale claim alone proves no ownership.
+
+If ownership or session state is uncertain, stop. For a verified session
+that is still open, return to [Close an active session](#close-an-active-session)
+for restoration, close and runner checks. If close already succeeded, do not
+reopen the session. [Verify restoration and shutdown](#verify-restoration-and-shutdown)
+using the retained evidence and complete only the outstanding checks.
+
+### Finish cleanup
 
 Restore settings and remove only this run's port mappings first. For an app
 build, use the same cleanup block in normal or fresh-shell recovery **only**
