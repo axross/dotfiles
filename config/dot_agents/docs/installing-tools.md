@@ -15,9 +15,8 @@ when that core triggers it, including for handed records and cleanup.
 
 Optional bounded queries use the agreement's "Response Approach" directly:
 their trust check does not require this detailed guide when there is no actual
-installation work. On untrusted output or a failed check, take the bounded
-fallback without asking for or granting trust. An untrusted linked worktree
-still triggers the disposable-directory prerequisite.
+installation work. That section also owns fallback and disposable-directory
+read routing for these queries.
 
 ## Guard every tool operation
 

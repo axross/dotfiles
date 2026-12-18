@@ -55,7 +55,8 @@ at `~/.agents/docs/github-waits.md`, reached from the machine agreement. It owns
 listener selection, attachment/reconnect reconciliation, expiry, failures and
 polling exceptions.
 
-Use these full event IDs for the supported pull request events:
+MUST use one listener with all event types relevant to the wait, comma-separated
+in `--event`. The full IDs for the supported pull request events are:
 
 - `com.github.pull_request.review.submitted.v1`
 - `com.github.pull_request.state.changed.v1`

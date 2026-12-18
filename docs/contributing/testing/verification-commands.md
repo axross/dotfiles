@@ -811,6 +811,8 @@ for doc in rex rex-naming installing-tools github-waits mise-disposable-director
   chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" > "$doc_render" || exit "$?"
   python3 - "$doc_render" "$doc_blocks" "$doc_lang" "$doc_ext" "$expected" <<'PY' || exit "$?"
 from pathlib import Path
+import hashlib
+import json
 import sys
 
 source, destination, language, extension, expected = sys.argv[1:]
@@ -841,16 +843,59 @@ if text_count != expected_text:
     sys.exit("unexpected text fence count")
 if len(blocks) != int(expected):
     sys.exit(f"unexpected block count: {source}: {len(blocks)} != {expected}")
+manifest = {}
 for number, block in enumerate(blocks, 1):
     if not block.strip():
         sys.exit("empty script block")
-    (Path(destination) / f"block-{number:02d}.{extension}").write_text(block, encoding="utf-8")
+    name = f"block-{number:02d}.{extension}"
+    data = block.encode("utf-8")
+    (Path(destination) / name).write_bytes(data)
+    manifest[name] = hashlib.sha256(data).hexdigest()
 written = list(Path(destination).glob(f"*.{extension}"))
 if len(written) != int(expected):
     sys.exit("extracted file count differs from expected count")
+(Path(destination) / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 print(f"{Path(source).name}: {len(written)} blocks")
 PY
 done
+```
+
+Before either parse loop, define this helper in the same shell invocation as
+the loop. It requires the exact per-guide files and extraction hashes, including
+the documented zero cases. Missing, partial, extra or unreadable inputs fail
+before parsing; the totals are 25 on macOS and 26 on Windows:
+
+```bash
+check_extracted_files() {
+  python3 - "$check_tmp" "$target_os" <<'PY'
+from pathlib import Path
+import hashlib
+import json
+import sys
+
+root, target = sys.argv[1:]
+if target not in ("darwin", "windows"):
+    sys.exit("unsupported parse target")
+extension = "ps1" if target == "windows" else "sh"
+counts = {"rex": 8, "rex-naming": 7 if target == "windows" else 6,
+          "installing-tools": 0, "github-waits": 0, "mise-disposable-directories": 11}
+if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:
+    sys.exit("unexpected extraction directories")
+for guide, count in counts.items():
+    directory = Path(root) / f"{guide}-blocks-{target}"
+    names = {f"block-{i:02d}.{extension}" for i in range(1, count + 1)}
+    if {p.name for p in directory.iterdir()} != names | {"manifest.json"}:
+        sys.exit(f"unexpected extracted files: {guide}")
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or set(manifest) != names:
+        sys.exit(f"unexpected extraction manifest: {guide}")
+    for name in names:
+        data = (directory / name).read_bytes()
+        if not data.strip() or hashlib.sha256(data).hexdigest() != manifest[name]:
+            sys.exit(f"partial or changed extracted input: {guide}/{name}")
+print(f"validated {sum(counts.values())} extracted files")
+PY
+}
 ```
 
 On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
@@ -858,6 +903,7 @@ guide directories, including the currently empty installation and GitHub wait
 directories. An unmatched glob is skipped:
 
 ```bash
+check_extracted_files || exit "$?"
 syntax_rc=0
 for f in "$check_tmp"/*-blocks-"$target_os"/*.sh; do
   [ -f "$f" ] || continue
@@ -876,14 +922,18 @@ and parses nothing: report the PowerShell blocks as unchecked, not as parse
 errors.
 
 ```bash
+check_extracted_files || exit "$?"
 syntax_rc=0
 if pwsh_home=$(mise -C "$PWD" where powershell); then
   for f in "$check_tmp"/*-blocks-"$target_os"/*.ps1; do
     [ -f "$f" ] || continue
     "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
-      $errors = $null
-      [void][System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -LiteralPath $f), [ref]$null, [ref]$errors)
-      if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+      try {
+        $text = Get-Content -Raw -LiteralPath $f -ErrorAction Stop
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
+      } catch { Write-Error $_; exit 1 }
     }' "$f" || { echo "parse error: $f"; syntax_rc=1; }
   done
 else

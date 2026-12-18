@@ -49,7 +49,7 @@ An agent conversation is an agent session, not a Rex session. Record full return
 The examples open ordinary shells. Before each block, restore only the verified
 IDs and snapshots from private session state; define `Test-Exit` again in the
 same invocation on Windows. Keep raw responses, full IDs, before snapshots,
-pending operation and purpose names privately before the next action. Public
+absolute paths, pending operation and purpose names privately before the next action. Public
 run state may record only the role, relative worktree name and branch.
 
 Run one block at a time. At every inspection point compare the full IDs,
@@ -202,12 +202,13 @@ and creation response before reporting success.
 
 After a timeout, lost response or partial rename, create nothing again until
 the pending operation is reconciled. Restore the original private before
-snapshot and target IDs. For session creation compare `rex session ls --json`
-with the before session IDs; for window creation compare
-`rex window ls -s <session-id> --json` with the before window IDs; for a split
-compare `rex block ls -s <session-id> -w <window-id> --json` and
-`rex window inspect -s <session-id> <window-id> --json` with the before block
-IDs and layout. Inspect each candidate's session, window and block using full
+snapshot and target IDs, then select the interrupted operation:
+
+- For session creation, compare `rex session ls --json` with the before session IDs.
+- For window creation, compare `rex window ls -s <session-id> --json` with the before window IDs.
+- For a split, compare `rex block ls -s <session-id> -w <window-id> --json` and `rex window inspect -s <session-id> <window-id> --json` with the before block IDs and layout.
+
+For every case, inspect each candidate's session, window and block using full
 IDs with the inspection commands above.
 
 Duplicate purpose names prove nothing. Reconcile the raw response when present,
