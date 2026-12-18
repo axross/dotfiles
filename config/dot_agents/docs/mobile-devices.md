@@ -1019,6 +1019,10 @@ Never stop a shared daemon or use a broad process kill.
 
 ### Verify restoration and shutdown
 
+For a running device, follow the [mapping and build cleanup](#mapping-and-build-cleanup)
+route before the first native shutdown. After each shutdown, resume the
+applicable verification step here.
+
 Complete restoration and shutdown in order:
 
 1. Recheck exclusive ownership after the last runner exits. Compare complete
@@ -1044,18 +1048,20 @@ Complete restoration and shutdown in order:
    original inventory and verify the resulting inventory. Cold CLI use requires
    its pre-established post-shutdown cleanup route; otherwise it was ineligible.
 3. Restore Android settings while running, requery through `android_adb`,
-   allow at least 2.5 seconds after the last write, then use the guarded native
-   shutdown below. Keep the guard, repeat identity/claim/process/port/server
+   allow at least 2.5 seconds after the last write, then use the
+   [guarded native shutdown sequence starting with live cleanup](#mapping-and-build-cleanup)
+   below. Keep the guard, repeat identity/claim/process/port/server
    checks, and cold-boot the same AVD with `-no-snapshot`. Compare originals
-   **before app/helper use**, then shut down again. A pre-shutdown-only match
-   cannot establish persistence.
+   **before app/helper use**, then [shut down again](#guarded-native-shutdown).
+   A pre-shutdown-only match cannot establish persistence.
 4. Re-export and compare complete iOS keyboard/accessibility domains and
    relevant global keys. After verified shutdown inspect backing plists with
    `plutil -p` (`NSGlobalDomain` uses `.GlobalPreferences.plist`). If a cold
    verification is needed, repeat guarded identity checks and compare before a
    runner starts. Preserve evidence on any mismatch.
 
-After restoration, continue to [final cleanup](#finish-cleanup).
+After Android's second shutdown or the iOS post-shutdown checks, continue
+to [final checks](#final-checks).
 
 ### Recover after an interruption
 
@@ -1209,7 +1215,7 @@ for restoration, close and runner checks. If close already succeeded, do not
 reopen the session. [Verify restoration and shutdown](#verify-restoration-and-shutdown)
 using the retained evidence and complete only the outstanding checks.
 
-### Finish cleanup
+### Mapping and build cleanup
 
 Restore settings and remove only this run's port mappings first. For an app
 build, use the same cleanup block in normal or fresh-shell recovery **only**
@@ -1235,6 +1241,8 @@ fi
 
 A missing grant, uncertain install result, pre-existing build or unmatched
 identifier means keep/report it. Requery the app inventory to verify removal.
+
+### Guarded native shutdown
 
 For each Apple target this run started, restore its selection with `sim_select`
 and check its evidence. Skip shutdown if it is already `Shutdown`:
@@ -1268,6 +1276,12 @@ if kill -0 "$emulator_pid" 2>/dev/null; then
   exit 1
 fi
 ```
+
+Return to [restoration and shutdown verification](#verify-restoration-and-shutdown)
+for outstanding checks, including Android's cold boot. Once verified, go
+to [final checks](#final-checks).
+
+### Final checks
 
 Complete this final cleanup checklist before releasing the claim:
 
