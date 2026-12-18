@@ -1,0 +1,58 @@
+---
+type: "Procedure"
+title: "Deployed guide checks"
+description: "Validate each clean applied machine guide collection as an independent OKF bundle and trace its operational routes."
+---
+
+# Deployed guide checks
+
+Before running these checks, select the union of applicable surfaces in
+[Verification commands](./verification-commands.md#choose-checks-for-the-changed-surface).
+Run commands from the repository root. Use [the scratch-home setup and apply
+checks](./verification-commands.md#render-a-machine-in-a-scratch-home) for each selected
+profile; keep its variables and arrays in the same shell for dependent blocks.
+Never apply to the real home while developing. Before starting, read the
+[failure route](./verification-commands.md) and [scratch cleanup
+procedure](./verification-commands.md#remove-a-scratch-directory); retain scratch output
+until its last dependent check, then remove it even after failure or interruption.
+[Report what ran](./verification-commands.md#report-what-ran), including unchecked results.
+
+## Deployed guide collection
+
+Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
+bundle. Use a clean home for this check. Test preservation of unrelated excluded
+files separately so they do not become part of the bundle under inspection.
+The index lists seven guides on each Mac and six on `axpc`. Confirm
+that each index destination is managed, each managed guide is reached, and no
+excluded guide is listed. The agreement's index link is optional on both copies.
+
+Prepare the pinned validator once with [Check the docs](../documentation.md#check-the-docs).
+Retain `validator_tmp` and use the scratch render's `check_home` for each profile:
+
+```sh
+PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
+```
+
+Require exit 0 and zero errors, without `--source-root`. The check runs offline
+after setup. Confirm the installed destinations and Procedure types separately.
+A format check cannot decide whether a link answers the reader's question.
+Compare existing headings and fenced examples with the pre-change render.
+Follow these routes from the index and their original agreement callers:
+
+- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
+- Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
+- Check mise eligibility, the child worktree exclusion, handback and cleanup.
+- Check Codex live prompts, partial replies, lost controls and handoff.
+- Check mobile prerequisites, ownership checks and recovery on both Macs.
+
+Open each external citation from the delivered guide and verify its pinned
+revision and cited file. Open literal installed prerequisite paths and their
+named sections. Their runtime availability is separate from offline bundle
+links. Keep all mandatory reads, authority and stop conditions intact. Report
+live controls, native Windows and device evidence separately.
+Remove every scratch directory after its last check, including the validator
+setup directory, as [Remove a scratch directory](./verification-commands.md#remove-a-scratch-directory)
+describes.
+
+Back to [Testing](./index.md).

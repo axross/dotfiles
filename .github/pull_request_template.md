@@ -64,10 +64,10 @@ word is what "affects no machine" means in "Related issues" above and in
 ## Verification
 
 <!--
-The checks from docs/contributing/testing/verification-commands.md that you
-ran for the changed surface, per machine and OS pair: the command or
-procedure, the observed result and the tested commit (or a durable link to
-that revision). Say what you could not run, such as native Windows runtime
+The checks selected by docs/contributing/testing/verification-commands.md,
+including its applicable task guides, that you ran for the changed surface,
+per machine and OS pair: the command or procedure, the observed result and the
+tested commit (or a durable link to that revision). Say what you could not run, such as native Windows runtime
 behavior, and what remains unverified. This repository has no CI beyond the Claude review workflow, so nothing
 else reports a result for this change. After a push, tie prior evidence to its
 original revision and obtain current evidence before marking the new revision

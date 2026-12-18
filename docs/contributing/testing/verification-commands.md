@@ -21,7 +21,9 @@ change](./debugging-configuration.md).
 Find the surface the diff touches, run its checks under [Checks for each
 surface](#checks-for-each-surface), and run the scratch-home render for every
 machine the change can reach. When one change touches several surfaces, run the
-union.
+union. Checkout-only documentation changes use [Documentation](#documentation)
+and skip agreement, mobile-device and deployed-guide procedures unless those
+surfaces also change.
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ union.
 | A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](#codex-preferences-and-local-state). |
-| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement text](#agreement-text), [Deployed guide collection](#deployed-guide-collection) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](#deployed-file-list). |
+| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
 | `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
@@ -120,7 +122,7 @@ list.
 - `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 25 for each Mac and 23 for `axpc`.
 - `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
 
-For the index and procedures, run [Deployed guide collection](#deployed-guide-collection).
+For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
@@ -483,491 +485,19 @@ the [post-merge handoff](../post-merge-application.md#hand-off-the-other-machine
 
 ### Agreement text
 
-For the mobile-device guide, keep raw device evidence local and run this checklist:
-
-- Parse every `bash` fence with `bash -n` and read the rendered guide on both Macs.
-  Check fixed selections against installed definitions: iPhone 18 Pro and iPad
-  (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
-  API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
-  checkout-only links with the explicit Mac guide checks below.
-- Exercise first creation, reuse, unmatched records, duplicate/busy targets,
-  interrupted creation and missing prerequisites with disposable inventories.
-  Confirm errors from the AVD-name search cannot authorize creation.
-- Exercise missing, empty, malformed, symlinked and different AVD instance
-  markers, plus known copies. Require unchanged records and no device operation.
-- Exercise claim contention and each occupied emulator port separately, including
-  an empty inventory/record store. Require no AVD creation or boot. Reject all
-  documented Android location and adb-server overrides before Android operations.
-  Inject `lsof` status 1 with diagnostics and a failed process inventory; both
-  must stop before creation or boot. Cover `ANDROID_SDK_HOME`,
-  `ANDROID_PREFS_ROOT`, `TEST_TMPDIR` and inconsistent `ANDROID_SDK_ROOT`.
-  Provide a competing emulator/qemu process with the exact AVD token but no
-  records or files; require no creation. Repeat before boot, and confirm the
-  checking shell/awk command and an unrelated AVD do not block it.
-- Exercise the adb-server preflight with no listener, the selected compatible
-  server, an incompatible protocol, an unknown executable and query errors.
-  Require every unsafe case to stop before a server-using adb call, including
-  fresh-shell recovery, without replacing the shared server.
-- Exercise hung simulator boot/status, Android readiness and screenshot retries.
-  Hang each process/start-time/command and lsof identity/port/holder probe too.
-  Confirm calls and pauses obey their shared deadlines, query timeouts prevent
-  device mutation, and records survive.
-- Recover in a fresh shell using the original independently retained token/work
-  path and helper-only blocks. Verify missing or mismatched evidence stops
-  cleanup; compare preserved initial inventories and setting originals afterwards.
-  Confirm Apple cleanup skips `Shutdown`, shuts down only `Booted` or `Booting`,
-  and stops on unknown states or a failed state query.
-- Use disposable command substitutes for app installation, launch, interaction,
-  logs and connection cleanup. Replace a reverse mapping's host endpoint and
-  confirm cleanup leaves it intact. Check the `install -t` example for a
-  test-only APK.
-- In fixtures only, exercise live and dangling XCTestDevices links, an absent
-  main path plus a backup directory/link/other entry, and inconclusive path
-  inspection. Require both paths unchanged and no daemon start.
-- Seed foreign/unidentifiable daemons across state directories, an unrelated
-  stale host claim, and pending IME recovery without a claim. Read both normal
-  and stale JSON status through explicit unpinned config: an empty stale
-  `.data.claims` cannot prove no live owner; inspect `.data.devices` too. Require zero
-  starts, replacements or stops and unchanged claims/recovery records, even
-  when the requested platform is iOS. Cover legacy whole-set and per-device
-  guard contention; fresh-shell recovery must reject a different owner and handle
-  interruption before CLI config exists. Check override rejection before status,
-  jq-generated iOS/Android device pins, Android allowlist/testIme defaults,
-  platform-specific flags, wrapper deadlines and retention of its required guard.
-  Reject wrong kind/guard in both platform selectors before provisioning/marker
-  writes. Inject an incompatible PATH adb and absent/decoy inherited package
-  variables; native paths must use the verified absolute adb and retained bundle.
-  Exercise both Apple boot routes with missing/pre-existing/new helpers, requiring
-  pre-helper inventory and a proven post-close cleanup route before cold CLI use.
-- Simulate a late accessibility write during close for absent, disabled and
-  enabled originals. Require restoration only after runner teardown and fresh
-  ownership checks. Reject Android settings that match before shutdown but
-  differ on cold boot; retain all private evidence on uncertainty.
-- Using the exact scratch-installed launcher, boot and claim all three dedicated
-  devices, launch an app, inspect and interact from compact current snapshots,
-  capture/read a local PNG and close. Native creation and exact-port Android
-  boot remain guarded. Use app-less CLI open first where safe; choose the iOS
-  boot path before any runner/helper setting change.
-- While each original session remains usable, open the exact ID under a different
-  session from another workspace. Require JSON `DEVICE_IN_USE` with matching
-  live owner/target and `DEVICE_CLAIM_LIVE_OWNER` across daemons. Timeout,
-  uncertain ownership and pending recovery do not prove contention.
-- On each target use the ordinary OS software keyboard, with Android
-  `--no-test-ime`, to compose `にほん`, choose `日本` and read back committed text
-  as separate observations. Use full JSON snapshots without `-i` for current
-  keyboard rectangles and viewport
-  coordinates; inspect underlined composition, choose the candidate, and read
-  focused committed text plus screenshot without requiring a clearing-field blur.
-  Restore the recorded original keyboard/layout selection and remove only added
-  layouts.
-  Finished text insertion cannot substitute. If normal
-  input fails, diagnose, compare alternatives and obtain the owner's decision
-  before any workaround or completion claim.
-- Require all owned targets shut down, no remaining CLI claim, unrelated
-  identities/states unchanged, and every temporary setting restored (including
-  original absence). Stop remaining test daemons and remove scratch resources
-  after their last use; inspect only recorded own artifacts outside the daemon
-  state, never sweep shared agent-device caches. Keep raw evidence private and
-  report only sanitized per-target results and limits. These checks establish virtual-device evidence,
-  never physical-device or application regression testing.
+Run [Agreement checks](./agreement-checks.md) for the shared text, helper, all shared
+Mac text checks and guide script parsing. For the mobile-specific checklist and
+restoration, also run [Mobile-device checks](./mobile-device-checks.md).
 
 #### Restore and verify mobile devices
 
-Run these steps in order, retaining the native guard:
-
-1. Save complete keyboard/accessibility/NSGlobalDomain originals and app
-   inventories before helper use. Native iOS exports follow boot and precede CLI
-   open. Cold CLI iOS must first prove app-less open and capture `listapps`
-   before a runner; choose native preboot if post-close restoration or helper
-   removal needs a running device. Reuse Android `$work/packages.before.txt`.
-2. Restore in-session changes and close; independently verify claim release,
-   shutdown results and final runner exit, stopping only the verified test daemon
-   if required. Compare complete keyboard/accessibility domains and relevant
-   global keys. Restore attributable differences with original types/absence,
-   skipping delete for an already absent key and preserving unrelated OS caches.
-3. Compare inventories and remove only newly added verified runner/snapshot
-   helpers through checked, bounded native commands. Preserve pre-existing
-   helpers. App-build removal needs the independently retained bundle plus
-   matching install/absence/cleanup-authority evidence in normal and fresh shells;
-   missing or inherited identifiers never authorize uninstall.
-4. Verify shutdown and persistence. On iOS compare backing plists with `plutil -p`.
-   On Android allow settings writes to settle, shut down, repeat identity/claim/
-   port/server checks, cold-boot the same AVD with `-no-snapshot`, compare originals
-   before helper/app use, and shut down again.
+Follow [Restore and verify mobile devices](./mobile-device-checks.md#restore-and-verify-mobile-devices),
+including its prerequisites before device work.
 
 #### Check shared agreement text
 
-Check for work-only names in the applied scratch files on private machines.
-Run this block on each profile. It defines the helper for later checks and
-skips the private-machine check on `pbmb`.
-
-```bash
-check_absent() {
-  query_rc=0
-  grep "$@" || query_rc=$?
-  case "$query_rc" in
-    1) echo 'clean (grep status 1)'; return 0 ;;
-    0) echo 'unexpected match (grep status 0)'; return 1 ;;
-    *) echo "query error (grep status $query_rc)"; return 2 ;;
-  esac
-}
-if [ "$machine" != pbmb ]; then
-  check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' \
-    "$check_home/.agents/AGENTS.md" \
-    "$check_home/.agents/docs/rex.md" \
-    "$check_home/.agents/docs/rex-naming.md" \
-    "$check_home/.agents/docs/installing-tools.md" \
-    "$check_home/.agents/docs/github-waits.md" \
-    "$check_home/.agents/docs/mise-disposable-directories.md" \
-    "$check_home/.agents/docs/codex-questions.md"
-fi
-```
-
-Expect `clean` on both private machines and no output on `pbmb`.
-A match or a read error fails the check.
-
-With the same scratch setup, check the deployed mobile-device guide on both Macs. No output
-from these searches is the passing result:
-
-```bash
-if test "${target_os:?Run the scratch setup first}" = darwin; then
-  mobile_guide="$check_tmp/mobile-devices-rendered.md"
-  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
-  grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
-  grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
-  awk '{
-    line=$0
-    gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
-    gsub(/\]\(https?:\/\/[^)]*\)/, "", line)
-    if (line ~ /\]\([^)]*docs\//) print NR ":" $0
-  }' "$mobile_guide"
-fi
-```
-
-Run the mobile guide checks in the shell that ran
-[the scratch setup](#render-a-machine-in-a-scratch-home). Its `$target_os`
-selects both Mac profiles and skips the excluded Windows target.
-Also confirm that the two agreement copies are
-identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
-skill link in the rendered text is a home-relative path. `rex.md`, `rex-naming.md` and
-`mise-disposable-directories.md` are templates with an OS branch, so also read
-each rendered file for `axmb` (Bash/Zsh blocks in the Rex guides, POSIX shell
-blocks in `mise-disposable-directories.md`) and for `axpc` (PowerShell blocks). The
-`Sessions and Subagents` section is at most 3,072 bytes, measured from its
-heading to the next heading in the rendered agreement:
-
-```bash
-chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
-  awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
-```
-
-Measure exactly one nonempty disposable-directory core and require at most
-1,536 UTF-8 bytes on every profile. Missing, repeated or empty sections fail
-rather than reporting a misleading zero:
-
-```bash
-check_disposable_core() {
-  python3 - "$1" <<'PY'
-from pathlib import Path
-import re
-import sys
-
-lines = Path(sys.argv[1]).read_bytes().splitlines(keepends=True)
-heading = b"### Disposable-directory read triggers"
-starts = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == heading]
-if len(starts) != 1:
-    sys.exit("expected exactly one disposable-directory core heading")
-start = starts[0]
-end = next((i for i in range(start + 1, len(lines))
-            if re.match(rb"^#{1,3} ", lines[i])), len(lines))
-if not b"".join(lines[start + 1:end]).strip():
-    sys.exit("disposable-directory core is empty")
-size = len(b"".join(lines[start:end]))
-if size > 1536:
-    sys.exit("disposable-directory core exceeds 1536 bytes")
-print(f"disposable-directory core: {size} bytes")
-PY
-}
-check_disposable_core "$check_home/.agents/AGENTS.md" || exit "$?"
-wc -c "$check_home/.agents/AGENTS.md" AGENTS.md
-```
-
-With the function still defined, exercise its rejection paths in the same
-scratch directory. Fixture generation must succeed. Each rejection must have
-status 1 and exactly its expected reason; read failures, Python errors and
-unexpected output fail the check. The valid render must pass:
-
-```bash
-python3 - "$check_tmp" <<'PY' || exit "$?"
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-heading = "### Disposable-directory read triggers\n"
-fixtures = {
-    "missing": "## Other\ntext\n",
-    "multiple": (heading + "text\n") * 2,
-    "empty": heading + " \n## Next\n",
-    "oversized": heading + "x" * 1537 + "\n",
-}
-for name, text in fixtures.items():
-    (root / f"core-{name}.md").write_text(text, encoding="utf-8")
-PY
-for fixture in missing multiple empty oversized; do
-  case "$fixture" in
-    missing|multiple) expected='expected exactly one disposable-directory core heading' ;;
-    empty) expected='disposable-directory core is empty' ;;
-    oversized) expected='disposable-directory core exceeds 1536 bytes' ;;
-  esac
-  fixture_rc=0
-  fixture_output=$(check_disposable_core "$check_tmp/core-$fixture.md" 2>&1) || fixture_rc=$?
-  if [ "$fixture_rc" -ne 1 ] || [ "$fixture_output" != "$expected" ]; then
-    printf 'unexpected fixture result: %s rc=%s\n%s\n' "$fixture" "$fixture_rc" "$fixture_output"
-    exit 1
-  fi
-done
-check_disposable_core "$check_home/.agents/AGENTS.md"
-```
-
-The whole rendered agreement is at most 32,768 bytes on each of the three
-machines. That is Codex's 32 KiB `project_doc_max_bytes` default, which also
-counts the repository's own files ([why the agreement stays short](../ai-agents/child-sessions.md#why-the-agreement-section-is-short));
-report the combined figure, which is not limited here, and measure again after
-any rebase:
-
-```bash
-chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
-```
-
-The deployed procedures name no project, issue or machine and link no page under
-`docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
-Check the naming, installation, GitHub wait, disposable-directory and Codex
-reply guides on all three machines, using the helper defined above.
-The link check saves grep output before filtering permitted home-relative links
-so a failed read cannot become a clean result. Extract links individually so
-a permitted link cannot hide another link on the same line.
-
-```bash
-check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
-  "$check_home/.agents/docs/rex-naming.md" \
-  "$check_home/.agents/docs/installing-tools.md" \
-  "$check_home/.agents/docs/github-waits.md" \
-  "$check_home/.agents/docs/mise-disposable-directories.md" \
-  "$check_home/.agents/docs/codex-questions.md" && {
-  query_rc=0
-  doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
-    "$check_home/.agents/docs/rex-naming.md" \
-    "$check_home/.agents/docs/installing-tools.md" \
-    "$check_home/.agents/docs/github-waits.md" \
-    "$check_home/.agents/docs/mise-disposable-directories.md" \
-    "$check_home/.agents/docs/codex-questions.md") || query_rc=$?
-  if [ "$query_rc" -eq 0 ]; then
-    check_absent -vF '](~/.agents/docs/' <<< "$doc_links"
-  elif [ "$query_rc" -eq 1 ]; then
-    echo 'clean (no docs links)'
-  else
-    echo "query error (grep status $query_rc)"
-    (exit "$query_rc")
-  fi
-}
-```
-
-Expect `clean` from both checks. Treat every match or query error as a failed
-check and resolve it before proceeding.
-
-For `codex-questions.md`, verify that each rendered guide matches the source
-byte for byte and its home-relative skill and reference paths and named sections resolve in the
-installed global set. Follow the conditional route in both agreements. Codex
-reads the guide at every session start after Professional Behavior and Effective
-Data Querying, including read-only work, and re-reads after context loss before
-asking again. Other hosts can skip it. Claude keeps its import and mechanism.
-Follow the project's Codex route through Host delivery to the active exception
-register and both named Loop clauses.
-
-Check each reply path:
-
-- A matching answer releases only the work it settles.
-- A partial answer without a lost prompt preserves answers and keeps the live prompt pending.
-- A partial answer with a lost remaining prompt recovers only outstanding applicable items.
-- Unrelated input and timeout trigger a recheck without resending a live prompt or supplying approval.
-- Cancellation and changed instructions trigger reassessment without supplying an answer.
-- A failed or unavailable wait leaves pending decisions unresolved at handoff.
-- A forced handoff preserves an answer route for outstanding questions.
-- Optional and synchronous questions follow their usual rules.
-- Agents without a human channel and waits for machine events stay outside this procedure.
-
-These are document checks. Report observed live controls separately and do not
-infer them from rendering.
-
-`rex.md` and `rex-naming.md` embed Bash/Zsh and PowerShell scripts; `mise-disposable-directories.md`
-embeds POSIX shell and PowerShell scripts. These procedures are their only callers, so
-check that each parses. Do it for
-a macOS render and a Windows render: run the [setup
-block](#render-a-machine-in-a-scratch-home) once with `axmb`/`darwin` and once
-with `axpc`/`windows`, and run the block below in the shell of each setup. It
-extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) of each
-document into its own new directory under the scratch directory the setup
-printed. It checks rendering and extraction separately, rejects unsupported
-fence languages and requires the expected count for every guide before parsing.
-Only the Rex child guide also has one non-executable `text` fence; require
-exactly that count and zero `text` fences in the other guides.
-The expected counts are Rex child 8, naming 6 on macOS or 7 on Windows,
-installation 0, GitHub waits 0 and disposable directories 11: totals 25 and 26.
-A zero is valid only for the two documented zero cases; empty extraction of a
-scripted guide fails. Use a fresh scratch setup for another extraction attempt:
-
-```bash
-if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
-for doc in rex rex-naming installing-tools github-waits mise-disposable-directories; do
-  case "$doc" in
-    rex) expected=8 ;;
-    rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
-    installing-tools|github-waits) expected=0 ;;
-    mise-disposable-directories) expected=11 ;;
-  esac
-  doc_blocks="$check_tmp/$doc-blocks-$target_os"
-  mkdir "$doc_blocks" || exit "$?"
-  doc_render="$check_tmp/$doc-rendered.md"
-  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$doc.md" > "$doc_render" || exit "$?"
-  python3 - "$doc_render" "$doc_blocks" "$doc_lang" "$doc_ext" "$expected" <<'PY' || exit "$?"
-from pathlib import Path
-import hashlib
-import json
-import sys
-
-source, destination, language, extension, expected = sys.argv[1:]
-blocks = []
-body = None
-kind = None
-text_count = 0
-for line in Path(source).read_text(encoding="utf-8").splitlines(keepends=True):
-    fence = line.rstrip("\r\n")
-    if body is not None:
-        if fence == "```":
-            if kind == language:
-                blocks.append("".join(body))
-            else:
-                text_count += 1
-            body = None
-        else:
-            body.append(line)
-    elif fence.startswith("```"):
-        kind = fence[3:]
-        if kind not in (language, "text"):
-            sys.exit("unsupported fence: " + fence)
-        body = []
-if body is not None:
-    sys.exit("unclosed fence")
-expected_text = 1 if Path(source).name == "rex-rendered.md" else 0
-if text_count != expected_text:
-    sys.exit("unexpected text fence count")
-if len(blocks) != int(expected):
-    sys.exit(f"unexpected block count: {source}: {len(blocks)} != {expected}")
-manifest = {}
-for number, block in enumerate(blocks, 1):
-    if not block.strip():
-        sys.exit("empty script block")
-    name = f"block-{number:02d}.{extension}"
-    data = block.encode("utf-8")
-    (Path(destination) / name).write_bytes(data)
-    manifest[name] = hashlib.sha256(data).hexdigest()
-written = list(Path(destination).glob(f"*.{extension}"))
-if len(written) != int(expected):
-    sys.exit("extracted file count differs from expected count")
-(Path(destination) / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-print(f"{Path(source).name}: {len(written)} blocks")
-PY
-done
-```
-
-Before either parse loop, define this helper in the same shell invocation as
-the loop. It requires the exact per-guide files and extraction hashes, including
-the documented zero cases. Missing, partial, extra or unreadable inputs fail
-before parsing; the totals are 25 on macOS and 26 on Windows:
-
-```bash
-check_extracted_files() {
-  python3 - "$check_tmp" "$target_os" <<'PY'
-from pathlib import Path
-import hashlib
-import json
-import sys
-
-root, target = sys.argv[1:]
-if target not in ("darwin", "windows"):
-    sys.exit("unsupported parse target")
-extension = "ps1" if target == "windows" else "sh"
-counts = {"rex": 8, "rex-naming": 7 if target == "windows" else 6,
-          "installing-tools": 0, "github-waits": 0, "mise-disposable-directories": 11}
-if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:
-    sys.exit("unexpected extraction directories")
-for guide, count in counts.items():
-    directory = Path(root) / f"{guide}-blocks-{target}"
-    names = {f"block-{i:02d}.{extension}" for i in range(1, count + 1)}
-    if {p.name for p in directory.iterdir()} != names | {"manifest.json"}:
-        sys.exit(f"unexpected extracted files: {guide}")
-    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict) or set(manifest) != names:
-        sys.exit(f"unexpected extraction manifest: {guide}")
-    for name in names:
-        data = (directory / name).read_bytes()
-        if not data.strip() or hashlib.sha256(data).hexdigest() != manifest[name]:
-            sys.exit(f"partial or changed extracted input: {guide}/{name}")
-print(f"validated {sum(counts.values())} extracted files")
-PY
-}
-```
-
-On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
-guide directories, including the currently empty installation and GitHub wait
-directories. An unmatched glob is skipped:
-
-```bash
-check_extracted_files || exit "$?"
-syntax_rc=0
-for f in "$check_tmp"/*-blocks-"$target_os"/*.sh; do
-  [ -f "$f" ] || continue
-  bash -n "$f" && zsh -n "$f" || { echo "syntax error: $f"; syntax_rc=1; }
-done
-(exit "$syntax_rc")
-```
-
-On `windows`, parse every extracted file across the same guide directories
-with the PowerShell parser, skipping an unmatched glob. That needs the `pwsh`
-that mise installs (`mise where powershell`, after the trust check for the
-checkout). The global mise config declares powershell only for `axpc`, so on a
-Mac the check works only if powershell is installed there. The block below
-checks `mise where powershell` first. When it fails, the block prints `unchecked`
-and parses nothing: report the PowerShell blocks as unchecked, not as parse
-errors.
-
-```bash
-check_extracted_files || exit "$?"
-syntax_rc=0
-if pwsh_home=$(mise -C "$PWD" where powershell); then
-  for f in "$check_tmp"/*-blocks-"$target_os"/*.ps1; do
-    [ -f "$f" ] || continue
-    "$pwsh_home/pwsh" -NoProfile -Command '& { param($f)
-      try {
-        $text = Get-Content -Raw -LiteralPath $f -ErrorAction Stop
-        $errors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
-        if ($errors.Count) { $errors | ForEach-Object { "$f`: $_" }; exit 1 }
-      } catch { Write-Error $_; exit 1 }
-    }' "$f" || { echo "parse error: $f"; syntax_rc=1; }
-  done
-else
-  echo "unchecked: powershell is not installed, so the PowerShell blocks were not parsed"
-  syntax_rc=2
-fi
-(exit "$syntax_rc")
-```
-
-No `syntax error` or `parse error` line is the passing result for the render's
-loop, and an `unchecked` line is not a pass. Parsing does not run the scripts,
-so it is not evidence that they behave as written; the Windows form stays
-unverified until a native run. When both renders are done, [remove the scratch
-directories](#remove-a-scratch-directory) that hold them.
+Follow [Check shared agreement text](./agreement-checks.md#check-shared-agreement-text),
+including scratch setup and same-shell helper dependencies before running blocks.
 
 ### Git and SSH identity
 
@@ -1046,41 +576,8 @@ see [Global skill bodies stay out of the repository](../../governance/skill-exce
 
 ### Deployed guide collection
 
-Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
-bundle. Use a clean home for this check. Test preservation of unrelated excluded
-files separately so they do not become part of the bundle under inspection.
-The index lists seven guides on each Mac and six on `axpc`. Confirm
-that each index destination is managed, each managed guide is reached, and no
-excluded guide is listed. The agreement's index link is optional on both copies.
-
-Prepare the pinned validator once with [Check the docs](../documentation.md#check-the-docs).
-Retain `validator_tmp` and use the scratch render's `check_home` for each profile:
-
-```sh
-PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
-```
-
-Require exit 0 and zero errors, without `--source-root`. The check runs offline
-after setup. Confirm the installed destinations and Procedure types separately.
-A format check cannot decide whether a link answers the reader's question.
-Compare existing headings and fenced examples with the pre-change render.
-Follow these routes from the index and their original agreement callers:
-
-- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
-- Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
-- Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
-- Check mise eligibility, the child worktree exclusion, handback and cleanup.
-- Check Codex live prompts, partial replies, lost controls and handoff.
-- Check mobile prerequisites, ownership checks and recovery on both Macs.
-
-Open each external citation from the delivered guide and verify its pinned
-revision and cited file. Open literal installed prerequisite paths and their
-named sections. Their runtime availability is separate from offline bundle
-links. Keep all mandatory reads, authority and stop conditions intact. Report
-live controls, native Windows and device evidence separately.
-Remove every scratch directory after its last check, including the validator
-setup directory, as [Remove a scratch directory](#remove-a-scratch-directory)
-describes.
+Run [Deployed guide checks](./deployed-guide-checks.md) against each clean applied
+collection; read its setup, failure and cleanup routes before starting.
 
 ### Documentation
 
@@ -1090,19 +587,41 @@ questions from the root index through the changed pages. Include maintained
 callers outside `docs/`, such as `AGENTS.md`, `README.md` and the pull request
 template, in local path and fragment checks; inspect bare path references too.
 
-When moving delivery procedures, compare the pre-change revision's complete
+When moving delivery or verification procedures, compare the pre-change revision's complete
 heading list with the retained routes. Compare every moved operational section
 with its new owner. Account for required link and positional-reference repairs;
 map every other edit to its governing authority, including warranted
 reconciliations. Reject unexplained differences. Inventory every fenced example
-by language, order and body hash before and after the move, and require exact extraction coverage before parsing.
+by language, order within each operation and SHA-256 body hash before and after the
+move, and require exact extraction coverage before parsing. Include every example
+in the existing `verification-commands.md` and new `agreement-checks.md`,
+`mobile-device-checks.md` and `deployed-guide-checks.md`, as well as the delivery
+owners involved in a delivery migration. Require the complete pre-change fence
+inventory to match its destinations, with no missing, repeated, extra or changed
+bodies. Extract every fence into its own file, reject unsupported languages,
+unclosed or empty fences, and compare exact file counts and hashes with that
+inventory before either parse loop. Preserve same-shell dependencies and parse
+examples without executing them.
 Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
 Parse all `powershell` examples with the PowerShell parser under
-[the installed-runtime and unchecked rules](#check-shared-agreement-text).
-Parsing these real-home examples does not execute their application commands
+[the installed-runtime and unchecked rules](#powershell-parser-availability).
+Parsing these examples does not execute their application commands
 or establish native Windows behavior. Keep the extraction in the docs check's
 scratch directory until its checks finish, then remove it using
 [Remove a scratch directory](#remove-a-scratch-directory).
+
+### PowerShell parser availability
+
+Parse extracted `powershell` examples with the PowerShell parser, skipping an
+unmatched glob. This needs the `pwsh`
+that mise installs (`mise where powershell`, after the trust check for the
+checkout). The global mise config declares powershell only for `axpc`, so on a
+Mac the check works only if powershell is installed there. The agreement guide's parser block checks `mise where powershell` first. When it fails, the block prints `unchecked`
+and parses nothing: report the PowerShell blocks as unchecked, not as parse
+errors.
+
+An `unchecked` result is not a pass. Parsing does not execute examples or
+establish native Windows behavior.
 
 ### Windows
 

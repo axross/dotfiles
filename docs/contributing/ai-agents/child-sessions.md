@@ -200,7 +200,7 @@ repository's own `AGENTS.md` could be cut. Historical measurements from the
 `~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
 `~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) was 23,661 bytes on
 `axmb` and the new section was 2,984 bytes. These are historical figures, not
-current measurements; use [Agreement text](../testing/verification-commands.md#agreement-text)
+current measurements; use [Agreement text](../testing/agreement-checks.md#check-shared-agreement-text)
 to measure all three current renders and the combined figure. The section is held to at most 3,072
 bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child

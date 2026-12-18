@@ -164,7 +164,12 @@ at the revision `skills-lock.json` records, still removes through
 subagent; run this page's block and remove by its printed path instead.
 Reassess this note when the skill is refreshed.
 
-When changing deployed guides, for each clean rendered collection also run [Deployed guide collection](./testing/verification-commands.md#deployed-guide-collection). Check the delivered files without a checkout source root. Checking source templates does not verify their selected links.
+For verification-procedure moves, follow [Documentation migration checks](./testing/verification-commands.md#documentation),
+including all relocated examples and the shared [PowerShell parser availability](./testing/verification-commands.md#powershell-parser-availability) rule.
+Checkout-only documentation edits skip agreement, mobile-device and deployed-guide
+checks unless those surfaces also change.
+
+When changing deployed guides, for each clean rendered collection also run [Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection). Check the delivered files without a checkout source root. Checking source templates does not verify their selected links.
 
 The scratch directory's parent is resolved with `pwd -P` before `mktemp`
 creates the directory, so the printed path is the resolved one that `npm ci`
