@@ -67,7 +67,7 @@ Named machine blocks must be defined and called in the same parse context;
 calling external names directly from the standalone modifier parser does not
 register them (chezmoi v2.75.0). Check empty and populated destinations.
 
-Follow [Codex preferences and local state](./verification-commands.md#codex-preferences-and-local-state)
+Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state)
 for malformed TOML, named permission profiles, local-state preservation,
 trust filtering and changed-after-preview cases. Both malformed TOML and
 `default_permissions` selection must fail without replacing the destination.
@@ -225,45 +225,136 @@ prompt that protects local edits, which is the check the
 
 ### Compare two revisions
 
+Before creating scratch state, MUST complete [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
+including cleanup, failure handling and reporting. Use the comparison setup below;
+do not re-enter verification selection or the mixed-template affected-machine
+route from this procedure, since this comparison settles that decision.
+
 To learn which machines a change affects, render both revisions for each
-machine and compare the results. Export the old revision with `git archive`
-rather than switching branches, so the working tree you are editing stays put:
+machine and compare only successful renders. Export the old revision with
+`git archive` rather than switching branches. Run the following example from
+the repository root in Bash or Zsh with a terminal available. It pauses after
+each managed-list and diff inspection; type `apply` only after reviewing both
+outputs against that scratch destination. Missing terminal input or any other
+answer stops before apply. Without a terminal, use [Compare without a terminal](#compare-without-a-terminal)
+instead; there is no automatic inspection bypass:
 
 ```bash
-umask 022
-base=origin/main    # the revision before the change
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX") &&
-  printf 'Scratch directory: %s\n' "$scratch"
-mkdir "$scratch/old"
-git archive "$base" | tar -x -C "$scratch/old"
-render() {  # source machine os output-directory
-  mkdir -p "$4"
-  printf '[data]\nmachine = "%s"\n' "$2" > "$4.toml"
-  chezmoi --source "$1" --destination "$4" --config "$4.toml" \
-    --persistent-state "$4.db" --cache "$scratch/cache" \
-    --override-data "{\"chezmoi\":{\"os\":\"$3\"}}" apply
-}
-for pair in axmb:darwin pbmb:darwin axpc:windows; do
-  m=${pair%%:*}; o=${pair##*:}
-  render "$scratch/old" "$m" "$o" "$scratch/old-$m"
-  render "$PWD" "$m" "$o" "$scratch/new-$m"
-  if diff -rq "$scratch/old-$m" "$scratch/new-$m" >/dev/null; then
-    echo "$m: unchanged"
-  else
-    echo "$m: changed"; diff -rq "$scratch/old-$m" "$scratch/new-$m"
+(
+  set -o pipefail || exit 1
+  umask 022 || exit 1
+  base=origin/main    # the revision before the change
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX") || exit 1
+  printf 'Scratch directory: %s\n' "$scratch" || exit 1
+  mkdir "$scratch/old" || exit 1
+  if ! git archive "$base" | tar -x -C "$scratch/old"; then
+    echo "archive or extraction failed" >&2
+    exit 1
   fi
-done
+  render() {  # source machine os output-directory
+    local source_root="$1" machine="$2" target_os="$3" destination="$4"
+    local answer
+    local -a render_args
+    mkdir -p "$destination" || return 1
+    printf '[data]\nmachine = "%s"\n' "$machine" > "$destination.toml" || return 1
+    render_args=(--source "$source_root" --destination "$destination"
+      --config "$destination.toml" --persistent-state "$destination.db"
+      --cache "$scratch/cache"
+      --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
+    chezmoi "${render_args[@]}" managed --include files || return 1
+    chezmoi "${render_args[@]}" diff || return 1
+    printf 'Review managed paths and diff for %s; type apply to proceed: ' "$destination" || return 1
+    IFS= read -r answer < /dev/tty || return 1
+    [ "$answer" = apply ] || return 1
+    chezmoi "${render_args[@]}" apply || return 1
+    chezmoi "${render_args[@]}" verify || return 1
+    chezmoi "${render_args[@]}" diff > "$destination.final-diff" || return 1
+    if [ -s "$destination.final-diff" ]; then
+      cat "$destination.final-diff" >&2
+      return 1
+    fi
+    printf '%s: render verified\n' "$destination" || return 1
+  }
+  for pair in axmb:darwin pbmb:darwin axpc:windows; do
+    m=${pair%%:*}; o=${pair##*:}
+    render "$scratch/old" "$m" "$o" "$scratch/old-$m" || exit 1
+    render "$PWD" "$m" "$o" "$scratch/new-$m" || exit 1
+    if diff -rq "$scratch/old-$m" "$scratch/new-$m" > "$scratch/$m.diff"; then
+      echo "$m: unchanged" || exit 1
+    else
+      comparison_rc=$?
+      if [ "$comparison_rc" -ne 1 ]; then
+        echo "$m: comparison failed (rc=$comparison_rc)" >&2
+        exit "$comparison_rc"
+      fi
+      echo "$m: changed" || exit 1
+      cat "$scratch/$m.diff" || exit 1
+    fi
+  done
+)
 ```
 
-The loop was run between two commits of this repository and listed the changed
-target for each machine. `diff -r` compares content only: a mode-only change
-(for example a new `executable_` prefix) shows as unchanged, so also compare
-`stat` output or run `chezmoi diff` against the old scratch home for any
-attribute change. The pair list must match
-[`machines.json`](../../../config/.chezmoidata/machines.json); update the loop
-when a machine is added. When you are done, [remove its scratch
-directory](./verification-commands.md#remove-a-scratch-directory), which is
-separate from the setup block's.
+Require each inspection, apply, verify and final diff command to succeed; the
+post-apply diff must also be empty. A failed render stops before comparison,
+and a comparison error is not a changed result: `diff` exit 0 means unchanged,
+1 means changed, and any other exit means failure. The subshell keeps `pipefail`
+and the umask local to this example; a successful final command cannot mask an
+earlier failure.
+
+`diff -r` compares content only: a mode-only change (for example a new
+`executable_` prefix) can show as unchanged. Also compare `stat` output or run
+`chezmoi diff` against the old scratch home for attribute changes. Preserve
+`umask 022` and the source attributes. The pair list must match
+[`machines.json`](../../../config/.chezmoidata/machines.json); update it when a
+machine is added. Retain scratch output through these dependent checks. After
+success, failure or interruption, [remove the printed scratch directory](./verification-commands.md#remove-a-scratch-directory)
+by its literal path; it is separate from the standard setup block's directory.
+
+#### Compare without a terminal
+
+Before action, MUST complete [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
+including cleanup, failure handling and reporting. This is a manual staged form
+of the comparison above, not a second affected-machine selection. Use the
+following steps when `/dev/tty` is unavailable:
+
+1. Start a dedicated persistent Bash or Zsh process from the repository root.
+   Keep its variables and arguments through all stages; `pipefail` and
+   `umask 022` stay local to this process. Run the setup statements from the
+   example individually, through archive extraction, without the enclosing
+   parentheses, function definition or loop. Preserve every `|| exit 1` and
+   the `pipefail`-guarded archive pipeline. Inspect each status and output;
+   stop on any failure and retain the printed scratch path for cleanup.
+2. Select one pair from the example and one source, then assign `source_root`,
+   `machine`, `target_os` and `destination` explicitly. Use `$scratch/old` and
+   `$scratch/old-$machine` for the old source, or `$PWD` and
+   `$scratch/new-$machine` for the candidate. Run the function body's directory
+   creation and config write separately, replacing function-local `|| return 1`
+   with `|| exit 1` so setup failure terminates the dedicated process. Build
+   `render_args` exactly as in the example for this source and destination;
+   use ordinary assignments, not the function's `local` declarations.
+3. Run `chezmoi "${render_args[@]}" managed --include files` and inspect its
+   status and paths. Only after success, run `chezmoi "${render_args[@]}" diff`
+   and inspect its status and complete output. Keep the same arguments for
+   every command. Pause in the host between these calls and the next stage;
+   resolve any unexpected paths or diff before continuing. If the host cannot
+   expose both results for actual inspection, stop and report unchecked.
+4. Issue `chezmoi "${render_args[@]}" apply` as a separate manual call only after
+   both inspections succeed. Require exit 0. Run `verify` with the same
+   arguments as another call and require exit 0. Capture the final `diff` in
+   `$destination.final-diff` as shown, require exit 0, and inspect that the file
+   is empty. Stop on any failed or unknown result; do not mark this render
+   successful or compare it.
+5. Repeat stages 2–4 for the other source of this pair. Only when both renders
+   are successful, run the example's `diff -rq` comparison with its captured
+   output and explicit 0/1/error handling. Record unchanged for 0, changed for
+   1, and stop on any other status. Repeat for the remaining pairs; never run
+   all stages as an unattended script or preauthorize apply with a flag.
+6. Complete the same attribute and mode comparisons and retention obligations
+   as the terminal route. After the last dependent check, or after failure or
+   interruption, remove every printed scratch directory by its verified
+   literal path under [scratch cleanup](./verification-commands.md#remove-a-scratch-directory).
+   Close the dedicated shell after cleanup; its failed stage remains a failure
+   even if a later cleanup succeeds.
 
 ## Check machine selection
 
@@ -286,10 +377,18 @@ from [Render one template](#render-one-template), and an empty config:
 | `darwin` | `nosuch` | Fails with `nosuch: invalid choice`. |
 | `linux` | any | Fails with `No machine is configured for operating system linux`. |
 
-For ordinary evaluation, use a scratch directory of its own, with a `machine`
-that disagrees with the overridden OS, and run a command that evaluates the
-source. The shared scratch home from the setup block stays untouched, so every
-other command on this page keeps running as the machine you chose there:
+Before this ordinary-evaluation example, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface),
+including failure handling and [scratch cleanup](./verification-commands.md#remove-a-scratch-directory).
+Use a separate scratch directory for each rejection case; the shared scratch
+home stays untouched. Do not paste the whole block. Run only through the config
+write first. Before the shown apply, inspect `managed --include files` and
+`diff`, replacing only the final `apply` subcommand and keeping exactly the
+same source, destination, config, state, cache and OS-override arguments.
+Each must reject the invalid pair with the destination still empty. Record
+these expected rejections and run the independent apply and `ls` assertion
+below; do not chain apply on preview success. Stop before apply on any unexpected
+outcome. Exercise `apply --dry-run` independently in another isolated destination
+with the same before-apply inspections and empty-destination assertion:
 
 ```bash
 mm_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-mismatch.XXXXXXXX") &&
@@ -304,8 +403,7 @@ ls -A "$mm_tmp/home"
 
 `apply` fails with `Machine "axpc" is not configured for operating system
 darwin`, and `ls` prints nothing. An empty destination after the failed command
-is the evidence that rejection came before any write. Repeat with `managed` and
-`apply --dry-run` for the same conclusion. Check each combination of the three
+is the evidence that rejection came before any write. Check each combination of the three
 registry entries and the two operating systems after changing the registry or
 either template: three supported pairs render, and each of the other three
 combinations fails. When you are done, [remove this scratch
@@ -350,10 +448,10 @@ before and after.
 A template can render without error and still produce a broken file. Run the
 generated-file checks that [Verification commands](./verification-commands.md#checks-for-each-surface)
 gives for the changed surface against the scratch home: `jq empty` on rendered
-JSON, `cmp` of the lockfile ([Deployed file list](./verification-commands.md#deployed-file-list))
+JSON, `cmp` of the lockfile ([Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes))
 and of the two agreements, `bash -n` and the status
-line fixture run ([Claude settings, hooks and status line](./verification-commands.md#claude-settings-hooks-and-status-line)),
-a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
+line fixture run ([Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line)),
+a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions))
 and the private-machine text search ([Agreement text](./agreement-checks.md#check-shared-agreement-text)).
 When one fails, read it this way:
 
@@ -384,7 +482,7 @@ produce. It does not show what Windows does with that output.
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |
 | Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
-| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./verification-commands.md#check-the-powershell-profiles) runs it. |
+| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles) runs it. |
 | Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
 
 When you report results, label each as rendered on a substituted OS or run

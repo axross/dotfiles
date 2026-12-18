@@ -26,37 +26,61 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 
 ## Choose checks for the changed surface
 
-Before selecting checks, MUST follow [Shared verification prerequisites](#shared-verification-prerequisites),
-including reading cleanup before starting. Select first; perform scratch setup
-and apply only for the rendered checks selected below.
+Before action, MUST follow this entry once for the current surfaces. Task links
+back here do not restart selection or setup. For development, complete the steps
+below. At the [post-merge rendered-file junction](../post-merge-application.md#apply-on-the-runs-own-machine),
+use this entry only to select applicable safe checks under that procedure's
+private preflight; do not run scratch setup, another apply or fixtures on the
+real home. Complete the following development steps:
 
-Find the surface the diff touches, run its checks under [Checks for each
-surface](#checks-for-each-surface), and run the scratch-home render for every
-machine the change can reach. When one change touches several surfaces, run the
-union. Checkout-only documentation changes use [Documentation](#documentation)
-and skip agreement, mobile-device and deployed-guide procedures unless those
-surfaces also change.
+1. Follow [Shared verification prerequisites](#shared-verification-prerequisites),
+   including cleanup, failure handling, retention and reporting.
+2. Select every applicable row below and determine the machines affected using
+   [Change delivery's affected-machine table](../change-delivery.md#decide-the-affected-machines),
+   even when no selector row names the changed path. The render set is the union
+   of those machines and any additional profiles required by the selected checks,
+   including exclusion checks. Selection alone starts no procedure.
+   Checkout-only changes with no rendered checks need no render;
+   documentation uses [Documentation](#documentation) and skips unrelated platform
+   and configuration checks. Standalone questions require no change checks.
+3. Read the selected operation's task-specific prerequisites before setup or
+   action. Perform [scratch setup](#render-a-machine-in-a-scratch-home) for that
+   machine union; skip it when the union is empty and no selected check needs
+   rendered output.
+4. Keep clean renders separate from seeded preservation or rejection cases.
+   Run the clean inspection and apply sequence against a fresh destination.
+   For seeded cases, use a separate scratch destination and seed specified inputs
+   before preview and apply, preserving the operation's order. Inspect managed
+   paths and diff before every apply. If a preview fails as expected, record that
+   rejection and still exercise each required independent apply and destination
+   assertion in its own isolated case. Do not gate these rejection steps on a
+   successful preview or run the clean success sequence on invalid inputs.
+   If any outcome is unexpected, stop and diagnose it under the shared failure
+   route before continuing.
 
 Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
-| `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](#machine-selection-and-initialization). |
-| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](#macos-only-files). |
-| A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](#windows-only-file), and for the profiles [Check the PowerShell profiles](#check-the-powershell-profiles). |
-| `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](#codex-preferences-and-local-state). |
-| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](#deployed-file-list). |
-| `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](#claude-settings-hooks-and-status-line). |
-| `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](#toml-and-tool-definitions) and [Git and SSH identity](#git-and-ssh-identity). |
-| `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](#skill-sets-and-lockfiles). |
+| `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
+| `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization). |
+| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
+| A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |
+| `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state). |
+| `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line). |
+| `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
+| `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
+| `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml` or `.github/scripts/test-claude-review.sh` | None | Run `bash .github/scripts/test-claude-review.sh` and follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). Only a live run can show the plugin posting a review. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
-| `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](#skill-sets-and-lockfiles): the three name lists must match. |
+| `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
-| A source file renamed or moved | All three | [Attributes and modes](#attributes-and-modes) before and after. |
-| Windows-specific behavior | `axpc`/`windows` | [Windows](#windows), and say what stays unverified without a native run. |
+| A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
+| Windows-specific behavior | `axpc`/`windows` | [Windows](./windows-checks.md#windows), and say what stays unverified without a native run. |
 
 Check each supported machine whenever a shared template changes, because a
 branch that only one machine reaches can still break another's render.
@@ -72,7 +96,7 @@ the real home. The first Bash block below sets up a scratch home for macOS
 `axmb` and keeps the argument array `check_args`; set `machine` and `target_os`
 to `pbmb`/`darwin` or `axpc`/`windows` for the other rendered cases. It prints
 the scratch directory it creates. A different OS value exercises template
-output on this host; it is not native evidence ([Windows](#windows)). The setup
+output on this host; it is not native evidence ([Windows](./windows-checks.md#windows)). The setup
 block is also the setup for [Debugging a
 configuration change](./debugging-configuration.md#reproduce-in-a-scratch-home),
 which stops after it and runs its own commands against the same variables.
@@ -125,387 +149,50 @@ scratch config is deliberately hand-written
 ([why](./debugging-configuration.md#reproduce-in-a-scratch-home)). `verify`
 exits 0 and the final `diff` is empty when the apply converged. The block does
 not stop at a failing command, so read each printed `rc=` value: every one must
-be 0, and the `diff` output must be empty. Keep the scratch home for the checks
-below, and [remove its directory](#remove-a-scratch-directory) when every check
+be 0, and the `diff` output must be empty. Keep the scratch home for the selected
+surface checks, and [remove its directory](#remove-a-scratch-directory) when every check
 that uses it has run.
 
 ## Checks for each surface
 
+Use the task owners below. Each entry preserves a published heading and routes
+to the procedure and its mandatory prerequisites.
+
 ### Deployed file list
 
-Check the twenty common files plus five files on each Mac, or three
-additional files on Windows, against the
-[inventory](../../profiles.md#deployed-files), the expected Git identity,
-unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-five entries on each Mac and twenty-three on `axpc`.
-Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
-`Repositories` directory, which appears in `managed --include dirs`. Its source
-`.keep` is for Git and is excluded from deployment and from the managed file
-list.
-
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 25 for each Mac and 23 for `axpc`.
-- `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"` shows the lockfile reached the home byte for byte.
-
-For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
-
-For `mobile-devices.md`, check that both Macs manage identical guide bytes and
-that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
-Confirm Windows has neither link nor managed path. Before applying Windows,
-seed an unrelated file at that destination; confirm it survives byte for byte.
-Separately seed an unmanaged guide on the work Mac and rehearse the rollout
-stop: leave it unchanged and unadopted until its owner reconciles the conflict.
-A guide-only change affects both Macs; shared ignore-rule edits affect all three.
+Follow [Deployed file list](./deployment-checks.md#deployed-file-list).
 
 ### Machine selection and initialization
 
-Reject invalid machine and OS pairs before any destination write: three
-supported pairs render, and the other combinations fail with the destination
-still empty. Test initial selection, reuse and explicit reselection when
-changing init logic. The exact commands and the expected error for each pair are
-in [Check machine selection](./debugging-configuration.md#check-machine-selection).
+Follow [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization).
 
 ### macOS-only files
 
-On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
-check that its directory is `0700` and that both Claude scripts are `0755`
-(`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
-`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
-none of them appears in `managed`.
+Follow [macOS-only files](./deployment-checks.md#macos-only-files).
 
 ### Windows-only file
 
-For `axpc`, `chezmoi ... managed --include files` lists `configuration.winget`
-and the two PowerShell profiles, `Documents/PowerShell/Microsoft.PowerShell_profile.ps1`
-and `Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`, and
-`managed --include dirs` adds `Documents`, `Documents/PowerShell` and
-`Documents/WindowsPowerShell`. For `axmb` and `pbmb`, `ignored` lists
-`Documents` and then `configuration.winget`, `managed` lists neither, and no
-`Documents/...` path appears in it. Observed with chezmoi v2.74.2.
-Then run the file through WinGet:
-
-```powershell
-winget configure validate -f config/configuration.winget
-```
-
-Expect `Validation found no issues.` This check needs native Windows with
-WinGet; a render on another OS cannot run it, so report it as unverified there.
-Applying the file installs and upgrades packages and stays the machine owner's
-explicit command. `winget configure test` changes no package, but it needs
-`--accept-configuration-agreements` and may download and run DSC resources, so
-leave it to the owner too, unless the approved plan grants it to the agent; see [WinGet packages](../../installation/winget.md).
+Follow [Windows-only file](./windows-checks.md#windows-only-file).
 
 #### Check the PowerShell profiles
 
-Both profiles render byte for byte from the one body, which is ASCII with LF
-line endings, so a `cmp` difference means a profile template stopped including
-the body. From the repository root, after rendering `axpc` in a scratch home:
-
-```bash
-for d in PowerShell WindowsPowerShell; do
-  cmp "$check_home/Documents/$d/Microsoft.PowerShell_profile.ps1" config/.powershell/profile.ps1
-done
-LC_ALL=C tr -d '\n -~' < config/.powershell/profile.ps1 | wc -c
-tail -c 1 config/.powershell/profile.ps1 | od -An -tx1
-```
-
-`cmp` prints nothing. The `tr` pipeline counts every byte other than LF and
-printable ASCII, so it prints `0`, which rules out non-ASCII bytes, CR and
-tabs. The last byte is ` 0a`. Then parse the source in both shells, each from
-its own executable (run it in Windows PowerShell 5.1 and again in PowerShell 7):
-
-```powershell
-$tokens = $null; $errors = $null
-[void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\config\.powershell\profile.ps1", [ref]$tokens, [ref]$errors)
-$errors.Count
-```
-
-Expect `0` in each. Parsing and `cmp` do not show that the profile loads, so run
-it in both shells natively. The block below dot-sources each shell's
-scratch-rendered profile in two children, once with the real `PATH` and once
-with `PATH` set to `C:\Windows\System32`, which has neither Starship nor mise.
-It launches the real executables by absolute path, taking `pwsh.exe` from
-`mise where powershell` because the mise shim fails under a stripped `PATH`.
-Each child starts with `-NoLogo -NoProfile -ExecutionPolicy RemoteSigned` in
-`$HOME`; the explicit policy wins over one the parent inherited, such as the
-`Bypass` that Claude Code's PowerShell tool starts with. A parent that has
-already loaded the managed profile exports mise's state to its children
-(`MISE_SHELL`, `MISE_PWSH_CHPWD_WARNING`, `__MISE_DIFF`, `__MISE_ORIG_PATH`,
-`__MISE_SESSION` and `__MISE_SHIM_TARGET`), which would hide a broken profile.
-The block clears those variables for the children and restores them afterwards,
-so it is valid from any parent shell. It points `MISE_CACHE_DIR` at a scratch
-directory and `MISE_STATE_DIR` at a copy of `~/.local/state/mise`, so mise's
-trust record carries over while the real state stays untouched, and it reads the
-real `~/.config/mise/config.toml`, which needs no trust record. The state copy
-and its trust-record reason stay for as long as the old `~/mise.toml` or an
-owner-managed `~/mise.local.toml` that needs trust exists. Set `$renderedHome` to
-the scratch home, then run the block:
-
-```powershell
-$renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ('profile-check-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $scratch | Out-Null
-Copy-Item -Recurse -LiteralPath (Join-Path $HOME '.local\state\mise') -Destination (Join-Path $scratch 'mise-state')
-$cases = @(
-  @{ Name = 'PowerShell 7'; Dir = 'PowerShell'; Exe = Join-Path (mise where powershell) 'pwsh.exe' },
-  @{ Name = 'Windows PowerShell 5.1'; Dir = 'WindowsPowerShell'; Exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' }
-)
-$common = '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'RemoteSigned'
-$observables = '. $env:PROFILE_UNDER_TEST; ''errors='' + $Error.Count; ''MISE_SHELL='' + $env:MISE_SHELL; ''wrapper='' + ((Get-Command prompt).Definition -match ''__mise_pwsh_previous_prompt_function''); ''starship='' + (('''' + $Global:__mise_pwsh_previous_prompt_function) -match ''starship'')'
-$inherited = 'MISE_SHELL', 'MISE_PWSH_CHPWD_WARNING', '__MISE_DIFF', '__MISE_ORIG_PATH', '__MISE_SESSION', '__MISE_SHIM_TARGET'
-$names = @('PATH', 'MISE_CACHE_DIR', 'MISE_STATE_DIR', 'PROFILE_UNDER_TEST') + $inherited
-$saved = @{}
-foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
-try {
-  [Environment]::SetEnvironmentVariable('MISE_CACHE_DIR', (Join-Path $scratch 'mise-cache'), 'Process')
-  [Environment]::SetEnvironmentVariable('MISE_STATE_DIR', (Join-Path $scratch 'mise-state'), 'Process')
-  foreach ($n in $inherited) { Remove-Item "Env:\$n" -ErrorAction Ignore }
-  Push-Location $HOME
-  foreach ($pathCase in 'real PATH', 'C:\Windows\System32') {
-    $env:PATH = if ($pathCase -eq 'real PATH') { $saved['PATH'] } else { 'C:\Windows\System32' }
-    foreach ($c in $cases) {
-      $env:PROFILE_UNDER_TEST = Join-Path $renderedHome "Documents\$($c.Dir)\Microsoft.PowerShell_profile.ps1"
-      $silent = @(& $c.Exe @common -Command '. $env:PROFILE_UNDER_TEST' *>&1)
-      $seen = @(& $c.Exe @common -Command $observables *>&1)
-      '{0} | PATH: {1} | profile-only output lines: {2}' -f $c.Name, $pathCase, $silent.Count
-      $silent | ForEach-Object { '  > ' + $_ }
-      $seen | ForEach-Object { '  ' + $_ }
-    }
-  }
-} finally {
-  Pop-Location
-  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
-  Remove-Item -Recurse -Force -LiteralPath $scratch
-}
-```
-
-The first child per case only dot-sources the profile; its merged output
-(`*>&1`: standard output, standard error including mise's native `WARN` lines,
-and warnings) must be empty, so each header reports `output lines: 0`. The
-second child prints the observables. With the real `PATH` each shell prints
-`errors=0`, `MISE_SHELL=pwsh`, `wrapper=True` and `starship=True`: no error was
-recorded, mise activated, `prompt` is mise's wrapper, and the prompt it wraps is
-Starship's. With the stripped `PATH` each profile still prints nothing and
-`errors=0`, while `MISE_SHELL` is empty and the other two are `False`. Observed
-on `axpc` on 2026-12-13 with chezmoi v2.74.2, PowerShell 7.6.6, Windows
-PowerShell 5.1.26100.10248 and mise 2026.12.6; without `MISE_PWSH_CHPWD_WARNING`
-set, the same Windows PowerShell 5.1 child prints mise's chpwd warning, so the
-check does fail when the profile lacks it. This check needs native Windows; a
-render on another OS cannot run it, so report it as unverified there.
+Follow [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles).
 
 ### Attributes and modes
 
-Preserve executable and private attributes when moving sources, and verify the
-resulting destination modes on POSIX and the native ACL requirements on
-Windows. See [Check attributes and modes](./debugging-configuration.md#check-attributes-and-modes).
+Follow [Attributes and modes](./deployment-checks.md#attributes-and-modes).
 
 ### TOML and tool definitions
 
-Check the rendered `starship.toml` for each machine with an available TOML
-parser, for example `tomllib` from Python 3.11 or later. Check the rendered
-`.config/mise/config.toml` with mise itself, which parses it offline. Run mise
-under `env -i` so that inherited `__MISE_*`, `XDG_CONFIG_HOME` and
-`MISE_CONFIG_DIR` values cannot reach it, with `HOME` set to the scratch home,
-scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a directory outside that
-home. Take mise's directory from `env -i`, because in zsh with mise activation
-`command -v mise` names a shell function, not the binary. The block uses the
-`check_home` variable the setup block defined and the session's `jq`:
-
-```bash
-mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
-mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX") &&
-  printf 'Scratch directory: %s\n' "$mise_scratch"
-env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
-  MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
-  mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
-  jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json"
-echo "rc=$?"
-```
-
-mise writes its output to a file first, so `jq` runs only when mise succeeded,
-and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
-prints a `Scratch directory:` line and then one configuration, the rendered
-`.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine, `npm:agent-device` for both Macs, and the two Windows tools,
-PowerShell and Python, only for `axpc`, then
-`rc=0`. A parse error makes mise exit non-zero, so the block prints no
-configuration and `rc` is not 0. The Windows form below sets and restores the
-variables instead of clearing the environment, and prints mise's exit status the
-same way. It is unverified until the native post-merge run on `axpc`. When you
-are done with the Bash block, [remove its scratch
-directory](#remove-a-scratch-directory); it is separate from the setup block's
-scratch home.
-
-```powershell
-$renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
-# Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
-$scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $scratch | Out-Null
-$names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
-$saved = @{}
-foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
-try {
-  foreach ($n in 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE') { Remove-Item "Env:\$n" -ErrorAction Ignore }
-  $env:USERPROFILE = $renderedHome; $env:HOME = $renderedHome
-  $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
-  $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
-  $json = mise -C $scratch config ls --json
-  $miseRc = $LASTEXITCODE
-  $json
-  "rc=$miseRc"
-} finally {
-  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
-  Remove-Item -Recurse -Force -LiteralPath $scratch
-}
-```
-
-After applying to a real home, `mise -C "$HOME" config ls` and
-`mise -C "$HOME" ls --current` show what mise resolved.
+Follow [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions).
 
 #### Verify agent-device and its launcher
 
-Compare managed lists and rendered bytes for all three profiles against the
-expected changes. Check Windows preservation with a separately seeded unrelated
-mobile guide. On the work Mac, check that these remain unchanged:
-
-- Work-only instructions in both agreements
-- Git identity and signing settings
-- Skill lockfile
-
-When extending support from the private Mac alone to both Macs, require exactly
-five changed outputs on `pbmb` relative to that earlier release:
-
-- `~/.config/mise/config.toml`
-- `~/.agents/AGENTS.md`
-- `~/.codex/AGENTS.md`
-- `~/.agents/docs/index.md`
-- `~/.agents/docs/mobile-devices.md` (newly managed)
-
-Require unchanged output on `axmb` and `axpc` for that migration.
-
-Both Macs declare the same tool entry:
-`npm:agent-device` has both `version = "latest"` and `node = "latest"`.
-The shared Node definition and project Node selection remain unchanged.
-
-Use an isolated scratch HOME and mise data/state/cache to install just the
-rendered Node and CLI declarations with a bare install, following the machine
-agreement's scratch-state exception. Save resolved versions and inspect the
-actual executable launcher. Under a competing project Node require that the
-launcher runs the resolved latest Node and the project retains its own Node.
-Check installed CLI help against its versioned upstream contract. Keep this
-exact installation through device verification, then remove scratch resources.
-Do not apply candidate configuration or install into the real tool store.
+Follow [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
 
 ### Codex preferences and local state
 
-Use the [scratch setup](#render-a-machine-in-a-scratch-home) for each machine.
-Use synthetic values only: never copy real Codex files, previews, logs or errors
-into scratch evidence. Real-home operations instead follow the
-[private preflight](../../installation/install-command.md#privately-preview-codex-configuration).
-An empty input and a populated input must both resolve the named machine
-blocks through `includeTemplate` and produce valid TOML. Parse with an available
-TOML parser, such as Python 3.11+ `tomllib`; a missing parser is an environment
-limit to report. Run these checks:
-
-1. Render a fresh home with the [scratch sequence](#render-a-machine-in-a-scratch-home).
-   Confirm these results:
-
-   - The managed list has twenty-five files on each Mac and twenty-three on `axpc`.
-   - `.codex/config.toml`, which carries the Codex preferences, and
-     `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
-     files in the list.
-   - No project or hook trust was seeded.
-   - No connector approval was seeded.
-   - Unrelated Codex files remain untouched.
-   - The macOS file mode is `0600`.
-   - Verification succeeds and the final diff is empty.
-
-2. Seed populated synthetic TOML with these per-machine records:
-
-   - Notifications and plugin options.
-   - Marketplaces and nested MCP environment values.
-   - Connector approvals and hooks.
-   - Local skills and unrelated application state, including onboarding markers.
-   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
-
-   Preview and apply the result. Compare common preferences with
-   [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
-   and confirm each machine retains only its own local values. Expect
-   `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`
-   for every input, and a seeded `sidebar_width_percent` kept as it was. Check
-   these formatting properties, then reapply and expect no change:
-
-   - Ordinary tables in the specified section order.
-   - Exactly one blank line between sections.
-   - No empty sections or inline tables.
-
-3. Seed these project records:
-
-   - Every eligible trusted project.
-   - An unlisted trusted sibling.
-   - An explicit untrusted child under a trusted parent.
-
-   Expect nine trusted entries for `axmb`, one for `pbmb` and two for `axpc`.
-   Retain the parent and denial; remove the sibling's trust. Exercise these
-   path cases:
-
-   - Omitted entries and literal tilde keys.
-   - Eligible native Windows backslash paths with ASCII case variations.
-     Test both drive and UNC destinations with forward slashes in
-     `.chezmoi.destDir`. Expect both native trust keys to survive.
-   - Trusted Unicode near-matches such as `reposİtory`, which must be rejected.
-   - Trusted forward-slash drive aliases, which must be rejected.
-   - Explicit untrusted records with any spelling above, which must survive.
-
-   A Unix scratch home with a Windows OS override uses the Unix destination
-   root; that render does not establish native Windows path behavior. Missing
-   or deleted entries remain absent.
-
-4. Remove a connector approval and a hook trust record. Apply again and confirm
-   both remain absent. Seed `features.memory_tool = false`; expect only canonical
-   `features.memories = true` for that feature. Confirm these obsolete or default
-   preferences are omitted:
-
-   - Both `personality` and `features.personality`, plus JS REPL preferences.
-   - Default service tier.
-   - Both memory flags under `[memories]`. Test each combination of
-     `generate_memories` and `use_memories` with each flag absent, `true`
-     or `false`. Every apply restores both enabled defaults.
-   - The status color flag.
-   - Empty font overrides.
-
-5. Supply each invalid or conflicting input separately:
-
-   - Malformed TOML, including NBSP-only input.
-   - `default_permissions = ":danger-full-access"`.
-   - `default_permissions = ":read-only"`.
-
-   Expect failure and a byte-identical destination after each attempted apply.
-   Do not capture real errors.
-
-6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
-   in scratch with a synthetic MCP environment marker. Complete each phase in
-   the documented order:
-
-   - Save a private backup and preview snapshot.
-   - Capture raw output only inside the private scratch directory.
-   - Remove an approval after preview; confirm the immediate byte comparison
-     fails and apply is withheld.
-   - Take a new snapshot and repeat preview.
-   - Compare immediately before applying once; confirm the approval stays absent.
-   - Verify before resuming simulated writers.
-   - Confirm the final file retains the marker and sanitized evidence excludes it.
-
-   Check both presence transitions and the inspection stop:
-
-   - Present-to-absent input requires a new preview.
-   - Absent-to-present input requires a new preview.
-   - Unavailable private inspection or exclusive access stops without apply.
-
-Inspect the public source diff for private values, and [remove scratch
-inputs and outputs](#remove-a-scratch-directory). These checks establish
-procedure and rendered settings only. Live power management and installed
-plugin availability are outside scope. Native Windows paths and ACLs require
-the [post-merge handoff](../post-merge-application.md#hand-off-the-other-machines).
+Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state).
 
 ### Agreement text
 
@@ -525,78 +212,15 @@ including scratch setup and same-shell helper dependencies before running blocks
 
 ### Git and SSH identity
 
-Check the rendered Git identity for the selected machine
-(`chezmoi ... cat "$check_home/.gitconfig"`) and that no other machine's
-identity or signing value appears. On Windows, the managed Git and SSH entry
-files include `~/.gitconfig.local` and `~/.ssh/config.local`; render shows the
-include lines, and the local files are the machine owner's to check.
+Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity).
 
 ### Claude settings, hooks and status line
 
-Validate rendered JSON with `jq empty` and each script with `bash -n`. Verify a
-shell or hook change in a new shell or harness session with isolated state: a
-syntax check does not show that a hook finds mise or `jq` on the `PATH` Claude
-exports. Check the real status-line command with supplied fixture JSON,
-including missing values:
-
-```bash
-echo '{}' | bash "$check_home/.claude/statusline.sh"
-```
-
-The command exits 0 and prints a line even for an empty object. For a render
-substituted to `axpc` (`target_os=windows`), the script calls `cygpath`, which
-macOS does not have, so it also prints `cygpath: command not found` on standard
-error and still exits 0; that is expected, and the run is rendered output on a
-substituted OS, not native evidence of Git Bash path conversion. Repeat with a
-fixture holding the fields the change touches. For the session-start hook, run
-it with `CLAUDE_ENV_FILE` pointing at a temporary file: it must exit 0, and a
-second run must not add a second line. A scratch `HOME` works; print its path
-when you create it, as [Remove a scratch
-directory](#remove-a-scratch-directory) says. With mise
-2026.12.6 on `axmb` on 2026-12-14, the hook exited 0 twice and wrote the shims
-activation line once under `env -i` with a scratch `HOME`, scratch `MISE_*_DIR`
-values, `MISE_OFFLINE=1`, stdin from `/dev/null` and a working directory outside
-the scratch home, with the old `~/mise.toml` layout and with the new
-`~/.config/mise/config.toml` one. Run it that way, with a timeout, so the real
-mise state stays untouched, and stop any process still running from the scratch
-directory (`pgrep -f` with its path) before
-[removing it](#remove-a-scratch-directory), because `timeout` does not reach
-orphaned children.
+Follow [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line).
 
 ### Skill sets and lockfiles
 
-Check skill-set overlap with the selected generated global lockfile and the
-project lockfile, `skills-lock.json`. Nine skills are in both sets by design;
-see [Skill sets](../ai-agents/skill-sets.md). Inspect installed global skills
-only after explicit CLI installation. Verify `SKILL.md` and Claude's links or
-junctions, honoring `CLAUDE_CONFIG_DIR` and the actual CLI lockfile path. Check
-project links for breakage on POSIX:
-
-```sh
-find .claude/skills .agents -type l ! -exec test -e {} \; -print
-```
-
-No output means every link resolves. The project set's three inventories must
-also agree: the keys of `skills-lock.json`, the directories in `.agents/skills`
-and the links in `.claude/skills`. In bash or zsh (the block uses process
-substitution, which POSIX `sh` lacks), compare the three name lists:
-
-```bash
-lock=$(jq -r '.skills | keys[]' skills-lock.json | LC_ALL=C sort)
-bodies=$(find .agents/skills -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | LC_ALL=C sort)
-links=$(find .claude/skills -mindepth 1 -maxdepth 1 -type l -exec basename {} \; | LC_ALL=C sort)
-if [ "$lock" = "$bodies" ] && [ "$lock" = "$links" ]; then
-  echo "skill sets match"
-else
-  echo "skill sets differ"
-  diff <(printf '%s\n' "$lock") <(printf '%s\n' "$bodies")
-  diff <(printf '%s\n' "$lock") <(printf '%s\n' "$links")
-fi
-```
-
-`skill sets match` is the passing result; otherwise each `diff` shows the names
-that one list lacks, with `<` for the lockfile. Global skill bodies are never committed;
-see [Global skill bodies stay out of the repository](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
+Follow [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles).
 
 ### Deployed guide collection
 
@@ -619,12 +243,18 @@ For a delivery or verification procedure move, run the following steps in order:
 
 1. Identify the pre-change revision and the source and destination owners.
    For delivery-only moves, inventory only the delivery owners involved.
-   For verification moves, cover all four verification guides:
+   For verification moves, cover all ten verification guides:
 
    - [`verification-commands.md`](./verification-commands.md)
    - [`agreement-checks.md`](./agreement-checks.md)
    - [`mobile-device-checks.md`](./mobile-device-checks.md)
    - [`deployed-guide-checks.md`](./deployed-guide-checks.md)
+   - [`deployment-checks.md`](./deployment-checks.md)
+   - [`windows-checks.md`](./windows-checks.md)
+   - [`tool-checks.md`](./tool-checks.md)
+   - [`codex-checks.md`](./codex-checks.md)
+   - [`claude-checks.md`](./claude-checks.md)
+   - [`skill-checks.md`](./skill-checks.md)
 
    Extend that inventory with every source and destination of future verification
    moves. For a move involving both kinds, use the union of their owners.
@@ -666,10 +296,7 @@ establish native Windows behavior.
 
 ### Windows
 
-On Windows, check Git Bash path conversion, mise command access, [PowerShell 5.1
-and 7 startup](#check-the-powershell-profiles), SSH ACL and parsing, Claude junctions, and that the two
-agreement files are regular files. These need a native Windows run; a render on
-another OS cannot show them ([Windows evidence](./debugging-configuration.md#windows-evidence)).
+Follow [Windows](./windows-checks.md#windows).
 
 ## Remove a scratch directory
 
@@ -677,7 +304,8 @@ Remove each scratch directory a setup block printed by writing its path
 literally; never remove it through the shell variable. A scratch directory holds
 what a check needs outside the checkout: a scratch home with its config, state
 and cache, or the docs check's installed validators. Each Bash block that
-creates a scratch directory in this guide, in [Debugging
+creates a scratch directory in this guide, in the selected
+[task guides](./index.md), in [Debugging
 configuration](./debugging-configuration.md) and in [Check the
 docs](../documentation.md#check-the-docs) prints the directory it creates on a
 line such as
@@ -716,7 +344,7 @@ step of its own rather than part of the block.
 A scratch directory you create yourself rather than through a block follows the
 same rule. The scratch `HOME` and `MISE_*_DIR` for the session-start hook check
 in [Claude settings, hooks and status
-line](#claude-settings-hooks-and-status-line) are an example. Print its path
+line](./claude-checks.md#claude-settings-hooks-and-status-line) are an example. Print its path
 when you create it with `printf 'Scratch directory: %s\n' "<variable>"`, then
 remove it by that literal path.
 
@@ -767,8 +395,8 @@ asking a person to approve it, because an unattended run has nobody to approve
 it; and leaving the directory in place, because each docs check leaves its npm
 packages and a Python virtual environment behind. This section does not cover
 the PowerShell blocks' `Remove-Item` in [Check the PowerShell
-profiles](#check-the-powershell-profiles) and in the Windows form of [TOML and
-tool definitions](#toml-and-tool-definitions): the same classifier rule names
+profiles](./windows-checks.md#check-the-powershell-profiles) and in the Windows form of [TOML and
+tool definitions](./tool-checks.md#toml-and-tool-definitions): the same classifier rule names
 `Remove-Item -Recurse -Force $dir`, so those removals may be denied too; they
 run on `axpc` and have not been checked there.
 

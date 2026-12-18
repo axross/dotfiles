@@ -1,0 +1,83 @@
+---
+type: "Procedure"
+title: "Deployment checks"
+description: "Check deployed inventory and lockfile bytes, machine selection, macOS exclusions and source attributes."
+---
+
+# Deployment checks
+
+Contributors use this guide to check deployed inventory and lockfile bytes,
+machine selection, macOS exclusions and source attributes.
+Select only the applicable operations below; other platform and configuration checks
+are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+## Deployed file list
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+Check the twenty common files plus five files on each Mac, or three
+additional files on Windows, against the
+[inventory](../../profiles.md#deployed-files), the expected Git identity,
+unchanged lockfile bytes and the selected mise definitions. The managed file
+list has twenty-five entries on each Mac and twenty-three on `axpc`.
+Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
+`Repositories` directory, which appears in `managed --include dirs`. Its source
+`.keep` is for Git and is excluded from deployment and from the managed file
+list.
+
+Check the inventory outputs:
+
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 25 for each Mac and 23 for `axpc`.
+- [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
+
+For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
+
+For `mobile-devices.md`, check that both Macs manage identical guide bytes and
+that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
+Confirm Windows has neither link nor managed path. Before applying Windows,
+seed an unrelated file at that destination; confirm it survives byte for byte.
+Separately seed an unmanaged guide on the work Mac and rehearse the rollout
+stop: leave it unchanged and unadopted until its owner reconciles the conflict.
+A guide-only change affects both Macs; shared ignore-rule edits affect all three.
+
+## Deployed lockfile bytes
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+After the selected scratch render, run `cmp "$check_home/.agents/.skill-lock.json" "config/.skill-locks/$machine.json"`.
+No output and exit 0 mean the CLI-generated lockfile reached the home byte for
+byte. This check does not require the deployed-guide bundle procedure. Select
+[skill checks](./skill-checks.md#skill-sets-and-lockfiles) separately for the
+applicable overlap and inventory obligations.
+
+## Machine selection and initialization
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+Reject invalid machine and OS pairs before any destination write: three
+supported pairs render, and the other combinations fail with the destination
+still empty. An expected preview failure does not replace the independent
+invalid-pair apply or its empty-destination assertion. Test initial selection,
+reuse and explicit reselection when changing init logic. The exact commands and
+the expected error for each pair are
+in [Check machine selection](./debugging-configuration.md#check-machine-selection).
+
+## macOS-only files
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
+check that its directory is `0700` and that both Claude scripts are `0755`
+(`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
+`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
+none of them appears in `managed`.
+
+## Attributes and modes
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+Preserve executable and private attributes when moving sources, and verify the
+resulting destination modes on POSIX and the native ACL requirements on
+Windows. See [Check attributes and modes](./debugging-configuration.md#check-attributes-and-modes).
+
+Back to [Testing](./index.md).

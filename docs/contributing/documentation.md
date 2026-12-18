@@ -92,8 +92,9 @@ something remembered at review time. A change to the deployed files updates the
 [deployment inventory](../profiles.md#deployed-files) and every place that
 quotes the managed-file counts: [`docs/profiles.md`](../profiles.md),
 [`docs/glossary.md`](../glossary.md),
-[Debugging a configuration change](./testing/debugging-configuration.md) and
-[Verification commands](./testing/verification-commands.md#checks-for-each-surface).
+[Debugging a configuration change](./testing/debugging-configuration.md),
+[Deployment checks](./testing/deployment-checks.md#deployed-file-list) and
+[Codex checks](./testing/codex-checks.md#codex-preferences-and-local-state).
 Search the repository for the old counts, spelled as numerals and as words, to
 find any that were added later.
 
