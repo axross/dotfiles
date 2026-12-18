@@ -10,7 +10,8 @@ Configure a coding agent, install and verify its skills, or resume its work.
 - [Install and manage skills](./install-skills.md) — Refresh the project set, handle upstream renames, verify loading in the active host, and restore, change and record the global set.
 - [Child sessions in Rex](./child-sessions.md) — Name Rex sessions, tabs and panes, place children in separate tabs by default with a related-work exception up to four panes, and follow reporting and cleanup.
 - [Host delivery and reviewer selection](./host-delivery.md) — Wait for required Codex replies or CI and review results, select subagents across hosts and record an unavailable role.
-- [Save and resume a development run](./run-state-checkpoints.md) — Write issue or PR checkpoints and recover the approved plan, authority, next action, the machines still to apply and the mise trust and versions a run recorded.
+- [Run-state checkpoints](./run-state-checkpoints.md) — Select authorized issue or PR storage and [write checkpoints](./run-state-checkpoints.md#write-a-checkpoint) at phase, review and stopping boundaries.
+- [Resume a development run](./resume-run.md) — Recover the approved plan, authority and actual effects before assigning or implementing resumed work; avoid replaying completed actions.
 
 ## Related decisions
 

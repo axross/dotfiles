@@ -162,4 +162,4 @@ Approval outside the plan exchange, including chat or issue comments, settles on
 current review; MUST ask remaining required questions before their first dependent operation.
 Before the first `TaskStop` in a session, MUST load its deferred schema and live description. Record contradictions
 with Reviewer Instances and observed status in the round checkpoint. Real-home post-merge apply is local to an affected
-machine under [Change delivery](../change-delivery.md#apply-a-merged-change-to-each-machine); cloud sessions hand off all machines.
+machine under [Post-merge application](../post-merge-application.md#apply-a-merged-change-to-each-machine); cloud sessions hand off all machines.

@@ -23,13 +23,16 @@ pages rot or sit behind access walls, so summarize their key points inline.
 ## Related issues
 
 <!--
-Link the tracking issue. If "Machines affected" below names any machine, write
-"Part of #N" with no closing keyword: a merge changes no machine's home, and the
-run closes the issue once every affected machine is applied and verified. If
-the change affects no machine, such as a documentation-only change, use a
-closing keyword so merging closes the issue. Put closing keywords only here in
-the body, never in commit messages. On every part of a split change except the
-last, write "Part of #N" as well. If there is no related issue, say so here
+Link the tracking issue. Use "Part of #N" with no closing keyword when this is
+an intermediate part of a split change OR "Machines affected" names any machine,
+including a single PR or the final part. A merge changes no machine's home;
+manual closure follows the full tracking issue completion conditions in
+docs/contributing/change-delivery.md#tracking-issue-completion.
+Use a closing keyword only for a single PR or final part that affects no
+machine, such as an edit confined to docs/. Earlier parts' incomplete scope,
+verification, integration or machine application still block closing under the
+tracking issue completion conditions above. Put closing keywords only here in
+the body, never in commit messages. If there is no related issue, say so here
 instead of deleting the section.
 -->
 
@@ -53,7 +56,7 @@ Name each machine this change reaches: axmb, pbmb, axpc. Decide it from the
 diff with the decision table in
 [change-delivery.md](../docs/contributing/change-delivery.md#decide-the-affected-machines),
 not from the machine you tested on. If the change reaches no machine, such as a
-change outside config/, write the literal word `none` and nothing else; that
+change confined to docs/, write the literal word `none` and nothing else; that
 word is what "affects no machine" means in "Related issues" above and in
 "Post-merge apply" below.
 -->
@@ -75,7 +78,7 @@ verified. Omit command transcripts.
 
 <!--
 After the maintainer merges, each affected machine applies the change as
-docs/contributing/change-delivery.md#apply-a-merged-change-to-each-machine
+docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine
 sets out: the run applies on the machine its own local session runs on, and
 the maintainer applies on every other affected machine. This list only names the
 machines the change affects. Each machine's status

@@ -86,7 +86,7 @@ on each. That shared guide owns the dedicated simulator and emulator workflow
 and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
 local device records. Windows ignores the guide, preserving any unrelated file
 already at that path. Before first deployment on a Mac, follow the
-[conflict check for an unmanaged guide](./contributing/change-delivery.md#apply-on-the-runs-own-machine).
+[conflict check for an unmanaged guide](./contributing/post-merge-application.md#apply-on-the-runs-own-machine).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It also exports
@@ -134,7 +134,7 @@ The profiles have no machine-local include. Content a tool appends to a profile
 shows as drift: `chezmoi apply` asks before replacing it (on Windows it waits
 on that prompt even without a terminal, as chezmoi v2.74.2 did on `axpc` on
 2026-12-13), and the [post-merge apply
-procedure](./contributing/change-delivery.md#apply-a-merged-change-to-each-machine)
+procedure](./contributing/post-merge-application.md#apply-a-merged-change-to-each-machine)
 stops at its non-empty `chezmoi diff` until the maintainer adopts or discards
 the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
@@ -241,7 +241,7 @@ registry, so a new machine is not complete until each one lists it. Update the
 following, then run `grep -rIn axmb . --exclude-dir=.git --exclude-dir=.agents --exclude-dir=skills --exclude-dir=config`
 from the checkout and read every hit, since the list can drift:
 
-- the [affected-machines table and own-machine and handoff steps in change delivery](./contributing/change-delivery.md#decide-the-affected-machines);
+- the [affected-machines table](./contributing/change-delivery.md#decide-the-affected-machines) and [own-machine and handoff steps](./contributing/post-merge-application.md);
 - the "Machines affected" and "Post-merge apply" sections of
   [the pull request template](../.github/pull_request_template.md);
 - the machine names in [REVIEW.md](../REVIEW.md) and [Configuration safeguards](./contributing/configuration-safety.md#machines-and-deployed-configuration);

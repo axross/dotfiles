@@ -221,7 +221,7 @@ an unattended apply there; it made the same apply stop at once with an `EOF`
 error (chezmoi v2.74.2, 2026-12-13). `apply --force "$check_home/<path>"`
 overwrites it. Use `--force` only in a scratch home; on a real home it skips the
 prompt that protects local edits, which is the check the
-[apply procedure](../change-delivery.md#apply-a-merged-change-to-each-machine) relies on.
+[apply procedure](../post-merge-application.md#apply-a-merged-change-to-each-machine) relies on.
 
 ### Compare two revisions
 

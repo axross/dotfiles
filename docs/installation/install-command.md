@@ -125,7 +125,7 @@ Mask private values before capturing evidence; report only the result. The
 procedure assumes exclusive access and provides no atomic file lock. Stop
 without applying if private, complete inspection or exclusive access is
 unavailable. Existing stops in
-[change delivery](../contributing/change-delivery.md#apply-on-the-runs-own-machine)
+[post-merge application](../contributing/post-merge-application.md#apply-on-the-runs-own-machine)
 still apply. Do not force an overwrite in a real home.
 
 ### Pause writers and back up

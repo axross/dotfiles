@@ -263,7 +263,8 @@ names the experiment so an untrusted scratch-state experiment remains covered.
 **Where the exception is inert.** This checkout has no mise config at its root,
 and the maintainer decided on 2026-12-15 not to add one in this change. Until one
 exists and the maintainer trusts it, this repository's own worktrees fail the
-trusted-source test, so the change-delivery and run-state records take effect
+trusted-source test, so the [mise resource](../contributing/mise-resource-release.md)
+and [checkpoint](../contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint) records take effect
 only then. On a machine where home's trust check still lists an untrusted
 directory, a source checkout under home fails the same test, because the trust
 check lists home as a parent; that failure is safe, and the ask rule applies. A
@@ -283,7 +284,7 @@ record on its own, about a week after its last use. This repository's runs recor
 a worktree's trust and the run's new versions as created resources, and the
 register entry [mise trust and installed versions](../governance/skill-exceptions/mise-trust-and-install-release.md)
 records the departure from Loop Engineering's Release a Finished Change that
-this needs. [Release the mise trust and versions a run recorded](../contributing/change-delivery.md#release-the-mise-trust-and-versions-a-run-recorded)
+this needs. [Release the mise trust and versions a run recorded](../contributing/mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
 sets out the steps.
 
 **How it composes with the scratch-state experiment.** In an experiment whose

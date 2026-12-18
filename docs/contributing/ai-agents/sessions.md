@@ -57,7 +57,7 @@ Orchestration and Change delivery guidance within the actual host instruction
 hierarchy and tool usage conditions. For a new change, enter the existing
 change loop. For an issue continuation or expanded scope, first follow the
 "Retrieve state on resume" procedure in
-docs/contributing/ai-agents/run-state-checkpoints.md and its plan-revision
+docs/contributing/ai-agents/resume-run.md and its plan-revision
 guidance. Preserve existing work. A standalone read-only question stays outside
 the change gates.
 Task: <describe the change, named skill request, issue continuation or question>
@@ -65,7 +65,7 @@ Task: <describe the change, named skill request, issue continuation or question>
 
 This text supplies project entry, not approval or an operation grant.
 Continuations follow
-[Retrieve state on resume](./run-state-checkpoints.md#retrieve-state-on-resume);
+[Retrieve state on resume](./resume-run.md#retrieve-state-on-resume);
 the selected host's instruction hierarchy and tool conditions continue to
 govern every action.
 

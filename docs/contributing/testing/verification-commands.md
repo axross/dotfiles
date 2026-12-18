@@ -479,7 +479,7 @@ Inspect the public source diff for private values, and [remove scratch
 inputs and outputs](#remove-a-scratch-directory). These checks establish
 procedure and rendered settings only. Live power management and installed
 plugin availability are outside scope. Native Windows paths and ACLs require
-the [post-merge handoff](../change-delivery.md#hand-off-the-other-machines).
+the [post-merge handoff](../post-merge-application.md#hand-off-the-other-machines).
 
 ### Agreement text
 
@@ -1086,7 +1086,23 @@ describes.
 
 After a documentation change, run the whole-root check in [documentation
 maintenance](../documentation.md#check-the-docs). Follow representative
-questions from the root index through the changed pages.
+questions from the root index through the changed pages. Include maintained
+callers outside `docs/`, such as `AGENTS.md`, `README.md` and the pull request
+template, in local path and fragment checks; inspect bare path references too.
+
+When moving delivery procedures, compare the pre-change revision's complete
+heading list with the retained routes. Compare every moved operational section
+with its new owner. Account for required link and positional-reference repairs;
+map every other edit to its governing authority, including warranted
+reconciliations. Reject unexplained differences. Inventory every fenced example
+by language, order and body hash before and after the move, and require exact extraction coverage before parsing.
+Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
+Parse all `powershell` examples with the PowerShell parser under
+[the installed-runtime and unchecked rules](#check-shared-agreement-text).
+Parsing these real-home examples does not execute their application commands
+or establish native Windows behavior. Keep the extraction in the docs check's
+scratch directory until its checks finish, then remove it using
+[Remove a scratch directory](#remove-a-scratch-directory).
 
 ### Windows
 

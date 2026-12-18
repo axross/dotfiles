@@ -117,7 +117,7 @@ Its covered effects, each performed without asking, are:
   configuration when the merged change modified `config/.chezmoi.toml.tmpl` and
   added no new prompt to it, by
   following
-  [Apply a merged change to each machine](../contributing/change-delivery.md#apply-a-merged-change-to-each-machine).
+  [Apply a merged change to each machine](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
   The run MUST stop before the switch or the apply when the checkout is not
   clean, before the pull when `chezmoi diff` is not empty, apart from this machine's
   global lockfile when it is byte-identical to the merged source, as that page

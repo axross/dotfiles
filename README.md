@@ -70,7 +70,7 @@ setup, or to apply only a local source edit, skip to step 3:
 
    On a working branch, the diff mixes that branch's unmerged edits with edits made at home, and you cannot tell them apart. If you want to keep edits made at home, [bring them into the checkout](#bring-machine-changes-back-into-dotfiles) and commit them before pulling.
 
-   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Apply on the run's own machine](./docs/contributing/change-delivery.md#apply-on-the-runs-own-machine) says when `.agents/.skill-lock.json` may differ.
+   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Apply on the run's own machine](./docs/contributing/post-merge-application.md#apply-on-the-runs-own-machine) says when `.agents/.skill-lock.json` may differ.
 
    If `XDG_STATE_HOME` is set and you changed global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile). Changes to that file do not appear in `chezmoi diff`.
 
@@ -167,13 +167,18 @@ Neither phase applies configuration. Work through these steps:
 
 4. **Share the change.**
 
-   To share the change, open a pull request from a working branch and, after the merge, apply it on each affected machine, as [Change delivery](./docs/contributing/change-delivery.md) describes.
+   To share the change, open a pull request from a working branch and, after the merge, apply it on each affected machine, as [Change delivery](./docs/contributing/change-delivery.md) and
+   [Post-merge application](./docs/contributing/post-merge-application.md) describe.
 
 ## Development
 
 Choose the guides for the work at hand, combining the applicable routes when several surfaces change:
 
 - For an agent session, start with the [contributor agreement](./AGENTS.md); in Claude Code, also follow [CLAUDE.md](./CLAUDE.md).
+- After integration, use [Post-merge application](./docs/contributing/post-merge-application.md) only for affected machines; checkout-only changes skip application.
+- For disposable-directory mise work, follow [resource recording and release](./docs/contributing/mise-resource-release.md), even when no machine is affected.
+- To record run state, use [Write a checkpoint](./docs/contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint).
+- Before assigning or implementing resumed or expanded work, use [Resume a development run](./docs/contributing/ai-agents/resume-run.md).
 - For any change, follow [Change delivery](./docs/contributing/change-delivery.md) and select checks from [Verification commands](./docs/contributing/testing/verification-commands.md).
 - For checkout-only documentation, read [Documentation maintenance](./docs/contributing/documentation.md). Configuration rendering and home application are skippable when no deployed surface changes.
 - For deployed configuration, read [Configuration safeguards](./docs/contributing/configuration-safety.md) and [Machines and source layout](./docs/profiles.md). Use [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) to investigate rendered files.

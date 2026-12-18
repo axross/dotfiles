@@ -451,7 +451,7 @@ anything on another machine: that still requires the maintainer's explicit reque
 After recording the generated output, inspect `chezmoi diff "$HOME/.agents/.skill-lock.json"`.
 The apply below writes the real home, so it is the maintainer's step. An agent
 run leaves the target alone and lets the post-merge apply settle it, as
-[Apply a merged change to each machine](../change-delivery.md#apply-a-merged-change-to-each-machine)
+[Apply a merged change to each machine](../post-merge-application.md#apply-a-merged-change-to-each-machine)
 allows. When the home copy differs, the maintainer applies that target with
 `chezmoi apply -v "$HOME/.agents/.skill-lock.json"`, then runs
 `chezmoi verify "$HOME/.agents/.skill-lock.json"`. Compare its bytes with the

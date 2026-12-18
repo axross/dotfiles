@@ -45,7 +45,7 @@ Use this map to find the source that owns a configuration or repository file:
   machine when changing shared templates.
 - MUST inspect `chezmoi managed` and `diff` before applying configuration, in a scratch home while developing and in the
   real home only as [Apply a merged change to each
-  machine](../../docs/contributing/change-delivery.md#apply-a-merged-change-to-each-machine) sets out.
+  machine](../../docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine) sets out.
 - MUST keep global skills and CLI-owned per-skill links outside the managed source. Preserve unmanaged directory
   children and Claude's `synced/` directory.
 - MUST preserve executable attributes and private directory attributes when moving sources. Verify resulting destination
