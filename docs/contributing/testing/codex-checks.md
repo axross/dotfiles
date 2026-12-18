@@ -1,0 +1,134 @@
+---
+type: "Procedure"
+title: "Codex checks"
+description: "Check Codex preferences and local state using private synthetic scratch inputs."
+---
+
+# Codex checks
+
+Contributors use this guide to check Codex preferences and local state using private
+synthetic scratch inputs.
+Select only the applicable operations below; other platform and configuration checks
+are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+## Codex preferences and local state
+
+Use synthetic values only: never copy real Codex files, previews, logs or errors
+into scratch evidence. Real-home operations instead follow the
+[private preflight](../../installation/install-command.md#privately-preview-codex-configuration).
+
+Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
+For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
+for each selected profile, keeping dependent blocks in that setup shell. Complete
+setup before the checks below; seed preservation cases before their apply and
+follow the shared inspection and apply sequence when the operation calls for it.
+
+Use the [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home) for each machine.
+An empty input and a populated input must both resolve the named machine
+blocks through `includeTemplate` and produce valid TOML. Parse with an available
+TOML parser, such as Python 3.11+ `tomllib`; a missing parser is an environment
+limit to report. Run these checks:
+
+1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
+   Confirm these results:
+
+   - The managed list has twenty-five files on each Mac and twenty-three on `axpc`.
+   - `.codex/config.toml`, which carries the Codex preferences, and
+     `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
+     files in the list.
+   - No project or hook trust was seeded.
+   - No connector approval was seeded.
+   - Unrelated Codex files remain untouched.
+   - The macOS file mode is `0600`.
+   - Verification succeeds and the final diff is empty.
+
+2. Seed populated synthetic TOML with these per-machine records:
+
+   - Notifications and plugin options.
+   - Marketplaces and nested MCP environment values.
+   - Connector approvals and hooks.
+   - Local skills and unrelated application state, including onboarding markers.
+   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
+
+   Preview and apply the result. Compare common preferences with
+   [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
+   and confirm each machine retains only its own local values. Expect
+   `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`
+   for every input, and a seeded `sidebar_width_percent` kept as it was. Check
+   these formatting properties, then reapply and expect no change:
+
+   - Ordinary tables in the specified section order.
+   - Exactly one blank line between sections.
+   - No empty sections or inline tables.
+
+3. Seed these project records:
+
+   - Every eligible trusted project.
+   - An unlisted trusted sibling.
+   - An explicit untrusted child under a trusted parent.
+
+   Expect nine trusted entries for `axmb`, one for `pbmb` and two for `axpc`.
+   Retain the parent and denial; remove the sibling's trust. Exercise these
+   path cases:
+
+   - Omitted entries and literal tilde keys.
+   - Eligible native Windows backslash paths with ASCII case variations.
+     Test both drive and UNC destinations with forward slashes in
+     `.chezmoi.destDir`. Expect both native trust keys to survive.
+   - Trusted Unicode near-matches such as `reposİtory`, which must be rejected.
+   - Trusted forward-slash drive aliases, which must be rejected.
+   - Explicit untrusted records with any spelling above, which must survive.
+
+   A Unix scratch home with a Windows OS override uses the Unix destination
+   root; that render does not establish native Windows path behavior. Missing
+   or deleted entries remain absent.
+
+4. Remove a connector approval and a hook trust record. Apply again and confirm
+   both remain absent. Seed `features.memory_tool = false`; expect only canonical
+   `features.memories = true` for that feature. Confirm these obsolete or default
+   preferences are omitted:
+
+   - Both `personality` and `features.personality`, plus JS REPL preferences.
+   - Default service tier.
+   - Both memory flags under `[memories]`. Test each combination of
+     `generate_memories` and `use_memories` with each flag absent, `true`
+     or `false`. Every apply restores both enabled defaults.
+   - The status color flag.
+   - Empty font overrides.
+
+5. Supply each invalid or conflicting input separately:
+
+   - Malformed TOML, including NBSP-only input.
+   - `default_permissions = ":danger-full-access"`.
+   - `default_permissions = ":read-only"`.
+
+   Expect failure and a byte-identical destination after each attempted apply.
+   Do not capture real errors.
+
+6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
+   in scratch with a synthetic MCP environment marker. Complete each phase in
+   the documented order:
+
+   - Save a private backup and preview snapshot.
+   - Capture raw output only inside the private scratch directory.
+   - Remove an approval after preview; confirm the immediate byte comparison
+     fails and apply is withheld.
+   - Take a new snapshot and repeat preview.
+   - Compare immediately before applying once; confirm the approval stays absent.
+   - Verify before resuming simulated writers.
+   - Confirm the final file retains the marker and sanitized evidence excludes it.
+
+   Check both presence transitions and the inspection stop:
+
+   - Present-to-absent input requires a new preview.
+   - Absent-to-present input requires a new preview.
+   - Unavailable private inspection or exclusive access stops without apply.
+
+Inspect the public source diff for private values, and [remove scratch
+inputs and outputs](./verification-commands.md#remove-a-scratch-directory). These checks establish
+procedure and rendered settings only. Live power management and installed
+plugin availability are outside scope. Native Windows paths and ACLs require
+the [post-merge handoff](../post-merge-application.md#hand-off-the-other-machines).
+
+Back to [Testing](./index.md).

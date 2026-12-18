@@ -67,7 +67,7 @@ Named machine blocks must be defined and called in the same parse context;
 calling external names directly from the standalone modifier parser does not
 register them (chezmoi v2.75.0). Check empty and populated destinations.
 
-Follow [Codex preferences and local state](./verification-commands.md#codex-preferences-and-local-state)
+Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state)
 for malformed TOML, named permission profiles, local-state preservation,
 trust filtering and changed-after-preview cases. Both malformed TOML and
 `default_permissions` selection must fail without replacing the destination.
@@ -350,10 +350,10 @@ before and after.
 A template can render without error and still produce a broken file. Run the
 generated-file checks that [Verification commands](./verification-commands.md#checks-for-each-surface)
 gives for the changed surface against the scratch home: `jq empty` on rendered
-JSON, `cmp` of the lockfile ([Deployed file list](./verification-commands.md#deployed-file-list))
+JSON, `cmp` of the lockfile ([Deployed file list](./deployment-checks.md#deployed-file-list))
 and of the two agreements, `bash -n` and the status
-line fixture run ([Claude settings, hooks and status line](./verification-commands.md#claude-settings-hooks-and-status-line)),
-a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
+line fixture run ([Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line)),
+a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions))
 and the private-machine text search ([Agreement text](./agreement-checks.md#check-shared-agreement-text)).
 When one fails, read it this way:
 
@@ -384,7 +384,7 @@ produce. It does not show what Windows does with that output.
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |
 | Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
-| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./verification-commands.md#check-the-powershell-profiles) runs it. |
+| Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles) runs it. |
 | Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
 
 When you report results, label each as rendered on a substituted OS or run

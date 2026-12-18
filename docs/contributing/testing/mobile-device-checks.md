@@ -19,7 +19,7 @@ provisioning or operation, MUST read and follow the deployed `~/.agents/docs/mob
 selection, claims, identity checks and cleanup.
 
 Before native exercises, MUST complete the isolated scratch launcher preparation in
-[Verify agent-device and its launcher](./verification-commands.md#verify-agent-device-and-its-launcher).
+[Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
 Retain that exact installation through device verification, restoration and
 cleanup; remove its scratch resources only after their last dependency finishes.
 
@@ -118,7 +118,7 @@ Before any restoration action, MUST follow [Shared verification prerequisites](.
 and read and follow the deployed `~/.agents/docs/mobile-devices.md` for device
 selection, claims, identity checks and cleanup. Retain its native ownership guards.
 Use the exact retained scratch installation from [Verify agent-device and its
-launcher](./verification-commands.md#verify-agent-device-and-its-launcher) through
+launcher](./tool-checks.md#verify-agent-device-and-its-launcher) through
 restoration and cleanup.
 
 Run these steps in order, retaining the native guard:

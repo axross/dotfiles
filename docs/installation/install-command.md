@@ -91,7 +91,7 @@ the modifier. Remove a local approval in Codex or the local file; a later apply
 does not seed it again. Public preference edits belong in the shared source.
 
 Before a real preview, follow the procedure below. For development, use only
-[synthetic scratch inputs](../contributing/testing/verification-commands.md#codex-preferences-and-local-state).
+[synthetic scratch inputs](../contributing/testing/codex-checks.md#codex-preferences-and-local-state).
 
 ## Privately preview Codex configuration
 
