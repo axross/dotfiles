@@ -6,7 +6,30 @@ description: "Write issue or PR checkpoints and recover the approved plan, autho
 
 # Save and resume a development run
 
-Use the [workflow’s storage and authorization rules](../change-delivery.md#save-and-resume-run-state) to select the issue or PR. The rules distinguish tracked changes from issue-less review recovery.
+Use this guide to save or recover a development run. For current work,
+[write a checkpoint](#write-a-checkpoint) at every boundary listed there;
+[storage and authorization](#storage-and-authorization) selects the issue or PR.
+Before assigning work or implementing a resumed or expanded run,
+[retrieve state on resume](#retrieve-state-on-resume). Reconcile completed or
+unknown effects against actual state before retrying; a completed push does
+not restart delivery. New work need not run recovery.
+
+## Storage and authorization
+
+A run with a tracking issue saves its state as append-only status comments on
+that issue, never in the body, which stays the canonical plan so that its
+approval identity does not change. Run state includes the per-machine apply
+[record](../post-merge-application.md#record-each-machines-status). Review-only recovery without a tracking issue appends dated
+entries under a separate **Run state** heading in the existing pull request
+description instead, preserving earlier entries and the rest of the body, and
+does not create an issue solely for storage. If fixes later need a tracking
+issue, its first state comment links the retained history.
+
+Both publications are the status-comment and pull-request-description effects
+of the [standing delivery grant](../../governance/change-authority.md#authorizing-delivery-operations).
+A run still qualifies its route under GitHub Operation and validates the current
+default-branch grant before relying on it. [Write a checkpoint](#write-a-checkpoint)
+for its contents; [Retrieve state on resume](#retrieve-state-on-resume) owns recovery.
 
 ## Write a checkpoint
 
@@ -17,8 +40,10 @@ A run MUST checkpoint at each of these boundaries:
 - After a review result.
 - Before stopping or handing off.
 
-A checkpoint is an append-only issue status comment. Begin it with the existing
-`<!-- ai-agent -->` marker and give it a readable **Run state** heading. Never
+For a run with a tracking issue, a checkpoint is an append-only issue status
+comment. Begin that comment with the existing `<!-- ai-agent -->` marker and
+give it a readable **Run state** heading. Issue-less review recovery appends a
+dated PR-description entry under [Storage and authorization](#storage-and-authorization). Never
 edit or delete an earlier checkpoint; append a correction instead.
 Identify this run by its source-session and work-target locators. Include its
 phase and review round to distinguish checkpoints in that history.
@@ -38,7 +63,7 @@ one that names an affected machine:
 
 - **Machines applied after merge:** the machines the merged change affects, as
   decided under
-  [Apply a merged change to each machine](../change-delivery.md#apply-a-merged-change-to-each-machine),
+  [Decide the affected machines](../change-delivery.md#decide-the-affected-machines),
   and for each one its status: `applied and verified`, `not affected`,
   `handed to the maintainer` or `pending`. Before the maintainer reports
   integration, every affected machine is `pending`. The run records
@@ -63,7 +88,7 @@ runs a bare `mise install` there, and before the run stops or hands off:
   `tool@exact-version`, including the versions from an outside-root worktree's
   install.
 
-[Release the mise trust and versions a run recorded](../change-delivery.md#release-the-mise-trust-and-versions-a-run-recorded)
+[Release the mise trust and versions a run recorded](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
 says how Release uses them and how entries are checked.
 
 Follow [Phase Reporting](../../../.agents/skills/loop-engineering/references/phase-reporting.md)
@@ -108,7 +133,7 @@ A resuming executor MUST use this procedure before acting on saved state:
 
 1. Identify the work target from the current session or an explicit handoff.
    From a PR, follow its tracking-issue link when present. Without an issue,
-   review-only recovery uses the [PR-description exception](../change-delivery.md#save-and-resume-run-state); fixes use
+   review-only recovery uses the [PR-description exception](#storage-and-authorization); fixes use
    The Change Loop's issue-creation path. If the work target is absent or
    ambiguous, ask the maintainer which run to resume rather than selecting
    the newest unrelated issue or PR.
@@ -130,9 +155,9 @@ A resuming executor MUST use this procedure before acting on saved state:
 5. Read the **Machines applied after merge** field of the latest checkpoint. A
    run resumed after the maintainer reports integration continues from there
    under
-   [Apply a merged change to each machine](../change-delivery.md#apply-a-merged-change-to-each-machine),
-   and does not apply on a machine its own session does not run on.
-6. Append the recovery checkpoint to the applicable [issue or PR surface](../change-delivery.md#save-and-resume-run-state).
+   [Post-merge application](../post-merge-application.md) only for affected
+   machines, and does not apply on a machine its own session does not run on.
+6. Append the recovery checkpoint to the applicable [issue or PR surface](#storage-and-authorization).
 
 For example, an authenticated GitHub CLI route qualified in the current session
 can retrieve stored fields with `gh api repos/axross/dotfiles/issues/ISSUE_NUMBER`
@@ -142,3 +167,19 @@ The issue-less alternative reads
 with the identified target and handle the structured response fields under
 Body Integrity. These are read examples, not mandatory tools or permission
 for raw writes.
+
+## What Catches a Loop Stopped Mid-Flight
+
+Nothing outside the session holds the loop. No hook inspects branch or pull
+request state: the managed session-start hook only puts mise's shims on `PATH`,
+and the project-entry hook only reminds a cloud session to read `AGENTS.md` (see
+[Sessions](./sessions.md#the-project-entry-hook)). This repository
+has no CI beyond the Claude review workflow, which runs on every new pull
+request comment and skips its Review job unless an owner, member or
+collaborator posts a review request (see the
+[adapter](../../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)). The catches that remain are
+human: the maintainer notices a missing draft pull request, or an open tracking
+issue whose run-state comment shows an affected machine still `pending` or
+`handed to the maintainer`. A run that resumes reads its run state and finishes
+from there, as [Retrieve state on resume](./run-state-checkpoints.md#retrieve-state-on-resume)
+describes.

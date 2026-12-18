@@ -75,7 +75,7 @@ verified. Omit command transcripts.
 
 <!--
 After the maintainer merges, each affected machine applies the change as
-docs/contributing/change-delivery.md#apply-a-merged-change-to-each-machine
+docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine
 sets out: the run applies on the machine its own local session runs on, and
 the maintainer applies on every other affected machine. This list only names the
 machines the change affects. Each machine's status

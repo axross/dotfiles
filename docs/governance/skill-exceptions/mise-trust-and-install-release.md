@@ -28,7 +28,7 @@ The release carve-out sits in the last guideline of Scoped Operation Grants:
 
 The project copy at the revision below and the personal copy that Claude Code prefers, at `94f93a4` in the machine lockfiles under [`config/.skill-locks/`](../../../config/.skill-locks/axmb.json), carry the same text for each quotation above. Their Scoped Operation Grants sections differ elsewhere.
 
-**Departure.** A run that works in a disposable directory records the mise trust it granted and the tool versions its installs newly added, as [Release a Finished Change in Change delivery](../../contributing/change-delivery.md#release-the-mise-trust-and-versions-a-run-recorded) sets out, and releases them at its Release entry:
+**Departure.** A run that works in a disposable directory records the mise trust it granted and the tool versions its installs newly added, as [Recorded resource release in Post-merge application](../../contributing/mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded) sets out, and releases them at its Release entry:
 
 - It releases a mise trust record, which is not one of the resource kinds that Created resources lists.
 - It releases that record for a worktree that is already gone, by recreating the path as an empty directory and untrusting it, although a gone worktree's record no longer verifies against anything that is there, and the release carve-out does not reach an unverified resource.

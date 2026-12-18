@@ -168,7 +168,7 @@ For this repository, a worktree child's task ends after the post-merge steps
 [Change delivery](../change-delivery.md#tracking-issue-completion) gives a
 worktree session: verifying the tracking scope and closing completed issues. A
 worktree session runs on no machine, so it hands the real-home apply to the
-maintainer ([Apply on the run's own machine](../change-delivery.md#apply-on-the-runs-own-machine)).
+maintainer ([Apply on the run's own machine](../post-merge-application.md#apply-on-the-runs-own-machine)).
 The child's branch is never checked out in the source checkout, so "apply comes
 before release" does not hold its worktree.
 
