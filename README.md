@@ -171,14 +171,16 @@ Neither phase applies configuration. Work through these steps:
 
 ## Development
 
-Read these guides before changing this repository:
+Choose the guides for the work at hand, combining the applicable routes when several surfaces change:
 
-- [Contributor agreement](./AGENTS.md) — working rules for agent sessions.
-- [Change delivery](./docs/contributing/change-delivery.md) — plan, verify, review and deliver a change, then apply it after the merge.
-- [Verification commands](./docs/contributing/testing/verification-commands.md) — the checks for each changed surface, run against a scratch home.
-- [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) — reproduce and inspect a rendered file without touching a real home.
-- [Agent sessions](./docs/contributing/ai-agents/sessions.md) — settings, hooks and the project subagents.
-- [Review policy](./REVIEW.md) — what every review of this repository checks.
+- For an agent session, start with the [contributor agreement](./AGENTS.md); in Claude Code, also follow [CLAUDE.md](./CLAUDE.md).
+- For any change, follow [Change delivery](./docs/contributing/change-delivery.md) and select checks from [Verification commands](./docs/contributing/testing/verification-commands.md).
+- For checkout-only documentation, read [Documentation maintenance](./docs/contributing/documentation.md). Configuration rendering and home application are skippable when no deployed surface changes.
+- For deployed configuration, read [Configuration safeguards](./docs/contributing/configuration-safety.md) and [Machines and source layout](./docs/profiles.md). Use [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) to investigate rendered files.
+- For host startup, settings or hooks, read [Agent sessions](./docs/contributing/ai-agents/sessions.md).
+- For role assignments or definitions, read [Project subagents](./docs/contributing/ai-agents/subagents.md).
+- For review, read [Review policy](./REVIEW.md).
+- For delivery or post-merge operations, follow the phase routes in [Contributor navigation](./docs/contributing/index.md).
 
 ## Documentation
 

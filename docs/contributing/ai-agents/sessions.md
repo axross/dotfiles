@@ -1,15 +1,15 @@
 ---
 type: "Architecture"
 title: "Agent Sessions"
-description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise and the Claude Code subagent definitions."
+description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise and where subagent reference material lives."
 ---
 
 # Agent Sessions
 
 How contributors select this checkout and enter its change workflow, the
 settings file a Claude Code session reads, the project-entry hook, how mise
-reaches a local session, and the Claude Code subagent definitions: their pins,
-deny list, posting condition, missing-definition rule and delegation.
+reaches a local session, with a separate [subagent reference](./subagents.md) for pins,
+deny lists, posting conditions, missing definitions and delegation.
 
 The `.claude/` and `.codex/` directories at the repository root are repository
 files for work on this checkout. They sit outside the chezmoi source root that
@@ -166,117 +166,12 @@ it; the project-entry hook installs nothing.
 
 ## Subagents
 
-[`.claude/agents/`](../../../.claude/agents) holds this repository's three
-Claude Code definitions, and [`.codex/agents/`](../../../.codex/agents) holds
-their Codex counterparts, described in
-[Use Codex subagents](./host-delivery.md#use-codex-subagents). They are not
-skills: the skills CLI never carries them, and they never appear in
-`skills-lock.json`. Their frontmatter configures Claude Code. The two
-definitions of a role are not identical, and each file is held to the
-[byte-identical rule and adopted hashes](../../../AGENTS.md#differences-between-the-two-definitions),
-which also list the differences and the maintainer-decision requirement. A child
-session is a separate agent session, not a subagent; see
-[Child sessions in Rex](./child-sessions.md).
-
-| Role | Claude Code definition | Model and effort | Use |
-| ---- | ---------------------- | ---------------- | --- |
-| Reader | `investigator` | `sonnet`, `high` | One conclusion from a large payload, with a locator. |
-| Writer | `implementer` | `sonnet`, `high` | An implementation whose plan and decisions are settled. |
-| Reviewer | `reviewer` | `sonnet`, `xhigh` | Plan review, pre-push review and, only when assigned so, an alternative post-push review. |
-
-`implementer.md` is the worker for eligible implementation and verification
-assignments. It declares `model: sonnet` and `effort: high` to avoid inheriting
-a more expensive session configuration; that declaration alone does not verify
-what a worker ran. It states its delivery boundary — it creates cohesive local
-commits, and pushing and publishing belong to whoever asked — in its own prose
-rather than by withdrawing a tool.
-
-`reviewer.md` is the reader for plan review and the pre-push review and, under
-an assignment that names it so, the alternative post-push review of the
-[Claude Code review subagent](../../governance/post-push-review.md#alternative-claude-code-review-subagent),
-which is one more use of this definition, not a fourth definition. It declares
-`model: sonnet` and `effort: xhigh`; the declaration alone does not verify what
-a reviewer ran. The definition denies exactly two things, editing and spawning,
-which are the Edit, Write, and NotebookEdit tools and the Agent tool, and
-nothing else. Widening that deny-list is the tempting mistake and MUST be
-resisted: judging a change means confirming what was asked and not only what was
-written, which reaches the issue, the plan's artifacts, and the documentation
-behind a factual claim. A reviewer that cannot reach one of those does not fail
-to start — it returns a report short by exactly those checks, and an
-under-equipped review reads exactly like a clean one. The denial covers editing
-tools and nested spawning, not every possible shell write. Without an assignment
-as a round's post-push review of a named pull request (see
-[Review terms](../../governance/post-push-review.md#review-terms)), it returns
-its report privately and posts nothing; with one, it posts exactly one
-COMMENT-type review. In either use it starts and messages no other
-actor, except to return its result to its caller. Of these limits, only the
-denial is one Claude Code documents enforcing; every other limit is
-instruction-only for every instance, and
-[the delivery grant](../../governance/change-authority.md#authorizing-delivery-operations)
-owns that list. Which instance counts as a post-push review is stated under
-[Not counted](../../governance/post-push-review.md#not-counted), and the
-default route is the [Claude CI review](../../governance/post-push-review.md#claude-ci-review),
-which does not use this definition.
-
-`investigator.md` is the reader for a payload the main actor needs only one
-conclusion from — a log, a long thread, a wide search across files or history,
-a file tree — so that payload never enters the main actor's own context. It
-returns a conclusion and a locator precise enough to go back to the source,
-never the payload itself, which is what keeps the read cheap on the caller's
-side. Like the reviewer, it denies editing and spawning; it decides nothing the
-material does not itself settle, sending an unresolved judgment call back to
-whoever asked. How a caller words an investigator assignment is under
-[Investigator assignments](./host-delivery.md#investigator-assignments).
-
-The Claude Code `model` and `effort` values are the ones these definitions carried
-before the change loop was adopted; no value changed.
+Before assigning or changing a role, read [Project subagents](./subagents.md), which owns the definitions, boundaries, adopted hashes and delegation contract.
 
 ### Missing definitions
 
-If a definition is missing, qualify any alternative against the actual host and
-assignment before using it. Direct reading or implementation can be a permitted
-fallback, but the main actor cannot replace a missing plan or pre-push reviewer
-with self-approval. Record the unavailable checkpoint and preserve the
-post-push review gate. On Claude Code, a missing `reviewer`, or one whose spawn
-the host refuses, leaves the post-push gate unmet only when the explicitly
-selected route uses that child. The default
-[Claude CI review](../../governance/post-push-review.md#claude-ci-review) is
-assessed independently; a missing child does not select or replace it. The
-[review subagent's rules](../../governance/post-push-review.md#alternative-claude-code-review-subagent)
-state that route's no-substitute rule. The route's spawn rules are in
-[Review Terms](../../../.agents/skills/loop-engineering/references/review-workflow.md#review-terms),
-[Delegation Matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
-and the post-push review policy's
-[Not counted](../../governance/post-push-review.md#not-counted) section, and
-[Host Mechanics](../../../CLAUDE.md#host-mechanics) states the spawn call's
-`isolation: worktree`.
+Follow [Missing definitions](./subagents.md#missing-definitions) before selecting a fallback; self-approval cannot replace a reviewer.
 
 ### Delegate to the configured subagents
 
-The maintainer's standing request in [`AGENTS.md`](../../../AGENTS.md) is
-delegation to the configured subagents. It applies within the host-acceptance
-rule in
-[Claude Code's project-specific mechanics](../../../CLAUDE.md#project-specific-mechanics).
-Which work goes to which actor follows
-[Multiagent Orchestration's delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
-which grants no authorization. Its actors map to this project's agents:
-
-- Driver: the main agent.
-- Reader: `investigator`.
-- Writer: `implementer`.
-- Reviewer: `reviewer`.
-
-Use the matrix's exact-lookup and short-edit exceptions rather than making a
-second allocation table here. Orchestration owns
-[assignment qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification),
-[briefs and results](../../../.agents/skills/multiagent-orchestration/references/implementation-package.md),
-[review-child permissions and lifecycle](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md)
-and [role reporting](../../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
-Loop selects each review route; apply child procedures only when that route
-creates a child.
-
-[Subagents Before the Plan Gate](../../../CLAUDE.md#subagents-before-the-plan-gate)
-and
-[Confirming Delivery at the Plan Gate](../../../CLAUDE.md#confirming-delivery-at-the-plan-gate)
-in `CLAUDE.md` own how a Claude Code run secures a spawn's explicit-request
-condition.
+Follow [Delegate to the configured subagents](./subagents.md#delegate-to-the-configured-subagents) for the standing request and host conditions.

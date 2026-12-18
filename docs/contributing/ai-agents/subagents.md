@@ -1,0 +1,140 @@
+---
+type: "Architecture"
+title: "Project subagents"
+description: "Choose the configured roles, brief them, preserve host boundaries and verify their adopted definitions."
+---
+
+# Project subagents
+
+Read before assigning a project subagent or changing a definition. Host invocation and grants govern availability.
+
+## Subagents
+
+Each role has a Claude Code definition in `.claude/agents/<name>.md` and a Codex definition in
+`.codex/agents/<name>.toml`. These repository files are not skills, are absent from `skills-lock.json`, and are not
+deployed by chezmoi. A child session is separate from a subagent; [Rex child sessions](./child-sessions.md) governs it.
+
+Choose the role for the assignment and retain its boundary:
+
+| Role | Assignment and boundary | Claude model / effort |
+| --- | --- | --- |
+| `investigator` | Read a large payload for one conclusion and precise locator; no editing or delegation. Return unresolved decisions, not the payload. | `sonnet` / `high` |
+| `implementer` | Implement settled decisions, verify, self-review and commit locally; no push, publication or plan changes. | `sonnet` / `high` |
+| `reviewer` | Independently judge a plan or change; no editing or delegation. Return privately except a Claude instance assigned a round's alternative post-push review. Codex never posts. | `sonnet` / `xhigh` |
+
+Prepare and accept role contributions under these requirements:
+
+- MUST give the implementer settled decisions, first reads, [verification checks](../testing/verification-commands.md)
+  and required report. Missing decisions return to the caller.
+- MUST give the reviewer the material and governing AGENTS.md, REVIEW.md, owning docs and applicable project skills, not
+  the author's conclusion.
+- MUST relay reported results, including failed or skipped checks, without presenting them as the caller's verification.
+- MUST NOT rely on a host to prevent reader writes: shell access remains; Codex can inherit the parent's sandbox despite
+  its requested override.
+- MUST preserve each definition under the adopted rule below unless the maintainer decides otherwise.
+
+### Differences between the two definitions
+
+Verified by diffing each of the three pairs in full on 2026-12-11, front matter and instruction text. The six files were
+adopted from the maintainer's other project, and the maintainer decided on 2026-12-11 that each stays byte-identical to
+the file adopted from there. The differences below are therefore inherited, not chosen here.
+
+**Guidelines:**
+
+- MUST keep each of the six files byte-identical to the adopted revision, the form it had when the maintainer adopted it
+  on 2026-12-11, unless the maintainer decides otherwise. The byte-identical rule has one owner; other pages link here.
+  A change to one file needs that decision and then goes into both files of its pair.
+- MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
+
+The adopted revision, as the SHA-256 of each file. `shasum -a 256 .claude/agents/*.md .codex/agents/*.toml` run from the
+checkout root must print exactly these values:
+
+```text
+a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062  .claude/agents/implementer.md
+69ce67bc958aaa4cfe593b79920b42179c60e33aa39c1121452abac789ad880e  .claude/agents/investigator.md
+76aebd080c9ab9e95337f5bd2f2406f5fa39d2d7a338b938dbc89f6dc112ebb1  .claude/agents/reviewer.md
+356e60077b128fb9cc8745d1f3ee215eb5e4d240d6354196f02d6f5d3c855493  .codex/agents/implementer.toml
+68c92a6fe11e21a47de624507b1365a4e2dc0008151c46d8d220f816d8dcddff  .codex/agents/investigator.toml
+04128e9077ea6bab466150e3ca4c840084ead8967bceb5f7a375e6c9ed8b6ac0  .codex/agents/reviewer.toml
+```
+
+Host syntax differs in every pair's front matter. The Claude Code files give `model: sonnet` and an `effort`. The Codex
+files give `model_reasoning_effort` and, except for the `reviewer`, `model = "gpt-6.1-sol"`. The Codex `reviewer` names
+no model and so inherits the parent's.
+
+The adopted definitions differ as follows:
+
+- **`implementer`.** The descriptions and the instruction text are the same in both. Only the host syntax of the front
+  matter differs.
+- **`investigator`.** The descriptions are the same.
+  - Host-enforced difference, not syntax: the Claude Code front matter sets `disallowedTools: Edit, Write, NotebookEdit,
+    Agent`, which removes those tools from the agent. The Codex file sets `sandbox_mode = "read-only"`, which is a
+    request that the client may not enforce.
+  - The Claude Code file closes with a paragraph that says it has no tools to edit or create files or to spawn another
+    agent, that the shell remains, and so that mutation is enforced against the editing tools rather than the shell.
+    That paragraph does not name `disallowedTools`; the front matter does. The Claude Code file does not carry the
+    sentence that the Codex file ends with: "Return your answer to whoever asked; do not commit, push, post, or publish
+    anything."
+  - The Codex file closes with a host-enforcement paragraph instead: do not edit or create files or spawn or delegate to
+    another agent, use the shell and network only for reading, honor the boundaries even when write-capable tools
+    remain, treat the read-only sandbox as no proof of enforcement, and request no broader permission.
+- **`reviewer`.**
+  - Host-enforced difference, not syntax: the Claude Code front matter sets `disallowedTools: Edit, Write, NotebookEdit,
+    Agent`, and the Codex file sets `sandbox_mode = "read-only"`, with the same enforcement difference as the
+    `investigator`.
+  - The Claude Code description says the reviewer returns its report to whoever asked and posts nothing "except when its
+    assignment names it as a round's post-push review of a pull request". The Codex description has no such sentence and
+    says instead that the reviewer is not a stand-in for review by a party outside this session.
+  - The first five instruction paragraphs are the same. The Claude Code file closes with three paragraphs and the Codex
+    file with one that replaces all three.
+  - The Codex file lacks the Claude Code file's prohibition wording on approving and requesting changes, its "Start and
+    message no other actor" paragraph (no starting or messaging of sessions, agents or MCP session tools, and no
+    `SendMessage`) and its post-push posting exception. It tells the Codex reviewer never to post, and it adds the
+    host-enforcement wording that the Codex `investigator` also carries.
+
+## Host boundaries
+
+The Claude definitions' `model` and `effort` values predate the change loop and remain unchanged. Implementer pins
+`sonnet` / `high` to avoid inheriting a more expensive configuration. Declarations alone do not prove what ran; report
+actual evidence separately under [Model and Effort
+Certainty](../../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
+[Host delivery](./host-delivery.md#use-codex-subagents) owns Codex invocation and settings.
+
+Claude investigator and reviewer deny Edit, Write, NotebookEdit and Agent, leaving Bash available. The reviewer
+deny-list MUST NOT be widened: review needs the issue, plan artifacts and external factual sources as well as the diff.
+Inaccessible required material returns as an explicit gap, not a clean result. Only the tool denial is documented as
+enforced; shell mutation and all other boundaries remain instructions, with no live enforcement evidence here.
+
+The Claude reviewer serves plan and pre-push review privately. Only an assignment naming it as a round's alternative
+post-push review of a named PR permits one COMMENT-type review. It starts and messages no other actor except returning
+to its caller. The [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations) owns these
+limits, [post-push policy](../../governance/post-push-review.md#not-counted) decides which instances count, and [Claude
+CI](../../governance/post-push-review.md#claude-ci-review) remains the default without using this definition.
+
+Investigator keeps large logs, threads, trees and history out of the caller's context under [Investigator assignments](./host-delivery.md#investigator-assignments).
+
+### Missing definitions
+
+Qualify alternatives against the actual host and assignment before using them. Direct reading or implementation can
+qualify, but self-approval cannot replace missing plan or pre-push review. Record the unavailable checkpoint; preserve
+post-push review. A missing or unspawnable reviewer leaves pre-push review unmet; use the
+[draft exception](../change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable) only within its conditions.
+An unavailable Claude reviewer leaves post-push review unmet only when the explicitly selected route uses that child.
+Claude CI is assessed independently and cannot be selected or replaced automatically. Follow the [no-substitute rule](../../governance/post-push-review.md#alternative-claude-code-review-subagent),
+[Review Terms](../../../.agents/skills/loop-engineering/references/review-workflow.md#review-terms),
+[Delegation Matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
+and [Not counted](../../governance/post-push-review.md#not-counted). For Claude's alternative post-push spawn settings,
+follow [Claude mechanics](./claude-code.md#host-mechanics).
+
+### Delegate to the configured subagents
+
+[AGENTS.md](../../../AGENTS.md#response-approach) owns the standing request and cross-host acceptance condition.
+Codex delegation does not require the Claude-only procedure. Map Orchestration's driver to the main agent, reader to
+`investigator`, writer to `implementer` and reviewer to `reviewer`. Follow its [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
+including exact-lookup and short-edit exceptions, without adding an allocation table; the matrix grants no authority.
+Orchestration owns [qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification),
+[briefs/results](../../../.agents/skills/multiagent-orchestration/references/implementation-package.md),
+[review-child lifecycle](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md) and
+[role reporting](../../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
+Loop selects routes; child procedures apply only when the route creates a child. Claude Code alone follows
+[pre-gate requests](./claude-code.md#subagents-before-the-plan-gate) and [plan-gate confirmation](./claude-code.md#confirming-delivery-at-the-plan-gate).
