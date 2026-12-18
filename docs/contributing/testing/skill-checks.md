@@ -13,13 +13,14 @@ are selected separately through [verification selection](./verification-commands
 
 ## Skill sets and lockfiles
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For generated global lockfile checks, MUST first complete [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for the selected machine. Project-only inventory checks need no render.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+Project-only inventory checks need no render; generated global lockfile checks
+use the selected machine's scratch render.
 
 Check skill-set overlap with the selected generated global lockfile and the
-project lockfile, `skills-lock.json`. Nine skills are in both sets by design;
+project lockfile, `skills-lock.json`. For checkout-only checks, use the applicable
+recorded global lockfiles under `config/.skill-locks/` without rendering.
+Nine skills are in both sets by design;
 see [Skill sets](../ai-agents/skill-sets.md). Inspect installed global skills
 only after explicit CLI installation. Verify `SKILL.md` and Claude's links or
 junctions, honoring `CLAUDE_CONFIG_DIR` and the actual CLI lockfile path. Check

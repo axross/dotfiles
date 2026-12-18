@@ -17,12 +17,7 @@ Use synthetic values only: never copy real Codex files, previews, logs or errors
 into scratch evidence. Real-home operations instead follow the
 [private preflight](../../installation/install-command.md#privately-preview-codex-configuration).
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Use the [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home) for each machine.
 An empty input and a populated input must both resolve the named machine

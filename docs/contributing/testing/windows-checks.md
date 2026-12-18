@@ -13,12 +13,7 @@ are selected separately through [verification selection](./verification-commands
 
 ## Windows-only file
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 For `axpc`, `chezmoi ... managed --include files` lists `configuration.winget`
 and the two PowerShell profiles, `Documents/PowerShell/Microsoft.PowerShell_profile.ps1`
@@ -42,8 +37,7 @@ leave it to the owner too, unless the approved plan grants it to the agent; see 
 
 ### Check the PowerShell profiles
 
-Before any action here, MUST complete [Windows-only file](#windows-only-file)
-through its prerequisites and setup; retain its same-shell dependencies.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Both profiles render byte for byte from the one body, which is ASCII with LF
 line endings, so a `cmp` difference means a profile template stopped including
@@ -143,12 +137,7 @@ render on another OS cannot run it, so report it as unverified there.
 
 ## Windows
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 On Windows, check Git Bash path conversion, mise command access, [PowerShell 5.1
 and 7 startup](./windows-checks.md#check-the-powershell-profiles), SSH ACL and parsing, Claude junctions, and that the two

@@ -13,12 +13,7 @@ are selected separately through [verification selection](./verification-commands
 
 ## Claude settings, hooks and status line
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Validate rendered JSON with `jq empty` and each script with `bash -n`. Verify a
 shell or hook change in a new shell or harness session with isolated state: a

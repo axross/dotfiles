@@ -13,12 +13,7 @@ are selected separately through [verification selection](./verification-commands
 
 ## TOML and tool definitions
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the rendered `starship.toml` for each machine with an available TOML
 parser, for example `tomllib` from Python 3.11 or later. Check the rendered
@@ -83,8 +78,7 @@ After applying to a real home, `mise -C "$HOME" config ls` and
 
 ### Verify agent-device and its launcher
 
-Before any action here, MUST complete [TOML and tool definitions](#toml-and-tool-definitions)
-through its prerequisites and setup; retain its same-shell dependencies.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Compare managed lists and rendered bytes for all three profiles against the
 expected changes. Check Windows preservation with a separately seeded unrelated
@@ -120,12 +114,7 @@ Do not apply candidate configuration or install into the real tool store.
 
 ## Git and SSH identity
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the rendered Git identity for the selected machine
 (`chezmoi ... cat "$check_home/.gitconfig"`) and that no other machine's

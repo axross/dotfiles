@@ -26,16 +26,24 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 
 ## Choose checks for the changed surface
 
-Before selecting checks, MUST follow [Shared verification prerequisites](#shared-verification-prerequisites),
-including reading cleanup before starting. Select first; perform scratch setup
-and apply only for the rendered checks selected below.
+Before action, MUST follow this entry once for the current surfaces. Task links
+back here do not restart selection or setup.
 
-Find the surface the diff touches, run its checks under [Checks for each
-surface](#checks-for-each-surface), and run the scratch-home render for every
-machine the change can reach. When one change touches several surfaces, run the
-union. Checkout-only documentation changes use [Documentation](#documentation)
-and skip agreement, mobile-device and deployed-guide procedures unless those
-surfaces also change.
+1. Follow [Shared verification prerequisites](#shared-verification-prerequisites),
+   including cleanup, failure handling, retention and reporting.
+2. Select every applicable row below. When several surfaces change, run their
+   union. Selection does not start the linked procedures. Checkout-only
+   documentation uses [Documentation](#documentation) and skips unrelated platform
+   and configuration checks; standalone questions require no change checks.
+3. Read the selected operation's task-specific prerequisites before setup or
+   action. Perform [scratch setup](#render-a-machine-in-a-scratch-home) only for
+   selected operations that need rendered output, for every machine they reach.
+4. Keep clean renders separate from seeded preservation or rejection cases.
+   Run the clean inspection and apply sequence against a fresh destination.
+   For seeded cases, use a separate scratch destination and seed specified inputs
+   before preview and apply, preserving the operation's order. Inspect
+   managed paths and diff before every apply. Rejection cases stop at the
+   expected failure rather than continuing into the clean apply sequence.
 
 Select all applicable rows from the following table:
 
@@ -49,11 +57,11 @@ Select all applicable rows from the following table:
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
-| `config/.skill-locks/<machine>.json` or the project skill set | The affected machine | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
+| `config/.skill-locks/<machine>.json` | The affected machine | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml` or `.github/scripts/test-claude-review.sh` | None | Run `bash .github/scripts/test-claude-review.sh` and follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). Only a live run can show the plugin posting a review. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
-| `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles): the three name lists must match. |
+| `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
 | Windows-specific behavior | `axpc`/`windows` | [Windows](./windows-checks.md#windows), and say what stays unverified without a native run. |
@@ -136,39 +144,39 @@ to the procedure and its mandatory prerequisites.
 
 ### Deployed file list
 
-Follow [Deployed file list](./deployment-checks.md#deployed-file-list), including its prerequisites before acting.
+Follow [Deployed file list](./deployment-checks.md#deployed-file-list).
 
 ### Machine selection and initialization
 
-Follow [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization), including its prerequisites before acting.
+Follow [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization).
 
 ### macOS-only files
 
-Follow [macOS-only files](./deployment-checks.md#macos-only-files), including its prerequisites before acting.
+Follow [macOS-only files](./deployment-checks.md#macos-only-files).
 
 ### Windows-only file
 
-Follow [Windows-only file](./windows-checks.md#windows-only-file), including its prerequisites before acting.
+Follow [Windows-only file](./windows-checks.md#windows-only-file).
 
 #### Check the PowerShell profiles
 
-Follow [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles), including its prerequisites before acting.
+Follow [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles).
 
 ### Attributes and modes
 
-Follow [Attributes and modes](./deployment-checks.md#attributes-and-modes), including its prerequisites before acting.
+Follow [Attributes and modes](./deployment-checks.md#attributes-and-modes).
 
 ### TOML and tool definitions
 
-Follow [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions), including its prerequisites before acting.
+Follow [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions).
 
 #### Verify agent-device and its launcher
 
-Follow [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher), including its prerequisites before acting.
+Follow [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
 
 ### Codex preferences and local state
 
-Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state), including its prerequisites before acting.
+Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state).
 
 ### Agreement text
 
@@ -188,15 +196,15 @@ including scratch setup and same-shell helper dependencies before running blocks
 
 ### Git and SSH identity
 
-Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity), including its prerequisites before acting.
+Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity).
 
 ### Claude settings, hooks and status line
 
-Follow [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line), including its prerequisites before acting.
+Follow [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line).
 
 ### Skill sets and lockfiles
 
-Follow [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including its prerequisites before acting.
+Follow [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles).
 
 ### Deployed guide collection
 
@@ -272,7 +280,7 @@ establish native Windows behavior.
 
 ### Windows
 
-Follow [Windows](./windows-checks.md#windows), including its prerequisites before acting.
+Follow [Windows](./windows-checks.md#windows).
 
 ## Remove a scratch directory
 

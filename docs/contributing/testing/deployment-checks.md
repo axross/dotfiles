@@ -13,12 +13,7 @@ are selected separately through [verification selection](./verification-commands
 
 ## Deployed file list
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the twenty common files plus five files on each Mac, or three
 additional files on Windows, against the
@@ -45,12 +40,7 @@ A guide-only change affects both Macs; shared ignore-rule edits affect all three
 
 ## Machine selection and initialization
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Reject invalid machine and OS pairs before any destination write: three
 supported pairs render, and the other combinations fail with the destination
@@ -60,12 +50,7 @@ in [Check machine selection](./debugging-configuration.md#check-machine-selectio
 
 ## macOS-only files
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
 check that its directory is `0700` and that both Claude scripts are `0755`
@@ -75,12 +60,7 @@ none of them appears in `managed`.
 
 ## Attributes and modes
 
-Before any action in this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-For rendered checks, MUST use [scratch setup and apply checks](./verification-commands.md#render-a-machine-in-a-scratch-home)
-for each selected profile, keeping dependent blocks in that setup shell. Complete
-setup before the checks below; seed preservation cases before their apply and
-follow the shared inspection and apply sequence when the operation calls for it.
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Preserve executable and private attributes when moving sources, and verify the
 resulting destination modes on POSIX and the native ACL requirements on
