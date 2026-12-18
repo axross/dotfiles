@@ -13,7 +13,7 @@ Select the applicable route for each task below:
 | Claude change gates | [Claude Code procedure](./ai-agents/claude-code.md) before planning or effects | Codex invocation mechanics |
 | Assign or inspect a role | [Project subagents](./ai-agents/subagents.md), then actual host invocation | Settings and hooks unless implicated |
 | Review | [Review policy](../../REVIEW.md) and [review route](../governance/post-push-review.md) | Home application |
-| Integration report | [Tracking issue completion](./change-delivery.md#tracking-issue-completion), then [post-merge application](./post-merge-application.md) only for affected machines | Application for checkout-only changes |
+| Integration report | [Decide affected machines from the merged diff](./change-delivery.md#decide-the-affected-machines), then [apply](./post-merge-application.md) for affected machines and assess [tracking issue completion](./change-delivery.md#tracking-issue-completion) | Application only when the merged-diff decision identifies no affected machine |
 | Disposable-directory mise recording or Release entry | [Record and release mise resources](./mise-resource-release.md), regardless of affected machines | Home application before merge or for unaffected machines |
 | Checkpoint boundary | [Write a checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint) at phase transitions, before review requests, after results and before stops or handoffs | Recovery unless resuming |
 | Resume or expand a run | [Retrieve state](./ai-agents/run-state-checkpoints.md#retrieve-state-on-resume) before assignments or implementation | Completed effects; reconcile actual state before retrying |

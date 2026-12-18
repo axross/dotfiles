@@ -25,8 +25,9 @@ pages rot or sit behind access walls, so summarize their key points inline.
 <!--
 Link the tracking issue. If "Machines affected" below names any machine, write
 "Part of #N" with no closing keyword: a merge changes no machine's home, and the
-run closes the issue once every affected machine is applied and verified. If
-the change affects no machine, such as a documentation-only change, use a
+run closes the issue under the full tracking issue completion conditions in
+docs/contributing/change-delivery.md#tracking-issue-completion. If
+the change affects no machine, such as an edit confined to docs/, use a
 closing keyword so merging closes the issue. Put closing keywords only here in
 the body, never in commit messages. On every part of a split change except the
 last, write "Part of #N" as well. If there is no related issue, say so here
@@ -53,7 +54,7 @@ Name each machine this change reaches: axmb, pbmb, axpc. Decide it from the
 diff with the decision table in
 [change-delivery.md](../docs/contributing/change-delivery.md#decide-the-affected-machines),
 not from the machine you tested on. If the change reaches no machine, such as a
-change outside config/, write the literal word `none` and nothing else; that
+change confined to docs/, write the literal word `none` and nothing else; that
 word is what "affects no machine" means in "Related issues" above and in
 "Post-merge apply" below.
 -->

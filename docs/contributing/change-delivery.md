@@ -225,14 +225,16 @@ A tracking issue is complete when:
 - Each machine the change affects is recorded as `applied and verified` in a
   run-state comment under
   [Record each machine's status](./post-merge-application.md#record-each-machines-status).
-  A change outside `config/` affects no machine and needs no such record.
+  When [the merged-diff decision](#decide-the-affected-machines) identifies no
+  affected machine, no per-machine apply record is needed.
 
 A merge does not waive outstanding acceptance obligations, and it does not
 complete the issue while a machine is `pending` or `handed to the maintainer`.
 
 After the maintainer reports integration, the agent MUST verify its tracking
-scope, apply the change when any machine is affected, using
-[Post-merge application](./post-merge-application.md), and close completed
+scope and [decide the affected machines from the merged diff](#decide-the-affected-machines)
+before applying or skipping application. Apply for affected machines using
+[Post-merge application](./post-merge-application.md), then close completed
 tracking and execution issues under the standing delivery grant without another
 confirmation. The maintainer's control of PR merging does not assign routine
 issue closure to the maintainer. New plans MUST use the completion conditions

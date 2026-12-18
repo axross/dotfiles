@@ -6,6 +6,12 @@ description: "Apply an integrated change on the run's own affected machine, hand
 
 # Post-merge application
 
+Before any real preview or effect, on direct entry or resumption, MUST retrieve
+and check the [standing delivery grant](../governance/change-authority.md#authorizing-delivery-operations)
+from the current default branch against the proposed effects. Hold uncovered
+effects. Respect host permission prompts, refusals, instructions and
+tool usage limits even for a covered effect; never work around those boundaries.
+
 Use this procedure after the maintainer reports integration and
 [delivery's affected-machine decision](./change-delivery.md#decide-the-affected-machines)
 identifies at least one affected machine. Before acting on a resumed run,
@@ -41,10 +47,10 @@ Keep writers paused through the pull and verification. The existing checkout,
 drift and authority stops below remain in force.
 
 After the maintainer reports integration, a run applies the change to the
-machine its own session runs on if that machine is affected. The standing
-delivery grant covers this effect, and nothing else on the real home: the run
-applies only the merged change and stops before applying if anything
-unexplained shows up. Run these from the session's checkout, which is the
+machine its own session runs on if that machine is affected, subject to the
+current grant and host checks above. This procedure covers nothing else on the
+real home: the run applies only the merged change and stops before applying
+if anything unexplained shows up. Run these from the session's checkout, which is the
 source checkout once the comparison below says "same checkout"; mise resolves
 its tools there, and the comparison needs it as the working directory.
 
@@ -297,6 +303,6 @@ tracking issue, using one of these four statuses:
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report. The tracking issue is complete only when every
-affected machine is `applied and verified`, and the run closes it at that point
-under [Tracking issue completion](./change-delivery.md#tracking-issue-completion).
+is the maintainer's report. Then assess closure under the full
+[Tracking issue completion](./change-delivery.md#tracking-issue-completion)
+decision; an umbrella issue stays open while accepted work remains unfinished.

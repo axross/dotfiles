@@ -33,24 +33,23 @@ test, and the worktree record below stays empty. A child session's worktree unde
 [Rex child sessions](./ai-agents/child-sessions.md) is outside the procedure and
 outside this record.
 
-**What is recorded.**
+**When to record resources.**
 
-- A run records each worktree under the source checkout root that is a
-  disposable directory in which it ran a bare `mise install` or granted trust,
-  with that worktree's trusted directories.
-- It also records the run's list of newly installed versions, including those
-  from an outside-root worktree's install, so that Release's `mise ls --prunable`
-  check keeps a version whose worktree still exists.
-- These go in run state as created resources, at the next checkpoint and before
-  the run stops or hands off. The ready report's list of created resources that
-  a later release will free or keep names the run's mise trust and version
-  records.
+After granting mise trust or running a bare `mise install` in a disposable
+directory of a trusted checkout, add the
+[resource fields](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
+at the next checkpoint and every subsequent one, and before stopping or
+handing off. Record each worktree under the source checkout root where either action occurred, with its trusted
+directories, and the versions the run's installs newly added. The run-wide
+version list includes installs from outside-root worktrees, so Release's
+`mise ls --prunable` check keeps a version whose worktree still exists. The ready
+report names the mise trust and version records as created resources a later
+Release will free or keep.
 
-**How entries are identified.**
+**Validate entries and handle outside-root worktrees.**
 
-- A worktree is identified by its path relative to the source checkout root.
-- Each trusted directory is identified relative to its worktree.
-- Each version is recorded as `tool@exact-version`.
+Use the checkpoint owner's field definitions and apply these rules:
+
 - Release rejects a recorded entry that fails the procedure's strict entry form
   (including an absolute path, a `..` component, a leading `-` and shell
   metacharacters), or whose resolved path, symlinks followed, leaves its
@@ -61,12 +60,18 @@ outside this record.
   Release as kept in use, and nothing uninstalls it after that worktree is
   removed.
 
-**At each Release entry,** for each recorded worktree:
+Before step 1, apply Loop Engineering's
+[Release a Finished Change eligibility and resource conditions](../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change),
+subject to the [registered mise exception](../governance/skill-exceptions/mise-trust-and-install-release.md).
+Establish eligibility from current state, including recorded identities,
+remaining series dependencies and host limits; keep resources that do not
+qualify. For each eligible recorded worktree, proceed as follows:
 
 1. Release first decides whether it will remove the worktree or the worktree is
    already gone. If neither, it keeps the entry.
 2. Otherwise, it untrusts the recorded directories as the procedure's Untrust
-   step sets out.
+   step sets out. If untrust fails, keep the directory and its record, report
+   the failure and do not proceed to removal for that worktree.
 3. It stops the run's recorded processes and performs the working-copy removal
    it already performs.
 4. After the removal, it runs the procedure's Uninstall step over the whole

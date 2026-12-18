@@ -70,26 +70,21 @@ one that names an affected machine:
   `applied and verified` itself only for the application it performed on the
   machine its own session runs on, together with the `chezmoi diff` outcome that
   allowed it. A machine `handed to the maintainer` becomes `applied and verified`
-  only on the maintainer's report, which the checkpoint cites. The run closes the
-  tracking issue when every affected machine is `applied and verified`.
+  only on the maintainer's report, which the checkpoint cites. Assess closure
+  under the full [Tracking issue completion](../change-delivery.md#tracking-issue-completion)
+  decision; an umbrella issue stays open while accepted work remains unfinished.
 
-Add these fields to every checkpoint of a run that works in a disposable directory
-of a trusted checkout, from the first checkpoint after it grants mise trust or
-runs a bare `mise install` there, and before the run stops or hands off:
+When the [mise recording trigger](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
+applies, add these fields to every checkpoint:
 
-- **Worktrees with mise trust or installs:** each worktree under the source
-  checkout root in which the run granted trust or ran a bare `mise install`,
-  identified by its path relative to that root, with its trusted directories
-  identified relative to the worktree. A worktree outside the source root is not
-  recorded; the completion report lists it as kept. Root-relative worktree paths
-  already appear in public in this form (`.claude/worktrees/<name>`), so the
-  machine-local-path rule above is unchanged.
-- **Versions newly installed:** one list for the run, each entry recorded as
-  `tool@exact-version`, including the versions from an outside-root worktree's
-  install.
+- **Worktrees with mise trust or installs:** each recorded worktree's path
+  relative to the source checkout root, with its trusted directories identified
+  relative to the worktree. Root-relative paths already appear in public as
+  `.claude/worktrees/<name>`; the machine-local-path rule above is unchanged.
+- **Versions newly installed:** one run-wide list of `tool@exact-version` entries.
 
-[Release the mise trust and versions a run recorded](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
-says how Release uses them and how entries are checked.
+[Record and release mise resources](../mise-resource-release.md) owns the
+recording trigger, entry validation, outside-root handling and Release lifecycle.
 
 Follow [Phase Reporting](../../../.agents/skills/loop-engineering/references/phase-reporting.md)
 when reporting a phase result or handoff: state the actual status and evidence
@@ -154,9 +149,10 @@ A resuming executor MUST use this procedure before acting on saved state:
    for the selected assignment. Resumption does not itself start another review.
 5. Read the **Machines applied after merge** field of the latest checkpoint. A
    run resumed after the maintainer reports integration continues from there
-   under
-   [Post-merge application](../post-merge-application.md) only for affected
-   machines, and does not apply on a machine its own session does not run on.
+   by [rechecking affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
+   before applying or skipping application. Use
+   [Post-merge application](../post-merge-application.md) for affected machines;
+   never apply on a machine this session does not run on.
 6. Append the recovery checkpoint to the applicable [issue or PR surface](#storage-and-authorization).
 
 For example, an authenticated GitHub CLI route qualified in the current session
