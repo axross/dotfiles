@@ -15,6 +15,6 @@ Repositories
 Documents
 configuration.winget
 {{ end }}
-{{ if ne .machine "axmb" }}
+{{ if not (or (eq .machine "axmb") (eq .machine "pbmb")) }}
 .agents/docs/mobile-devices.md
 {{ end }}

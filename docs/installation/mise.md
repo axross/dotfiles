@@ -11,7 +11,7 @@ installs mise. On Windows, the [WinGet Configuration file](./winget.md)
 installs mise and Starship before these commands.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`
-with the common tools, agent-device only on `axmb`, and PowerShell and Python
+with the common tools, agent-device on both Macs, and PowerShell and Python
 only on `axpc`. That is mise's
 global configuration, which applies in every directory. It needs no trust step
 and has no home-only scope. With mise 2026.12.6 and only this file present,
@@ -44,9 +44,9 @@ Setting `MISE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `MISE_GLOBAL_CONFIG_FILE` to a
 different location leaves the deployed file unused. Run
 `mise -C <directory outside home> config ls` to see which file mise reads.
 
-## agent-device on the private Mac
+## agent-device on the Macs
 
-Only `axmb` receives this global tool entry:
+Both `axmb` and `pbmb` receive this global tool entry:
 
 ```toml
 [[tools."npm:agent-device"]]
@@ -79,7 +79,8 @@ resolves differently, compare current help and the matching upstream sources
 before device use. Configuration application performs no package installation.
 
 The operating guide is `~/.agents/docs/mobile-devices.md`, deployed and linked
-only on `axmb`. It owns real-home host claims, private per-run daemon state,
+on both Macs. Each uses its own local device records. The guide owns real-home
+host claims, private per-run daemon state,
 startup hazards, guarded provisioning, Japanese input and verified cleanup.
 App repositories still own builds, accounts, test policy and dev-server ports.
 

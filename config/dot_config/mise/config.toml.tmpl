@@ -3,7 +3,7 @@
 [[tools.node]]
 version = "latest"
 
-{{- if eq .machine "axmb" }}
+{{- if or (eq .machine "axmb") (eq .machine "pbmb") }}
 [[tools."npm:agent-device"]]
 version = "latest"
 node = "latest"
