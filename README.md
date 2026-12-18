@@ -173,12 +173,14 @@ Neither phase applies configuration. Work through these steps:
 
 Choose the guides for the work at hand, combining the applicable routes when several surfaces change:
 
-- Agent sessions start with the [contributor agreement](./AGENTS.md); Claude Code also follows [CLAUDE.md](./CLAUDE.md).
-- Every change follows [Change delivery](./docs/contributing/change-delivery.md) and selects its checks from [Verification commands](./docs/contributing/testing/verification-commands.md).
+- For an agent session, start with the [contributor agreement](./AGENTS.md); in Claude Code, also follow [CLAUDE.md](./CLAUDE.md).
+- For any change, follow [Change delivery](./docs/contributing/change-delivery.md) and select checks from [Verification commands](./docs/contributing/testing/verification-commands.md).
 - For checkout-only documentation, read [Documentation maintenance](./docs/contributing/documentation.md). Configuration rendering and home application are skippable when no deployed surface changes.
 - For deployed configuration, read [Configuration safeguards](./docs/contributing/configuration-safety.md) and [Machines and source layout](./docs/profiles.md). Use [Debugging configuration](./docs/contributing/testing/debugging-configuration.md) to investigate rendered files.
-- For host startup, settings or hooks, read [Agent sessions](./docs/contributing/ai-agents/sessions.md); for role assignments or definitions, read [Project subagents](./docs/contributing/ai-agents/subagents.md).
-- Reviewers read [Review policy](./REVIEW.md). Delivery and post-merge operators follow the phase routes in [Contributor navigation](./docs/contributing/index.md).
+- For host startup, settings or hooks, read [Agent sessions](./docs/contributing/ai-agents/sessions.md).
+- For role assignments or definitions, read [Project subagents](./docs/contributing/ai-agents/subagents.md).
+- For review, read [Review policy](./REVIEW.md).
+- For delivery or post-merge operations, follow the phase routes in [Contributor navigation](./docs/contributing/index.md).
 
 ## Documentation
 

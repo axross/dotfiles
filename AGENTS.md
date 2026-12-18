@@ -105,9 +105,7 @@ question, the answer qualifies the request, as
 [Change delivery](./docs/contributing/change-delivery.md) owns the delivery
 sequence, the handoff boundary and the post-merge apply. Where a host still
 requires a per-session confirmation, the run obtains it at the plan gate, or
-when a new session resumes the run, and never by stopping after push;
-[Claude Code confirmation](./docs/contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate) describes the
-Claude Code confirmation.
+when a new session resumes the run, and never by stopping after push.
 
 ## Host and delivery routing
 
@@ -192,10 +190,8 @@ For every mise command that acts on a scratch directory, pass `-C <dir>` rather 
 check with the same `-C`. A shell `cd` can make mise activation load a config before its trust is checked.
 Before mise work, follow the machine agreement's [tool rules](./config/dot_agents/AGENTS.md.tmpl), deployed at
 `~/.agents/AGENTS.md`.
-Before any mise trust, install, config write or removal in a linked worktree or a clone/directory made in a temporary
-area, read [Disposable directories](./config/dot_agents/docs/mise-disposable-directories.md.tmpl), deployed at
-`~/.agents/docs/mise-disposable-directories.md`. The removal trigger applies only where this session ran mise.
-The same guide is required when a trust check lists an untrusted directory there or when acting on a handed mise
-record; keep it in force and re-read after context loss. The machine agreement retains query fallbacks and stop rules.
+Follow the machine agreement's [Disposable-directory read triggers](./config/dot_agents/AGENTS.md.tmpl#disposable-directory-read-triggers)
+for the prerequisites that govern disposable-directory work. They route to `~/.agents/docs/mise-disposable-directories.md`,
+whose checkout source is [Disposable directories](./config/dot_agents/docs/mise-disposable-directories.md.tmpl).
 [Configuration safeguards](./docs/contributing/configuration-safety.md#environment-gotchas) owns PATH, signing,
 generated Git outputs and real-home safeguards.

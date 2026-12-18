@@ -15,8 +15,7 @@ Orchestration owns qualification, briefs, handoffs, coordination, reviewer-child
 
 ## Project gates within Claude Code
 
-Start configured roles with Agent's `subagent_type`: `investigator`, `implementer` or `reviewer`, defined under
-`.claude/agents/`. Read [Project subagents](./subagents.md) before assignment. Investigator and reviewer deny edit tools
+Read [Project subagents](./subagents.md) before assignment. Investigator and reviewer deny edit tools
 and Agent, but retain Bash; instructions still bind their shell behavior. Where the host requires an explicit request
 for a spawn or PR creation, use `AskUserQuestion` as below.
 
@@ -109,6 +108,9 @@ Apply these requirements when revising a plan or resuming a run:
 
 ## Host Mechanics
 
+Start configured roles with Agent's `subagent_type`: `investigator`, `implementer` or `reviewer`, defined under
+`.claude/agents/`.
+
 The [entry file's host mechanics](../../../CLAUDE.md#host-mechanics) govern human questions and missing tools.
 Subagents run in the background; their completion notification resumes the run. An alternative post-push reviewer's
 spawn call carries `isolation: worktree`.
@@ -134,11 +136,16 @@ Name role/round in the spawn description. Record role, round and reviewed commit
 contract's evidence; an alternative post-push instance also records its posted-review locator. Public run state MUST
 contain neither agent nor task IDs; quote neither to the human.
 
-At a stop, reconcile the available return and lifecycle evidence for every reviewer. Only when assigned to post a review,
-inspect the PR for a result it may already have posted. Stop a still-running instance with `TaskStop` only
-when the grant covers that effect and the handle came from this session's spawn. Record its observed status after exit;
-when a result, lifecycle outcome, grant or usable handle remains unknown, keep that item unresolved rather than claiming
-cleanup. Stopping an instance does not close it.
+At a stop, reconcile the available return and lifecycle evidence for every reviewer. When a PR exists, inspect it
+for any result a still-running reviewer may already have posted before stopping the instance, including a reviewer
+assigned only a private return. An unexpected post does not change that assignment or satisfy a post-push gate.
+For an assigned post-push reviewer, verify the required publication under
+[Run state and recovery](../../governance/post-push-review.md#run-state-and-recovery); a private return cannot replace it.
+When no PR exists, reconcile the available private return and lifecycle evidence without a PR inspection.
+Stop a still-running instance with `TaskStop` only when the grant covers that effect and the handle came from this
+session's spawn. Record its observed status after exit. When a result, required publication, lifecycle outcome, grant
+or usable handle remains unknown, keep that item unresolved rather than claiming cleanup. Stopping does not close an
+instance.
 
 ## Waiting on a Pull Request
 

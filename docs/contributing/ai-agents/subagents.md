@@ -123,8 +123,8 @@ An unavailable Claude reviewer leaves post-push review unmet only when the expli
 Claude CI is assessed independently and cannot be selected or replaced automatically. Follow the [no-substitute rule](../../governance/post-push-review.md#alternative-claude-code-review-subagent),
 [Review Terms](../../../.agents/skills/loop-engineering/references/review-workflow.md#review-terms),
 [Delegation Matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
-and [Not counted](../../governance/post-push-review.md#not-counted). Claude's alternative post-push spawn uses
-`isolation: worktree` under [Claude mechanics](./claude-code.md#host-mechanics).
+and [Not counted](../../governance/post-push-review.md#not-counted). For Claude's alternative post-push spawn settings,
+follow [Claude mechanics](./claude-code.md#host-mechanics).
 
 ### Delegate to the configured subagents
 
