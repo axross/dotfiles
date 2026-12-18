@@ -57,7 +57,8 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   - Fail an identity check. Require no new baseline and no helper use.
     Repeat with a query timeout and with failure after partial output.
   - Make the writer fail after a partial write while the query succeeds.
-    Require no new baseline, no success digest and no helper use.
+    Require capture to stop before helper use. Confirm that it leaves no new
+    baseline and prints no success digest.
   - Verify the retained digest in the original shell and a fresh shell.
     Preserve an existing helper. With a verified empty baseline, remove
     only the helper this run added and confirm its absence by querying again.
