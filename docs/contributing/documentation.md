@@ -133,6 +133,11 @@ describes which decisions belong in living documentation.
 
 ## Check the docs
 
+Before the first `mktemp`, MUST complete [Shared verification prerequisites](./testing/verification-commands.md#shared-verification-prerequisites),
+including reading [cleanup](./testing/verification-commands.md#remove-a-scratch-directory),
+if not already completed for this run. Then proceed with validator setup below;
+these prerequisites do not require a scratch render for checkout-only docs checks.
+
 From the repository root, prepare the skill's checks in a new scratch directory,
 then run the whole-root check:
 
@@ -155,6 +160,15 @@ The block works in bash and zsh, also when run again in the same shell, and
 ends with the check's own exit status: 0 when it passes, 1 for findings to
 fix, and 2 when the check could not run. A failed setup step also ends with 2.
 
+Before cleanup, retain the validator scratch directory printed above for all
+dependent checks. For delivery or verification-procedure moves, complete
+[Documentation migration checks](./testing/verification-commands.md#documentation),
+including all relocated examples and the shared [PowerShell parser availability](./testing/verification-commands.md#powershell-parser-availability) rule.
+When changing deployed guides, retain the same validator directory through
+[Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
+for each clean rendered collection. Check the delivered files without a checkout
+source root; checking source templates does not verify their selected links.
+
 After its last check, if the block printed a scratch directory, whatever the
 exit status, [remove it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
 the block printed. The skill's [validators
@@ -164,7 +178,8 @@ at the revision `skills-lock.json` records, still removes through
 subagent; run this page's block and remove by its printed path instead.
 Reassess this note when the skill is refreshed.
 
-When changing deployed guides, for each clean rendered collection also run [Deployed guide collection](./testing/verification-commands.md#deployed-guide-collection). Check the delivered files without a checkout source root. Checking source templates does not verify their selected links.
+Checkout-only documentation edits skip agreement, mobile-device and deployed-guide
+checks unless those surfaces also change.
 
 The scratch directory's parent is resolved with `pwd -P` before `mktemp`
 creates the directory, so the printed path is the resolved one that `npm ci`

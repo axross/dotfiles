@@ -354,7 +354,7 @@ JSON, `cmp` of the lockfile ([Deployed file list](./verification-commands.md#dep
 and of the two agreements, `bash -n` and the status
 line fixture run ([Claude settings, hooks and status line](./verification-commands.md#claude-settings-hooks-and-status-line)),
 a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./verification-commands.md#toml-and-tool-definitions))
-and the private-machine text search ([Agreement text](./verification-commands.md#agreement-text)).
+and the private-machine text search ([Agreement text](./agreement-checks.md#check-shared-agreement-text)).
 When one fails, read it this way:
 
 - `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise.
@@ -367,7 +367,7 @@ and status-line behavior that depends on the real environment (a new shell, a
 real `PATH`, a Claude session) needs its own isolated shell or harness session.
 
 For navigation or metadata failures under `~/.agents/docs/`, use the
-[delivered collection checks](./verification-commands.md#deployed-guide-collection).
+[delivered collection checks](./deployed-guide-checks.md#deployed-guide-collection).
 Each clean scratch home is a separate bundle; the checkout `docs/` check cannot
 validate a profile-selected index.
 

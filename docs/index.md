@@ -31,6 +31,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Add a machine](./profiles.md#add-a-machine)
 - [Preview and apply a change from GitHub](../README.md#apply-dotfiles-to-a-machine)
 - [Verify a configuration change in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home)
+- [Select verification checks for the task](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface)
 - [Debug a template or a wrong file on one machine](./contributing/testing/debugging-configuration.md)
 - [Deliver a change and select affected machines](./contributing/change-delivery.md)
 - [Apply an integrated change to affected machines](./contributing/post-merge-application.md)
