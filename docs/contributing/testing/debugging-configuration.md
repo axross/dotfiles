@@ -357,7 +357,7 @@ before and after.
 A template can render without error and still produce a broken file. Run the
 generated-file checks that [Verification commands](./verification-commands.md#checks-for-each-surface)
 gives for the changed surface against the scratch home: `jq empty` on rendered
-JSON, `cmp` of the lockfile ([Deployed file list](./deployment-checks.md#deployed-file-list))
+JSON, `cmp` of the lockfile ([Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes))
 and of the two agreements, `bash -n` and the status
 line fixture run ([Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line)),
 a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions))

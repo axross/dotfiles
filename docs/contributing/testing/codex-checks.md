@@ -98,12 +98,14 @@ limit to report. Run these checks:
    - `default_permissions = ":danger-full-access"`.
    - `default_permissions = ":read-only"`.
 
-   Exercise preview and independent apply separately for each input in isolated
-   synthetic destinations. Expect rejection at each required step and assert
-   a byte-identical destination after each attempted apply, even if preview
-   already failed as expected. Complete before-apply inspections; do not gate
-   the rejection apply on preview success. Stop if the rejection or byte-preservation
-   assertions fail. Do not capture real errors.
+   Complete before-apply inspections: expect `managed --include files` to
+   succeed and list the intended paths, since listing does not evaluate the
+   modifier. Expect the `diff` preview and independent apply to reject the input
+   during modifier evaluation. Exercise preview and apply separately for each
+   input in isolated synthetic destinations. Assert a byte-identical destination
+   after each attempted apply, even if preview already failed as expected; do
+   not gate the rejection apply on preview success. Stop if the path listing,
+   rejection or byte-preservation assertions fail. Do not capture real errors.
 
 6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
    in scratch with a synthetic MCP environment marker. Complete each phase in

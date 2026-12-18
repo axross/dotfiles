@@ -63,18 +63,23 @@ are done with the Bash block, [remove its scratch
 directory](./verification-commands.md#remove-a-scratch-directory); it is separate from the setup block's
 scratch home.
 
-Before executing the PowerShell form, insert a trust guard in the executed copy
-inside `try`, after setting all scratch environment values and immediately
-before `$json = mise -C $scratch config ls --json`. The guard MUST run
-`mise -C $scratch trust --show` in that same environment, capture `$LASTEXITCODE`
-immediately after a successful launch, and inspect the output under the stops
-above. Treat launch errors as guard failures rather than reading a stale exit
-code. On failure, an untrusted directory or an uninspected result, `throw`
-before `config ls`; do not continue merely
-because the command exited 0. Only a successful reviewed result listing nothing
-untrusted permits the query. Preserve `finally` unchanged so every guard failure
-still restores the environment and removes scratch state. Do not execute the
-unmodified whole block without this guard:
+Before executing the PowerShell form, MUST complete the following guard steps:
+
+1. Insert a trust guard in the executed copy inside `try`, after setting all
+   scratch environment values and immediately before
+   `$json = mise -C $scratch config ls --json`.
+2. Run `mise -C $scratch trust --show` in that same environment from the guard.
+   The guard MUST capture `$LASTEXITCODE` immediately after a successful launch.
+3. Inspect the output under the stops above. Treat launch errors as guard
+   failures rather than reading a stale exit code. On failure, an untrusted
+   directory or an uninspected result, `throw` before `config ls`; do not
+   continue merely because the command exited 0. Only a successful reviewed
+   result listing nothing untrusted permits the query.
+4. Preserve `finally` unchanged so every guard failure still restores the
+   environment and removes scratch state. Do not execute the unmodified whole
+   block without this guard.
+
+Use the following example only with that guard in place:
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
