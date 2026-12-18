@@ -48,6 +48,22 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   server, an incompatible protocol, an unknown executable and query errors.
   Require every unsafe case to stop before a server-using adb call, including
   fresh-shell recovery, without replacing the shared server.
+- Run these Android package checks with disposable commands after the identity
+  checks have written their working files:
+  - Require those checks to refresh their files. Compare the saved list with
+    the exact query output, including a successful empty result.
+  - Repeat capture. Try an existing empty file and a directory. Test both live
+    and dangling links. Require failure without changing any entry or target.
+  - Fail an identity check. Require no new baseline and no helper use.
+    Repeat with a query timeout and with failure after partial output.
+  - Make the writer fail after a partial write while the query succeeds.
+    Require capture to stop before helper use. Confirm that it leaves no new
+    baseline and prints no success digest.
+  - Verify the retained digest in the original shell and a fresh shell.
+    Preserve an existing helper. With a verified empty baseline, remove
+    only the helper this run added and confirm its absence by querying again.
+  - Require missing or changed evidence to block removal in both shells.
+    Include an empty file without a verified digest.
 - Exercise hung simulator boot/status, Android readiness and screenshot retries.
   Hang each process/start-time/command and lsof identity/port/holder probe too.
   Confirm calls and pauses obey their shared deadlines, query timeouts prevent
@@ -127,7 +143,8 @@ Run these steps in order, retaining the native guard:
    inventories before helper use. Native iOS exports follow boot and precede CLI
    open. Cold CLI iOS must first prove app-less open and capture `listapps`
    before a runner; choose native preboot if post-close restoration or helper
-   removal needs a running device. Reuse Android `$work/packages.before.txt`.
+   removal needs a running device. Retain the Android baseline digest privately
+   outside the guard. Verify it before reusing `$work/packages.before.txt`.
 2. Restore in-session changes and close; independently verify claim release,
    shutdown results and final runner exit, stopping only the verified test daemon
    if required. Compare complete keyboard/accessibility domains and relevant

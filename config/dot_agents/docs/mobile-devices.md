@@ -755,11 +755,27 @@ inspect each fresh capture. These retries share the 60-second screen deadline;
 require `(( SECONDS < deadline ))` before `unset deadline`. A timeout keeps the
 claim and records for recovery.
 
-Before any Android CLI app/helper use, save the package baseline once:
+Before any Android CLI app or helper use, save the package baseline once.
+The identity checks refresh working files, so leave overwriting enabled for
+`android_adb`. With `pipefail`, a failed query or a write error from `cat`
+stops capture. After both commands succeed, `link` creates the final name
+without replacing any existing entry.
 
 ```bash
-(set -C; android_adb 10 shell pm list packages -3 > "$work/packages.before.txt")
+baseline="$work/packages.before.txt"
+test ! -e "$baseline" && test ! -L "$baseline" || exit 1
+pending=$(mktemp "$work/packages.XXXXXXXX") || exit "$?"
+android_adb 10 shell pm list packages -3 | cat > "$pending" || exit "$?"
+packages_sha=$(shasum -a 256 < "$pending" | awk '{print $1}') || exit "$?"
+link "$pending" "$baseline" || exit "$?"
+unlink "$pending" || exit "$?"
+printf 'Package baseline SHA-256: %s\n' "$packages_sha"
 ```
+
+Retain the printed digest privately with the original claim token before
+continuing. A successful query can return an empty list. On failure, stop
+before helper use and keep the guard and files for recovery. Never use a
+temporary file as the baseline.
 
 Before changing language/keyboard settings, save original presence and values,
 including Android default/enabled IMEs, language/locale and helper/accessibility
@@ -1041,6 +1057,17 @@ Complete restoration and shutdown in order:
 2. Compare the post-teardown app inventory with the saved pre-helper baseline:
    use `sim_check` then `limited 15 xcrun simctl listapps "$udid"`, or
    `android_adb 10 shell pm list packages -3` against `$work/packages.before.txt`.
+   Before comparing on Android, check the baseline in both normal and recovered
+   shells. Use only the digest retained independently after successful capture.
+   Stop on missing or uncertain evidence. Never rebuild it from a later query.
+
+   ```bash
+   baseline="$work/packages.before.txt"
+   test -f "$baseline" && test ! -L "$baseline" || exit 1
+   current_sha=$(shasum -a 256 < "$baseline" | awk '{print $1}') || exit "$?"
+   test -n "${packages_sha:-}" && test "$current_sha" = "$packages_sha" || exit 1
+   ```
+
    Remove only a newly added `com.callstack.agentdevice.runner.uitests.xctrunner`
    with `sim_check` then `limited 30 xcrun simctl uninstall "$udid" <helper-id>`,
    or a newly added `com.callstack.agentdevice.snapshothelper` with
@@ -1175,6 +1202,8 @@ Apple target this guarded run started:
    reconciliation; a partial create or boot never authorizes adoption.
 
 For Android cleanup, run `android_select` to restore the fixed target paths.
+For package comparison, restore `packages_sha` from this run's independently
+retained pre-helper digest. Never accept an inherited value or recapture the list.
 Require regular, non-symlinked, nonempty `android.port`, `android.starting`,
 `android.pid` and `android.start-time` files under the verified `$work`, then
 reload their values without executing their contents:
