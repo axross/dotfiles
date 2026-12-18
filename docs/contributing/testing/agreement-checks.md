@@ -10,16 +10,13 @@ Contributors use this guide to check shared machine-agreement text, privacy,
 host routes, size limits and rendered guide syntax. The conditional routes below
 select mobile exercises and independent collection validation.
 
-Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
-and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
-
-For changes to the mobile-device guide, also run [Mobile-device checks](./mobile-device-checks.md).
-For changes under `config/dot_agents/docs/`, also run [Deployed guide checks](./deployed-guide-checks.md).
-
 ## Check shared agreement text
 
 Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
 and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+For changes to the mobile-device guide, also run [Mobile-device checks](./mobile-device-checks.md).
+For changes under `config/dot_agents/docs/`, also run [Deployed guide checks](./deployed-guide-checks.md).
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and

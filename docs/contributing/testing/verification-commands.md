@@ -35,7 +35,9 @@ surface](#checks-for-each-surface), and run the scratch-home render for every
 machine the change can reach. When one change touches several surfaces, run the
 union. Checkout-only documentation changes use [Documentation](#documentation)
 and skip agreement, mobile-device and deployed-guide procedures unless those
-surfaces also change. Use the table below to select all applicable rows.
+surfaces also change.
+
+Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
@@ -89,6 +91,12 @@ check_args=(--source "$PWD" --destination "$check_home"
   --config "$check_tmp/chezmoi.toml" --persistent-state "$check_tmp/state.db"
   --cache "$check_tmp/cache" --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
 ```
+
+Before scratch apply, MUST inspect `chezmoi "${check_args[@]}" managed --include files`
+and `chezmoi "${check_args[@]}" diff` against the intended scratch destination, as
+[Configuration safeguards](../configuration-safety.md#machines-and-deployed-configuration)
+requires. Run those inspections in the setup shell and resolve unexpected paths
+or changes before proceeding to apply.
 
 Then run the checks. The block that follows uses the variables the setup block
 defined, so run it in the same shell session:
@@ -604,10 +612,14 @@ For a procedure move, run these steps in order:
 1. Identify the pre-change revision and the source and destination owners.
    For delivery-only moves, inventory only the delivery owners involved.
    For verification moves, cover all four verification guides:
-   `verification-commands.md`, `agreement-checks.md`, `mobile-device-checks.md`
-   and `deployed-guide-checks.md`. Extend that inventory with every source and
-   destination of future verification moves. For a move involving both kinds,
-   use the union of their owners.
+
+   - [`verification-commands.md`](./verification-commands.md)
+   - [`agreement-checks.md`](./agreement-checks.md)
+   - [`mobile-device-checks.md`](./mobile-device-checks.md)
+   - [`deployed-guide-checks.md`](./deployed-guide-checks.md)
+
+   Extend that inventory with every source and destination of future verification
+   moves. For a move involving both kinds, use the union of their owners.
 2. Compare the scoped owners' complete pre-change heading lists with retained
    routes, and each moved operational section with its new owner. Account for
    required link and positional-reference repairs; map every other edit to its
@@ -617,10 +629,12 @@ For a procedure move, run these steps in order:
    each operation and SHA-256 body hash before and after the move. Require the
    complete pre-change inventory to match its destinations, with no missing,
    repeated, extra or changed bodies.
-4. Extract every fence into its own file. Reject unsupported languages and
-   unclosed or empty fences. Require exact extraction coverage, file counts and
-   hashes against the inventory before either parse loop. Preserve same-shell
-   dependencies throughout the checks.
+4. Identify the validator scratch directory printed by [Check the docs](../documentation.md#check-the-docs)
+   and retained for these migration checks. Extract every fence into its own file
+   inside that directory. Reject unsupported languages and unclosed or empty
+   fences. Require exact extraction coverage, file counts and hashes against the
+   inventory before either parse loop. Preserve same-shell dependencies and retain
+   the directory through its last dependent check.
 5. Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
    Parse all `powershell` examples with the PowerShell parser under
    [the installed-runtime and unchecked rules](#powershell-parser-availability).
