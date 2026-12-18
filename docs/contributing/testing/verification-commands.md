@@ -16,9 +16,9 @@ Before any check, MUST run commands from the [repository root](../../../README.m
 because they pass `$PWD` as the chezmoi source.
 A missing tool is an environment problem to fix or report, never a reason to skip
 verification; follow the machine agreement's [rules](../../../config/dot_agents/AGENTS.md.tmpl), section "Installing Tools".
-For rendered checks, use the [scratch-home setup and apply checks](#render-a-machine-in-a-scratch-home)
-for every selected profile and keep variables, arrays and dependent blocks in the
-same shell. Never apply to the real home while developing.
+For selected rendered checks, [scratch-home setup and apply checks](#render-a-machine-in-a-scratch-home)
+provide the procedure. These prerequisites do not start that procedure. Keep
+variables, arrays and dependent blocks in the same shell for every selected profile. Never apply to the real home while developing.
 On an unexplained failure, use [Debugging configuration](./debugging-configuration.md).
 Retain scratch output until its last dependent check; before starting, read
 [cleanup](#remove-a-scratch-directory) and remove scratch directories even after
@@ -62,6 +62,10 @@ Check each supported machine whenever a shared template changes, because a
 branch that only one machine reaches can still break another's render.
 
 ## Render a machine in a scratch home
+
+Before the first `mktemp`, MUST complete [Shared verification prerequisites](#shared-verification-prerequisites),
+including reading [cleanup](#remove-a-scratch-directory), if not already completed
+for this run. Then proceed with setup below; do not restart the prerequisites.
 
 A scratch home, local config, state and cache make the render independent of
 the real home. The first Bash block below sets up a scratch home for macOS
@@ -607,7 +611,11 @@ questions from the root index through the changed pages. Include maintained
 callers outside `docs/`, such as `AGENTS.md`, `README.md` and the pull request
 template, in local path and fragment checks; inspect bare path references too.
 
-For a procedure move, run these steps in order:
+Unrelated procedure moves use the general documentation checks above and selected
+surface checks; their fences, such as mise TOML examples, are outside this migration
+inventory.
+
+For a delivery or verification procedure move, run the following steps in order:
 
 1. Identify the pre-change revision and the source and destination owners.
    For delivery-only moves, inventory only the delivery owners involved.

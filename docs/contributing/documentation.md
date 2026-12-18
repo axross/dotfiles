@@ -133,6 +133,11 @@ describes which decisions belong in living documentation.
 
 ## Check the docs
 
+Before the first `mktemp`, MUST complete [Shared verification prerequisites](./testing/verification-commands.md#shared-verification-prerequisites),
+including reading [cleanup](./testing/verification-commands.md#remove-a-scratch-directory),
+if not already completed for this run. Then proceed with validator setup below;
+these prerequisites do not require a scratch render for checkout-only docs checks.
+
 From the repository root, prepare the skill's checks in a new scratch directory,
 then run the whole-root check:
 
@@ -163,7 +168,6 @@ When changing deployed guides, retain the same validator directory through
 [Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
 for each clean rendered collection. Check the delivered files without a checkout
 source root; checking source templates does not verify their selected links.
-Remove the validator directory only after its last dependency finishes.
 
 After its last check, if the block printed a scratch directory, whatever the
 exit status, [remove it](./testing/verification-commands.md#remove-a-scratch-directory) by the path
