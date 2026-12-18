@@ -6,12 +6,22 @@ description: "Exercise the mobile-device guide and restore dedicated virtual dev
 
 # Mobile-device checks
 
-Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
+Contributors verifying the mobile-device guide use this procedure for disposable
+fixtures, dedicated virtual-device exercises and restoration. Shared text checks
+remain in the agreement procedure linked below.
+
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Also run the [shared agreement checks](./agreement-checks.md), including its helper
 and all shared Mac text checks in their documented shell order. Before any device
 provisioning or operation, MUST read and follow the deployed `~/.agents/docs/mobile-devices.md`; it owns device
 selection, claims, identity checks and cleanup.
+
+Before native exercises, MUST complete the isolated scratch launcher preparation in
+[Verify agent-device and its launcher](./verification-commands.md#verify-agent-device-and-its-launcher).
+Retain that exact installation through device verification, restoration and
+cleanup; remove its scratch resources only after their last dependency finishes.
 
 For the mobile-device guide, keep raw device evidence local and run this checklist:
 
@@ -103,9 +113,13 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
 
 ## Restore and verify mobile devices
 
-Before any restoration action, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+Before any restoration action, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
+[select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface),
 and read and follow the deployed `~/.agents/docs/mobile-devices.md` for device
 selection, claims, identity checks and cleanup. Retain its native ownership guards.
+Use the exact retained scratch installation from [Verify agent-device and its
+launcher](./verification-commands.md#verify-agent-device-and-its-launcher) through
+restoration and cleanup.
 
 Run these steps in order, retaining the native guard:
 

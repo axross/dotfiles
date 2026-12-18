@@ -6,11 +6,17 @@ description: "Validate each clean applied machine guide collection as an indepen
 
 # Deployed guide checks
 
-Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
+Contributors changing deployed guide collections use this procedure to validate
+each clean applied OKF bundle and trace its navigation. Select agreement text
+checks and mobile exercises separately through verification selection.
+
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 ## Deployed guide collection
 
-Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
+Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded

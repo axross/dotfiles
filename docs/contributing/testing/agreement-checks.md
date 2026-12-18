@@ -6,14 +6,20 @@ description: "Check shared machine agreement text, Mac guide text, sizes, privac
 
 # Agreement checks
 
-Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
+Contributors use this guide to check shared machine-agreement text, privacy,
+host routes, size limits and rendered guide syntax. The conditional routes below
+select mobile exercises and independent collection validation.
+
+Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 For changes to the mobile-device guide, also run [Mobile-device checks](./mobile-device-checks.md).
 For changes under `config/dot_agents/docs/`, also run [Deployed guide checks](./deployed-guide-checks.md).
 
 ## Check shared agreement text
 
-Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites).
+Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
+and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check for work-only names in the applied scratch files on private machines.
 Run this block on each profile. It defines the helper for later checks and
@@ -379,7 +385,8 @@ fi
 No `syntax error` or `parse error` line is the passing result for the render's
 loop, and an `unchecked` line is not a pass. Parsing does not run the scripts,
 so it is not evidence that they behave as written; the Windows form stays
-unverified until a native run. When both renders are done, [remove the scratch
-directories](./verification-commands.md#remove-a-scratch-directory) that hold them.
+unverified until a native run. Retain the scratch directories until their last
+dependent check finishes, including [collection validation](./deployed-guide-checks.md#deployed-guide-collection)
+when selected. Only then [remove the scratch directories](./verification-commands.md#remove-a-scratch-directory).
 
 Back to [Testing](./index.md).

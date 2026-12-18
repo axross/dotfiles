@@ -13,9 +13,9 @@ agent before a change is pushed and again before it is reported done.
 ## Shared verification prerequisites
 
 Before any check, MUST run commands from the [repository root](../../../README.md#development),
-because they pass `$PWD` as the chezmoi source, and select the [union of checks for every changed surface](#choose-checks-for-the-changed-surface).
+because they pass `$PWD` as the chezmoi source.
 A missing tool is an environment problem to fix or report, never a reason to skip
-verification; follow the machine agreement's [Installing Tools](../../../config/dot_agents/AGENTS.md.tmpl#installing-tools) rules.
+verification; follow the machine agreement's [rules](../../../config/dot_agents/AGENTS.md.tmpl), section "Installing Tools".
 For rendered checks, use the [scratch-home setup and apply checks](#render-a-machine-in-a-scratch-home)
 for every selected profile and keep variables, arrays and dependent blocks in the
 same shell. Never apply to the real home while developing.
@@ -26,12 +26,16 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 
 ## Choose checks for the changed surface
 
+Before selecting checks, MUST follow [Shared verification prerequisites](#shared-verification-prerequisites),
+including reading cleanup before starting. Select first; perform scratch setup
+and apply only for the rendered checks selected below.
+
 Find the surface the diff touches, run its checks under [Checks for each
 surface](#checks-for-each-surface), and run the scratch-home render for every
 machine the change can reach. When one change touches several surfaces, run the
 union. Checkout-only documentation changes use [Documentation](#documentation)
 and skip agreement, mobile-device and deployed-guide procedures unless those
-surfaces also change.
+surfaces also change. Use the table below to select all applicable rows.
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
@@ -595,28 +599,35 @@ questions from the root index through the changed pages. Include maintained
 callers outside `docs/`, such as `AGENTS.md`, `README.md` and the pull request
 template, in local path and fragment checks; inspect bare path references too.
 
-When moving delivery or verification procedures, compare the pre-change revision's complete
-heading list with the retained routes. Compare every moved operational section
-with its new owner. Account for required link and positional-reference repairs;
-map every other edit to its governing authority, including warranted
-reconciliations. Reject unexplained differences. Inventory every fenced example
-by language, order within each operation and SHA-256 body hash before and after the
-move, and require exact extraction coverage before parsing. Include every example
-in the existing `verification-commands.md` and new `agreement-checks.md`,
-`mobile-device-checks.md` and `deployed-guide-checks.md`, as well as the delivery
-owners involved in a delivery migration. Require the complete pre-change fence
-inventory to match its destinations, with no missing, repeated, extra or changed
-bodies. Extract every fence into its own file, reject unsupported languages,
-unclosed or empty fences, and compare exact file counts and hashes with that
-inventory before either parse loop. Preserve same-shell dependencies and parse
-examples without executing them.
-Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
-Parse all `powershell` examples with the PowerShell parser under
-[the installed-runtime and unchecked rules](#powershell-parser-availability).
-Parsing these examples does not execute their application commands
-or establish native Windows behavior. Keep the extraction in the docs check's
-scratch directory until its checks finish, then remove it using
-[Remove a scratch directory](#remove-a-scratch-directory).
+For a procedure move, run these steps in order:
+
+1. Identify the pre-change revision and the source and destination owners.
+   For delivery-only moves, inventory only the delivery owners involved.
+   For verification moves, cover all four verification guides:
+   `verification-commands.md`, `agreement-checks.md`, `mobile-device-checks.md`
+   and `deployed-guide-checks.md`. Extend that inventory with every source and
+   destination of future verification moves. For a move involving both kinds,
+   use the union of their owners.
+2. Compare the scoped owners' complete pre-change heading lists with retained
+   routes, and each moved operational section with its new owner. Account for
+   required link and positional-reference repairs; map every other edit to its
+   governing authority, including warranted reconciliations. Reject unexplained
+   differences.
+3. Inventory every fenced example in those owners by language, order within
+   each operation and SHA-256 body hash before and after the move. Require the
+   complete pre-change inventory to match its destinations, with no missing,
+   repeated, extra or changed bodies.
+4. Extract every fence into its own file. Reject unsupported languages and
+   unclosed or empty fences. Require exact extraction coverage, file counts and
+   hashes against the inventory before either parse loop. Preserve same-shell
+   dependencies throughout the checks.
+5. Check all extracted `sh` and `bash` examples with `bash -n` and `zsh -n`.
+   Parse all `powershell` examples with the PowerShell parser under
+   [the installed-runtime and unchecked rules](#powershell-parser-availability).
+   Parse examples without executing them. Parsing does not execute application
+   commands or establish native Windows behavior.
+6. Keep the extraction in the docs check's scratch directory until its last
+   dependent check finishes, then follow [Remove a scratch directory](#remove-a-scratch-directory).
 
 ### PowerShell parser availability
 
