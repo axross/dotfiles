@@ -81,7 +81,62 @@ trust record carries over while the real state stays untouched, and it reads the
 real `~/.config/mise/config.toml`, which needs no trust record. The state copy
 and its trust-record reason stay for as long as the old `~/mise.toml` or an
 owner-managed `~/mise.local.toml` that needs trust exists. Set `$renderedHome` to
-the scratch home, then run the block:
+the scratch home. The original relocated example below is retained byte for
+byte for migration verification. MUST NOT run it verbatim: its resource setup,
+trust ordering and unconditional `Pop-Location` require the following staged
+changes in the executed copy before any native run:
+
+1. Follow the [machine agreement](../../../config/dot_agents/AGENTS.md.tmpl),
+   section "Installing Tools",
+   including disposable-directory prerequisites and all trust stops. This
+   procedure copies real mise state while retaining the real `HOME`; it is not
+   the scratch-state exception. Do not grant trust implicitly or activate a
+   profile until the required checks explicitly permit it. Failed, untrusted
+   or unknown results stop the run under those rules; obtain a fresh allowed
+   result before any dependent action.
+2. Move the outer `try` ahead of every resource-creating operation, including
+   `New-Item` and `Copy-Item`. Before it, initialize a location-pushed flag to
+   false, define the unique scratch path without creating it, and capture every
+   environment value the example saves. If capture fails, create nothing and
+   change no environment. Keep cleanup in `finally` for every subsequent error,
+   including directory creation, failed state copying and guards that fail
+   before the original `try` location. Make setup cmdlet failures terminating
+   with `-ErrorAction Stop`; never substitute an empty state after copy failure.
+3. Run `mise -C $PWD trust --show` from the checkout, before the `mise where
+   powershell` used to construct `$cases`. Inspect both status and output:
+   only a successful reviewed result listing nothing untrusted permits the
+   lookup. Use `mise -C $PWD where powershell` next and require a nonempty
+   installed directory containing `pwsh.exe` before constructing the cases.
+   Capture `$LASTEXITCODE` immediately after each successful native launch;
+   treat launch errors separately and never reuse a stale status. Failure,
+   untrusted paths, empty or uninspected output withholds all dependent actions.
+4. Create scratch state and cache inside the outer `try`, using the copied
+   trust state as shown. Require the copy to succeed and check its destination.
+   Set the shown `MISE_CACHE_DIR` and `MISE_STATE_DIR` and clear inherited mise
+   activation variables before the next guard. Run `mise -C $HOME trust --show`
+   in exactly this copied-state/cache environment, before `Push-Location` or any
+   child profile activation. Check launch, status and output as in step 3;
+   permit no push or activation until a fresh reviewed result lists nothing
+   untrusted. `No trusted config files found.` is an allowed result. Resolve
+   blocked trust only through the machine agreement; after an authorized change
+   to original trust state, recreate the copy and repeat the guards.
+5. Run `Push-Location $HOME -ErrorAction Stop` only after both guards allow it,
+   and mark the location-pushed flag true only after success. Launch each child
+   separately with the example's arguments and environment. Capture its native
+   status immediately after a successful launch and inspect its output before
+   launching the next child; stop on launch failure, nonzero status, unexpected
+   output or an unknown result. Keep the existing empty-output and observable
+   assertions below for both shells and both PATH cases.
+6. Replace the executed copy's cleanup with a `finally` that calls
+   `Pop-Location` only if the push succeeded. Regardless of a pop error, attempt
+   restoration of every saved environment value, then remove the verified
+   run-owned scratch directory if it exists, including partially created state.
+   Use nested `finally` blocks or equivalent error collection so a pop or
+   restoration failure cannot skip the remaining restoration and removal.
+   Preserve the original failure when cleanup also fails, report every cleanup
+   failure and any remaining path, and never claim success after a failed guard.
+
+Use the following preserved example only as the source for that guarded copy:
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash

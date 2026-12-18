@@ -225,45 +225,136 @@ prompt that protects local edits, which is the check the
 
 ### Compare two revisions
 
+Before creating scratch state, MUST complete [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
+including cleanup, failure handling and reporting. Use the comparison setup below;
+do not re-enter verification selection or the mixed-template affected-machine
+route from this procedure, since this comparison settles that decision.
+
 To learn which machines a change affects, render both revisions for each
-machine and compare the results. Export the old revision with `git archive`
-rather than switching branches, so the working tree you are editing stays put:
+machine and compare only successful renders. Export the old revision with
+`git archive` rather than switching branches. Run the following example from
+the repository root in Bash or Zsh with a terminal available. It pauses after
+each managed-list and diff inspection; type `apply` only after reviewing both
+outputs against that scratch destination. Missing terminal input or any other
+answer stops before apply. Without a terminal, use [Compare without a terminal](#compare-without-a-terminal)
+instead; there is no automatic inspection bypass:
 
 ```bash
-umask 022
-base=origin/main    # the revision before the change
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX") &&
-  printf 'Scratch directory: %s\n' "$scratch"
-mkdir "$scratch/old"
-git archive "$base" | tar -x -C "$scratch/old"
-render() {  # source machine os output-directory
-  mkdir -p "$4"
-  printf '[data]\nmachine = "%s"\n' "$2" > "$4.toml"
-  chezmoi --source "$1" --destination "$4" --config "$4.toml" \
-    --persistent-state "$4.db" --cache "$scratch/cache" \
-    --override-data "{\"chezmoi\":{\"os\":\"$3\"}}" apply
-}
-for pair in axmb:darwin pbmb:darwin axpc:windows; do
-  m=${pair%%:*}; o=${pair##*:}
-  render "$scratch/old" "$m" "$o" "$scratch/old-$m"
-  render "$PWD" "$m" "$o" "$scratch/new-$m"
-  if diff -rq "$scratch/old-$m" "$scratch/new-$m" >/dev/null; then
-    echo "$m: unchanged"
-  else
-    echo "$m: changed"; diff -rq "$scratch/old-$m" "$scratch/new-$m"
+(
+  set -o pipefail || exit 1
+  umask 022 || exit 1
+  base=origin/main    # the revision before the change
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-affected.XXXXXXXX") || exit 1
+  printf 'Scratch directory: %s\n' "$scratch" || exit 1
+  mkdir "$scratch/old" || exit 1
+  if ! git archive "$base" | tar -x -C "$scratch/old"; then
+    echo "archive or extraction failed" >&2
+    exit 1
   fi
-done
+  render() {  # source machine os output-directory
+    local source_root="$1" machine="$2" target_os="$3" destination="$4"
+    local answer
+    local -a render_args
+    mkdir -p "$destination" || return 1
+    printf '[data]\nmachine = "%s"\n' "$machine" > "$destination.toml" || return 1
+    render_args=(--source "$source_root" --destination "$destination"
+      --config "$destination.toml" --persistent-state "$destination.db"
+      --cache "$scratch/cache"
+      --override-data "{\"chezmoi\":{\"os\":\"$target_os\"}}")
+    chezmoi "${render_args[@]}" managed --include files || return 1
+    chezmoi "${render_args[@]}" diff || return 1
+    printf 'Review managed paths and diff for %s; type apply to proceed: ' "$destination" || return 1
+    IFS= read -r answer < /dev/tty || return 1
+    [ "$answer" = apply ] || return 1
+    chezmoi "${render_args[@]}" apply || return 1
+    chezmoi "${render_args[@]}" verify || return 1
+    chezmoi "${render_args[@]}" diff > "$destination.final-diff" || return 1
+    if [ -s "$destination.final-diff" ]; then
+      cat "$destination.final-diff" >&2
+      return 1
+    fi
+    printf '%s: render verified\n' "$destination" || return 1
+  }
+  for pair in axmb:darwin pbmb:darwin axpc:windows; do
+    m=${pair%%:*}; o=${pair##*:}
+    render "$scratch/old" "$m" "$o" "$scratch/old-$m" || exit 1
+    render "$PWD" "$m" "$o" "$scratch/new-$m" || exit 1
+    if diff -rq "$scratch/old-$m" "$scratch/new-$m" > "$scratch/$m.diff"; then
+      echo "$m: unchanged" || exit 1
+    else
+      comparison_rc=$?
+      if [ "$comparison_rc" -ne 1 ]; then
+        echo "$m: comparison failed (rc=$comparison_rc)" >&2
+        exit "$comparison_rc"
+      fi
+      echo "$m: changed" || exit 1
+      cat "$scratch/$m.diff" || exit 1
+    fi
+  done
+)
 ```
 
-The loop was run between two commits of this repository and listed the changed
-target for each machine. `diff -r` compares content only: a mode-only change
-(for example a new `executable_` prefix) shows as unchanged, so also compare
-`stat` output or run `chezmoi diff` against the old scratch home for any
-attribute change. The pair list must match
-[`machines.json`](../../../config/.chezmoidata/machines.json); update the loop
-when a machine is added. When you are done, [remove its scratch
-directory](./verification-commands.md#remove-a-scratch-directory), which is
-separate from the setup block's.
+Require each inspection, apply, verify and final diff command to succeed; the
+post-apply diff must also be empty. A failed render stops before comparison,
+and a comparison error is not a changed result: `diff` exit 0 means unchanged,
+1 means changed, and any other exit means failure. The subshell keeps `pipefail`
+and the umask local to this example; a successful final command cannot mask an
+earlier failure.
+
+`diff -r` compares content only: a mode-only change (for example a new
+`executable_` prefix) can show as unchanged. Also compare `stat` output or run
+`chezmoi diff` against the old scratch home for attribute changes. Preserve
+`umask 022` and the source attributes. The pair list must match
+[`machines.json`](../../../config/.chezmoidata/machines.json); update it when a
+machine is added. Retain scratch output through these dependent checks. After
+success, failure or interruption, [remove the printed scratch directory](./verification-commands.md#remove-a-scratch-directory)
+by its literal path; it is separate from the standard setup block's directory.
+
+#### Compare without a terminal
+
+Before action, MUST complete [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
+including cleanup, failure handling and reporting. This is a manual staged form
+of the comparison above, not a second affected-machine selection. Use the
+following steps when `/dev/tty` is unavailable:
+
+1. Start a dedicated persistent Bash or Zsh process from the repository root.
+   Keep its variables and arguments through all stages; `pipefail` and
+   `umask 022` stay local to this process. Run the setup statements from the
+   example individually, through archive extraction, without the enclosing
+   parentheses, function definition or loop. Preserve every `|| exit 1` and
+   the `pipefail`-guarded archive pipeline. Inspect each status and output;
+   stop on any failure and retain the printed scratch path for cleanup.
+2. Select one pair from the example and one source, then assign `source_root`,
+   `machine`, `target_os` and `destination` explicitly. Use `$scratch/old` and
+   `$scratch/old-$machine` for the old source, or `$PWD` and
+   `$scratch/new-$machine` for the candidate. Run the function body's directory
+   creation and config write separately, replacing function-local `|| return 1`
+   with `|| exit 1` so setup failure terminates the dedicated process. Build
+   `render_args` exactly as in the example for this source and destination;
+   use ordinary assignments, not the function's `local` declarations.
+3. Run `chezmoi "${render_args[@]}" managed --include files` and inspect its
+   status and paths. Only after success, run `chezmoi "${render_args[@]}" diff`
+   and inspect its status and complete output. Keep the same arguments for
+   every command. Pause in the host between these calls and the next stage;
+   resolve any unexpected paths or diff before continuing. If the host cannot
+   expose both results for actual inspection, stop and report unchecked.
+4. Issue `chezmoi "${render_args[@]}" apply` as a separate manual call only after
+   both inspections succeed. Require exit 0. Run `verify` with the same
+   arguments as another call and require exit 0. Capture the final `diff` in
+   `$destination.final-diff` as shown, require exit 0, and inspect that the file
+   is empty. Stop on any failed or unknown result; do not mark this render
+   successful or compare it.
+5. Repeat stages 2–4 for the other source of this pair. Only when both renders
+   are successful, run the example's `diff -rq` comparison with its captured
+   output and explicit 0/1/error handling. Record unchanged for 0, changed for
+   1, and stop on any other status. Repeat for the remaining pairs; never run
+   all stages as an unattended script or preauthorize apply with a flag.
+6. Complete the same attribute and mode comparisons and retention obligations
+   as the terminal route. After the last dependent check, or after failure or
+   interruption, remove every printed scratch directory by its verified
+   literal path under [scratch cleanup](./verification-commands.md#remove-a-scratch-directory).
+   Close the dedicated shell after cleanup; its failed stage remains a failure
+   even if a later cleanup succeeds.
 
 ## Check machine selection
 
