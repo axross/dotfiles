@@ -1,13 +1,23 @@
+---
+type: "Procedure"
+title: "Waiting for required replies in Codex"
+description: "Keep required Codex questions answerable, handle partial replies and recover lost controls without releasing unanswered decisions."
+---
+
 # Waiting for required replies in Codex
 
 Ending a turn can close the question controls before the human answers.
 Keep the turn open when the project and host allow it. A client may still
 close its controls.
 
-[Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns
-[how to ask and deliver questions](~/.agents/skills/professional-behavior/references/asking-the-human.md).
+Professional Behavior at `~/.agents/skills/professional-behavior/SKILL.md`,
+section "Asking the Human", owns how to ask and deliver questions. Its installed
+reference is `~/.agents/skills/professional-behavior/references/asking-the-human.md`.
 If the project requires ending the turn for a human wait, hand off unless it
 explicitly permits an exception.
+
+For a live prompt, use [Wait in the current turn](#wait-in-the-current-turn).
+For lost controls or failed waiting, use [Interruptions and handoff](#interruptions-and-handoff).
 
 ## When to wait
 
@@ -42,13 +52,13 @@ Honor a stop request or changed instruction immediately. A timeout or partial
 answer alone does not mean a prompt was lost.
 
 If a prompt disappears or delivery fails, follow
-[Recovering an Unanswered Question](~/.agents/skills/professional-behavior/references/asking-the-human.md#recovering-an-unanswered-question).
+the installed reference's "Recovering an Unanswered Question" section.
 When a partial reply reports lost controls, keep the answers and recover only
 the missing questions that still apply. Cancellation leaves open decisions unresolved.
 
 If waiting fails or is unavailable, report the limitation and hand off.
 At handoff, follow
-[Awaiting a Reply](~/.agents/skills/professional-behavior/references/asking-the-human.md#awaiting-a-reply)
+the installed reference's "Awaiting a Reply" section
 to keep outstanding questions answerable in text unless continued access to
 the controls is confirmed. Keep dependent work blocked. If you cannot reach the human, follow
-[Returning a Question You Cannot Ask](~/.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask).
+the installed reference's "Returning a Question You Cannot Ask" section.

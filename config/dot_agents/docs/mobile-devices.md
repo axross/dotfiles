@@ -1,3 +1,9 @@
+---
+type: "Procedure"
+title: "Dedicated mobile devices"
+description: "Prepare and claim dedicated simulators or emulators, operate from current evidence and recover with ownership checks."
+---
+
 # Dedicated mobile devices
 
 Use this guide as an agent operating reusable test devices on this Mac. Success
@@ -7,10 +13,19 @@ Node, Xcode's selected command-line tools and the installed Android SDK. App
 repositories own build/run commands, accounts and test frameworks; read their
 guidance before installing a build.
 
-Follow [the machine agreement](~/.agents/AGENTS.md) for tool installation and
-mise trust. Missing prerequisites mean stop, not download, license acceptance
+Follow the machine agreement at `~/.agents/AGENTS.md`, section "Installing Tools",
+for tool installation and mise trust. Missing prerequisites mean stop, not download, license acceptance
 or target substitution. Do not reset, erase, delete or adopt a device by default.
 Keep UDIDs, logs, screenshots and app data local. Do not put them in reports.
+
+Before provisioning or operating, follow these checks in order:
+
+1. [Discover prerequisites](#discover-prerequisites).
+2. [Guard native work](#guard-native-work).
+3. [Check every daemon startup](#check-every-daemon-startup).
+
+After an interruption, use [fresh-shell recovery](#recover-after-an-interruption)
+with retained ownership evidence.
 
 ## Reusable task request
 
@@ -275,8 +290,8 @@ and both children: only `ENOENT` means missing; every other metadata error stops
 even when the main path exists. A symlinked parent or child is not followed.
 Check installed version/help through that executable with the explicit bootstrap
 config below against the
-[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/commands.md)
-and [sessions](https://github.com/callstack/agent-device/blob/v0.22.5/website/docs/docs/sessions.md).
+[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/commands.md)
+and [sessions](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/sessions.md).
 If latest differs, recheck the installed contract before use; stop for a decision
 when this workflow no longer holds. First inspect the actual mise launcher and
 its bound Node: use the machine agreement's trust/install rules before mise or
@@ -903,7 +918,7 @@ log, reverse mapping, removal and shutdown. Its internal `android_live` identity
 probe necessarily calls the same absolute adb after server preflight. Host-wide
 version/inventory checks use that adb and server preflight without a device.
 
-Before CLI Android work, check its own resolver too: [v0.22.5 SDK setup](https://github.com/callstack/agent-device/blob/v0.22.5/packages/platform-android/src/sdk.ts)
+Before CLI Android work, check its own resolver too: [v0.22.5 SDK setup](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/packages/platform-android/src/sdk.ts)
 prepends detected SDK tool directories to the daemon's PATH. Confirm the
 installed contract and this fresh daemon's SDK environment resolve the same
 `$ANDROID_HOME/platform-tools/adb`; another root, cached daemon environment or
@@ -985,6 +1000,12 @@ teardown as below.
 
 ## Recover and clean up
 
+After a timeout, failed creation, `set -e` exit or interruption, start with
+[fresh-shell recovery](#recover-after-an-interruption). For an uninterrupted
+session, continue below.
+
+### Close an active session
+
 Restore in-session changes before close, then use plain `ad 180 close --json` and
 save its result. Never use forced shutdown to bypass ownership. For a CLI-owned
 start require `data.shutdown.success`; for a native preboot, absence of shutdown
@@ -995,6 +1016,12 @@ run's verified daemon** with explicit config and
 `daemon stop --state-dir "$cli_state" --clean` if needed. Record its PID/start
 time before stopping and verify exit afterwards.
 Never stop a shared daemon or use a broad process kill.
+
+### Verify restoration and shutdown
+
+For a running device, follow the [mapping and build cleanup](#mapping-and-build-cleanup)
+route before the first native shutdown. After each shutdown, resume the
+applicable verification step here.
 
 Complete restoration and shutdown in order:
 
@@ -1021,16 +1048,22 @@ Complete restoration and shutdown in order:
    original inventory and verify the resulting inventory. Cold CLI use requires
    its pre-established post-shutdown cleanup route; otherwise it was ineligible.
 3. Restore Android settings while running, requery through `android_adb`,
-   allow at least 2.5 seconds after the last write, then use the guarded native
-   shutdown below. Keep the guard, repeat identity/claim/process/port/server
+   allow at least 2.5 seconds after the last write, then use the
+   [guarded native shutdown sequence starting with live cleanup](#mapping-and-build-cleanup)
+   below. Keep the guard, repeat identity/claim/process/port/server
    checks, and cold-boot the same AVD with `-no-snapshot`. Compare originals
-   **before app/helper use**, then shut down again. A pre-shutdown-only match
-   cannot establish persistence.
+   **before app/helper use**, then [shut down again](#guarded-native-shutdown).
+   A pre-shutdown-only match cannot establish persistence.
 4. Re-export and compare complete iOS keyboard/accessibility domains and
    relevant global keys. After verified shutdown inspect backing plists with
    `plutil -p` (`NSGlobalDomain` uses `.GlobalPreferences.plist`). If a cold
    verification is needed, repeat guarded identity checks and compare before a
    runner starts. Preserve evidence on any mismatch.
+
+After Android's second shutdown or the iOS post-shutdown checks, continue
+to [final checks](#final-checks).
+
+### Recover after an interruption
 
 After timeout, failed creation, `set -e` exit or interruption, keep the claim
 and records. In a fresh Bash shell, run the discovery block, then reload only
@@ -1176,6 +1209,14 @@ markers and serial/AVD name. If the process has already exited, confirm its
 serial is absent and both ports are free instead of issuing shutdown. If a PID,
 serial or port was reused, stop. A stale claim alone proves no ownership.
 
+If ownership or session state is uncertain, stop. For a verified session
+that is still open, return to [Close an active session](#close-an-active-session)
+for restoration, close and runner checks. If close already succeeded, do not
+reopen the session. [Verify restoration and shutdown](#verify-restoration-and-shutdown)
+using the retained evidence and complete only the outstanding checks.
+
+### Mapping and build cleanup
+
 Restore settings and remove only this run's port mappings first. For an app
 build, use the same cleanup block in normal or fresh-shell recovery **only**
 when app policy authorizes removing its disposable data and exclusive ownership
@@ -1200,6 +1241,8 @@ fi
 
 A missing grant, uncertain install result, pre-existing build or unmatched
 identifier means keep/report it. Requery the app inventory to verify removal.
+
+### Guarded native shutdown
 
 For each Apple target this run started, restore its selection with `sim_select`
 and check its evidence. Skip shutdown if it is already `Shutdown`:
@@ -1233,6 +1276,12 @@ if kill -0 "$emulator_pid" 2>/dev/null; then
   exit 1
 fi
 ```
+
+Return to [restoration and shutdown verification](#verify-restoration-and-shutdown)
+for outstanding checks, including Android's cold boot. Once verified, go
+to [final checks](#final-checks).
+
+### Final checks
 
 Complete this final cleanup checklist before releasing the claim:
 

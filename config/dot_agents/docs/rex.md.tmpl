@@ -4,9 +4,15 @@
 {{- $blk = "$env:REX_BLOCK" -}}
 {{- $pblk = "$env:REX_PARENT_BLOCK" -}}
 {{- end -}}
+---
+type: "Procedure"
+title: "Rex names and child sessions"
+description: "Name Rex sessions, tabs and panes, launch and locate child sessions, receive reports and release their resources."
+---
+
 # Rex names and child sessions
 
-This document is the protocol a parent session and its child session follow inside Rex. The machine agreement, [`~/.agents/AGENTS.md`](~/.agents/AGENTS.md), holds the rules and the routing; this document holds the commands. It covers naming for ordinary shells as well as child placement, reports and release. Everything else about Rex is in the `rex` skill and `rex skill show`.
+This document is the protocol a parent session and its child session follow inside Rex. The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and Subagents", holds the rules and the routing; this document holds the commands. It covers naming for ordinary shells as well as child placement, reports and release. For other Rex tasks, consult `~/.agents/skills/rex/SKILL.md` when installed, or use `rex skill show`.
 
 {{ if eq .chezmoi.os "windows" -}}
 Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; observations below say which version they come from. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so each block calls `Test-Exit` after one. A host's shell tool may not keep functions between calls, so define it in the same invocation (one tool call) as each block that uses it, ahead of the block:
@@ -23,8 +29,17 @@ Read ids with `jq -er`, never by cutting text. Claude Code raises a permission p
 
 Observed with rex 1.0.1, codex-cli 0.177.4 and Claude Code 2.1.346, on macOS. A claim here that was checked only on macOS says so; the Windows commands are expected until they have run natively.
 
+Choose [ordinary naming](#name-sessions-tabs-and-panes) or check
+[parent and child identity](#am-i-a-parent-or-a-child) before a launch.
+After an interruption, use [location recovery](#record-and-recover-the-child-location),
+[launch failure](#launch-failure) or [cleanup](#clean-up) for the state you find.
+
 ## Name sessions, tabs and panes
 
+{{ if eq .chezmoi.os "windows" -}}
+Before creating anything, follow the [PowerShell 7 setup for `Test-Exit`](#rex-names-and-child-sessions).
+
+{{ end -}}
 Give every new level a short readable purpose name. For example, use `Checkout` for the Rex session, `Payment failures` for a tab and `Trace retries` for its pane. A tool name, number or path alone is insufficient. This applies to ordinary shells too, including the first tab and pane created together. Keep existing names intact.
 
 A Rex session groups related work, a tab is a switchable layout, and every pane can run its own shell. Rex uses the following terms and creation commands:
