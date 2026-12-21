@@ -28,12 +28,13 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-eight files on each Mac and twenty-six on `axpc`.
+   - The managed list has twenty-nine files on each Mac and twenty-seven on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
+   - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
    - Unrelated Codex files remain untouched.
    - The macOS file mode is `0600`.
    - Verification succeeds and the final diff is empty.
@@ -46,11 +47,17 @@ limit to report. Run these checks:
    - Local skills and unrelated application state, including onboarding markers.
    - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
 
-   Preview and apply the result. Compare common preferences with
+   Seed a second input per machine with only the `[tui]` state an earlier
+   version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
+   and `sidebar_width_percent = 36`. Keep each input in its own scratch
+   destination.
+
+   Preview and apply the results. Compare common preferences with
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
    and confirm each machine retains only its own local values. Expect
-   `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`
-   for every input, and a seeded `sidebar_width_percent` kept as it was. Check
+   neither `fullscreen_transcript` nor `alternate_screen` under `[tui]` for
+   every input, including the empty input of step 1 and the earlier state above,
+   and a seeded `sidebar_width_percent` kept as it was. Check
    these formatting properties, then reapply and expect no change:
 
    - Ordinary tables in the specified section order.

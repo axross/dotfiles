@@ -8,7 +8,11 @@ description: "Why an agent session starts a child session in a named Rex tab by 
 
 The machine agreement's `Sessions and Subagents` section
 ([`config/dot_agents/AGENTS.md.tmpl`](../../../config/dot_agents/AGENTS.md.tmpl))
-owns the rules and the routing for a child session. The deployed protocol,
+owns the rules for a child session. The deployed guide
+`~/.agents/docs/child-session-models.md`
+([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
+owns the routing: the complexity tiers and each tier's host, model, effort and
+fallback. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
@@ -50,7 +54,7 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 
 - Run the child with Codex or Claude Code in that same Rex session. Outside Rex the parent asks the human.
 - Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
-- The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
+- Superseded as a whole on 2026-12-21 by the [routing decisions](#routing-decisions-of-2026-12-21): The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
 - The human works with the child in its pane until its task ends. The child then reports to the parent by typing a prefixed line into the parent's pane, and the parent closes the pane.
 - Every child in a git repository gets its own worktree, following the project's rules.
 - Worktrees and panes a child used MUST be cleaned up when its task ends. This supersedes an earlier "leave worktrees in place".
@@ -63,6 +67,68 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 - This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
 
 Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
+
+### Routing decisions of 2026-12-21
+
+[Child session models](../../../config/dot_agents/docs/child-session-models.md),
+deployed as `~/.agents/docs/child-session-models.md`, owns the tiers and their
+current values; the values below record the choice as it was made. Two parts of
+the superseded bullet still hold: the parent judges the task's complexity, and a
+host, model or effort the human names takes precedence. The maintainer decided:
+
+| Tier | First choice | Fallback |
+| --- | --- | --- |
+| Highest | Claude Code, `claude-opus-5-6`, `xhigh` | None |
+| High | Claude Code, `claude-opus-5-6`, `medium` | None |
+| Moderate | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
+| Low | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
+
+- A fallback is used only when the first choice is unavailable for any reason.
+- The guide's task definitions of all four tiers. Highest does not depend on an
+  earlier failed attempt, because parents would then never choose it.
+- Models are pinned by exact ID. This replaces "latest, found by a lookup, and
+  not pinned".
+- The definition is a Markdown table in a deployed guide of its own, so that
+  editing one row and applying it changes a tier. JSON in
+  `config/.chezmoidata/` rendered into the guide was rejected: a machine could
+  validate it, but it adds a template and a second format. A table inside the
+  agreement was rejected: every session loads it, and it would exceed the
+  section's size limit.
+- A Highest child is confirmed before every launch, even when the human already
+  named its model.
+- Claude Code's `"model": "opus"`, which its `/model` command saved to the
+  installed settings on `axmb`, joins the managed source, so all three machines
+  get it. This replaces the earlier decision to leave its default model alone.
+  The `opus` alias stays unpinned by design: it is the interactive default, not
+  a child session tier. A later `/model` choice still writes the installed file
+  and appears as a difference on the next apply.
+- Subagent models and Codex's default model do not change.
+
+The maintainer first chose Claude Fable 5.2 at `medium` for Highest. Anthropic's
+[Opus 5.6 announcement](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6),
+published on 2026-12-21, puts that setting below High's Opus 5.6 `medium` on all three
+of its score-against-cost charts, at 1.8 to 2.7 times the cost:
+
+| Published measure (cost per task) | Opus 5.6 `medium` | Fable 5.2 `medium` | Opus 5.6 `xhigh` |
+| --- | --- | --- | --- |
+| FrontierCode 2.0 | 56.0% ($1.35) | 38.8% ($2.48) | 57.6% ($3.12) |
+| AA Intelligence Index v5.1 | 59 ($1.91) | 54 ($4.61) | 62 ($3.95) |
+| Computational materials science | 46.0 ($0.16) | 37.3 ($0.43) | 49.8 ($0.30) |
+
+Shown these figures, the maintainer chose Opus 5.6 at `xhigh`.
+
+[The approved plan](https://github.com/axross/dotfiles/issues/83) made these
+choices of its own:
+
+- Highest and High have no fallback, because none was given. When their model is
+  unavailable, the parent asks the human.
+- Confirmation follows the tier, not the model, because Highest and High share a
+  model and differ in effort.
+- The three Highest conditions are a synthesis. Research on design coupling,
+  mathematical problem difficulty and model reasoning motivates them, but no
+  source validates the grouping or the counts.
+- Claude Code's safety classifier may still move a child to another model.
+  Turning that off would block the affected work instead.
 
 ## The report channel
 
@@ -206,16 +272,15 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the routing table and the worktree rule stay in the
-section.
+never-the-human rule, the required read of the model guide, the Highest
+confirmation and the worktree rule stay in the section.
 
 ## Observations
 
 Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
 2.1.346, git 2.54.0 and pwsh 7.6.6:
 
-- The slug filter prints `gpt-6.3-astra` and `gpt-6.2-sol` on live `codex debug models` data, `gpt-7-astra` over `gpt-6.10-astra` and `gpt-6.9-astra` on test data, and exits 1 with no match.
-- `claude --help` describes `opus` and `sonnet` as aliases for the latest model and `--effort` as `low`, `medium`, `high`, `xhigh` or `max`.
+- `claude --help` describes `--effort` as `low`, `medium`, `high`, `xhigh` or `max`.
 - `rex send` sends text exactly, so control bytes pass through. `rex block inspect` exits 2 on an empty id and 3 on an unknown one, and `rex block call -b <pane> process` reports `.child.pid`, `.foreground.pid` and `.foreground.name` (`claude` here).
 - The parent's process ancestry from a Claude Code Bash tool call contained both `.child.pid` and `.foreground.pid` of its pane.
 - pwsh 7.6.6 appends a newline when it pipes a string to a native command, and `[version]'6'` throws.
@@ -230,16 +295,41 @@ and 7 with both deletion questions, one case of row 4 (a child reported
 so the parent asked the human for the state; the human confirmed there was no pull
 request, and row 4 kept the pane, the worktree and the branch and asked), and a
 child whose guard was blocked. They found three faults the deployed document now
-handles: Codex's alternate screen hid the report from `rex capture` (fixed with
-`--no-alt-screen` and a blank-skipping check), a Codex parent kept a report
-typed with an immediate Enter unsubmitted (fixed with a one-second pause and an
-input-box check, which was observed only against a Codex parent's layout, in a
-TUI mode the run did not record, and is unobserved against a Codex parent in the
-[inline TUI](../../codex-tui.md) that the managed Codex configuration now
-selects; a status line or an agent panel below a Claude Code parent's input
-line can push it out of the last four lines), and a Claude Code child in an
-untrusted repository first shows the folder trust prompt. The tracking issue's
-run state records the case list. The Windows round trip on `axpc` and the cases
-the deployed document lists as untested remain unverified.
+handles: Codex's alternate screen hid the report from `rex capture` (fixed at
+that time with `--no-alt-screen` and a blank-skipping check; since 2026-12-21
+children start fullscreen, so the deployed document says that a capture of a
+fullscreen child holds only its visible screen and that a marker check that does
+not find the report closes nothing and asks the human), a Codex parent kept a
+report typed with an immediate Enter unsubmitted (fixed with a one-second pause
+and an input-box check, which was observed only against a Codex parent's layout,
+in a TUI mode the run did not record; a status line or an agent panel below a
+Claude Code parent's input line can push it out of the last four lines), and a
+Claude Code child in an untrusted repository first shows the folder trust
+prompt. The tracking issue's run state records the case list. The Windows
+round trip on `axpc` and the cases the deployed document lists as untested
+remain unverified.
+
+Fullscreen children and parent, observed on `axmb` on 2026-12-21 with rex 1.0.1,
+Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
+
+- Both children were made fullscreen by launch overrides; their `/tui` was not
+  read.
+- A fullscreen Claude Code child's report reached the parent and was submitted.
+- A fullscreen Codex child wrote its report line on its own screen, then stopped
+  at its approval prompt for the Rex socket and did not send it.
+- Each child's capture returned 28 lines. At about 42 columns each child's TUI
+  wrapped its report line over three lines, and the protocol's marker check,
+  which removes whitespace, found the wrapped marker on both children's screens.
+- The input-box check's output against the fullscreen parent was not recorded.
+
+The maintainer watched both children draw correctly and accepted this check as
+met on 2026-12-21. The Codex child's unsent report (it stopped at the Rex socket
+approval in that run) is recorded, not changed, by [#80](https://github.com/axross/dotfiles/issues/80).
+
+The maintainer accepted one risk on 2026-12-21: a Claude Code child on Windows
+does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a
+command started by `rex run` or `rex split` does not load the profile, so stale
+text fragments in its fullscreen view are possible and unverified ([the Windows
+page](../../claude-code-tui.md#recorded-risk-a-claude-code-child-there-lacks-the-repaint-variable)).
 
 Back to [Development agents](./index.md).
