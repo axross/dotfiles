@@ -3,14 +3,24 @@
 # Claude Code status line, installed to ~/.claude/statusline.sh.
 #
 # A shell port of the three-line layout this machine used with ccstatusline
-# v2.2.34. Values come from the status JSON on stdin, except five that it does
-# not carry: git state, the compaction count and the session's cumulative token
-# total (both read from the transcript), the effortLevel fallback in
-# settings.json, and the usage gauge, which comes from the OAuth usage API (see
-# "usage from the OAuth usage API"). Unlike ccstatusline, nothing falls back to
-# transcript parsing when stdin lacks a value; the widget is hidden or shows its
-# placeholder instead. The width comes only from $COLUMNS, which Claude Code
-# sets on every run.
+# v2.2.34, made responsive. Values come from the status JSON on stdin, except
+# five that it does not carry: git state, the compaction count and the
+# session's cumulative token total (both read from the transcript), the
+# effortLevel fallback in settings.json, and the usage gauge, which comes from
+# the OAuth usage API (see "usage from the OAuth usage API"). Unlike
+# ccstatusline, nothing falls back to transcript parsing when stdin lacks a
+# value; the widget is hidden or shows its placeholder instead.
+#
+# The width comes only from $COLUMNS, which Claude Code sets on every run. A
+# line that fits renders in full, with the repository and branch of line 2 and
+# the usage gauge of line 3 right-aligned. One that does not is rebuilt in a
+# narrow form without the session ID, duration and working directory, with
+# five-cell bars and "/" for the "/r/h/" branch prefix. If it still does not
+# fit, it wraps at its " | " separators, keeping each group on one row, and a
+# right-aligned group that cannot share the last row takes its own right-aligned
+# row. A row still too wide shortens the session name, repository and branch in
+# proportion to their widths, each losing its middle to "…"; failing that, the
+# row is cut with "...".
 #
 # Stdin schema: https://code.claude.com/docs/en/statusline
 # Requires jq 1.7+ and git. macOS also uses curl and security for the usage
@@ -323,6 +333,8 @@ jq -r \
     else floor | tostring end;
   def bar: ([0, ([100, .] | min)] | max) as $p | ((($p / 10) + 0.5) | floor) as $n
     | ($n | rep("▓")) + ((10 - $n) | rep("░"));
+  def bar5: ([0, ([100, .] | min)] | max) as $p | ((($p / 20) + 0.5) | floor) as $n
+    | ($n | rep("▓")) + ((5 - $n) | rep("░"));
 
   def clock:
     if type != "number" then "0m" else
@@ -366,15 +378,15 @@ jq -r \
      else null end // "default") as $effort
   # Before the first API response there is no usage yet; show an empty gauge.
   | ($d.context_window
-      | if type != "object" then 0 | bar else
+      | if type != "object" then 0 else
           (.context_window_size | if type == "number" and . > 0 then . else 200000 end) as $size
           | (.current_usage
               | if type == "object" then [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens] | map(numbers) | add // 0
                 elif type == "number" then .
                 else null end) as $cu
           | ($cu // (.used_percentage | if type == "number" then . / 100 * $size else null end))
-          | if . == null then 0 | bar else . / $size * 100 | bar end
-        end) as $context
+          | if . == null then 0 else . / $size * 100 end
+        end) as $context_pct
   # The glyph tracks the share of the TTL left, and the text takes the
   # color of the glyph: green 70, yellow 178, red 160.
   | ($d.prompt_cache
@@ -406,109 +418,179 @@ jq -r \
               | if type == "object" and (.used_percentage | type) == "number"
                 then {pct: .used_percentage, used: .used_usd?, limit: .limit_usd?} else null end)
         end) as $month
-  # A list of widgets: the monthly amount greys the decimal point and cents of
-  # the used amount.
-  | (def gauge: ([0, ([100, .] | min)] | max) | (bar + " " + fixed1 + "%");
-     if $week_pct != null then [w($week_pct | gauge; 173)]
-     elif $month != null then
-       if ($month.used | type) == "number" and ($month.limit | type) == "number"
-       then ($month.used | fixed2 | split(".")) as [$whole, $cents]
-         | [w(($month.pct | bar) + " $" + $whole; 173), w("." + $cents; 245), w("/\($month.limit | floor)"; 173)]
-       else [w(($month.pct | bar) + " " + ($month.pct | fixed1) + "%"; 173)] end
-     else [] end) as $weekly
-  | ($columns | if test("^[0-9]+$") then [0, (tonumber - 5)] | max else null end) as $width
+  # The right-aligned widgets of line 3, with bars of five cells in the narrow
+  # form: the monthly amount greys the decimal point and cents of the used
+  # amount.
+  | def weekly($narrow):
+      def b: if $narrow then bar5 else bar end;
+      def gauge: ([0, ([100, .] | min)] | max) | (b + " " + fixed1 + "%");
+      if $week_pct != null then [w($week_pct | gauge; 173)]
+      elif $month != null then
+        if ($month.used | type) == "number" and ($month.limit | type) == "number"
+        then ($month.used | fixed2 | split(".")) as [$whole, $cents]
+          | [w(($month.pct | b) + " $" + $whole; 173), w("." + $cents; 245), w("/\($month.limit | floor)"; 173)]
+        else [w(($month.pct | b) + " " + ($month.pct | fixed1) + "%"; 173)] end
+      else [] end;
+    ($columns | if test("^[0-9]+$") then [0, (tonumber - 5)] | max else null end) as $width
 
-  | [
-      [w($d.session_name | if type == "string" and . != "" then . else "Untitled" end; 173), sep(" "), w("("; 245), w($d.session_id; 245), w(")"; 245), sep("-"),
-       w($d.cost.total_duration_ms? | clock; 245)],
-      [w($d.cwd | if type == "string" and . != "" then fish($home) else null end; null),
+  # The three lines as lists of widgets, separators and at most one flex. The
+  # narrow form drops the session ID and duration and the working directory,
+  # and shortens the bars and the branch prefix. Widgets marked sh may be
+  # shortened in the middle.
+  | def build($narrow): [
+      [w($d.session_name | if type == "string" and . != "" then . else "Untitled" end; 173) + {sh: true},
+       (if $narrow then empty else sep(" "), w("("; 245), w($d.session_id; 245), w(")"; 245), sep("-"),
+         w($d.cost.total_duration_ms? | clock; 245) end)],
+      [(if $narrow then empty else w($d.cwd | if type == "string" and . != "" then fish($home) else null end; null) end),
        flex,
        # <repo>/r/h/<branch> imitates the refs/heads/<branch> of `git show-ref`; a detached HEAD is no head.
-       w($repo; null), w(if $branch == "" then "" elif ($branch | startswith("(")) then "/" else "/r/h/" end; 245),
-       w($branch; null), sep(" "), (if $changes == "" then []
+       w($repo; null) + {sh: true}, w(if $branch == "" then "" elif ($branch | startswith("(")) or $narrow then "/" else "/r/h/" end; 245),
+       w($branch; null) + {sh: true}, sep(" "), (if $changes == "" then []
         else ($changes | split(" ")) as [$added, $deleted]
           | [w("("; 245), w("+\($added)"; 70), w(","; 245), w("-\($deleted)"; 160), w(")"; 245)] end)[]],
-      [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context; 245), sep(" "),
+      [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context_pct | if $narrow then bar5 else bar end; 245), sep(" "),
        w("↻ \($compactions)"; 245), sep("|"), w($cache_timer.x; $cache_timer.c), sep("-"), w($cache_if_cold; 245),
        sep("|"), w($tokens | if . == "" then null else tonumber | tokens_short end; 173), sep(" "),
-       w("("; 245), w($cost; 245), w(")"; 245), flex, $weekly[]]
-    ][]
+       w("("; 245), w($cost; 245), w(")"; 245), flex, weekly($narrow)[]]
+    ];
 
   # Separators: a separator is kept only when a widget with content precedes
   # it, looking back past other separators and empty widgets but not past a
   # flex. A non-spacing separator before an empty widget blocks the look-back;
   # a spacing one is replaced by the new separator.
-  | map(if .t == "s" then
-          (.ch // "|") as $ch
-          | . + {x: ({"|": " | ", " ": " ", ",": ", ", "-": " - "}[$ch] // $ch),
-                 sp: (($ch | gsub("\\s"; "")) == ""), c: 59}
-        else . end)
-  | . as $items
-  | def look($j; $crossed; $follows; $replaces):
-      if $j < 0 then null else $items[$j] as $p
-        | if $p.t == "s" then
-            if ($crossed | not) then look($j - 1; false; true; $replaces)
-            elif ($p.sp | not) then null
-            else look($j - 1; true; $follows; true) end
-          elif $p.t == "f" then null
-          elif ($p.x | length) > 0 then {follows: $follows, replaces: $replaces}
-          else look($j - 1; true; $follows; $replaces) end
+    def prune:
+      map(if .t == "s" then
+            (.ch // "|") as $ch
+            | . + {x: ({"|": " | ", " ": " ", ",": ", ", "-": " - "}[$ch] // $ch),
+                   sp: (($ch | gsub("\\s"; "")) == ""), c: 59}
+          else . end)
+      | . as $items
+      | def look($j; $crossed; $follows; $replaces):
+          if $j < 0 then null else $items[$j] as $p
+            | if $p.t == "s" then
+                if ($crossed | not) then look($j - 1; false; true; $replaces)
+                elif ($p.sp | not) then null
+                else look($j - 1; true; $follows; true) end
+              elif $p.t == "f" then null
+              elif ($p.x | length) > 0 then {follows: $follows, replaces: $replaces}
+              else look($j - 1; true; $follows; $replaces) end
+          end;
+        def drop_trailing_spacing: if length > 0 and .[-1].t == "s" and .[-1].sp then .[:-1] | drop_trailing_spacing else . end;
+        # Trailing separators go, and so does a trailing flex, whose padding would
+        # only fill the line with blanks.
+        def drop_trailing_seps: if length > 0 and (.[-1].t == "s" or .[-1].t == "f") then .[:-1] | drop_trailing_seps else . end;
+        reduce range(0; $items | length) as $i ([];
+          $items[$i] as $it
+          | if $it.t == "s" then
+              look($i - 1; false; false; false) as $r
+              | if $r == null then .
+                else (if $r.replaces and ($r.follows | not) then drop_trailing_spacing else . end) + [$it] end
+            elif $it.t == "f" then . + [$it]
+            elif ($it.x | length) > 0 then . + [$it]
+            else . end)
+      | drop_trailing_seps
+      | if $width == null then
+          . as $e | [range(0; length) as $i | $e[$i]
+            | select((.t == "s" and .sp and (($i > 0 and $e[$i - 1].t == "f") or ($e[$i + 1].t? == "f"))) | not)]
+        else . end;
+
+  # Wrapping: a row may break only at a " " or "|" separator, which is then
+  # not printed; widgets joined by "-" stay on one row. The right-aligned part
+  # after a flex follows the last left-hand row when a space still separates
+  # them, and otherwise takes rows of its own, still right-aligned.
+    def iw: [.[] | select(.t != "f") | .x | vwidth] | add // 0;
+    def fill($cols):
+      (reduce .[] as $it ([];
+         if $it.t == "s" and ($it.ch // "|") == "|" then . + [{sep: $it, items: []}]
+         elif length == 0 then [{sep: null, items: [$it]}]
+         else .[-1].items += [$it] end))
+      | map(select(.items | length > 0))
+      | reduce .[] as $c ([];
+          ([$c.sep | select(. != null)]) as $s
+          | if length == 0 then [$c.items]
+            elif (.[-1] | iw) + ($s | iw) + ($c.items | iw) <= $cols then .[-1] += $s + $c.items
+            else . + [$c.items] end);
+    def wrap($cols):
+      (first(range(0; length) as $i | select(.[$i].t == "f") | $i) // null) as $f
+      | if $f == null then fill($cols)
+        else (.[:$f] | fill($cols)) as $l | (.[$f + 1:] | fill($cols)) as $r
+          | if ($l | length) == 0 then [$r[] | [flex] + .]
+            elif ($r | length) == 1 and ($l[-1] | iw) + 1 + ($r[0] | iw) <= $cols then $l[:-1] + [$l[-1] + [flex] + $r[0]]
+            else $l + [$r[] | [flex] + .] end
+        end;
+    # A row still too wide shortens its session name, repository and branch
+    # in proportion to their widths, each losing its middle to "…" so that
+    # its start and end stay visible. Without room for that, the row is cut.
+    def mid($keep):
+      [clusters[] | {c: ., v: cluster_width}] as $cl
+      | ($keep / 2 | floor) as $hv
+      | (reduce $cl[] as $x ({s: "", v: 0, done: false};
+          if .done or .v + $x.v > $hv then .done = true else .s += ($x.c | implode) | .v += $x.v end)) as $head
+      | (reduce ($cl | reverse)[] as $x ({s: "", v: 0, done: false};
+          if .done or .v + $x.v > $keep - $head.v then .done = true else .s = ($x.c | implode) + .s | .v += $x.v end)) as $tail
+      | $head.s + "…" + $tail.s;
+    def shrink($cols):
+      if $width == null or $cols <= 3 or iw <= $cols then . else
+        [range(0; length) as $i | select(.[$i].t == "w" and .[$i].sh == true and (.[$i].x | length) > 0)
+          | {i: $i, v: (.[$i].x | vwidth)}] as $s
+        | ([$s[].v] | add // 0) as $total
+        | ($total - (iw - $cols)) as $budget
+        | [$s[] | .keep = (($budget * .v / $total | floor) - 1)] as $plan
+        | if ($plan | length) == 0 or any($plan[]; .keep < 2) then .
+          else reduce $plan[] as $p (.; .[$p.i].x |= mid($p.keep)) end
       end;
-    def drop_trailing_spacing: if length > 0 and .[-1].t == "s" and .[-1].sp then .[:-1] | drop_trailing_spacing else . end;
-    # Trailing separators go, and so does a trailing flex, whose padding would
-    # only fill the line with blanks.
-    def drop_trailing_seps: if length > 0 and (.[-1].t == "s" or .[-1].t == "f") then .[:-1] | drop_trailing_seps else . end;
-    reduce range(0; $items | length) as $i ([];
-      $items[$i] as $it
-      | if $it.t == "s" then
-          look($i - 1; false; false; false) as $r
-          | if $r == null then .
-            else (if $r.replaces and ($r.follows | not) then drop_trailing_spacing else . end) + [$it] end
-        elif $it.t == "f" then . + [$it]
-        elif ($it.x | length) > 0 then . + [$it]
-        else . end)
-  | drop_trailing_seps
-  | if $width == null then
-      . as $e | [range(0; length) as $i | $e[$i]
-        | select((.t == "s" and .sp and (($i > 0 and $e[$i - 1].t == "f") or ($e[$i + 1].t? == "f"))) | not)]
-    else . end
-  | select(length > 0)
+    # A flex with widgets on both sides needs one column between them.
+    def fits: $width == null
+      or (iw + (if any(range(1; length - 1) as $i | .[$i]; .t == "f") then 1 else 0 end)) <= $width;
 
   # Flex separators share the free width; without a known width each one
   # renders as a gray " | ".
-  | (if $width != null and any(.[]; .t == "f") then
-       (reduce .[] as $e ([[]]; if $e.t == "f" then . + [[]] else .[-1] += [$e] end)) as $parts
-       | ($parts | length - 1) as $nflex
-       | ([0, $width - ([$parts[][] | .x | vwidth] | add // 0)] | max) as $free
-       | [range(0; $parts | length) as $i
-           | $parts[$i][],
-             (if $i < $nflex then
-                {x: (($free / $nflex | floor) + (if $i < ($free % $nflex) then 1 else 0 end) | rep(" ")), c: null}
-              else empty end)]
-     else
-       map(if .t == "f" then {x: " | ", c: "90", sgr: true} else . end)
-     end) as $segments
+    def render:
+      (if $width != null and any(.[]; .t == "f") then
+         (reduce .[] as $e ([[]]; if $e.t == "f" then . + [[]] else .[-1] += [$e] end)) as $parts
+         | ($parts | length - 1) as $nflex
+         | ([0, $width - ([$parts[][] | .x | vwidth] | add // 0)] | max) as $free
+         | [range(0; $parts | length) as $i
+             | $parts[$i][],
+               (if $i < $nflex then
+                  {x: (($free / $nflex | floor) + (if $i < ($free % $nflex) then 1 else 0 end) | rep(" ")), c: null}
+                else empty end)]
+       else
+         map(if .t == "f" then {x: " | ", c: "90", sgr: true} else . end)
+       end) as $segments
+      | ($segments | map(.x) | join("")) as $plain
+      | select(($plain | gsub("^\\s+|\\s+$"; "")) != "")
+      | def open: if .c == null then "" elif .sgr then "\u001b[\(.c)m" else "\u001b[38;5;\(.c)m" end;
+        def close: if .c == null then "" else "\u001b[39m" end;
+        ($segments | map(open + .x + close) | join("")) as $line
+        | if $width != null and ($plain | vwidth) > $width then
+            if $width <= 3 then $width | rep(".")
+            else
+              # Cut at the last cluster that fits, then append "...".
+              ($width - 3) as $target
+              | (reduce $segments[] as $s ({out: "", w: 0, done: false};
+                  if .done then . else
+                    .out += ($s | open)
+                    | reduce ($s.x | clusters[]) as $cl (.;
+                        if .done then .
+                        elif .w + ($cl | cluster_width) > $target then .done = true
+                        else .out += ($cl | implode) | .w += ($cl | cluster_width) end)
+                    | if .done then . else .out += ($s | close) end
+                  end)) | .out + "..."
+            end
+          else $line end
+      | "\u001b[0m" + gsub(" "; " ");
 
-  | ($segments | map(.x) | join("")) as $plain
-  | select(($plain | gsub("^\\s+|\\s+$"; "")) != "")
-  | def open: if .c == null then "" elif .sgr then "\u001b[\(.c)m" else "\u001b[38;5;\(.c)m" end;
-    def close: if .c == null then "" else "\u001b[39m" end;
-    ($segments | map(open + .x + close) | join("")) as $line
-    | if $width != null and ($plain | vwidth) > $width then
-        if $width <= 3 then $width | rep(".")
-        else
-          # Cut at the last cluster that fits, then append "...".
-          ($width - 3) as $target
-          | (reduce $segments[] as $s ({out: "", w: 0, done: false};
-              if .done then . else
-                .out += ($s | open)
-                | reduce ($s.x | clusters[]) as $cl (.;
-                    if .done then .
-                    elif .w + ($cl | cluster_width) > $target then .done = true
-                    else .out += ($cl | implode) | .w += ($cl | cluster_width) end)
-                | if .done then . else .out += ($s | close) end
-              end)) | .out + "..."
-        end
-      else $line end
-  | "\u001b[0m" + gsub(" "; " ")
+  # A line that fits renders as before. One that does not switches to the
+  # narrow form and, if still too wide, wraps.
+    range(0; 3) as $i
+    | (build(false)[$i] | prune) as $full
+    | select($full | length > 0)
+    # At three columns or fewer each line stays one row of dots, as before.
+    | (if ($full | fits) or $width <= 3 then [$full]
+       else (build(true)[$i] | prune) as $c
+         | if $c | fits then [$c] else $c | wrap($width) end
+       end)[]
+    | shrink($width)
+    | render
   ' <<<"$input"
