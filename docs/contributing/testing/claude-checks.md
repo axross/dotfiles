@@ -18,16 +18,23 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Validate rendered JSON with `jq empty` and each script with `bash -n`. For each
 profile, list the rendered allowlist's artifact tools and compare the sorted
 result with the eighteen names that [Agent Sessions](../ai-agents/sessions.md#visual-deliverables)
-records; no other `mcp__claude-artifacts__` entry may appear:
+records; no other `mcp__claude-artifacts__` entry may appear. The comparison
+prints no difference and `allowlist rc=0` when the list matches:
 
 ```bash
-jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts__"))' "$check_home/.claude/settings.json" | sort
+expected=$(printf 'mcp__claude-artifacts__%s\n' \
+  copy_asset copy_file create_from_type describe_capabilities describe_type \
+  edit_version get_artifact guide list_artifacts list_files list_types \
+  publish_files publish_version read_artifact read_asset read_comments \
+  read_file upload_asset | sort)
+actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts__"))' \
+  "$check_home/.claude/settings.json" | sort)
+diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
-Verify a
-shell or hook change in a new shell or harness session with isolated state: a
-syntax check does not show that a hook finds mise or `jq` on the `PATH` Claude
-exports. Before executing the rendered status-line script, MUST prepare the
+Verify a shell or hook change in a new shell or harness session with isolated
+state: a syntax check does not show that a hook finds mise or `jq` on the `PATH`
+Claude exports. Before executing the rendered status-line script, MUST prepare the
 isolated fixture runtime with the following steps:
 
 1. Clear inherited values with `env -i`, set `HOME` and `CLAUDE_CONFIG_DIR` to

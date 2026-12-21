@@ -21,7 +21,7 @@ A visual deliverable is one of:
 
 It does not apply to:
 
-- a deliverable that belongs in a repository, which is project work;
+- a deliverable that is to be committed to a repository, which is project work. A UI option shown to the human for a choice is not that, even when it concerns a repository's UI;
 - a text answer or write-up, which stays in the reply;
 - a role, task or session mode that forbids external writes. A subagent prepares the files, and the session that speaks to the human publishes them;
 - a request for another tool or format, such as Figma or a PDF. That request prevails.
@@ -46,15 +46,15 @@ When these tools are deferred, load their schemas with ToolSearch. A deferred to
 
 Call `mcp__claude-artifacts__guide` before writing a page, and follow what it says about pages. Intent and topic are separate calls:
 
-- with `intent`, before the first page of a session: `design` for a UI design option, `other` for everything else;
+- with `intent`, before each new artifact: `design` for a UI design option, including a mockup of a dashboard, `other` for everything else;
 - with `topic: pages`, before the first publish;
 - with `topic: design`, before designing or restyling a page;
 - with `topic: diagrams`, before drawing a diagram.
 
 Choose the kind of page:
 
-- **UI design option or mockup.** Use the Design type. Create it with `create_from_type`, using `list_types` and `describe_type` as the guide directs. Edit its content files with `publish_files`, or with `edit_version` and `path`, and read them with `read_file`. Its instructions may also call `list_artifacts`, `upload_asset`, `copy_file`, `copy_asset` and `read_asset`.
-- **Everything else.** Use a plain page, including for charts, dashboards, diagrams and reports. When the `intent` answer names any other type (Data, Whiteboard, Docs, Sheets, Slides or another), publish a plain page instead and do not use that type.
+- **UI design option or mockup.** A design or mockup of a screen, including a dashboard layout, is a UI design option. Use the Design type. Create it with `create_from_type`, using `list_types` and `describe_type` as the guide directs. Edit its content files with `publish_files`, or with `edit_version` and `path`, and read them with `read_file`. Its instructions may also call `list_artifacts`, `upload_asset`, `copy_file`, `copy_asset` and `read_asset`.
+- **Everything else.** Use a plain page, including for a working chart, dashboard or data page, diagrams and reports. When the `intent` answer names any other type (Data, Whiteboard, Docs, Sheets, Slides or another), publish a plain page instead and do not use that type.
 
 For a plain page, write the page files in a working or scratch folder. Publish them with `publish_files`, or with `publish_version` for a single document. A page has one HTML entry point, plus any files it loads by relative path (CSS, JavaScript and images all worked). Scripts come only from the server's CDN allowlist, and a page makes no external fetch.
 
@@ -62,7 +62,7 @@ A plain page is self-contained. Read `describe_capabilities` only to learn what 
 
 To change a page, use `edit_version`, or republish with `slug` and `base_version`. The URL stays the same. Update only an artifact this session created, or one that `get_artifact` shows as `read: "owner"`. Any other artifact needs the human's request. Read the page's comments with `read_comments`.
 
-Visibility starts owner-only, and only the owner can share a page from claude.ai. Give the URL that the publish result returns, never one built from a pattern. It was observed as `https://claude.ai/artifact/<id>`.
+Visibility starts owner-only, and only the owner can share a page from claude.ai. Give the page's own URL as the Claude artifact tools return it for the page you published, never one built from a pattern. It was observed as `https://claude.ai/artifact/<id>`.
 
 ## Codex
 
@@ -75,9 +75,9 @@ Publish a ChatGPT Space Page. Load the Pages plugin's `pages:write-page` skill a
    - images as inline SVG or `data:` URIs;
    - scripts only from the Visualize CDN allowlist, and no `fetch`.
 
-Give the URL that the tool returns, never one built from a pattern. It was observed as `https://chatgpt.com/space/page_<hex>`. A new page is private to the account, with no shares.
+Give the page's own URL as the Pages tools return it for the page that `chatgpt_space_create_page` created, never one built from a pattern. It was observed as `https://chatgpt.com/space/page_<hex>`. A new page is private to the account, with no shares.
 
-Update only a page this session created. Any other page needs the human's request. Never call a tool that changes a page's sharing. Never use Sites, Visualize's inline-chat output or the `artifact` feature for this purpose. Sites deploys every change to production and its hosting is billed, and the other two returned no URL.
+Update only a page this session created. Any other page needs the human's request. Never call a tool that changes a page's sharing. Never use Sites, Visualize's inline-chat output or the `artifact` feature for this purpose. Sites deploys every change to production, and its hosting billing is planned from 2027-02-01. The other two returned no URL.
 
 ## Present the URL
 
