@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Agent Sessions"
-description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise, why the managed Claude settings allowlist the visual-deliverable tools and where subagent reference material lives."
+description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise, why the managed Claude settings allowlist the visual-deliverable tools, why the deployed visual-deliverable guidance is split by host and where subagent reference material lives."
 ---
 
 # Agent Sessions
@@ -9,7 +9,8 @@ description: "Select the intended checkout and understand the committed settings
 How contributors select this checkout and enter its change workflow, the
 settings file a Claude Code session reads, the project-entry hook, the
 visual-deliverable tools that the home `~/.claude/settings.json` allowlist
-(generated from `config/dot_claude/settings.json.tmpl`) covers, how mise
+(generated from `config/dot_claude/settings.json.tmpl`) covers, why the deployed
+visual-deliverable guidance is split by host, how mise
 reaches a local session, with a separate [subagent reference](./subagents.md) for pins,
 deny lists, posting conditions, missing definitions and delegation.
 
@@ -116,10 +117,40 @@ This repository commits no `.worktreeinclude`.
 
 ## Visual Deliverables
 
-The machine agreement's "Showing Visual Deliverables" section and the deployed
-`visual-deliverables.md` guide route a design option, an interactive report, a
-diagram or a chart to a private artifact page. This section keeps the reasons
-beside those decisions; the deployed guide does not link it.
+The machine agreement's "Showing Visual Deliverables" section routes a design
+option, an interactive report, a diagram or a chart to a private artifact page.
+The deployed guidance is split by host: a host-neutral core,
+`visual-deliverables.md`, and one route guide per host,
+`visual-deliverables-claude-code.md` and `visual-deliverables-codex.md`. This
+section keeps the reasons beside those decisions; the deployed guides do not link
+it.
+
+### Shared
+
+- **Why the guidance is split by host.** Claude Code must not have to read
+  Codex-specific text, and Codex must not have to read Claude Code-specific
+  text: each tool name, plugin, URL form and failure mode a host reads is
+  context it pays for and cannot act on, and it can follow it by mistake. The
+  core holds what is the same for both hosts (when it applies, what may go on a
+  page, the URL rule, the local-file fallback) and names only the two route
+  guides in its "Host route" section. Each route guide links back only to the
+  core and never to the other. The agreement, the core's "Host route" section,
+  the shared index and the checkout documents may name both hosts and both
+  route guides, because they only point to them. [Agreement
+  checks](../testing/agreement-checks.md#check-shared-agreement-text) tests that
+  no host's specifics leak into shared or the other host's text.
+- **Same content rule on every machine.** Any work content may be published
+  owner-only or personal, except secrets, credentials, other people's personal
+  data, content the human marked sensitive and content that a project or
+  employer policy forbids publishing. The maintainer chose this rule for the
+  work machine as well. Those exceptions prevail over publishing without
+  confirmation.
+- **Observed, 2026-12-21.**
+  - HTML, CSS, JavaScript and images rendered in a signed-in browser on both
+    hosts.
+  - Live agent behavior is checked after merge, out of tree, on one machine.
+
+### Claude Code
 
 - **Allowlist.** `config/dot_claude/settings.json.tmpl` allows eighteen
   `mcp__claude-artifacts__` tools, so publishing without a conversational
@@ -146,24 +177,21 @@ beside those decisions; the deployed guide does not link it.
   design options and plain HTML pages for everything else. The Data and
   Whiteboard types keep content in a database written with `db_write`, and
   reports and spreadsheets route to Claude Docs types, so none of them is used.
-- **Codex Sites is excluded.** Every Sites deploy goes to production, the git
-  push needed network approval outside the sandbox, and hosting billing is
-  planned from 2027-02-01. Codex uses Pages, which needed no plugin or
-  configuration change.
-- **Same content rule on every machine.** Any work content may be published
-  owner-only or personal, except secrets, credentials, other people's personal
-  data, content the human marked sensitive and content that a project or
-  employer policy forbids publishing. The maintainer chose this rule for the
-  work machine as well. Those exceptions prevail over publishing without
-  confirmation.
-- **Observed, 2026-12-21.**
-  - Claude Code 2.1.351 published `https://claude.ai/artifact/<id>` pages that
-    stayed at one URL across `edit_version` and read back as owner-only.
-  - Codex (codex-cli 0.178.0, Pages plugin 0.1.50) created
-    `https://chatgpt.com/space/page_<hex>` pages with `drive_scope=personal` and
-    no shares.
-  - HTML, CSS, JavaScript and images rendered in a signed-in browser.
-  - Live agent behavior is checked after merge, out of tree, on one machine.
+- **Observed, 2026-12-21.** Claude Code 2.1.351 published
+  `https://claude.ai/artifact/<id>` pages that stayed at one URL across
+  `edit_version` and read back as owner-only. The Design type was not
+  exercised.
+
+### Codex
+
+- **Sites is excluded.** Every Sites deploy goes to production, the git push
+  needed network approval outside the sandbox, and hosting billing is planned
+  from 2027-02-01. Codex uses Pages, which needed no plugin or configuration
+  change. Codex keeps its `on-request` approval policy, and no Codex
+  configuration changes.
+- **Observed, 2026-12-21.** codex-cli 0.178.0 with the Pages plugin 0.1.50
+  created `https://chatgpt.com/space/page_<hex>` pages with
+  `drive_scope=personal` and no shares.
 
 ## The Project-Entry Hook
 
