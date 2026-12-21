@@ -354,7 +354,7 @@ After interruption or context reset, use the recorded session ID with `rex windo
 
 ### Check the start
 
-A child can be created and still be unable to use its model. Wait for it in one script call of at most two minutes. The block below stops as soon as the pane shows the child's `child-session-ready` line, or text that looks like a model, sign-in or usage-limit error or a notice of another model, and otherwise after 110 seconds. It looks for that text outside messages with the word `MCP` or `retrying`, taking a line and the more deeply indented lines after it as one message. Give the call a tool timeout of at least two minutes. Set {{ if eq .chezmoi.os "windows" }}`$sessionId`, `$windowId` and `$id`{{ else }}`session_id`, `window_id` and `id`{{ end }} from the launch record in the same shell invocation as the block{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}.
+A child can be created and still be unable to use its model. Wait for it in one script call of at most two minutes. The block below stops as soon as the pane shows the child's `child-session-ready` line, or text that looks like a model, sign-in or usage-limit error or a notice of another model, and otherwise after 110 seconds. It looks for that text outside messages with the word `MCP`, `retrying` or `reconnecting`, taking a line and the more deeply indented lines after it as one message. Give the call a tool timeout of at least two minutes. Set {{ if eq .chezmoi.os "windows" }}`$sessionId`, `$windowId` and `$id`{{ else }}`session_id`, `window_id` and `id`{{ end }} from the launch record in the same shell invocation as the block{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -371,7 +371,7 @@ A child can be created and still be unable to use its model. Wait for it in one 
     foreach ($line in (@($screen) + '')) {
       $indent = $line.Length - $line.TrimStart().Length
       if (-not $line.Trim() -or -not $message -or $indent -le $base) {
-        if (($message -join ' ') -notmatch '(?<![\w/\\-])(mcp|retrying)(?![\w/\\-])') { $kept += $message }
+        if (($message -join ' ') -notmatch '(?<![\w/\\-])(mcp|retrying|reconnecting)(?![\w/\\-])') { $kept += $message }
         $message = @(); $base = $indent
       }
       if ($line.Trim()) { $message += $line }
@@ -396,7 +396,7 @@ A child can be created and still be unable to use its model. Wait for it in one 
   while [ "$SECONDS" -lt "$deadline" ]; do
     screen=$(rex capture -s "$session_id" -w "$window_id" -b "$id" --trim --unwrap) || { echo 'capture failed: follow Launch failure' >&2; exit 1; }
     kept=$(printf '%s\n' "$screen" | awk '
-      function flush() { if (tolower(message) !~ /(^|[^a-z0-9_\/-])(mcp|retrying)($|[^a-z0-9_\/-])/) printf "%s", message; message = "" }
+      function flush() { if (tolower(message) !~ /(^|[^a-z0-9_\/-])(mcp|retrying|reconnecting)($|[^a-z0-9_\/-])/) printf "%s", message; message = "" }
       !/[^[:space:]]/ { flush(); next }
       { match($0, /^[[:space:]]*/) }
       message == "" || RLENGTH <= base { flush(); base = RLENGTH }
