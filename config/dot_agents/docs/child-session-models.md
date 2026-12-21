@@ -46,9 +46,9 @@ early, which meets one condition at most.
 - The parent says its tier, pick and reason in one line.
 - A host, model or effort the human names takes precedence over the table.
 - When the human names only part, the parent takes the rest from the row's cell
-  that matches all of it: the First choice, or else the Fallback, which is then
-  not a fallback. When no cell matches, as with Codex for a High task, the parent
-  asks the human.
+  that matches the named host and model: the First choice, or else the Fallback,
+  which is then not a fallback. When no cell matches, as with Codex for a High
+  task, the parent asks the human. A named effort replaces that cell's effort.
 - A task between Low, Moderate and High takes the higher tier.
 - A High task that meets fewer than two Highest conditions is High.
 - When the parent cannot tell whether a High task meets two conditions, it
