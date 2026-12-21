@@ -12,6 +12,9 @@ Rex ([Child sessions in Rex](./contributing/ai-agents/child-sessions.md)). One
 managed setting causes this: `"tui": "fullscreen"` in `~/.claude/settings.json`
 (`config/dot_claude/settings.json.tmpl`, immediately before `"theme"`, where
 Claude Code writes it). No managed file sets `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`.
+On `axpc`, a Rex sign-in entry that still carries
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` keeps Rex-started commands classic until
+the [one-time step](#one-time-step-remove-the-classic-renderer-variable-from-the-rex-sign-in-entry).
 Claude Code's own automatic choices of the classic renderer still apply: tmux
 `-CC`, Windows over SSH, and a recorded failed fullscreen start. Screen-reader mode
 is classic either way, because it ignores the `tui` setting. A session that sets
@@ -47,8 +50,9 @@ codex-cli 0.178.0 and Rex 1.0.1 ([the evidence is a comment on the tracking issu
   visible screen at the new width and leaves the scrollback at the old width. On
   resize it cleared and redrew the 24 visible rows, with no full-screen clear and no
   scrollback clear, so the redraw starts in the middle of a paragraph at 78 columns
-  while the lines above it stay at 40. That matches the unnatural line breaks the
-  maintainer reported after moving a terminal between Rex macOS and Rex iOS.
+  while the lines above it stay at 40. That matches the unnatural line breaks that
+  [#80](https://github.com/axross/dotfiles/issues/80) describes after moving a
+  terminal between Rex macOS and Rex iOS.
 - **Claude Code fullscreen** uses the alternate screen and redraws everything. The
   screen, and the earlier text scrolled back inside the app, are at 78 columns.
 - **The maintainer's check.** The maintainer switched a Claude Code session with
@@ -84,8 +88,10 @@ Other choices:
 - **2026-12-21, [#80](https://github.com/axross/dotfiles/issues/80):** the
   maintainer moved to fullscreen everywhere, because the classic renderer leaves
   scrollback at the width it was printed at, which is wrong after a Rex terminal
-  moves between clients of different widths. #80 removed those variables and the
-  Rex exception.
+  moves between clients of different widths. #80 removed the `.zshenv` and PowerShell
+  profile settings and the Rex exception, and added the
+  [one-time step](#one-time-step-remove-the-classic-renderer-variable-from-the-rex-sign-in-entry)
+  for the Rex sign-in entry on `axpc`.
 
 ## Windows
 

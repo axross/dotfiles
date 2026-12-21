@@ -247,12 +247,14 @@ remain unverified.
 Fullscreen children and parent, observed on `axmb` on 2026-12-21 with rex 1.0.1,
 Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
 
+- Both children were made fullscreen by launch overrides; their `/tui` was not
+  read.
 - A fullscreen Claude Code child's report reached the parent and was submitted.
-- A fullscreen Codex child stopped at its approval prompt for the Rex socket and
-  did not send its report.
-- A capture held only the child's visible screen. At about 42 columns each
-  child's TUI wrapped its report line over three lines, and the protocol's marker
-  check, which removes whitespace, found the wrapped marker for both children.
+- A fullscreen Codex child wrote its report line on its own screen, then stopped
+  at its approval prompt for the Rex socket and did not send it.
+- Each child's capture returned 28 lines. At about 42 columns each child's TUI
+  wrapped its report line over three lines, and the protocol's marker check,
+  which removes whitespace, found the wrapped marker on both children's screens.
 - The input-box check's output against the fullscreen parent was not recorded.
 
 The maintainer watched both children draw correctly and accepted this check as
