@@ -90,10 +90,9 @@ already at that path. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#apply-on-the-runs-own-machine).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
-the Apple silicon Homebrew path `/opt/homebrew`. It also exports
-`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` when `REX_BLOCK` is set, so that Claude
-Code starts in the classic TUI inside Rex ([why, and which starts are
-covered](./claude-code-tui.md)).
+the Apple silicon Homebrew path `/opt/homebrew`. It sets no Claude Code
+variable: Claude Code starts in its fullscreen TUI inside Rex too
+([why](./claude-code-tui.md)).
 
 Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
@@ -117,11 +116,10 @@ that includes it, so `chezmoi edit` of a profile opens that include template,
 not the body. One body keeps the two profiles from drifting apart, which two
 copies would allow unless a manual `cmp` caught it, and it follows the
 lockfile include above rather than a template under `.chezmoitemplates/`,
-which holds reusable template helpers. The body first sets two
-Claude Code variables, ahead of the tool blocks so that an error in one cannot
-skip them: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` to `1` only when `REX_BLOCK` is
-set, and `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` to `1` always
-([why](./claude-code-tui.md)). It then starts Starship and activates mise, each only when the
+which holds reusable template helpers. The body first sets one
+Claude Code variable, ahead of the tool blocks so that an error in one cannot
+skip it: `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` to `1` always
+([why](./claude-code-tui.md#cost-of-the-repaint-variable)). It then starts Starship and activates mise, each only when the
 command exists, so a shell opened before `winget configure` has installed them
 starts without errors. In Windows PowerShell 5.1 it also sets
 `MISE_PWSH_CHPWD_WARNING` to `0`, because mise has no `cd` hook there and
@@ -171,7 +169,7 @@ The modifier manages these common preferences:
 | Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
-| Terminal UI | `fullscreen_transcript = false` and `alternate_screen = "never"` under `[tui]`: Codex starts inline ([why, and what this does not cover](./codex-tui.md)). |
+| Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
