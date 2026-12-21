@@ -25,7 +25,7 @@ A Pages tool that has not been loaded yet (deferred tool discovery) is not an un
 
 ## URL and visibility
 
-Give the page's own URL as the Pages tools return it for the page that `chatgpt_space_create_page` created, never one built from a pattern. It was observed as `https://chatgpt.com/space/page_<hex>`. A new page is private to the account, with no shares.
+Give the page's own URL as the Pages tools return it for the page that `chatgpt_space_create_page` created. It was observed as `https://chatgpt.com/space/page_<hex>`. A new page is private to the account, with no shares.
 
 Update only a page this session created. Any other page needs the human's request. Never call a tool that changes a page's sharing.
 

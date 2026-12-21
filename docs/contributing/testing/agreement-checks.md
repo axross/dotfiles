@@ -237,20 +237,21 @@ if [ "$host_rc" -eq 0 ]; then
   check_absent -niE 'claude|toolsearch|visual-deliverables-claude-code' "$host_codex" || host_rc=1
   core_body=$(awk '/^## Host route/{skip=1;next} /^## /{skip=0} !skip' "$host_core") || host_rc=1
   test -n "$core_body" || { echo 'empty core body'; host_rc=1; }
-  check_absent -niE 'claude|codex|chatgpt|mcp__|toolsearch|drive_scope|visual-deliverables-' <<< "$core_body" || host_rc=1
+  check_absent -niE 'claude|codex|chatgpt|mcp__|toolsearch|drive_scope|visualize|write-page|visual-deliverables-' <<< "$core_body" || host_rc=1
   check_absent -nE 'Pages|Sites' <<< "$core_body" || host_rc=1
   agreement_section=$(awk '/^## Showing Visual Deliverables/{f=1;next} f&&/^## /{exit} f' "$check_home/.agents/AGENTS.md") || host_rc=1
   test -n "$agreement_section" || { echo 'empty agreement section'; host_rc=1; }
-  check_absent -niE 'claude-artifacts|mcp__|toolsearch|chatgpt|drive_scope' <<< "$agreement_section" || host_rc=1
+  check_absent -niE 'claude-artifacts|mcp__|toolsearch|chatgpt|drive_scope|visualize|write-page' <<< "$agreement_section" || host_rc=1
   check_absent -nE 'Pages|Sites' <<< "$agreement_section" || host_rc=1
   check_absent -niF 'visual-deliverables-codex' "$check_home/.claude/CLAUDE.md" || host_rc=1
-  for pointer in "$check_home/.claude/CLAUDE.md:](~/.agents/docs/visual-deliverables.md)" \
-    "$check_home/.claude/CLAUDE.md:](~/.agents/docs/visual-deliverables-claude-code.md)" \
-    "$check_home/.agents/docs/index.md:](./visual-deliverables-claude-code.md)" \
-    "$check_home/.agents/docs/index.md:](./visual-deliverables-codex.md)"; do
-    test "$(grep -cF -- "${pointer#*:}" "${pointer%%:*}" || true)" = 1 ||
-      { echo "expected one pointer: $pointer"; host_rc=1; }
-  done
+  check_pointer() {
+    test "$(grep -cF -- "$2" "$1" || true)" = 1 ||
+      { echo "expected one pointer: $2 in $1"; return 1; }
+  }
+  check_pointer "$check_home/.claude/CLAUDE.md" '](~/.agents/docs/visual-deliverables.md)' || host_rc=1
+  check_pointer "$check_home/.claude/CLAUDE.md" '](~/.agents/docs/visual-deliverables-claude-code.md)' || host_rc=1
+  check_pointer "$check_home/.agents/docs/index.md" '](./visual-deliverables-claude-code.md)' || host_rc=1
+  check_pointer "$check_home/.agents/docs/index.md" '](./visual-deliverables-codex.md)' || host_rc=1
 fi
 (exit "$host_rc")
 ```

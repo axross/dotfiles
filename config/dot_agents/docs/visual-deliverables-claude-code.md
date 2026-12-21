@@ -38,7 +38,7 @@ To change a page, use `edit_version`, or republish with `slug` and `base_version
 
 ## URL and visibility
 
-Visibility starts owner-only, and only the owner can share a page from claude.ai. Give the page's own URL as the artifact tools return it for the page you published, never one built from a pattern. It was observed as `https://claude.ai/artifact/<id>`.
+Visibility starts owner-only, and only the owner can share a page from claude.ai. Give the page's own URL as the artifact tools return it for the page you published. It was observed as `https://claude.ai/artifact/<id>`.
 
 ## When the route is unavailable
 
