@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Agent Sessions"
-description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise and where subagent reference material lives."
+description: "Select the intended checkout and understand the committed settings file, the project-entry hook, how the global session-start hook supplies mise, why the managed Claude settings allowlist the visual-deliverable tools and where subagent reference material lives."
 ---
 
 # Agent Sessions
@@ -111,6 +111,20 @@ This repository commits no `.worktreeinclude`.
 
 `~/.claude/settings.json` is a different file: the home-directory settings that
 `config/dot_claude/settings.json.tmpl` generates, unaffected by the project file.
+
+## Visual deliverables
+
+The machine agreement's "Showing Visual Deliverables" section and the deployed
+`visual-deliverables.md` guide route a design option, an interactive report, a
+diagram or a chart to a private artifact page. This section keeps the reasons
+beside those decisions; the deployed guide does not link it.
+
+- **Allowlist.** `config/dot_claude/settings.json.tmpl` allows eighteen `mcp__claude-artifacts__` tools, so publishing without a conversational confirmation also raises no permission prompt. They are `guide`, `publish_files`, `publish_version`, `edit_version`, `get_artifact`, `read_artifact`, `list_files`, `read_comments`, the Design type's `create_from_type`, `list_types`, `describe_type` and `read_file`, and `list_artifacts`, `upload_asset`, `copy_file`, `copy_asset`, `describe_capabilities` and `read_asset`, which the Design type's own instructions and the server's capability notes call. Deletion, `db_*`, capability declaration and comment replies still prompt, because the guide does not use them. [Claude checks](../testing/claude-checks.md#claude-settings-hooks-and-status-line) holds the query that lists the rendered entries.
+- **Accepted residual risk.** The allowlist is user-level, so a read-only role such as a reviewer or investigator subagent could publish without a prompt, and `publish_files`, `publish_version` and `edit_version` can also change an artifact of the organization that the user can edit. The role definitions are byte-protected and stay unchanged, so the no-publish limit for those roles and the owner-only update limit stay instructions.
+- **Design type plus plain pages.** Claude Code uses the Design type for UI design options and plain HTML pages for everything else. The Data and Whiteboard types keep content in a database written with `db_write`, and reports and spreadsheets route to Claude Docs types, so none of them is used.
+- **Codex Sites is excluded.** Every Sites deploy goes to production, the git push needed network approval outside the sandbox, and hosting billing is planned from 2027-02-01. Codex uses Pages, which needed no plugin or configuration change.
+- **Same content rule on every machine.** Any work content may be published owner-only or personal, except secrets, credentials, other people's personal data, content the human marked sensitive and content that a project or employer policy forbids publishing. The maintainer chose this rule for the work machine as well. Those exceptions prevail over publishing without confirmation.
+- **Observed, 2026-12-21.** Claude Code 2.1.351 published `https://claude.ai/artifact/<id>` pages that stayed at one URL across `edit_version` and read back as owner-only. Codex (codex-cli 0.178.0, Pages plugin 0.1.50) created `https://chatgpt.com/space/page_<hex>` pages with `drive_scope=personal` and no shares. HTML, CSS, JavaScript and images rendered in a signed-in browser. Live agent behavior is checked after merge, out of tree, on one machine.
 
 ## The Project-Entry Hook
 

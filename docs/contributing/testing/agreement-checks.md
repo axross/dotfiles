@@ -40,7 +40,8 @@ if [ "$machine" != pbmb ]; then
     "$check_home/.agents/docs/installing-tools.md" \
     "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
-    "$check_home/.agents/docs/codex-questions.md"
+    "$check_home/.agents/docs/codex-questions.md" \
+    "$check_home/.agents/docs/visual-deliverables.md"
 fi
 ```
 
@@ -162,8 +163,8 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
-Check the naming, installation, GitHub wait, disposable-directory and Codex
-reply guides on all three machines, using the helper defined above.
+Check the naming, installation, GitHub wait, disposable-directory, Codex
+reply and visual-deliverables guides on all three machines, using the helper defined above.
 The link check saves grep output before filtering permitted home-relative links
 so a failed read cannot become a clean result. Extract links individually so
 a permitted link cannot hide another link on the same line.
@@ -174,14 +175,16 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
   "$check_home/.agents/docs/installing-tools.md" \
   "$check_home/.agents/docs/github-waits.md" \
   "$check_home/.agents/docs/mise-disposable-directories.md" \
-  "$check_home/.agents/docs/codex-questions.md" && {
+  "$check_home/.agents/docs/codex-questions.md" \
+  "$check_home/.agents/docs/visual-deliverables.md" && {
   query_rc=0
   doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
     "$check_home/.agents/docs/rex-naming.md" \
     "$check_home/.agents/docs/installing-tools.md" \
     "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
-    "$check_home/.agents/docs/codex-questions.md") || query_rc=$?
+    "$check_home/.agents/docs/codex-questions.md" \
+    "$check_home/.agents/docs/visual-deliverables.md") || query_rc=$?
   if [ "$query_rc" -eq 0 ]; then
     check_absent -vF '](~/.agents/docs/' <<< "$doc_links"
   elif [ "$query_rc" -eq 1 ]; then

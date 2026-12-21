@@ -15,7 +15,16 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Validate rendered JSON with `jq empty` and each script with `bash -n`. Verify a
+Validate rendered JSON with `jq empty` and each script with `bash -n`. For each
+profile, list the rendered allowlist's artifact tools and compare the sorted
+result with the eighteen names that [Agent Sessions](../ai-agents/sessions.md#visual-deliverables)
+records; no other `mcp__claude-artifacts__` entry may appear:
+
+```bash
+jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts__"))' "$check_home/.claude/settings.json" | sort
+```
+
+Verify a
 shell or hook change in a new shell or harness session with isolated state: a
 syntax check does not show that a hook finds mise or `jq` on the `PATH` Claude
 exports. Before executing the rendered status-line script, MUST prepare the
