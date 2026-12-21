@@ -72,8 +72,9 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 
 [Child session models](../../../config/dot_agents/docs/child-session-models.md),
 deployed as `~/.agents/docs/child-session-models.md`, owns the tiers and their
-current values; the values below record the choice as it was made. The
-maintainer decided:
+current values; the values below record the choice as it was made. Two parts of
+the superseded bullet still hold: the parent judges the task's complexity, and a
+host, model or effort the human names takes precedence. The maintainer decided:
 
 | Tier | First choice | Fallback |
 | --- | --- | --- |
