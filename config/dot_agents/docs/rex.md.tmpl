@@ -354,7 +354,7 @@ After interruption or context reset, use the recorded session ID with `rex windo
 
 ### Check the start
 
-A child can be created and still be unable to use its model. Wait for it in one script call of at most two minutes. The block below stops as soon as the pane shows the child's `child-session-ready` line, or text that looks like a model, sign-in or usage-limit error or a notice of another model, and otherwise after 110 seconds. It looks for that text outside messages that name MCP, taking a line and the more deeply indented lines after it as one message. Give the call a tool timeout of at least two minutes. Set {{ if eq .chezmoi.os "windows" }}`$sessionId`, `$windowId` and `$id`{{ else }}`session_id`, `window_id` and `id`{{ end }} from the launch record in the same shell invocation as the block{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}.
+A child can be created and still be unable to use its model. Wait for it in one script call of at most two minutes. The block below stops as soon as the pane shows the child's `child-session-ready` line, or text that looks like a model, sign-in or usage-limit error or a notice of another model, and otherwise after 110 seconds. It looks for that text outside messages with the word `MCP` or `retrying`, taking a line and the more deeply indented lines after it as one message. Give the call a tool timeout of at least two minutes. Set {{ if eq .chezmoi.os "windows" }}`$sessionId`, `$windowId` and `$id`{{ else }}`session_id`, `window_id` and `id`{{ end }} from the launch record in the same shell invocation as the block{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -371,7 +371,7 @@ A child can be created and still be unable to use its model. Wait for it in one 
     foreach ($line in (@($screen) + '')) {
       $indent = $line.Length - $line.TrimStart().Length
       if (-not $line.Trim() -or -not $message -or $indent -le $base) {
-        if (($message -join ' ') -notmatch 'mcp') { $kept += $message }
+        if (($message -join ' ') -notmatch '(?<![\w/\\-])(mcp|retrying)(?![\w/\\-])') { $kept += $message }
         $message = @(); $base = $indent
       }
       if ($line.Trim()) { $message += $line }
@@ -396,7 +396,7 @@ A child can be created and still be unable to use its model. Wait for it in one 
   while [ "$SECONDS" -lt "$deadline" ]; do
     screen=$(rex capture -s "$session_id" -w "$window_id" -b "$id" --trim --unwrap) || { echo 'capture failed: follow Launch failure' >&2; exit 1; }
     kept=$(printf '%s\n' "$screen" | awk '
-      function flush() { if (tolower(message) !~ /mcp/) printf "%s", message; message = "" }
+      function flush() { if (tolower(message) !~ /(^|[^a-z0-9_\/-])(mcp|retrying)($|[^a-z0-9_\/-])/) printf "%s", message; message = "" }
       !/[^[:space:]]/ { flush(); next }
       { match($0, /^[[:space:]]*/) }
       message == "" || RLENGTH <= base { flush(); base = RLENGTH }
@@ -538,12 +538,12 @@ On a creation timeout, interrupted launch or failed rename, reconcile IDs and ow
 
 ### A child that cannot use its model
 
-A child that started but, as the [start check](#check-the-start) shows, cannot use its model is a failed launch. The parent handles it here, not under [Clean up](#clean-up): those steps require a report marker that such a child never prints, and one row of the decision table keeps the branch, which would make the relaunch's `git worktree add -b` fail.
+A child that started but, as the [start check](#check-the-start) shows, cannot use its model is a failed launch. The parent handles it here, not under [Clean up](#clean-up): those steps start from a report that such a child never sends, and one row of the decision table keeps the branch, which would make the relaunch's `git worktree add -b` fail.
 
 1. Inspect the child's block with its recorded session and window IDs, confirm its membership, and close only that block with `rex block close -s <session-id> -w <window-id> <id>`. Preserve every other pane. If the block cannot be verified, preserve everything and ask the human.
-2. Prove that the child is gone, as step 3 of [Clean up](#clean-up) requires after a close: with the recorded parent scope confirmed, the scoped `rex block inspect` of the child exits 3, and the all-session listing, `rex block ls -A -q --short=false`, passes that step's checks and lacks the child. Apply only that proof, not the step's block, which requires a report marker. If absence is not proven, keep the worktree, the branch and the brief, do not launch again, and ask the human.
+2. Prove that the child is gone: run the step 3 block of [Clean up](#clean-up), set up as that section says. With the child closed, the block skips its report marker check and proves absence; when it prints `pane gone`, continue with step 3 below. If it stops, keep the worktree, the branch and the brief, do not launch again, and ask the human.
 3. Check that the recorded worktree is clean, as [Reading the state](#reading-the-state) defines, and that the recorded branch has no commit of its own: `git rev-list --count <base>..<branch>` prints `0`, where `<base>` is the ref the worktree was created from.
-4. When both hold, remove the worktree with `git worktree remove <path>`, never `--force`, then delete the branch, if the parent created it, with `git branch -D <branch>`, and remove the brief file. Keep the first launch's `root existed` record. Then follow the guide's [fallback rules](./child-session-models.md#fall-back): the row's fallback replaces only the row's own first choice, so ask the human when what the human named is unavailable, when the row has no fallback or when the fallback is also unavailable.
+4. When both hold, remove the worktree with `git worktree remove <path>`, never `--force`, then delete the branch, if the parent created it, with `git branch -D <branch>`, and remove the brief file. Keep the first launch's `root existed` record. Then follow the guide's [fallback rules](./child-session-models.md#fall-back): the row's fallback replaces only the row's own first choice and never changes what the human named, so ask the human when it would, when the row has no fallback or when the fallback is also unavailable.
 5. When the worktree has a change, the branch has a commit, or either cannot be checked, keep the worktree, the branch and the brief, and ask the human before anything else.
 
 ## Clean up

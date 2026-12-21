@@ -44,9 +44,11 @@ early, which meets one condition at most.
 
 - The parent MUST judge the tier before the work starts.
 - The parent says its tier, pick and reason in one line.
-- A host, model or effort the human names takes precedence over the table. When
-  the human names only part and the row cannot supply the rest, as with Codex for
-  a High task, the parent asks for it.
+- A host, model or effort the human names takes precedence over the table.
+- When the human names only part, the parent takes the rest from the row's cell
+  that matches all of it: the First choice, or else the Fallback, which is then
+  not a fallback. When no cell matches, as with Codex for a High task, the parent
+  asks the human.
 - A task between Low, Moderate and High takes the higher tier.
 - A High task that meets fewer than two Highest conditions is High.
 - When the parent cannot tell whether a High task meets two conditions, it
@@ -66,8 +68,8 @@ and the High row as the alternative.
   as a missing CLI, an unlisted model, a sign-in failure or a usage limit. The
   parent says that it fell back and why. A wish for a cheaper or faster model is
   not a reason.
-- The row's fallback replaces only the row's own first choice. When the host,
-  model or effort the human named is unavailable, the parent asks the human.
+- The row's fallback replaces only the row's own first choice and never changes
+  anything the human named. If it would, the parent asks the human.
 - If a launch was already attempted, the parent first reconciles it under the Rex
   guide's [launch failure](./rex.md#launch-failure) steps, so that the task never
   runs twice.
