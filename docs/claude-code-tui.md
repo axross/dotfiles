@@ -118,7 +118,7 @@ variable's documented purpose and is unverified: no Windows child has been run.
 #39 asked for a manual step outside chezmoi on a Windows machine that runs Rex:
 installing the Rex server's sign-in entry with `--env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
 so that commands Rex starts carried the variable. A configuration apply never
-changes that entry, so on a machine where the step was done (`axpc`, on
+changes that entry, so on a machine where the step was done (`axpc`, reported
 2026-12-15) it keeps the variable until this step removes it, and every command
 Rex starts there, including a Claude Code child, is still classic. The step
 applies once per such machine. It is documentation, not exercised, until `axpc`
@@ -154,7 +154,7 @@ runs it.
    Rex's sessions, including the terminal that typed the command and any agent
    session there. The route that added the variable was `rex server stop`
    followed by `rex server install --user` from outside Rex (maintainer's report on
-   `axpc`, 2026-12-15; its order relative to the reads is not recorded). Rex's Windows
+   `axpc`, 2026-12-15; the date it ran, and its order, are not recorded). Rex's Windows
    documentation says a server's environment is applied only when a new server
    starts (windows/running.md, read 2026-12-15, documentation version not
    recorded).

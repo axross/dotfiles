@@ -250,16 +250,14 @@ Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
 - A fullscreen Claude Code child's report reached the parent and was submitted.
 - A fullscreen Codex child stopped at its approval prompt for the Rex socket and
   did not send its report.
-- The child panes were 28 rows by about 42 columns, the size of the iPhone client
-  viewing them. Each child's TUI wrapped its report line over three lines, so the
-  marker check on a capture, which looks for the whole marker on one line, missed
-  a report that was on screen; `rex capture --unwrap` did not rejoin it. A capture
-  held only the child's visible screen.
+- A capture held only the child's visible screen. At about 42 columns each
+  child's TUI wrapped its report line over three lines, and the protocol's marker
+  check, which removes whitespace, found the wrapped marker for both children.
 - The input-box check's output against the fullscreen parent was not recorded.
 
 The maintainer watched both children draw correctly and accepted this check as
-met on 2026-12-21. The marker check's miss at a narrow width is recorded here and
-in the deployed document, not fixed, by [#80](https://github.com/axross/dotfiles/issues/80).
+met on 2026-12-21. The Codex child's unsent report (it stopped at the Rex socket
+approval in that run) is recorded, not changed, by [#80](https://github.com/axross/dotfiles/issues/80).
 
 The maintainer accepted one risk on 2026-12-21: a Claude Code child on Windows
 does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a

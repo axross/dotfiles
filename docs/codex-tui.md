@@ -13,11 +13,10 @@ session that a parent starts in Rex ([Child sessions in
 Rex](./contributing/ai-agents/child-sessions.md)). Codex can skip the alternate
 screen by itself in some terminals; this page does not list the cases.
 
-The fullscreen default is read from the Codex 0.177.4 source. The default itself
-was not observed on this page's machines, because the 2026-12-21 check below
-started Codex with both keys set by `-c`. The check after the apply, with
-neither key set, is the observation. A machine whose `/tui` shows "Scrollback"
-with neither key set does not match this page.
+The fullscreen default is unobserved on this page's machines, because the
+2026-12-21 check below started Codex with both keys set by `-c`. The `/tui` check
+after the apply, with neither key set, is the first observation. A machine whose
+`/tui` shows "Scrollback" with neither key set does not match this page.
 
 ## One-time removal of the inline values
 
@@ -47,11 +46,10 @@ shows as drift in `chezmoi diff`, and the next apply removes it.
 
 ## Sidebar
 
-The configuration does not manage `tui.sidebar_width_percent`, which only the
-fullscreen TUI uses. The maintainer decided on 2026-12-21 not to manage it again
-after the fullscreen move; an earlier version stopped managing it on 2026-12-16
-(see [History](#history)). A value already in a machine's file stays as a local
-value.
+The configuration does not manage `tui.sidebar_width_percent`. The maintainer
+decided on 2026-12-21 not to manage it again after the fullscreen move; an
+earlier version stopped managing it on 2026-12-16 (see [History](#history)). A
+value already in a machine's file stays as a local value.
 
 ## Why
 
