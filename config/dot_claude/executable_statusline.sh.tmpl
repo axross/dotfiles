@@ -494,8 +494,8 @@ jq -r \
             | select((.t == "s" and .sp and (($i > 0 and $e[$i - 1].t == "f") or ($e[$i + 1].t? == "f"))) | not)]
         else . end;
 
-  # Wrapping: a row may break only at a " " or "|" separator, which is then
-  # not printed; widgets joined by "-" stay on one row. The right-aligned part
+  # Wrapping: a row may break only at a "|" separator, which is then not
+  # printed; widgets joined by " " or "-" stay on one row. The right-aligned part
   # after a flex follows the last left-hand row when a space still separates
   # them, and otherwise takes rows of its own, still right-aligned.
     def iw: [.[] | select(.t != "f") | .x | vwidth] | add // 0;
