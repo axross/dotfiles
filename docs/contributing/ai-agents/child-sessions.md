@@ -244,10 +244,22 @@ prompt. The tracking issue's run state records the case list. The Windows
 round trip on `axpc` and the cases the deployed document lists as untested
 remain unverified.
 
-Fullscreen children and parent, observed on `axmb` on 2026-12-21 (Claude Code and
-codex-cli versions as recorded with the observations):
+Fullscreen children and parent, observed on `axmb` on 2026-12-21 with rex 1.0.1,
+Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
 
-<!-- STEP2: what goes here -->
+- A fullscreen Claude Code child's report reached the parent and was submitted.
+- A fullscreen Codex child stopped at its approval prompt for the Rex socket and
+  did not send its report.
+- The child panes were 28 rows by about 42 columns, the size of the iPhone client
+  viewing them. Each child's TUI wrapped its report line over three lines, so the
+  marker check on a capture, which looks for the whole marker on one line, missed
+  a report that was on screen; `rex capture --unwrap` did not rejoin it. A capture
+  held only the child's visible screen.
+- The input-box check's output against the fullscreen parent was not recorded.
+
+The maintainer watched both children draw correctly and accepted this check as
+met on 2026-12-21. The marker check's miss at a narrow width is recorded here and
+in the deployed document, not fixed, by [#80](https://github.com/axross/dotfiles/issues/80).
 
 The maintainer accepted one risk on 2026-12-21: a Claude Code child on Windows
 does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a
