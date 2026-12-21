@@ -146,6 +146,17 @@ subscription reuse and the cases where polling is permitted.
 - MUST ask a concrete question whenever progress depends on a product, platform, privacy, compatibility, or scope decision that local context cannot settle.
 - MUST report at completion whether skill maintenance was performed, skipped, or blocked. [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns what else that summary carries.
 
+## Showing Visual Deliverables
+
+A visual deliverable is one the human should look at or interact with rather than read as text or code: a UI design option, an interactive or multi-view report, a diagram beyond a short Mermaid block, or a chart or data view.
+
+**Guidelines:**
+
+- MUST read [Showing visual deliverables](~/.agents/docs/visual-deliverables.md) before producing one, and follow it.
+- MUST publish it through the host route that guide names, at owner-only or personal visibility, without a conversational confirmation, and MUST NOT widen who can see it.
+- MUST give the full returned URL as plain text in an ordinary message, in every turn that creates or changes a page, after the last publish call and before any question. A URL only inside a question prompt, an option label or tool output does not count.
+- MUST NOT publish secrets, credentials, other people's personal data, content the human marked sensitive or content a project or employer policy forbids publishing; build a local file instead. A text answer or repository work is not a visual deliverable, a role or session that forbids external writes prevails, and an explicit request for another tool or format prevails.
+
 ## Host Routing
 
 - **Claude Code:** `~/.claude/CLAUDE.md` imports this file and holds the Claude Code mechanics for meeting it.
