@@ -28,7 +28,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has twenty-six files on each Mac and twenty-four on `axpc`.
+   - The managed list has twenty-eight files on each Mac and twenty-six on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list.

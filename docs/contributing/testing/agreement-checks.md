@@ -41,7 +41,9 @@ if [ "$machine" != pbmb ]; then
     "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md" \
-    "$check_home/.agents/docs/visual-deliverables.md"
+    "$check_home/.agents/docs/visual-deliverables.md" \
+    "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
+    "$check_home/.agents/docs/visual-deliverables-codex.md"
 fi
 ```
 
@@ -164,7 +166,7 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
 Check the naming, installation, GitHub wait, disposable-directory, Codex
-reply and visual-deliverables guides on all three machines, using the helper defined above.
+reply and the three visual-deliverables guides on all three machines, using the helper defined above.
 The link check saves grep output before filtering permitted home-relative links
 so a failed read cannot become a clean result. Extract links individually so
 a permitted link cannot hide another link on the same line.
@@ -176,7 +178,9 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
   "$check_home/.agents/docs/github-waits.md" \
   "$check_home/.agents/docs/mise-disposable-directories.md" \
   "$check_home/.agents/docs/codex-questions.md" \
-  "$check_home/.agents/docs/visual-deliverables.md" && {
+  "$check_home/.agents/docs/visual-deliverables.md" \
+  "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
+  "$check_home/.agents/docs/visual-deliverables-codex.md" && {
   query_rc=0
   doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
     "$check_home/.agents/docs/rex-naming.md" \
@@ -184,7 +188,9 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
     "$check_home/.agents/docs/github-waits.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/codex-questions.md" \
-    "$check_home/.agents/docs/visual-deliverables.md") || query_rc=$?
+    "$check_home/.agents/docs/visual-deliverables.md" \
+    "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
+    "$check_home/.agents/docs/visual-deliverables-codex.md") || query_rc=$?
   if [ "$query_rc" -eq 0 ]; then
     check_absent -vF '](~/.agents/docs/' <<< "$doc_links"
   elif [ "$query_rc" -eq 1 ]; then
@@ -198,6 +204,52 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
 
 Expect `clean` from both checks. Treat every match or query error as a failed
 check and resolve it before proceeding.
+
+Each host reads only its own visual-deliverables route guide, so the text a host
+reads must not carry the other host's specifics. Check this on all three
+machines, after asserting that the three rendered guides exist. The Claude Code
+route guide must not mention Codex, ChatGPT, Visualize, `drive_scope`,
+`write-page`, the Codex route guide or, case-sensitively, the Pages plugin or
+Sites. The Codex route guide must not mention Claude, ToolSearch or the Claude
+Code route guide. The core, with its "Host route" section removed, and the
+agreement's "Showing Visual Deliverables" section must name no host tool,
+plugin or URL form. The deployed `~/.claude/CLAUDE.md` bullet links the core and
+the Claude Code route guide and not the Codex one, and the index links each
+route guide once. The shared index, agreement and core's "Host route" section
+may name both hosts and both route guides, because they only point to them.
+Every line must print `clean`, and the last status must be 0:
+
+```bash
+host_core="$check_home/.agents/docs/visual-deliverables.md"
+host_claude="$check_home/.agents/docs/visual-deliverables-claude-code.md"
+host_codex="$check_home/.agents/docs/visual-deliverables-codex.md"
+host_rc=0
+for guide in "$host_core" "$host_claude" "$host_codex"; do
+  test -s "$guide" || { echo "missing or empty: $guide"; host_rc=1; }
+done
+if [ "$host_rc" -eq 0 ]; then
+  check_absent -niE 'codex|chatgpt|visualize|drive_scope|write-page|visual-deliverables-codex' "$host_claude" || host_rc=1
+  check_absent -nE 'Pages plugin|Sites' "$host_claude" || host_rc=1
+  check_absent -niE 'claude|toolsearch|visual-deliverables-claude-code' "$host_codex" || host_rc=1
+  core_body=$(awk '/^## Host route/{skip=1;next} /^## /{skip=0} !skip' "$host_core") || host_rc=1
+  test -n "$core_body" || { echo 'empty core body'; host_rc=1; }
+  check_absent -niE 'claude|codex|chatgpt|mcp__|toolsearch|drive_scope|visual-deliverables-' <<< "$core_body" || host_rc=1
+  check_absent -nE 'Pages|Sites' <<< "$core_body" || host_rc=1
+  agreement_section=$(awk '/^## Showing Visual Deliverables/{f=1;next} f&&/^## /{exit} f' "$check_home/.agents/AGENTS.md") || host_rc=1
+  test -n "$agreement_section" || { echo 'empty agreement section'; host_rc=1; }
+  check_absent -niE 'claude-artifacts|mcp__|toolsearch|chatgpt|drive_scope' <<< "$agreement_section" || host_rc=1
+  check_absent -nE 'Pages|Sites' <<< "$agreement_section" || host_rc=1
+  check_absent -niF 'visual-deliverables-codex' "$check_home/.claude/CLAUDE.md" || host_rc=1
+  for pointer in "$check_home/.claude/CLAUDE.md:](~/.agents/docs/visual-deliverables.md)" \
+    "$check_home/.claude/CLAUDE.md:](~/.agents/docs/visual-deliverables-claude-code.md)" \
+    "$check_home/.agents/docs/index.md:](./visual-deliverables-claude-code.md)" \
+    "$check_home/.agents/docs/index.md:](./visual-deliverables-codex.md)"; do
+    test "$(grep -cF -- "${pointer#*:}" "${pointer%%:*}" || true)" = 1 ||
+      { echo "expected one pointer: $pointer"; host_rc=1; }
+  done
+fi
+(exit "$host_rc")
+```
 
 For `codex-questions.md`, verify that each rendered guide matches the source
 byte for byte and its home-relative skill and reference paths and named sections resolve in the

@@ -15,11 +15,11 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Check the twenty-one common files plus five files on each Mac, or three
+Check the twenty-three common files plus five files on each Mac, or three
 additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has twenty-six entries on each Mac and twenty-four on `axpc`.
+list has twenty-eight entries on each Mac and twenty-six on `axpc`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
@@ -27,7 +27,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 26 for each Mac and 24 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 28 for each Mac and 26 for `axpc`.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
 For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
