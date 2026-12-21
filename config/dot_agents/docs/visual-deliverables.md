@@ -8,7 +8,7 @@ description: "Publish a visual deliverable as a private artifact page through th
 
 Use this procedure whenever the work produces something the human should look at or interact with rather than read as text or code. The machine agreement at `~/.agents/AGENTS.md`, section "Showing Visual Deliverables", makes reading it mandatory and owns the rules it summarizes. This guide grants no sharing.
 
-The routes below were observed with Claude Code 2.1.351, codex-cli 0.178.0 and the Codex Pages plugin 0.1.50 on 2026-12-21. A page was published, then opened in a signed-in browser, where HTML, CSS, JavaScript and images rendered. Recheck a route after upgrading the host or the plugin.
+The routes below were observed with Claude Code 2.1.351, codex-cli 0.178.0 and the Codex Pages plugin 0.1.50 on 2026-12-21. The Claude plain-page route and the Codex Pages route were each exercised: a page was published, then opened in a signed-in browser, where HTML, CSS, JavaScript and images rendered. The Claude Design type (`create_from_type`) was not exercised; follow its route as `mcp__claude-artifacts__guide` and `describe_type` direct, and say plainly if it fails. Recheck a route after upgrading the host or the plugin.
 
 ## When it applies
 
@@ -53,7 +53,7 @@ Call `mcp__claude-artifacts__guide` before writing a page, and follow what it sa
 
 Choose the kind of page:
 
-- **UI design option or mockup.** A design or mockup of a screen, including a dashboard layout, is a UI design option. Use the Design type. Create it with `create_from_type`, using `list_types` and `describe_type` as the guide directs. Edit its content files with `publish_files`, or with `edit_version` and `path`, and read them with `read_file`. Its instructions may also call `list_artifacts`, `upload_asset`, `copy_file`, `copy_asset` and `read_asset`.
+- **UI design option or mockup.** A design or mockup of a screen, including a dashboard layout, is a UI design option. Use the Design type. Create it with `create_from_type`, using `list_types` and `describe_type` as `mcp__claude-artifacts__guide` directs. Edit its content files with `publish_files`, or with `edit_version` and `path`, and read them with `read_file`. Its instructions may also call `list_artifacts`, `upload_asset`, `copy_file`, `copy_asset` and `read_asset`.
 - **Everything else.** Use a plain page, including for a working chart, dashboard or data page, diagrams and reports. When the `intent` answer names any other type (Data, Whiteboard, Docs, Sheets, Slides or another), publish a plain page instead and do not use that type.
 
 For a plain page, write the page files in a working or scratch folder. Publish them with `publish_files`, or with `publish_version` for a single document. A page has one HTML entry point, plus any files it loads by relative path (CSS, JavaScript and images all worked). Scripts come only from the server's CDN allowlist, and a page makes no external fetch.
@@ -68,7 +68,7 @@ Visibility starts owner-only, and only the owner can share a page from claude.ai
 
 Publish a ChatGPT Space Page. Load the Pages plugin's `pages:write-page` skill and the Visualize skill it defers to for the HTML rules before the first page.
 
-1. Call `mcp__codex_apps__chatgpt_space_create_page` with no parent page and no Space. Confirm the result reports `drive_scope=personal`; otherwise stop and build a local file.
+1. Call `mcp__codex_apps__chatgpt_space_create_page` with no parent page and no Space. Confirm the result reports `drive_scope=personal`. If it reports any other scope, the page already exists: add no content to it, tell the human in an ordinary message that an empty page was created, giving its URL as returned, and build a local file instead.
 2. Call `mcp__codex_apps__chatgpt_space_create_page_visualization` with one HTML fragment of at most 256 KiB, as the Page-delivery workflow in `write-page` directs:
    - no `<!doctype>`, `<html>`, `<head>` or `<body>`;
    - CSS and JavaScript inline, because the embed takes one HTML string and a relative file does not load;
@@ -96,5 +96,5 @@ Give a reviewer a screenshot or a rendered file, not only the HTML source. A pag
 The route is unavailable, for example, when no tool is loaded and ToolSearch finds none, the session was started with `claude -p` and the tools are denied, a plugin is missing, or a publish fails.
 
 1. Write a self-contained HTML file and give its absolute path.
-2. Say plainly that nothing was published.
+2. Say plainly that nothing was published. If a page was already created, as when `create_page` returned a scope other than `drive_scope=personal` or a later call failed, say instead that an empty page exists and give its URL as returned, in an ordinary message; add no content to it.
 3. Never fall back to another hosting service.
