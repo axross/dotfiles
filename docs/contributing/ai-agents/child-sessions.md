@@ -230,16 +230,29 @@ and 7 with both deletion questions, one case of row 4 (a child reported
 so the parent asked the human for the state; the human confirmed there was no pull
 request, and row 4 kept the pane, the worktree and the branch and asked), and a
 child whose guard was blocked. They found three faults the deployed document now
-handles: Codex's alternate screen hid the report from `rex capture` (fixed with
-`--no-alt-screen` and a blank-skipping check), a Codex parent kept a report
-typed with an immediate Enter unsubmitted (fixed with a one-second pause and an
-input-box check, which was observed only against a Codex parent's layout, in a
-TUI mode the run did not record, and is unobserved against a Codex parent in the
-[inline TUI](../../codex-tui.md) that the managed Codex configuration now
-selects; a status line or an agent panel below a Claude Code parent's input
-line can push it out of the last four lines), and a Claude Code child in an
-untrusted repository first shows the folder trust prompt. The tracking issue's
-run state records the case list. The Windows round trip on `axpc` and the cases
-the deployed document lists as untested remain unverified.
+handles: Codex's alternate screen hid the report from `rex capture` (fixed at
+that time with `--no-alt-screen` and a blank-skipping check; since 2026-12-21
+children start fullscreen, so the deployed document says that a capture of a
+fullscreen child holds only its visible screen and that a marker check that does
+not find the report closes nothing and asks the human), a Codex parent kept a
+report typed with an immediate Enter unsubmitted (fixed with a one-second pause
+and an input-box check, which was observed only against a Codex parent's layout,
+in a TUI mode the run did not record; a status line or an agent panel below a
+Claude Code parent's input line can push it out of the last four lines), and a
+Claude Code child in an untrusted repository first shows the folder trust
+prompt. The tracking issue's run state records the case list. The Windows
+round trip on `axpc` and the cases the deployed document lists as untested
+remain unverified.
+
+Fullscreen children and parent, observed on `axmb` on 2026-12-21 (Claude Code and
+codex-cli versions as recorded with the observations):
+
+<!-- STEP2: what goes here -->
+
+The maintainer accepted one risk on 2026-12-21: a Claude Code child on Windows
+does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a
+command started by `rex run` or `rex split` does not load the profile, so stale
+text fragments in its fullscreen view are possible and unverified ([the Windows
+page](../../claude-code-tui.md#recorded-risk-a-claude-code-child-there-lacks-the-repaint-variable)).
 
 Back to [Development agents](./index.md).
