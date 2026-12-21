@@ -18,7 +18,7 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists seven guides on each Mac and six on `axpc`. Confirm
+The index lists eight guides on each Mac and seven on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -36,6 +36,7 @@ Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
 - Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check the child model choice from the agreement: the tier, the yes before every Highest launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch.
 - Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.

@@ -1,0 +1,80 @@
+---
+type: "Procedure"
+title: "Child session models"
+description: "Judge a child session's complexity tier, choose its host, model and effort, confirm the highest tier and fall back when the first choice is unavailable."
+---
+
+# Child session models
+
+Use this guide before choosing the host, model and effort of a child session.
+The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and
+Subagents", requires reading it and owns the child session rules. This guide is
+the only definition of the tiers: other documents link here and repeat no tier's
+model or effort. [Rex child sessions](./rex.md) holds the launch and recovery
+commands.
+
+## Tiers
+
+| Complexity | Task | First choice | Fallback |
+| --- | --- | --- | --- |
+| Highest | High work that also meets two or more of the [Highest conditions](#highest-conditions). **Ask the human before every launch.** | Claude Code, `claude-opus-5-6`, `xhigh` | None: ask the human |
+| High | Work with design decisions, several interacting parts or an unclear cause. | Claude Code, `claude-opus-5-6`, `medium` | None: ask the human |
+| Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
+| Low | A single task that leaves the child nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
+
+## Highest conditions
+
+The parent judges these before the work starts, by writing down what the second
+column asks for. Work volume, file count, running time and importance do not
+count.
+
+| Condition | What the parent writes down |
+| --- | --- |
+| Circular dependencies | Three or more decisions, and which one forces which other to be redone. They form a loop, so none can be settled first. |
+| Known methods fall short | The closest known method, and the stated requirement it cannot meet. |
+| Errors surface late | The first check that could show the central decision is wrong, and the two or more parts that must be finished before it can run. |
+
+One example qualifies: a sync protocol whose consistency, latency, permission and
+undo decisions force each other, where established methods miss a stated
+requirement. Two do not: a mechanical migration of 200 files, and an
+authentication design that a known scheme satisfies and that a prototype can test
+early, which meets one condition at most.
+
+## Choose a tier
+
+- The parent MUST judge the tier before the work starts.
+- The parent says its tier, pick and reason in one line.
+- A host, model or effort the human names takes precedence over the table.
+- A task between Low, Moderate and High takes the higher tier.
+- A High task that meets fewer than two Highest conditions is High.
+- When the parent cannot tell whether a High task meets two conditions, it
+  proposes Highest. The question names the undecided condition and the missing
+  fact.
+
+## Confirm a Highest launch
+
+Before launching a Highest child, the parent MUST ask the human and wait for a
+yes to that launch. An earlier request, plan approval or naming of the model does
+not count. The question names the task, the conditions met, the model and effort,
+and the High row as the alternative.
+
+## Fall back
+
+- Use the fallback only when the first choice is unavailable for any reason, such
+  as a missing CLI, an unlisted model, a sign-in failure or a usage limit. The
+  parent says that it fell back and why. A wish for a cheaper or faster model is
+  not a reason.
+- If a launch was already attempted, the parent first reconciles it under the Rex
+  guide's [launch failure](./rex.md#launch-failure) steps, so that the task never
+  runs twice.
+- When the fallback is also unavailable, or the row has none, the parent asks the
+  human.
+
+## Change a model
+
+Edit the First choice or Fallback cell of the tier's row: host, model ID and
+effort. `codex debug models` lists the Codex model IDs and the efforts each one
+supports. `claude --help` lists Claude Code's effort levels and says that
+`--model` takes a model's full name. The installed
+`~/.agents/docs/child-session-models.md` is generated, so make the edit in its
+source and apply it; the next apply overwrites an edit to the installed file.
