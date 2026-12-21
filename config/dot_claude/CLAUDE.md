@@ -11,6 +11,7 @@ This entry file holds the Claude Code mechanics a session needs to meet the mach
 - Subagents run in the background. Their completion notification is how delegated work reports back, and the session resumes on it.
 - Run `gh event listen` without `--follow` through the Bash tool with `run_in_background`; the session resumes when it exits on an event or at `--timeout`. Wait for its attached status line with Monitor, not a sleep loop, before reading the pull request's state. Stream a `--follow` listener with Monitor, since it never exits to wake the session.
 - Skills load through the Skill tool. The skills CLI links or junctions each skill it installs from `~/.claude/skills/<name>` to `~/.agents/skills/<name>`; never add or edit one of those links by hand.
+- Visual deliverables publish through the `claude-artifacts` MCP tools (`mcp__claude-artifacts__*`), as [Showing visual deliverables](~/.agents/docs/visual-deliverables.md) sets out. Their publishing tools are allowlisted in `~/.claude/settings.json`.
 - On Windows, Claude Code runs the PowerShell blocks of [Rex child sessions](~/.agents/docs/rex.md) and of [Disposable directories](~/.agents/docs/mise-disposable-directories.md) through its PowerShell tool, not through its Bash tool.
 
 ## Settings and Hooks
