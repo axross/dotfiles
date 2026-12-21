@@ -85,8 +85,9 @@
   {{- if and (hasKey $tui .) (eq (get $tui .) true) }}{{ $_ := unset $tui . }}{{ end -}}
 {{- end -}}
 {{- $_ := set $tui "status_line" (list "model-with-reasoning" "current-dir" "thread-name" "weekly-limit") -}}
-{{- $_ := set $tui "fullscreen_transcript" false -}}
-{{- $_ := set $tui "alternate_screen" "never" -}}
+{{- /* One-time removal of the inline values an earlier version wrote; delete these two lines once every machine has applied it, so that a machine's own /tui choice persists. */ -}}
+{{- $_ := unset $tui "fullscreen_transcript" -}}
+{{- $_ := unset $tui "alternate_screen" -}}
 {{- $_ := set $config "tui" $tui -}}
 {{- $plugins := get $config "plugins" | default dict -}}
 {{- range list
