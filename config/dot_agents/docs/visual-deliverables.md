@@ -68,7 +68,9 @@ Visibility starts owner-only, and only the owner can share a page from claude.ai
 
 Publish a ChatGPT Space Page. Load the Pages plugin's `pages:write-page` skill and the Visualize skill it defers to for the HTML rules before the first page.
 
-1. Call `mcp__codex_apps__chatgpt_space_create_page` with no parent page and no Space. Confirm the result reports `drive_scope=personal`. If it reports any other scope, the page already exists: add no content to it, tell the human in an ordinary message that an empty page was created, giving its URL as returned, and build a local file instead.
+A Pages tool that has not been loaded yet (deferred tool discovery) is not an unavailable route. Discover and load it before falling back.
+
+1. Call `mcp__codex_apps__chatgpt_space_create_page` with no parent page and no Space. Confirm the result reports `drive_scope=personal`. If it does not report `drive_scope=personal`, the page already exists: add no content to it, tell the human in an ordinary message that an empty page was created, giving its URL as returned, and build a local file instead.
 2. Call `mcp__codex_apps__chatgpt_space_create_page_visualization` with one HTML fragment of at most 256 KiB, as the Page-delivery workflow in `write-page` directs:
    - no `<!doctype>`, `<html>`, `<head>` or `<body>`;
    - CSS and JavaScript inline, because the embed takes one HTML string and a relative file does not load;

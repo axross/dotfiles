@@ -7,8 +7,9 @@ description: "Select the intended checkout and understand the committed settings
 # Agent Sessions
 
 How contributors select this checkout and enter its change workflow, the
-settings file a Claude Code session reads, the visual-deliverable tools its
-allowlist covers, the project-entry hook, how mise
+settings file a Claude Code session reads, the project-entry hook, the
+visual-deliverable tools that the home `~/.claude/settings.json` allowlist
+(generated from `config/dot_claude/settings.json.tmpl`) covers, how mise
 reaches a local session, with a separate [subagent reference](./subagents.md) for pins,
 deny lists, posting conditions, missing definitions and delegation.
 
