@@ -66,8 +66,12 @@ one that names an affected machine:
   `handed to the maintainer` or `pending`. Before the maintainer reports
   integration, every affected machine is `pending`. After integration, follow
   [the status and evidence rules](../post-merge-application.md#record-each-machines-status)
-  for own-session application, the required `chezmoi diff` outcome and citing
-  maintainer reports. Assess closure under the full
+  for the confirmed apply, the outcome that allowed each status and citing
+  maintainer reports. Once the maintainer
+  [confirms](../post-merge-application.md#confirm-before-applying), add the
+  commit, the machines and the confirmation's evidence, and for each machine the
+  run updates, the commit before the update and that the drift check passed, so
+  that a later session can resume. Assess closure under the full
   [Tracking issue completion](../change-delivery.md#tracking-issue-completion) decision.
 
 When the [mise recording trigger](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)

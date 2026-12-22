@@ -20,9 +20,9 @@ This project's **delivery grant** is a standing operation grant: the
 maintainer's authorization, issued in
 [Authorizing delivery operations](#authorizing-delivery-operations), for named
 external delivery effects. It is separate from plan approval but held by every
-run, so an agent never asks permission for a covered effect. A host's own
-condition on such an effect is a separate boundary, which the grant's
-guidelines address.
+run, so an agent asks no permission for a covered effect, apart from the
+confirmation that the post-merge apply requires. A host's own condition on such
+an effect is a separate boundary, which the grant's guidelines address.
 
 ## Authorizing delivery operations
 
@@ -43,7 +43,12 @@ merge on their own: merge is excluded from this grant, and it is the
 maintainer's decision, per [Branches and Merging](#branches-and-merging). The
 grant is separate from plan approval — approving a plan is what releases
 implementation, and it is not what authorizes a delivery effect — but every run
-already holds it, so no run asks for it.
+already holds it, so no run asks for the grant itself. One covered effect, the
+post-merge apply, also waits for the maintainer's confirmation. The maintainer
+decided on 2026-12-22, in
+[axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), that a run
+applies a merged change on every affected machine it can reach once they confirm
+it.
 
 The grant's targets are:
 
@@ -63,10 +68,13 @@ The grant's targets are:
 - for a Claude Code run on an explicitly selected subagent route, the
   `reviewer` subagent instances this run spawns for that pull request, one per
   round, identified individually in run state
-- the checkout of this repository on the machine the run's own session runs
-  on, and that machine's home directory, for the post-merge apply effect below
+- the chezmoi-managed checkout of this repository and the home directory of
+  each affected machine among `axmb`, `pbmb` and `axpc`, for the read-only check
+  below and, on the machines the maintainer confirms, for the post-merge apply.
+  A machine other than the run's own is reached through a named Rex session on
+  it
 
-Its covered effects, each performed without asking, are:
+Its covered effects performed without asking are:
 
 - creation of the tracking issue, publication and revision of the plan in its
   body, and status comments and labels on it
@@ -105,30 +113,51 @@ Its covered effects, each performed without asking, are:
   [Project-Specific Mechanics](../contributing/ai-agents/claude-code.md#project-specific-mechanics) for
   the tool's first use in a session); a `TaskStop` the grant covers is not
   closure
-- after the maintainer reports that the pull request is integrated, applying
-  the merged change on the machine the run's own session runs on, when that
-  session runs in the maintainer's chezmoi checkout on a machine of the
-  registry, meaning the session's checkout is the working tree chezmoi reports
-  as `chezmoi.workingTree`, not a second clone or a worktree: from a clean
-  checkout on `main` tracking `origin/main`, switching from the run's own
-  working branch only when the tree is clean, fast-forward
-  that checkout and apply the merged change to the real home directory,
-  including running `chezmoi init` on that machine to regenerate its chezmoi
-  configuration when the merged change modified `config/.chezmoi.toml.tmpl` and
-  added no new prompt to it, by
+- only after the maintainer reports that the pull request is integrated, and
+  only for the affected machines among `axmb`, `pbmb` and `axpc`: checking which
+  of them are reachable, and opening a named Rex session on such a machine to
+  read its machine name and its checkout's branch, status and commit, then
+  closing that session. The check fetches, pulls, backs up and changes nothing
+  there
+
+One covered effect needs the maintainer's confirmation for a named commit and
+named machines: applying the merged change. The confirmation is their answer to
+the run's question, or an instruction to apply that they give after the merge, as
+[Confirm before applying](../contributing/post-merge-application.md#confirm-before-applying)
+sets out. Plan approval and a plan-gate delivery answer are not that
+confirmation. The effect covers, on each confirmed machine:
+
+- fast-forwarding the chezmoi-managed checkout to the confirmed commit and no
+  further, from a clean `main` tracking `origin/main`. A session in that checkout
+  may first switch away from its own working branch when the tree is clean. A
+  session in a linked worktree of it, or a run on another machine, never switches
+  a branch
+- applying the merged change to the real home directory, including running
+  `chezmoi init` to regenerate the chezmoi configuration when the merged change
+  modified `config/.chezmoi.toml.tmpl` and added no new prompt to it, by
   following
-  [Apply a merged change to each machine](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
-  The run MUST stop before the switch or the apply when the checkout is not
-  clean, before the pull when `chezmoi diff` is not empty, apart from this machine's
-  global lockfile when it is byte-identical to the merged source, as that page
-  allows, and before the apply
-  when `chezmoi diff` after the pull shows a change that the merged pull request
-  does not explain, and report each to the maintainer. A
-  cloud session, including a Codex cloud session, runs on no such machine and
-  hands every affected machine to the maintainer. The effect covers only the configuration application that page
-  describes; package installation and skill installation stay explicit
-  commands outside it. Every other affected machine is `handed to the maintainer`:
-  the run lists its commands and does not perform them
+  [Apply a merged change to each machine](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine)
+- backing up `~/.codex/config.toml` into a private directory under that home,
+  where that procedure calls for it. Applying that file when it differs on its
+  own, without a change from the merge, also needs the maintainer's yes for that
+  file
+
+On each machine the run MUST stop where that procedure stops and report it to the
+maintainer. It stops at least:
+
+- before the switch, when the tree is not clean
+- before the update, when the checkout is not then clean on `main` tracking
+  `origin/main`
+- before the update, on drift, apart from that machine's global lockfile when it
+  is byte-identical to the merged source, and from the Codex config as that
+  procedure allows
+- before the apply, on a change that the confirmed commits do not explain
+
+A cloud session, including a Codex cloud session, cannot reach the
+machines. It, like a session in a second clone, applies nothing and hands every
+affected machine to the maintainer. The effect covers only the configuration
+application that page describes; package installation and skill installation stay
+explicit commands outside it.
 
 The grant is standing: it holds across runs, sessions, and executors until the
 maintainer amends or removes this section, and no run's own end expires it.
@@ -142,10 +171,11 @@ grant to flip its pull request to ready.
 
 - MUST perform a covered effect without asking the human for permission,
   before or after plan approval, and MUST NOT report a run as
-  authorization-waiting on a covered effect, except that the push effect is
-  withheld under a "neither" delivery answer, as the covered effects above
-  state. Meeting a host's own condition on such an effect, as the
-  host-boundary guideline below describes, is not asking for permission.
+  authorization-waiting on a covered effect. There are two exceptions: the push
+  effect is withheld under a "neither" delivery answer, and the post-merge apply
+  waits for the maintainer's confirmation, as the covered effects above state.
+  Meeting a host's own condition on such an effect, as the host-boundary
+  guideline below describes, is not asking for permission.
 - MUST still obtain plan approval before implementation and the post-push
   review before ready; the grant releases neither gate.
 - MUST honor a host permission prompt, refusal, instruction, or tool usage
@@ -271,10 +301,15 @@ instruction:
 - setup, settings, or secret changes to the GitHub repository, organization or
   account, including installing the Claude GitHub App, creating or rotating
   `CLAUDE_CODE_OAUTH_TOKEN`, and enabling branch protection or a ruleset. The
-  exclusion does not cover the managed files the post-merge apply writes to the
-  run's own machine, which the covered effect above governs
-- applying a merged change to a machine other than the one the run's own
-  session runs on, and any apply that the diff check above stops
+  exclusion does not cover the managed files and the Codex config backup that
+  the post-merge apply writes on a confirmed machine, which the covered effect
+  above governs
+- applying a change before the merge, or applying to a machine or a commit that
+  the maintainer has not confirmed
+- any apply that a stop in the procedure holds back, and `chezmoi apply --force`
+  without a new decision from the maintainer that names the file
+- anything else on a machine other than the run's own, beyond the read-only
+  check and the confirmed apply above
 - other delivery targets or review providers, including a review session that
   any session other than the run's own starts
 - a push to a head branch that does not follow
@@ -313,7 +348,7 @@ and post-push review before marking its change Ready, as specified by
 Pushing to the default branch is forbidden, and merging is the maintainer's
 decision rather than the session's — a run that has flipped its pull request
 to ready is finished, whether or not the merge has happened, until the
-maintainer reports integration and the post-merge apply effect above applies.
+maintainer reports integration and post-merge application starts.
 An existing pull request whose head does not follow this naming rule can still
 receive post-push review, but an agent MUST NOT push fixes to that head.
 Recovery stops before the first such push and asks the maintainer to choose a

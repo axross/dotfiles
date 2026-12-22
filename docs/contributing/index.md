@@ -22,7 +22,7 @@ Browse the owning guides for the selected task:
 
 - [Configuration safeguards](./configuration-safety.md) — Preserve machine boundaries, generated outputs, attributes and CLI-written skill records.
 - [Change delivery](./change-delivery.md) — plan and deliver a change, select affected machines and complete its tracking issue.
-- [Post-merge application](./post-merge-application.md) — apply on the eligible own machine, hand off others and record outcomes.
+- [Post-merge application](./post-merge-application.md) — confirm and apply on each affected machine, hand off the ones a run cannot apply and record outcomes.
 - [Record and release mise resources](./mise-resource-release.md) — record trust and newly installed versions during development and release eligible resources at Release entry, independently of machine application.
 - [Run-state checkpoints](./ai-agents/run-state-checkpoints.md) — select authorized storage and write checkpoints.
 - [Resume a development run](./ai-agents/resume-run.md) — recover the approved plan and grants and reconcile actual effects before resumed assignments or implementation.

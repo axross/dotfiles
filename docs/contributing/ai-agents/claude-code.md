@@ -161,5 +161,6 @@ ordinarily approved after qualifying review continues on the existing PR under a
 Approval outside the plan exchange, including chat or issue comments, settles only plan approval after qualifying
 current review; MUST ask remaining required questions before their first dependent operation.
 Before the first `TaskStop` in a session, MUST load its deferred schema and live description. Record contradictions
-with Reviewer Instances and observed status in the round checkpoint. Real-home post-merge apply is local to an affected
-machine under [Post-merge application](../post-merge-application.md#apply-a-merged-change-to-each-machine); cloud sessions hand off all machines.
+with Reviewer Instances and observed status in the round checkpoint. Before the real-home post-merge apply, follow
+[Confirm before applying](../post-merge-application.md#confirm-before-applying) and ask its question with
+`AskUserQuestion`. No plan-gate answer is that confirmation.

@@ -90,7 +90,7 @@ on each. That shared guide owns the dedicated simulator and emulator workflow
 and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
 local device records. Windows ignores the guide, preserving any unrelated file
 already at that path. Before first deployment on a Mac, follow the
-[conflict check for an unmanaged guide](./contributing/post-merge-application.md#apply-on-the-runs-own-machine).
+[conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
 the Apple silicon Homebrew path `/opt/homebrew`. It sets no Claude Code
@@ -137,7 +137,7 @@ shows as drift: `chezmoi apply` asks before replacing it (on Windows it waits
 on that prompt even without a terminal, as chezmoi v2.74.2 did on `axpc` on
 2026-12-13), and the [post-merge apply
 procedure](./contributing/post-merge-application.md#apply-a-merged-change-to-each-machine)
-stops at its non-empty `chezmoi diff` until the maintainer adopts or discards
+stops when it finds that edit until the maintainer adopts or discards
 the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
@@ -224,8 +224,10 @@ Missing entries stay absent. Every explicit untrusted entry survives, including
 unlisted children of a trusted repository. Output keys use native absolute
 paths, with ASCII case variations matched on Windows; literal `~` keys do not
 match Codex CLI 0.177.4's absolute project lookup. A later preview shows which newly trusted locations an apply would remove
-outside the eligible list. Inspect the preview before each apply; preview
-alone removes nothing.
+outside the eligible list. A person applying by hand inspects that preview before each apply. An agent applying a
+merged change sees only the
+[masked comparison](./installation/install-command.md#compare-codex-configuration-without-showing-values), which counts
+project entries without naming them. A preview alone removes nothing.
 A static copy would overwrite integration updates and restore revoked approvals;
 a separate private source would require manual synchronization after client edits.
 See [editing Codex configuration](./installation/install-command.md#edit-codex-configuration).
@@ -243,7 +245,7 @@ registry, so a new machine is not complete until each one lists it. Update the
 following, then run `grep -rIn axmb . --exclude-dir=.git --exclude-dir=.agents --exclude-dir=skills --exclude-dir=config`
 from the checkout and read every hit, since the list can drift:
 
-- the [affected-machines table](./contributing/change-delivery.md#decide-the-affected-machines) and [own-machine and handoff steps](./contributing/post-merge-application.md);
+- the [affected-machines table](./contributing/change-delivery.md#decide-the-affected-machines) and [apply and handoff steps](./contributing/post-merge-application.md);
 - the "Machines affected" and "Post-merge apply" sections of
   [the pull request template](../.github/pull_request_template.md);
 - the machine names in [REVIEW.md](../REVIEW.md) and [Configuration safeguards](./contributing/configuration-safety.md#machines-and-deployed-configuration);

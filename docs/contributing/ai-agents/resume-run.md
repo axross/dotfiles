@@ -61,8 +61,12 @@ A resuming executor MUST use this procedure before acting on saved state:
    reconstructed. After the maintainer reports integration,
    [recheck affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
    before applying or skipping application. Use
-   [Post-merge application](../post-merge-application.md) for affected machines;
-   never apply on a machine this session does not run on.
+   [Post-merge application](../post-merge-application.md) for affected machines.
+   Apply only the commit and machines that the maintainer
+   [confirmed](../post-merge-application.md#confirm-before-applying). A recorded
+   confirmation still holds when run state records its evidence; otherwise ask.
+   A checkout the earlier session had already updated follows
+   [Resume after a stop](../post-merge-application.md#resume-after-a-stop).
 6. Append the recovery checkpoint to the applicable [issue or PR surface](./run-state-checkpoints.md#storage-and-authorization).
 
 For example, an authenticated GitHub CLI route qualified in the current session

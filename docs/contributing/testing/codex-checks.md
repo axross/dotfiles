@@ -14,8 +14,11 @@ are selected separately through [verification selection](./verification-commands
 ## Codex preferences and local state
 
 Use synthetic values only: never copy real Codex files, previews, logs or errors
-into scratch evidence. Real-home operations instead follow the
-[private preflight](../../installation/install-command.md#privately-preview-codex-configuration).
+into scratch evidence. Real-home operations follow their own rules instead: the
+[private preflight](../../installation/install-command.md#privately-preview-codex-configuration)
+for a person, and the
+[two Codex cases](../post-merge-application.md#apply-when-the-merge-leaves-the-codex-config-unchanged)
+for an agent applying a merged change.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -133,10 +136,15 @@ limit to report. Run these checks:
    - Absent-to-present input requires a new preview.
    - Unavailable private inspection or exclusive access stops without apply.
 
+When the template sets or removes another key, check that both copies of the
+[public list](../../installation/install-command.md#compare-codex-configuration-without-showing-values)
+name it.
+
 Inspect the public source diff for private values, and [remove scratch
 inputs and outputs](./verification-commands.md#remove-a-scratch-directory). These checks establish
 procedure and rendered settings only. Live power management and installed
-plugin availability are outside scope. Native Windows paths and ACLs require
-the [post-merge handoff](../post-merge-application.md#hand-off-the-other-machines).
+plugin availability are outside scope. Native Windows paths and ACLs are checked
+only on `axpc`, at
+[post-merge application](../post-merge-application.md#apply-a-merged-change-to-each-machine).
 
 Back to [Testing](./index.md).

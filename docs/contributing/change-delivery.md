@@ -158,6 +158,9 @@ authorized work. Other human waits are:
 - approval of a plan revision;
 - the maintainer's report that the pull request is integrated, which starts
   [post-merge application](./post-merge-application.md) for affected machines;
+- the maintainer's
+  [confirmation to apply](./post-merge-application.md#confirm-before-applying)
+  the merged change;
 - pending review results when the human declined or withdrew watching, or when
   neither a permitted subscription nor an explicitly authorized check-in can
   deliver the result. An assigned subagent's completion notification can still
@@ -236,9 +239,10 @@ complete the issue while a machine is `pending` or `handed to the maintainer`.
 After the maintainer reports integration, the agent MUST verify its tracking
 scope and [decide the affected machines from the merged diff](#decide-the-affected-machines)
 before applying or skipping application. Apply for affected machines using
-[Post-merge application](./post-merge-application.md), then close completed
-tracking and execution issues under the standing delivery grant without another
-confirmation. The maintainer's control of PR merging does not assign routine
+[Post-merge application](./post-merge-application.md), which first asks the
+maintainer to confirm the apply. Then close completed tracking and execution
+issues under the standing delivery grant, which needs no confirmation for
+closure. The maintainer's control of PR merging does not assign routine
 issue closure to the maintainer. New plans MUST use the completion conditions
 rather than add a human-only closing step merely because merging belongs to the
 maintainer.
@@ -300,7 +304,7 @@ it. The affected machines are the union over all the changed paths:
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but macOS, in its `{{ if ne .chezmoi.os "darwin" }}` block (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb`, the macOS machines in the registry. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but Windows, in its `{{ if ne .chezmoi.os "windows" }}` block (`configuration.winget` and `Documents`, which holds the PowerShell profiles), or `config/.powershell/`, which only the Windows profiles include | `axpc`, the Windows machine in the registry. |
 | [`config/.chezmoidata/machines.json`](../../config/.chezmoidata/machines.json) | The machine whose entry was added or changed; every machine if the file's structure changed. |
-| [`.chezmoiroot`](../../.chezmoiroot), `config/.chezmoiignore`, `config/.chezmoi.toml.tmpl` or `config/.chezmoitemplates/check-machine` | Every machine. `.chezmoiroot` selects the source root all of them read, and `config/.chezmoiignore` and `check-machine` are evaluated whenever the source is. `config/.chezmoi.toml.tmpl` is evaluated only at `chezmoi init`, so each machine takes up a change to it when it next runs `chezmoi init`; see the [initialization warning](./post-merge-application.md#apply-on-the-runs-own-machine). |
+| [`.chezmoiroot`](../../.chezmoiroot), `config/.chezmoiignore`, `config/.chezmoi.toml.tmpl` or `config/.chezmoitemplates/check-machine` | Every machine. `.chezmoiroot` selects the source root all of them read, and `config/.chezmoiignore` and `check-machine` are evaluated whenever the source is. `config/.chezmoi.toml.tmpl` is evaluated only at `chezmoi init`, so each machine takes up a change to it when it next runs `chezmoi init`; see the [initialization warning](./post-merge-application.md#update-the-managed-checkout). |
 | A template with `.chezmoi.os` or `.machine` conditions | The machines whose branch the change edits. |
 | Any other shared file or template | Every machine. |
 
@@ -310,10 +314,11 @@ compare, which settles the question for conditions that are hard to read. See
 List the affected machines in the pull request's "Machines affected" section
 before review, and re-check the list against the merged diff.
 
-### Apply on the run's own machine
+### Apply on a confirmed machine
 
-Follow [own-machine application](./post-merge-application.md#apply-on-the-runs-own-machine)
-only after integration and affected-machine selection.
+Follow [application on a confirmed machine](./post-merge-application.md#apply-on-a-confirmed-machine)
+only after integration, affected-machine selection and the maintainer's
+[confirmation](./post-merge-application.md#confirm-before-applying).
 
 ### Release the mise trust and versions a run recorded
 
@@ -323,13 +328,13 @@ is affected. Application skips do not skip these obligations.
 
 ### Hand off the other machines
 
-Use [other-machine handoff](./post-merge-application.md#hand-off-the-other-machines)
-for every remaining affected machine.
+Use the [handoff](./post-merge-application.md#hand-off-the-other-machines) for
+each affected machine the run cannot apply.
 
 ### Record each machine's status
 
 Use [per-machine status recording](./post-merge-application.md#record-each-machines-status)
-for application outcomes and maintainer reports.
+for confirmations, application outcomes and maintainer reports.
 
 ## Save and resume run state
 

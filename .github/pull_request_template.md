@@ -77,11 +77,12 @@ verified. Omit command transcripts.
 ## Post-merge apply
 
 <!--
-After the maintainer merges, each affected machine applies the change as
+After the maintainer merges, the run asks them to confirm, then applies the
+change on every affected machine it can reach, through Rex for a machine that is
+not its own, as
 docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine
-sets out: the run applies on the machine its own local session runs on, and
-the maintainer applies on every other affected machine. This list only names the
-machines the change affects. Each machine's status
+sets out. The maintainer applies on any machine the run hands over. This list
+only names the machines the change affects. Each machine's status
 (applied and verified, not affected, handed to the maintainer or pending) is
 recorded in the tracking issue's run state, not here. Delete a machine this
 change does not reach, and delete the whole section when "Machines affected"
