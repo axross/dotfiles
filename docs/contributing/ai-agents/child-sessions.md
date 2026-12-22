@@ -144,6 +144,8 @@ owns the current values.
 - Highest still has no fallback, because the maintainer named none. When its
   model is unavailable, the parent asks the human.
 - Every Highest launch is still confirmed first, as decided on 2026-12-21.
+  Confirmation follows the tier, not the model, so it stays although Highest
+  and High no longer share a model.
 - The other tiers do not change.
 
 ## The report channel
