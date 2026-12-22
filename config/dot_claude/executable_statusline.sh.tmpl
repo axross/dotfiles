@@ -2,10 +2,10 @@
 #
 # Claude Code status line, installed to ~/.claude/statusline.sh.
 #
-# A shell port of the three-line layout this machine used with ccstatusline
-# v2.2.34, made responsive. Values come from the status JSON on stdin, except
-# five that it does not carry: git state, the compaction count and the
-# session's cumulative token total (both read from the transcript), the
+# A shell port of the layout (three lines at full width) this machine used
+# with ccstatusline v2.2.34, made responsive. Values come from the status JSON
+# on stdin, except five that it does not carry: git state, the compaction count
+# and the session's cumulative token total (both read from the transcript), the
 # effortLevel fallback in settings.json, and the usage gauge, which comes from
 # the OAuth usage API (see "usage from the OAuth usage API"). Unlike
 # ccstatusline, nothing falls back to transcript parsing when stdin lacks a
@@ -19,9 +19,10 @@
 # fit, it wraps at its " | " separators, keeping each group on one row, and a
 # right-aligned group that cannot share the last row takes its own right-aligned
 # row. A row still too wide shortens the session name, repository and branch in
-# proportion to their widths, each losing its middle to "…"; failing that, the
-# row is cut with "...". Widths are counted in terminal columns by Unicode East
-# Asian Width, so wide and fullwidth characters, emoji such as ✅ and ⭐
+# proportion to their widths, each losing its middle to "…", but keeps a short
+# one whole when its share would be too small; with nothing left to shorten,
+# the row is cut with "...". Widths are counted in terminal columns by Unicode
+# East Asian Width, so wide and fullwidth characters, emoji such as ✅ and ⭐
 # included, take two.
 #
 # Stdin schema: https://code.claude.com/docs/en/statusline
@@ -600,7 +601,8 @@ jq -r \
 
     # A row still too wide shortens its session name, repository and branch
     # in proportion to their widths, each losing its middle to "…" so that
-    # its start and end stay visible. Without room for that, the row is cut.
+    # its start and end stay visible. A narrow one stays whole when its share
+    # would be too small. With nothing to shorten, the row is cut.
     def mid($keep):
       [clusters[] | {c: ., v: cluster_width}] as $cl
       | ($keep / 2 | floor) as $hv
@@ -609,14 +611,21 @@ jq -r \
       | (reduce ($cl | reverse)[] as $x ({s: "", v: 0, done: false};
           if .done or .v + $x.v > $keep - $head.v then .done = true else .s = ($x.c | implode) + .s | .v += $x.v end)) as $tail
       | $head.s + "…" + $tail.s;
+    # Shares are proportional to width. The narrowest widget is kept whole
+    # when its share would leave it fewer than 2 columns, and the rest share
+    # what remains; null means no widget can be shortened.
+    def allot($widgets; $budget; $total):
+      if ($widgets | length) == 0 then null
+      elif ($budget * $widgets[0].v / $total | floor) - 1 < 2 then
+        allot($widgets[1:]; $budget - $widgets[0].v; $total - $widgets[0].v)
+      else [$widgets[] | .keep = (($budget * .v / $total | floor) - 1)] end;
     def shrink($cols):
       if $width == null or $cols <= 3 or row_width <= $cols then . else
-        [range(0; length) as $i | select(.[$i].t == "w" and .[$i].shortenable == true and (.[$i].x | length) > 0)
-          | {i: $i, v: (.[$i].x | vwidth)}] as $s
-        | ([$s[].v] | add // 0) as $total
-        | ($total - (row_width - $cols)) as $budget
-        | [$s[] | .keep = (($budget * .v / $total | floor) - 1)] as $plan
-        | if ($plan | length) == 0 or any($plan[]; .keep < 2) then .
+        ([range(0; length) as $i | select(.[$i].t == "w" and .[$i].shortenable == true)
+          | {i: $i, v: (.[$i].x | vwidth)} | select(.v > 0)] | sort_by(.v)) as $shortenable
+        | ([$shortenable[].v] | add // 0) as $total
+        | allot($shortenable; $total - (row_width - $cols); $total) as $plan
+        | if $plan == null then .
           else reduce $plan[] as $p (.; .[$p.i].x |= mid($p.keep)) end
       end;
     # A flex with widgets on both sides needs one column between them.
