@@ -14,16 +14,19 @@
 # The width comes only from $COLUMNS, which Claude Code sets on every run. A
 # line that fits renders in full, with the repository and branch of line 2 and
 # the usage gauge of line 3 right-aligned. One that does not is rebuilt in a
-# narrow form without the session ID, duration and working directory, with
-# five-cell bars and "/" for the "/r/h/" branch prefix. If it still does not
-# fit, it wraps at its " | " separators, keeping each group on one row, and a
-# right-aligned group that cannot share the last row takes its own right-aligned
-# row. A row still too wide shortens the session name, repository and branch in
-# proportion to their widths, each losing its middle to "…", but keeps a short
-# one whole when its share would be too small; with nothing left to shorten,
-# the row is cut with "...". Widths are counted in terminal columns by Unicode
-# East Asian Width, so wide and fullwidth characters, emoji such as ✅ and ⭐
-# included, take two.
+# narrow form: line 1 (session name, ID and duration) is hidden, line 2 loses
+# the working directory and shortens the "/r/h/" branch prefix to "/", and
+# line 3 keeps only the model, a short effort name, a five-cell context bar,
+# the compaction count, the cache timer and the usage gauge as a whole
+# percentage, with one " | " after the effort and spaces for the other
+# separators. If it still does not fit, it wraps where the separators are or
+# were, keeping each group on one row, and a right-aligned group that cannot
+# share the last row takes its own right-aligned row. A row still too wide
+# shortens the repository and branch in proportion to their widths, each
+# losing its middle to "…", but keeps a short one whole when its share would
+# be too small; with nothing left to shorten, the row is cut with "...".
+# Widths are counted in terminal columns by Unicode East Asian Width, so wide
+# and fullwidth characters, emoji such as ✅ and ⭐ included, take two.
 #
 # Stdin schema: https://code.claude.com/docs/en/statusline
 # Requires jq 1.7+ and git. macOS also uses curl and security for the usage
@@ -410,7 +413,8 @@ jq -r \
     if . >= 999950 then (. / 1000000 | fixed1) + "M"
     elif . >= 1000 then (. / 1000 | fixed1) + "k"
     else floor | tostring end;
-  def bar($cells): ([0, ([100, .] | min)] | max) as $p | ((($p / (100 / $cells)) + 0.5) | floor) as $n
+  def clamp100: [0, ([100, .] | min)] | max;
+  def bar($cells): clamp100 as $p | ((($p / (100 / $cells)) + 0.5) | floor) as $n
     | ($n | rep("▓")) + (($cells - $n) | rep("░"));
 
   def clock:
@@ -440,9 +444,12 @@ jq -r \
         elif test("^(?=.*[a-z0-9])[a-z0-9-]{2,20}$") then . + "?"
         else null end
     end;
+  def effort_short: {"medium": "med", "high": "hi", "xhigh": "xhi"}[.] // .;
 
   def w($text; $color): {t: "w", x: ($text // "" | tostring), c: $color};
   def sep($ch): {t: "s", ch: $ch};
+  # A place where a row may break, like sep("|"), but printed as one space.
+  def gap: sep("|") + {x: " "};
   def flex: {t: "f"};
 
   # Colors (256-color): Claude orange 173 (closest to #D97757), gray 245,
@@ -496,29 +503,33 @@ jq -r \
                 then {pct: .used_percentage, used: .used_usd?, limit: .limit_usd?} else null end)
         end) as $month
   | ($columns | if test("^[0-9]+$") then [0, (tonumber - 5)] | max else null end) as $width
-  # The right-aligned widgets of line 3, with bars of $cells cells: the monthly
-  # amount greys the decimal point and cents of the used amount.
-  | def weekly($cells):
-      def sized_bar: bar($cells);
-      def gauge: ([0, ([100, .] | min)] | max) | (sized_bar + " " + fixed1 + "%");
-      if $week_pct != null then [w($week_pct | gauge; 173)]
+  # The right-aligned widgets of line 3: the monthly amount greys the decimal
+  # point and cents of the used amount. The narrow form shows either gauge as a
+  # whole percentage only, and only the weekly one is clamped, as in the full form.
+  | def usage_gauge($narrow):
+      def gauge: clamp100 | (bar(10) + " " + fixed1 + "%");
+      if $narrow then
+        # 1e-9 keeps a half that division left just below .5, such as 29 / 200
+        # * 100, rounding up.
+        [($week_pct | numbers | clamp100) // $month.pct | numbers
+          | w("\(. + 0.5 + 1e-9 | floor)%"; 173)]
+      elif $week_pct != null then [w($week_pct | gauge; 173)]
       elif $month != null then
         if ($month.used | type) == "number" and ($month.limit | type) == "number"
         then ($month.used | fixed2 | split(".")) as [$whole, $cents]
-          | [w(($month.pct | sized_bar) + " $" + $whole; 173), w("." + $cents; 245), w("/\($month.limit | floor)"; 173)]
-        else [w(($month.pct | sized_bar) + " " + ($month.pct | fixed1) + "%"; 173)] end
+          | [w(($month.pct | bar(10)) + " $" + $whole; 173), w("." + $cents; 245), w("/\($month.limit | floor)"; 173)]
+        else [w(($month.pct | bar(10)) + " " + ($month.pct | fixed1) + "%"; 173)] end
       else [] end;
 
-    # The three lines as lists of widgets, separators and at most one flex. The
-    # narrow form drops the session ID and duration and the working directory,
-    # and shortens the bars and the branch prefix. Widgets marked shortenable
-    # may be shortened in the middle.
+    # The three lines as lists of widgets, separators and at most one flex. In
+    # the narrow form line 1 is empty and so not printed. Widgets marked
+    # shortenable may be shortened in the middle.
     def build($narrow):
-      (if $narrow then 5 else 10 end) as $cells
-      | [
-          [w($d.session_name | if type == "string" and . != "" then . else "Untitled" end; 173) + {shortenable: true},
-           (if $narrow then empty else sep(" "), w("("; 245), w($d.session_id; 245), w(")"; 245), sep("-"),
-             w($d.cost.total_duration_ms? | clock; 245) end)],
+      [
+          (if $narrow then [] else
+            [w($d.session_name | if type == "string" and . != "" then . else "Untitled" end; 173),
+             sep(" "), w("("; 245), w($d.session_id; 245), w(")"; 245), sep("-"),
+             w($d.cost.total_duration_ms? | clock; 245)] end),
           [(if $narrow then empty else w($d.cwd | if type == "string" and . != "" then fish($home) else null end; null) end),
            flex,
            # <repo>/r/h/<branch> imitates the refs/heads/<branch> of `git show-ref`; a detached HEAD is no head.
@@ -528,10 +539,14 @@ jq -r \
            (if $changes == "" then []
             else ($changes | split(" ")) as [$added, $deleted]
               | [w("("; 245), w("+\($added)"; 70), w(","; 245), w("-\($deleted)"; 160), w(")"; 245)] end)[]],
-          [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context_pct | bar($cells); 245), sep(" "),
-           w("↻ \($compactions)"; 245), sep("|"), w($cache_timer.x; $cache_timer.c), sep("-"), w($cache_if_cold; 245),
-           sep("|"), w($tokens | if . == "" then null else tonumber | tokens_short end; 173), sep(" "),
-           w("("; 245), w($cost; 245), w(")"; 245), flex, weekly($cells)[]]
+          (if $narrow then
+            [w($model; 173), sep(" "), w($effort | effort_short; 245), sep("|"), w($context_pct | bar(5); 245), sep(" "),
+             w("↻\($compactions)"; 245), gap, w($cache_timer.x; $cache_timer.c), flex, usage_gauge(true)[]]
+           else
+            [w($model; 173), sep(" "), w($effort; 245), sep("|"), w($context_pct | bar(10); 245), sep(" "),
+             w("↻ \($compactions)"; 245), sep("|"), w($cache_timer.x; $cache_timer.c), sep("-"), w($cache_if_cold; 245),
+             sep("|"), w($tokens | if . == "" then null else tonumber | tokens_short end; 173), sep(" "),
+             w("("; 245), w($cost; 245), w(")"; 245), flex, usage_gauge(false)[]] end)
         ];
 
     # Separators: a separator is kept only when a widget with content precedes
@@ -541,7 +556,7 @@ jq -r \
     def prune:
       map(if .t == "s" then
             (.ch // "|") as $ch
-            | . + {x: ({"|": " | ", " ": " ", ",": ", ", "-": " - "}[$ch] // $ch),
+            | . + {x: (.x // {"|": " | ", " ": " ", ",": ", ", "-": " - "}[$ch] // $ch),
                    sp: (($ch | gsub("\\s"; "")) == ""), c: 59}
           else . end)
       | . as $items
@@ -599,10 +614,10 @@ jq -r \
             else $l + [$r[] | [flex] + .] end
         end;
 
-    # A row still too wide shortens its session name, repository and branch
-    # in proportion to their widths, each losing its middle to "…" so that
-    # its start and end stay visible. A narrow one stays whole when its share
-    # would be too small. With nothing to shorten, the row is cut.
+    # A row still too wide shortens its repository and branch in proportion to
+    # their widths, each losing its middle to "…" so that its start and end stay
+    # visible. A narrow one stays whole when its share would be too small. With
+    # nothing to shorten, the row is cut.
     def mid($keep):
       [clusters[] | {c: ., v: cluster_width}] as $cl
       | ($keep / 2 | floor) as $hv
