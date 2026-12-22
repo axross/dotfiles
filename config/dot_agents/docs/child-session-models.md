@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Child session models"
-description: "Judge a child session's complexity tier, choose its host, model and effort, confirm the highest tier and fall back when the first choice is unavailable."
+description: "Judge a child session's complexity tier, choose its host, model and effort, confirm the Ultra tier and fall back when the first choice is unavailable."
 ---
 
 # Child session models
@@ -17,12 +17,16 @@ commands.
 
 | Complexity | Task | First choice | Fallback |
 | --- | --- | --- | --- |
-| Highest | High work that also meets two or more of the [Highest conditions](#highest-conditions). **Ask the human before every launch.** | Claude Code, `claude-opus-5-6`, `xhigh` | None: ask the human |
+| Ultra | High work that also meets two or more of the [Ultra conditions](#ultra-conditions). **Ask the human before every launch.** | Codex, `gpt-6.3-astra`, `medium` | None: ask the human |
 | High | Work with design decisions, several interacting parts or an unclear cause. | Claude Code, `claude-opus-5-6`, `medium` | None: ask the human |
 | Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low | A single task that leaves the child nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
-## Highest conditions
+Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
+and an Ultra launch uses the effort in the row's cell unless the human names
+another.
+
+## Ultra conditions
 
 The parent judges these before the work starts, by writing down what the second
 column asks for. Work volume, file count, running time and importance do not
@@ -50,14 +54,14 @@ early, which meets one condition at most.
   which is then not a fallback. When no cell matches, as with Codex for a High
   task, the parent asks the human. A named effort replaces that cell's effort.
 - A task between Low, Moderate and High takes the higher tier.
-- A High task that meets fewer than two Highest conditions is High.
+- A High task that meets fewer than two Ultra conditions is High.
 - When the parent cannot tell whether a High task meets two conditions, it
-  proposes Highest. The question names the undecided condition and the missing
+  proposes Ultra. The question names the undecided condition and the missing
   fact.
 
-## Confirm a Highest launch
+## Confirm an Ultra launch
 
-Before launching a Highest child, the parent MUST ask the human and wait for a
+Before launching an Ultra child, the parent MUST ask the human and wait for a
 yes to that launch. An earlier request, plan approval or naming of the model does
 not count. The question names the task, the conditions met, the model and effort,
 and the High row as the alternative.
