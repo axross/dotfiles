@@ -60,8 +60,18 @@ codex-cli 0.178.0 and Rex 1.0.1 ([the evidence is a comment on the tracking issu
   recorded that the fullscreen TUI's drawing and resizing broke with the viewport of
   the client device (maintainer, 2026-12-15, Claude Code 2.1.340 to 2.1.347). The
   2026-12-21 check on 2.1.351 did not reproduce it, and its cause is unknown. The
-  post-apply device check on each machine is the evidence that it does not return.
-  If it does return, record the version, the machine and the client devices here.
+  post-apply checks below are the evidence that it does not return. If it does
+  return, record the version, the machine and the client devices here.
+- **After the apply.** Part 1 was applied and verified on `axmb`, `pbmb` and `axpc`
+  on 2026-12-21. On each, in a new Rex terminal with no override, `/tui` printed
+  `Current renderer: fullscreen`, and `chezmoi diff` was empty after both CLIs
+  exited (on `axmb`, only after a re-apply of `~/.codex/config.toml`, because Codex
+  had rewritten one of its own keys at another position). On `axpc` the terminal was
+  opened after the Rex server restart, and `cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`
+  there reported the variable not defined. On `axmb` (Claude Code 2.1.354) the
+  maintainer also moved a Claude Code conversation between a Mac client and an iPhone
+  client in both directions and reported that it was drawn correctly. The Claude Code
+  versions on `pbmb` and `axpc` were not recorded.
 
 Other choices:
 
@@ -144,8 +154,6 @@ these names, so this page does not use `/tui default` or `/tui classic`.
 
 ## No recorded observation
 
-- Claude Code started in a Rex terminal opened after the apply, with no override, on
-  `axmb`, `pbmb` and `axpc` (the post-apply `/tui` check of the tracking issue).
 - Moving a Claude Code conversation between a Mac and an iPhone on `pbmb` and
   `axpc`. The maintainer checked it on `axmb` on 2026-12-21; the other machines
   receive the same configuration.

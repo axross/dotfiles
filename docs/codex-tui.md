@@ -13,10 +13,11 @@ session that a parent starts in Rex ([Child sessions in
 Rex](./contributing/ai-agents/child-sessions.md)). Codex can skip the alternate
 screen by itself in some terminals; this page does not list the cases.
 
-The fullscreen default is unobserved on this page's machines, because the
-2026-12-21 check below started Codex with both keys set by `-c`. The `/tui` check
-after the apply, with neither key set, is the first observation. A machine whose
-`/tui` shows "Scrollback" with neither key set does not match this page.
+Observed after the apply: on `axmb`, `pbmb` and `axpc`, on 2026-12-21, in a new
+Rex terminal with no override and with neither key set, Codex's `/tui` showed
+"Fullscreen (current)", dismissed with Esc. On `axmb` the version was codex-cli
+0.179.0; the other machines' versions were not recorded. A machine whose `/tui`
+shows "Scrollback" with neither key set does not match this page.
 
 The [managed preferences](./profiles.md#codex-preferences-and-local-state) list the
 other common values.
@@ -58,7 +59,10 @@ records what that means for a child's report).
 
 The maintainer checked a Codex session started with `-c tui.alternate_screen=auto -c tui.fullscreen_transcript=true`
 in Rex, moved between a Mac and an iPhone in both directions, on 2026-12-21, and
-reported that it works. Codex's `/tui` showed "Fullscreen (current)".
+reported that it works. Codex's `/tui` showed "Fullscreen (current)". After the apply,
+on `axmb` on 2026-12-21, the maintainer moved a Codex conversation between a Mac
+client and an iPhone client in both directions, with no override, and reported that
+it was drawn correctly. That check was not made on `pbmb` or `axpc`.
 
 ## History
 
