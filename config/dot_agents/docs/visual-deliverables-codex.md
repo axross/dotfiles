@@ -27,7 +27,7 @@ A Pages tool that has not been loaded yet (deferred tool discovery) is not an un
 
 Give the page's own URL as the Pages tools return it for the page that `chatgpt_space_create_page` created. It was observed as `https://chatgpt.com/space/page_<hex>`. A new page is private to the account, with no shares.
 
-Update only a page this session created. Any other page needs the human's request. Never call a tool that changes a page's sharing.
+Changing an existing page was not exercised in the trials. To change a page, create a new page through the same steps (no parent, no Space, `drive_scope=personal` confirmed) and give its URL. Update or replace only a page this session created. Any other page needs the human's request. Never call a tool that changes a page's sharing.
 
 ## Routes not to use
 

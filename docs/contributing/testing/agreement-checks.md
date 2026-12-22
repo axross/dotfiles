@@ -215,9 +215,11 @@ machines, after asserting that the three rendered guides exist. The Claude Code
 route guide must not mention Codex, ChatGPT, Visualize, `drive_scope`,
 `write-page`, the Codex route guide or, case-sensitively, the Pages plugin or
 Sites. The Codex route guide must not mention Claude, ToolSearch or the Claude
-Code route guide. The core, with its "Host route" section removed, and the
-agreement's "Showing Visual Deliverables" section must name no host tool,
-plugin or URL form. The deployed `~/.claude/CLAUDE.md` bullet links the core and
+Code route guide. The core, with its "Host route" section removed, must name
+neither host (Claude, Codex, ChatGPT) nor any host tool, plugin, URL form or
+route-guide name. The agreement's "Showing Visual Deliverables" section must
+name no host tool, plugin or URL form, but may still name Claude Code and
+Codex. The deployed `~/.claude/CLAUDE.md` bullet links the core and
 the Claude Code route guide and not the Codex one, and the index links each
 route guide once. The shared index, agreement and core's "Host route" section
 may name both hosts and both route guides, because they only point to them.
