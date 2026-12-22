@@ -72,13 +72,15 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 
 [Child session models](../../../config/dot_agents/docs/child-session-models.md),
 deployed as `~/.agents/docs/child-session-models.md`, owns the tiers and their
-current values; the values below record the choice as it was made. Two parts of
-the superseded bullet still hold: the parent judges the task's complexity, and a
-host, model or effort the human names takes precedence. The maintainer decided:
+current values; the values below record the choice as it was made. This entry
+calls the top tier Highest, its name until it was renamed Ultra on 2026-12-22.
+Two parts of the superseded bullet still hold: the parent judges the task's
+complexity, and a host, model or effort the human names takes precedence. The
+maintainer decided:
 
 | Tier | First choice | Fallback |
 | --- | --- | --- |
-| Highest (first choice superseded on 2026-12-22 by the [Highest decision](#highest-decision-of-2026-12-22)) | Claude Code, `claude-opus-5-6`, `xhigh` | None |
+| Highest (first choice superseded on 2026-12-22 by the [Ultra decision](#ultra-decision-of-2026-12-22)) | Claude Code, `claude-opus-5-6`, `xhigh` | None |
 | High | Claude Code, `claude-opus-5-6`, `medium` | None |
 | Moderate | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
@@ -115,8 +117,8 @@ of its score-against-cost charts, at 1.8 to 2.7 times the cost:
 | AA Intelligence Index v5.1 | 59 ($1.91) | 54 ($4.61) | 62 ($3.95) |
 | Computational materials science | 46.0 ($0.16) | 37.3 ($0.43) | 49.8 ($0.30) |
 
-Shown these figures, the maintainer chose Opus 5.6 at `xhigh`. The [Highest
-decision of 2026-12-22](#highest-decision-of-2026-12-22) supersedes that choice.
+Shown these figures, the maintainer chose Opus 5.6 at `xhigh`. The [Ultra
+decision of 2026-12-22](#ultra-decision-of-2026-12-22) supersedes that choice.
 
 [The approved plan](https://github.com/axross/dotfiles/issues/83) made these
 choices of its own:
@@ -124,29 +126,33 @@ choices of its own:
 - Highest and High have no fallback, because none was given. When their model is
   unavailable, the parent asks the human.
 - Confirmation follows the tier, not the model, because Highest and High share a
-  model and differ in effort. Only this reason is superseded, by the [Highest
-  decision of 2026-12-22](#highest-decision-of-2026-12-22); the rule stands.
+  model and differ in effort. Only this reason is superseded, by the [Ultra
+  decision of 2026-12-22](#ultra-decision-of-2026-12-22); the rule stands.
 - The three Highest conditions are a synthesis. Research on design coupling,
   mathematical problem difficulty and model reasoning motivates them, but no
   source validates the grouping or the counts.
 - Claude Code's safety classifier may still move a child to another model.
   Turning that off would block the affected work instead.
 
-### Highest decision of 2026-12-22
+### Ultra decision of 2026-12-22
 
 The maintainer asked for GPT 6.3 Astra at medium for tasks of the highest
-complexity, so the first choice of Highest became Codex, `gpt-6.3-astra`,
-`medium`, under [the approved plan](https://github.com/axross/dotfiles/issues/91).
-This records the choice as it was made;
+complexity, and for that tier to be called Ultra instead of Highest. So the tier
+was renamed and its first choice became Codex, `gpt-6.3-astra`, `medium`, under
+[the approved plan](https://github.com/axross/dotfiles/issues/91). This records
+both choices as they were made;
 [Child session models](../../../config/dot_agents/docs/child-session-models.md)
 owns the current values.
 
-- Highest still has no fallback, because the maintainer named none. When its
+- The guide says that Ultra sets no effort, because codex-cli 0.179.0 lists
+  `ultra` among the efforts of `gpt-6.3-astra`. Without that sentence, a parent
+  could read the tier's name as the effort to launch with.
+- Ultra still has no fallback, because the maintainer named none. When its
   model is unavailable, the parent asks the human.
-- Every Highest launch is still confirmed first, as decided on 2026-12-21.
-  Confirmation follows the tier, not the model, so it stays although Highest
-  and High no longer share a model.
-- The other tiers do not change.
+- Every Ultra launch is still confirmed first, as decided on 2026-12-21.
+  Confirmation follows the tier, not the model, so it stays although Ultra and
+  High no longer share a model.
+- The tier's conditions and the other tiers do not change.
 
 ## The report channel
 
@@ -290,7 +296,7 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the required read of the model guide, the Highest
+never-the-human rule, the required read of the model guide, the Ultra
 confirmation and the worktree rule stay in the section.
 
 ## Observations
