@@ -17,7 +17,7 @@ commands.
 
 | Complexity | Task | First choice | Fallback |
 | --- | --- | --- | --- |
-| Highest | High work that also meets two or more of the [Highest conditions](#highest-conditions). **Ask the human before every launch.** | Claude Code, `claude-opus-5-6`, `xhigh` | None: ask the human |
+| Highest | High work that also meets two or more of the [Highest conditions](#highest-conditions). **Ask the human before every launch.** | Codex, `gpt-6.3-astra`, `medium` | None: ask the human |
 | High | Work with design decisions, several interacting parts or an unclear cause. | Claude Code, `claude-opus-5-6`, `medium` | None: ask the human |
 | Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low | A single task that leaves the child nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
