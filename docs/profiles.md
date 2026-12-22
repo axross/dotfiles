@@ -59,7 +59,7 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive twenty-one files:
+All three machines receive twenty-four files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
@@ -72,8 +72,11 @@ All three machines receive twenty-one files:
 - `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/child-session-models.md`, the complexity tiers that decide a child session's host, model, effort and fallback.
+- `~/.agents/docs/visual-deliverables.md`, the host-neutral core of the procedure for publishing a visual deliverable (a design option, an interactive report, a diagram or a chart) as a private artifact page: when it applies, what may go on a page, which route guide each host reads, how to give the URL in a plain message and the local-file fallback. The agreement's "Showing Visual Deliverables" section makes reading it mandatory. It is not a template and renders the same on every machine.
+- `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
+- `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
-- `~/.claude/settings.json`, `~/.claude/hooks/session-start.sh` and `~/.claude/statusline.sh`.
+- `~/.claude/settings.json`, `~/.claude/hooks/session-start.sh` and `~/.claude/statusline.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source
@@ -82,7 +85,7 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.config/karabiner/karabiner.json`. Both Macs also receive
-`~/.agents/docs/mobile-devices.md`, making twenty-six files and eight procedures
+`~/.agents/docs/mobile-devices.md`, making twenty-nine files and eleven procedures
 on each. That shared guide owns the dedicated simulator and emulator workflow
 and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
 local device records. Windows ignores the guide, preserving any unrelated file
@@ -98,8 +101,8 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twenty-one common payloads, making twenty-four files and
-seven procedures. Its
+PowerShell 5.1), to the twenty-four common payloads, making twenty-seven files and ten
+procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,

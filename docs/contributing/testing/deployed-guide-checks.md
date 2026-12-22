@@ -18,7 +18,7 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists eight guides on each Mac and seven on `axpc`. Confirm
+The index lists eleven guides on each Mac and ten on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -42,6 +42,7 @@ Follow these routes from the index and their original agreement callers:
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
 - Check mobile prerequisites, ownership checks and recovery on both Macs.
+- Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
 Open each external citation from the delivered guide and verify its pinned
 revision and cited file. Open literal installed prerequisite paths and their
