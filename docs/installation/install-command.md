@@ -92,6 +92,8 @@ Do not `chezmoi add` or `re-add` the live Codex TOML: it contains private state.
 Local integrations and approvals remain in the destination and are preserved by
 the modifier. Remove a local approval in Codex or the local file; a later apply
 does not seed it again. Public preference edits belong in the shared source.
+When the template sets or removes another key, add it to both copies of the
+[public list](#compare-codex-configuration-without-showing-values).
 
 Before a real preview, follow the procedure below. For development, use only
 [synthetic scratch inputs](../contributing/testing/codex-checks.md#codex-preferences-and-local-state).
@@ -249,7 +251,8 @@ The list holds the keys that the shared public template,
 [`codex-config`](../../config/.chezmoitemplates/codex-config), sets or removes. A
 change that makes the template set or remove another key adds it here. Use the
 full list when the merge leaves the Codex config unchanged. When the merge
-changes it, narrow the list to the keys that the confirmed commits change, so
+changes it, use the full list for the drift check before the update. After the
+update, narrow the list to the keys that the confirmed commits change, so
 that every other difference is counted.
 
 Run the whole block in one shell call. In Bash or Zsh, with `jq`:

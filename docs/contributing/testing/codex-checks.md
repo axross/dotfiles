@@ -136,6 +136,10 @@ limit to report. Run these checks:
    - Absent-to-present input requires a new preview.
    - Unavailable private inspection or exclusive access stops without apply.
 
+When the template sets or removes another key, check that both copies of the
+[public list](../../installation/install-command.md#compare-codex-configuration-without-showing-values)
+name it.
+
 Inspect the public source diff for private values, and [remove scratch
 inputs and outputs](./verification-commands.md#remove-a-scratch-directory). These checks establish
 procedure and rendered settings only. Live power management and installed

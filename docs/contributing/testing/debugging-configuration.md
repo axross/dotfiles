@@ -222,6 +222,8 @@ error (chezmoi v2.74.2, 2026-12-13). `apply --force "$check_home/<path>"`
 overwrites it. Use `--force` only in a scratch home; on a real home it skips the
 prompt that protects local edits, which is the check the
 [apply procedure](../post-merge-application.md#apply-a-merged-change-to-each-machine) relies on.
+The one exception is a maintainer's decision that names the file, as
+[that procedure](../post-merge-application.md#apply-on-a-confirmed-machine) allows.
 
 ### Compare two revisions
 

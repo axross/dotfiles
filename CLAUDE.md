@@ -44,6 +44,5 @@ this session's own conversation; the procedure routes to the host-specific waiti
 
 ## Project-Specific Mechanics
 
-Before resuming approval or using `TaskStop`, follow [Project-Specific
-Mechanics](./docs/contributing/ai-agents/claude-code.md#project-specific-mechanics), including the local/cloud
-boundary for post-merge application.
+Before resuming approval, using `TaskStop` or asking to apply a merged change, follow [Project-Specific
+Mechanics](./docs/contributing/ai-agents/claude-code.md#project-specific-mechanics).

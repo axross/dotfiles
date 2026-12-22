@@ -70,7 +70,7 @@ setup, or to apply only a local source edit, skip to step 3:
 
    On a working branch, the diff mixes that branch's unmerged edits with edits made at home, and you cannot tell them apart. If you want to keep edits made at home, [bring them into the checkout](#bring-machine-changes-back-into-dotfiles) and commit them before pulling.
 
-   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ.
+   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ. In its commands, use `origin/main` in place of the commit, after `chezmoi git -- fetch`.
 
    If `XDG_STATE_HOME` is set and you changed global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile). Changes to that file do not appear in `chezmoi diff`.
 

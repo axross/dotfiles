@@ -148,7 +148,7 @@ machine's checkout holds or, when it already holds the merged change, the commit
 before that change:
 
 ```sh
-git diff --name-only MACHINE_COMMIT COMMIT -- config/dot_codex/modify_private_config.toml config/.chezmoitemplates/codex-config
+git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config'
 ```
 
 If it prints a file, the merge changes how the Codex config renders:
@@ -201,7 +201,11 @@ These rules apply to every command:
   [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values).
   Error text can contain the file's keys and values. An unexpected status is a
   stop, never "unchanged".
-- A stop is reported and does not block the other machines.
+- A stop is reported and does not block the other machines. Report file names and
+  statuses, and never copy lines of a home file or a diff into an issue or a pull
+  request.
+- Report every Codex config backup the run made, whatever the outcome, and say
+  whether Codex can start again. After a stop before the file is written, it can.
 
 To name every target except the Codex config, define this function in the same
 shell call that uses it. It takes the targets from `chezmoi managed` and refuses
@@ -251,7 +255,7 @@ read-only check and for the confirmed apply.
    the expected machine. If it prints anything else, stop on that machine and
    close the session.
 3. Run the machine's native commands, one at a time.
-4. A command that waits for input is a stop. Interrupt it with
+4. Stop at a command that waits for input. Interrupt it with
    `rex -S HOST_LABEL send-key -b BLOCK_ID ctrl+c` and type no answer.
 5. Close the session the run opened, also after a stop:
    `rex -S HOST_LABEL session kill SESSION_ID`. Close no other session.
@@ -292,16 +296,19 @@ checkout.
    where they apply, then continue at step 5, where every difference has to be
    explained by the confirmed commits.
 
-3. Check for drift on the other files. The command MUST print no difference:
+3. Check for drift on the other files. The command prints names only, so that the
+   contents of an edit made at home stay out of the agent's output. A letter in
+   the second column means that the file differs from chezmoi's version, and there
+   MUST be none:
 
    ```sh
-   chezmoi_others diff --no-pager
+   chezmoi_others status
    ```
 
    On `axpc`:
 
    ```powershell
-   Invoke-OnOtherTargets 'diff', '--no-pager'
+   Invoke-OnOtherTargets 'status'
    ```
 
    A difference here is not the merge's: it is an edit made in the home
@@ -315,7 +322,7 @@ checkout.
    `~/.agents/.skill-lock.json` directly, so when the merged pull request
    recorded this machine's lockfile, as
    [The agent skill set](configuration-safety.md#the-agent-skill-set) requires,
-   the home copy already holds the new bytes. The diff may then show
+   the home copy already holds the new bytes. The list may then show
    `.agents/.skill-lock.json` and nothing else, and the home copy MUST be
    byte-identical to the merged source. Check it with this machine's name in
    place of `axmb`:
@@ -372,18 +379,20 @@ checkout.
    machine choice. If the changed template adds a prompt, it fails: hand that
    machine to the maintainer.
 
-5. Read what the update changes, then list the targets to apply:
+5. List the targets to apply, those with a letter in the second column of
+   `status`. Stop if one is not a file the confirmed commits change. Then read
+   what the update changes:
 
    ```sh
-   chezmoi_others diff --no-pager
    chezmoi_others status
+   chezmoi_others diff --no-pager
    ```
 
    On `axpc`:
 
    ```powershell
-   Invoke-OnOtherTargets 'diff', '--no-pager'
    Invoke-OnOtherTargets 'status'
+   Invoke-OnOtherTargets 'diff', '--no-pager'
    ```
 
    Every change MUST be explained by the confirmed commits: the merged change
@@ -510,13 +519,13 @@ $null | chezmoi verify (Join-Path $HOME '.codex/config.toml') *> $null
     Mac, the mode that `stat -f '%Lp' "$HOME/.codex/config.toml"` prints when it
     is not `600`, which other users may be able to read. Say that a
     yes also states that Codex is stopped on that machine. Ask after everything
-    else on the machine is applied. "Leave it" completes the
-    machine; record the difference. "Apply it" means
-    [writing the Codex config](#write-the-codex-config): Codex stopped, backup, a
-    fresh masked comparison that MUST equal the one shown, then the byte
-    comparison, apply, verification and mode or ACL check. A yes applies the file
-    also when other changes are counted. Until there is an answer the machine
-    stays `pending`.
+    else on the machine is applied. Until there is an answer the machine stays
+    `pending`. "Leave it" completes the machine; record the difference. "Apply
+    it" applies the file also when other changes are counted. Codex is stopped,
+    then:
+    1. [Back up the file](#write-the-codex-config).
+    2. Run the masked comparison again. It MUST equal the one shown.
+    3. [Compare with the backup, apply and verify](#write-the-codex-config).
   - If it cannot be evaluated, offer no apply. Report that, and hand the file to
     the maintainer.
 - Any other exit status: stop.
@@ -536,8 +545,8 @@ states. Work in this order:
      setting that chezmoi keeps.
    - Any other difference is drift: stop before updating, show the comparison and
      leave the machine `pending`. The maintainer resolves the difference on that
-     machine or takes the private preview. Once they say it is resolved, repeat
-     this step.
+     machine or takes the private preview. Once they say it is resolved, ask
+     again that Codex is stopped and start again from step 1 with a new backup.
    - When a version cannot be evaluated, hand the machine's private preview to
      the maintainer.
 
@@ -734,10 +743,12 @@ chezmoi diff
 ```
 
 Stop unless the checkout is clean on `main` tracking `origin/main` and the diff
-is empty, apart from the merged lockfile, which the check in [Update the managed
+is empty, apart from a Codex config difference that the maintainer accepts in this
+private preview and the merged lockfile, which the check in [Update the managed
 checkout](#update-the-managed-checkout) establishes after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
-With writers still paused, pull, then
+On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
+merge starts managing it, as step 4 there says. With writers still paused, pull, then
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
 again. In Bash:
 
@@ -760,7 +771,8 @@ chezmoi diff
 
 The `diff` of the two lists exits 1 when targets were added or removed, and
 `Compare-Object` prints nothing when the list is unchanged. Stop before applying
-unless the diff shows only changes the merged pull request explains. If the merge
+unless the diff shows only changes the merged pull request explains and the Codex
+config difference already accepted. If the merge
 changed `config/.chezmoi.toml.tmpl`, run `chezmoi init` first, answering a new
 prompt, and re-check the diff. Then
 [compare the destination immediately before apply](../installation/install-command.md#compare-immediately-before-apply)
