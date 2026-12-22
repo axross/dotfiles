@@ -1,7 +1,7 @@
 ---
 type: "Specification"
 title: "Claude Code uses its fullscreen renderer on every machine"
-description: "Which Claude Code renderer every machine starts, why fullscreen replaced the classic renderer inside Rex, the dated observations behind that, the Windows repaint variable and the risk for its child sessions, the one-time Windows step for the Rex sign-in entry, and what has no recorded observation."
+description: "Which Claude Code renderer every machine starts, why fullscreen replaced the classic renderer inside Rex, the dated observations behind that, the Windows repaint variable and the risk for its child sessions, and what has no recorded observation."
 ---
 
 # Claude Code uses its fullscreen renderer on every machine
@@ -12,9 +12,6 @@ Rex ([Child sessions in Rex](./contributing/ai-agents/child-sessions.md)). One
 managed setting causes this: `"tui": "fullscreen"` in `~/.claude/settings.json`
 (`config/dot_claude/settings.json.tmpl`, immediately before `"theme"`, where
 Claude Code writes it). No managed file sets `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`.
-On `axpc`, a Rex sign-in entry that still carries
-`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` keeps Rex-started commands classic until
-the [one-time step](#one-time-step-remove-the-classic-renderer-variable-from-the-rex-sign-in-entry).
 Claude Code's own automatic choices of the classic renderer still apply: tmux
 `-CC`, Windows over SSH, and a recorded failed fullscreen start. Screen-reader mode
 is classic either way, because it ignores the `tui` setting. A session that sets
@@ -63,8 +60,19 @@ codex-cli 0.178.0 and Rex 1.0.1 ([the evidence is a comment on the tracking issu
   recorded that the fullscreen TUI's drawing and resizing broke with the viewport of
   the client device (maintainer, 2026-12-15, Claude Code 2.1.340 to 2.1.347). The
   2026-12-21 check on 2.1.351 did not reproduce it, and its cause is unknown. The
-  post-apply device check on each machine is the evidence that it does not return.
-  If it does return, record the version, the machine and the client devices here.
+  post-apply checks below are the evidence that it does not return. If it does
+  return, record the version, the machine and the client devices here.
+- **After the apply.** Part 1 was applied and verified on `axmb`, `pbmb` and `axpc`
+  on 2026-12-21. On each, in a new Rex terminal with no override, `/tui` printed
+  `Current renderer: fullscreen`, and `chezmoi diff` was empty after both CLIs
+  exited (on `axmb`, only after a re-apply of `~/.codex/config.toml`, because Codex
+  had rewritten one of its own keys at another position). On `axpc` the terminal was
+  opened after the Rex server restart, and `cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`
+  there reported the variable not defined. On `axmb` the
+  maintainer also moved a Claude Code conversation between a Mac client and an iPhone
+  client in both directions and reported that it works. The Claude Code versions at
+  these checks were not recorded on any machine (Claude Code 2.1.354 was recorded on
+  `axmb` earlier that day, before the apply).
 
 Other choices:
 
@@ -89,9 +97,10 @@ Other choices:
   maintainer moved to fullscreen everywhere, because the classic renderer leaves
   scrollback at the width it was printed at, which is wrong after a Rex terminal
   moves between clients of different widths. #80 removed the `.zshenv` and PowerShell
-  profile settings and the Rex exception, and added the
-  [one-time step](#one-time-step-remove-the-classic-renderer-variable-from-the-rex-sign-in-entry)
-  for the Rex sign-in entry on `axpc`.
+  profile settings and the Rex exception. On `axpc`, whose Rex sign-in entry had
+  carried the variable since #39, the flag was removed from the entry and the Rex
+  server restarted on 2026-12-21 (an agent reinstalled the sign-in entry without the
+  flag and the maintainer restarted the server).
 
 ## Windows
 
@@ -118,62 +127,6 @@ parent starts that way therefore does not get the profile's repaint variable. Th
 maintainer decided on 2026-12-21 not to pass it, so stale text fragments in that
 child's fullscreen view are possible. That consequence is expected from the
 variable's documented purpose and is unverified: no Windows child has been run.
-
-### One-time step: remove the classic-renderer variable from the Rex sign-in entry
-
-#39 asked for a manual step outside chezmoi on a Windows machine that runs Rex:
-installing the Rex server's sign-in entry with `--env CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
-so that commands Rex starts carried the variable. A configuration apply never
-changes that entry, so on a machine where the step was done (`axpc`, reported
-2026-12-15) it keeps the variable until this step removes it, and every command
-Rex starts there, including a Claude Code child, is still classic. The step
-applies once per such machine. It is documentation, not exercised, until `axpc`
-runs it.
-
-1. Read the flags already installed in the sign-in entry:
-
-   ```powershell
-   Get-ItemPropertyValue HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name 'Rex Server'
-   ```
-
-   When the value is absent or does not contain `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`,
-   there is nothing to remove; stop here.
-
-2. Reinstall the sign-in entry with every other flag from step 1 and without that
-   one, because `-- <flags>` replaces the installed flags silently:
-
-   ```powershell
-   rex server install --user -- <other flags>
-   ```
-
-   When that variable was the only flag, write `rex server install --user --` with
-   nothing after it. A plain `rex server install --user` keeps the installed flags
-   and changes nothing here.
-
-3. Read the Run value again with the command from step 1 and require that
-   `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` is absent from it. If it is still there,
-   stop and read the flags again.
-
-4. Restart the server from a terminal outside Rex, for example with `rex server
-   stop` and then `rex server install --user`, or by signing out and in. Do not do
-   this in a Rex terminal: restarting the server ends every program running in
-   Rex's sessions, including the terminal that typed the command and any agent
-   session there. The route that added the variable was `rex server stop`
-   followed by `rex server install --user` from outside Rex (maintainer's report on
-   `axpc`, 2026-12-15; the date it ran, and its order, are not recorded). Rex's Windows
-   documentation says a server's environment is applied only when a new server
-   starts (windows/running.md, read 2026-12-15, documentation version not
-   recorded).
-
-5. In a new Rex terminal, check that the server no longer carries the variable:
-
-   ```powershell
-   rex run --keep-open -- cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN
-   ```
-
-   It prints "Environment variable CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN not defined".
-   Then close that window. If it prints `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`,
-   the server is still the old one: sign out and in, then check again.
 
 ## Not covered
 
@@ -202,15 +155,12 @@ these names, so this page does not use `/tui default` or `/tui classic`.
 
 ## No recorded observation
 
-- Claude Code started in a Rex terminal opened after the apply, with no override, on
-  `axmb`, `pbmb` and `axpc` (the post-apply `/tui` check of the tracking issue).
 - Moving a Claude Code conversation between a Mac and an iPhone on `pbmb` and
   `axpc`. The maintainer checked it on `axmb` on 2026-12-21; the other machines
   receive the same configuration.
 - Session Restore resuming Claude Code in fullscreen.
 - A Claude Code child on Windows, and the stale text fragments that its missing
   repaint variable may cause.
-- The one-time step above on `axpc`.
 - Any terminal outside Rex: the configuration is the same there, but no check ran.
 
 When one of these is checked, record the result here, naming the machine, the date,

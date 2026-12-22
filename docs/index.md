@@ -12,7 +12,7 @@ Choose the question you need to answer. Each subject index links to its current 
 
 - [Setting up a machine](./setting-up-a-machine.md) — install chezmoi, select the machine, apply settings and install tools and skills.
 - [Machines and source layout](./profiles.md) — find a deployed file, understand templates and add a machine.
-- [Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md) — which renderer Claude Code starts, why, the Windows repaint variable and the risk for child sessions there, and the one-time Windows step for the Rex sign-in entry.
+- [Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md) — which renderer Claude Code starts, why, the Windows repaint variable and the risk for child sessions there.
 - [Codex uses its fullscreen TUI on every machine](./codex-tui.md) — which TUI Codex starts, why the configuration manages neither TUI key, and how `/tui` and an apply interact.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
 

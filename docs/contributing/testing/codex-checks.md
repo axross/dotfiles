@@ -49,15 +49,15 @@ limit to report. Run these checks:
 
    Seed a second input per machine with only the `[tui]` state an earlier
    version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
-   and `sidebar_width_percent = 36`. Keep each input in its own scratch
-   destination.
+   and `sidebar_width_percent = 36`, and a third with only
+   `alternate_screen = "auto"`. Keep each input in its own scratch destination.
 
    Preview and apply the results. Compare common preferences with
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
    and confirm each machine retains only its own local values. Expect
-   neither `fullscreen_transcript` nor `alternate_screen` under `[tui]` for
-   every input, including the empty input of step 1 and the earlier state above,
-   and a seeded `sidebar_width_percent` kept as it was. Check
+   a seeded `fullscreen_transcript`, `alternate_screen` or
+   `sidebar_width_percent` kept as it was, and an absent key to stay absent,
+   including in the empty input of step 1. Check
    these formatting properties, then reapply and expect no change:
 
    - Ordinary tables in the specified section order.

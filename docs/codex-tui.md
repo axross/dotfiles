@@ -1,7 +1,7 @@
 ---
 type: "Specification"
 title: "Codex uses its fullscreen TUI on every machine"
-description: "Which TUI Codex starts on each machine, why the configuration manages neither TUI key, the one-time removal of the inline values an earlier version wrote, how /tui and an apply interact, the dated observations behind the choice, and the history of the earlier inline setting."
+description: "Which TUI Codex starts on each machine, why the configuration manages neither TUI key, how /tui and an apply interact, the dated observations behind the choice, and the history of the earlier inline setting."
 ---
 
 # Codex uses its fullscreen TUI on every machine
@@ -13,21 +13,11 @@ session that a parent starts in Rex ([Child sessions in
 Rex](./contributing/ai-agents/child-sessions.md)). Codex can skip the alternate
 screen by itself in some terminals; this page does not list the cases.
 
-The fullscreen default is unobserved on this page's machines, because the
-2026-12-21 check below started Codex with both keys set by `-c`. The `/tui` check
-after the apply, with neither key set, is the first observation. A machine whose
-`/tui` shows "Scrollback" with neither key set does not match this page.
-
-## One-time removal of the inline values
-
-An earlier version of the configuration wrote `fullscreen_transcript = false` and
-`alternate_screen = "never"` under `[tui]` on every machine (see [History](#history)).
-`config/.chezmoitemplates/codex-config` therefore unsets both keys, on every
-machine, whatever the local value is. This is a one-time removal: once every
-machine has applied it, a follow-up change deletes the removal from the template.
-Until then every apply removes both keys again, so a `/tui` choice that writes
-either key is lost at the next apply. After the follow-up change, neither key is
-managed, and a value a machine holds stays as it is.
+Observed after the apply: on `axmb`, `pbmb` and `axpc`, on 2026-12-21, in a new
+Rex terminal with no override and with neither key set, Codex's `/tui` showed
+"Fullscreen (current)", dismissed with Esc. The codex-cli versions at these checks
+were not recorded on any machine (codex-cli 0.179.0 was recorded on `axmb` earlier
+that day, before the apply). A machine whose `/tui` shows "Scrollback" with neither key set does not match this page.
 
 The [managed preferences](./profiles.md#codex-preferences-and-local-state) list the
 other common values.
@@ -40,9 +30,12 @@ precedence was not checked.
 
 ## `/tui` and apply
 
-A `/tui` choice is saved in `~/.codex/config.toml`. While the one-time removal is
-in the template, a choice that writes `fullscreen_transcript` or `alternate_screen`
-shows as drift in `chezmoi diff`, and the next apply removes it.
+A `/tui` choice is saved in `~/.codex/config.toml`. Neither `fullscreen_transcript`
+nor `alternate_screen` is managed, so the saved choice persists across applies. A
+machine's `/tui` choice is its own. The template writes keys in sorted order, so a
+key that Codex writes at another position can show in `chezmoi diff` as an
+order-only difference until the next apply (seen on `axmb` on 2026-12-21 for
+another Codex key).
 
 ## Sidebar
 
@@ -69,7 +62,10 @@ records what that means for a child's report).
 
 The maintainer checked a Codex session started with `-c tui.alternate_screen=auto -c tui.fullscreen_transcript=true`
 in Rex, moved between a Mac and an iPhone in both directions, on 2026-12-21, and
-reported that it works. Codex's `/tui` showed "Fullscreen (current)".
+reported that it works. Codex's `/tui` showed "Fullscreen (current)". After the apply,
+on `axmb` on 2026-12-21, the maintainer moved a Codex conversation between a Mac
+client and an iPhone client in both directions, with no override, and reported that
+it works. That check was not recorded on `pbmb` or `axpc`.
 
 ## History
 
@@ -86,8 +82,9 @@ reported that it works. Codex's `/tui` showed "Fullscreen (current)".
   machine and reported that every start stayed off the alternate screen (codex-cli
   0.177.4 on `axmb`, the version not reported on the others).
 - **2026-12-21, [#80](https://github.com/axross/dotfiles/issues/80):** both TUIs
-  go back to fullscreen. The configuration stopped managing both keys and removes
-  the values #51 wrote, once.
+  go back to fullscreen. The configuration stopped managing both keys and removed
+  the values #51 wrote with a one-time removal on every machine. A later change in
+  the same issue deleted that removal, so a machine's `/tui` choice persists again.
 
 An earlier live run found that Codex's alternate screen hid a child's report from
 `rex capture`; `--no-alt-screen` and a blank-skipping check fixed it, and #80
