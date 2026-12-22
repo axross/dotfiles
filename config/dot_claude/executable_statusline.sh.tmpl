@@ -413,7 +413,8 @@ jq -r \
     if . >= 999950 then (. / 1000000 | fixed1) + "M"
     elif . >= 1000 then (. / 1000 | fixed1) + "k"
     else floor | tostring end;
-  def bar($cells): ([0, ([100, .] | min)] | max) as $p | ((($p / (100 / $cells)) + 0.5) | floor) as $n
+  def clamp100: [0, ([100, .] | min)] | max;
+  def bar($cells): clamp100 as $p | ((($p / (100 / $cells)) + 0.5) | floor) as $n
     | ($n | rep("▓")) + (($cells - $n) | rep("░"));
 
   def clock:
@@ -506,10 +507,12 @@ jq -r \
   # point and cents of the used amount. The narrow form shows either gauge as a
   # whole percentage only, and only the weekly one is clamped, as in the full form.
   | def usage_gauge($narrow):
-      def gauge: ([0, ([100, .] | min)] | max) | (bar(10) + " " + fixed1 + "%");
+      def gauge: clamp100 | (bar(10) + " " + fixed1 + "%");
       if $narrow then
-        [($week_pct | numbers | [0, ([100, .] | min)] | max) // $month.pct | numbers
-          | w("\(. + 0.5 | floor)%"; 173)]
+        # 1e-9 keeps a half that division left just below .5, such as 29 / 200
+        # * 100, rounding up.
+        [($week_pct | numbers | clamp100) // $month.pct | numbers
+          | w("\(. + 0.5 + 1e-9 | floor)%"; 173)]
       elif $week_pct != null then [w($week_pct | gauge; 173)]
       elif $month != null then
         if ($month.used | type) == "number" and ($month.limit | type) == "number"
