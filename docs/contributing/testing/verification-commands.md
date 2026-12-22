@@ -28,9 +28,9 @@ failure or interruption. [Report what ran](#report-what-ran), including unchecke
 
 Before action, MUST follow this entry once for the current surfaces. Task links
 back here do not restart selection or setup. For development, complete the steps
-below. At the [post-merge rendered-file junction](../post-merge-application.md#apply-on-the-runs-own-machine),
+below. At the [post-merge rendered-file junction](../post-merge-application.md#apply-on-a-confirmed-machine),
 use this entry only to select applicable safe checks under that procedure's
-private preflight; do not run scratch setup, another apply or fixtures on the
+Codex safeguards; do not run scratch setup, another apply or fixtures on a
 real home. Complete the following development steps:
 
 1. Follow [Shared verification prerequisites](#shared-verification-prerequisites),

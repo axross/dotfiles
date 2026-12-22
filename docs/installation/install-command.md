@@ -33,6 +33,9 @@ revision before initialization, because passing a URL does not replace it.
 
 ## Inspect and apply
 
+These steps are for a person applying by hand. An agent applies only a merged
+change, under [post-merge application](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
+
 [Start the private Codex procedure through the backup step](#privately-preview-codex-configuration) before any real
 preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
@@ -99,6 +102,14 @@ Use these phases within the calling setup or update procedure. The preparation
 and preview phases never apply configuration. The caller runs its one apply
 only after the immediate comparison, then verifies before resuming writers.
 
+The phases serve a person applying by hand, including when an agent's run hands
+over the private preview. An agent applying a merged change doesn't run them: it
+follows the
+[two Codex cases](../contributing/post-merge-application.md#apply-when-the-merge-leaves-the-codex-config-unchanged),
+which read only exit statuses and the
+[masked comparison](#compare-codex-configuration-without-showing-values), and
+need writers stopped only when the run writes this file.
+
 **Every apply enables memory generation and use on all three machines.**
 The modifier sets `features.memories = true` and removes both
 `memories.generate_memories` and `memories.use_memories`, even when either
@@ -112,8 +123,8 @@ inspection environment:
 - Session recording and captured logs.
 - Screen sharing and diagnostics sent to others.
 
-An agent hands inspection to the local operator when its tools would record
-raw output. Keep the following material private, including errors:
+An agent's tools would record raw output, so an agent hands this inspection to
+the local operator. Keep the following material private, including errors:
 
 - Raw TOML and full previews.
 - Verbose command output.
@@ -121,11 +132,11 @@ raw output. Keep the following material private, including errors:
 - Individual tool approvals and hook hashes.
 - Local runtime paths.
 
-Mask private values before capturing evidence; report only the result. The
-procedure assumes exclusive access and provides no atomic file lock. Stop
-without applying if private, complete inspection or exclusive access is
-unavailable. Existing stops in
-[post-merge application](../contributing/post-merge-application.md#apply-on-the-runs-own-machine)
+Mask private values before capturing evidence; report only the result. A person
+applying by hand needs exclusive access, because these phases provide no atomic
+file lock. Stop without applying if private, complete inspection or exclusive
+access is unavailable. Existing stops in
+[post-merge application](../contributing/post-merge-application.md#hand-off-the-other-machines)
 still apply. Do not force an overwrite in a real home.
 
 ### Pause writers and back up
@@ -212,6 +223,185 @@ intended values. Correct source or destination as appropriate, then repeat
 [Snapshot and preview](#snapshot-and-preview). Restoring a backup can restore
 revoked approvals: inspect them explicitly and never restore blindly or copy
 the backup into public source.
+
+## Compare Codex configuration without showing values
+
+An agent applying a merged change compares the current
+`~/.codex/config.toml` with what chezmoi would write, using the commands below,
+under [post-merge application](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
+The comparison first requires that both versions evaluate, with their output
+discarded. It then prints two things:
+
+- each differing setting whose exact key path is on the public list, one per
+  line;
+- `other changes: N`, the number of every other differing key path, including
+  project entries. An array counts as one value.
+
+It prints no value, and no key name, connector ID or path outside the list. A
+result with no name and `other changes: 0` means that only the layout or
+comments differ.
+
+`cannot be evaluated: stop` means that one version failed: invalid TOML, a
+`default_permissions` selection or another error. `comparison failed: stop`, or
+a `comparison rc=` other than 0, is a stop too, never "unchanged".
+
+The list holds the keys that the shared public template,
+[`codex-config`](../../config/.chezmoitemplates/codex-config), sets or removes. A
+change that makes the template set or remove another key adds it here. Use the
+full list when the merge leaves the Codex config unchanged. When the merge
+changes it, narrow the list to the keys that the confirmed commits change, so
+that every other difference is counted.
+
+Run the whole block in one shell call. In Bash or Zsh, with `jq`:
+
+```sh
+codex="$HOME/.codex/config.toml"
+public='
+model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+personality service_tier windows.sandbox
+features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
+memories.generate_memories memories.use_memories
+tui.theme tui.status_line_use_colors tui.status_line
+plugins.github@openai-curated.enabled
+plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
+plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled
+plugins.sites@openai-bundled.enabled plugins.plan@openai-bundled.enabled
+plugins.visualize@openai-bundled.enabled
+plugins.documents@openai-primary-runtime.enabled plugins.pdf@openai-primary-runtime.enabled
+plugins.presentations@openai-primary-runtime.enabled plugins.spreadsheets@openai-primary-runtime.enabled
+plugins.template-creator@openai-primary-runtime.enabled
+desktop.code-review-github-link-target desktop.dock-icon-preference desktop.mac-menu-bar-enabled
+desktop.conversationDetailMode desktop.ambient-suggestions-enabled
+desktop.keepRemoteControlAwakeWhilePluggedIn desktop.preventSleepWhileRunning
+desktop.composerEnterBehavior desktop.show-context-window-usage
+desktop.appearanceLightCodeThemeId desktop.appearanceDarkCodeThemeId desktop.codeFontSize
+desktop.appearanceLightChromeTheme.accent desktop.appearanceLightChromeTheme.contrast
+desktop.appearanceLightChromeTheme.ink desktop.appearanceLightChromeTheme.opaqueWindows
+desktop.appearanceLightChromeTheme.surface
+desktop.appearanceLightChromeTheme.semanticColors.diffAdded
+desktop.appearanceLightChromeTheme.semanticColors.diffRemoved
+desktop.appearanceLightChromeTheme.semanticColors.skill
+desktop.appearanceDarkChromeTheme.accent desktop.appearanceDarkChromeTheme.contrast
+desktop.appearanceDarkChromeTheme.ink desktop.appearanceDarkChromeTheme.opaqueWindows
+desktop.appearanceDarkChromeTheme.surface
+desktop.appearanceDarkChromeTheme.semanticColors.diffAdded
+desktop.appearanceDarkChromeTheme.semanticColors.diffRemoved
+desktop.appearanceDarkChromeTheme.semanticColors.skill
+'
+current_json() {
+  chezmoi execute-template '{{ $p := joinPath .chezmoi.destDir `.codex/config.toml` }}{{ if stat $p }}{{ include $p | fromToml | toJson }}{{ else }}{}{{ end }}' </dev/null 2>/dev/null
+}
+target_json() (
+  set -o pipefail
+  chezmoi cat "$codex" </dev/null 2>/dev/null |
+    chezmoi execute-template --with-stdin '{{ .chezmoi.stdin | fromToml | toJson }}' 2>/dev/null
+)
+if current_json >/dev/null && target_json >/dev/null; then
+  jq -rn --arg public "$public" --slurpfile old <(current_json) --slurpfile new <(target_json) '
+    def leaves($path):
+      if type == "object" and length > 0
+      then to_entries[] | .key as $key | .value | leaves($path + [$key])
+      else {($path | tojson): .} end;
+    def flat: [to_entries[] | .key as $key | .value | leaves([$key])] | add // {};
+    if ($old | length) != 1 or ($new | length) != 1 then error("input") else . end
+    | ($old[0] | flat) as $a
+    | ($new[0] | flat) as $b
+    | [$public | splits("[[:space:]]+") | select(length > 0) | split(".") | tojson] as $names
+    | [($a + $b) | keys[] | . as $k
+        | select(($a | has($k)) != ($b | has($k)) or $a[$k] != $b[$k])] as $changed
+    | ($changed[] | select(IN($names[])) | fromjson | join(".")),
+      "other changes: \([$changed[] | select(IN($names[]) | not)] | length)"
+  ' 2>/dev/null
+  echo "comparison rc=$?"
+else
+  echo 'cannot be evaluated: stop'
+fi
+```
+
+On `axpc`, in PowerShell 7.5 or later, with the same list:
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $OutputEncoding = [Console]::OutputEncoding
+    $codex = Join-Path $HOME '.codex/config.toml'
+    $public = -split @'
+model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+personality service_tier windows.sandbox
+features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
+memories.generate_memories memories.use_memories
+tui.theme tui.status_line_use_colors tui.status_line
+plugins.github@openai-curated.enabled
+plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
+plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled
+plugins.sites@openai-bundled.enabled plugins.plan@openai-bundled.enabled
+plugins.visualize@openai-bundled.enabled
+plugins.documents@openai-primary-runtime.enabled plugins.pdf@openai-primary-runtime.enabled
+plugins.presentations@openai-primary-runtime.enabled plugins.spreadsheets@openai-primary-runtime.enabled
+plugins.template-creator@openai-primary-runtime.enabled
+desktop.code-review-github-link-target desktop.dock-icon-preference desktop.mac-menu-bar-enabled
+desktop.conversationDetailMode desktop.ambient-suggestions-enabled
+desktop.keepRemoteControlAwakeWhilePluggedIn desktop.preventSleepWhileRunning
+desktop.composerEnterBehavior desktop.show-context-window-usage
+desktop.appearanceLightCodeThemeId desktop.appearanceDarkCodeThemeId desktop.codeFontSize
+desktop.appearanceLightChromeTheme.accent desktop.appearanceLightChromeTheme.contrast
+desktop.appearanceLightChromeTheme.ink desktop.appearanceLightChromeTheme.opaqueWindows
+desktop.appearanceLightChromeTheme.surface
+desktop.appearanceLightChromeTheme.semanticColors.diffAdded
+desktop.appearanceLightChromeTheme.semanticColors.diffRemoved
+desktop.appearanceLightChromeTheme.semanticColors.skill
+desktop.appearanceDarkChromeTheme.accent desktop.appearanceDarkChromeTheme.contrast
+desktop.appearanceDarkChromeTheme.ink desktop.appearanceDarkChromeTheme.opaqueWindows
+desktop.appearanceDarkChromeTheme.surface
+desktop.appearanceDarkChromeTheme.semanticColors.diffAdded
+desktop.appearanceDarkChromeTheme.semanticColors.diffRemoved
+desktop.appearanceDarkChromeTheme.semanticColors.skill
+'@
+    function Add-Leaf($Value, [string[]]$Path, $Into) {
+        if ($Value -is [Collections.IDictionary] -and $Value.PSBase.Count -gt 0) {
+            foreach ($key in $Value.PSBase.Keys) { Add-Leaf $Value[$key] ($Path + $key) $Into }
+        } else {
+            $Into[(ConvertTo-Json -InputObject $Path -Compress)] = ConvertTo-Json -InputObject $Value -Compress -Depth 100
+        }
+    }
+    function Get-Leaves([string]$Json) {
+        $leaves = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+        $document = ConvertFrom-Json -InputObject $Json -AsHashtable -DateKind String
+        foreach ($key in $document.PSBase.Keys) { Add-Leaf $document[$key] @($key) $leaves }
+        , $leaves
+    }
+    try {
+        $current = chezmoi execute-template '{{ $p := joinPath .chezmoi.destDir `.codex/config.toml` }}{{ if stat $p }}{{ include $p | fromToml | toJson }}{{ else }}{}{{ end }}' 2>$null
+        if ($LASTEXITCODE -ne 0) { throw 'current' }
+        $rendered = chezmoi cat $codex 2>$null
+        if ($LASTEXITCODE -ne 0) { throw 'target' }
+        $target = ($rendered -join "`n") | chezmoi execute-template --with-stdin '{{ .chezmoi.stdin | fromToml | toJson }}' 2>$null
+        if ($LASTEXITCODE -ne 0) { throw 'parse' }
+    } catch { 'cannot be evaluated: stop'; return }
+    try {
+        $old = Get-Leaves ($current -join "`n")
+        $new = Get-Leaves ($target -join "`n")
+        $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($name in $public) { $null = $names.Add((ConvertTo-Json -InputObject ([string[]]$name.Split('.')) -Compress)) }
+        $paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($path in $old.Keys) { $null = $paths.Add($path) }
+        foreach ($path in $new.Keys) { $null = $paths.Add($path) }
+        $other = 0
+        foreach ($path in $paths) {
+            if ($old.ContainsKey($path) -and $new.ContainsKey($path) -and
+                [string]::Equals($old[$path], $new[$path], [StringComparison]::Ordinal)) { continue }
+            if ($names.Contains($path)) { (ConvertFrom-Json -InputObject $path) -join '.' } else { $other++ }
+        }
+        "other changes: $other"
+        'comparison done'
+    } catch { 'comparison failed: stop' }
+}
+```
+
+The Bash commands were run on synthetic data with chezmoi 2.75.0 on macOS. The
+PowerShell commands were run there with PowerShell 7.6.6 and are unverified
+natively on Windows.
 
 ## Permissions
 

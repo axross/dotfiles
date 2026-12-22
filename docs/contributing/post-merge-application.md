@@ -1,21 +1,24 @@
 ---
 type: "Procedure"
 title: "Post-merge application"
-description: "Apply an integrated change on the run's own affected machine, hand off other machines and record each outcome."
+description: "Confirm a merged change with the maintainer, apply it on each affected machine the run can reach, hand off the rest and record each outcome."
 ---
 
 # Post-merge application
 
-Use this guide for machine application, other-machine handoff and status
-after integration.
+Use this guide after integration: to confirm the apply with the maintainer,
+apply the merged change on each affected machine, hand off the machines the run
+cannot apply and record each machine's status.
 
 ## Mandatory entry checks
 
 Before any real preview or effect, on direct entry or resumption, MUST retrieve
 and check the [standing delivery grant](../governance/change-authority.md#authorizing-delivery-operations)
 from the current default branch against the proposed effects. Hold uncovered
-effects. Respect host permission prompts, refusals, instructions and
-tool usage limits even for a covered effect; never work around those boundaries.
+effects. An apply also needs the maintainer's
+[confirmation](#confirm-before-applying). Respect host permission prompts,
+refusals, instructions and tool usage limits even for a covered effect; never
+work around those boundaries.
 
 Use this procedure after the maintainer reports integration and
 [delivery's affected-machine decision](./change-delivery.md#decide-the-affected-machines)
@@ -29,11 +32,24 @@ of affected-machine selection and owns development recording and Release cleanup
 ## Apply a merged change to each machine
 
 Merging changes the checkout on GitHub, not any machine's home. A configuration
-change takes effect on a machine only when that machine pulls the merge and
-applies it. [README's "Apply dotfiles to a machine"](../../README.md#apply-dotfiles-to-a-machine)
-owns the general procedure and [Applying configuration](../installation/install-command.md)
-owns what the commands do; this procedure adds the decisions and stops that matter
-after a merge. Before acting, MUST complete the [mandatory entry checks](#mandatory-entry-checks).
+change takes effect on a machine only when that machine's checkout takes up the
+merge and applies it. [README's "Apply dotfiles to a machine"](../../README.md#apply-dotfiles-to-a-machine)
+owns the procedure for a person and [Applying configuration](../installation/install-command.md)
+owns what the commands do; this procedure adds the confirmation, decisions and
+stops that matter after a merge. Before acting, MUST complete the
+[mandatory entry checks](#mandatory-entry-checks).
+
+Once the maintainer confirms, the run applies the change on every affected
+machine it can reach, not only the machine its session runs on. The maintainer
+decided this on 2026-12-22, in
+[axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93). Work in this
+order:
+
+1. [Decide the affected machines](#decide-the-affected-machines).
+2. [Find the machines the run can apply](#find-the-machines-the-run-can-apply).
+3. [Confirm before applying](#confirm-before-applying).
+4. [Apply on each confirmed machine](#apply-on-a-confirmed-machine).
+5. [Record each machine's status](#record-each-machines-status).
 
 ### Decide the affected machines
 
@@ -43,120 +59,657 @@ before acting on the selection.
 Use [delivery's affected-machines table](./change-delivery.md#decide-the-affected-machines)
 and re-check the selection against the merged diff before application.
 
-### Apply on the run's own machine
+### Find the machines the run can apply
 
-Before pausing writers, making backups, previewing or applying, MUST complete
-the [mandatory entry checks](#mandatory-entry-checks).
-
-**Protect the Codex destination before every real preview.** First,
-[start the private Codex procedure through the backup step](../installation/install-command.md#privately-preview-codex-configuration).
-Preparation applies nothing. Use a private local terminal outside agent logs;
-stop and hand inspection to the maintainer if private inspection is unavailable.
-Keep writers paused through the pull and verification. The existing checkout,
-drift and authority stops below remain in force.
-
-On both OSes, run each command individually. Immediately after each command,
-check its exit status (`$?` in Bash, `$LASTEXITCODE` for native PowerShell
-commands and `$?` for PowerShell cmdlets) and inspect its output before running
-the next command.
-Stop on failure or unexplained output; use the documented comparison outcomes
-below, including `diff` exit 1 for explained list differences. Do not paste a
-whole fenced block or run the blocks as a script. A later success never clears
-an earlier failure.
-
-After the maintainer reports integration, a run applies the change to the
-machine its own session runs on if that machine is affected, subject to the
-current grant and host checks above. This procedure covers nothing else on the
-real home: the run applies only the merged change and stops before applying
-if anything unexplained shows up. Run these from the session's checkout, which is the
-source checkout once the comparison below says "same checkout"; mise resolves
-its tools there, and the comparison needs it as the working directory.
-
-**Learn the run's own machine first.** `chezmoi data --format json | jq -r .machine`
-prints the machine this home is configured as. Use it only when the session runs
-in a checkout of this repository that the maintainer's chezmoi manages, and the
-printed name is `axmb`, `pbmb` or `axpc`. A cloud session, including a Codex
-cloud session, runs on no machine of the maintainer's: it hands every affected
-machine to the maintainer and applies nothing. So does a session where the
-command fails or prints another name.
-
-**Check that the session's checkout is the configured source.** A second clone,
-or a worktree such as one under `.claude/worktrees/`, is a checkout of this
-repository that chezmoi does not manage, and applying from the wrong one would
-move the wrong tree. chezmoi's `data` reports the working tree it manages as
-`chezmoi.workingTree` (read from chezmoi v2.75.0; `chezmoi data` only reads).
-Compare it with the checkout the session is in, after resolving both paths:
+A run applies from a session in the chezmoi-managed checkout, or in a linked
+worktree of it, on a machine of the registry. Both checks below only read. Run
+them in the session's checkout. `chezmoi data` MUST name `axmb`, `pbmb` or
+`axpc`, and the session's checkout MUST share its repository with the checkout
+chezmoi manages:
 
 ```sh
-managed_tree="$(realpath "$(chezmoi data --format json | jq -r .chezmoi.workingTree)")"
-session_tree="$(realpath "$(git rev-parse --show-toplevel)")"
-[ "$managed_tree" = "$session_tree" ] && echo "same checkout" || echo "different checkout"
+chezmoi data --format json | jq -r .machine
+managed_git=$(chezmoi git -- rev-parse --path-format=absolute --git-common-dir) &&
+  session_git=$(git rev-parse --path-format=absolute --git-common-dir) &&
+  { [ "$(realpath "$managed_git")" = "$(realpath "$session_git")" ] &&
+    echo 'managed repository' || echo 'second clone'; }
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$managedTree = (Resolve-Path (chezmoi data --format json | jq -r .chezmoi.workingTree)).Path
-$sessionTree = (Resolve-Path (git rev-parse --show-toplevel)).Path
-if ($managedTree -eq $sessionTree) { 'same checkout' } else { 'different checkout' }
+chezmoi data --format json | jq -r .machine
+$managedGit = chezmoi git -- rev-parse --path-format=absolute --git-common-dir
+$sessionGit = git rev-parse --path-format=absolute --git-common-dir
+if (-not $managedGit -or -not $sessionGit) { 'check failed' }
+elseif ((Resolve-Path $managedGit).Path -eq (Resolve-Path $sessionGit).Path) { 'managed repository' }
+else { 'second clone' }
 ```
 
-On a mismatch, or if either command fails, treat the session as running on no
-machine of the maintainer's: hand every affected machine to the maintainer and
-apply nothing.
+A second clone is a checkout of this repository that chezmoi does not manage. A
+cloud session, including a Codex cloud session, cannot reach the machines. In
+either, or when a command fails or prints another machine name, hand every
+affected machine to the maintainer and apply nothing.
 
-**Start from a clean `main`, with a clean home.** Apply from the source
-checkout's `main`, never from the run's working branch:
+Then check the affected machines, and no others. This check needs no
+confirmation, and it starts only after the maintainer reports the merge:
+
+- Find which of them are reachable. The run's own machine is. For another,
+  run `rex hosts check` with that machine's host label.
+- On each reachable one, read the machine name and the managed checkout's
+  branch, status and commit. On another machine, open a named Rex session there
+  for this and [close it](#apply-on-another-machine-through-rex) afterwards.
+
+These commands are the same in Bash and PowerShell:
+
+```sh
+chezmoi data --format json | jq -r .machine
+chezmoi git -- status -sb
+chezmoi git -- rev-parse HEAD
+```
+
+The check changes nothing on a machine. Fetch only in the run's own checkout, to
+read the merged diff. When the managed checkout is on the run's own working
+branch, also read `chezmoi git -- rev-parse main`, because the update starts
+from that commit.
+
+### Confirm before applying
+
+After that check, ask the maintainer one question for the merge. It names:
+
+- the commit to apply;
+- each affected machine and whether it is reachable;
+- for each machine, any other commits the update would bring, listed by
+  `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
+- the machines where Codex must be stopped first;
+- any machine the run will hand over, and why.
+
+The maintainer chooses all the machines, some or none. For a machine where Codex
+must be stopped, choosing it also states that Codex is stopped there. That
+statement covers only the work that follows at once: after an interruption or a
+delay, ask again before the backup.
+
+An instruction given after the merge to apply it to named machines, or to all of
+them, is the confirmation for the commit merged at that time. It replaces the
+question for what it covers. Ask only about what it did not cover, such as other
+commits the update would bring, or stopping Codex.
+
+Before the answer, there is no pull, backup or home change on any machine.
+Without an answer the machines stay `pending`. Plan approval and a plan-gate
+delivery answer are not this confirmation.
+
+The confirmation holds for that commit on those machines until each is applied,
+also in a resumed session when run state records its evidence. A later commit
+needs a new one. Record the commit, the machines and the evidence in run state.
+
+To know where Codex must be stopped, decide each machine's case from the commits
+it would receive, in the run's checkout. `MACHINE_COMMIT` is the commit the
+machine's checkout holds or, when it already holds the merged change, the commit
+before that change:
+
+```sh
+git diff --name-only MACHINE_COMMIT COMMIT -- config/dot_codex/modify_private_config.toml config/.chezmoitemplates/codex-config
+```
+
+If it prints a file, the merge changes how the Codex config renders:
+[follow the changed case](#apply-when-the-merge-changes-the-codex-config). If it
+prints nothing, [follow the unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged).
+These two files render the Codex config and read no other source file; a change
+that makes them read one adds it to this command. A change to
+the agreement copy `~/.codex/AGENTS.md` alone is the unchanged case, as is any
+other change. If the command fails, for example because the run's checkout lacks
+the machine's commit, stop for that machine.
+
+A Codex-hosted run hands over a machine where stopping Codex would stop the run
+itself.
+
+### Apply on a confirmed machine
+
+Before any backup, preview or apply, MUST complete the
+[mandatory entry checks](#mandatory-entry-checks). Then work through
+[Update the managed checkout](#update-the-managed-checkout) and the machine's
+Codex case. On a machine other than the run's own, also follow
+[Apply on another machine through Rex](#apply-on-another-machine-through-rex).
+
+These rules apply to every command:
+
+- Use the machine's native shell: Bash or Zsh on `axmb` and `pbmb`, PowerShell 7
+  on `axpc`.
+- Run each command individually. Immediately after each command, check its exit
+  status (`$?` in Bash, `$LASTEXITCODE` for native PowerShell commands and `$?`
+  for PowerShell cmdlets) and inspect its output before running the next one. A
+  block that prints its own statuses or ends in a stop message runs as one
+  unit. Stop on failure or unexplained output. A later success never clears an
+  earlier failure.
+- Give every `chezmoi apply` and `chezmoi init` `--no-tty` and empty standard
+  input: `</dev/null` in Bash, `$null |` in PowerShell. A prompt then fails
+  instead of waiting. This was observed with chezmoi 2.75.0 and, for the
+  PowerShell form, PowerShell 7.6.6, both on macOS. On `axpc`, `--no-tty` alone
+  stopped such a prompt with chezmoi 2.74.2 on 2026-12-13. The `$null |` form is
+  unverified natively on Windows: a command that waits there is a stop.
+- An overwrite prompt or a conflict stops that machine. Never answer one, and
+  never use `--force` without a new decision from the maintainer that names the
+  file.
+- Never run `chezmoi diff` without naming targets, and never name the Codex
+  config in one. Commands that list changes, check drift, compare, apply and
+  verify the other files name their targets, and name neither the Codex config
+  nor a directory that contains it. This also keeps them working when that file
+  cannot be evaluated. `chezmoi managed` alone takes no target: it lists paths
+  without evaluating a file.
+- A command that evaluates or parses the Codex config discards its error output
+  and reports only the exit status or the
+  [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values).
+  Error text can contain the file's keys and values. An unexpected status is a
+  stop, never "unchanged".
+- A stop is reported and does not block the other machines.
+
+To name every target except the Codex config, define this function in the same
+shell call that uses it. It takes the targets from `chezmoi managed` and refuses
+to run without any:
+
+```sh
+chezmoi_others() {
+  local list target targets
+  targets=()
+  list=$(chezmoi managed --include=files,dirs,symlinks </dev/null) || return 70
+  while IFS= read -r target; do
+    case "$target" in
+      '' | .codex | .codex/config.toml) ;;
+      *) targets+=("$HOME/$target") ;;
+    esac
+  done <<<"$list"
+  [ "${#targets[@]}" -gt 0 ] || return 70
+  chezmoi "$@" --recursive=false "${targets[@]}" </dev/null
+}
+```
+
+On `axpc`:
+
+```powershell
+function Invoke-OnOtherTargets([string[]]$Command) {
+    $list = chezmoi managed --include=files,dirs,symlinks
+    if ($LASTEXITCODE -ne 0) { throw 'listing failed: stop' }
+    $targets = @($list |
+        Where-Object { $_ -and $_ -cne '.codex' -and $_ -cne '.codex/config.toml' } |
+        ForEach-Object { Join-Path $HOME $_ })
+    if ($targets.Count -eq 0) { throw 'no targets: stop' }
+    $null | chezmoi @Command --recursive=false @targets
+}
+```
+
+### Apply on another machine through Rex
+
+A run reaches another machine only through a Rex session on that host, for the
+read-only check and for the confirmed apply.
+
+1. Open a session on the host with `rex -S HOST_LABEL`, and name it as
+   [Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) sets out
+   (deployed as `~/.agents/docs/rex-naming.md`). The installed `rex` skill, or
+   `rex skill show`, gives the commands that open a session, send input and read
+   the screen.
+2. Run `chezmoi data --format json | jq -r .machine` there first. It MUST print
+   the expected machine. If it prints anything else, stop on that machine and
+   close the session.
+3. Run the machine's native commands, one at a time.
+4. A command that waits for input is a stop. Interrupt it with
+   `rex -S HOST_LABEL send-key -b BLOCK_ID ctrl+c` and type no answer.
+5. Close the session the run opened, also after a stop:
+   `rex -S HOST_LABEL session kill SESSION_ID`. Close no other session.
+
+### Update the managed checkout
+
+Put the confirmed commit's full SHA in place of `FULL_COMMIT_SHA` below. The
+commands work from any directory, because `chezmoi git` acts on the managed
+checkout.
+
+1. Recheck the checkout just before updating it, because another session may be
+   using it:
+
+   ```sh
+   chezmoi git -- status -sb
+   chezmoi git -- rev-parse HEAD
+   ```
+
+   Stop if the checkout changed since the question. It MUST be clean and on
+   `main` tracking `origin/main`. A session in the managed checkout may first
+   switch away from its own working branch with `chezmoi git -- switch main`,
+   only when the tree is clean. A worktree session, or a run on another machine,
+   never switches a branch. Otherwise, with uncommitted changes, another branch
+   or another upstream, stop: the changes are not the run's to discard.
+
+2. Fetch, and check that the update can stop at the confirmed commit:
+
+   ```sh
+   chezmoi git -- fetch
+   chezmoi git -- merge-base --is-ancestor HEAD FULL_COMMIT_SHA
+   chezmoi git -- --no-pager log --oneline HEAD..FULL_COMMIT_SHA
+   ```
+
+   `merge-base` MUST exit 0, and the log MUST list only the commits the question
+   named. When `HEAD` already is the confirmed commit, there is no update and no
+   separate drift check: do step 4's unmanaged-file check and `chezmoi init`
+   where they apply, then continue at step 5, where every difference has to be
+   explained by the confirmed commits.
+
+3. Check for drift on the other files. The command MUST print no difference:
+
+   ```sh
+   chezmoi_others diff --no-pager
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   Invoke-OnOtherTargets 'diff', '--no-pager'
+   ```
+
+   A difference here is not the merge's: it is an edit made in the home
+   directory by hand or by an application, or a source change that was never
+   applied, and the apply would overwrite it. Stop. The maintainer adopts such
+   edits first, as [Bring machine changes back into
+   dotfiles](../../README.md#bring-machine-changes-back-into-dotfiles) describes.
+   The Codex config has its own rules in the two Codex cases.
+
+   One lockfile difference is allowed. The global skills CLI writes
+   `~/.agents/.skill-lock.json` directly, so when the merged pull request
+   recorded this machine's lockfile, as
+   [The agent skill set](configuration-safety.md#the-agent-skill-set) requires,
+   the home copy already holds the new bytes. The diff may then show
+   `.agents/.skill-lock.json` and nothing else, and the home copy MUST be
+   byte-identical to the merged source. Check it with this machine's name in
+   place of `axmb`:
+
+   ```sh
+   chezmoi git -- rev-parse FULL_COMMIT_SHA:config/.skill-locks/axmb.json
+   chezmoi git -- hash-object --no-filters "$HOME/.agents/.skill-lock.json"
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   $expected = chezmoi git -- rev-parse FULL_COMMIT_SHA:config/.skill-locks/axpc.json
+   $actual = chezmoi git -- hash-object --no-filters "$HOME\.agents\.skill-lock.json"
+   if ($expected -and $expected -eq $actual) { 'lockfile matches' } else { 'lockfile differs' }
+   ```
+
+   Both Git commands MUST succeed and print the same nonempty object ID.
+   `hash-object --no-filters` hashes the file's raw bytes the way the stored blob
+   was hashed, so the comparison needs no byte pipe. Any other lockfile
+   difference may be another machine's lockfile or a CLI run nobody recorded:
+   stop, and decide with
+   [Record a global lockfile](./ai-agents/install-skills.md#record-a-global-lockfile).
+
+4. Record in run state the commit before the update, and that the drift check
+   passed. On a Mac, before adopting a newly managed
+   `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
+   symlink, already exists there. If one does, stop without changing or adopting
+   it until its owner reconciles the conflict. Then update to the confirmed
+   commit and no further, so that a later merge on `origin/main` is not applied:
+
+   ```sh
+   chezmoi managed
+   chezmoi git -- merge --ff-only FULL_COMMIT_SHA
+   chezmoi git -- rev-parse HEAD
+   chezmoi managed
+   ```
+
+   `rev-parse` MUST print the confirmed commit. Compare the two lists: they show
+   the targets the update added or removed. If the merge fails because the
+   checkout has local commits, stop. Do not reconcile them on the maintainer's
+   behalf.
+
+   If the update changed `config/.chezmoi.toml.tmpl`, run `chezmoi init` on the
+   machine, because chezmoi evaluates that template only then:
+
+   ```sh
+   chezmoi init --no-tty </dev/null
+   ```
+
+   On `axpc`: `$null | chezmoi init --no-tty`. Until then, commands that evaluate
+   targets print `warning: config file template has changed, run chezmoi init to
+   regenerate config file`, which is explained output. `init` reuses the saved
+   machine choice. If the changed template adds a prompt, it fails: hand that
+   machine to the maintainer.
+
+5. Read what the update changes, then list the targets to apply:
+
+   ```sh
+   chezmoi_others diff --no-pager
+   chezmoi_others status
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   Invoke-OnOtherTargets 'diff', '--no-pager'
+   Invoke-OnOtherTargets 'status'
+   ```
+
+   Every change MUST be explained by the confirmed commits: the merged change
+   and the other commits the question listed for this machine. Stop, without applying, if the diff shows anything else, such as a
+   lockfile difference those commits do not make, or a removal, a mode or type
+   change or a file they do not mention.
+
+Then follow the machine's Codex case. Both apply the other changed targets by
+path: every target `status` listed, including new directories, so that the apply
+creates them. For example:
+
+```sh
+chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
+```
+
+On `axpc`:
+
+```powershell
+$null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
+```
+
+Never run `apply` without naming targets. If `status` lists nothing, there is
+nothing else to apply.
+
+After the apply, verify the other files. `verify` MUST exit 0 and the diff MUST
+be empty:
+
+```sh
+chezmoi_others verify
+chezmoi_others diff --no-pager
+```
+
+On `axpc`:
+
+```powershell
+Invoke-OnOtherTargets 'verify'
+Invoke-OnOtherTargets 'diff', '--no-pager'
+```
+
+Then run only the applicable safe, read-only checks of the rendered files,
+selected through the [verification entry](./testing/verification-commands.md#choose-checks-for-the-changed-surface),
+such as `jq empty "$HOME/.claude/settings.json"`, `bash -n` on a changed script
+and `cmp "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"` after an agreement
+change. On `axpc`, add the native checks the change needs, for example SSH ACLs
+with `Get-Acl` and `ssh.exe -G <host>`, or a new Claude session for hook changes,
+because a render on another OS does not establish them. See
+[Windows evidence](./testing/debugging-configuration.md#windows-evidence). Do not
+run a second apply, scratch setup, seeded rejection or executable fixture against
+a real home. Report any failure and leave the machine as it is; do not retry by
+overwriting local edits.
+
+### Apply when the merge leaves the Codex config unchanged
+
+Codex keeps running. Apply the other changed targets and compare the Codex
+config's bytes and its mode or ACL from before and after. Name the changed
+targets in place of the example:
+
+```sh
+codex="$HOME/.codex/config.toml"
+codex_state() {
+  if [ -e "$codex" ]; then shasum -a 256 <"$codex" && stat -f '%Lp' "$codex"; else echo absent; fi
+}
+if before=$(codex_state); then
+  chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
+  echo "apply rc=$?"
+  if after=$(codex_state) && [ "$after" = "$before" ]; then
+    echo 'Codex config unchanged'
+  else
+    echo 'Codex config changed or unreadable'
+  fi
+else
+  echo 'Codex config unreadable: stop'
+fi
+```
+
+On `axpc`:
+
+```powershell
+$codex = Join-Path $HOME '.codex/config.toml'
+function Get-CodexState {
+    if (Test-Path -LiteralPath $codex) {
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $codex -ErrorAction Stop).Hash
+        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl
+    } else { 'absent' }
+}
+try {
+    $before = (Get-CodexState) -join "`n"
+    $null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
+    "apply rc=$LASTEXITCODE"
+    if (((Get-CodexState) -join "`n") -ceq $before) { 'Codex config unchanged' } else { 'Codex config changed' }
+} catch { 'Codex config unreadable: stop' }
+```
+
+[Verify the other files](#update-the-managed-checkout) as above; that MUST
+succeed. Then verify the Codex config, reading only the status:
+
+```sh
+chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "verify rc=$?"
+```
+
+On `axpc`:
+
+```powershell
+$null | chezmoi verify (Join-Path $HOME '.codex/config.toml') *> $null
+"verify rc=$LASTEXITCODE"
+```
+
+- Exit 0: the machine is applied and verified. If the comparison above reported a
+  change, Codex wrote the file itself: report that.
+- Exit 1: the file differs or cannot be evaluated. Run the
+  [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
+  with its full list.
+  - If both versions evaluate, ask the maintainer whether to apply the file,
+    showing the setting names that differ and the number of other changes, and
+    stating that a yes also states that Codex is stopped on that machine. Ask
+    after everything else on the machine is applied. "Leave it" completes the
+    machine; record the difference. "Apply it" means
+    [writing the Codex config](#write-the-codex-config): Codex stopped, backup, a
+    fresh masked comparison that MUST equal the one shown, then the byte
+    comparison, apply, verification and mode or ACL check. A yes applies the file
+    also when other changes are counted. Until there is an answer the machine
+    stays `pending`.
+  - If it cannot be evaluated, offer no apply. Report that, and hand the file to
+    the maintainer.
+- Any other exit status: stop.
+
+### Apply when the merge changes the Codex config
+
+Codex MUST be stopped, as the maintainer's [confirmation](#confirm-before-applying)
+states. Work in this order:
+
+1. [Back up the Codex config](#write-the-codex-config).
+2. Check for drift: steps 1 to 3 of [Update the managed
+   checkout](#update-the-managed-checkout) for the other files, and for the Codex
+   config the `verify` command of the [unchanged
+   case](#apply-when-the-merge-leaves-the-codex-config-unchanged), which MUST
+   exit 0 before the update. Another status is drift: stop before updating. Show
+   the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
+   if both versions evaluate, and leave the machine `pending` for the
+   maintainer's decision. Otherwise hand its private preview to the maintainer.
+   When the checkout already holds the confirmed commit, the backup and the
+   masked comparison take the place of the drift check for this file.
+3. Finish [Update the managed checkout](#update-the-managed-checkout).
+4. Run the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values),
+   with its list narrowed to what the confirmed commits change. If it counts any
+   other change, or a version cannot be evaluated, stop: apply nothing on this
+   machine and hand its private preview to the maintainer.
+5. Apply the other changed targets, then
+   [compare the backup, apply the Codex config and verify it](#write-the-codex-config).
+
+### Write the Codex config
+
+Both Codex cases that write the file use these steps. Codex, and anything else
+that writes `~/.codex/config.toml`, MUST be stopped from the backup until
+verification ends. A Codex-hosted run that would stop itself hands the machine
+over instead.
+
+Back up into a new owner-only directory outside the checkout, without changing
+the shell's umask:
+
+```sh
+codex="$HOME/.codex/config.toml"
+backup=$(mktemp -d "$HOME/.codex-backup.XXXXXXXX") &&
+  printf 'Backup directory: %s\n' "$backup" &&
+  { [ ! -e "$codex" ] || cp -p "$codex" "$backup/config.toml"; }
+echo "backup rc=$?"
+```
+
+On `axpc`, create the directory and read who can access it:
+
+```powershell
+$backup = Join-Path $HOME ('.codex-backup.' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $backup -ErrorAction Stop
+"Backup directory: $backup"
+(Get-Acl -LiteralPath $backup).Access | ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
+```
+
+Stop unless only that user, `SYSTEM` and `Administrators` are listed. Then copy
+the file and save its ACL:
+
+```powershell
+$codex = Join-Path $HOME '.codex/config.toml'
+try {
+    if (Test-Path -LiteralPath $codex) {
+        Copy-Item -LiteralPath $codex -Destination (Join-Path $backup 'config.toml') -ErrorAction Stop
+        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl |
+            Set-Content -LiteralPath (Join-Path $backup 'acl.sddl') -ErrorAction Stop
+    }
+    'backup done'
+} catch { 'backup failed: stop' }
+```
+
+Just before applying, compare the file with the backup, and apply it only when
+they are byte-identical. Write the printed path in place of `BACKUP_DIRECTORY`:
+
+```sh
+codex="$HOME/.codex/config.toml"
+backup='BACKUP_DIRECTORY'
+if { [ ! -e "$codex" ] && [ ! -e "$backup/config.toml" ]; } || cmp -s "$backup/config.toml" "$codex"; then
+  chezmoi apply --no-tty --recursive=false "$codex" </dev/null >/dev/null 2>&1
+  echo "apply rc=$?"
+else
+  echo 'changed since the backup: stop'
+fi
+```
+
+On `axpc`:
+
+```powershell
+$codex = Join-Path $HOME '.codex/config.toml'
+$copy = Join-Path 'BACKUP_DIRECTORY' 'config.toml'
+try {
+    $same = if (Test-Path -LiteralPath $codex) {
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $codex -ErrorAction Stop).Hash -ceq
+            (Get-FileHash -Algorithm SHA256 -LiteralPath $copy -ErrorAction Stop).Hash
+    } else { -not (Test-Path -LiteralPath $copy) }
+    if ($same) {
+        $null | chezmoi apply --no-tty --recursive=false $codex *> $null
+        "apply rc=$LASTEXITCODE"
+    } else { 'changed since the backup: stop' }
+} catch { 'comparison failed: stop' }
+```
+
+Then verify the file and check its access. `verify` MUST exit 0, and on a Mac
+`stat` MUST print `600`:
+
+```sh
+chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "verify rc=$?"
+stat -f '%Lp' "$HOME/.codex/config.toml"
+```
+
+On `axpc`, the ACL MUST equal the saved one:
+
+```powershell
+$codex = Join-Path $HOME '.codex/config.toml'
+$null | chezmoi verify $codex *> $null
+"verify rc=$LASTEXITCODE"
+try {
+    $saved = Get-Content -Raw -LiteralPath (Join-Path 'BACKUP_DIRECTORY' 'acl.sddl') -ErrorAction Stop
+    if ((Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl -ceq $saved.Trim()) { 'ACL unchanged' } else { 'ACL changed: stop' }
+} catch { 'ACL not verified: stop' }
+```
+
+On success, keep the backup, report its directory and tell the maintainer that
+Codex can start again; the maintainer removes the backup once they accept the
+result. If the apply, the verification or the access check fails, keep the
+machine `pending`, ask the maintainer to keep Codex stopped and do not apply
+again. [Recovering from the backup](../installation/install-command.md#verify-before-resuming-writers)
+is the maintainer's.
+
+### Resume after a stop
+
+A run that stopped after updating a checkout continues from there, without
+starting over, under the recorded [confirmation](#confirm-before-applying). Run
+state holds the commit before the update, which is `MACHINE_COMMIT` when
+deciding the Codex case, and that the drift check passed. Check
+that the checkout is still clean on `main` at the confirmed commit, run
+`chezmoi init` if step 4 calls for it and it has not run, then repeat
+step 5 of [Update the managed checkout](#update-the-managed-checkout): every
+remaining difference MUST be explained by the confirmed commits, or the machine
+stays stopped. In the changed Codex case, ask again that Codex is stopped, take
+a new backup, and let it and the masked comparison take the place of the drift
+check for the Codex config.
+
+### Release the mise trust and versions a run recorded
+
+Follow [Record and release mise resources](./mise-resource-release.md)
+for development recording and cleanup at Release entry, including when no
+machine is affected.
+
+Apply comes before release. Loop Engineering's
+[Release a Finished Change](../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change)
+deletes the run's local branch, which cannot happen while that branch is checked
+out in the source checkout, and a session there switches that checkout to
+`main` as part of applying. So such a run applies first and releases its
+recorded resources afterwards, and a stop before the switch leaves both undone.
+
+### Hand off the other machines
+
+Before preparing or issuing a handoff, MUST complete the
+[mandatory entry checks](#mandatory-entry-checks).
+
+A run hands a machine to the maintainer only when it cannot apply it or a person
+must act:
+
+- the maintainer declined it in the [confirmation](#confirm-before-applying);
+- the Codex config needs a private preview;
+- `chezmoi init` has a new prompt;
+- a Codex-hosted run would have to stop itself;
+- the run's session is in a second clone or is a cloud session, which hands over
+  every affected machine.
+
+An unreachable machine, or an unanswered question, stays `pending` instead. For
+each machine handed over, give the maintainer, as a manual step in the completion
+report and in the run-state comment, individual commands for that machine plus
+the native checks: the Bash commands below for `axmb` and `pbmb`, with that
+machine's name in the lockfile check, and the PowerShell commands for `axpc`.
+When the run already updated that machine's checkout, say so and name the
+commits: the maintainer skips the pull and checks that every difference is
+explained by them.
+
+Include the [mandatory entry checks](#mandatory-entry-checks) and the
+[private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
+with every handoff, covering backup, paused writers, full private preview,
+immediate presence/content comparison, recovery and sanitized reporting. A person
+applying by hand reads the whole diff, including the Codex config, in a private
+terminal outside agent logs.
+
+Require the maintainer to run one command at a time and check its output and
+immediate exit status after each: `$?` in Bash, `$LASTEXITCODE` for native
+PowerShell commands and `$?` for PowerShell cmdlets. Do not hand over whole
+blocks to paste. The maintainer pauses writers, backs up and
+[snapshots and previews](../installation/install-command.md#snapshot-and-preview),
+then checks the checkout:
 
 ```sh
 chezmoi git -- status -sb
+chezmoi diff
 ```
 
-The checkout MUST be clean and on `main` tracking `origin/main`. If the run's
-working branch is still checked out, switch with `chezmoi git -- switch main`
-only when the tree is clean. If the tree has uncommitted changes, `main` does not
-track `origin/main`, or another branch is checked out, **stop and report**
-without switching or applying: the changes are not the run's to discard.
-
-Then, before the pull, [snapshot and preview](../installation/install-command.md#snapshot-and-preview).
-The `chezmoi diff` MUST be empty. A difference at this
-point is not the merge's: it is an edit made in the home directory by hand or by
-an application, or a source change that was never applied, and the later apply
-would overwrite it. **Stop and report** without pulling or applying; the
-maintainer adopts such edits first, as [Bring machine changes back into
-dotfiles](../../README.md#bring-machine-changes-back-into-dotfiles) describes.
-A global lockfile difference deserves the same stop, with one exception. The
-global skills CLI writes `~/.agents/.skill-lock.json` directly, so when the
-merged pull request recorded this machine's lockfile, as
-[The agent skill set](configuration-safety.md#the-agent-skill-set) requires, the home
-copy already holds the new bytes and differs from `main` until the pull. That
-difference is the merge's own, and it is the only one allowed before the pull:
-`chezmoi diff` may show `.agents/.skill-lock.json` and nothing else, and the
-home copy must be byte-identical to the merged source. Check it after fetching,
-with this machine's name in place of `axmb`. Run each native command individually
-and check its exit status immediately (`$?` in Bash) before running the next.
-Stop on any failure, including a failed fetch, before reading or comparing
-object IDs or pulling. Require both object IDs to be nonempty before comparing:
-
-```bash
-chezmoi git -- fetch
-chezmoi git -- rev-parse origin/main:config/.skill-locks/axmb.json
-chezmoi git -- hash-object --no-filters "$HOME/.agents/.skill-lock.json"
-```
-
-Stop unless every native command succeeded, both object IDs are nonempty and
-the two IDs are equal. `hash-object --no-filters` hashes the file's
-raw bytes the way the stored blob was hashed, so equal IDs mean byte-identical
-content, and the comparison needs no byte pipe, which Windows PowerShell 5.1
-does not pass through intact. Any other lockfile difference may be another
-machine's lockfile or a CLI run nobody recorded: stop, and decide with
-[Record a global lockfile](./ai-agents/install-skills.md#record-a-global-lockfile)
-before pulling.
-
-With the empty diff as a baseline, keep writers paused. Run the following
-commands one at a time. After the pull, repeat
-[Snapshot and preview](../installation/install-command.md#snapshot-and-preview)
-before the final `chezmoi diff`; never apply during the pre-pull phase:
+Stop unless the checkout is clean on `main` tracking `origin/main` and the diff
+is empty, apart from the merged lockfile, which the check in [Update the managed
+checkout](#update-the-managed-checkout) establishes after `chezmoi git -- fetch`
+with `origin/main` in place of the commit. Edits made at home are adopted first.
+With writers still paused, pull, then
+[snapshot and preview](../installation/install-command.md#snapshot-and-preview)
+again. In Bash:
 
 ```bash
 managed_before="$(chezmoi managed)"
@@ -166,92 +719,7 @@ diff <(printf '%s\n' "$managed_before") <(printf '%s\n' "$managed_after")
 chezmoi diff
 ```
 
-Before adopting a newly managed `~/.agents/docs/mobile-devices.md` on a Mac,
-check whether an unmanaged file already exists there, including a symlink. If
-it does, **stop without changing or adopting it** until its owner reconciles
-the conflict. An explained diff alone does not authorize replacement.
-
-The `diff` of the two lists prints the targets the merge added or removed, and
-exits 1 when there are any. Read the whole `chezmoi diff`. Because the diff was
-empty before the pull, what it shows now is attributable to the merge, and it
-MUST show only changes the merged pull request explains. **Stop and report,
-without applying,** if it shows anything else, such as:
-
-- a lockfile difference the merged diff does not mention;
-- a removal, a mode or type change, or a file the merged diff does not mention.
-
-If the merge changed `config/.chezmoi.toml.tmpl`, chezmoi evaluates that
-template only at `chezmoi init`, so this machine prints `warning: config file
-template has changed, run chezmoi init to regenerate config file` on commands
-that evaluate targets until it runs `chezmoi init`. The warning is explained
-output, not a reason to stop. Run `chezmoi init` on that machine, then re-check `chezmoi diff` before
-applying. It reuses the saved machine choice and does not prompt as long as the
-change adds no new prompt; if the changed template adds one, stop and hand the
-`chezmoi init` to the maintainer, since an agent run has no terminal to answer
-it.
-
-If the pull fails because the checkout has local commits, stop and report the
-failure. Do not reconcile the commits on the maintainer's behalf. Step 2 of the
-README's [Apply dotfiles to a machine](../../README.md#apply-dotfiles-to-a-machine)
-explains how the maintainer can reconcile them.
-
-When the post-pull diff is explained and inspected in full privately,
-[compare immediately before apply](../installation/install-command.md#compare-immediately-before-apply).
-Stop on changed input and repeat the snapshot and preview. Resolve any
-`default_permissions` selection explicitly before retrying. Run the single
-apply below, with writers paused, then verify in the private terminal:
-
-```bash
-chezmoi apply
-chezmoi verify
-chezmoi diff
-```
-
-`verify` MUST exit 0 and the final `diff` MUST be empty. Complete
-[native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
-Select applicable surfaces using the [verification entry](./testing/verification-commands.md#choose-checks-for-the-changed-surface).
-This is the post-merge junction after the single apply: under the same private
-preflight, run only applicable safe, read-only checks of the already rendered
-files, such as `jq empty ~/.claude/settings.json`, `bash -n` on a changed script
-and `cmp ~/.agents/AGENTS.md ~/.codex/AGENTS.md` after an agreement change.
-Use actual real-home paths for these reads rather than scratch variables.
-Do not run a second apply, scratch setup, seeded rejection or executable fixture
-against the real home. Checks needing fixtures or isolated state belong in their
-separate scratch procedures, including the Claude status-line fixture; selecting
-a surface does not authorize those operations here. Report any failure and leave
-the machine as it is; do not retry by overwriting local edits.
-
-On `axpc`, run the same sequence in PowerShell, with the same stops. Pause
-writers and prepare the backup first; [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
-before the pre-pull diff. Do not apply before the pull:
-
-```powershell
-chezmoi git -- status -sb
-chezmoi diff
-```
-
-Stop here unless the status shows a clean `main` tracking `origin/main` and the
-diff is empty, or shows only the lockfile the exception above allows. When it
-shows the lockfile, check it as the exception requires. Run each native command
-below individually and check `$LASTEXITCODE` immediately after each, before
-running another native command or relying on the comparison. Stop on any
-nonzero exit, including a failed fetch, before reading or comparing IDs or
-pulling. Require both `$expected` and `$actual` to contain nonempty object IDs
-before comparing; two failed commands can otherwise appear to match:
-
-```powershell
-chezmoi git -- fetch
-$expected = chezmoi git -- rev-parse origin/main:config/.skill-locks/axpc.json
-$actual = chezmoi git -- hash-object --no-filters "$HOME\.agents\.skill-lock.json"
-if ($expected -eq $actual) { 'lockfile matches' } else { 'lockfile differs' }
-```
-
-Stop unless each native command succeeded (checked immediately with
-`$LASTEXITCODE`), both object IDs are nonempty and the comparison prints
-`lockfile matches`. Keep writers paused and run the
-following commands one at a time. Repeat
-[Snapshot and preview](../installation/install-command.md#snapshot-and-preview)
-after the pull and before the final diff:
+In PowerShell:
 
 ```powershell
 $managedBefore = chezmoi managed
@@ -260,98 +728,54 @@ Compare-Object $managedBefore (chezmoi managed)
 chezmoi diff
 ```
 
-`Compare-Object` prints nothing when the managed list is unchanged. Stop here
-unless the diff shows only changes the merged pull request explains.
+The `diff` of the two lists exits 1 when targets were added or removed, and
+`Compare-Object` prints nothing when the list is unchanged. Stop before applying
+unless the diff shows only changes the merged pull request explains. If the merge
+changed `config/.chezmoi.toml.tmpl`, run `chezmoi init` first, answering a new
+prompt, and re-check the diff. Then
+[compare the destination immediately before apply](../installation/install-command.md#compare-immediately-before-apply)
+and run the single apply:
 
-Before the single PowerShell apply below,
-[compare the destination](../installation/install-command.md#compare-immediately-before-apply).
-Stop on changed input and repeat the snapshot and preview. Keep writers paused:
-
-```powershell
+```sh
 chezmoi apply
 chezmoi verify
 chezmoi diff
 jq empty "$HOME/.claude/settings.json"
 ```
 
-Complete [native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
-
-Run the commands individually, checking output and immediate exit status
-after each on both OSes as required above. Do not paste whole blocks or run
-them as a script. Stop on failure before the next command. Add the other
-surface checks the change calls for, with `$HOME` rather than `~`, and the
-native checks under
-[Hand off the other machines](#hand-off-the-other-machines).
-
-Apply comes before release. Loop Engineering's
-[Release a Finished Change](../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change)
-deletes the run's local branch, which cannot happen while that branch is checked
-out in the source checkout, and the apply above moves the checkout to `main`. So
-the run applies first and releases its recorded resources afterwards, and a stop
-before the apply leaves both undone.
-
-### Release the mise trust and versions a run recorded
-
-Follow [Record and release mise resources](./mise-resource-release.md)
-for development recording and cleanup at Release entry, including when no
-machine is affected.
-
-### Hand off the other machines
-
-Before preparing or issuing a handoff, MUST complete the
-[mandatory entry checks](#mandatory-entry-checks).
-
-A run does not perform the post-merge apply on another machine, even when a
-remote session can reach it. For each remaining affected machine it gives the
-maintainer, as a manual step in its completion report and in the run-state
-comment, individual commands for that machine plus the native checks: the
-Bash commands for `axmb` and `pbmb`, with that machine's name in the lockfile
-check, and the PowerShell commands for `axpc`, including its lockfile check.
-Provide the output and success checks alongside each command. Require the
-maintainer to run one command at a time and check its output and immediate
-exit status after each: `$?` in Bash, `$LASTEXITCODE` for native PowerShell
-commands and `$?` for PowerShell cmdlets. Do not hand over whole blocks to paste.
-Stop on a failed command, including fetch, before the next command, ID
-comparison or pull. Require successful fetch and both successful ID commands,
-nonempty object IDs and matching IDs before proceeding. Keep the documented
-comparison outcomes for explained differences; a comparison match never
-establishes that preceding commands succeeded. Also stop where
-[Apply on the run's own machine](#apply-on-the-runs-own-machine) says to stop:
-before the pull unless the checkout is clean on `main` tracking `origin/main`
-and the diff is empty (apart from the merged lockfile), and before
-the apply unless the diff shows only this change. Edits made at home are adopted
-first.
-
-Include the [mandatory entry checks](#mandatory-entry-checks) and the
-[private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
-with every handoff, covering backup, paused writers, full private preview,
-immediate presence/content comparison, recovery and sanitized reporting. No
-machine is applied and verified until these checks finish. Native Windows
-Codex path matching and the before/after `Get-Acl` comparison remain the
-maintainer's checks after merge; do not infer them from a substituted render.
-
-On Windows, add the native checks the change needs, for example SSH ACLs with
-`Get-Acl` and `ssh.exe -G <host>`, `jq empty "$HOME/.claude/settings.json"`, or
-a new Claude session for hook changes, because a render on another OS does not
-establish them. See
-[Windows evidence](./testing/debugging-configuration.md#windows-evidence).
+`verify` MUST succeed and the final diff MUST be empty. Complete
+[native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
+No machine is applied and verified until these checks finish. On Windows, add the
+native checks the change needs, for example SSH ACLs with `Get-Acl` and
+`ssh.exe -G <host>`, or a new Claude session for hook changes. Do not infer
+native Windows Codex path matching or the `Get-Acl` comparison from a substituted
+render.
 
 ### Record each machine's status
 
 Before recording a post-integration status, MUST complete the
-[mandatory entry checks](#mandatory-entry-checks). The run records
-`applied and verified` itself only for application it performed on the machine
-its own session runs on, with the `chezmoi diff` outcome that allowed it.
+[mandatory entry checks](#mandatory-entry-checks).
 
 Record the outcome per machine in an append-only run-state comment on the
 tracking issue, using one of these four statuses:
 
-- `applied and verified`, with the date and the `chezmoi diff` outcome that
-  allowed it;
+- `applied and verified`, with the date and the outcome that allowed it, when the
+  run applied the machine or the maintainer reported it. A Codex config that the
+  maintainer chose to leave as it is, or that Codex wrote itself and that still
+  verifies, is recorded with it;
 - `not affected`, with the reason;
-- `handed to the maintainer`, with the commands listed for it;
-- `pending`, for a machine the run has not reached. Before the maintainer reports
-  integration, every affected machine is `pending`.
+- `handed to the maintainer`, with the commands listed for it, when the
+  maintainer declined it or a person must act: a private Codex preview, a new
+  `chezmoi init` prompt, a Codex-hosted run, a second clone or a cloud session;
+- `pending`, when the question is unanswered, the machine is unreachable or a
+  stop waits for the maintainer's decision, including on a remaining Codex
+  difference. Before the maintainer reports integration, every affected machine
+  is `pending`.
+
+For a confirmed apply, the comment also records the commit, the confirmation's
+evidence, and per updated machine the commit before the update and that the
+drift check passed. It carries no private Codex value, key name, connector ID or
+path.
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it

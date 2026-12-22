@@ -256,11 +256,11 @@ departure on 2026-12-15:
 
 For this repository, a worktree child's task ends after the post-merge steps
 [Change delivery](../change-delivery.md#tracking-issue-completion) gives a
-worktree session: verifying the tracking scope and closing completed issues. A
-worktree session runs on no machine, so it hands the real-home apply to the
-maintainer ([Apply on the run's own machine](../post-merge-application.md#apply-on-the-runs-own-machine)).
-The child's branch is never checked out in the source checkout, so "apply comes
-before release" does not hold its worktree.
+worktree session: verifying the tracking scope,
+[applying the merged change](../post-merge-application.md#apply-a-merged-change-to-each-machine)
+once the maintainer confirms it, and closing completed issues. The child's branch
+is never checked out in the source checkout, so "apply comes before release" does
+not hold its worktree.
 
 ## This repository
 
@@ -270,7 +270,7 @@ The protocol meets this repository's rules in these ways:
 - `/.claude/worktrees/` is ignored by `.gitignore`. The default `<repo name>.worktrees` directory lies outside the checkout instead.
 - A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
 - Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The parent runs the machine agreement's trust check on the worktree before launching and stops on anything untrusted.
-- A worktree is not the chezmoi-managed checkout, so a child never runs the real-home apply.
+- A child in a linked worktree of the chezmoi-managed checkout can apply a merged change after the maintainer's [confirmation](../post-merge-application.md#confirm-before-applying) ([axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), 2026-12-22). The apply acts on the managed checkout, never on the worktree, and a worktree session never switches that checkout's branch.
 
 ## Why the document is a template
 
