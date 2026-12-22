@@ -611,9 +611,10 @@ jq -r \
       | (reduce ($cl | reverse)[] as $x ({s: "", v: 0, done: false};
           if .done or .v + $x.v > $keep - $head.v then .done = true else .s = ($x.c | implode) + .s | .v += $x.v end)) as $tail
       | $head.s + "…" + $tail.s;
-    # Shares are proportional to width. The narrowest widget is kept whole
-    # when its share would leave it fewer than 2 columns, and the rest share
-    # what remains; null means no widget can be shortened.
+    # Shares are proportional to width. Taking widgets from the narrowest,
+    # each whose share would leave it fewer than 2 columns besides the "…"
+    # stays whole, and the rest share what remains; null means no widget can
+    # be shortened.
     def allot($widgets; $budget; $total):
       if ($widgets | length) == 0 then null
       elif ($budget * $widgets[0].v / $total | floor) - 1 < 2 then
