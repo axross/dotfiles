@@ -222,9 +222,7 @@ SSH ownership and ACL with `Get-Acl`, parse the configured host with the actual
 
 Check the Claude Code TUI with `/tui` in Claude Code, which prints the active
 renderer: fullscreen, inside Rex and outside it
-([why](./claude-code-tui.md#why)). On a Windows machine that
-runs Rex and had the classic-renderer variable added to its sign-in entry, also
-do [the one-time step](./claude-code-tui.md#one-time-step-remove-the-classic-renderer-variable-from-the-rex-sign-in-entry).
+([why](./claude-code-tui.md#why)).
 
 Start a new Claude session and verify both SessionStart hooks, mise-managed
 commands, the status line and global skill discovery. Compare
