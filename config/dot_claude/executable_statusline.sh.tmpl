@@ -20,7 +20,9 @@
 # right-aligned group that cannot share the last row takes its own right-aligned
 # row. A row still too wide shortens the session name, repository and branch in
 # proportion to their widths, each losing its middle to "…"; failing that, the
-# row is cut with "...".
+# row is cut with "...". Widths are counted in terminal columns by Unicode East
+# Asian Width, so wide and fullwidth characters, emoji such as ✅ and ⭐
+# included, take two.
 #
 # Stdin schema: https://code.claude.com/docs/en/statusline
 # Requires jq 1.7+ and git. macOS also uses curl and security for the usage
@@ -288,6 +290,14 @@ usage=null
 {{- end }}
 
 # --- layout and rendering -----------------------------------------------------
+#
+# The jq program below embeds the code points of Unicode 18.0.0 that have East
+# Asian Width W or F (see "wide" in it). With EastAsianWidth.txt from
+# https://www.unicode.org/Public/18.0.0/ucd/EastAsianWidth.txt as the argument,
+# this prints wide_starts and wide_ends as two JSON arrays, which the program
+# holds, wrapped, as its data:
+#
+# jq -nrR '[inputs | sub(" *#.*$"; "") | select(test("; *[WF]$")) | split(" *; *"; null)[0] | split("..") | map(explode | reduce .[] as $ch (0; . * 16 + (if $ch > 64 then $ch - 55 else $ch - 48 end))) | [.[0], .[-1]]] | reduce .[] as $r ([]; if length > 0 and $r[0] <= .[-1][1] + 1 then .[-1][1] = ([.[-1][1], $r[1]] | max) else . + [$r] end) | (map(.[0]), map(.[1])) | tojson' EastAsianWidth.txt
 
 jq -r \
   --arg home "$HOME" \
@@ -300,16 +310,84 @@ jq -r \
   --arg settings_effort "$settings_effort" \
   --argjson usage "$usage" \
   '
-  # Display width, following the string-width rules ccstatusline uses closely
-  # enough for this layout: East Asian wide characters and emoji take two
-  # columns, combining marks none, and a VS16 emoji sequence such as ❄️ two.
+  # Display width: a character cluster takes two columns when its first code
+  # point is East Asian wide or fullwidth, which includes emoji such as ✅ and
+  # ⭐, or when it holds a VS16 emoji presentation selector, as in ❄️; combining
+  # marks take none, and any other cluster one. Characters of ambiguous width
+  # count as one column.
+  #
+  # Data for "wide": the code points that Unicode 18.0.0 gives East Asian Width
+  # W or F, merged into ranges, as the first and the last code point of each.
+  # Source: https://www.unicode.org/Public/18.0.0/ucd/EastAsianWidth.txt
+  # SHA-256 of the file: a0cf29eacd00cfcaec4381c6b7c281685f18dbb4e7ff82b4076ccb342ca839aa
+  # Regenerate with the command in the comment above this jq call. The data
+  # file comes under the Unicode License V3, reproduced here as published at
+  # https://www.unicode.org/license.txt:
+  #
+  # UNICODE LICENSE V3
+  #
+  # COPYRIGHT AND PERMISSION NOTICE
+  #
+  # Copyright © 1991-2026 Unicode, Inc.
+  #
+  # NOTICE TO USER: Carefully read the following legal agreement. BY
+  # DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+  # SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+  # TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+  # DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+  #
+  # Permission is hereby granted, free of charge, to any person obtaining a
+  # copy of data files and any associated documentation (the "Data Files") or
+  # software and any associated documentation (the "Software") to deal in the
+  # Data Files or Software without restriction, including without limitation
+  # the rights to use, copy, modify, merge, publish, distribute, and/or sell
+  # copies of the Data Files or Software, and to permit persons to whom the
+  # Data Files or Software are furnished to do so, provided that either (a)
+  # this copyright and permission notice appear with all copies of the Data
+  # Files or Software, or (b) this copyright and permission notice appear in
+  # associated Documentation.
+  #
+  # THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+  # KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  # MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+  # THIRD PARTY RIGHTS.
+  #
+  # IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+  # BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+  # OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+  # WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+  # ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+  # FILES OR SOFTWARE.
+  #
+  # Except as contained in this notice, the name of a copyright holder shall
+  # not be used in advertising or otherwise to promote the sale, use or other
+  # dealings in these Data Files or Software without prior written
+  # authorization of the copyright holder.
+  def wide_starts: [
+      4352, 8986, 9001, 9193, 9200, 9203, 9725, 9748, 9776, 9800, 9855, 9866, 9875, 9889, 9898, 9917,
+      9924, 9934, 9940, 9962, 9970, 9973, 9978, 9981, 9989, 9994, 10024, 10060, 10062, 10067, 10071,
+      10133, 10160, 10175, 11035, 11088, 11093, 11904, 11931, 12032, 12272, 12353, 12441, 12549, 12593,
+      12688, 12783, 12832, 12880, 42128, 43360, 44032, 63744, 65040, 65072, 65108, 65128, 65281, 65504,
+      94176, 94192, 94208, 101631, 101760, 101888, 102816, 110576, 110581, 110589, 110592, 110898,
+      110928, 110933, 110948, 110960, 119552, 119648, 126980, 127183, 127374, 127377, 127406, 127488,
+      127504, 127552, 127568, 127584, 127744, 127789, 127799, 127870, 127904, 127951, 127968, 127988,
+      127992, 128064, 128066, 128255, 128331, 128336, 128378, 128405, 128420, 128507, 128640, 128716,
+      128720, 128725, 128732, 128747, 128756, 128986, 128992, 129008, 129292, 129340, 129351, 129648,
+      129664, 129736, 129740, 129759, 129775, 131072, 196608];
+  def wide_ends: [
+      4447, 8987, 9002, 9196, 9200, 9203, 9726, 9749, 9783, 9811, 9855, 9871, 9875, 9889, 9899, 9918,
+      9925, 9934, 9940, 9962, 9971, 9973, 9978, 9981, 9989, 9995, 10024, 10060, 10062, 10069, 10071,
+      10135, 10160, 10175, 11036, 11088, 11093, 11929, 12019, 12245, 12350, 12438, 12543, 12591, 12686,
+      12773, 12830, 12871, 42124, 42182, 43388, 55203, 64255, 65049, 65106, 65126, 65131, 65376, 65510,
+      94180, 94198, 101594, 101664, 101874, 102801, 102866, 110579, 110587, 110590, 110888, 110898,
+      110930, 110933, 110952, 111355, 119638, 119670, 126980, 127183, 127374, 127386, 127406, 127490,
+      127547, 127560, 127569, 127589, 127776, 127797, 127868, 127891, 127946, 127955, 127984, 127988,
+      128062, 128064, 128252, 128317, 128334, 128359, 128378, 128406, 128420, 128591, 128709, 128716,
+      128722, 128729, 128735, 128748, 128764, 128986, 129003, 129008, 129338, 129349, 129535, 129660,
+      129734, 129736, 129757, 129771, 129786, 196605, 262141];
   def wide:
-    (. >= 4352 and . <= 4447) or (. >= 11904 and . <= 12350) or (. >= 12353 and . <= 13311)
-    or (. >= 13312 and . <= 19903) or (. >= 19968 and . <= 40959) or (. >= 40960 and . <= 42191)
-    or (. >= 44032 and . <= 55203) or (. >= 63744 and . <= 64255) or (. >= 65072 and . <= 65103)
-    or (. >= 65280 and . <= 65376) or (. >= 65504 and . <= 65510) or (. >= 127744 and . <= 128591)
-    or (. >= 128640 and . <= 128767) or (. >= 128992 and . <= 129003) or (. >= 129280 and . <= 129535)
-    or (. >= 131072 and . <= 262141);
+    . as $cp | (wide_starts | bsearch($cp)) as $i
+    | if $i >= 0 then true else (-2 - $i) as $j | $j >= 0 and $cp <= wide_ends[$j] end;
   def zero_width:
     (. >= 768 and . <= 879) or (. >= 8203 and . <= 8207) or (. >= 65024 and . <= 65039) or . == 8419;
   def clusters:
