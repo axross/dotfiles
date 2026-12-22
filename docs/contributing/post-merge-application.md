@@ -242,7 +242,7 @@ function Invoke-OnOtherTargets([string[]]$Command) {
 A run reaches another machine only through a Rex session on that host, for the
 read-only check and for the confirmed apply.
 
-1. Open a session on the host with `rex -S HOST_LABEL`, and name it as
+1. Open a session on the host with `rex -S HOST_LABEL new NAME --json`, and name it as
    [Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) sets out
    (deployed as `~/.agents/docs/rex-naming.md`). The installed `rex` skill, or
    `rex skill show`, gives the commands that open a session, send input and read
@@ -286,7 +286,8 @@ checkout.
    ```
 
    `merge-base` MUST exit 0, and the log MUST list only the commits the question
-   named. When `HEAD` already is the confirmed commit, there is no update and no
+   named. For a machine that was unreachable when the question was asked, ask about
+   any other commits first. When `HEAD` already is the confirmed commit, there is no update and no
    separate drift check: do step 4's unmanaged-file check and `chezmoi init`
    where they apply, then continue at step 5, where every difference has to be
    explained by the confirmed commits.
@@ -390,8 +391,13 @@ checkout.
    lockfile difference those commits do not make, or a removal, a mode or type
    change or a file they do not mention.
 
-Then follow the machine's Codex case. Both apply the other changed targets by
-path: every target `status` listed, including new directories, so that the apply
+Then follow the machine's Codex case, which says when to apply.
+
+### Apply and verify the other files
+
+Both Codex cases use these steps for every changed target except the Codex
+config. The [unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged)
+runs the apply inside its own before-and-after comparison. Name every target `status` listed, including new directories, so that the apply
 creates them. For example:
 
 ```sh
@@ -403,6 +409,11 @@ On `axpc`:
 ```powershell
 $null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
 ```
+
+An apply by path skips a removal that `.chezmoiremove` asks for, a `run_` script
+and an attribute change to the `.codex` directory. The source has none of the
+first two today. If the confirmed commits make such a change, hand the machine
+to the maintainer.
 
 Never run `apply` without naming targets. If `status` lists nothing, there is
 nothing else to apply.
@@ -476,8 +487,7 @@ try {
 } catch { 'Codex config unreadable: stop' }
 ```
 
-[Verify the other files](#update-the-managed-checkout) as above; that MUST
-succeed. Then verify the Codex config, reading only the status:
+[Verify the other files](#apply-and-verify-the-other-files); that MUST succeed. Then verify the Codex config, reading only the status:
 
 ```sh
 chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "verify rc=$?"
@@ -496,9 +506,11 @@ $null | chezmoi verify (Join-Path $HOME '.codex/config.toml') *> $null
   [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
   with its full list.
   - If both versions evaluate, ask the maintainer whether to apply the file,
-    showing the setting names that differ and the number of other changes, and
-    stating that a yes also states that Codex is stopped on that machine. Ask
-    after everything else on the machine is applied. "Leave it" completes the
+    showing the setting names that differ, the number of other changes and, on a
+    Mac, the mode that `stat -f '%Lp' "$HOME/.codex/config.toml"` prints when it
+    is not `600`, which other users may be able to read. Say that a
+    yes also states that Codex is stopped on that machine. Ask after everything
+    else on the machine is applied. "Leave it" completes the
     machine; record the difference. "Apply it" means
     [writing the Codex config](#write-the-codex-config): Codex stopped, backup, a
     fresh masked comparison that MUST equal the one shown, then the byte
@@ -516,21 +528,27 @@ states. Work in this order:
 
 1. [Back up the Codex config](#write-the-codex-config).
 2. Check for drift: steps 1 to 3 of [Update the managed
-   checkout](#update-the-managed-checkout) for the other files, and for the Codex
-   config the `verify` command of the [unchanged
-   case](#apply-when-the-merge-leaves-the-codex-config-unchanged), which MUST
-   exit 0 before the update. Another status is drift: stop before updating. Show
-   the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
-   if both versions evaluate, and leave the machine `pending` for the
-   maintainer's decision. Otherwise hand its private preview to the maintainer.
-   When the checkout already holds the confirmed commit, the backup and the
-   masked comparison take the place of the drift check for this file.
-3. Finish [Update the managed checkout](#update-the-managed-checkout).
+   checkout](#update-the-managed-checkout) for the other files. For the Codex
+   config, run the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
+   with its full list, before the update:
+   - No setting name and `other changes: 0` is no drift: continue. Only the
+     layout, comments or file mode differ, for example after Codex added a
+     setting that chezmoi keeps.
+   - Any other difference is drift: stop before updating, show the comparison and
+     leave the machine `pending`. The maintainer resolves the difference on that
+     machine or takes the private preview. Once they say it is resolved, repeat
+     this step.
+   - When a version cannot be evaluated, hand the machine's private preview to
+     the maintainer.
+
+   When the checkout already holds the confirmed commit, the backup and step 4's
+   comparison take the place of the drift check for this file.
+3. Do steps 4 and 5 of [Update the managed checkout](#update-the-managed-checkout). Apply nothing yet.
 4. Run the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values),
    with its list narrowed to what the confirmed commits change. If it counts any
    other change, or a version cannot be evaluated, stop: apply nothing on this
    machine and hand its private preview to the maintainer.
-5. Apply the other changed targets, then
+5. [Apply and verify the other files](#apply-and-verify-the-other-files), then
    [compare the backup, apply the Codex config and verify it](#write-the-codex-config).
 
 ### Write the Codex config
@@ -561,10 +579,11 @@ $null = New-Item -ItemType Directory -Path $backup -ErrorAction Stop
 ```
 
 Stop unless only that user, `SYSTEM` and `Administrators` are listed. Then copy
-the file and save its ACL:
+the file and save its ACL, with the printed path in place of `BACKUP_DIRECTORY`:
 
 ```powershell
 $codex = Join-Path $HOME '.codex/config.toml'
+$backup = 'BACKUP_DIRECTORY'
 try {
     if (Test-Path -LiteralPath $codex) {
         Copy-Item -LiteralPath $codex -Destination (Join-Path $backup 'config.toml') -ErrorAction Stop
@@ -614,14 +633,21 @@ chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "veri
 stat -f '%Lp' "$HOME/.codex/config.toml"
 ```
 
-On `axpc`, the ACL MUST equal the saved one:
+On `axpc`, the ACL MUST equal the saved one. When there was no file before, only
+the user, `SYSTEM` and `Administrators` may be listed:
 
 ```powershell
 $codex = Join-Path $HOME '.codex/config.toml'
 $null | chezmoi verify $codex *> $null
 "verify rc=$LASTEXITCODE"
 try {
-    $saved = Get-Content -Raw -LiteralPath (Join-Path 'BACKUP_DIRECTORY' 'acl.sddl') -ErrorAction Stop
+    $savedPath = Join-Path 'BACKUP_DIRECTORY' 'acl.sddl'
+    if (-not (Test-Path -LiteralPath $savedPath)) {
+        'new file, readable by:'
+        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Access | ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
+        return
+    }
+    $saved = Get-Content -Raw -LiteralPath $savedPath -ErrorAction Stop
     if ((Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl -ceq $saved.Trim()) { 'ACL unchanged' } else { 'ACL changed: stop' }
 } catch { 'ACL not verified: stop' }
 ```
@@ -635,8 +661,11 @@ is the maintainer's.
 
 ### Resume after a stop
 
-A run that stopped after updating a checkout continues from there, without
-starting over, under the recorded [confirmation](#confirm-before-applying). Run
+A run that was interrupted after updating a checkout continues from there,
+without starting over, under the recorded [confirmation](#confirm-before-applying).
+A machine that waits for the maintainer continues only after they decide. When an
+apply, its verification or its access check failed, never apply again without
+their decision. Run
 state holds the commit before the update, which is `MACHINE_COMMIT` when
 deciding the Codex case, and that the drift check passed. Check
 that the checkout is still clean on `main` at the confirmed commit, run
@@ -671,6 +700,8 @@ must act:
 - the maintainer declined it in the [confirmation](#confirm-before-applying);
 - the Codex config needs a private preview;
 - `chezmoi init` has a new prompt;
+- the confirmed commits make a change that an
+  [apply by path skips](#apply-and-verify-the-other-files);
 - a Codex-hosted run would have to stop itself;
 - the run's session is in a second clone or is a cloud session, which hands over
   every affected machine.
@@ -680,9 +711,8 @@ each machine handed over, give the maintainer, as a manual step in the completio
 report and in the run-state comment, individual commands for that machine plus
 the native checks: the Bash commands below for `axmb` and `pbmb`, with that
 machine's name in the lockfile check, and the PowerShell commands for `axpc`.
-When the run already updated that machine's checkout, say so and name the
-commits: the maintainer skips the pull and checks that every difference is
-explained by them.
+When the run already updated that machine's checkout, say so, name the commits
+and give only the [steps for an updated checkout](#hand-off-an-updated-checkout).
 
 Include the [mandatory entry checks](#mandatory-entry-checks) and the
 [private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
@@ -751,6 +781,26 @@ native checks the change needs, for example SSH ACLs with `Get-Acl` and
 native Windows Codex path matching or the `Get-Acl` comparison from a substituted
 render.
 
+#### Hand off an updated checkout
+
+The run's own drift check passed before it updated this checkout, so the diff is
+no longer empty and there is nothing to pull. With writers paused, a backup taken
+and a [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
+made:
+
+```sh
+chezmoi git -- status -sb
+chezmoi git -- rev-parse HEAD
+chezmoi diff
+```
+
+Stop unless the checkout is clean on `main` at the named commit and the
+maintainer accepts every difference. The named commits explain the other files;
+the Codex config may also differ in its own settings, which only this private
+preview shows. Then run `chezmoi init` if the run left it to do, continue at the
+comparison immediately before apply, and finish with the single apply and the
+checks above.
+
 ### Record each machine's status
 
 Before recording a post-integration status, MUST complete the
@@ -766,7 +816,7 @@ tracking issue, using one of these four statuses:
 - `not affected`, with the reason;
 - `handed to the maintainer`, with the commands listed for it, when the
   maintainer declined it or a person must act: a private Codex preview, a new
-  `chezmoi init` prompt, a Codex-hosted run, a second clone or a cloud session;
+  `chezmoi init` prompt, a change that an apply by path skips, a Codex-hosted run, a second clone or a cloud session;
 - `pending`, when the question is unanswered, the machine is unreachable or a
   stop waits for the maintainer's decision, including on a remaining Codex
   difference. Before the maintainer reports integration, every affected machine

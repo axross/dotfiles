@@ -238,8 +238,8 @@ discarded. It then prints two things:
   project entries. An array counts as one value.
 
 It prints no value, and no key name, connector ID or path outside the list. A
-result with no name and `other changes: 0` means that only the layout or
-comments differ.
+result with no name and `other changes: 0` means that only the layout,
+comments or the file's mode differ.
 
 `cannot be evaluated: stop` means that one version failed: invalid TOML, a
 `default_permissions` selection or another error. `comparison failed: stop`, or
