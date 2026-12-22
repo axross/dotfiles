@@ -15,9 +15,9 @@ screen by itself in some terminals; this page does not list the cases.
 
 Observed after the apply: on `axmb`, `pbmb` and `axpc`, on 2026-12-21, in a new
 Rex terminal with no override and with neither key set, Codex's `/tui` showed
-"Fullscreen (current)", dismissed with Esc. On `axmb` the version was codex-cli
-0.179.0; the other machines' versions were not recorded. A machine whose `/tui`
-shows "Scrollback" with neither key set does not match this page.
+"Fullscreen (current)", dismissed with Esc. The codex-cli versions at these checks
+were not recorded on any machine (codex-cli 0.179.0 was recorded on `axmb` earlier
+that day, before the apply). A machine whose `/tui` shows "Scrollback" with neither key set does not match this page.
 
 The [managed preferences](./profiles.md#codex-preferences-and-local-state) list the
 other common values.
@@ -31,8 +31,11 @@ precedence was not checked.
 ## `/tui` and apply
 
 A `/tui` choice is saved in `~/.codex/config.toml`. Neither `fullscreen_transcript`
-nor `alternate_screen` is managed, so the saved choice persists across applies and
-does not show as drift in `chezmoi diff`. A machine's `/tui` choice is its own.
+nor `alternate_screen` is managed, so the saved choice persists across applies. A
+machine's `/tui` choice is its own. The template writes keys in sorted order, so a
+key that Codex writes at another position can show in `chezmoi diff` as an
+order-only difference until the next apply (seen on `axmb` on 2026-12-21 for
+another Codex key).
 
 ## Sidebar
 
@@ -62,7 +65,7 @@ in Rex, moved between a Mac and an iPhone in both directions, on 2026-12-21, and
 reported that it works. Codex's `/tui` showed "Fullscreen (current)". After the apply,
 on `axmb` on 2026-12-21, the maintainer moved a Codex conversation between a Mac
 client and an iPhone client in both directions, with no override, and reported that
-it was drawn correctly. That check was not made on `pbmb` or `axpc`.
+it works. That check was not recorded on `pbmb` or `axpc`.
 
 ## History
 

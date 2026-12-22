@@ -68,10 +68,11 @@ codex-cli 0.178.0 and Rex 1.0.1 ([the evidence is a comment on the tracking issu
   exited (on `axmb`, only after a re-apply of `~/.codex/config.toml`, because Codex
   had rewritten one of its own keys at another position). On `axpc` the terminal was
   opened after the Rex server restart, and `cmd /c set CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN`
-  there reported the variable not defined. On `axmb` (Claude Code 2.1.354) the
+  there reported the variable not defined. On `axmb` the
   maintainer also moved a Claude Code conversation between a Mac client and an iPhone
-  client in both directions and reported that it was drawn correctly. The Claude Code
-  versions on `pbmb` and `axpc` were not recorded.
+  client in both directions and reported that it works. The Claude Code versions at
+  these checks were not recorded on any machine (Claude Code 2.1.354 was recorded on
+  `axmb` earlier that day, before the apply).
 
 Other choices:
 
@@ -98,8 +99,8 @@ Other choices:
   moves between clients of different widths. #80 removed the `.zshenv` and PowerShell
   profile settings and the Rex exception. On `axpc`, whose Rex sign-in entry had
   carried the variable since #39, the flag was removed from the entry and the Rex
-  server restarted on 2026-12-21 (the maintainer ran the restart, an agent ran the
-  registry change).
+  server restarted on 2026-12-21 (an agent reinstalled the sign-in entry without the
+  flag and the maintainer restarted the server).
 
 ## Windows
 
