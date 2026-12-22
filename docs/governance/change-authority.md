@@ -142,13 +142,18 @@ confirmation. The effect covers, on each confirmed machine:
   own, without a change from the merge, also needs the maintainer's yes for that
   file
 
-On each machine the run MUST stop where that procedure stops: at least before
-the switch when the tree is not clean, before the update when the checkout is not
-then clean on `main` tracking `origin/main`, before the update on drift, apart
-from that machine's global lockfile when it is byte-identical to the merged
-source and from the Codex config as that procedure allows, and before the apply on
-a change that the confirmed commits do not explain. It reports each stop to the
-maintainer. A cloud session, including a Codex cloud session, cannot reach the
+On each machine the run MUST stop where that procedure stops and report it to the
+maintainer. It stops at least:
+
+- before the switch, when the tree is not clean
+- before the update, when the checkout is not then clean on `main` tracking
+  `origin/main`
+- before the update, on drift, apart from that machine's global lockfile when it
+  is byte-identical to the merged source, and from the Codex config as that
+  procedure allows
+- before the apply, on a change that the confirmed commits do not explain
+
+A cloud session, including a Codex cloud session, cannot reach the
 machines. It, like a session in a second clone, applies nothing and hands every
 affected machine to the maintainer. The effect covers only the configuration
 application that page describes; package installation and skill installation stay

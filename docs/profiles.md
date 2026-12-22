@@ -137,7 +137,7 @@ shows as drift: `chezmoi apply` asks before replacing it (on Windows it waits
 on that prompt even without a terminal, as chezmoi v2.74.2 did on `axpc` on
 2026-12-13), and the [post-merge apply
 procedure](./contributing/post-merge-application.md#apply-a-merged-change-to-each-machine)
-stops at its non-empty `chezmoi diff` until the maintainer adopts or discards
+stops when it finds that edit until the maintainer adopts or discards
 the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 

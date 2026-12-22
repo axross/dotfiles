@@ -43,8 +43,8 @@ Use this map to find the source that owns a configuration or repository file:
   stay outside that source root.
 - MUST validate machine and OS combinations at initialization and regular source evaluation. Check each supported
   machine when changing shared templates.
-- MUST inspect `chezmoi managed` and `diff` before applying configuration, in a scratch home while developing and in the
-  real home only as [Apply a merged change to each
+- MUST inspect `chezmoi managed` and `diff` before applying configuration in a scratch home while developing. Inspect and
+  apply in the real home only as [Apply a merged change to each
   machine](../../docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine) sets out.
 - MUST keep global skills and CLI-owned per-skill links outside the managed source. Preserve unmanaged directory
   children and Claude's `synced/` directory.

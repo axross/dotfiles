@@ -166,9 +166,16 @@ itself.
 ### Apply on a confirmed machine
 
 Before any backup, preview or apply, MUST complete the
-[mandatory entry checks](#mandatory-entry-checks). Then work through
-[Update the managed checkout](#update-the-managed-checkout) and the machine's
-Codex case. On a machine other than the run's own, also follow
+[mandatory entry checks](#mandatory-entry-checks). Then follow the
+machine's Codex case, decided in [Confirm before applying](#confirm-before-applying):
+
+- Unchanged: work through [Update the managed checkout](#update-the-managed-checkout),
+  then [the unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged).
+- Changed: start at [the changed case](#apply-when-the-merge-changes-the-codex-config).
+  It backs up and checks the Codex config before the update, and calls the update
+  steps in its own order.
+
+On a machine other than the run's own, also follow
 [Apply on another machine through Rex](#apply-on-another-machine-through-rex).
 
 These rules apply to every command:
@@ -193,7 +200,9 @@ These rules apply to every command:
 - Never run `chezmoi diff` without naming targets, and never name the Codex
   config in one. Commands that list changes, check drift, compare, apply and
   verify the other files name their targets, and name neither the Codex config
-  nor a directory that contains it. This also keeps them working when that file
+  nor a directory that contains it. The one exception is a missing `~/.codex`,
+  which `apply --recursive=false` on that directory creates without evaluating the
+  config. This also keeps them working when that file
   cannot be evaluated. `chezmoi managed` alone takes no target: it lists paths
   without evaluating a file.
 - A command that evaluates or parses the Codex config discards its error output
@@ -201,6 +210,8 @@ These rules apply to every command:
   [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values).
   Error text can contain the file's keys and values. An unexpected status is a
   stop, never "unchanged".
+- Never print, read or diff `~/.codex/config.toml` or a backup of it. Compare them
+  only by hash, by `cmp -s` or with the masked comparison.
 - A stop is reported and does not block the other machines. Report file names and
   statuses, and never copy lines of a home file or a diff into an issue or a pull
   request.
@@ -291,9 +302,9 @@ checkout.
 
    `merge-base` MUST exit 0, and the log MUST list only the commits the question
    named. For a machine that was unreachable when the question was asked, ask about
-   any other commits first. When `HEAD` already is the confirmed commit, there is no update and no
-   separate drift check: do step 4's unmanaged-file check and `chezmoi init`
-   where they apply, then continue at step 5, where every difference has to be
+   any other commits first. When `HEAD` already is the confirmed commit, there is
+   no update and no separate drift check: run step 4's `chezmoi init` where it
+   applies, then continue at step 5, where every difference has to be
    explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
@@ -379,35 +390,45 @@ checkout.
    machine choice. If the changed template adds a prompt, it fails: hand that
    machine to the maintainer.
 
-5. List the targets to apply, those with a letter in the second column of
-   `status`. Stop if one is not a file the confirmed commits change. Then read
-   what the update changes:
+5. List the targets to apply, those with a letter in the second column:
 
    ```sh
    chezmoi_others status
+   ```
+
+   On `axpc`: `Invoke-OnOtherTargets 'status'`. Before reading any contents, stop
+   and report the name when:
+
+   - the confirmed commits do not explain a listed target;
+   - a listed target also has a letter in the first column, which means that it
+     was edited at home;
+   - a target the update newly manages shows anything but ` A`, which means that an
+     unmanaged file already exists there and an apply would replace it without
+     asking.
+
+   Then read what the update changes:
+
+   ```sh
    chezmoi_others diff --no-pager
    ```
 
-   On `axpc`:
-
-   ```powershell
-   Invoke-OnOtherTargets 'status'
-   Invoke-OnOtherTargets 'diff', '--no-pager'
-   ```
+   On `axpc`: `Invoke-OnOtherTargets 'diff', '--no-pager'`.
 
    Every change MUST be explained by the confirmed commits: the merged change
-   and the other commits the question listed for this machine. Stop, without applying, if the diff shows anything else, such as a
-   lockfile difference those commits do not make, or a removal, a mode or type
-   change or a file they do not mention.
+   and the other commits the question listed for this machine. Stop, without
+   applying, if the diff shows anything else, such as a lockfile difference those
+   commits do not make, or a removal, a mode or type change or a file they do not
+   mention.
 
-Then follow the machine's Codex case, which says when to apply.
+Apply nothing yet: return to the machine's Codex case.
 
 ### Apply and verify the other files
 
 Both Codex cases use these steps for every changed target except the Codex
 config. The [unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged)
-runs the apply inside its own before-and-after comparison. Name every target `status` listed, including new directories, so that the apply
-creates them. For example:
+runs the apply inside its own before-and-after comparison. Name every target
+`status` listed, including new directories, so that the apply creates them. For
+example:
 
 ```sh
 chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
@@ -419,10 +440,14 @@ On `axpc`:
 $null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
 ```
 
-An apply by path skips a removal that `.chezmoiremove` asks for, a `run_` script
-and an attribute change to the `.codex` directory. The source has none of the
-first two today. If the confirmed commits make such a change, hand the machine
-to the maintainer.
+An apply by path skips these, and `verify` by path does not notice. If the
+confirmed commits bring one, hand the machine to the maintainer:
+
+- a removal, from `.chezmoiremove`, a `remove_` entry or an `exact_` directory;
+- a `run_` script;
+- an attribute change to the `.codex` directory.
+
+On 2026-12-22 the source has no such removal or script.
 
 Never run `apply` without naming targets. If `status` lists nothing, there is
 nothing else to apply.
@@ -674,16 +699,20 @@ A run that was interrupted after updating a checkout continues from there,
 without starting over, under the recorded [confirmation](#confirm-before-applying).
 A machine that waits for the maintainer continues only after they decide. When an
 apply, its verification or its access check failed, never apply again without
-their decision. Run
-state holds the commit before the update, which is `MACHINE_COMMIT` when
-deciding the Codex case, and that the drift check passed. Check
-that the checkout is still clean on `main` at the confirmed commit, run
-`chezmoi init` if step 4 calls for it and it has not run, then repeat
-step 5 of [Update the managed checkout](#update-the-managed-checkout): every
-remaining difference MUST be explained by the confirmed commits, or the machine
-stays stopped. In the changed Codex case, ask again that Codex is stopped, take
-a new backup, and let it and the masked comparison take the place of the drift
-check for the Codex config.
+their decision.
+
+Run state holds the commit before the update, which is `MACHINE_COMMIT` when
+deciding the Codex case, and that the drift check passed. Then:
+
+1. Check that the checkout is still clean on `main` at the confirmed commit.
+2. Run `chezmoi init` if step 4 of [Update the managed
+   checkout](#update-the-managed-checkout) calls for it and it has not run.
+3. In the changed Codex case, ask again that Codex is stopped and take a new
+   backup. It and the masked comparison take the place of the drift check for the
+   Codex config.
+4. Repeat step 5 of [Update the managed checkout](#update-the-managed-checkout).
+   Its stops apply unchanged.
+5. Continue with the machine's Codex case after its update.
 
 ### Release the mise trust and versions a run recorded
 
@@ -720,8 +749,9 @@ each machine handed over, give the maintainer, as a manual step in the completio
 report and in the run-state comment, individual commands for that machine plus
 the native checks: the Bash commands below for `axmb` and `pbmb`, with that
 machine's name in the lockfile check, and the PowerShell commands for `axpc`.
-When the run already updated that machine's checkout, say so, name the commits
-and give only the [steps for an updated checkout](#hand-off-an-updated-checkout).
+When that machine's checkout already holds the confirmed commit, whoever updated
+it, say so, name the commits, say whether the run's drift check passed before the
+update, and give only the [steps for an updated checkout](#hand-off-an-updated-checkout).
 
 Include the [mandatory entry checks](#mandatory-entry-checks) and the
 [private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
@@ -795,8 +825,9 @@ render.
 
 #### Hand off an updated checkout
 
-The run's own drift check passed before it updated this checkout, so the diff is
-no longer empty and there is nothing to pull. With writers paused, a backup taken
+The checkout already holds the confirmed commit, so there is nothing to pull and
+the diff is not empty. When no drift check passed before the update, the diff can
+also show edits made at home. With writers paused, a backup taken
 and a [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
 made:
 
@@ -807,8 +838,8 @@ chezmoi diff
 ```
 
 Stop unless the checkout is clean on `main` at the named commit and the
-maintainer accepts every difference. The named commits explain the other files;
-the Codex config may also differ in its own settings, which only this private
+maintainer accepts every difference. The named commits MUST explain the other
+files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply and the
 checks above.

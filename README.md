@@ -53,6 +53,8 @@ Work through these steps in order:
 
 chezmoi reads the files and templates in the local checkout's `config/` directory and writes the selected machine's settings to your home directory.
 
+These steps are for a person applying by hand. An agent applies only a merged change, under [Post-merge application](./docs/contributing/post-merge-application.md).
+
 Before the first preview, [start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration).
 Keep writers paused through the pull and verification. Use a private local
 terminal outside agent logs; stop if private inspection is unavailable.
