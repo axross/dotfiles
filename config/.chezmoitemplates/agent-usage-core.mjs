@@ -1030,6 +1030,14 @@ function textOf(content) {
   return (content ?? []).map(part => part?.text ?? '').join('')
 }
 
+/** a folder or file as a log names it: a path, or a `file://` URL, as a command's folder is. */
+export function codexPath(value) {
+  if (!String(value ?? '').startsWith('file://')) return value
+  const url = new URL(value)
+  const path = decodeURIComponent(url.pathname)
+  return url.host ? `//${url.host}${path}` : path.replace(/^\/(?=[A-Za-z]:)/, '')
+}
+
 /**
  * Codex's adapter: one log entry to events, each with `at` in milliseconds and,
  * outside the main thread, `thread`. merge the entries of a session's logs by
@@ -1052,7 +1060,7 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
     // a skill that Codex inserts itself.
     if (payload.type !== 'message' || payload.role !== 'user') return []
     const paths = (payload.content ?? []).map(part => /^<skill>\s*<name>[^<\n]*<\/name>\s*<path>([^<\n]+)<\/path>/.exec(part?.text ?? '')?.[1])
-    return stamp(paths.filter(Boolean).map(path => ({ type: 'skill_open', path: normalizePath(path, env.windows) })))
+    return stamp(paths.filter(Boolean).map(path => ({ type: 'skill_open', path: normalizePath(codexPath(path), env.windows) })))
   }
   if (entry.type !== 'event_msg' || payload.type !== 'item_completed') return []
   const item = payload.item ?? {}
@@ -1063,7 +1071,7 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
     if (run) {
       const ran = Number.isInteger(item.exit_code)
       const ok = item.status === 'completed' && item.exit_code === 0
-      events.push(...(await shellEvents(run.script, { shell: run.shell, cwd: item.cwd, env, exists, ok, ran, output: item.aggregated_output })))
+      events.push(...(await shellEvents(run.script, { shell: run.shell, cwd: codexPath(item.cwd), env, exists, ok, ran, output: item.aggregated_output })))
     }
   } else if (item.type === 'FileChange' && item.status === 'completed') {
     for (const [file, change] of Object.entries(item.changes ?? {})) {
@@ -1086,7 +1094,7 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
     }
   } else if (item.type === 'UserMessage') {
     for (const part of item.content ?? []) {
-      if (part?.type === 'skill' && part.path) events.push({ type: 'skill_open', path: normalizePath(part.path, env.windows) })
+      if (part?.type === 'skill' && part.path) events.push({ type: 'skill_open', path: normalizePath(codexPath(part.path), env.windows) })
     }
     if (meta.origin === 'main' && isPersonMessage({ text: textOf(item.content) })) events.push({ type: 'message' })
   }

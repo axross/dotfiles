@@ -66,7 +66,8 @@ const commandItem = (script, { exit = 0, cwd = REPO, command } = {}) => ({
   id: 'exec-1',
   process_id: '12345',
   command: command ?? ['/bin/zsh', '-lc', script],
-  cwd,
+  // the log gives a command's folder as a URL, and the other folders as paths.
+  cwd: `file://${cwd}`,
   parsed_cmd: [{ type: 'unknown', cmd: script }],
   source: 'unified_exec_startup',
   status: exit === 0 ? 'completed' : 'failed',
@@ -562,6 +563,16 @@ describe("Codex's log", () => {
     assert.equal(subagentMeta('t2', null).agentType, null)
     assert.equal(approvalMeta.origin, 'approval_review')
     assert.equal(approvalMeta.sessionId, 'thread-main')
+  })
+
+  test("a command's folder is a URL in the log", async () => {
+    assert.equal(core.codexPath('file:///home/u/code/my%20repo'), '/home/u/code/my repo')
+    assert.equal(core.codexPath('file:///C:/Users/u/code'), 'C:/Users/u/code')
+    assert.equal(core.codexPath('file://server/share/x'), '//server/share/x')
+    assert.equal(core.codexPath('/home/u'), '/home/u')
+    assert.equal(core.codexPath(undefined), undefined)
+    const [opened] = await read(item(commandItem('cat notes.md', { cwd: `${REPO}/a%20b` })))
+    assert.equal(opened.path, `${REPO}/a b/notes.md`)
   })
 
   test("a subagent's copy of its parent's history is not read", async () => {
