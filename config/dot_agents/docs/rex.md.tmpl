@@ -14,7 +14,7 @@ description: "Name Rex sessions, tabs and panes, launch and locate child session
 
 # Rex names and child sessions
 
-This document is the protocol a parent session and its child session follow inside Rex. The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and Subagents", holds the rules, and [Child session models](./child-session-models.md) holds the choice of host, model and effort; this document holds the commands. It covers child placement, reports and release. [Rex naming](./rex-naming.md) owns ordinary naming and is required before creating any level. For other Rex tasks, consult `~/.agents/skills/rex/SKILL.md` when installed, or use `rex skill show`.
+This document is the protocol a parent session and its child session follow inside Rex. The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and Subagents", holds the rules, [Task models](./task-models.md) holds the tiers and [Child session models](./child-session-models.md) the choice of host, model and effort at a launch; this document holds the commands. It covers child placement, reports and release. [Rex naming](./rex-naming.md) owns ordinary naming and is required before creating any level. For other Rex tasks, consult `~/.agents/skills/rex/SKILL.md` when installed, or use `rex skill show`.
 
 Before any applicable command in this guide, including identity checks,
 reporting and recovery or cleanup after an interruption, MUST read and follow
@@ -142,7 +142,7 @@ The launch command differs by host:
 | Codex | `codex --no-daemon -m <model> -c model_reasoning_effort=<effort> "<prompt>"` |
 | Claude Code | `claude --model <model> --effort <effort> "<prompt>"` |
 
-Choose the tier under [Child session models](./child-session-models.md) and take `<model>` and `<effort>` from its row, unless the human named them. That guide also requires the human's yes before every Ultra launch.
+Choose the tier under [Task models](./task-models.md) and take `<model>` and `<effort>` from its row, unless the human named them. [Child session models](./child-session-models.md) holds the launch rules, including the human's yes before every Ultra launch.
 
 Codex has no dedicated effort flag, so `-c model_reasoning_effort=<effort>` sets it. codex-cli 0.177.4 marks `-c` deprecated; if a later Codex drops it, ask the human rather than guess. Claude Code's `--effort` takes `low`, `medium`, `high`, `xhigh` or `max`. A child normally starts in its CLI's fullscreen TUI, so a `rex capture` of its pane holds only the visible screen, padded with blank lines where that is observed (Codex, on macOS): the child's report line and summary are readable only while they are on that screen. A child's TUI may wrap the report line across several lines, and the whitespace-removing marker check in Clean up is what survives that. Never pass a flag that relaxes approvals or the sandbox, and never a CLI's own `--worktree` flag; the worktree comes from the next section.
 
