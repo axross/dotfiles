@@ -14,13 +14,14 @@ repository (`config/dot_claude/mods/tui-panes/`) and deployed to
 `~/.claude/mods/tui-panes/`. No third-party mod is installed. It is written
 against Claude Code 2.1.354; no check of an earlier version is recorded.
 
-The managed `~/.claude/settings.json` turns it on with three values:
+The managed `~/.claude/settings.json` turns it on with four values:
 
 | Setting | Effect |
 | --- | --- |
 | `env.CLAUDE_CODE_PLUGIN_DIRS` = `~/.claude/mods/tui-panes` | Loads the mod in each session. |
 | `theme` = `custom:tui-panes:dark` | Selects the [theme the mod carries](#colors). |
-| `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-list) that fill the tasks tab. |
+| `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-lists) that fill the tasks tab. |
+| `env.CLAUDE_CODE_ENABLE_TASKS` = `0` | Picks the kind of task tool for which Claude Code [draws no list of its own](#the-task-tools-and-claude-codes-own-lists). |
 
 The panel docks beside the transcript, and takes clicks, only in Claude Code's
 [fullscreen renderer](./claude-code-tui.md), which the same settings select. The
@@ -202,17 +203,23 @@ While it is open, the mod dims Claude's replies and draws its own cards and
 prompts darker. The prompt and the rows Claude Code draws, such as notices, stay
 bright.
 
-## The task tools and Claude Code's own list
+## The task tools and Claude Code's own lists
 
-Claude Code gives the task tools (`TaskCreate` and the rest) by default only to
-Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
+The panel already shows tasks and agents, so the maintainer had Claude Code's own
+two lists turned off:
+
+- **Tasks.** `CLAUDE_CODE_ENABLE_TASKS=0` gives Claude the older `TodoWrite` tool
+  in place of `TaskCreate` and the other Task tools. With those, Claude Code draws
+  its own task list above the prompt, which a mod cannot remove; with `TodoWrite`
+  it draws none. The cost is what only the Task tools have, such as tasks that
+  wait for one another and a list shared between sessions.
+- **Agents.** The mod hides Claude Code's rows of running agents under the status
+  bar. `/tasks` still opens and stops an agent.
+
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is needed too. Without it, Claude Code gives
+either kind of tool only to Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
 ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability),
-read 2026-12-23), so on a newer model the tasks tab would stay empty. The
-maintainer chose to set `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
-
-The cost is that Claude Code's own task list also shows above the prompt. A mod
-cannot remove it; `Ctrl+T` hides it. While it shows, the drawer is shorter and
-the lower line of its frame can be cut off.
+read 2026-12-23), and the tasks tab stays empty on a newer one.
 
 ## Colors
 
@@ -234,7 +241,7 @@ every machine.
 | --- | --- |
 | The mod does not load | Claude Code's own UI, its default dark theme and no status line. Start `claude --debug` and read the debug log for the reason. |
 | A transcript row or the hint line fails to draw | Claude Code's own drawing of it. A card that fails also leaves its result showing. |
-| The panel fails to draw | The panel loses the mod's content. |
+| The panel fails to draw | It closes and the pill comes back. |
 | The status bar fails | No status line until it is fixed. |
 | `git` or `gh` fails, is missing or takes over ten seconds | The last known values stay; with none, the part is left out. Outside a Git repository the changes tab says so. |
 
@@ -255,7 +262,7 @@ an interactive terminal session, and drawing never waits for them.
 | Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so that a repository's configuration cannot run a program, and diffs run no external diff or text conversion. |
 | Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |
 | Pull requests | The branch's own (not for `main` or `master`) and those that the session's shell commands created or changed, at most ten. |
-| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
+| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, or at once after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
 | Session name | Claude Code's own session files, `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/*.json`. Their format is undocumented, so a change in it only leaves the name out. The mod never writes there. |
 
 Every string from outside the mod is stripped of ANSI sequences and control

@@ -199,6 +199,11 @@ export function registerData(on: On): void {
     return ran
   }).catch(($, e, next) => next(e))
 
+  // the agents tab lists them; `/tasks` still opens and stops them.
+  on('ui.render', { component: 'AgentRow' }, ($, e, next) =>
+    e.surface === 'terminal' ? next({ ...e, props: { ...e.props, isHidden: true } }) : next(e),
+  ).catch(($, e, next) => next(e))
+
   on('agent.spawn', async ($, e, next) => {
     const started = await next(e)
     if (!isCollecting || started.deny !== undefined || started.agentId === undefined) return started

@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
+import type { RenderElement } from 'claude-code'
 import { agentInfo, host, panel, paneLines, renderHint, renderPane, renderStatus, spawnAgent, start, START, turnEnd } from './host'
 import { cards, elements, overflows, textOf } from './support'
 
@@ -170,6 +171,21 @@ describe('the tasks tab', () => {
     expect((await paneLines($)).join('\n')).not.toContain('One')
     await $.classic.SessionStart({ source: 'clear' })
     expect((await paneLines($)).join('\n')).toContain('No tasks')
+  })
+
+  test("claude code's own agent rows are hidden in the terminal alone", async ($, on) => {
+    const seen: boolean[] = []
+    on('ui.render', { component: 'AgentRow' }, ($, e) => {
+      seen.push(e.props.isHidden)
+      const { Text } = $.ui.resolve(e)
+      return h(Text, {}, 'engine row') as RenderElement
+    })
+    host(on)
+    const agent = { ...agentInfo({ id: 'a1' }), rowIds: ['a1'], isHidden: false }
+    for (const surface of ['terminal', 'desktop'] as const) {
+      await $.ui.render({ component: 'AgentRow', surface, requestId: 'a1', props: agent })
+    }
+    expect(seen).toEqual([true, false])
   })
 
   test('a subagent todo list leaves the main one alone', async ($, on) => {

@@ -42,7 +42,7 @@ jq -c '{env, theme, statusLine: has("statusLine")}' "$check_home/.claude/setting
 On every machine it prints:
 
 ```text
-{"env":{"CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
+{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
 ```
 
 Verify a shell or hook change in a new shell or harness session with isolated
@@ -217,7 +217,7 @@ The tests answer for the engine from memory. What Claude Code itself draws, the
 keys and clicks, and the width rules in
 [the mod's situation table](../../claude-code-mod.md#when-it-opens-by-itself)
 show only in a real session, started on a copy as in step 2 with
-`--settings '{"theme":"custom:tui-panes:dark"}'`. Report what was not tried there
+`--settings '{"theme":"custom:tui-panes:dark","env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}'`. Report what was not tried there
 as unchecked. A render on a substituted OS is not evidence of behavior on
 Windows.
 
