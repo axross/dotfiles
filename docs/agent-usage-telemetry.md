@@ -80,7 +80,15 @@ or `$XDG_STATE_HOME/agent-usage/`, and on Windows under
 
 The usage hook only reads Codex's session logs. It reads each from where it
 stopped, and when a session starts it also reads what other sessions of the last
-two days wrote after their last hook, such as one that was killed.
+two days wrote after their last hook, such as one that was killed. A log that
+was cut short or written anew is read again, and counts from after the newest
+entry read before.
+
+A state file that is empty, cut off or of another form counts as none, and the
+next run writes it anew. The usage hook then reads the session's logs again,
+where the list of sent IDs keeps a record from being sent twice; what waited in
+that file to be sent is lost. A time of the first run that cannot be read is
+noted again, so usage from before then is not sent.
 
 ## What leaves the machine
 
@@ -440,14 +448,17 @@ After a person merges a pull request, the first message usually asks for the
 remaining steps, so that message stays `delivery` and the one after it starts
 `planning_research`. To know this, the rule asks GitHub through `gh` whether the
 pull request was merged before the message, without delaying the turn; with no
-answer within three seconds, or when the agent itself merged, the message starts
+answer within three seconds, or sooner where Codex waits for its hook at
+`Interrupt` and `SessionEnd`, or when the agent itself merged, the message starts
 `planning_research`. A notification, an agent's message and a child session's
 report are not a person's message.
 
 A change by a subagent moves the main conversation too, as does a subagent that
 reads a pull request's diff, which then counts as review itself. A subagent
 keeps the phase in which it got its latest task: a reviewer that starts during
-planning counts as planning. Fixing what a review found is implementation. A session that never changes anything counts wholly as
+planning counts as planning. A message that resumes a Claude Code subagent is a
+new task; one that reaches a Claude Code subagent while it is still running is
+not. Fixing what a review found is implementation. A session that never changes anything counts wholly as
 planning and research, unless it reviews a pull request. A request belongs to
 the phase in force when it was sent, so the request that makes the first edit
 still counts as planning. For Codex, the usage hook takes the phase in force when
@@ -481,7 +492,8 @@ Markdown files.
 Codex reports no cost, so the usage hook estimates `cost_usd` from API list
 prices in a table that is kept by hand. The estimate is not a bill and not a
 share of a ChatGPT plan. It goes stale when a price changes, and a request of a
-model without a listed price has its tokens and no `cost_usd`.
+model without a listed price has its tokens and no `cost_usd`. An approval
+review's model has no list price, so its tokens count and its cost does not.
 
 The hook reads Codex's session log, whose format Codex calls unstable. An
 untrusted or failing hook, or a changed format, leaves requests out. The share
