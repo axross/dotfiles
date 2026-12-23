@@ -6,7 +6,7 @@ import { cacheView } from '../status/cache'
 import { toolCard, treatmentOf } from '../transcript/tool-card'
 import type { TuiPanesAgent, TuiPanesTab } from '../../types'
 import { acted, ended, spawned, synced } from './agents'
-import { readBranch, readChanges } from './git-read'
+import { forgetBranchName, readBranch, readChanges } from './git-read'
 import { askGitHub, askIfStale, askSoon, noteCommand, refreshWhileInView } from './github-read'
 import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
@@ -134,6 +134,7 @@ export function registerData(on: On): void {
         loadedAt = await $.clock.now()
       }
       forgetSession()
+      forgetBranchName()
       setReplied(false)
       askSoon()
       await $.state.set(COMPACTIONS, 0)

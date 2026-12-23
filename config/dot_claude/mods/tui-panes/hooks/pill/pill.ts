@@ -63,9 +63,15 @@ function pillCells(pill: Pill): number {
   return CAP_CELLS + mark + cellWidth(pillWords(pill)) + 1 + cellWidth(OPEN_MARK)
 }
 
-/** claude code's count of background work, read from the line it hands the hook. */
+/**
+ * claude code's count of background work, read from the line it hands the hook.
+ * `← 1 agent` on that line counts other sessions, not work of this one.
+ */
 export function backgroundCount(hint: string): string | undefined {
-  return /(\d+ [a-z]+(?:, \d+ [a-z]+)*)(?= ·| ↓|$)/.exec(hint)?.[1]
+  const counts = hint
+    .split(SEPARATOR)
+    .map(part => /^(\d+ [a-z]+(?:, \d+ [a-z]+)*)(?: ↓)?$/.exec(part.trim())?.[1])
+  return counts.find(count => count !== undefined)
 }
 
 export type HintLine = { background?: string; pill: Pill }

@@ -32,6 +32,11 @@ async function git($: EngineInterface, argv: string[], cwd: string) {
   return $.process.run(argv, { cwd, env: GIT_ENV, timeoutMs: GIT_TIMEOUT_MS })
 }
 
+/** `/clear` empties the state, so the next read must write the branch again. */
+export function forgetBranchName(): void {
+  branch = undefined
+}
+
 export async function readBranch($: EngineInterface): Promise<void> {
   const cwd = await $.session.cwd()
   const current = await git($, gitArgv('branch', '--show-current'), cwd)

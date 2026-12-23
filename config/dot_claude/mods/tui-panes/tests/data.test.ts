@@ -131,6 +131,24 @@ describe('github', () => {
     expect(overflows(await renderPane($, { columns: 40 }))).toEqual([])
   })
 
+  test('writes the branch again after /clear, which empties the state', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    let writes = 0
+    on('state.set', { plugin: 'tui-panes', key: 'branch' }, (_, e, next) => {
+      writes += 1
+      return next(e)
+    })
+    const self = host(on, { commands: answers([]) })
+    await start($, self)
+    expect(writes).toBe(1)
+    await $.classic.SessionStart({ source: 'clear' })
+    await self.clock.settle()
+    expect(writes).toBe(2)
+    const status = textOf(await renderStatus($, 160))
+    expect(status).toContain('issue-105-tui')
+    expect(status).toContain('#105')
+  })
+
   test('shows each pull request with its label, checks and counts', async ($, on) => {
     const checks = [
       check('lint', 'COMPLETED', 'SUCCESS'),

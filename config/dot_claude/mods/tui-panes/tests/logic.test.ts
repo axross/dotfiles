@@ -339,7 +339,14 @@ describe('the pill', () => {
     expect(backgroundCount('1 shell · ↓ to manage')).toBe('1 shell')
     expect(backgroundCount('2 shells')).toBe('2 shells')
     expect(backgroundCount('1 shell, 1 monitor · ↓ to manage')).toBe('1 shell, 1 monitor')
+    expect(backgroundCount('1 shell ↓')).toBe('1 shell')
+    expect(backgroundCount('1 shell · ctrl+t to hide tasks · ← 1 agent')).toBe('1 shell')
     expect(backgroundCount('esc to interrupt')).toBe(undefined)
+  })
+
+  test('takes the count of other sessions for no background work', () => {
+    expect(backgroundCount('← 1 agent')).toBe(undefined)
+    expect(backgroundCount('(shift+tab to cycle) · ← 2 agents')).toBe(undefined)
   })
 
   test('shortens in order: background text, agents, background, tasks', () => {
