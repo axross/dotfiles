@@ -20,9 +20,9 @@ parser, for example `tomllib` from Python 3.11 or later. Check the rendered
 `.config/mise/config.toml` with mise itself, which parses it offline.
 
 On Windows, including in Git Bash, use the PowerShell form below instead of the
-Bash one. mise there takes its home directory from the Windows profile API
-(`SHGetKnownFolderPath`) and ignores `USERPROFILE` and `HOME`, so setting them
-to the scratch home does not redirect it: mise still reads the real
+Bash one. mise 2026.12.6 there takes its home directory from the Windows profile
+API (`SHGetKnownFolderPath`) and ignores `USERPROFILE` and `HOME`, so setting
+them to the scratch home does not redirect it: mise still reads the real
 `~/.config/mise/config.toml`. The PowerShell form names the rendered directory
 with `MISE_CONFIG_DIR` instead.
 
