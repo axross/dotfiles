@@ -288,6 +288,8 @@ run_head pass fixture "$target_commit" "$head_commit" "$(compare_reply "$merge_b
 for setting in GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0; do
   grep -qx "$setting" "$scratch/probe/env" || { echo "The fetch ran without $setting" >&2; exit 1; }
 done
+# without HOME, git's HTTP library reads the netrc of the account's own home.
+grep -Eq '^HOME=.*/claude-review-objects\.[^/]+/home$' "$scratch/probe/env" || { echo "The fetch ran without an isolated home" >&2; exit 1; }
 if grep -q seeded-credential "$scratch/probe/env" "$scratch/probe/config" "$scratch/probe/credential" ||
   grep -Eq '^(GH_TOKEN|GITHUB_TOKEN|GIT_ASKPASS|SSH_ASKPASS)=' "$scratch/probe/env" ||
   [[ -s $scratch/probe/credential || -s $scratch/probe/home ]]; then
@@ -371,7 +373,6 @@ run_head fail 'empty diff' "$target_commit" "$merge_base" "$(compare_reply "$mer
 grep -q 'The head diff is empty' "$scratch/result" || { echo "Unexpected empty diff failure" >&2; exit 1; }
 snapshot | diff -u "$scratch/workspace.before" - >&2 || { echo "The head step changed the workspace" >&2; exit 1; }
 
-# the read count prints two numbers or unknown, and nothing else from the file.
 export PATH="$original_path" DIFF_FILE="$diff_file"
 run_reads() {
   local expected="$1" label="$2" file="$3" result=0 output

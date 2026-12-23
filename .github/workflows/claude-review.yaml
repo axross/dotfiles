@@ -90,7 +90,7 @@ jobs:
               else error("Cannot verify the PR against the trusted checkout")
               end'
 
-      # the diff holds every line of each changed text file, as data outside the checkout.
+      # gh pr diff shows three lines of context, and the checkout holds the merge target.
       - name: Prepare the pull request head content
         id: head
         env:

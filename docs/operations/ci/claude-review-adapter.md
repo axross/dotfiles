@@ -307,8 +307,10 @@ change, so that copy is reviewed content under a
   lists the link, take its target from there.
 - When the target renamed a file that the pull request edits, a merge applies
   the edit under the new name. The head diff shows the edit under the old name,
-  and the checkout copy under the new name does not contain it. Report a gap if
-  a check depends on that copy.
+  and the checkout copy under the new name does not contain it. The sign is a
+  path that the head diff changes, with neither `new file mode` nor
+  `deleted file mode`, and that the checkout lacks: the target renamed or
+  deleted it. Report a gap if a check depends on the copy under a new name.
 - The Action's `.claude-pr/` directory is a copy of this checkout's
   configuration paths. It holds target content, not head content, although the
   Action's log calls it the pull request's.
