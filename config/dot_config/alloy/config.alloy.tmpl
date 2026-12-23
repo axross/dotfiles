@@ -74,6 +74,11 @@
 {{- $env := printf `env(?:[ \t]+(?:(?:-[uCSP]|--unset|--chdir)[ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*` $assignment -}}
 {{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n]+|-[^ \t\n]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n]+|-[^ \t\n]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n]+|-[^ \t\n]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n]+|[ \t]+[^- \t\n][^ \t\n]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run|\x02?(?i:cmd)(?:\.exe)?(?:[ \t]+/[A-Za-z](?::[^ \t\n]+)?)*?[ \t]+/[cCkK])` $env $assignment -}}
 
+{{- /* Tools that deploy, which may carry a version, as in wrangler@latest. */ -}}
+{{- $deployer := `(?:vercel|wrangler|firebase|flyctl|fly)(?:@[^ \t\n<>]+)?` -}}
+{{- $deploys := printf `%s(?:[ \t]+--)?[ \t]+(?:(?:pages|versions)[ \t]+)?(?:deploy|publish)` $deployer -}}
+{{- $script := `(?:npm|pnpm|yarn|bun)[ \t]+run(?:-script)?[ \t]+` -}}
+
 {{- /*
   class: 1 publish or push, 2 commit, 3 delete or change, 4 test or build,
   6 inspect, 7 read, 8 shell builtin. Class 5 is a line that no rule matches.
@@ -81,6 +86,11 @@
 */ -}}
 {{- $rules := list
   (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)`)
+
+  (list "4" "build.run" (printf `%s(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?` $deploys))
+  (list "6" "package.inspect" `(?:npm|pnpm|yarn|cargo)(?:[ \t]+npm)?[ \t]+publish(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?`)
+  (list "4" "lint.run" (printf `%s(?:deploy|publish|release)(?::[^ \t\n<>]*)?:(?:check|dry-run)` $script))
+  (list "4" "build.run" `make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:-n|--dry-run)(?:[ \t]+[^ \t\n<>]+)*`)
 
   (list "1" "git.push" `git[ \t]+push`)
   (list "1" "github.pr.create" `gh[ \t]+pr[ \t]+(?:create|new)`)
@@ -98,9 +108,12 @@
   (list "3" "github.api.graphql" `gh[ \t]+api[ \t]+graphql`)
   (list "6" "github.api.read" `gh[ \t]+api[ \t](?:.*[ \t])?(?:-X|--method)[ \t=]*GET.*`)
   (list "1" "github.api.write" `gh[ \t]+api(?:[ \t].*)?[ \t](?:(?:-X|--method)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[fF][^ \t\n]*|--field|--raw-field|--input)(?:[ \t=$]|$)).*`)
-  (list "1" "package.publish" `(?:npm|pnpm|yarn|cargo)[ \t]+publish|gem[ \t]+push|twine[ \t]+upload`)
+  (list "1" "package.publish" `(?:npm|pnpm|yarn|cargo)[ \t]+publish|yarn[ \t]+npm[ \t]+publish|gem[ \t]+push|twine[ \t]+upload`)
   (list "1" "container.push" `docker[ \t]+(?:compose[ \t]+)?push|docker[ \t]+(?:(?:compose|buildx)[ \t]+)?(?:build|bake)[ \t](?:.*[ \t])?--push`)
-  (list "1" "app.deploy" `(?:vercel|wrangler|firebase|flyctl|fly)[ \t]+(?:deploy|publish)|vercel[ \t]+.*--prod.*`)
+  (list "1" "app.deploy" (printf `%s|vercel(?:@[^ \t\n<>]+)?[ \t]+.*--prod.*` $deploys))
+  (list "1" "app.deploy" `vercel(?:@[^ \t\n<>]+)?(?:[ \t]+(?:--prod|--yes|-y|--force|--prebuilt|--public|--no-wait|--logs|--(?:archive|target)=[^ \t\n<>]+))*[ \t]*(?:[<>][^\n]*)?$`)
+  (list "1" "app.deploy" (printf `%sdeploy(?::[^ \t\n<>]*)?|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+deploy` $script))
+  (list "1" "package.publish" (printf `%s(?:publish|release)(?::[^ \t\n<>]*)?|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:publish|release)` $script))
   (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[dFT][^ \t\n]+|-[A-Za-z]*[dFT]|--data|--data-raw|--data-binary|--data-urlencode|--form|--form-string|--json|--upload-file)(?:[ \t=@$]|$)).*`)
   (list "1" "http.write" `(?i:invoke-restmethod|invoke-webrequest|irm|iwr)[ \t].*(?i:-me[a-z]*)(?:[ \t]+|:[ \t]*)(?i:post|put|patch|delete).*`)
 
@@ -630,6 +643,7 @@ otelcol.processor.transform "normalize" {
 
       // The call operator, and PowerShell lines that are expressions.
       `replace_pattern(log.cache["c"], "(?m)^\\x02([^$ \\t\\n])", "${1}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+(%s(?:[ \t<>]|$))` $deployer | quote }}, "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^[$\\[@0-9,+*=-][^\\n]*$", "") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^[0-9]*>[^\\n]*$", "\x013:file.write") where log.cache["posix"] == true`,

@@ -185,6 +185,11 @@
     ["C:\\Windows\\System32\\cmd.exe /C git push", "git.push"],
     ["kubectl -n never delete pod never", "infra.apply"],
     ["terraform -chdir=never destroy -auto-approve", "infra.apply"],
-    ["git push>never.log", "git.push"]
+    ["git push>never.log", "git.push"],
+    ["npm run build; if ($LASTEXITCODE -eq 0) { npx wrangler pages deploy never-dist }", "app.deploy"],
+    ["& pnpm wrangler deploy", "app.deploy"],
+    ["npm run build; npm run deploy", "app.deploy"],
+    ["vercel ls", "other", "vercel"],
+    ["npm publish --dry-run", "package.inspect"]
   ]
 }
