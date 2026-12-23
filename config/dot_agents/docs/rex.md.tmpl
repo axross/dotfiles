@@ -172,10 +172,10 @@ printf '%s is listed\n' "$model"
 {{ end -}}
 ## Start the child
 
-1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in a sibling directory of the main worktree: `<main worktree>/../<repo name>.worktrees/<flat dir>`. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. The blocks below only create a new branch. To continue an existing branch instead, the parent runs `git worktree add <path> <branch>` by hand in place of their `git worktree add --no-track` line and keeps their other guards. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch.
-2. **Record whether the sibling directory existed**, before the first write there (the brief file or `git worktree add`). With no such record, as after compaction, the parent leaves the directory in place and mentions it.
+1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in the location the child's own CLI uses: a Claude Code child's worktree is `<main worktree>/.claude/worktrees/<flat dir>`, and a Codex child's is `<codex home>/worktrees/<4 hex>/<repo name>`, where `<codex home>` is `CODEX_HOME`, or else `.codex` in the home directory, and `<4 hex>` is a new directory of four hex digits. The location follows the child's CLI, not the parent's, also when a fallback relaunches the child on the other CLI. The child's `root`, which holds its brief, is `<main worktree>/.claude/worktrees` for a Claude Code child and `<codex home>/worktrees/<4 hex>` for a Codex child. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. The blocks below only create a new branch. Where a project rule places the worktree elsewhere, the parent sets `wt` to that path by hand in the block, and `root` stays the child CLI's. To continue an existing branch instead, the parent runs `git worktree add <path> <branch>` by hand in place of their `git worktree add --no-track` line and keeps their other guards. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch.
+2. **Record whether `root` existed**, before the first write there (creating it, the brief file or `git worktree add`). A Codex child's `root` is always new. With no such record, as after compaction, the parent leaves the directory in place and mentions it.
 3. **Check mise trust.** `claude` and `codex` run through mise shims, which install a declared tool from any config in a new directory, so the machine agreement's trust check runs first: `mise -C <worktree> trust --show`. If it lists anything untrusted, stop and ask the human.
-4. **Write the brief to a file**, `<main worktree>/../<repo name>.worktrees/<flat dir>.brief.md`, in that sibling directory whatever the worktree's own location: outside any repository, and recoverable from the worktree's directory name. The brief names the task, the worktree, the reporting rule (the "Report to the parent" section below) and the human's current reply language for the child to reply in. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and to close any pane or worktree it created itself before reporting. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
+4. **Write the brief to a file**, `<root>/<flat dir>.brief.md`, in the child CLI's `root` whatever the worktree's own location, so it is beside a worktree in the default location and never inside the child's worktree. A Claude Code child's brief is therefore inside the main checkout, where the global Git ignore file keeps `.claude/worktrees/` untracked. A Codex child's brief cannot be derived from its worktree's directory name; it is the single `*.brief.md` in its `<4 hex>` directory. The brief names the task, the worktree, the reporting rule (the "Report to the parent" section below) and the human's current reply language for the child to reply in. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and to close any pane or worktree it created itself before reporting. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
 5. **Choose and record the placement.** Serialize launches. Give the first child and unrelated children a new tab in the verified parent Rex session. Share only with an existing closely related child when comparison helps the human, such as dependent work or complementary investigations. When uncertain, use a new tab.
 
    For a confirmed comparison, set `share_related=yes` / `$shareRelated = $true` and supply the full `target_window_id`, `anchor_id` / `$targetWindowId`, `$anchorId`. Record the reason and target IDs privately. The blocks check the anchor's membership and count every pane, including shells; only one to three panes with the anchor present qualify for splitting.
@@ -184,7 +184,7 @@ printf '%s is listed\n' "$model"
 
 6. **Launch once.** Set `task_name` / `$taskName` to a pane purpose such as `Trace retries`, and `tab_name` / `$tabName` to a tab purpose such as `Payment failures`. Both names carry any issue or ticket prefix that [Rex naming](./rex-naming.md#name-sessions-tabs-and-panes) requires. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid` from the initial private record. Define both check functions above in the same invocation as the launch{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}, and set the block's remaining inputs.
 
-   Reuse the prepared worktree and brief. The blocks emit each session snapshot before creation; preserve it, the raw creation response and returned IDs privately before renaming. Public run state holds only the role, relative worktree name and branch, never Rex names or IDs. A worktree directory is not a display name.
+   Reuse the prepared worktree and brief. The blocks emit each session snapshot before creation; preserve it, the raw creation response and returned IDs privately before renaming. Public run state holds only the role, relative worktree name and branch, never Rex names or IDs; a Codex worktree's relative name is `<4 hex>/<repo name>`. A worktree directory is not a display name.
 
    By default `rex run` creates a tab and pane: `--label` names the pane, then the block renames the returned window. A split retains the existing window's ID and name. After any creation attempt, reconcile its outcome before another launch; choosing a new tab instead of a split happens before creation and never retries one.
 
@@ -200,15 +200,29 @@ printf '%s is listed\n' "$model"
   $lines = git worktree list --porcelain
   Test-Exit 'git worktree list'
   $main = ($lines | Select-Object -First 1) -replace '^worktree ', ''
-  $root = Join-Path (Split-Path -Parent $main) ((Split-Path -Leaf $main) + '.worktrees')
-  $wt = Join-Path $root $dir
+  if ($agent -eq 'claude') {
+    $root = Join-Path $main '.claude' 'worktrees'
+    $wt = Join-Path $root $dir
+  } elseif ($agent -eq 'codex') {
+    $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+    $codexRoot = Join-Path $codexHome 'worktrees'
+    do { $root = Join-Path $codexRoot ('{0:x4}' -f (Get-Random -Maximum 65536)) } while (Test-Path -LiteralPath $root)
+    $wt = Join-Path $root (Split-Path -Leaf $main)
+  } else { throw '$agent must be codex or claude' }
   $brief = Join-Path $root "$dir.brief.md"
-  "root existed: $(Test-Path -LiteralPath $root)"        # record this before the first write below
+  "root existed: $(Test-Path -LiteralPath $root)"        # record this and the brief path before the first write below
+  "brief: $brief"
   git fetch origin
   Test-Exit 'git fetch'
   $base = git symbolic-ref --short refs/remotes/origin/HEAD
   Test-Exit 'git symbolic-ref'
   if (Test-Path -LiteralPath $wt) { throw 'worktree path exists' }
+  if ($agent -eq 'codex') {
+    $null = New-Item -ItemType Directory -Path $codexRoot -Force -ErrorAction Stop
+    $null = New-Item -ItemType Directory -Path $root -ErrorAction Stop     # no -Force: fails if it now exists
+  } else {
+    $null = New-Item -ItemType Directory -Path $root -Force -ErrorAction Stop
+  }
   git worktree add --no-track -b $branch -- $wt $base
   Test-Exit 'git worktree add'
   $trust = mise -C $wt trust --show
@@ -275,14 +289,24 @@ On Windows a `rex run` or `rex split` command does not load the PowerShell profi
 ```sh
 # Set these first: branch, dir (no "/"), parent_pid (from the original private parent identity record), and cmd, an array holding the
 # host and its launch arguments from the table above without the prompt, e.g. cmd=(claude --model "$model" --effort "$effort").
+# The host name that starts cmd picks the worktree location.
 case $branch in -*|*..*) echo 'bad branch name' >&2; false ;; esac &&
 case $dir in ''|-*|*..*|*/*) echo 'bad directory name' >&2; false ;; esac &&
 git check-ref-format --branch "$branch" >/dev/null &&
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p') && [ -n "$main" ] &&
-root="$(dirname "$main")/$(basename "$main").worktrees" && wt="$root/$dir" && brief="$root/$dir.brief.md" &&
-{ [ -e "$root" ] && echo 'root existed: yes' || echo 'root existed: no'; } &&      # record this before the first write below
+case "${cmd[*]}" in
+  'claude '*) host=claude && root=$main/.claude/worktrees && wt=$root/$dir ;;
+  'codex '*) host=codex && codex_root=${CODEX_HOME:-$HOME/.codex}/worktrees &&
+    while root=$codex_root/$(od -An -N2 -tx1 /dev/urandom | tr -d ' \n') && [ -e "$root" ]; do :; done &&
+    wt=$root/$(basename "$main") ;;
+  *) echo 'cmd must start with codex or claude' >&2; false ;;
+esac &&
+brief=$root/$dir.brief.md &&
+{ [ -e "$root" ] && echo 'root existed: yes' || echo 'root existed: no'; } &&      # record this and the brief path before the first write below
+printf 'brief: %s\n' "$brief" &&
 git fetch origin && base=$(git symbolic-ref --short refs/remotes/origin/HEAD) &&
-{ [ ! -e "$wt" ] || { echo 'worktree path exists' >&2; false; }; } && mkdir -p "$root" &&
+{ [ ! -e "$wt" ] || { echo 'worktree path exists' >&2; false; }; } &&
+{ if [ "$host" = codex ]; then mkdir -p "$codex_root" && mkdir "$root"; else mkdir -p "$root"; fi; } &&
 git worktree add --no-track -b "$branch" -- "$wt" "$base" &&
 trust=$(mise -C "$wt" trust --show) &&
 case $trust in *': untrusted'*) printf '%s\n' "$trust"; echo 'untrusted mise config: stop and ask the human' >&2; false ;; esac &&
@@ -534,7 +558,7 @@ The process check above cannot see any of these four risks. They are accepted (2
 
 ## Launch failure
 
-On a creation timeout, interrupted launch or failed rename, reconcile IDs and ownership using the location record above before retrying or closing anything. Repair naming on the existing verified result. Once a launch is confirmed failed, close only its verified child block, preserving every unrelated pane; remove the brief, worktree and branch only when their recorded identity and lack of commits or files to preserve are confirmed under the clean-up rules. Otherwise preserve them and ask the human. A failure does not establish that nothing was created.
+On a creation timeout, interrupted launch or failed rename, reconcile IDs and ownership using the location record above before retrying or closing anything. Repair naming on the existing verified result. Once a launch is confirmed failed, close only its verified child block, preserving every unrelated pane; remove the brief, worktree and branch only when their recorded identity and lack of commits or files to preserve are confirmed under the clean-up rules, and then `root` as [Clean up](#clean-up) step 5 does. Otherwise preserve them and ask the human. A failure does not establish that nothing was created. Every relaunch, on the same CLI or the other one, comes after that removal, computes `root` and `wt` again and takes a new `root existed` record.
 
 ### A child that cannot use its model
 
@@ -543,7 +567,7 @@ A child that started but, as the [start check](#check-the-start) shows, cannot u
 1. Inspect the child's block with its recorded session and window IDs, confirm its membership, and close only that block with `rex block close -s <session-id> -w <window-id> <id>`. Preserve every other pane. If the block cannot be verified, preserve everything and ask the human.
 2. Prove that the child is gone: run the step 3 block of [Clean up](#clean-up), set up as that section says. With the child closed, the block skips its report marker check and proves absence; when it prints `pane gone`, continue with step 3 below. If it stops, keep the worktree, the branch and the brief, do not launch again, and ask the human.
 3. Check that the recorded worktree is clean, as [Reading the state](#reading-the-state) defines, and that the recorded branch has no commit of its own: `git rev-list --count <base>..<branch>` prints `0`, where `<base>` is the ref the worktree was created from.
-4. When both hold, remove the worktree with `git worktree remove <path>`, never `--force`, then delete the branch, if the parent created it, with `git branch -D <branch>`, and remove the brief file. Keep the first launch's `root existed` record. Then follow the guide's [fallback rules](./child-session-models.md#fall-back): the row's fallback replaces only the row's own first choice and never changes what the human named, so ask the human when it would, when the row has no fallback or when the fallback is also unavailable.
+4. When both hold, remove the worktree with `git worktree remove <path>`, never `--force`, then delete the branch, if the parent created it, with `git branch -D <branch>`, and remove the brief file. Then remove the first launch's `root` as [Clean up](#clean-up) step 5 does: only if the parent created it and it is now empty. Then follow the guide's [fallback rules](./child-session-models.md#fall-back): the row's fallback replaces only the row's own first choice and never changes what the human named, so ask the human when it would, when the row has no fallback or when the fallback is also unavailable. The relaunch, on the same CLI or the other one, computes `root` and `wt` again and takes a new `root existed` record.
 5. When the worktree has a change, the branch has a commit, or either cannot be checked, keep the worktree, the branch and the brief, and ask the human before anything else.
 
 ## Clean up
@@ -560,7 +584,7 @@ After a report the parent, without asking the human first:
 
    If the child appears anywhere, a check fails or absence is uncertain, preserve the brief, worktree and branch, stop before step 4 and ask the human. Never search by display name or close a relocated child automatically.
 4. Rechecks the layout to confirm unrelated panes remain, then removes the brief file, then releases the worktree and branch it created as the decision table says.
-5. Removes the sibling `<repo name>.worktrees` directory if the parent created it and it is now empty. This runs only after step 4, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
+5. Removes `root` if the parent created it and it is now empty: a Codex child's `<4 hex>` directory, never `<codex home>/worktrees`, or a Claude Code child's `.claude/worktrees`, never `.claude`. Take `root` from the recorded brief path, not from the directory that contains the worktree. This runs only after step 4, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
 
 {{ if eq .chezmoi.os "windows" -}}
 Set `$sessionId`, `$windowId`, `$id`, `$parentBlock`, `$parentWindow`, `$dir` from the verified private launch record and, for step 5, `$root` in the same shell invocation as the block that uses them, together with the `Test-Exit` definition, because a host's shell tool may not keep variables between calls.
@@ -603,7 +627,7 @@ Set `$sessionId`, `$windowId`, `$id`, `$parentBlock`, `$parentWindow`, `$dir` fr
 
 ```powershell
 # step 5: run only after step 4, when run state recorded "root existed: no" and the directory is empty
-# ($root is the directory containing the worktree path the launch block printed). Non-recursive: throws when the directory is not empty instead of prompting.
+# ($root is the directory of the brief path the launch block printed). Non-recursive: throws when the directory is not empty instead of prompting.
 [System.IO.Directory]::Delete($root)
 ```
 
@@ -641,7 +665,7 @@ Set `session_id`, `window_id`, `id`, `parent_block`, `parent_window`, `dir` from
 
 ```sh
 # step 5: run only after step 4, when run state recorded "root existed: no" and the directory is empty
-# ($root is the directory containing the worktree path the launch block printed). Non-recursive: fails when the directory is not empty.
+# ($root is the directory of the brief path the launch block printed). Non-recursive: fails when the directory is not empty.
 rmdir "$root"
 ```
 

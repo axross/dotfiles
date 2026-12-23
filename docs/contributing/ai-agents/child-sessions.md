@@ -195,6 +195,52 @@ recorded for either.
   [follow the session](https://code.claude.com/docs/en/sub-agents), so they now
   run on Sonnet by default.
 
+### Worktree location decision of 2026-12-22
+
+The maintainer first asked for every agent worktree to live in
+`<repo>.worktrees/<branch>`, then decided to follow each CLI's own location
+instead, under [the approved plan](https://github.com/axross/dotfiles/issues/106).
+The one rule of ours that differed was the child guide's sibling directory.
+
+- A child's default worktree location follows the child's CLI, not the
+  parent's: `.claude/worktrees/` in the main worktree for Claude Code, and
+  `worktrees/<4 hex>/<repo name>` in the Codex home for Codex. A project's own
+  worktree rule still wins.
+- The parent still creates the worktree itself, so that it knows the path and
+  branch before launch. Letting `codex --worktree` create it was rejected.
+- Codex Desktop's automatic worktree cleanup is turned off with
+  `desktop.worktree-auto-cleanup-enabled = false`. Codex lists any linked
+  worktree at `<root>/<4 hex>/<repo name>` as managed, by path alone
+  ([openai/codex](https://github.com/openai/codex) `rust-v0.179.0`,
+  `codex-rs/worktree/src/lib.rs`, `list`). Codex Desktop 26.1103.31037 deletes
+  managed worktrees once more than 15 exist across all repositories, one with
+  no owning chat, such as a hand-made one, first. A session working in it from
+  the CLI does not protect it, and ignored files are lost.
+- Keeping the cleanup on and accepting that deletion was rejected. So was
+  putting Codex children in `.claude/worktrees`, which is safe without a
+  setting but is not Codex's own location.
+
+The accepted costs and risks are these:
+
+- Codex Desktop's own worktrees are no longer cleaned up automatically and will
+  accumulate.
+- A Claude Code child's worktree now sits inside the main checkout, so it also
+  reads that checkout's `CLAUDE.md` and mise configuration, possibly from
+  another branch (inferred).
+- Claude Desktop can adopt a CLI session's worktree under `.claude/worktrees`
+  and later reuse or remove it. Running and pinned sessions are excluded and
+  dirty trees are normally kept (read from the app's code, not run).
+- Codex Desktop's separate archive clean-up is not covered by the setting. It
+  removes a worktree only when the archived chat owns it. Whether Desktop takes
+  ownership of a hand-made one when a CLI chat is opened in it was not traced.
+- Claude Code's periodic sweep removes subagent and background-session
+  worktrees older than `cleanupPeriodDays`. Its
+  [documentation](https://code.claude.com/docs/en/worktrees), as read in plan
+  review, lists a `git worktree add` worktree outside `.claude/worktrees/`
+  among those it keeps, so the former sibling location had an exemption that the
+  new one does not. Whether a hand-made worktree inside is ever removed, for
+  example after the child session is backgrounded, is not established.
+
 ## The report channel
 
 A child reports by typing one line into the parent's pane with `rex send`, then
@@ -231,11 +277,15 @@ accepted and the document discloses.
 
 The parent creates the child's worktree, following the project's own rules where
 its agent file or a document it routes to has them. Otherwise the worktree lives
-in a sibling `<repo name>.worktrees` directory of the main worktree, on a new
-`--no-track` branch from the default branch. The brief goes in a file beside it,
-so that no brief text passes through the pane's login shell. The parent never
-passes a CLI's own `--worktree` flag, because it would create the worktree where
-the parent does not know it.
+where the child's own CLI puts worktrees, on a new `--no-track` branch from the
+default branch: `.claude/worktrees/<dir>` in the main worktree for Claude Code,
+and `worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
+`~/.codex`) for Codex
+([why](#worktree-location-decision-of-2026-12-22)). The brief goes in a file in
+`.claude/worktrees` or the `<4 hex>` directory, so that no brief text passes
+through the pane's login shell. The parent never passes a CLI's own
+`--worktree` flag, because it would create the worktree where the parent does
+not know it.
 
 After a report the parent reads the state itself and applies the document's
 decision table, which stands alone in every repository, and the report is only a
@@ -262,7 +312,8 @@ worktree, and agents do not edit those files.
 ## How this meets Loop Engineering here
 
 A loop-driving parent records each child's role, relative worktree name and branch
-only in public run state at its checkpoints. Rex purpose names, full
+only in public run state at its checkpoints. A Codex worktree's relative name is
+`<4 hex>/<repo name>`. Rex purpose names, full
 session/window/block IDs, raw creation responses, process identities and
 absolute paths stay in private session state for launch reconciliation and
 cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
@@ -308,7 +359,7 @@ not hold its worktree.
 The protocol meets this repository's rules in these ways:
 
 - Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed document names no project, so the parent takes the name from the project's rules.
-- `/.claude/worktrees/` is ignored by `.gitignore`. The default `<repo name>.worktrees` directory lies outside the checkout instead.
+- `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and brief, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
 - A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
 - Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The parent runs the machine agreement's trust check on the worktree before launching and stops on anything untrusted.
 - A child in a linked worktree of the chezmoi-managed checkout can apply a merged change after the maintainer's [confirmation](../post-merge-application.md#confirm-before-applying) ([axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), 2026-12-22). The apply acts on the managed checkout, never on the worktree, and a worktree session never switches that checkout's branch.

@@ -277,6 +277,7 @@ desktop.code-review-github-link-target desktop.dock-icon-preference desktop.mac-
 desktop.conversationDetailMode desktop.ambient-suggestions-enabled
 desktop.keepRemoteControlAwakeWhilePluggedIn desktop.preventSleepWhileRunning
 desktop.composerEnterBehavior desktop.show-context-window-usage
+desktop.worktree-auto-cleanup-enabled
 desktop.appearanceLightCodeThemeId desktop.appearanceDarkCodeThemeId desktop.codeFontSize
 desktop.appearanceLightChromeTheme.accent desktop.appearanceLightChromeTheme.contrast
 desktop.appearanceLightChromeTheme.ink desktop.appearanceLightChromeTheme.opaqueWindows
@@ -347,6 +348,7 @@ desktop.code-review-github-link-target desktop.dock-icon-preference desktop.mac-
 desktop.conversationDetailMode desktop.ambient-suggestions-enabled
 desktop.keepRemoteControlAwakeWhilePluggedIn desktop.preventSleepWhileRunning
 desktop.composerEnterBehavior desktop.show-context-window-usage
+desktop.worktree-auto-cleanup-enabled
 desktop.appearanceLightCodeThemeId desktop.appearanceDarkCodeThemeId desktop.codeFontSize
 desktop.appearanceLightChromeTheme.accent desktop.appearanceLightChromeTheme.contrast
 desktop.appearanceLightChromeTheme.ink desktop.appearanceLightChromeTheme.opaqueWindows
