@@ -113,8 +113,8 @@ managed separately through explicit CLI commands.
    [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
 3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
 4. Record any CLI-generated lockfile changes in its machine's source.
-5. Grant GitHub CLI the `project` scope once, with
-   `gh auth refresh -h github.com -s project`. Agents need it to read and move
+5. After signing in with `gh auth login`, grant GitHub CLI the `project` scope
+   once, with `gh auth refresh -h github.com -s project`. Agents need it to read and move
    an issue's Project status
    ([issue metadata](./contributing/ai-agents/issue-metadata.md)). A machine
    set up earlier needs this too.

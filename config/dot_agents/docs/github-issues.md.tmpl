@@ -99,7 +99,8 @@ query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$r
 gh issue edit NUMBER --repo 'axross/REPOSITORY' --type 'TYPE'
 ```
 
-`gh issue create` takes the same `--type`.
+`gh issue create` takes the same `--type`. Use this command for an issue that
+already exists.
 
 ### Set or change field values
 
@@ -124,14 +125,16 @@ because a wrong repository, number or ID can answer the same.
 ## Create an issue
 
 1. Read the definitions.
-2. Set the Issue Type.
-3. Set each single-select field as its description says, including leaving it
-   empty. Plan and Implementation stay empty before the work starts.
-   [Rate Complexity](#rate-complexity) for the Complexity field.
-4. Give an Epic no Complexity and no Implementation, now or later. It uses Plan,
+2. Choose the Issue Type, and each single-select value as its description says,
+   including leaving the field empty. Plan and Implementation stay empty before
+   the work starts. [Rate Complexity](#rate-complexity) now, because an open
+   Ultra condition or a High fallback goes into the body.
+3. Give an Epic no Complexity and no Implementation, now or later. It uses Plan,
    for planning its breakdown.
-5. Read the values back.
-6. When you created the issue for work you are already doing,
+4. Create the issue with `--type`.
+5. [Set the chosen field values](#set-or-change-field-values).
+6. Read the values back.
+7. When you created the issue for work you are already doing,
    [start it](#start-or-take-over-work).
 
 ## Start or take over work
@@ -163,21 +166,25 @@ overwrites the value, and it is never cleared.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-$agent = 'claude-code'   # 'codex' when Codex runs this session
-$session = if ($agent -ceq 'codex') { $env:CODEX_THREAD_ID } else { $env:CLAUDE_CODE_SESSION_ID }
+$agent = 'AGENT'   # 'claude-code' or 'codex': the host running this session
+$session = switch -CaseSensitive ($agent) { 'claude-code' { $env:CLAUDE_CODE_SESSION_ID } 'codex' { $env:CODEX_THREAD_ID } }
 if ($session) {
   gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values' `
     -F 'issue_field_values[][field_id]=FIELD_ID' -f "issue_field_values[][value]=${agent}:${session}@{{ .machine }}"
-} else { 'the session ID variable is empty: leave the field and report it' }
+} else { 'no session ID for this host: leave the field and report it' }
 ```
 {{- else -}}
 ```sh
-agent=claude-code   # codex when Codex runs this session
-case $agent in codex) session=${CODEX_THREAD_ID:-} ;; *) session=${CLAUDE_CODE_SESSION_ID:-} ;; esac
+agent=AGENT   # claude-code or codex: the host running this session
+case $agent in
+  claude-code) session=${CLAUDE_CODE_SESSION_ID:-} ;;
+  codex) session=${CODEX_THREAD_ID:-} ;;
+  *) session= ;;
+esac
 if [ -n "$session" ]; then
   gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values' \
     -F 'issue_field_values[][field_id]=FIELD_ID' -f "issue_field_values[][value]=${agent}:${session}@{{ .machine }}"
-else echo 'the session ID variable is empty: leave the field and report it'; fi
+else echo 'no session ID for this host: leave the field and report it'; fi
 ```
 {{- end }}
 
@@ -205,7 +212,8 @@ query($owner:String!,$repo:String!,$number:Int!,$status:String!){repository(owne
 }}}'
 ```
 
-MUST NOT read a list you cannot get as no Project: without a Project scope,
+MUST NOT conclude that an issue is in no Project because its items cannot be
+listed: without a Project scope,
 `gh issue view --json projectItems` returns an empty list for an issue that is in
 one.
 

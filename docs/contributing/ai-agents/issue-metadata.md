@@ -36,9 +36,6 @@ The maintainer adopted these in
   agent running, where a current phase goes stale.
 - An Epic has no change of its own, so it gets no Complexity and no
   Implementation, and uses Plan for planning its breakdown.
-- Agent Session ID names the last session to work on the issue. A takeover
-  overwrites it and nothing clears it.
-- A write that fails never blocks the work.
 
 The guide names the account `axross` and the receiving machine's own name, an
 exception to [the deployed guide naming rule](../documentation.md#choose-the-owner):
@@ -53,7 +50,7 @@ identifier.
   there are portable.
 - **Each repository's own `AGENTS.md`.** Every `axross` repository would need the
   same text.
-- **One Working Phase field.** It goes stale when a merge closes the issue.
+- **One Working Phase field**, for the reason under [Decisions](#decisions).
 
 The plan also leaves these out: backfilling existing issues, the issue's own
 status (a public preview), adding an issue to a Project, changing type or field
@@ -69,6 +66,10 @@ up to 2026-12-23:
 - A field value is written with `POST` on the issue's `issue-field-values`
   endpoint, and the `field_id` is the GraphQL `fullDatabaseId` of the field.
   Both the definitions and an issue's values are readable with the `repo` scope.
+- With the guide's commands, a text value and a single-select value were written
+  and a value was cleared on a real issue, and each was read back.
+- `CODEX_THREAD_ID` was set in the shell of one `codex exec` session
+  (Codex 0.179.0), started from a shell where it was empty.
 - Without a Project scope, `gh issue view --json projectItems` returned an empty
   list with exit 0 for an issue that was in a Project. GraphQL
   `projectItems { totalCount }` still counted it.
