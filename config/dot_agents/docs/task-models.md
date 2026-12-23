@@ -73,7 +73,7 @@ issue launches nothing and needs no
 ### Whether the model suits
 
 - The running model suits a tier when the tier's row names it, as First choice or
-  as Fallback.
+  as Fallback. A suffix such as `[1m]` on its ID makes no difference.
 - Otherwise it is too weak when its row is lower than the task's tier, and more
   than the task needs when its row is higher. From the lowest: Low, Moderate,
   High, Ultra.
