@@ -42,6 +42,7 @@ if [ "$machine" != pbmb ]; then
     "$check_home/.agents/docs/github-issues.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/child-session-models.md" \
+    "$check_home/.agents/docs/task-models.md" \
     "$check_home/.agents/docs/codex-questions.md" \
     "$check_home/.agents/docs/visual-deliverables.md" \
     "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
@@ -86,6 +87,14 @@ heading to the next heading in the rendered agreement:
 ```bash
 chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
   awk '/^## Sessions and Subagents/{f=1} f&&/^## /&&!/^## Sessions and Subagents/{exit} f' | wc -c
+```
+
+The `Task Models` section, measured the same way, is more than 0 and at most
+1,536 bytes. A 0 means that the heading is missing, which fails:
+
+```bash
+chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" |
+  awk '/^## Task Models/{f=1} f&&/^## /&&!/^## Task Models/{exit} f' | wc -c
 ```
 
 Measure exactly one nonempty disposable-directory core and require at most
@@ -169,7 +178,8 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
 Check the naming, installation, GitHub wait, disposable-directory, child-session
-model, Codex reply and three visual-deliverables guides on all three machines,
+model, task model, Codex reply and three visual-deliverables guides on all three
+machines,
 using the helper defined above. The GitHub issues guide is excepted for the
 account `axross` and the machine's own name, so it has its own name check below
 and joins the link check.
@@ -184,6 +194,7 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
   "$check_home/.agents/docs/github-waits.md" \
   "$check_home/.agents/docs/mise-disposable-directories.md" \
   "$check_home/.agents/docs/child-session-models.md" \
+  "$check_home/.agents/docs/task-models.md" \
   "$check_home/.agents/docs/codex-questions.md" \
   "$check_home/.agents/docs/visual-deliverables.md" \
   "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
@@ -196,6 +207,7 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
     "$check_home/.agents/docs/github-issues.md" \
     "$check_home/.agents/docs/mise-disposable-directories.md" \
     "$check_home/.agents/docs/child-session-models.md" \
+    "$check_home/.agents/docs/task-models.md" \
     "$check_home/.agents/docs/codex-questions.md" \
     "$check_home/.agents/docs/visual-deliverables.md" \
     "$check_home/.agents/docs/visual-deliverables-claude-code.md" \
@@ -322,18 +334,18 @@ fence languages and requires the expected count for every guide before parsing.
 Only the Rex child guide also has one non-executable `text` fence; require
 exactly that count and zero `text` fences in the other guides.
 The expected counts are Rex child 9, naming 6 on macOS or 7 on Windows,
-installation 0, GitHub waits 0, GitHub issues 8, child-session models 0 and
-disposable directories 11: totals 34 and 35. A zero is valid only for the three
-documented zero cases; empty extraction of a scripted guide fails. Use a fresh scratch setup for another
+installation 0, GitHub waits 0, GitHub issues 8, child-session models 0, task
+models 0 and disposable directories 11: totals 34 and 35. A zero is valid only
+for the four documented zero cases; empty extraction of a scripted guide fails. Use a fresh scratch setup for another
 extraction attempt:
 
 ```bash
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
-for doc in rex rex-naming installing-tools github-waits github-issues child-session-models mise-disposable-directories; do
+for doc in rex rex-naming installing-tools github-waits github-issues child-session-models task-models mise-disposable-directories; do
   case "$doc" in
     rex) expected=9 ;;
     rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
-    installing-tools|github-waits|child-session-models) expected=0 ;;
+    installing-tools|github-waits|child-session-models|task-models) expected=0 ;;
     github-issues) expected=8 ;;
     mise-disposable-directories) expected=11 ;;
   esac
@@ -411,7 +423,7 @@ if target not in ("darwin", "windows"):
 extension = "ps1" if target == "windows" else "sh"
 counts = {"rex": 9, "rex-naming": 7 if target == "windows" else 6,
           "installing-tools": 0, "github-waits": 0, "github-issues": 8,
-          "child-session-models": 0, "mise-disposable-directories": 11}
+          "child-session-models": 0, "task-models": 0, "mise-disposable-directories": 11}
 if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:
     sys.exit("unexpected extraction directories")
 for guide, count in counts.items():
@@ -432,8 +444,8 @@ PY
 ```
 
 On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
-guide directories, including the currently empty installation, GitHub wait and
-child-session model directories. An unmatched glob is skipped:
+guide directories, including the currently empty installation, GitHub wait,
+child-session model and task model directories. An unmatched glob is skipped:
 
 ```bash
 check_extracted_files || exit "$?"

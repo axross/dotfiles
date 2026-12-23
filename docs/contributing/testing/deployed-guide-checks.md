@@ -18,15 +18,17 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists twelve guides on each Mac and eleven on `axpc`. Confirm
+The index lists thirteen guides on each Mac and twelve on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
 Prepare the pinned validator once with [Check the docs](../documentation.md#check-the-docs).
-Retain `validator_tmp` and use the scratch render's `check_home` for each profile:
+Retain `validator_tmp` and `venv_bin`, the executable directory that setup chose,
+and use the scratch render's `check_home` for each profile. A shell without
+`venv_bin` stops at the command instead of running another `python3`:
 
 ```sh
-PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
+PATH="${venv_bin:?}:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
 ```
 
 Require exit 0 and zero errors, without `--source-root`. The check runs offline
@@ -36,7 +38,8 @@ Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
 - Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
-- Check the child model choice from the agreement: the tier, the yes before every Ultra launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch.
+- Check the task model comparison from the agreement's "Task Models" section and the index: what counts as Moderate or higher, the comparison at a fresh session's start and midway, what is proposed and when nothing is, how each host finds its model and the session-only switch.
+- Check the child model choice from the agreement: the tier in the task model guide, the yes before every Ultra launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch. Follow the Ultra conditions heading in the child session model guide to the conditions.
 - Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index: the owner scope, who writes, the read of definitions before choosing, creation, start and takeover, progress, the Project status without moving it backwards, the Ultra rating and a failed or unpermitted write. Follow its link to the Ultra conditions.
