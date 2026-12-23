@@ -361,7 +361,25 @@ for (const make of [claude, codex]) {
         await reviewed.shell('gh pr create -d -t t -b b')
         await deliver(reviewed)
         assert.equal(reviewed.phase, DELIVERY)
+        // from any phase, so also with nothing changed since the last task.
+        const planning = start()
+        await deliver(planning)
+        assert.equal(planning.phase, DELIVERY)
       }
+    })
+
+    test('an agent that merges when told to after ready delivers, and the next message plans', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.message('merge it')
+      // GitHub says it was not merged then, so the message started planning.
+      await s.answer(false)
+      assert.equal(s.phase, PLAN)
+      await s.mergePull()
+      assert.equal(s.phase, DELIVERY)
+      await s.message('now the next thing')
+      assert.equal(s.phase, PLAN)
     })
 
     test('turning a pull request back to draft, or asking for auto-merge, moves nothing', async () => {

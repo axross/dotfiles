@@ -89,10 +89,8 @@ function answered(state, event) {
 
 function advance(state, event) {
   const to = phase => (state.phase === phase ? state : { ...state, phase })
-  const deliver = ask => {
-    if (state.phase === PLANNING) return state
-    return { ...state, phase: 'delivery', delivered: ask ? { ask, pr: event.pr ?? {} } : { ask } }
-  }
+  // from any phase: a person may say "merge it" after ready, which plans anew.
+  const deliver = ask => ({ ...state, phase: 'delivery', delivered: ask ? { ask, pr: event.pr ?? {} } : { ask } })
   switch (event.type) {
     case 'change':
       return to('implementation')
