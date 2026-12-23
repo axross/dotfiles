@@ -281,7 +281,10 @@ test('the session tab shows its parts, the id in the panel alone', async ($, on)
   self.usage = {
     startedAt: START - 24 * 60_000,
     context: { tokens: 124_000, window: 200_000, percent: 62 },
-    rateLimits: [{ kind: 'five_hour', percentUsed: 34 }, { kind: 'seven_day', percentUsed: 21 }],
+    rateLimits: [
+      { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(START + 3_600_000).toISOString() },
+      { kind: 'seven_day', percentUsed: 21, resetsAt: new Date(START + 3 * 86_400_000).toISOString() },
+    ],
     cost: { usd: 4.12 },
     promptCache: { isWarm: true, ttl: '1h', expiresAt: START + 42 * 60_000 },
   }
@@ -293,6 +296,10 @@ test('the session tab shows its parts, the id in the panel alone', async ($, on)
   for (const part of ['tui work', 'abc-123', 'Context62%  124k of 200k', 'Prompt cache42m left  of 1h', '5-hour limit34%', 'Weekly limit21%', 'Cost (estimate)$4.12', 'Session time24m', 'ModelOpus 5.6, high']) {
     expect(docked).toContain(part)
   }
+  // the reset time today, and the weekday and time further off.
+  expect(docked).toMatch(/5-hour limit34%  resets \d\d:\d\d/)
+  expect(docked).toMatch(/Weekly limit21%  resets [A-Z][a-z]{2} \d\d:\d\d/)
+
   const drawer = (await paneLines($, { placement: 'inline' })).join('\n')
   expect(drawer).toContain('tui work')
   expect(drawer).not.toContain('abc-123')
