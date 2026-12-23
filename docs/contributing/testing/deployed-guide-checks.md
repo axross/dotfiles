@@ -23,10 +23,12 @@ that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
 Prepare the pinned validator once with [Check the docs](../documentation.md#check-the-docs).
-Retain `validator_tmp` and use the scratch render's `check_home` for each profile:
+Retain `validator_tmp` and `venv_bin`, the executable directory that setup chose,
+and use the scratch render's `check_home` for each profile. A shell without
+`venv_bin` stops at the command instead of running another `python3`:
 
 ```sh
-PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
+PATH="${venv_bin:?}:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" "$check_home/.agents/docs"
 ```
 
 Require exit 0 and zero errors, without `--source-root`. The check runs offline
