@@ -44,6 +44,36 @@ Setting `MISE_CONFIG_DIR`, `XDG_CONFIG_HOME` or `MISE_GLOBAL_CONFIG_FILE` to a
 different location leaves the deployed file unused. Run
 `mise -C <directory outside home> config ls` to see which file mise reads.
 
+## mcat on every machine
+
+Every machine receives this global tool entry:
+
+```toml
+[[tools."github:Skardyy/mcat"]]
+version = "latest"
+```
+
+mise's registry had no `mcat` entry with mise 2026.12.6, so the entry names a
+backend. The maintainer decided on 2026-12-22, in
+[axross/dotfiles#96](https://github.com/axross/dotfiles/issues/96), to use
+`github:`, the form `treemd` uses, rather than `aqua:Skardyy/mcat`, which also
+covers all three machines.
+
+On `axmb` on 2026-12-22, with mise 2026.12.6 and scratch `HOME` and mise data,
+state and cache directories, a bare install fetched
+`mcat-v0.7.0-aarch64-apple-darwin.tar.xz`, and the installed binary printed
+`mcat 0.7.0`. Installs on `pbmb` and `axpc` were not checked then.
+
+After the home install above, check that the mise copy runs:
+
+```sh
+mise -C "$HOME" which mcat
+mise -C "$HOME" exec -- mcat --version
+```
+
+No file here declares a Homebrew copy of mcat. Where one is left over, remove it
+with `brew uninstall mcat` once the mise copy runs.
+
 ## agent-device on the Macs
 
 Both `axmb` and `pbmb` receive this global tool entry:
