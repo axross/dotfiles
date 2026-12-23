@@ -48,13 +48,13 @@ structured metadata.
 
 | Records | Fields |
 | --- | --- |
-| Every record | `event_name`, `agent`, `machine`, `session_id`, `record_id` where the event has a request, call or sequence number, `model`, `effort`, `tool_version` and, where known, `repository` |
-| Usage | `input_tokens` (uncached input only), `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `reasoning_tokens`, `cost_usd`, `query_source`, `duration_ms`, `ttft_ms` |
-| Tool result | `tool_name`, `action`, `program`, `success`, `duration_ms`, `wrapper`, `mcp_server`, `mcp_tool` |
+| Every record | `event_name`, `agent`, `machine`, `session_id`, `record_id` where the event has a request, call or sequence number, `model`, `effort`, `tool_version` and, where known, `repository` and `duration_ms` |
+| Usage | `input_tokens` (uncached input only), `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `reasoning_tokens`, `cost_usd`, `query_source`, `ttft_ms` |
+| Tool result | `tool_name`, `action`, `program`, `success`, `wrapper`, `mcp_server`, `mcp_tool` |
 | Tool decision | `tool_name`, `decision`, `decision_source` |
 | Skills and subagents | `skill_name`, `subagent_type` |
 | Failed API requests | `status_code` |
-| Claude Code compaction and hooks | `compaction_trigger`, `pre_tokens`, `post_tokens`, `hook_event`, `num_blocking` |
+| Claude Code compaction and hooks | `compaction_trigger`, `pre_tokens`, `post_tokens`, `success`, `hook_event`, `num_blocking` |
 
 The events behind these rows are Claude Code's `api_request`, `api_error`,
 `tool_result`, `tool_decision`, `skill_activated`, `subagent_completed`,
@@ -128,9 +128,14 @@ braces, a line continuation, a quoted `-c` script, an option on a prefix such as
 are patterns, not a shell parser, so an unusual command can get a less specific
 action.
 
-A command that runs inside double quotes is removed with the quoted text, so it
-does not set the action: `url="$(gh pr create)"` is `shell.builtin`. The same
-command without the quotes is `github.pr.create`.
+A command substitution inside double quotes sets the action like one without
+them: `url="$(gh pr create)"` is `github.pr.create`, and
+`x="$(acmectl run)"; cat notes.txt` is `other`. The other words of the string
+set no action. This does not reach a string that holds more than three
+substitutions, or backticks in a string that also holds other text: what runs
+there is removed with the quoted text. Of a substitution written over several
+lines, at most eight lines are read, and none after a line that holds
+parentheses.
 
 ## Set up a machine
 
@@ -184,7 +189,12 @@ nothing.
 
 The other commands of the owner script are `status`, `start`, `stop` and
 `unregister`. A running Alloy does not reload its configuration, so after an
-apply that changes `config.alloy`, run `stop` and then `start`.
+apply that changes `config.alloy`, run `stop` and then `start`. After an apply
+that changes the LaunchAgent's plist or the Windows task definition in
+`agent-usage.ps1`, run `register` again: what is registered keeps the old one.
+The Windows task also starts the `pwsh.exe` that ran `register`, so run it again
+after PowerShell is upgraded or reinstalled. `status` says when that file no
+longer exists.
 
 ### The credential file
 
@@ -197,6 +207,9 @@ it, so a machine without the file uploads nothing.
 | `endpoint` | The stack's OTLP endpoint URL, starting with `https://` and ending in `/otlp` |
 | `instance_id` | The numeric instance ID that Grafana Cloud shows with that URL |
 | `token` | The `logs:write` token |
+
+The file must be a JSON object in UTF-8 without a byte order mark. Alloy refuses
+comments, trailing commas and single quotes.
 
 Create it with a command that reads the values from the terminal, so that the
 token enters neither the shell history nor a process's arguments. On macOS:
@@ -234,8 +247,12 @@ icacls $file /inheritance:r /grant:r "${env:USERDOMAIN}\${env:USERNAME}:(F)" | O
 
 ## Check it
 
-`status` says whether Alloy is registered and ready. In Grafana, the Explore
-query `{service_name=~"agent-usage-.*"}` shows what arrived.
+`status` says whether Alloy is registered and ready, and names its log when it
+is not: `~/.local/state/alloy/alloy.log` on macOS and
+`%LOCALAPPDATA%\agent-usage-alloy\alloy.log` on Windows. The Windows log starts
+empty at each start and holds why `run` refused to start Alloy, or what Alloy
+wrote to stderr. In Grafana, the Explore query
+`{service_name=~"agent-usage-.*"}` shows what arrived.
 
 After changing the Alloy configuration, the hook scripts or the owner commands,
 run the fixture check from the checkout with an Alloy binary. It needs chezmoi,
