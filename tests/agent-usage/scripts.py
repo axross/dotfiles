@@ -308,11 +308,19 @@ def check_refusals(work, label, command):
             kept = read(log).decode("utf-8", "replace") if os.path.exists(log) else ""
             if reason not in kept or "never" in kept.lower().replace("never.example", ""):
                 failures.append("%s run, %s credential: log %r" % (label, name, kept[:200]))
-        # macOS exits 0, so that launchd does not start it again and again.
-        stopped = result.returncode == 0 if label == "bash" else result.returncode != 0
-        if not stopped or reason not in said or "never" in said.lower().replace("never.example", ""):
+        # A refusal exits 0, so that neither system starts it again and again.
+        if result.returncode != 0 or reason not in said or "never" in said.lower().replace("never.example", ""):
             failures.append("%s run, %s credential: exit %d, %r" % (label, name, result.returncode, said[:200]))
     return failures
+
+
+def check_restart():
+    """The Windows task itself is only registered on Windows; read its settings."""
+    with open(os.path.join(OWNER, "agent-usage.ps1"), encoding="utf-8") as handle:
+        script = handle.read()
+    if "-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)" not in script:
+        return ["pwsh register: the task has no bounded restart"]
+    return []
 
 
 def check(binary, work, pwsh):
@@ -332,7 +340,7 @@ def check(binary, work, pwsh):
                 start + [os.path.join(OWNER, "agent-usage.ps1")],
             )
         )
-    failures = []
+    failures = check_restart()
     for label, hook, owner in variants:
         found = check_delivery(binary, work, label, hook)
         found += check_without_alloy(work, label, hook)

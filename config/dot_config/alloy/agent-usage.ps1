@@ -16,7 +16,9 @@ hook-add     add the Codex hook to hooks.json
 hook-remove  remove that hook again
 run          what the logon task calls: check the credential, then run Alloy.
              A refusal and what Alloy writes to stderr go to
-             %LOCALAPPDATA%\agent-usage-alloy\alloy.log, new at each start
+             %LOCALAPPDATA%\agent-usage-alloy\alloy.log, new at each start.
+             A refusal exits 0, so that the task does not start it again; an
+             Alloy that fails passes its exit code on
 
 hook-add and hook-remove take another hooks.json as an optional argument.
 #>
@@ -127,8 +129,11 @@ function Invoke-Alloy {
         $alloy = Get-AlloyPath
     }
     catch {
-        Add-Content -LiteralPath $log -Value "not starting Alloy: $($_.Exception.Message)"
-        throw
+        $refusal = "not starting Alloy: $($_.Exception.Message)"
+        Add-Content -LiteralPath $log -Value $refusal
+        [Console]::Error.WriteLine("agent-usage: $refusal")
+        # Exit 0 so that the task is not started again and again.
+        exit 0
     }
     # PowerShell 7.0 and 7.1 stop on a redirected stderr line under 'Stop'.
     $ErrorActionPreference = 'Continue'
@@ -152,7 +157,8 @@ function Register-Alloy {
         Trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
         Principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
         Settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
+            -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
         Force     = $true
     }
     Stop-Alloy
