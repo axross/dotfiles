@@ -32,10 +32,10 @@ try {
     $hookEvent = [string] $payload.hook_event_name
     if ($hookEvent -cne 'SessionStart' -and $hookEvent -cne 'SubagentStart') { exit 0 }
     # agent_id is the subagent's own thread; session_id stays the parent's there.
-    $subagent = $hookEvent -ceq 'SubagentStart'
+    $isSubagent = $hookEvent -ceq 'SubagentStart'
     $session = [string] $payload.session_id
-    $thread = if ($subagent) { [string] $payload.agent_id } else { [string] $payload.session_id }
-    $kind = if ($subagent) { [string] $payload.agent_type } else { '' }
+    $thread = if ($isSubagent) { [string] $payload.agent_id } else { [string] $payload.session_id }
+    $kind = if ($isSubagent) { [string] $payload.agent_type } else { '' }
     $name = ''
     if ($payload.cwd -and (Test-Path -LiteralPath $payload.cwd -PathType Container)) {
         $env:GIT_OPTIONAL_LOCKS = '0'

@@ -194,8 +194,8 @@ function Edit-Hooks([switch] $Remove) {
     $options.WriteIndented = $true
     $options.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
 
-    $existed = Test-Path -LiteralPath $file
-    if ($existed) {
+    $isExisting = Test-Path -LiteralPath $file
+    if ($isExisting) {
         if ((Get-Item -LiteralPath $file -Force).LinkType) { throw "$file is a link; not editing it" }
         try {
             $root = [System.Text.Json.Nodes.JsonNode]::Parse([System.IO.File]::ReadAllText($file))
@@ -229,7 +229,7 @@ function Edit-Hooks([switch] $Remove) {
             throw "$file does not have the expected shape; not editing it"
         }
 
-        $found = $false
+        $isFound = $false
         for ($group = $groups.Count - 1; $group -ge 0; $group--) {
             if ($groups[$group] -isnot [System.Text.Json.Nodes.JsonObject]) { continue }
             $handlers = $groups[$group]['hooks']
@@ -238,7 +238,7 @@ function Edit-Hooks([switch] $Remove) {
                 $handler = $handlers[$index]
                 if ($handler -isnot [System.Text.Json.Nodes.JsonObject]) { continue }
                 if ("$($handler['type'])" -cne 'command' -or "$($handler['command'])" -cne $hook) { continue }
-                $found = $true
+                $isFound = $true
                 if ($Remove) {
                     $handlers.RemoveAt($index)
                     if ($handlers.Count -eq 0) { $groups.RemoveAt($group) }
@@ -247,9 +247,9 @@ function Edit-Hooks([switch] $Remove) {
         }
 
         if ($Remove) {
-            if ($found -and $groups.Count -eq 0) { $null = $hooks.Remove($name) }
+            if ($isFound -and $groups.Count -eq 0) { $null = $hooks.Remove($name) }
         }
-        elseif (-not $found) {
+        elseif (-not $isFound) {
             $entry = @{ hooks = @([ordered] @{ type = 'command'; command = $hook; timeout = 5 }) } |
                 ConvertTo-Json -Depth 5 -Compress
             $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($entry))
@@ -265,7 +265,7 @@ function Edit-Hooks([switch] $Remove) {
     try {
         [System.IO.File]::WriteAllText($temporary, $after + "`n")
         # Replace keeps the file's access rules and writes the backup.
-        if ($existed) { [System.IO.File]::Replace($temporary, $file, "$file.agent-usage.bak") }
+        if ($isExisting) { [System.IO.File]::Replace($temporary, $file, "$file.agent-usage.bak") }
         else { [System.IO.File]::Move($temporary, $file) }
     }
     finally {

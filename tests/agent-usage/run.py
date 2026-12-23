@@ -119,7 +119,7 @@ class Batch:
             "spanId": "eee19b7ec3c1b174",
             "eventName": "never-event-name",
         }
-        hook = event in self.HOOK_EVENTS
+        is_hook = event in self.HOOK_EVENTS
         if agent == "claude-code":
             name = "claude_code." + event
             record["timeUnixNano"] = now
@@ -148,7 +148,7 @@ class Batch:
             name = event
             values = {"event.name": event, "conversation.id": session}
             base = {"service.name": "codex_cli_rs", "host.name": "never-host", "env": "never-env"}
-            if not hook:
+            if not is_hook:
                 values.update(
                     {
                         "app.version": VERSIONS[agent],
@@ -188,7 +188,7 @@ class Batch:
         }
         if agent == "claude-code":
             output["session_id"] = session
-        if not hook:
+        if not is_hook:
             output["agent_version"] = VERSIONS[agent]
         output.update({key: filled(value) for key, value in expect.items()})
         self.expected.append(output)
@@ -533,15 +533,15 @@ MUTATIONS = (
         'set(log.attributes["program"], log.cache["program"])',
         'set(log.attributes["program"], log.cache["cmd"])',
     )),
-    ("no program gate, POSIX", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["plain"] == true and ', "")),
-    ("no program gate, PowerShell", "axpc", "windows", FORBIDDEN_FOUND, ('log.cache["plain"] == true and ', "")),
-    ("no unchanged-command gate", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["kept"] == true and ', "")),
+    ("no program gate, POSIX", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["is_plain"] == true and ', "")),
+    ("no program gate, PowerShell", "axpc", "windows", FORBIDDEN_FOUND, ('log.cache["is_plain"] == true and ', "")),
+    ("no unchanged-command gate", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["is_unchanged"] == true and ', "")),
     ("a value outside its set", "axmb", "darwin", SCHEMA_BROKEN, (
         '"allowed") where log.cache["agent"] == "codex"',
         '"approved") where log.cache["agent"] == "codex"',
     )),
     ("a field on the wrong event", "axmb", "darwin", SCHEMA_BROKEN, (
-        'where log.cache["llm"] == true and IsString(log.cache["in"]["model"])',
+        'where log.cache["is_model_event"] == true and IsString(log.cache["in"]["model"])',
         'where IsString(log.cache["in"]["model"])',
     )),
 )
@@ -596,9 +596,9 @@ def main():
             failures += found
             for label, kind, future in mutations:
                 _, found = future.result()
-                caught = any(item.startswith(kind) for item in found)
-                print("%s: %s" % (label, "caught" if caught else "NOT caught"))
-                if not caught:
+                is_caught = any(item.startswith(kind) for item in found)
+                print("%s: %s" % (label, "caught" if is_caught else "NOT caught"))
+                if not is_caught:
                     failures.append(label + ": the broken configuration passes the check")
             found = missing.result()
             print("missing credential: %d failures" % len(found))

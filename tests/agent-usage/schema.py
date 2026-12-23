@@ -175,8 +175,8 @@ def check(record, shell):
 
     if "outcome" in allowed and "outcome" not in record:
         problems.append("outcome is missing")
-    classified = event == "tool.call" or (event == "tool.approval" and agent == CLAUDE)
-    if classified:
+    is_classified = event == "tool.call" or (event == "tool.approval" and agent == CLAUDE)
+    if is_classified:
         action, kind, impact = (record.get(key) for key in ("action", "tool_kind", "action_impact"))
         known = [NON_SHELL[action]] if action in NON_SHELL else []
         if action in shell:

@@ -41,8 +41,11 @@
 */ -}}
 {{- $unnamed := `-(?:[A-Za-z]*c|(?i:command))[ \t]+["']|[ \t]/[cCkK][ \t]+["']|(?:^|[ \t\n;|&/])(?:env|sudo|xargs|nice|timeout|stdbuf|caffeinate|npx|time|exec|command|builtin|nohup)(?:\.exe)?[ \t]+-` -}}
 {{- $unnamedPosix := printf `%s|(?:^|[ \t\n;|&])[A-Za-z_][A-Za-z0-9_]*\+?=[ \t]+[^ \t\n;|&#]` $unnamed -}}
-{{- /* any PowerShell assignment, and a line that ends in an operator. */ -}}
-{{- $unnamedPs := printf `%s|\$[A-Za-z0-9_:.?]+[ \t]*[-+*/%%?]*=|(?:^|[ \t\n'";|&])(?:\$[A-Za-z0-9_:.?]*|[0-9][A-Za-z0-9.]*)?-[A-Za-z]+[ \t]*\r?\n` $unnamed -}}
+{{- /*
+  any PowerShell assignment, a line that ends in an operator, and a "\" written
+  as a line continuation, as in Bash: what follows it is an argument.
+*/ -}}
+{{- $unnamedPs := printf `%s|\$[A-Za-z0-9_:.?]+[ \t]*[-+*/%%?]*=|(?:^|[ \t\n'";|&])(?:\$[A-Za-z0-9_:.?]*|[0-9][A-Za-z0-9.]*)?-[A-Za-z]+[ \t]*\r?\n|[ \t]\\[ \t]*\r?\n|\\[ \t]*\r?\n[ \t]` $unnamed -}}
 
 {{- /*
   one step of a left-to-right scan over shell text: a word, a quoted string, a
@@ -141,11 +144,14 @@
   (list "2" "git.commit" `git[ \t]+commit`)
 
   (list "6" "git.inspect" `git[ \t]+(?:status|diff|log|show|rev-parse|rev-list|ls-files|ls-tree|ls-remote|cat-file|blame|merge-base|merge-tree|describe|name-rev|for-each-ref|shortlog|reflog|show-ref|symbolic-ref|check-ignore|check-attr|count-objects|verify-commit|whatchanged)`)
-  (list "6" "git.inspect" `git[ \t]+branch(?:[ \t]+(?:-a|-r|-v|-vv|--list|--all|--remotes|--show-current|--contains|--merged|--no-merged)(?:[ \t].*)?)?$`)
-  (list "6" "git.inspect" `git[ \t]+tag(?:[ \t]+(?:-l|--list)(?:[ \t].*)?)?$`)
+  (list "6" "git.inspect" `git[ \t]+branch(?:[ \t]+(?:-[arv]+|-l|--list|--all|--remotes|--show-current|--(?:no-)?(?:contains|merged)|--(?:points-at|format|sort)(?:=[^ \t\n]*)?)(?:[ \t].*)?)?$`)
+  (list "6" "git.inspect" `git[ \t]+tag(?:[ \t]+(?:-l|--list|-n[0-9]*|--(?:no-)?(?:contains|merged)|--(?:points-at|format|sort)(?:=[^ \t\n]*)?)(?:[ \t].*)?)?$`)
   (list "6" "git.inspect" `git[ \t]+remote(?:[ \t]+(?:-v|show|get-url)(?:[ \t].*)?)?$`)
   (list "6" "git.inspect" `git[ \t]+(?:stash[ \t]+(?:list|show)|worktree[ \t]+list)`)
-  (list "6" "git.inspect" `git[ \t]+config[ \t].*(?:--get[a-z-]*|--list|[ \t]-l).*`)
+  (list "6" "git.inspect" `git[ \t]+config(?:[ \t].*)?[ \t](?:--get[a-z-]*|--list|-l)(?:[ \t].*)?`)
+  (list "6" "git.inspect" `git[ \t]+config(?:[ \t]+--[a-z-]+)*[ \t]+(?:get|list)`)
+  (list "6" "git.inspect" `git[ \t]+config(?:[ \t]+--(?:global|local|system|worktree|includes|show-origin|show-scope))*[ \t]+[A-Za-z][^ \t\n<>]*\.[^ \t\n<>]+[ \t]*(?:[0-9]*[<>][^\n]*)?$`)
+  (list "6" "git.inspect" `git[ \t]+submodule[ \t]+(?:status|summary)`)
   (list "6" "code.search" `git[ \t]+grep`)
   (list "3" "git.delete" `git[ \t]+(?:clean|rm|branch[ \t]+(?:-d|-D|--delete)|tag[ \t]+(?:-d|--delete)|worktree[ \t]+(?:remove|prune)|remote[ \t]+(?:remove|rm)|stash[ \t]+(?:drop|clear))`)
   (list "3" "git.add" `git[ \t]+(?:add|stage)`)
@@ -360,7 +366,6 @@ otelcol.processor.transform "normalize" {
   log_statements {
     context = "log"
     statements = [
-      // empty the record.
       `set(log.cache["in"], log.attributes)`,
       `set(log.cache["body"], log.body)`,
       `keep_keys(log.attributes, [])`,
@@ -384,9 +389,9 @@ otelcol.processor.transform "normalize" {
 
       // the tool of a tool event. Codex puts every top-level tool in the
       // namespace "functions", which is not kept.
-      `set(log.cache["tool_event"], true) where log.cache["src"] == "claude_code.tool_result" or log.cache["src"] == "claude_code.tool_decision" or log.cache["src"] == "codex.tool_result" or log.cache["src"] == "codex.tool_decision"`,
-      `set(log.cache["tool"], log.cache["in"]["tool_name"]) where log.cache["tool_event"] == true and IsString(log.cache["in"]["tool_name"]) and IsMatch(log.cache["in"]["tool_name"], {{ $name | quote }})`,
-      `set(log.cache["ns"], log.cache["in"]["tool_namespace"]) where log.cache["tool_event"] == true and log.cache["agent"] == "codex" and IsString(log.cache["in"]["tool_namespace"]) and log.cache["in"]["tool_namespace"] != "" and log.cache["in"]["tool_namespace"] != "functions"`,
+      `set(log.cache["is_tool_event"], true) where log.cache["src"] == "claude_code.tool_result" or log.cache["src"] == "claude_code.tool_decision" or log.cache["src"] == "codex.tool_result" or log.cache["src"] == "codex.tool_decision"`,
+      `set(log.cache["tool"], log.cache["in"]["tool_name"]) where log.cache["is_tool_event"] == true and IsString(log.cache["in"]["tool_name"]) and IsMatch(log.cache["in"]["tool_name"], {{ $name | quote }})`,
+      `set(log.cache["ns"], log.cache["in"]["tool_namespace"]) where log.cache["is_tool_event"] == true and log.cache["agent"] == "codex" and IsString(log.cache["in"]["tool_namespace"]) and log.cache["in"]["tool_namespace"] != "" and log.cache["in"]["tool_namespace"] != "functions"`,
 
       // the schema event. a source record that fits none is dropped later.
 {{- range $named }}
@@ -399,14 +404,13 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["ev"], "model.error") where log.cache["src"] == "codex.sse_event" and log.cache["in"]["event.kind"] == "response.completed" and log.cache["in"]["input_token_count"] == nil and log.cache["in"]["error.message"] != nil`,
       `set(log.cache["phase"], "stream") where log.cache["src"] == "codex.sse_event"`,
       // only failed requests are kept, and none for the list of models.
-      `set(log.cache["failed"], true) where log.cache["in"]["error.message"] != nil or log.cache["in"]["success"] == "false" or log.cache["in"]["success"] == false`,
+      `set(log.cache["is_failed"], true) where log.cache["in"]["error.message"] != nil or log.cache["in"]["success"] == "false" or log.cache["in"]["success"] == false`,
       `set(log.cache["status"], Int(log.cache["in"]["http.response.status_code"])) where log.cache["in"]["http.response.status_code"] != nil`,
-      `set(log.cache["failed"], true) where log.cache["status"] != nil and log.cache["status"] >= 400`,
+      `set(log.cache["is_failed"], true) where log.cache["status"] != nil and log.cache["status"] >= 400`,
       `set(log.cache["phase"], "request") where log.cache["src"] == "codex.api_request"`,
       `set(log.cache["phase"], "connect") where log.cache["src"] == "codex.websocket_connect"`,
-      `set(log.cache["ev"], "model.error") where (log.cache["src"] == "codex.api_request" or log.cache["src"] == "codex.websocket_connect") and log.cache["failed"] == true and log.cache["in"]["endpoint"] != "/models"`,
+      `set(log.cache["ev"], "model.error") where (log.cache["src"] == "codex.api_request" or log.cache["src"] == "codex.websocket_connect") and log.cache["is_failed"] == true and log.cache["in"]["endpoint"] != "/models"`,
 
-      // the envelope.
       `set(log.attributes["schema_version"], 1) where log.cache["ev"] != nil`,
       `set(log.attributes["event"], log.cache["ev"]) where log.cache["ev"] != nil`,
       `set(log.attributes["source_event"], log.cache["src"]) where log.cache["ev"] != nil`,
@@ -423,10 +427,10 @@ otelcol.processor.transform "normalize" {
 
       // event IDs keep identical parallel records apart in Loki. on a tool
       // event it is the call ID, which an approval and its call share.
-      `set(log.cache["id"], log.cache["in"]["event.sequence"]) where log.cache["agent"] == "claude-code" and log.cache["tool_event"] != true`,
+      `set(log.cache["id"], log.cache["in"]["event.sequence"]) where log.cache["agent"] == "claude-code" and log.cache["is_tool_event"] != true`,
       `set(log.cache["id"], log.cache["in"]["request_id"]) where log.cache["agent"] == "claude-code" and log.cache["in"]["request_id"] != nil and (log.cache["ev"] == "model.request" or log.cache["ev"] == "model.error")`,
-      `set(log.cache["id"], log.cache["in"]["tool_use_id"]) where log.cache["agent"] == "claude-code" and log.cache["tool_event"] == true and log.cache["in"]["tool_use_id"] != nil`,
-      `set(log.cache["id"], log.cache["in"]["call_id"]) where log.cache["agent"] == "codex" and log.cache["tool_event"] == true and log.cache["in"]["call_id"] != nil`,
+      `set(log.cache["id"], log.cache["in"]["tool_use_id"]) where log.cache["agent"] == "claude-code" and log.cache["is_tool_event"] == true and log.cache["in"]["tool_use_id"] != nil`,
+      `set(log.cache["id"], log.cache["in"]["call_id"]) where log.cache["agent"] == "codex" and log.cache["is_tool_event"] == true and log.cache["in"]["call_id"] != nil`,
       `set(log.cache["id"], log.cache["in"]["turn.id"]) where log.cache["ev"] == "usage.cost"`,
       `set(log.cache["id"], String(log.cache["id"])) where log.cache["id"] != nil`,
       {{ template "text" list "event_id" `log.cache["id"]` `^[A-Za-z0-9_.:|-]{1,128}$` `log.cache["ev"] != nil` }}
@@ -438,42 +442,41 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["repository"], ToLowerCase(log.cache["repository"])) where IsString(log.cache["repository"])`,
       {{ template "text" list "repository" `log.cache["repository"]` `^[a-z0-9_.-]{1,100}$` `log.cache["ev"] != nil` }}
 
-      // models, their failures and their cost.
-      `set(log.cache["llm"], true) where log.cache["ev"] == "model.request" or log.cache["ev"] == "model.error" or log.cache["ev"] == "usage.cost"`,
-      {{ template "text" list "model" `log.cache["in"]["model"]` `^[A-Za-z0-9._:\[\]-]{1,100}$` `log.cache["llm"] == true` }}
-      {{ template "text" list "effort" `log.cache["in"]["effort"]` `^[a-z]{1,16}$` `log.cache["llm"] == true and log.cache["agent"] == "claude-code"` }}
-      {{ template "text" list "effort" `log.cache["in"]["model_reasoning_effort"]` `^[a-z]{1,16}$` `log.cache["llm"] == true and log.cache["agent"] == "codex"` }}
+      `set(log.cache["is_model_event"], true) where log.cache["ev"] == "model.request" or log.cache["ev"] == "model.error" or log.cache["ev"] == "usage.cost"`,
+      {{ template "text" list "model" `log.cache["in"]["model"]` `^[A-Za-z0-9._:\[\]-]{1,100}$` `log.cache["is_model_event"] == true` }}
+      {{ template "text" list "effort" `log.cache["in"]["effort"]` `^[a-z]{1,16}$` `log.cache["is_model_event"] == true and log.cache["agent"] == "claude-code"` }}
+      {{ template "text" list "effort" `log.cache["in"]["model_reasoning_effort"]` `^[a-z]{1,16}$` `log.cache["is_model_event"] == true and log.cache["agent"] == "codex"` }}
       {{ template "text" list "effort" `log.cache["in"]["reasoning_effort"]` `^[a-z]{1,16}$` `log.cache["ev"] == "usage.cost"` }}
 
       // Claude Code says what asked for a request; the first match wins.
-      `set(log.cache["claude_llm"], true) where log.cache["llm"] == true and log.cache["agent"] == "claude-code"`,
-      `set(log.cache["origin"], "compact") where log.cache["claude_llm"] == true and log.cache["in"]["query_source"] == "compact"`,
-      `set(log.cache["origin"], "internal") where log.cache["claude_llm"] == true and log.cache["origin"] == nil and IsString(log.cache["in"]["query_source"]) and IsMatch(log.cache["in"]["query_source"], "^(?:model_validation|quota_check|verify_api_key)$")`,
-      `set(log.cache["origin"], "subagent") where log.cache["claude_llm"] == true and log.cache["origin"] == nil and log.cache["in"]["agent_id"] != nil`,
-      `set(log.cache["origin"], "main") where log.cache["claude_llm"] == true and log.cache["origin"] == nil and IsString(log.cache["in"]["query_source"]) and IsMatch(log.cache["in"]["query_source"], "^(?:sdk$|repl_main_thread)")`,
-      `set(log.cache["origin"], "other") where log.cache["claude_llm"] == true and log.cache["origin"] == nil and log.cache["in"]["query_source"] != nil`,
+      `set(log.cache["is_claude_model_event"], true) where log.cache["is_model_event"] == true and log.cache["agent"] == "claude-code"`,
+      `set(log.cache["origin"], "compact") where log.cache["is_claude_model_event"] == true and log.cache["in"]["query_source"] == "compact"`,
+      `set(log.cache["origin"], "internal") where log.cache["is_claude_model_event"] == true and log.cache["origin"] == nil and IsString(log.cache["in"]["query_source"]) and IsMatch(log.cache["in"]["query_source"], "^(?:model_validation|quota_check|verify_api_key)$")`,
+      `set(log.cache["origin"], "subagent") where log.cache["is_claude_model_event"] == true and log.cache["origin"] == nil and log.cache["in"]["agent_id"] != nil`,
+      `set(log.cache["origin"], "main") where log.cache["is_claude_model_event"] == true and log.cache["origin"] == nil and IsString(log.cache["in"]["query_source"]) and IsMatch(log.cache["in"]["query_source"], "^(?:sdk$|repl_main_thread)")`,
+      `set(log.cache["origin"], "other") where log.cache["is_claude_model_event"] == true and log.cache["origin"] == nil and log.cache["in"]["query_source"] != nil`,
       `set(log.attributes["request_origin"], log.cache["origin"]) where log.cache["origin"] != nil`,
-      {{ template "text" list "subagent_type" `log.cache["in"]["agent.name"]` $name `log.cache["claude_llm"] == true` }}
+      {{ template "text" list "subagent_type" `log.cache["in"]["agent.name"]` $name `log.cache["is_claude_model_event"] == true` }}
 
       // token counts. Claude Code's input count excludes cached tokens, while
       // Codex's includes them and the tokens written to the cache.
-      `set(log.cache["usage"], true) where log.cache["ev"] == "model.request" and log.cache["agent"] == "claude-code"`,
-      {{ template "int" list "tokens_input_uncached" `log.cache["in"]["input_tokens"]` `log.cache["usage"] == true` }}
-      {{ template "int" list "tokens_input_cache_read" `log.cache["in"]["cache_read_tokens"]` `log.cache["usage"] == true` }}
-      {{ template "int" list "tokens_input_cache_write" `log.cache["in"]["cache_creation_tokens"]` `log.cache["usage"] == true` }}
-      {{ template "int" list "tokens_output" `log.cache["in"]["output_tokens"]` `log.cache["usage"] == true` }}
-      `set(log.cache["codex_usage"], true) where log.cache["ev"] == "model.request" and log.cache["agent"] == "codex"`,
+      `set(log.cache["is_claude_usage"], true) where log.cache["ev"] == "model.request" and log.cache["agent"] == "claude-code"`,
+      {{ template "int" list "tokens_input_uncached" `log.cache["in"]["input_tokens"]` `log.cache["is_claude_usage"] == true` }}
+      {{ template "int" list "tokens_input_cache_read" `log.cache["in"]["cache_read_tokens"]` `log.cache["is_claude_usage"] == true` }}
+      {{ template "int" list "tokens_input_cache_write" `log.cache["in"]["cache_creation_tokens"]` `log.cache["is_claude_usage"] == true` }}
+      {{ template "int" list "tokens_output" `log.cache["in"]["output_tokens"]` `log.cache["is_claude_usage"] == true` }}
+      `set(log.cache["is_codex_usage"], true) where log.cache["ev"] == "model.request" and log.cache["agent"] == "codex"`,
       `set(log.cache["cached"], 0)`,
       `set(log.cache["written"], 0)`,
       `set(log.cache["cached"], Int(log.cache["in"]["cached_token_count"])) where log.cache["in"]["cached_token_count"] != nil`,
       `set(log.cache["written"], Int(log.cache["in"]["cache_write_token_count"])) where log.cache["in"]["cache_write_token_count"] != nil`,
-      `set(log.attributes["tokens_input_uncached"], Int(log.cache["in"]["input_token_count"]) - log.cache["cached"] - log.cache["written"]) where log.cache["codex_usage"] == true`,
-      {{ template "int" list "tokens_input_cache_read" `log.cache["in"]["cached_token_count"]` `log.cache["codex_usage"] == true` }}
-      {{ template "int" list "tokens_input_cache_write" `log.cache["in"]["cache_write_token_count"]` `log.cache["codex_usage"] == true` }}
-      {{ template "int" list "tokens_output" `log.cache["in"]["output_token_count"]` `log.cache["codex_usage"] == true` }}
-      {{ template "int" list "tokens_output_reasoning" `log.cache["in"]["reasoning_token_count"]` `log.cache["codex_usage"] == true` }}
+      `set(log.attributes["tokens_input_uncached"], Int(log.cache["in"]["input_token_count"]) - log.cache["cached"] - log.cache["written"]) where log.cache["is_codex_usage"] == true`,
+      {{ template "int" list "tokens_input_cache_read" `log.cache["in"]["cached_token_count"]` `log.cache["is_codex_usage"] == true` }}
+      {{ template "int" list "tokens_input_cache_write" `log.cache["in"]["cache_write_token_count"]` `log.cache["is_codex_usage"] == true` }}
+      {{ template "int" list "tokens_output" `log.cache["in"]["output_token_count"]` `log.cache["is_codex_usage"] == true` }}
+      {{ template "int" list "tokens_output_reasoning" `log.cache["in"]["reasoning_token_count"]` `log.cache["is_codex_usage"] == true` }}
       {{ template "int" list "ttft_ms" `log.cache["in"]["ttft_ms"]` `log.cache["ev"] == "model.request"` }}
-      `set(log.attributes["cost_usd"], Double(log.cache["in"]["cost_usd"])) where log.cache["usage"] == true and log.cache["in"]["cost_usd"] != nil`,
+      `set(log.attributes["cost_usd"], Double(log.cache["in"]["cost_usd"])) where log.cache["is_claude_usage"] == true and log.cache["in"]["cost_usd"] != nil`,
       `set(log.attributes["cost_usd"], Double(log.cache["in"]["usage.estimated_usd"])) where log.cache["ev"] == "usage.cost" and log.cache["in"]["usage.estimated_usd"] != nil`,
 
       // failures. Claude Code reports one error after its last retry, Codex
@@ -485,42 +488,40 @@ otelcol.processor.transform "normalize" {
       `set(log.attributes["status_code"], log.cache["status"]) where log.cache["ev"] == "model.error" and log.cache["agent"] == "codex" and log.cache["status"] != nil`,
       {{ template "int" list "attempts" `log.cache["in"]["attempt"]` `log.cache["ev"] == "model.error" and log.cache["agent"] == "claude-code"` }}
       // a request whose response broke or was stopped still carries tokens.
-      `set(log.cache["request_status"], log.cache["in"]["request_status"]) where log.cache["usage"] == true`,
+      `set(log.cache["request_status"], log.cache["in"]["request_status"]) where log.cache["is_claude_usage"] == true`,
       `set(log.attributes["outcome"], "success") where log.cache["ev"] == "model.request"`,
       `set(log.attributes["outcome"], "unknown") where log.cache["request_status"] != nil and log.cache["request_status"] != ""`,
       `set(log.attributes["outcome"], "failure") where log.cache["request_status"] == "failed"`,
       `set(log.attributes["outcome"], "cancelled") where log.cache["request_status"] == "cancelled"`,
 
-      // skills, subagents, compaction and hooks.
       {{ template "text" list "skill_name" `log.cache["in"]["skill.name"]` $name `log.cache["ev"] == "skill.use"` }}
       {{ template "text" list "subagent_type" `log.cache["in"]["agent_type"]` $name `log.cache["ev"] == "subagent.run"` }}
-      `set(log.cache["compact"], true) where log.cache["ev"] == "context.compact"`,
-      {{ template "text" list "trigger" `log.cache["in"]["trigger"]` `^(?:auto|manual)$` `log.cache["compact"] == true` }}
-      {{ template "int" list "tokens_before" `log.cache["in"]["pre_tokens"]` `log.cache["compact"] == true` }}
-      {{ template "int" list "tokens_after" `log.cache["in"]["post_tokens"]` `log.cache["compact"] == true` }}
-      `set(log.attributes["outcome"], "unknown") where log.cache["compact"] == true`,
-      `set(log.attributes["outcome"], "success") where log.cache["compact"] == true and (log.cache["in"]["success"] == "true" or log.cache["in"]["success"] == true)`,
-      `set(log.attributes["outcome"], "failure") where log.cache["compact"] == true and (log.cache["in"]["success"] == "false" or log.cache["in"]["success"] == false)`,
-      `set(log.cache["hooks"], true) where log.cache["ev"] == "hook.run"`,
-      {{ template "text" list "hook_event" `log.cache["in"]["hook_event"]` `^[A-Za-z]{1,64}$` `log.cache["hooks"] == true` }}
-      {{ template "int" list "blocking_count" `log.cache["in"]["num_blocking"]` `log.cache["hooks"] == true` }}
-      {{ template "int" list "failure_count" `log.cache["in"]["num_non_blocking_error"]` `log.cache["hooks"] == true` }}
-      `set(log.cache["hooks_cancelled"], Int(log.cache["in"]["num_cancelled"])) where log.cache["hooks"] == true and log.cache["in"]["num_cancelled"] != nil`,
-      `set(log.attributes["outcome"], "success") where log.cache["hooks"] == true`,
+      `set(log.cache["is_compaction"], true) where log.cache["ev"] == "context.compact"`,
+      {{ template "text" list "trigger" `log.cache["in"]["trigger"]` `^(?:auto|manual)$` `log.cache["is_compaction"] == true` }}
+      {{ template "int" list "tokens_before" `log.cache["in"]["pre_tokens"]` `log.cache["is_compaction"] == true` }}
+      {{ template "int" list "tokens_after" `log.cache["in"]["post_tokens"]` `log.cache["is_compaction"] == true` }}
+      `set(log.attributes["outcome"], "unknown") where log.cache["is_compaction"] == true`,
+      `set(log.attributes["outcome"], "success") where log.cache["is_compaction"] == true and (log.cache["in"]["success"] == "true" or log.cache["in"]["success"] == true)`,
+      `set(log.attributes["outcome"], "failure") where log.cache["is_compaction"] == true and (log.cache["in"]["success"] == "false" or log.cache["in"]["success"] == false)`,
+      `set(log.cache["is_hook_run"], true) where log.cache["ev"] == "hook.run"`,
+      {{ template "text" list "hook_event" `log.cache["in"]["hook_event"]` `^[A-Za-z]{1,64}$` `log.cache["is_hook_run"] == true` }}
+      {{ template "int" list "blocking_count" `log.cache["in"]["num_blocking"]` `log.cache["is_hook_run"] == true` }}
+      {{ template "int" list "failure_count" `log.cache["in"]["num_non_blocking_error"]` `log.cache["is_hook_run"] == true` }}
+      `set(log.cache["hooks_cancelled"], Int(log.cache["in"]["num_cancelled"])) where log.cache["is_hook_run"] == true and log.cache["in"]["num_cancelled"] != nil`,
+      `set(log.attributes["outcome"], "success") where log.cache["is_hook_run"] == true`,
       `set(log.attributes["outcome"], "cancelled") where log.cache["hooks_cancelled"] != nil and log.cache["hooks_cancelled"] > 0`,
       `set(log.attributes["outcome"], "failure") where log.attributes["failure_count"] != nil and log.attributes["failure_count"] > 0`,
-      {{ template "int" list "duration_ms" `log.cache["in"]["total_duration_ms"]` `log.cache["hooks"] == true` }}
+      {{ template "int" list "duration_ms" `log.cache["in"]["total_duration_ms"]` `log.cache["is_hook_run"] == true` }}
 
-      // tool calls and approvals.
       `set(log.attributes["tool_name"], log.cache["tool"]) where log.cache["tool"] != nil`,
       `set(log.cache["qualified"], Concat([log.cache["ns"], log.cache["tool"]], ".")) where log.cache["ns"] != nil and log.cache["tool"] != nil`,
       `delete_key(log.attributes, "tool_name") where log.cache["ns"] != nil`,
       {{ template "text" list "tool_name" `log.cache["qualified"]` $name `log.cache["tool"] != nil` }}
 
       // decisions, under one set of values for both tools.
-      `set(log.cache["approval"], true) where log.cache["ev"] == "tool.approval"`,
-      `set(log.cache["decision"], log.cache["in"]["decision"]) where log.cache["approval"] == true and IsString(log.cache["in"]["decision"])`,
-      `set(log.cache["source"], log.cache["in"]["source"]) where log.cache["approval"] == true and IsString(log.cache["in"]["source"])`,
+      `set(log.cache["is_approval"], true) where log.cache["ev"] == "tool.approval"`,
+      `set(log.cache["decision"], log.cache["in"]["decision"]) where log.cache["is_approval"] == true and IsString(log.cache["in"]["decision"])`,
+      `set(log.cache["source"], log.cache["in"]["source"]) where log.cache["is_approval"] == true and IsString(log.cache["in"]["source"])`,
       `set(log.attributes["decision"], "other") where log.cache["decision"] != nil`,
       `set(log.attributes["decision"], "allowed") where log.cache["agent"] == "claude-code" and log.cache["decision"] == "accept"`,
       `set(log.attributes["decision"], "denied") where log.cache["agent"] == "claude-code" and log.cache["decision"] == "reject"`,
@@ -538,10 +539,9 @@ otelcol.processor.transform "normalize" {
       `set(log.attributes["decision_source"], "reviewer") where log.cache["agent"] == "codex" and log.cache["source"] == "AutomatedReviewer"`,
 
       // a call and a Claude Code approval say what the tool does.
-      `set(log.cache["classify"], true) where log.cache["ev"] == "tool.call" or (log.cache["ev"] == "tool.approval" and log.cache["agent"] == "claude-code")`,
+      `set(log.cache["is_classified"], true) where log.cache["ev"] == "tool.call" or (log.cache["ev"] == "tool.approval" and log.cache["agent"] == "claude-code")`,
 
-      // MCP server and tool names.
-      `set(log.cache["tp"], ParseJSON(log.cache["in"]["tool_parameters"])) where log.cache["agent"] == "claude-code" and log.cache["classify"] == true and IsString(log.cache["in"]["tool_parameters"])`,
+      `set(log.cache["tp"], ParseJSON(log.cache["in"]["tool_parameters"])) where log.cache["agent"] == "claude-code" and log.cache["is_classified"] == true and IsString(log.cache["in"]["tool_parameters"])`,
       `set(log.cache["mcp"], ExtractPatterns(log.cache["tool"], "^mcp__(?P<server>.+?)__(?P<tool>.+)$")) where log.cache["agent"] == "claude-code" and log.cache["tool"] != nil and IsMatch(log.cache["tool"], "^mcp__.+?__.+$")`,
       `set(log.cache["mcp_server"], log.cache["mcp"]["server"]) where log.cache["mcp"] != nil`,
       `set(log.cache["mcp_tool"], log.cache["mcp"]["tool"]) where log.cache["mcp"] != nil`,
@@ -549,15 +549,15 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["mcp_tool"], log.cache["tp"]["mcp_tool_name"]) where log.cache["tp"]["mcp_tool_name"] != nil`,
       `set(log.cache["mcp_server"], log.cache["in"]["mcp_server"]) where log.cache["agent"] == "codex" and IsString(log.cache["in"]["mcp_server"]) and log.cache["in"]["mcp_server"] != ""`,
       `set(log.cache["mcp_tool"], log.cache["tool"]) where log.cache["agent"] == "codex" and log.cache["mcp_server"] != nil`,
-      {{ template "text" list "mcp_server" `log.cache["mcp_server"]` `^[A-Za-z0-9_.: -]{1,128}$` `log.cache["classify"] == true` }}
-      {{ template "text" list "mcp_tool" `log.cache["mcp_tool"]` $name `log.cache["classify"] == true` }}
+      {{ template "text" list "mcp_server" `log.cache["mcp_server"]` `^[A-Za-z0-9_.: -]{1,128}$` `log.cache["is_classified"] == true` }}
+      {{ template "text" list "mcp_tool" `log.cache["mcp_tool"]` $name `log.cache["is_classified"] == true` }}
 
       // tools other than the shell, mapped by name. an MCP tool is recognized
       // first, so its name never matches the table.
-      `set(log.attributes["action"], "other") where log.cache["classify"] == true`,
-      `set(log.attributes["tool_kind"], "other") where log.cache["classify"] == true`,
-      `set(log.attributes["action_impact"], "unknown") where log.cache["classify"] == true`,
-      `set(log.cache["listed"], log.cache["tool"]) where log.cache["classify"] == true`,
+      `set(log.attributes["action"], "other") where log.cache["is_classified"] == true`,
+      `set(log.attributes["tool_kind"], "other") where log.cache["is_classified"] == true`,
+      `set(log.attributes["action_impact"], "unknown") where log.cache["is_classified"] == true`,
+      `set(log.cache["listed"], log.cache["tool"]) where log.cache["is_classified"] == true`,
 {{- range $tools }}
       `set(log.cache["row"], {{ index . 0 | quote }}) where log.cache["listed"] != nil and IsMatch(log.cache["listed"], {{ printf "^(?:%s)$" (index . 3) | quote }})`,
       `set(log.attributes["tool_kind"], {{ index . 1 | quote }}) where log.cache["row"] == {{ index . 0 | quote }}`,
@@ -565,53 +565,53 @@ otelcol.processor.transform "normalize" {
 {{- end }}
       `set(log.attributes["action"], log.cache["row"]) where log.cache["row"] != nil`,
       // Codex's web tool is "run" in the namespace "web".
-      `set(log.cache["web"], true) where log.cache["classify"] == true and log.cache["ns"] == "web" and log.cache["tool"] == "run"`,
-      `set(log.attributes["action"], "web.search") where log.cache["web"] == true`,
-      `set(log.attributes["tool_kind"], "web") where log.cache["web"] == true`,
-      `set(log.attributes["action_impact"], "inspect") where log.cache["web"] == true`,
+      `set(log.cache["is_web"], true) where log.cache["is_classified"] == true and log.cache["ns"] == "web" and log.cache["tool"] == "run"`,
+      `set(log.attributes["action"], "web.search") where log.cache["is_web"] == true`,
+      `set(log.attributes["tool_kind"], "web") where log.cache["is_web"] == true`,
+      `set(log.attributes["action_impact"], "inspect") where log.cache["is_web"] == true`,
       `set(log.attributes["action"], "mcp.call") where log.attributes["mcp_server"] != nil`,
       `set(log.attributes["tool_kind"], "mcp") where log.attributes["mcp_server"] != nil`,
       `set(log.attributes["action_impact"], "unknown") where log.attributes["mcp_server"] != nil`,
 
       // the command of a shell call. it stays in the cache and is never set on
       // the record.
-      `set(log.cache["shell"], "posix") where log.cache["classify"] == true and log.cache["agent"] == "claude-code" and log.cache["tool"] == "Bash"`,
-      `set(log.cache["shell"], "powershell") where log.cache["classify"] == true and log.cache["agent"] == "claude-code" and log.cache["tool"] == "PowerShell"`,
+      `set(log.cache["shell"], "posix") where log.cache["is_classified"] == true and log.cache["agent"] == "claude-code" and log.cache["tool"] == "Bash"`,
+      `set(log.cache["shell"], "powershell") where log.cache["is_classified"] == true and log.cache["agent"] == "claude-code" and log.cache["tool"] == "PowerShell"`,
       `set(log.cache["shell"], {{ ternary "powershell" "posix" (eq .chezmoi.os "windows") | quote }}) where log.cache["ev"] == "tool.call" and log.cache["agent"] == "codex" and log.cache["ns"] == nil and log.cache["tool"] != nil and IsMatch(log.cache["tool"], "^(?:exec_command|shell|shell_command|local_shell)$")`,
-      `set(log.cache["codex_shell"], true) where log.cache["ev"] == "tool.call" and log.cache["agent"] == "codex" and log.cache["ns"] == nil and log.cache["tool"] != nil and IsMatch(log.cache["tool"], "^(?:exec_command|write_stdin|shell|shell_command|local_shell)$")`,
+      `set(log.cache["is_codex_shell"], true) where log.cache["ev"] == "tool.call" and log.cache["agent"] == "codex" and log.cache["ns"] == nil and log.cache["tool"] != nil and IsMatch(log.cache["tool"], "^(?:exec_command|write_stdin|shell|shell_command|local_shell)$")`,
       `set(log.cache["ti"], ParseJSON(log.cache["in"]["tool_input"])) where log.cache["shell"] != nil and log.cache["agent"] == "claude-code" and IsString(log.cache["in"]["tool_input"])`,
-      `set(log.cache["args"], ParseJSON(log.cache["in"]["arguments"])) where log.cache["codex_shell"] == true and IsString(log.cache["in"]["arguments"])`,
+      `set(log.cache["args"], ParseJSON(log.cache["in"]["arguments"])) where log.cache["is_codex_shell"] == true and IsString(log.cache["in"]["arguments"])`,
       `set(log.attributes["tool_kind"], "shell") where log.cache["shell"] != nil`,
 
       // whether the call succeeded, by the source's own account.
-      `set(log.cache["call"], true) where log.cache["ev"] == "tool.call" or log.cache["ev"] == "tool.wrapper"`,
-      `set(log.cache["success"], String(log.cache["in"]["success"])) where log.cache["call"] == true and log.cache["in"]["success"] != nil`,
-      `set(log.attributes["outcome"], "unknown") where log.cache["call"] == true`,
+      `set(log.cache["is_call"], true) where log.cache["ev"] == "tool.call" or log.cache["ev"] == "tool.wrapper"`,
+      `set(log.cache["success"], String(log.cache["in"]["success"])) where log.cache["is_call"] == true and log.cache["in"]["success"] != nil`,
+      `set(log.attributes["outcome"], "unknown") where log.cache["is_call"] == true`,
       `set(log.attributes["outcome"], "success") where log.cache["success"] == "true"`,
-      `set(log.attributes["outcome"], "running") where log.cache["agent"] == "claude-code" and log.cache["call"] == true and log.cache["ti"]["run_in_background"] == true`,
+      `set(log.attributes["outcome"], "running") where log.cache["agent"] == "claude-code" and log.cache["is_call"] == true and log.cache["ti"]["run_in_background"] == true`,
 
       // Codex marks every exec_command as successful. the exit code, the time
       // the command took and a still running process are in a fixed header
       // ahead of the command's own output.
-      `set(log.cache["output"], log.cache["in"]["output"]) where log.cache["codex_shell"] == true and IsString(log.cache["in"]["output"])`,
+      `set(log.cache["output"], log.cache["in"]["output"]) where log.cache["is_codex_shell"] == true and IsString(log.cache["in"]["output"])`,
       `set(log.cache["exit"], ExtractPatterns(log.cache["output"], "^(?:Chunk ID: [^\\n]*\\n)?Wall time: [0-9.]+ seconds\\nProcess exited with code (?P<code>-?[0-9]+)(?:\\n|$)")["code"]) where log.cache["output"] != nil`,
       `set(log.cache["exit"], ExtractPatterns(log.cache["output"], "^Exit code: (?P<code>-?[0-9]+)\\n")["code"]) where log.cache["output"] != nil and log.cache["exit"] == nil`,
       `set(log.cache["wall"], ExtractPatterns(log.cache["output"], "^(?:Chunk ID: [^\\n]*\\n|Exit code: -?[0-9]+\\n)?Wall time: (?P<s>[0-9]+(?:\\.[0-9]+)?) seconds(?:\\n|$)")["s"]) where log.cache["output"] != nil`,
       `set(log.cache["process"], ExtractPatterns(log.cache["output"], "^(?:Chunk ID: [^\\n]*\\n)?Wall time: [0-9.]+ seconds\\nProcess running with session ID (?P<p>[0-9]+)(?:\\n|$)")["p"]) where log.cache["output"] != nil`,
-      `set(log.attributes["outcome"], "unknown") where log.cache["codex_shell"] == true`,
+      `set(log.attributes["outcome"], "unknown") where log.cache["is_codex_shell"] == true`,
       `set(log.attributes["outcome"], "running") where log.cache["process"] != nil`,
       `set(log.attributes["outcome"], "failure") where log.cache["exit"] != nil`,
       `set(log.attributes["outcome"], "success") where log.cache["exit"] == "0"`,
       // a poll names its process in its arguments, since the header of a
       // finished command names none.
       `set(log.cache["process"], String(Int(log.cache["args"]["session_id"]))) where log.cache["tool"] == "write_stdin" and log.cache["args"]["session_id"] != nil`,
-      {{ template "text" list "process_id" `log.cache["process"]` `^[0-9]{1,10}$` `log.cache["codex_shell"] == true` }}
+      {{ template "text" list "process_id" `log.cache["process"]` `^[0-9]{1,10}$` `log.cache["is_codex_shell"] == true` }}
       // the source's own failure is always a failure.
       `set(log.attributes["outcome"], "failure") where log.cache["success"] == "false"`,
 
       // how long the call took. for a Codex shell call it is the header's
       // wall time, which leaves out the wait for an approval.
-      {{ template "int" list "duration_ms" `log.cache["in"]["duration_ms"]` `log.cache["ev"] != nil and log.cache["approval"] != true and log.cache["hooks"] != true and log.cache["codex_shell"] != true` }}
+      {{ template "int" list "duration_ms" `log.cache["in"]["duration_ms"]` `log.cache["ev"] != nil and log.cache["is_approval"] != true and log.cache["is_hook_run"] != true and log.cache["is_codex_shell"] != true` }}
       `set(log.attributes["duration_ms"], Int(Double(log.cache["wall"]) * 1000.0)) where log.cache["wall"] != nil`,
 
       // a shell that Codex names decides the syntax, whatever the machine.
@@ -622,36 +622,36 @@ otelcol.processor.transform "normalize" {
       // Claude Code shortens a long value in tool_input, not in full_command.
       // an approval has no tool_input, and no command at all for PowerShell.
       `set(log.cache["cmd"], log.cache["ti"]["command"]) where log.cache["ti"]["command"] != nil`,
-      `set(log.cache["short"], true) where log.cache["cmd"] != nil`,
-      `set(log.cache["full"], log.cache["tp"]["full_command"]) where log.cache["shell"] != nil and (log.cache["tool"] == "Bash" or log.cache["approval"] == true) and log.cache["tp"]["full_command"] != nil`,
+      `set(log.cache["is_short"], true) where log.cache["cmd"] != nil`,
+      `set(log.cache["full"], log.cache["tp"]["full_command"]) where log.cache["shell"] != nil and (log.cache["tool"] == "Bash" or log.cache["is_approval"] == true) and log.cache["tp"]["full_command"] != nil`,
       `set(log.cache["cmd"], log.cache["full"]) where log.cache["full"] != nil`,
-      `delete_key(log.cache, "short") where log.cache["full"] != nil`,
+      `delete_key(log.cache, "is_short") where log.cache["full"] != nil`,
       `set(log.cache["cmd"], log.cache["args"]["cmd"]) where log.cache["shell"] != nil and log.cache["args"]["cmd"] != nil`,
       `set(log.cache["cmd"], log.cache["args"]["command"]) where log.cache["shell"] != nil and log.cache["args"]["command"] != nil and IsString(log.cache["args"]["command"])`,
       `set(log.cache["cmd"], log.cache["args"]["command"][2]) where log.cache["shell"] != nil and log.cache["args"]["command"] != nil and IsList(log.cache["args"]["command"]) and IsMatch(log.cache["args"]["command"][1], "^(?:-l?c|-[Cc]ommand)$")`,
       `set(log.attributes["action"], "unparsed") where log.cache["shell"] != nil`,
       `set(log.cache["c"], log.cache["cmd"]) where log.cache["shell"] != nil and log.cache["cmd"] != nil and IsString(log.cache["cmd"])`,
-      `set(log.cache["posix"], true) where log.cache["c"] != nil and log.cache["shell"] == "posix"`,
-      `set(log.cache["ps"], true) where log.cache["c"] != nil and log.cache["shell"] == "powershell"`,
+      `set(log.cache["is_posix"], true) where log.cache["c"] != nil and log.cache["shell"] == "posix"`,
+      `set(log.cache["is_powershell"], true) where log.cache["c"] != nil and log.cache["shell"] == "powershell"`,
       // whether the command may supply a program name. a statement that fails
       // leaves this unset, so no name is sent.
-      `set(log.cache["plain"], true) where log.cache["posix"] == true and IsMatch(log.cache["cmd"], {{ $grammarPosix | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPosix | quote }})`,
-      `set(log.cache["plain"], true) where log.cache["ps"] == true and IsMatch(log.cache["cmd"], {{ $grammarPs | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPs | quote }})`,
+      `set(log.cache["is_plain"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["cmd"], {{ $grammarPosix | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPosix | quote }})`,
+      `set(log.cache["is_plain"], true) where log.cache["is_powershell"] == true and IsMatch(log.cache["cmd"], {{ $grammarPs | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPs | quote }})`,
 
-      // "cut" marks a command whose end is not read: it was shortened before it
-      // arrived, or a step below discards everything from a point on. "trunc"
-      // marks the first of these.
-      `set(log.cache["trunc"], true) where log.cache["short"] == true and log.cache["c"] != nil and IsMatch(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$")`,
-      `set(log.cache["cut"], true) where log.cache["trunc"] == true`,
-      `replace_pattern(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$", " ") where log.cache["trunc"] == true`,
+      // "is_cut" marks a command whose end is not read: it was shortened before it
+      // arrived, or a step below discards everything from a point on.
+      // "is_truncated" marks the first of these.
+      `set(log.cache["is_truncated"], true) where log.cache["is_short"] == true and log.cache["c"] != nil and IsMatch(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$")`,
+      `set(log.cache["is_cut"], true) where log.cache["is_truncated"] == true`,
+      `replace_pattern(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$", " ") where log.cache["is_truncated"] == true`,
 
       // a lone carriage return ends a line in PowerShell, which also takes
       // typographic quotes and dashes for the plain ones.
       `replace_pattern(log.cache["c"], "\\r\\n", "\n") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "\\r", "\n") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "[\\x{2018}-\\x{201B}]", "'") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "[\\x{201C}-\\x{201E}]", "\"") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "[\\x{2013}-\\x{2015}]", "-") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "\\r", "\n") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{2018}-\\x{201B}]", "'") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{201C}-\\x{201E}]", "\"") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{2013}-\\x{2015}]", "-") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], "[\\x00-\\x08\\x0b-\\x1f]", " ") where log.cache["c"] != nil`,
       // the steps from here to the quote scan read quoted text and comments as
       // if they were code. a program name is taken only when they leave the
@@ -660,31 +660,31 @@ otelcol.processor.transform "normalize" {
 
       // line continuations. a comment does not continue, so its trailing
       // escape goes first.
-      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;&|()])#[^\\n]*?)\\\\+$", "${1}") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;&|()])#[^\\n]*?)\\\\+$", "${1}") where log.cache["is_posix"] == true`,
 {{- range until 2 }}
-      `replace_pattern(log.cache["c"], "(^|[^\\\\])((?:\\\\\\\\)*)\\\\\\n", "${1}${2}") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(^|[^\\\\])((?:\\\\\\\\)*)\\\\\\n", "${1}${2}") where log.cache["is_posix"] == true`,
 {{- end }}
-      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;|(){}])#[^\\n]*?)\\x60+$", "${1}") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "(^|[^\\x60])((?:\\x60\\x60)*)\\x60\\n", "${1}${2} ") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;|(){}])#[^\\n]*?)\\x60+$", "${1}") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "(^|[^\\x60])((?:\\x60\\x60)*)\\x60\\n", "${1}${2} ") where log.cache["is_powershell"] == true`,
 
       // here-strings and arithmetic, which only look like heredocs.
-      `replace_pattern(log.cache["c"], "<<<", " < ") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "\\$\\(\\([^()\"']*\\)\\)", "$$A") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "\\(\\([^()\\n\"']*\\)\\)", ":") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "<<<", " < ") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "\\$\\(\\([^()\"']*\\)\\)", "$$A") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "\\(\\([^()\\n\"']*\\)\\)", ":") where log.cache["is_posix"] == true`,
 
       // a shell that find runs with -exec is a wrapper to open.
 {{- range until 2 }}
-      `replace_pattern(log.cache["c"], "(?m)((?:^|[;&|({])[ \\t]*(?:[^ \\t\\n;&|'\"]*/)?find[ \\t](?:\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|[^\\n;&|\\\\'\"])*)[ \\t]-(?:exec|execdir|ok|okdir)[ \\t]+((?:[^ \\t\\n;&|'\"]*/)?(?:ba|z|da)?sh[ \\t])", "${1}\n${2}") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[;&|({])[ \\t]*(?:[^ \\t\\n;&|'\"]*/)?find[ \\t](?:\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|[^\\n;&|\\\\'\"])*)[ \\t]-(?:exec|execdir|ok|okdir)[ \\t]+((?:[^ \\t\\n;&|'\"]*/)?(?:ba|z|da)?sh[ \\t])", "${1}\n${2}") where log.cache["is_posix"] == true`,
 {{- end }}
 
       // open bash -c, sh -c, zsh -c, pwsh -Command and cmd /c wrappers. a script
       // with escapes inside double quotes is not taken for a shell builtin.
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\\.|[^"\\])*\\.` $wrapper | quote }})`,
-      `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\x60.|[^"\x60])*\x60.` $wrapper | quote }})`,
+      `set(log.cache["is_uncertain"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\\.|[^"\\])*\\.` $wrapper | quote }})`,
+      `set(log.cache["is_uncertain"], true) where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\x60.|[^"\x60])*\x60.` $wrapper | quote }})`,
 {{- range until 2 }}
       `replace_pattern(log.cache["c"], {{ printf `%s'([^']*)'%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], {{ printf `%s"((?:\\.|[^"\\])*)"%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], {{ printf `%s"((?:\x60.|[^"\x60])*)"%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `%s"((?:\\.|[^"\\])*)"%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `%s"((?:\x60.|[^"\x60])*)"%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["is_powershell"] == true`,
 {{- end }}
 
       // heredoc bodies, the first one left in each round. a terminator must be
@@ -693,65 +693,65 @@ otelcol.processor.transform "normalize" {
       // read whole leaves its "<<" behind, which cuts the command there.
 {{- range until 16 }}
       `delete_key(log.cache, "d") where log.cache["d"] != nil`,
-      `set(log.cache["d"], ExtractPatterns(log.cache["c"], {{ printf `%s<<-?[ \t]*\\?["']?(?P<d>[A-Za-z_][A-Za-z0-9_.-]*)` $scanPosix | quote }})["d"]) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?[A-Za-z_]")`,
+      `set(log.cache["d"], ExtractPatterns(log.cache["c"], {{ printf `%s<<-?[ \t]*\\?["']?(?P<d>[A-Za-z_][A-Za-z0-9_.-]*)` $scanPosix | quote }})["d"]) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?[A-Za-z_]")`,
       `replace_pattern(log.cache["d"], "\\.", "\\.") where log.cache["d"] != nil`,
-      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<-[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?\\t*", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["posix"] == true and log.cache["d"] != nil`,
-      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["posix"] == true and log.cache["d"] != nil`,
+      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<-[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?\\t*", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["is_posix"] == true and log.cache["d"] != nil`,
+      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["is_posix"] == true and log.cache["d"] != nil`,
 {{- end }}
-      `set(log.cache["cut"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<") and IsMatch(log.cache["c"], {{ $leftoverPosix | quote }})`,
-      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPosix | quote }}, "${1} ") where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<")`,
+      `set(log.cache["is_cut"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "<<") and IsMatch(log.cache["c"], {{ $leftoverPosix | quote }})`,
+      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPosix | quote }}, "${1} ") where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "<<")`,
 
       // PowerShell block comments and here-strings, found the same way.
 {{- range until 4 }}
-      `replace_pattern(log.cache["c"], {{ printf `(%s)<#[\s\S]*?#>` $scanPs | quote }}, "${1} ") where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#")`,
-      `replace_pattern(log.cache["c"], {{ printf `(%s)(?:@'[ \t]*\n[\s\S]*?\n'@|@"[ \t]*\n[\s\S]*?\n"@)` $scanPs | quote }}, "${1}$$Q") where log.cache["ps"] == true and IsMatch(log.cache["c"], "@[\"']")`,
+      `replace_pattern(log.cache["c"], {{ printf `(%s)<#[\s\S]*?#>` $scanPs | quote }}, "${1} ") where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "<#")`,
+      `replace_pattern(log.cache["c"], {{ printf `(%s)(?:@'[ \t]*\n[\s\S]*?\n'@|@"[ \t]*\n[\s\S]*?\n"@)` $scanPs | quote }}, "${1}$$Q") where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "@[\"']")`,
 {{- end }}
-      `set(log.cache["cut"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%") and IsMatch(log.cache["c"], {{ $leftoverPs | quote }})`,
-      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPs | quote }}, "${1} ") where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%")`,
+      `set(log.cache["is_cut"], true) where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%") and IsMatch(log.cache["c"], {{ $leftoverPs | quote }})`,
+      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPs | quote }}, "${1} ") where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%")`,
 
       // constructs whose words are not commands, and substitutions that nest
       // quotes or parentheses, which the steps below cannot follow.
-      `set(log.cache["uncertain"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\([^)]*[\"'(]")`,
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\x60[^\\x60]*[\"']")`,
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "(?:^|[;&|({\\n])[ \\t]*case[ \\t]|[@!+*?]\\([^)\\n]*\\|")`,
-      `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "(?i)(?:^|[;|{(\\n])[ \\t]*(?:switch|class|enum)\\b")`,
+      `set(log.cache["is_uncertain"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\([^)]*[\"'(]")`,
+      `set(log.cache["is_uncertain"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "\\x60[^\\x60]*[\"']")`,
+      `set(log.cache["is_uncertain"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "(?:^|[;&|({\\n])[ \\t]*case[ \\t]|[@!+*?]\\([^)\\n]*\\|")`,
+      `set(log.cache["is_uncertain"], true) where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "(?i)(?:^|[;|{(\\n])[ \\t]*(?:switch|class|enum)\\b")`,
 
       // a quoted or attached HTTP method still says what the request does.
       `replace_pattern(log.cache["c"], "((?:[ \\t]-[A-Za-z]*X|--request|--method|[ \\t]-(?i:me[a-z]*))[ \\t=:]*)[\"']((?i:get|post|put|patch|delete))[\"']", "${1}${2}") where log.cache["c"] != nil`,
 
       // substitutions inside double quotes, twice for one inside another.
 {{- range until 2 }}
-      `replace_pattern(log.cache["c"], {{ $liftPosix | quote }}, "${1}${2}${3}${4}${5}") where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\(|\\x60")`,
-      `replace_pattern(log.cache["c"], {{ $liftPs | quote }}, "${1}${2}${3}${4}") where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\(")`,
+      `replace_pattern(log.cache["c"], {{ $liftPosix | quote }}, "${1}${2}${3}${4}${5}") where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "\\$\\(|\\x60")`,
+      `replace_pattern(log.cache["c"], {{ $liftPs | quote }}, "${1}${2}${3}${4}") where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "\\$\\(")`,
 {{- end }}
 
-      `set(log.cache["kept"], true) where log.cache["c"] != nil and log.cache["c"] == log.cache["orig"]`,
+      `set(log.cache["is_unchanged"], true) where log.cache["c"] != nil and log.cache["c"] == log.cache["orig"]`,
 
       // quoted text and comments, scanned once from the left.
-      `replace_pattern(log.cache["c"], {{ printf `(^|[\s;&|()])(#)[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|%s|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\.` $dq | quote }}, "${1}${2}$$Q") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(^|[\\s;&|(){}])(#)[^\\n]*|\"(?:\\x60.|\"\"|[^\"\\x60])*\"|'(?:''|[^'])*'|\\x60.", "${1}${2}$$Q") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `(^|[\s;&|()])(#)[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|%s|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\.` $dq | quote }}, "${1}${2}$$Q") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "(^|[\\s;&|(){}])(#)[^\\n]*|\"(?:\\x60.|\"\"|[^\"\\x60])*\"|'(?:''|[^'])*'|\\x60.", "${1}${2}$$Q") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], "(^|[\\s;&|(){}])#\\$Q", "${1}") where log.cache["c"] != nil`,
-      `set(log.cache["cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[\"']")`,
+      `set(log.cache["is_cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[\"']")`,
       `replace_pattern(log.cache["c"], "(?s)[\"'].*$", " ") where log.cache["c"] != nil`,
 
       // a PowerShell line that ends in a comma or an operator goes on, and a
       // member call after a parenthesis is not a command.
-      `replace_pattern(log.cache["c"], "(?m)([,+=]|[ \\t]-(?:and|or|join|f))[ \\t]*\\n[ \\t]*", "${1} ") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "\\)\\.[A-Za-z_][A-Za-z0-9_.]*(?:\\([^()\\n]*\\))?", ")") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)([,+=]|[ \\t]-(?:and|or|join|f))[ \\t]*\\n[ \\t]*", "${1} ") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "\\)\\.[A-Za-z_][A-Za-z0-9_.]*(?:\\([^()\\n]*\\))?", ")") where log.cache["is_powershell"] == true`,
 
       // expansions, tests, arrays and hashtables, whose insides are not commands.
 {{- range until 2 }}
       `replace_pattern(log.cache["c"], "\\$\\{[^{}]*\\}", "$$V") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "@\\{(?:[^{}]|\\{[^{}]*\\})*\\}", "$$H") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "@\\{(?:[^{}]|\\{[^{}]*\\})*\\}", "$$H") where log.cache["is_powershell"] == true`,
 {{- end }}
-      `replace_pattern(log.cache["c"], "(?s)\\[\\[.*?\\]\\]", ":") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "([A-Za-z_][A-Za-z0-9_]*\\+?=)\\([^()]*\\)", "${1}$$A") where log.cache["posix"] == true`,
-      `set(log.cache["cut"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\{|\\[\\[|=\\(|\\(\\(")`,
-      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|\\[\\[|=\\(|\\(\\().*$", " ") where log.cache["posix"] == true`,
-      `set(log.cache["cut"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\{|@\\{")`,
-      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|@\\{).*$", " ") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?s)\\[\\[.*?\\]\\]", ":") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "([A-Za-z_][A-Za-z0-9_]*\\+?=)\\([^()]*\\)", "${1}$$A") where log.cache["is_posix"] == true`,
+      `set(log.cache["is_cut"], true) where log.cache["is_posix"] == true and IsMatch(log.cache["c"], "\\$\\{|\\[\\[|=\\(|\\(\\(")`,
+      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|\\[\\[|=\\(|\\(\\().*$", " ") where log.cache["is_posix"] == true`,
+      `set(log.cache["is_cut"], true) where log.cache["is_powershell"] == true and IsMatch(log.cache["c"], "\\$\\{|@\\{")`,
+      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|@\\{).*$", " ") where log.cache["is_powershell"] == true`,
       // an array expression runs what it holds, as a substitution does.
-      `replace_pattern(log.cache["c"], "@\\(", "$$(") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "@\\(", "$$(") where log.cache["is_powershell"] == true`,
 
       // command substitutions run commands, so they can set the action, but
       // they never supply a program name. the lines of one that has no
@@ -760,7 +760,7 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "([$<>]\\([^()\\n]*)\\n", "${1};") where log.cache["c"] != nil`,
 {{- end }}
       `set(log.cache["s"], log.cache["c"]) where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["s"], "\\x60([^\\x60]*)\\x60", "\n\x06${1}\n") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["s"], "\\x60([^\\x60]*)\\x60", "\n\x06${1}\n") where log.cache["is_posix"] == true`,
       `replace_pattern(log.cache["s"], "[$<>]\\(", "\n\x06") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["s"], "(?m)^[^\\x06\\n][^\\n]*$", "") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["s"], "(?m)^(\\x06[^()\\n]*)\\)[^\\n]*$", "${1}") where log.cache["c"] != nil`,
@@ -768,8 +768,8 @@ otelcol.processor.transform "normalize" {
 {{- range until 3 }}
       `replace_pattern(log.cache["c"], "[$<>]\\([^()]*\\)", "$$S") where log.cache["c"] != nil`,
 {{- end }}
-      `replace_pattern(log.cache["c"], "\\x60[^\\x60]*\\x60", "$$S") where log.cache["posix"] == true`,
-      `set(log.cache["cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\(|\\x60")`,
+      `replace_pattern(log.cache["c"], "\\x60[^\\x60]*\\x60", "$$S") where log.cache["is_posix"] == true`,
+      `set(log.cache["is_cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\(|\\x60")`,
       `replace_pattern(log.cache["c"], "(?s)(?:[$<>]\\(|\\x60).*$", " ") where log.cache["c"] != nil`,
       `set(log.cache["c"], Concat([log.cache["c"], log.cache["s"]], "\n\x07\n")) where log.cache["c"] != nil`,
 
@@ -783,14 +783,14 @@ otelcol.processor.transform "normalize" {
       // exit code 1 from Codex is a success when the call is one command, or one
       // pipeline, whose last command says "no match" or "differs" that way.
       // "x" is a copy of the command without its substitutions.
-      `set(log.cache["x"], log.cache["c"]) where log.cache["exit"] == "1" and log.cache["c"] != nil and log.cache["cut"] != true and log.cache["uncertain"] != true`,
+      `set(log.cache["x"], log.cache["c"]) where log.cache["exit"] == "1" and log.cache["c"] != nil and log.cache["is_cut"] != true and log.cache["is_uncertain"] != true`,
       `replace_pattern(log.cache["x"], "(?s)\\x07.*$", "") where log.cache["x"] != nil`,
       `replace_pattern(log.cache["x"], "\\|&", "|") where log.cache["x"] != nil`,
-      `replace_pattern(log.cache["x"], "(?m)(^|[;|{(=])([ \\t]*)&[ \\t]*", "${1}${2}") where log.cache["x"] != nil and log.cache["ps"] == true`,
+      `replace_pattern(log.cache["x"], "(?m)(^|[;|{(=])([ \\t]*)&[ \\t]*", "${1}${2}") where log.cache["x"] != nil and log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["x"], "\\|[ \\t\\n]+", "| ") where log.cache["x"] != nil`,
       `replace_pattern(log.cache["x"], "^[ \\t\\n]+|[ \\t\\n]+$", "") where log.cache["x"] != nil`,
-      `set(log.cache["chain"], true) where log.cache["x"] != nil and IsMatch(log.cache["x"], "&|;|\\|\\||\\n|[()]")`,
-      `set(log.cache["chain"], true) where log.cache["x"] != nil and log.cache["ps"] == true and IsMatch(log.cache["x"], "[{}]")`,
+      `set(log.cache["is_chain"], true) where log.cache["x"] != nil and IsMatch(log.cache["x"], "&|;|\\|\\||\\n|[()]")`,
+      `set(log.cache["is_chain"], true) where log.cache["x"] != nil and log.cache["is_powershell"] == true and IsMatch(log.cache["x"], "[{}]")`,
       `replace_pattern(log.cache["x"], "^.*\\|[ \\t]*", "") where log.cache["x"] != nil`,
       `replace_pattern(log.cache["x"], "^(?:(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n<>]*|time)[ \\t]+)+", "") where log.cache["x"] != nil`,
       `replace_pattern(log.cache["x"], "^[^ \\t\\n<>=]*[/\\\\]([^ \\t\\n\\\\/<>]+)", "${1}") where log.cache["x"] != nil`,
@@ -799,32 +799,32 @@ otelcol.processor.transform "normalize" {
 {{- end }}
       `replace_pattern(log.cache["x"], "^([A-Za-z0-9_.-]+)\\.(?i:exe|cmd|bat)([ \\t]|$)", "${1}${2}") where log.cache["x"] != nil`,
       `replace_pattern(log.cache["x"], {{ $gitOptions | quote }}, "git") where log.cache["x"] != nil`,
-      `set(log.attributes["outcome"], "success") where log.cache["x"] != nil and log.cache["chain"] != true and log.cache["success"] != "false" and IsMatch(log.cache["x"], "^(?:grep|rg|egrep|fgrep|find|diff|test|\\[|git[ \\t]+(?:diff|grep))(?:[ \\t<>]|$)")`,
+      `set(log.attributes["outcome"], "success") where log.cache["x"] != nil and log.cache["is_chain"] != true and log.cache["success"] != "false" and IsMatch(log.cache["x"], "^(?:grep|rg|egrep|fgrep|find|diff|test|\\[|git[ \\t]+(?:diff|grep))(?:[ \\t<>]|$)")`,
 
       `replace_pattern(log.cache["c"], "&&|\\|\\|", "\n") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)(^|[;|{(=])([ \\t]*)&[ \\t]*", "${1}${2}\x02") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "[{}]", "\n") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)(^|[;|{(=])([ \\t]*)&[ \\t]*", "${1}${2}\x02") where log.cache["is_powershell"] == true`,
+      `replace_pattern(log.cache["c"], "[{}]", "\n") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], ";;|;|\\||&", "\n") where log.cache["c"] != nil`,
 
       // strip what precedes the command word: keywords, assignments, wrappers.
       // an assignment ends at a redirection, which stays.
-      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|time(?:[ \\t]+-p)?(?:[ \\t]+|$)|(?:if|then|elif|else|while|until|do|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n<>]*))*[ \\t]*", "") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(?im)^(?:[ \\t]*(?:\\$[A-Za-z0-9_:.\\[\\]]+[ \\t]*[-+*/]?=|[(!]|(?:if|elseif|else|while|until|do|try|finally|catch|return)(?:[ \\t]+|$)|(?:if|elseif|while)\\())*[ \\t]*", "") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|time(?:[ \\t]+-p)?(?:[ \\t]+|$)|(?:if|then|elif|else|while|until|do|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n<>]*))*[ \\t]*", "") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?im)^(?:[ \\t]*(?:\\$[A-Za-z0-9_:.\\[\\]]+[ \\t]*[-+*/]?=|[(!]|(?:if|elseif|else|while|until|do|try|finally|catch|return)(?:[ \\t]+|$)|(?:if|elseif|while)\\())*[ \\t]*", "") where log.cache["is_powershell"] == true`,
 
       // reduce a path to the file name, then strip the words that run another
       // command. prefixes stack, as in env A=1 timeout 30 xargs -0 rm.
 {{- range until 3 }}
-      `replace_pattern(log.cache["c"], "(?m)^[^ \\t\\n\\x01\\x02\\x07<>=]*/([^ \\t\\n/<>]+)", "${1}") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)(?:[^ \\t\\n\\x07$\\[@<>=][^ \\t\\n\\x07<>=]*)?[\\\\/]([^ \\t\\n\\\\/<>]+)", "${1}${2}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^[^ \\t\\n\\x01\\x02\\x07<>=]*/([^ \\t\\n/<>]+)", "${1}") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)(?:[^ \\t\\n\\x07$\\[@<>=][^ \\t\\n\\x07<>=]*)?[\\\\/]([^ \\t\\n\\\\/<>]+)", "${1}${2}") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], {{ $stripPrefix | quote }}, "${1}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n<>]*(?:[ \\t]+|$|([<>])))+", "${1}") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n<>]*(?:[ \\t]+|$|([<>])))+", "${1}") where log.cache["is_posix"] == true`,
 {{- end }}
       `replace_pattern(log.cache["c"], "(?m)(?:[ \\t]*[)}])+[ \\t]*$", "") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)[ \\t]+$", "") where log.cache["c"] != nil`,
 
       // drop options ahead of subcommands. sc.exe keeps its extension, which
       // tells it apart from the alias.
-      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)((?i:sc\\.exe)(?:[ \\t]|$))", "${1}\x03${2}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)((?i:sc\\.exe)(?:[ \\t]|$))", "${1}\x03${2}") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^(\\x02?[A-Za-z0-9_.-]+)\\.(?i:exe|cmd|bat)([ \\t]|$)", "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], {{ $gitOptions | quote }}, "git") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^gh(?:[ \\t]+(?:-R|--repo)[ \\t]+[^ \\t\\n]+)+", "gh") where log.cache["c"] != nil`,
@@ -840,19 +840,18 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "(?m)^terraform(?:[ \\t]+-chdir=[^ \\t\\n]+)+", "terraform") where log.cache["c"] != nil`,
 
       // the call operator, and PowerShell lines that are expressions.
-      `replace_pattern(log.cache["c"], "(?m)^\\x02([^$ \\t\\n])", "${1}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^\\x02([^$ \\t\\n])", "${1}") where log.cache["is_powershell"] == true`,
       `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+((?:%s|%s)(?:[ \t<>]|$))` $deployer $direct | quote }}, "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], {{ $deployOptions | quote }}, "${1}${2}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["is_powershell"] == true`,
       // a value on its own, but not a program such as 7z.
-      `replace_pattern(log.cache["c"], "(?m)^(?:[$\\[@,+*=-]|[0-9]+\\.\\.|(?:0[xX][0-9A-Fa-f]+|[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[dDlL]?(?:[kKmMgGtTpP][bB])?(?:[^A-Za-z0-9_.\\n]|$))[^\\n]*$", "") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[$\\[@,+*=-]|[0-9]+\\.\\.|(?:0[xX][0-9A-Fa-f]+|[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[dDlL]?(?:[kKmMgGtTpP][bB])?(?:[^A-Za-z0-9_.\\n]|$))[^\\n]*$", "") where log.cache["is_powershell"] == true`,
       // input redirections first, so that an output after one is still seen.
-      `replace_pattern(log.cache["c"], "(?m)^(?:[0-9]*<[ \\t]*[^ \\t\\n<>]+[ \\t]*)+", "") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(?m)^[0-9]*>[^\\n]*$", "\x013:file.write") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[0-9]*<[ \\t]*[^ \\t\\n<>]+[ \\t]*)+", "") where log.cache["is_posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^[0-9]*>[^\\n]*$", "\x013:file.write") where log.cache["is_posix"] == true`,
 
-      // classify each line.
 {{- range $rules }}
-      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t<>][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where {{ if gt (len .) 3 }}log.cache["ps"] == true{{ else }}log.cache["c"] != nil{{ end }}`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t<>][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where {{ if gt (len .) 3 }}log.cache["is_powershell"] == true{{ else }}log.cache["c"] != nil{{ end }}`,
 {{- end }}
 
       // the highest class present names the call. class 5 is a line that no rule
@@ -866,20 +865,20 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["impact"], {{ get $impacts . | quote }}) where log.cache["action"] != nil and log.cache["impact"] == nil`,
 {{- end }}
       // what was cut off may do more than any class below.
-      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["cut"] == true`,
+      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["is_cut"] == true`,
       `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
 {{- range list "6" "7" }}
       `set(log.cache["action"], ExtractPatterns(log.cache["c"], "(?m)^\\x01{{ . }}:(?P<a>[a-z._-]+)$")["a"]) where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^\\x01{{ . }}:")`,
       `set(log.cache["impact"], {{ get $impacts . | quote }}) where log.cache["action"] != nil and log.cache["action"] != "other" and log.cache["impact"] == nil`,
 {{- end }}
       // a command that was not fully read may do more than the builtins show.
-      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["uncertain"] == true`,
+      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["is_uncertain"] == true`,
       `set(log.cache["action"], "shell.builtin") where log.cache["c"] != nil and log.cache["action"] == nil`,
       `set(log.cache["impact"], "none") where log.cache["action"] == "shell.builtin"`,
       `set(log.cache["impact"], "unknown") where log.cache["action"] == "other"`,
       // a shortened command keeps its action only when that is the largest
       // effect, since the missing part may do more than any other.
-      `set(log.cache["action"], "unparsed") where log.cache["trunc"] == true and log.cache["impact"] != "publish"`,
+      `set(log.cache["action"], "unparsed") where log.cache["is_truncated"] == true and log.cache["impact"] != "publish"`,
       `set(log.cache["impact"], "unknown") where log.cache["action"] == "unparsed"`,
       `set(log.attributes["action"], log.cache["action"]) where log.cache["action"] != nil`,
       `set(log.attributes["action_impact"], log.cache["impact"]) where log.cache["shell"] != nil and log.cache["impact"] != nil`,
@@ -889,7 +888,7 @@ otelcol.processor.transform "normalize" {
 
       // the program name of an unclassified command, only from a command that
       // passed the test above and was read to its end.
-      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["plain"] == true and log.cache["kept"] == true and log.cache["cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
+      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["is_plain"] == true and log.cache["is_unchanged"] == true and log.cache["is_cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
       `set(log.attributes["program"], log.cache["program"]) where log.cache["program"] != nil and IsMatch(log.cache["program"], "^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$") and IsMatch(log.cache["program"], "[A-Za-z]")`,
     ]
   }

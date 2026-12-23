@@ -13,6 +13,8 @@ configuration, no hook and no Alloy package.
 
 ## Data flow
 
+A record takes these steps from a tool to Loki:
+
 1. Claude Code and Codex send OTLP logs over HTTP to `127.0.0.1:43180`. Claude
    Code's settings and Codex's `[otel]` table set that address, and both tools'
    prompt and response logging is off.
@@ -73,6 +75,8 @@ empty string.
 
 ### Envelope
 
+These fields come before the ones that an event adds:
+
 | Field | Present | Meaning |
 | --- | --- | --- |
 | `schema_version` | always | `1` |
@@ -90,6 +94,8 @@ empty string.
 
 ### Events
 
+Each event comes from these source events and adds these fields:
+
 | `event` | Meaning | Claude Code source | Codex source | Added fields |
 | --- | --- | --- | --- | --- |
 | `model.request` | a model response with token counts | `api_request` | `sse_event` of a completed response with token counts | `outcome`, `model`, `effort`, `tokens_input_uncached`, `tokens_input_cache_read`, `tokens_input_cache_write`, `tokens_output`, `ttft_ms`; Codex only: `tokens_output_reasoning`; Claude Code only: `cost_usd`, `request_origin`, `subagent_type` |
@@ -105,6 +111,8 @@ empty string.
 | `hook.run` | the hooks of one hook event finished | `hook_execution_complete` | none | `outcome`, `hook_event`, `blocking_count`, `failure_count` |
 
 ### Values
+
+These fields hold the same values for both tools, except where a tool is named:
 
 - **Tokens and cost.** The three input fields never overlap, so total input is
   their sum. `tokens_output_reasoning` is part of `tokens_output`. `cost_usd`
@@ -157,6 +165,8 @@ repositories with the same name under different owners count as one. A
 
 ### Version rule
 
+Whether `schema_version` rises depends on the kind of change:
+
 - Adding a field, an event or a value to a listed set keeps the version, and so
   does giving a name to a tool or command that was `other`. A query therefore
   keeps an unknown value as its own group instead of dropping it.
@@ -167,8 +177,8 @@ repositories with the same name under different owners count as one. A
 
 ### OpenTelemetry names
 
-The records do not use the `gen_ai` semantic conventions' names. These are the
-ones that mean the same, for a dashboard or an export that expects them.
+The records do not use the `gen_ai` semantic conventions' names. For a
+dashboard or an export that expects them, these mean the same:
 
 | `gen_ai` attribute | Field |
 | --- | --- |
@@ -193,6 +203,8 @@ named `area.verb`. `action_area` is the part before the dot, left out for
 both agents, for example `Read` is `file.read`. MCP tools are recognized first,
 so their names never match the table.
 
+The table names the other tools by what they do:
+
 | Tools that | `action` | `tool_kind` | `action_impact` |
 | --- | --- | --- | --- |
 | read or list files | `file.read`, `file.list` | `file` | `inspect` |
@@ -216,6 +228,8 @@ names it. Alloy first opens `bash -c`, `sh -c`, `zsh -c`, `pwsh -Command` and
 matching. The order also sets `action_impact`: `publish`, `commit`, `change`,
 `verify` for test or build, `unknown` for unclassified, `inspect` for inspect or
 read, and `none` for a shell builtin.
+
+The kinds rank in this order, the largest effect first:
 
 | Order | Kind | Actions |
 | --- | --- | --- |
@@ -358,8 +372,8 @@ one looked up by `thread_id` over a fixed 14 days, then `unattributed`, so no
 token or call is dropped.
 
 Each sums `tokens_output`. For another token field, or for cost, replace it in
-both places where it is unwrapped; cost is `cost_usd`, which the event filter
-already covers. A thread that reported several repositories belongs to the
+both `keep` and `unwrap`, on each of the two lines that hold them. Cost is
+`cost_usd`, which the event filter already covers. A thread that reported several repositories belongs to the
 latest one.
 
 By repository:
@@ -461,14 +475,14 @@ sum by (session_id) (
 
 ## Set up a machine
 
-Do these steps on `axmb` or `axpc`. An apply places the files and starts
-nothing.
+An apply places the files and starts nothing. To start collecting, do these
+steps on `axmb` or `axpc`:
 
 1. [Apply the dotfiles](./installation/install-command.md), then install Alloy
    with [Homebrew](./installation/homebrew.md) or
    [WinGet](./installation/winget.md). Do not start the service that either
    package offers.
-2. In Grafana Cloud, create an access policy for this machine with only the
+2. Create an access policy in Grafana Cloud for this machine with only the
    `logs:write` scope, and a token for it.
 3. [Create the credential file](#the-credential-file).
 4. Register Alloy, which also starts it now and at every later login:
@@ -526,6 +540,8 @@ longer exists.
 `~/.config/alloy/grafana-cloud.json` holds the destination and token. It is not
 managed by chezmoi and never enters the repository. Alloy does not start without
 it, so a machine without the file uploads nothing.
+
+The file has these keys:
 
 | Key | Value |
 | --- | --- |
@@ -602,6 +618,8 @@ changes `HOME`. The Windows access rules on the credential are checked only on
 Windows.
 
 ## Limits
+
+The records and the counts made from them have these limits:
 
 - Alloy keeps unsent records in memory only and retries for the exporter's
   default time, a few minutes. Records are lost when the machine stays offline
