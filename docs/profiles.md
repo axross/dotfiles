@@ -86,11 +86,11 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.config/karabiner/karabiner.json`. Both Macs also receive
-`~/.agents/docs/mobile-devices.md`, making thirty files and twelve procedures
-on each. That shared guide owns simulator and emulator use on a Mac: the
-dedicated devices, the limit of one guarded device at a time and the use of other
-named devices. It is linked from both Macs’ indexes and agreements. Each Mac
-keeps its own local device records. Windows ignores the guide, preserving any unrelated file
+`~/.agents/docs/mobile-devices.md`, making thirty common and macOS files and
+twelve procedures on each. That shared guide owns simulator and emulator use on a
+Mac: the dedicated devices, the limit of one guarded device at a time and the use
+of other named devices. It is linked from both Macs’ indexes and agreements. Each
+Mac keeps its own local device records. Windows ignores the guide, preserving any unrelated file
 already at that path. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
@@ -103,8 +103,8 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twenty-five common payloads, making twenty-eight files and eleven
-procedures. Its
+PowerShell 5.1), to the twenty-five common payloads, making twenty-eight common
+and Windows files and eleven procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,
@@ -114,6 +114,20 @@ for owner-managed identity, signing and host settings. Git for Windows supplies
 Bash for the managed `.sh` files. Claude's Windows status line uses its
 supplied JSON usage values. [Windows setup](./setting-up-a-machine.md#windows)
 covers machine-local configuration adoption.
+
+The two private machines, `axmb` and `axpc`, also receive the files of
+[agent usage telemetry](./agent-usage-telemetry.md):
+
+- `~/.config/alloy/config.alloy`, the Grafana Alloy configuration.
+- The owner script, `~/.config/alloy/agent-usage.sh` or `agent-usage.ps1`.
+- The Codex hook, `~/.codex/hooks/report-repository.sh` or `.ps1`.
+- On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
+
+That makes thirty-four managed files on `axmb` and thirty-one on `axpc`, while
+`pbmb` stays at thirty. The credential file beside the configuration and
+`~/.codex/hooks.json` are not managed. On `axmb` the Brewfile also declares
+`grafana-alloy`, and `~/.claude/settings.json` and `~/.codex/config.toml` on both
+private machines send telemetry to the local Alloy.
 
 Chezmoi deploys both profiles from one shared body,
 `config/.powershell/profile.ps1`; each profile source is a one-line template
@@ -180,6 +194,7 @@ The modifier manages these common preferences:
 | Desktop worktrees | `worktree-auto-cleanup-enabled` is false, so Codex Desktop's automatic worktree cleanup is off; its archive clean-up is separate ([why](./contributing/ai-agents/child-sessions.md#worktree-location-decision-of-2026-12-22)). |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
+| Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
 
 Prior work-Mac font overrides and Windows theme and link overrides are removed.
 The enabled plugins come from these sources:
@@ -243,6 +258,9 @@ selection and apply validation use this registry. Define its identity and
 agreement data, and use the skills CLI on that machine to generate its global
 lockfile. Record the CLI output without editing its JSON. Define any changed
 platform targets in `.chezmoiignore` and document the deployed paths here.
+Decide whether it sends [agent usage telemetry](./agent-usage-telemetry.md):
+`.chezmoiignore`, the Claude settings template, the Codex helper and the
+Brewfile name the machines that do.
 
 Several pages and templates spell the machine names out instead of reading the
 registry, so a new machine is not complete until each one lists it. Update the

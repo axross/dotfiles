@@ -16,10 +16,12 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the twenty-five common files plus five files on each Mac, or three
-additional files on Windows, against the
+additional files on Windows, and the telemetry files (four on `axmb`, three on
+`axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has thirty entries on each Mac and twenty-eight on `axpc`.
+list has thirty-four entries on `axmb`, thirty on `pbmb` and thirty-one on
+`axpc`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
@@ -27,7 +29,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 30 for each Mac and 28 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 34 for `axmb`, 30 for `pbmb` and 31 for `axpc`.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
 For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
@@ -69,6 +71,8 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
 check that its directory is `0700` and that both Claude scripts are `0755`
 (`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
+`.agents/docs/mobile-devices.md`, `.codex/hooks/report-repository.sh`,
+`.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
 none of them appears in `managed`.
 

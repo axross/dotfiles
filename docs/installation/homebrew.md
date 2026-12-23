@@ -8,7 +8,10 @@ description: Install or update the macOS packages declared in the applied Brewfi
 
 The machine owner runs Homebrew after applying configuration on macOS.
 Install Homebrew and chezmoi first using [machine setup](../setting-up-a-machine.md).
-The managed `~/Brewfile` includes chezmoi for subsequent updates.
+The managed `~/Brewfile` includes chezmoi for subsequent updates. On `axmb` it
+also declares `grafana-alloy`, for
+[agent usage telemetry](../agent-usage-telemetry.md). Do not start its Homebrew
+service; the telemetry owner script runs Alloy.
 
 Inspect that file, then install and update its entries:
 
