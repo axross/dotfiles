@@ -167,7 +167,7 @@ are built this way:
 
 - The path goes through `AppData/Local/mise/installs/gh/latest`, which mise
   keeps pointing at an installed `gh`, so it survives an upgrade. On `axpc` it
-  was a directory junction on 2026-12-23. `!gh auth git-credential` was
+  was a directory junction on 2026-12-23 (mise 2026.12.6). `!gh auth git-credential` was
   rejected: it depends on `PATH` and on the mise shim, which resolves
   per-directory configuration.
 - The path starts at chezmoi's `homeDir`, not `destDir`, because a scratch

@@ -136,16 +136,16 @@ The [deployment inventory](./profiles.md#deployed-files) lists the files for `ax
 The managed Git configuration includes `~/.gitconfig.local` after common
 settings, and the managed SSH configuration reads `~/.ssh/config.local`
 before shared host defaults. These local files hold the owner's identity,
-signing setup, credential helpers for hosts other than GitHub and private host
-settings. Keep them outside the public source tree. Prepare them before the
+signing setup, private host settings and credential helpers for hosts other
+than GitHub. Keep them outside the public source tree. Prepare them before the
 first apply.
 
 After that include, the managed Git configuration sets the credential helper
 for `https://github.com` and `https://gist.github.com` to the mise-managed
 `gh`, so the local file's helpers for those two hosts have no effect
 ([why](./profiles.md#github-credential-helper-on-windows)). Do not run
-`gh auth setup-git` on Windows. It rewrites the managed entries, with
-backslashes and with the path of the `gh.exe` that ran, so `~/.gitconfig`
+`gh auth setup-git` on Windows. It rewrites the managed entries (gh 2.108.0),
+with backslashes and with the path of the `gh.exe` that ran, so `~/.gitconfig`
 drifts either way, and a versioned path there breaks Git's GitHub
 authentication again at the next `gh` upgrade. If it was run, read
 `chezmoi diff "$HOME/.gitconfig"`, then run `chezmoi apply "$HOME/.gitconfig"`
@@ -169,8 +169,8 @@ applying, run `git check-ignore -v` in a repository with an example path from
 each set to verify the effective rules.
 
 On a new machine, create the local files with the intended identity, signing
-key, signing program where needed, credential helpers for hosts other than
-GitHub and SSH hosts. Supply the
+key, signing program where needed, SSH hosts and credential helpers for hosts
+other than GitHub. Supply the
 actual keys through the machine owner's normal setup. For example, set Git
 values in the local file using `git config --file "$HOME/.gitconfig.local"`
 with `user.name`, `user.email` and the intended signing configuration. Confirm

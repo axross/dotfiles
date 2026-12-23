@@ -156,10 +156,13 @@ identity or signing value appears. On Windows, the managed Git and SSH entry
 files include `~/.gitconfig.local` and `~/.ssh/config.local`; render shows the
 include lines, and the local files are the machine owner's to check.
 
-Check the rendered Git credential entries for each selected machine. `--file`
-follows no include, so the query reads only the rendered file:
+Check the rendered Git credential entries for each selected machine, in the
+file the scratch apply wrote. `--file` follows no include, so the query reads
+only that file. A missing file also prints nothing and returns `rc=1`, so test
+for it first:
 
 ```bash
+test -f "$check_home/.gitconfig" || echo "no rendered .gitconfig"
 git config --file "$check_home/.gitconfig" --get-regexp '^(include|credential)\.'
 echo "rc=$?"
 ```
