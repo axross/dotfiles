@@ -156,4 +156,17 @@ identity or signing value appears. On Windows, the managed Git and SSH entry
 files include `~/.gitconfig.local` and `~/.ssh/config.local`; render shows the
 include lines, and the local files are the machine owner's to check.
 
+Check the rendered Git credential entries for each selected machine. `--file`
+follows no include, so the query reads only the rendered file:
+
+```bash
+git config --file "$check_home/.gitconfig" --get-regexp '^(include|credential)\.'
+echo "rc=$?"
+```
+
+For `axpc`, expect the `include.path` line first, then for
+`https://github.com` and for `https://gist.github.com` an empty `helper` and
+then the `gh` helper under `mise/installs/gh/latest`. For `axmb` and `pbmb`,
+expect no line and `rc=1`.
+
 Back to [Testing](./index.md).

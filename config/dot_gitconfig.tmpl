@@ -21,6 +21,14 @@
 
 [include]
 	path = ~/.gitconfig.local
+
+[credential "https://github.com"]
+	helper =
+	helper = !'{{ .chezmoi.homeDir }}/AppData/Local/mise/installs/gh/latest/bin/gh.exe' auth git-credential
+
+[credential "https://gist.github.com"]
+	helper =
+	helper = !'{{ .chezmoi.homeDir }}/AppData/Local/mise/installs/gh/latest/bin/gh.exe' auth git-credential
 {{- else }}
 
 [user]
