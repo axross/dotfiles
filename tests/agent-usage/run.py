@@ -234,10 +234,15 @@ class Batch:
             "attributes": attributes({"never": "never"}),
         }
         url = "https://never.example.invalid/schema"
+        entity = {"schemaUrl": url, "type": "never-type", "idKeys": ["never-id"], "descriptionKeys": ["never-key"]}
         return {
             "resourceLogs": [
                 {
-                    "resource": {"attributes": attributes(json.loads(key))},
+                    "resource": {
+                        "attributes": attributes(json.loads(key)),
+                        "entityRefs": [entity],
+                        "droppedAttributesCount": 1,
+                    },
                     "schemaUrl": url,
                     "scopeLogs": [{"scope": scope, "schemaUrl": url, "logRecords": records}],
                 }

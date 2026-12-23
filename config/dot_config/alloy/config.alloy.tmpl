@@ -718,6 +718,14 @@ otelcol.processor.transform "seal" {
   }
 
   output {
+    logs = [otelcol.processor.groupbyattrs.rebuild.input]
+  }
+}
+
+// A resource can also carry entity references, which no OTTL statement reaches.
+// With no keys, this builds every resource anew from its attributes alone.
+otelcol.processor.groupbyattrs "rebuild" {
+  output {
     logs = [otelcol.exporter.otlphttp.grafana_cloud.input]
   }
 }
