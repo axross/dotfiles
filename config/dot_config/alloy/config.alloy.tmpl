@@ -298,13 +298,89 @@
   (list "SubagentStart" "subagent.run")
 -}}
 
+{{- /*
+  tools of a GitHub connector, by the action of the gh command with the same
+  effect: pull requests and issues created, changed, commented, reviewed, made
+  ready or merged. any other tool stays mcp.call.
+*/ -}}
+{{- $connector := list
+  (list "github.pr.create" `create_pull_request`)
+  (list "github.pr.update" `update_pull_request|update_pull_request_branch|mark_pull_request_ready_for_review|convert_pull_request_to_draft|label_pr|request_pull_request_reviewers|remove_pull_request_reviewers`)
+  (list "github.pr.merge" `merge_pull_request|enable_auto_merge`)
+  (list "github.pr.comment" `reply_to_review_comment|add_reply_to_pull_request_comment|update_review_comment`)
+  (list "github.pr.review" `add_review_to_pr|create_pull_request_review|pull_request_review_write|submit_pending_pull_request_review|add_comment_to_pending_review`)
+  (list "github.issue.create" `create_issue`)
+  (list "github.issue.update" `update_issue|add_issue_assignees|remove_issue_assignees|add_issue_labels|remove_issue_label|lock_issue_conversation|unlock_issue_conversation`)
+  (list "github.issue.comment" `add_comment_to_issue|add_issue_comment|update_issue_comment`)
+-}}
+
 {{- $claudeEvents := `claude_code\.(?:api_request|api_error|tool_result|tool_decision|skill_activated|subagent_completed|compaction|hook_execution_complete)` -}}
 {{- /* the last two are the Codex hook's own events, which the hook script sends. */ -}}
 {{- $codexEvents := `codex\.(?:sse_event|turn_cost|tool_result|tool_decision|skill_invocation|api_request|websocket_connect)|SessionStart|SubagentStart` -}}
-{{- $listed := `^(?:model\.request|model\.error|usage\.cost|tool\.call|tool\.wrapper|tool\.approval|skill\.use|subagent\.run|session\.context|context\.compact|hook\.run)$` -}}
+{{- $listed := `^(?:model\.request|model\.error|usage\.cost|tool\.call|tool\.wrapper|tool\.approval|skill\.use|subagent\.run|session\.context|context\.compact|hook\.run|usage\.attributed|skill\.file|task\.session)$` -}}
 {{- $id := `^[A-Za-z0-9_-]{1,128}$` -}}
 {{- $name := `^[A-Za-z0-9_.:-]{1,128}$` -}}
 {{- $version := `^[0-9A-Za-z.+_-]{1,64}$` -}}
+{{- $eventID := `^[A-Za-z0-9_.:|-]{1,128}$` -}}
+{{- $repository := `^[a-z0-9_.-]{1,100}$` -}}
+{{- $model := `^[A-Za-z0-9._:\[\]-]{1,100}$` -}}
+{{- $phase := `^(?:planning_research|implementation|review|delivery)$` -}}
+
+{{- /*
+  the senders' events: the source event and the schema event. then the fields
+  that each event carries, under the schema's own names: name, pattern for text,
+  and the events that carry it. "timed" is every event but the issue job's.
+*/ -}}
+{{- $sent := list
+  (list "agent_usage.request" "usage.attributed")
+  (list "agent_usage.compact" "context.compact")
+  (list "agent_usage.skill_file" "skill.file")
+  (list "agent_usage.task" "task.session")
+-}}
+{{- $every := `log.cache["kind"] != nil` -}}
+{{- $timed := `log.cache["is_timed"] == true` -}}
+{{- $request := `log.cache["kind"] == "usage.attributed"` -}}
+{{- /* "kind" is set only for a sender's record, never for a tool's own. */ -}}
+{{- $compaction := `log.cache["kind"] == "context.compact"` -}}
+{{- $skill := `log.cache["kind"] == "skill.file"` -}}
+{{- $body := `log.cache["kind"] == "skill.file" and log.attributes["file_kind"] == "body"` -}}
+{{- $task := `log.cache["kind"] == "task.session"` -}}
+{{- $senderTexts := list
+  (list "thread_id" $id $timed)
+  (list "session_id" $id $every)
+  (list "event_id" $eventID $timed)
+  (list "request_at" `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$` $timed)
+  (list "repository" $repository $timed)
+  (list "phase" $phase $timed)
+  (list "request_origin" `^(?:main|subagent|compact|approval_review)$` $request)
+  (list "subagent_type" $name $request)
+  (list "model" $model $request)
+  (list "effort" `^[a-z]{1,16}$` $request)
+  (list "cost_basis" `^list_price$` $request)
+  (list "trigger" `^(?:auto|manual)$` $compaction)
+  (list "outcome" `^success$` $compaction)
+  (list "skill_name" $name $skill)
+  (list "file_kind" `^(?:body|reference)$` $skill)
+  (list "file_name" `^[A-Za-z0-9_.-]{1,125}\.(?i:md)$` $skill)
+  (list "task_repository" $repository $task)
+  (list "complexity" `^(?:Low|Moderate|High|Ultra)$` $task)
+  (list "task_machine" `^(?:axmb|axpc)$` $task)
+-}}
+{{- $senderCounts := list
+  (list "tokens_input_uncached" $request)
+  (list "tokens_input_cache_read" $request)
+  (list "tokens_input_cache_write" $request)
+  (list "tokens_output" $request)
+  (list "tokens_output_reasoning" $request)
+  (list "tokens_before" $compaction)
+  (list "tokens_after" $compaction)
+  (list "file_bytes" $skill)
+  (list "compaction_count" $skill)
+  (list "reference_count" $body)
+  (list "reference_bytes" $body)
+  (list "task_number" $task)
+  (list "session_tasks" $task)
+-}}
 {{- $keys := list
   "schema_version" "event" "agent" "machine" "source_event" "thread_id" "session_id" "event_id"
   "agent_version" "repository" "outcome" "duration_ms"
@@ -313,7 +389,10 @@
   "error_scope" "error_phase" "status_code" "attempts"
   "tool_name" "tool_kind" "action" "action_area" "action_impact" "program" "mcp_server" "mcp_tool"
   "process_id" "decision" "decision_source" "skill_name"
-  "trigger" "tokens_before" "tokens_after" "hook_event" "blocking_count" "failure_count" -}}
+  "trigger" "tokens_before" "tokens_after" "hook_event" "blocking_count" "failure_count"
+  "phase" "request_at" "cost_basis" "file_kind" "file_name" "file_bytes" "compaction_count"
+  "reference_count" "reference_bytes" "task_repository" "task_number" "complexity"
+  "task_machine" "session_tasks" -}}
 
 {{- /*
   set(<output>, <source>) only for a string that matches the pattern, so a field
@@ -381,11 +460,15 @@ otelcol.processor.transform "normalize" {
       `set(instrumentation_scope.schema_url, "")`,
       `keep_keys(instrumentation_scope.attributes, [])`,
 
+      // the Claude Code mod, the Codex usage hook and the issue job post their
+      // own events under this resource name. only the rules at the end read them.
+      `set(log.cache["is_sender"], true) where resource.attributes["service.name"] == "agent-usage-sender"`,
+
       // the source event. Claude Code carries it in the body, Codex and its
       // hook in event.name.
-      `set(log.cache["src"], log.cache["body"]) where IsString(log.cache["body"]) and IsMatch(log.cache["body"], {{ printf "^%s$" $claudeEvents | quote }})`,
+      `set(log.cache["src"], log.cache["body"]) where log.cache["is_sender"] != true and IsString(log.cache["body"]) and IsMatch(log.cache["body"], {{ printf "^%s$" $claudeEvents | quote }})`,
       `set(log.cache["agent"], "claude-code") where log.cache["src"] != nil`,
-      `set(log.cache["src"], log.cache["in"]["event.name"]) where log.cache["agent"] == nil and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], {{ printf "^(?:%s)$" $codexEvents | quote }})`,
+      `set(log.cache["src"], log.cache["in"]["event.name"]) where log.cache["is_sender"] != true and log.cache["agent"] == nil and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], {{ printf "^(?:%s)$" $codexEvents | quote }})`,
       `set(log.cache["agent"], "codex") where log.cache["agent"] == nil and log.cache["src"] != nil`,
 
       // the tool of a tool event. Codex puts every top-level tool in the
@@ -434,17 +517,17 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["id"], log.cache["in"]["call_id"]) where log.cache["agent"] == "codex" and log.cache["is_tool_event"] == true and log.cache["in"]["call_id"] != nil`,
       `set(log.cache["id"], log.cache["in"]["turn.id"]) where log.cache["ev"] == "usage.cost"`,
       `set(log.cache["id"], String(log.cache["id"])) where log.cache["id"] != nil`,
-      {{ template "text" list "event_id" `log.cache["id"]` `^[A-Za-z0-9_.:|-]{1,128}$` `log.cache["ev"] != nil` }}
+      {{ template "text" list "event_id" `log.cache["id"]` $eventID `log.cache["ev"] != nil` }}
 
       // repository: derived by Claude Code, or reported by the Codex hook. a
       // "repository" attribute that a project sets for itself is never read.
       `set(log.cache["repository"], log.cache["in"]["vcs.repository.name"]) where log.cache["agent"] == "claude-code"`,
       `set(log.cache["repository"], log.cache["in"]["repository"]) where log.cache["src"] == "SessionStart" or log.cache["src"] == "SubagentStart"`,
       `set(log.cache["repository"], ToLowerCase(log.cache["repository"])) where IsString(log.cache["repository"])`,
-      {{ template "text" list "repository" `log.cache["repository"]` `^[a-z0-9_.-]{1,100}$` `log.cache["ev"] != nil` }}
+      {{ template "text" list "repository" `log.cache["repository"]` $repository `log.cache["ev"] != nil` }}
 
       `set(log.cache["is_model_event"], true) where log.cache["ev"] == "model.request" or log.cache["ev"] == "model.error" or log.cache["ev"] == "usage.cost"`,
-      {{ template "text" list "model" `log.cache["in"]["model"]` `^[A-Za-z0-9._:\[\]-]{1,100}$` `log.cache["is_model_event"] == true` }}
+      {{ template "text" list "model" `log.cache["in"]["model"]` $model `log.cache["is_model_event"] == true` }}
       {{ template "text" list "effort" `log.cache["in"]["effort"]` `^[a-z]{1,16}$` `log.cache["is_model_event"] == true and log.cache["agent"] == "claude-code"` }}
       {{ template "text" list "effort" `log.cache["in"]["model_reasoning_effort"]` `^[a-z]{1,16}$` `log.cache["is_model_event"] == true and log.cache["agent"] == "codex"` }}
       {{ template "text" list "effort" `log.cache["in"]["reasoning_effort"]` `^[a-z]{1,16}$` `log.cache["ev"] == "usage.cost"` }}
@@ -514,6 +597,10 @@ otelcol.processor.transform "normalize" {
       `set(log.attributes["outcome"], "failure") where log.attributes["failure_count"] != nil and log.attributes["failure_count"] > 0`,
       {{ template "int" list "duration_ms" `log.cache["in"]["total_duration_ms"]` `log.cache["is_hook_run"] == true` }}
 
+      // the phase of the work, which the mod adds to Claude Code's records.
+      `set(log.cache["is_phased"], true) where log.cache["agent"] == "claude-code" and (log.cache["ev"] == "model.request" or log.cache["ev"] == "tool.call" or log.cache["ev"] == "skill.use" or log.cache["ev"] == "subagent.run" or log.cache["ev"] == "context.compact")`,
+      {{ template "text" list "phase" `log.cache["in"]["plugin_attr.phase"]` $phase `log.cache["is_phased"] == true` }}
+
       `set(log.attributes["tool_name"], log.cache["tool"]) where log.cache["tool"] != nil`,
       `set(log.cache["qualified"], Concat([log.cache["ns"], log.cache["tool"]], ".")) where log.cache["ns"] != nil and log.cache["tool"] != nil`,
       `delete_key(log.attributes, "tool_name") where log.cache["ns"] != nil`,
@@ -573,6 +660,22 @@ otelcol.processor.transform "normalize" {
       `set(log.attributes["action"], "mcp.call") where log.attributes["mcp_server"] != nil`,
       `set(log.attributes["tool_kind"], "mcp") where log.attributes["mcp_server"] != nil`,
       `set(log.attributes["action_impact"], "unknown") where log.attributes["mcp_server"] != nil`,
+
+      // a GitHub connector's call takes the name of the gh command with the same
+      // effect. Codex reaches its connectors through one server, and names the
+      // app in the tool or in the tool's namespace.
+      `set(log.cache["gh"], log.cache["mcp_tool"]) where log.attributes["mcp_server"] != nil and IsMatch(log.attributes["mcp_server"], "(?i)^(?:github|claude[._ ]ai[_ ]github|plugin[_:]github[_:]github)$")`,
+      `set(log.cache["gh"], ExtractPatterns(Concat([log.cache["ns"], log.cache["mcp_tool"]], "|"), "^(?:mcp__codex_apps__github\\|_?(?:github[._])?|[^|]*\\|(?:mcp__codex_apps__)?github[._]_?)(?P<t>[a-z_]+)$")["t"]) where log.attributes["mcp_server"] == "codex_apps" and log.cache["mcp_tool"] != nil`,
+      // one tool of GitHub's own server both creates and changes issues.
+      `set(log.cache["method"], ParseJSON(log.cache["in"]["tool_input"])["method"]) where log.cache["gh"] == "issue_write" and IsString(log.cache["in"]["tool_input"])`,
+      `set(log.cache["method"], ParseJSON(log.cache["in"]["arguments"])["method"]) where log.cache["gh"] == "issue_write" and IsString(log.cache["in"]["arguments"])`,
+      `set(log.cache["gh"], "create_issue") where log.cache["gh"] == "issue_write" and log.cache["method"] == "create"`,
+      `set(log.cache["gh"], "update_issue") where log.cache["gh"] == "issue_write" and log.cache["method"] == "update"`,
+{{- range $connector }}
+      `set(log.cache["connector"], {{ index . 0 | quote }}) where log.cache["gh"] != nil and IsMatch(log.cache["gh"], {{ printf "^(?:%s)$" (index . 1) | quote }})`,
+{{- end }}
+      `set(log.attributes["action"], log.cache["connector"]) where log.cache["connector"] != nil`,
+      `set(log.attributes["action_impact"], "publish") where log.cache["connector"] != nil`,
 
       // the command of a shell call. it stays in the cache and is never set on
       // the record.
@@ -893,6 +996,28 @@ otelcol.processor.transform "normalize" {
       // passed the test above and was read to its end.
       `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["is_plain"] == true and log.cache["is_unchanged"] == true and log.cache["is_cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
       `set(log.attributes["program"], log.cache["program"]) where log.cache["program"] != nil and IsMatch(log.cache["program"], "^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$") and IsMatch(log.cache["program"], "[A-Za-z]")`,
+
+      // the senders' own events. each names the fields as the schema does, and
+      // only those listed for its event are read. the request and compaction
+      // events are Codex's; the others name their tool.
+      `set(log.cache["sent"], log.cache["in"]["event.name"]) where log.cache["is_sender"] == true and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], "^agent_usage\\.(?:request|compact|skill_file|task)$")`,
+      `set(log.cache["who"], log.cache["in"]["agent"]) where log.cache["sent"] != nil and (log.cache["in"]["agent"] == "codex" or log.cache["in"]["agent"] == "claude-code")`,
+      `delete_key(log.cache, "who") where (log.cache["sent"] == "agent_usage.request" or log.cache["sent"] == "agent_usage.compact") and log.cache["who"] != "codex"`,
+{{- range $sent }}
+      `set(log.cache["kind"], {{ index . 1 | quote }}) where log.cache["who"] != nil and log.cache["sent"] == {{ index . 0 | quote }}`,
+{{- end }}
+      `set(log.attributes["event"], log.cache["kind"]) where log.cache["kind"] != nil`,
+      `set(log.attributes["schema_version"], 1) where log.cache["kind"] != nil`,
+      `set(log.attributes["source_event"], log.cache["sent"]) where log.cache["kind"] != nil`,
+      `set(log.attributes["agent"], log.cache["who"]) where log.cache["kind"] != nil`,
+      `set(log.cache["is_timed"], true) where log.cache["kind"] != nil and log.cache["kind"] != "task.session"`,
+{{- range $senderTexts }}
+      {{ template "text" list (index . 0) (printf `log.cache["in"]["%s"]` (index . 0)) (index . 1) (index . 2) }}
+{{- end }}
+{{- range $senderCounts }}
+      {{ template "int" list (index . 0) (printf `log.cache["in"]["%s"]` (index . 0)) (index . 1) }}
+{{- end }}
+      `set(log.attributes["cost_usd"], Double(log.cache["in"]["cost_usd"])) where log.cache["kind"] == "usage.attributed" and log.cache["in"]["cost_usd"] != nil`,
     ]
   }
 
@@ -937,6 +1062,8 @@ otelcol.processor.transform "seal" {
       `set(log.body, log.attributes["event"])`,
       `set(resource.attributes["service.name"], "agent-usage-claude-code") where log.attributes["agent"] == "claude-code"`,
       `set(resource.attributes["service.name"], "agent-usage-codex") where log.attributes["agent"] == "codex"`,
+      // a resource holds one post, and the issue job posts both tools' tasks.
+      `set(resource.attributes["service.name"], "agent-usage-tasks") where log.attributes["event"] == "task.session"`,
     ]
   }
 

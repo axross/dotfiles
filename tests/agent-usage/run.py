@@ -4,8 +4,8 @@
 renders the real Alloy configuration with a test port and a loopback
 destination, replays the fixtures through a real Alloy, and asserts the exact
 records that come out, each against log schema version 1. it then checks the
-Codex hook script and the commands that add it to hooks.json. independent parts
-run at the same time.
+Codex hook script, the commands of the owner scripts and the issue job.
+independent parts run at the same time.
 
     python3 tests/agent-usage/run.py /path/to/alloy [--pwsh /path/to/pwsh]
 """
@@ -49,6 +49,7 @@ FORBIDDEN = b"never"
 INSTANCE_ID, TOKEN = "000000", "synthetic-token"
 VERSIONS = {"claude-code": "2.1.0", "codex": "0.179.0"}
 SERVICES = {"claude-code": "agent-usage-claude-code", "codex": "agent-usage-codex"}
+TASKS_SERVICE = "agent-usage-tasks"
 
 
 def load(name):
@@ -201,6 +202,28 @@ class Batch:
             output["agent_version"] = VERSIONS[agent]
         output.update({key: filled(value) for key, value in expect.items()})
         self.expected.append(output)
+
+    def add_sender(self, case):
+        """a record as the mod, the Codex hook or the issue job posts it."""
+        self.sequence += 1
+        record = {
+            "timeUnixNano": str(1700000000000000000 + self.sequence * 1000000),
+            "attributes": attributes(case["attributes"]),
+        }
+        if "body" in case:
+            record["body"] = {"stringValue": case["body"]}
+        # each sender posts on its own.
+        resource = {"service.name": "agent-usage-sender", "host.name": "never-host-" + case["sender"]}
+        self.groups.setdefault(json.dumps(resource, sort_keys=True), []).append(record)
+        if case["expect"] is not None:
+            self.expected.append(
+                {
+                    "schema_version": 1,
+                    "machine": self.machine,
+                    "source_event": case["attributes"]["event.name"],
+                    **case["expect"],
+                }
+            )
 
     def add_events(self, agent, name):
         for index, case in enumerate(load(name)["cases"]):
@@ -411,7 +434,7 @@ class Alloy:
         self.receiver.close()
 
 
-def render(root, home, machine, system):
+def render(root, home, machine, system, template=TEMPLATE):
     config = os.path.join(root, "chezmoi.toml")
     open(config, "w", encoding="utf-8").close()
     data = {"machine": machine, "chezmoi": {"homeDir": home, "os": system}}
@@ -428,7 +451,7 @@ def render(root, home, machine, system):
             json.dumps(data),
             "execute-template",
             "--file",
-            TEMPLATE,
+            template,
         ],
         check=True,
         capture_output=True,
@@ -459,7 +482,8 @@ def compare(alloy, batch, impacts):
         output = plain(record.get("attributes"))
         actual.append(output)
         agent = output.get("agent")
-        want = {"service.name": SERVICES.get(agent), "service.instance.id": alloy.machine}
+        service = TASKS_SERVICE if output.get("event") == "task.session" else SERVICES.get(agent)
+        want = {"service.name": service, "service.instance.id": alloy.machine}
         if plain(resource.get("attributes")) != want:
             failures.append("resource: %r" % plain(resource.get("attributes")))
         if any(scope.values()):
@@ -467,6 +491,10 @@ def compare(alloy, batch, impacts):
         extra = set(record) - {"timeUnixNano", "observedTimeUnixNano", "body", "attributes", "traceId", "spanId"}
         if extra or record.get("traceId") or record.get("spanId"):
             failures.append("record fields: %r" % {k: record[k] for k in record if k != "attributes"})
+        # Loki keeps one of identical records, which is how a sender's repeated
+        # batch counts once. Alloy must add nothing that differs between sends.
+        if output.get("source_event", "").startswith("agent_usage.") and int(record.get("observedTimeUnixNano", 0)):
+            failures.append("a sender's record got an observed time: %r" % output)
         if record.get("body") != {"stringValue": output.get("event")}:
             failures.append("body: %r" % record.get("body"))
         for problem in schema.check(output, impacts):
@@ -492,6 +520,8 @@ def fixtures(machine, impacts):
         batch.add_commands("commands-posix.json", "Bash", impacts)
     batch.add_events("claude-code", "events-claude-code.json")
     batch.add_events("codex", "events-codex.json")
+    for case in load("events-sender.json")["cases"]:
+        batch.add_sender(case)
     return batch
 
 
@@ -547,7 +577,8 @@ def starts(pwsh, home):
 
 
 # the check must be able to fail: each mutation must give a failure of its kind.
-# the first four let a command's text through; the last two break the schema.
+# the first four let a command's text through, and the fifth a sender's; the
+# last two break the schema.
 FORBIDDEN_FOUND, SCHEMA_BROKEN = "forbidden value in output", "schema: "
 MUTATIONS = (
     ("broken transform", "axmb", "darwin", FORBIDDEN_FOUND, (
@@ -557,6 +588,10 @@ MUTATIONS = (
     ("no program gate, POSIX", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["is_plain"] == true and ', "")),
     ("no program gate, PowerShell", "axpc", "windows", FORBIDDEN_FOUND, ('log.cache["is_plain"] == true and ', "")),
     ("no unchanged-command gate", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["is_unchanged"] == true and ', "")),
+    ("a sender's field without its pattern", "axmb", "darwin", FORBIDDEN_FOUND, (
+        'IsMatch(log.cache["in"]["skill_name"], "',
+        'IsMatch(log.cache["in"]["skill_name"], ".*|',
+    )),
     ("a value outside its set", "axmb", "darwin", SCHEMA_BROKEN, (
         '"allowed") where log.cache["agent"] == "codex"',
         '"approved") where log.cache["agent"] == "codex"',
