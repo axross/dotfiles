@@ -111,16 +111,21 @@ managed separately through explicit CLI commands.
 2. Inspect and install the [mise tools](./installation/mise.md). A machine that
    applied an earlier version also
    [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
-3. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
-4. Record any CLI-generated lockfile changes in its machine's source.
-5. Start a new shell. After signing in with `gh auth login`, grant GitHub CLI the
-   `project` scope once, with `gh auth refresh -h github.com -s project`. Agents
-   need it to read and move an issue's Project status
+3. Sign in with `gh auth login`, then grant GitHub CLI the `project` scope
+   once, with `gh auth refresh -h github.com -s project`. In a shell that does
+   not have `gh` yet, run each through mise, as in
+   `mise -C "$HOME" exec -- gh auth login`. The skill restore in the next step
+   needs the sign-in for the private skills, and on Windows Git has no GitHub
+   credential from the first apply until then. Agents need the scope to read
+   and move an issue's Project status
    ([issue metadata](./contributing/ai-agents/issue-metadata.md)). A machine
-   set up earlier needs this too.
-6. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
+   set up earlier needs the scope too.
+4. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
+5. Record any CLI-generated lockfile changes in its machine's source.
+6. Start a new shell.
+7. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
    Until then nothing is collected, and neither tool reports that.
-7. Start an agent session, then [check the result](#check-the-result).
+8. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
 before starting the new shell. Claude's hook needs mise, and on macOS the
@@ -136,8 +141,22 @@ The [deployment inventory](./profiles.md#deployed-files) lists the files for `ax
 The managed Git configuration includes `~/.gitconfig.local` after common
 settings, and the managed SSH configuration reads `~/.ssh/config.local`
 before shared host defaults. These local files hold the owner's identity,
-signing setup, credential helpers and private host settings. Keep them
-outside the public source tree. Prepare them before the first apply.
+signing setup, private host settings and credential helpers for hosts other
+than GitHub. Keep them outside the public source tree. Prepare them before the
+first apply.
+
+After that include, the managed Git configuration sets the credential helper
+for `https://github.com` and `https://gist.github.com` to the mise-managed
+`gh`, so the local file's helpers for those two hosts have no effect
+([why](./profiles.md#github-credential-helper-on-windows)). Do not run
+`gh auth setup-git` on Windows. It rewrites the managed entries (gh 2.108.0),
+with backslashes and with the path of the `gh.exe` that ran, so `~/.gitconfig`
+drifts either way, and a versioned path there breaks Git's GitHub
+authentication again at the next `gh` upgrade. If it was run, read
+`chezmoi diff "$HOME/.gitconfig"`, then run `chezmoi apply "$HOME/.gitconfig"`
+and accept the overwrite. `gh auth login` and `gh auth refresh` are not the
+same as `gh auth setup-git`: they leave a managed `gh` helper alone (read from
+the gh 2.108.0 source, not run interactively).
 
 If Git or SSH is already configured, preserve both the entry files and any
 existing local includes before combining settings. Keep relative includes
@@ -155,7 +174,8 @@ applying, run `git check-ignore -v` in a repository with an example path from
 each set to verify the effective rules.
 
 On a new machine, create the local files with the intended identity, signing
-key, signing program where needed, credential setup and SSH hosts. Supply the
+key, signing program where needed, SSH hosts and credential helpers for hosts
+other than GitHub. Supply the
 actual keys through the machine owner's normal setup. For example, set Git
 values in the local file using `git config --file "$HOME/.gitconfig.local"`
 with `user.name`, `user.email` and the intended signing configuration. Confirm
@@ -163,8 +183,9 @@ with `user.name`, `user.email` and the intended signing configuration. Confirm
 settings before making a commit. A missing local include may be created later,
 and fresh configuration becomes ready for signed commits after the owner has
 provided its identity and signing setup. The public Windows template supplies
-common Git defaults and leaves signing enablement, key and identity to this
-local configuration. Its shared SSH host has no Windows-specific key path.
+common Git defaults and the GitHub credential helper, and leaves signing
+enablement, key and identity to this local configuration. Its shared SSH host
+has no Windows-specific key path.
 
 Install the tools from the generated `~/.config/mise/config.toml`, mise's
 global configuration, which needs no trust step. It combines the shared tools

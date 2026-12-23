@@ -89,9 +89,10 @@ macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
 Both Macs also receive `~/.agents/docs/mobile-devices.md`, making eighty-seven
-common and macOS files and twelve procedures on each. That shared guide owns the dedicated
-simulator and emulator workflow and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
-local device records. Windows ignores the guide, preserving any unrelated file
+common and macOS files and twelve procedures on each. That shared guide owns simulator and emulator use on a
+Mac: the dedicated devices, the limit of one guarded device at a time and the use
+of other named devices. It is linked from both Macs’ indexes and agreements. Each
+Mac keeps its own local device records. Windows ignores the guide, preserving any unrelated file
 already at that path. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
@@ -170,6 +171,34 @@ the deployment source while the owner edits inside `config/`: a copy named
 Permissions are encoded using chezmoi's attributes and the destination machine's umask. See
 [applying configuration](./installation/install-command.md).
 
+### GitHub credential helper on Windows
+
+On `axpc`, the managed `~/.gitconfig` sets Git's credential helper for
+`https://github.com` and `https://gist.github.com` to the mise-managed `gh`.
+Identity, signing and the helpers for other hosts stay in
+`~/.gitconfig.local`. macOS renders set no credential helper. The helper is
+managed because a local entry naming one `gh` version broke Git against GitHub
+on `axpc` on 2026-12-23, after mise had removed that version, and
+`chezmoi diff` cannot show a stale entry in an owner-managed file. The entries
+are built this way:
+
+- The path goes through `AppData/Local/mise/installs/gh/latest`, which mise
+  keeps pointing at an installed `gh`, so it survives an upgrade. On `axpc` it
+  was a directory junction on 2026-12-23 (mise 2026.12.6). `!gh auth git-credential` was
+  rejected: it depends on `PATH` and on the mise shim, which resolves
+  per-directory configuration.
+- The path starts at chezmoi's `homeDir`, not `destDir`, because a scratch
+  destination holds no `gh`.
+- They come after the include of `~/.gitconfig.local`, so a stale local entry,
+  existing or written later, does not win.
+- An empty `helper` comes first and resets the helper list, so neither the
+  system's Git Credential Manager nor an earlier local entry answers for these
+  two hosts.
+
+The owner therefore cannot override the helper for these two hosts in
+`~/.gitconfig.local`. [Windows setup](./setting-up-a-machine.md#windows) covers
+signing in and why not to run `gh auth setup-git`.
+
 ## Codex preferences and local state
 
 `config/dot_codex/modify_private_config.toml` modifies `~/.codex/config.toml`.
@@ -188,6 +217,7 @@ The modifier manages these common preferences:
 | --- | --- |
 | Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
+| Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect a [mobile-device guard wait](../config/dot_agents/docs/mobile-devices.md#wait-for-the-device-guard). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |

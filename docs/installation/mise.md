@@ -105,7 +105,7 @@ The binding is fixed when installed: resolving a newer Node that still matches
 npm installer, reinstalling/updating agent-device, changing the Node request or
 when the launcher no longer agrees with its recorded interpreter. An agent
 stops for the owner rather than running `mise upgrade` or inventing a reinstall
-command. The device guide's tested contract is agent-device v0.22.5; if latest
+command. The device guide's tested contract is agent-device v0.22.7; if latest
 resolves differently, compare current help and the matching upstream sources
 before device use. Configuration application performs no package installation.
 
