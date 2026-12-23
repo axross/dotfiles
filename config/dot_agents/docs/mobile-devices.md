@@ -586,9 +586,12 @@ session. Release it whenever you can confirm the state you leave behind:
 - **Something changed.** For any other stop, or a question that ends your turn,
   such as a failed app build or a question about Japanese input, run the normal
   [cleanup](#recover-and-clean-up), confirm it, then run `release_after_stop`.
-- **Cleanup cannot be completed and confirmed**, or acquiring itself failed
-  partway: keep the guard, and tell the human that it blocks every target until
-  they reconcile it.
+- **Acquiring itself failed partway:** run
+  [fresh-shell recovery](#recover-after-an-interruption), whose first block
+  releases what an interrupted acquire left, or stops.
+- **Cleanup cannot be completed and confirmed**, or that recovery stops: keep
+  the guard, and tell the human that it blocks every target until they reconcile
+  it.
 
 A failed check that ends the dedicated shell does not change these rules. Use
 [fresh-shell recovery](#recover-after-an-interruption) to reload the guard
@@ -1228,9 +1231,13 @@ guard and these rules. The dedicated names, records, markers, `sim_*` and
    none does.
 2. Set `kind=other` and `platform`, run discovery, then acquire or wait like any
    other run. On Android, discovery checks the SDK variables and `adb` only.
-3. After acquiring, run `other_idle`. A running device can be in use outside the
-   guard: release the guard and ask the human. A yes covers this one use: acquire
-   again, record the prior state `booted` and never shut the device down.
+3. After acquiring, check that the device is idle, inside `if` so that the answer
+   does not end the shell:
+   `if other_idle; then echo idle; else echo 'running or unconfirmed'; fi`.
+   Anything but `idle` can mean use outside the guard: run `release_after_stop`,
+   read the saved query to tell a running device from a failed query, and ask the
+   human. A yes to using a running device covers this one use: acquire again,
+   record the prior state `booted` and never shut the device down.
 4. Run `other_record` immediately before the command that boots the device. Run
    `other_booted` once the boot is confirmed, including when the repository's own
    tool booted it. For an emulator, run `other_emulator` as soon as its process
@@ -1328,10 +1335,10 @@ other_shutdown() {
 }
 ```
 
-To recover in a fresh shell, set `kind=other`, `platform` and `identifier` to the
-retained values, follow
-[fresh-shell recovery](#recover-after-an-interruption) and run `other_shutdown`.
-The record in the work directory is the only evidence of what this run booted.
+To recover in a fresh shell, follow
+[fresh-shell recovery](#recover-after-an-interruption) with `kind=other` and the
+retained `platform`; it has a branch for these devices. The record in the work
+directory is the only evidence of what this run booted.
 
 ## Claim, launch and operate with the CLI
 
@@ -1717,6 +1724,24 @@ The block handles each state of the guard. Stop here when it released the guard.
 | `owner` and `kind`, or `owner` alone | An interrupted acquire or release; the block finishes the release. |
 | Anything else: nothing, a missing or different `owner`, an empty or different `kind`, an extra entry, or another guard beside it | Stop for the human. |
 
+For a device outside the five, `other_record` comes before any boot, so its
+record decides. If the run used agent-device, first reload its CLI values as
+below, close its session and stop its daemon; skip that when it never created a
+CLI config. Then run this block. It replaces every other step of this section,
+including the boot choice and target selection:
+
+```bash
+identifier='ORIGINAL_RETAINED_IDENTIFIER'
+test "$kind" = other || exit 1
+if test -e "$work/other.json" || test -L "$work/other.json"; then
+  other_shutdown || exit 1
+fi
+release_after_stop
+```
+
+If it fails, or your retained progress shows a boot without a record, keep the
+guard and stop for the human. The rest of this section is for the five targets.
+
 If interruption preceded CLI config creation, skip CLI reload and do not call
 `ad` or rerun setup to invent a new run. Under this sequence device mutation
 follows config creation: confirm from independently retained progress that none
@@ -1926,7 +1951,8 @@ Complete this final cleanup checklist before releasing the claim:
 4. Leave the shared adb server running.
 
 This block defines the comparison and runs it. A failure means the target is not
-confirmed down:
+confirmed down. For a device outside the five, `other_shutdown` is that
+confirmation instead, so the block skips it:
 
 ```bash
 final_check() {
@@ -1952,10 +1978,8 @@ final_check() {
   cmp -s "$work/others.before" "$work/others.after" ||
     echo 'Report: devices this run never targeted differ from the initial inventory'
 }
-final_check
+test "$kind" = other || final_check
 ```
-
-For a device outside the five, `other_shutdown` is that confirmation instead.
 
 The real home may also hold this run's artifacts in `~/.agent-device/logs`,
 `~/.agent-device/apple-runner/derived`, `~/.agent-device/snapshot-source` or

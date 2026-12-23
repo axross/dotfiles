@@ -74,9 +74,11 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   Hang each process/start-time/command and lsof identity/port/holder probe too.
   Confirm calls and pauses obey their shared deadlines, query timeouts prevent
   device mutation, and records survive.
-- Recover in a fresh shell using the original independently retained token/work
-  path and helper-only blocks. Verify missing or mismatched evidence stops
-  cleanup; compare preserved initial inventories and setting originals afterwards.
+- Recover in a fresh shell using the original independently retained token and
+  `kind`, and helper-only blocks. For a device outside the five, recover before
+  its record, after its boot and with a record but no confirmed boot. Verify
+  missing or mismatched evidence stops cleanup; compare preserved initial
+  inventories and setting originals afterwards.
   Confirm Apple cleanup skips `Shutdown`, shuts down only `Booted` or `Booting`,
   and stops on unknown states or a failed state query.
 - Use disposable command substitutes for app installation, launch, interaction,
