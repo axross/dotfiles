@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent for the Alloy that forwards agent usage telemetry. chezmoi places
+  it outside ~/Library/LaunchAgents, so an apply starts nothing:
+  "agent-usage.sh register" copies it there.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.agent-usage-alloy</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>{{ .chezmoi.homeDir }}/.config/alloy/agent-usage.sh</string>
+    <string>run</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- restart after a crash, not after "run" declines to start. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>StandardErrorPath</key>
+  <string>{{ .chezmoi.homeDir }}/.local/state/alloy/alloy.log</string>
+</dict>
+</plist>

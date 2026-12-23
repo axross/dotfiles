@@ -15,6 +15,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md) — which renderer Claude Code starts, why, the Windows repaint variable and the risk for child sessions there.
 - [Codex uses its fullscreen TUI on every machine](./codex-tui.md) — which TUI Codex starts, why the configuration manages neither TUI key, and how `/tui` and an apply interact.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
+- [Agent usage telemetry](./agent-usage-telemetry.md) — what the private machines send to Grafana Cloud about Claude Code and Codex, and how to set it up, check it and remove it.
 
 ## Changing the repository
 
@@ -29,6 +30,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Find out why Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md)
 - [Find out why Codex uses its fullscreen TUI on every machine](./codex-tui.md)
 - [Add a machine](./profiles.md#add-a-machine)
+- [Find what agent usage data leaves a machine](./agent-usage-telemetry.md#what-leaves-the-machine)
 - [Preview and apply a change from GitHub](../README.md#apply-dotfiles-to-a-machine)
 - [Verify a configuration change in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home)
 - [Select verification checks for the task](./contributing/testing/verification-commands.md#choose-checks-for-the-changed-surface)
