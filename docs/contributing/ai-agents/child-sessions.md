@@ -272,9 +272,8 @@ The maintainer decided these, under
 The approved plan made these choices:
 
 - When that agent has no model for the tier and the running one is stronger than
-  the task needs, the session keeps the task without asking, because it can do
-  the work and starting over costs more than it saves. So a Codex session on the
-  managed default, `gpt-6.3-astra`, keeps a High task.
+  the task needs, the session keeps the task without asking. So a Codex session
+  on the managed default, `gpt-6.3-astra`, keeps a High task.
 - No launch exists yet for a session that starts over, so the human starts it. A
   child does not offer it: it continues and tells the human.
 
@@ -450,7 +449,9 @@ checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner))
 
 Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
 files once it is reached. If the global file counts toward it (an inference), this
-repository's own `AGENTS.md` could be cut. Historical measurements from the
+repository's own `AGENTS.md` could be cut. In Codex 0.180.0 it does not count: the
+[source](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/agents_md_manager.rs)
+says that the limit applies only to project files (read on 2026-12-23). Historical measurements from the
 2026-12-15 introduction were as follows: before that change
 `~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
 `~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) was 23,661 bytes on
