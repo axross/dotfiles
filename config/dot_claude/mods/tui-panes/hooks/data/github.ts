@@ -1,4 +1,5 @@
 import type { TuiPanesChecks, TuiPanesPull, TuiPanesPullRef } from '../../types'
+import { fields, list, string, type Fields } from '../shared/values'
 
 export const GH_TIMEOUT_MS = 10_000
 export const PULL_LIMIT = 10
@@ -8,21 +9,7 @@ export const GH_SPACING_MS = 30_000
 export const GH_REFRESH_MS = 60_000
 
 export const PULL_FIELDS =
-  'number,title,url,state,isDraft,reviewDecision,latestReviews,statusCheckRollup'
-
-type Fields = Record<string, unknown>
-
-function fields(value: unknown): Fields {
-  return typeof value === 'object' && value !== null ? (value as Fields) : {}
-}
-
-function list(value: unknown): Fields[] {
-  return Array.isArray(value) ? value.map(fields) : []
-}
-
-function string(value: unknown): string {
-  return typeof value === 'string' ? value : ''
-}
+  'number,title,url,state,isDraft,reviewDecision,reviews,statusCheckRollup'
 
 function reviewState(pull: Fields): 'review' | 'changes' | 'approved' {
   if (pull.reviewDecision === 'APPROVED') return 'approved'
@@ -30,11 +17,11 @@ function reviewState(pull: Fields): 'review' | 'changes' | 'approved' {
   if (string(pull.reviewDecision) !== '') return 'review'
   // without a decision, each reviewer's latest approval or request for changes counts.
   const latest = new Map<string, string>()
-  for (const review of list(pull.latestReviews)) {
+  for (const review of list(pull.reviews)) {
     const state = string(review.state)
-    if (state === 'APPROVED' || state === 'CHANGES_REQUESTED') {
-      latest.set(string(fields(review.author).login), state)
-    }
+    const author = string(fields(review.author).login)
+    if (state === 'APPROVED' || state === 'CHANGES_REQUESTED') latest.set(author, state)
+    if (state === 'DISMISSED') latest.delete(author)
   }
   const states = [...latest.values()]
   if (states.includes('CHANGES_REQUESTED')) return 'changes'
@@ -60,8 +47,22 @@ function checkResult(check: Fields): CheckResult {
   return check.conclusion === 'NEUTRAL' || check.conclusion === 'SKIPPED' ? 'skipped' : 'failed'
 }
 
+/** github keeps a cancelled run beside the newer one that took its place. */
+function isReplaced(check: Fields, all: readonly Fields[]): boolean {
+  return (
+    check.conclusion === 'CANCELLED' &&
+    all.some(
+      other =>
+        other.name === check.name &&
+        other.workflowName === check.workflowName &&
+        string(other.startedAt) > string(check.startedAt),
+    )
+  )
+}
+
 export function checksOf(rollup: unknown): TuiPanesChecks {
-  const checks = list(rollup).map(check => ({
+  const all = list(rollup)
+  const checks = all.filter(check => !isReplaced(check, all)).map(check => ({
     name: string(check.name) || string(check.context),
     result: checkResult(check),
   }))

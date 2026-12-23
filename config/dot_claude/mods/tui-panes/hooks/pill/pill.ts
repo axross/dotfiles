@@ -70,7 +70,7 @@ function pillCells(pill: Pill): number {
 export function backgroundCount(hint: string): string | undefined {
   const counts = hint
     .split(SEPARATOR)
-    .map(part => /^(\d+ [a-z]+(?:, \d+ [a-z]+)*)(?: ↓)?$/.exec(part.trim())?.[1])
+    .map(part => /^(\d+ [a-z]+(?: [a-z]+)*(?:, \d+ [a-z]+(?: [a-z]+)*)*)(?: ↓)?$/i.exec(part.trim())?.[1])
   return counts.find(count => count !== undefined)
 }
 

@@ -196,9 +196,13 @@ describe('pull requests', () => {
 
   test('without a decision, each reviewer latest verdict counts', () => {
     const open = { state: 'OPEN', reviewDecision: '' }
-    expect(pullState({ ...open, latestReviews: [review('a', 'APPROVED'), review('b', 'CHANGES_REQUESTED')] })).toBe('changes')
-    expect(pullState({ ...open, latestReviews: [review('a', 'CHANGES_REQUESTED'), review('a', 'APPROVED')] })).toBe('approved')
-    expect(pullState({ ...open, latestReviews: [review('a', 'COMMENTED')] })).toBe('review')
+    expect(pullState({ ...open, reviews: [review('a', 'APPROVED'), review('b', 'CHANGES_REQUESTED')] })).toBe('changes')
+    expect(pullState({ ...open, reviews: [review('a', 'CHANGES_REQUESTED'), review('a', 'APPROVED')] })).toBe('approved')
+    expect(pullState({ ...open, reviews: [review('a', 'COMMENTED')] })).toBe('review')
+    expect(pullState({ ...open, reviews: [review('a', 'APPROVED'), review('a', 'COMMENTED')] })).toBe('approved')
+    expect(pullState({ ...open, reviews: [review('a', 'CHANGES_REQUESTED'), review('a', 'COMMENTED')] })).toBe('changes')
+    expect(pullState({ ...open, reviews: [review('a', 'DISMISSED'), review('b', 'COMMENTED')] })).toBe('review')
+    expect(pullState({ ...open, reviews: [review('a', 'APPROVED'), review('a', 'DISMISSED')] })).toBe('review')
   })
 
   test('counts checks and commit statuses, leaving skipped ones out', () => {
@@ -348,6 +352,9 @@ describe('the pill', () => {
     expect(backgroundCount('2 shells')).toBe('2 shells')
     expect(backgroundCount('1 shell, 1 monitor · ↓ to manage')).toBe('1 shell, 1 monitor')
     expect(backgroundCount('1 shell ↓')).toBe('1 shell')
+    expect(backgroundCount('2 background tasks · ↓ to manage')).toBe('2 background tasks')
+    expect(backgroundCount('1 MCP task, 1 shell ↓')).toBe('1 MCP task, 1 shell')
+    expect(backgroundCount('/tasks to see subagents')).toBe(undefined)
     expect(backgroundCount('1 shell · ctrl+t to hide tasks · ← 1 agent')).toBe('1 shell')
     expect(backgroundCount('esc to interrupt')).toBe(undefined)
   })

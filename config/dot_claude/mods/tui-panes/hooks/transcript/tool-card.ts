@@ -1,6 +1,7 @@
 import { cleanLine, clean } from '../shared/clean'
 import { compactNumber, counted } from '../shared/format'
 import { relativePath } from '../shared/path'
+import { fields, string, type Fields } from '../shared/values'
 import { backgroundTaskId, type TaskRecord } from './background'
 import { changeCounts, diffRows, type DiffRow } from './diff'
 import { errorText, failureLine, isDenial } from './failure'
@@ -52,16 +53,6 @@ const ENGINE_TOOLS = ['AskUserQuestion', 'ExitPlanMode']
 export function treatmentOf(tool: string): Treatment {
   if (HIDDEN_TOOLS.includes(tool)) return 'hidden'
   return ENGINE_TOOLS.includes(tool) ? 'engine' : 'card'
-}
-
-type Fields = Record<string, unknown>
-
-function fields(value: unknown): Fields {
-  return typeof value === 'object' && value !== null ? (value as Fields) : {}
-}
-
-function string(value: unknown): string {
-  return typeof value === 'string' ? value : ''
 }
 
 function number(value: unknown): number | undefined {

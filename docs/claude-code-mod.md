@@ -107,8 +107,8 @@ agent failed since your last prompt, something is running, something is pending,
 everything is done.
 
 The pill takes the place of Claude Code's other hints on that line, such as
-`esc to interrupt`. Claude Code's count of background shells stays, before the
-pill. When the line is too short, `1 shell · ↓ to manage` shortens to
+`esc to interrupt`. Claude Code's count of background work, such as `1 shell`
+or `2 background tasks`, stays before the pill. When the line is too short, `1 shell · ↓ to manage` shortens to
 `1 shell ↓`, then the agent count goes, then the background count, then the task
 count.
 
@@ -166,13 +166,16 @@ Pull requests come first, then the changed files.
 - A pull request shows its number as a link, one label, its title in at most two
   lines and its checks. The label is `Draft`, `In review`, `Changes requested`,
   `✓ Approved`, `Merged` or `Closed`. A merged or closed one takes one line.
+  Where the repository requires no review, each reviewer's last approval or
+  request for changes counts, whatever they commented later.
 - The mark is the first that applies: `✗` for a failed check or requested
   changes, `▶` while a check runs, `✓` when approved, otherwise `○`. In the
   panel, the card of a `✗` one has a red frame and of a `▶` one a yellow frame.
 - Checks are one dot each, failed in red first, then passed in green, then one
   spinner for each running one, followed by a count and the name of the first
-  failed or running check. Neutral and skipped checks are left out. When the
-  dots do not fit, only the counts show.
+  failed or running check. Neutral and skipped checks are left out, and so
+  is a cancelled one that a newer run of the same check replaced. When the dots
+  do not fit, only the counts show.
 - The file list holds what the branch changed since it left the default branch,
   plus what is not committed, including untracked files that Git does not
   ignore. Each row has `M` changed, `A` added, `D` deleted, `R` renamed, `T` type
@@ -264,7 +267,7 @@ an interactive terminal session, and drawing never waits for them.
 | Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so that a repository's configuration cannot run a program, and diffs run no external diff or text conversion. |
 | Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |
 | Pull requests | The branch's own (not for `main` or `master`) and those that the session's shell commands created or changed, at most ten. |
-| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, but at once, or as soon as a running request ends, after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
+| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session, also a failed one, pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, but at once, or as soon as a running request ends, after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
 | Session name | Claude Code's own session files, `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/*.json`. Their format is undocumented, so a change in it only leaves the name out. The mod never writes there. |
 
 Every string from outside the mod is stripped of ANSI sequences and control

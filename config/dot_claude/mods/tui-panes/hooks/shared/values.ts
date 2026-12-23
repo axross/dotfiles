@@ -6,6 +6,10 @@ export function fields(value: unknown): Fields {
   return typeof value === 'object' && value !== null ? (value as Fields) : {}
 }
 
+export function list(value: unknown): Fields[] {
+  return Array.isArray(value) ? value.map(fields) : []
+}
+
 export function string(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }

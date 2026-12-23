@@ -6,12 +6,13 @@ import { cacheView } from '../status/cache'
 import { toolCard, treatmentOf } from '../transcript/tool-card'
 import type { TuiPanesAgent, TuiPanesTab } from '../../types'
 import { acted, ended, spawned, synced } from './agents'
+import { touchesGitHub } from './commands'
 import { forgetBranchName, readBranch, readChanges } from './git-read'
 import { askGitHub, askIfStale, forgetAsks, noteCommand, refreshWhileInView } from './github-read'
 import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
 import { checkBudget, measured, readModel, readUsage, setEffort, setReplied } from './usage-read'
-import { fields, optional, string } from './values'
+import { fields, optional, string } from '../shared/values'
 
 const AGENTS = { plugin: 'tui-panes', key: 'agents' } as const
 const COMPACTIONS = { plugin: 'tui-panes', key: 'compactions' } as const
@@ -164,7 +165,14 @@ export function registerData(on: On): void {
     const ran = await next(e)
 
     if (FILE_TOOLS.includes(e.tool)) await $.clock.after(0, () => void readChanges($))
-    if (ran.isError || ran.deny !== undefined) return ran
+    if (ran.deny !== undefined) return ran
+    if (ran.isError) {
+      // `git push && gh pr checks` fails while a check runs, after the push went through.
+      if (SHELL_TOOLS.includes(e.tool) && touchesGitHub(string(fields(e).command))) {
+        await $.clock.after(0, () => void askGitHub($))
+      }
+      return ran
+    }
     const input = fields(e)
     const result = fields(ran.result)
 

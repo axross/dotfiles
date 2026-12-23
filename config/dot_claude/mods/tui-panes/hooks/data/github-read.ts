@@ -14,7 +14,7 @@ import {
   pullUrlArgv,
   withPulls,
 } from './github'
-import { fields, optional, string, type Fields } from './values'
+import { fields, optional, string, type Fields } from '../shared/values'
 
 const BRANCH = { plugin: 'tui-panes', key: 'branch' } as const
 const COMMAND_ISSUE = { plugin: 'tui-panes', key: 'commandIssue' } as const

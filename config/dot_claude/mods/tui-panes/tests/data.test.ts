@@ -27,7 +27,7 @@ const pull = (number: number, over: Record<string, unknown> = {}) => ({
   state: 'OPEN',
   isDraft: false,
   reviewDecision: '',
-  latestReviews: [],
+  reviews: [],
   statusCheckRollup: [],
   ...over,
 })
@@ -244,6 +244,48 @@ describe('github', () => {
       expect(written.filter(issue => issue !== null)).toEqual([])
     })
   }
+
+  test('leaves out a cancelled check that a newer run replaced', async ($, on) => {
+    const run = (conclusion: string, startedAt: string, workflowName = 'CI') => ({
+      ...check('lint', 'COMPLETED', conclusion),
+      workflowName,
+      startedAt,
+    })
+    const cancelled = run('CANCELLED', '2030-01-01T00:00:00Z')
+    const self = host(on, {
+      commands: answers([
+        pull(5, { statusCheckRollup: [cancelled, run('SUCCESS', '2030-01-01T00:00:09Z')] }),
+        pull(4, { statusCheckRollup: [cancelled, run('SUCCESS', '2030-01-01T00:00:09Z', 'Other')] }),
+      ]),
+    })
+    await start($, self)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('○ #5')
+    expect(shown).toContain('✗ #4')
+  })
+
+  test('asks again after a failed command that may have pushed', async ($, on) => {
+    on('tool.call', () => ({ isError: true, result: 'Exit code 8' }) as never)
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    await self.clock.advance(31_000)
+    const before = self.ran('gh pr list')
+    await $.tool.call({ tool: 'Bash', command: 'npm test' })
+    await self.clock.settle()
+    expect(self.ran('gh pr list')).toBe(before)
+    await $.tool.call({ tool: 'Bash', command: 'git push && gh pr create --fill && gh pr checks' })
+    await self.clock.settle()
+    expect(self.ran('gh pr list')).toBe(before + 1)
+  })
+
+  test('does not call the tree clean before git has answered', async ($, on) => {
+    const self = host(on)
+    self.isTooSlow = true
+    await start($, self)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('Changed files not read yet')
+    expect(shown).not.toContain('No changed files')
+  })
 
   test('shows each pull request with its label, checks and counts', async ($, on) => {
     const checks = [

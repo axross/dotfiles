@@ -13,6 +13,7 @@ export type ChangesView = {
 }
 
 const EMPTY_TEXT = 'No changed files'
+const UNREAD_TEXT = 'Changed files not read yet'
 const OUTSIDE_TEXT = 'Not a Git repository'
 const MARK_CELLS = 2
 const GAP_CELLS = 2
@@ -205,7 +206,7 @@ function heading(changes: TuiPanesChanges, width: number): Row {
 
 function fileRows(changes: TuiPanesChanges | null, width: number): Row[] {
   const empty = (text: string): Row[] => [{ left: [{ text, color: PALETTE.muted }] }]
-  if (changes === null) return empty(EMPTY_TEXT)
+  if (changes === null) return empty(UNREAD_TEXT)
   if (changes.repo === 'outside') return empty(OUTSIDE_TEXT)
   if (changes.files.length === 0) return empty(EMPTY_TEXT)
   const columns: Columns = {

@@ -2,7 +2,7 @@ import type { EngineInterface, SessionMeasureInput, SessionUsage } from 'claude-
 
 import { limitOf, WEEKLY } from '../shared/limits'
 import type { TuiPanesBudget, TuiPanesUsage } from '../../types'
-import { fields } from './values'
+import { fields } from '../shared/values'
 
 const BUDGET = { plugin: 'tui-panes', key: 'budget' } as const
 const MODEL = { plugin: 'tui-panes', key: 'model' } as const
