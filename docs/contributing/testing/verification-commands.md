@@ -66,11 +66,12 @@ Select all applicable rows from the following table:
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization). |
-| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
+| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
-| `config/dot_claude/settings.json.tmpl`, the hook or the status line | All three | [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line). |
+| `config/dot_claude/settings.json.tmpl`, the hook or `monthly-budget.sh` | All three | [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script). |
+| `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks. An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `tests/agent-usage/` | All three | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
@@ -140,7 +141,7 @@ jq empty "$check_home/.claude/settings.json"
 jq empty "$check_home/.agents/.skill-lock.json"
 cmp "$check_home/.agents/AGENTS.md" "$check_home/.codex/AGENTS.md"
 bash -n "$check_home/.claude/hooks/session-start.sh"
-bash -n "$check_home/.claude/statusline.sh"
+[ "$target_os" != darwin ] || bash -n "$check_home/.claude/monthly-budget.sh"
 ```
 
 Inspect the result. Expect every command that evaluates targets (`apply`,
@@ -219,9 +220,13 @@ including scratch setup and same-shell helper dependencies before running blocks
 
 Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity).
 
-### Claude settings, hooks and status line
+### Claude settings, hooks and budget script
 
-Follow [Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line).
+Follow [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script).
+
+### Claude mod
+
+Follow [Claude mod](./claude-checks.md#claude-mod).
 
 ### Skill sets and lockfiles
 
@@ -348,8 +353,8 @@ step of its own rather than part of the block.
 
 A scratch directory you create yourself rather than through a block follows the
 same rule. The scratch `HOME` and `MISE_*_DIR` for the session-start hook check
-in [Claude settings, hooks and status
-line](./claude-checks.md#claude-settings-hooks-and-status-line) are an example. Print its path
+in [Claude settings, hooks and budget
+script](./claude-checks.md#claude-settings-hooks-and-budget-script) are an example. Print its path
 when you create it with `printf 'Scratch directory: %s\n' "<variable>"`, then
 remove it by that literal path.
 

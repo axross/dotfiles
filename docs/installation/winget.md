@@ -182,8 +182,8 @@ directory, which no longer exists; remove that entry by hand if wanted.
 ## Why Git for Windows is declared
 
 Windows does not ship Git, and the only `git` on the `PATH` of `axpc` used to be
-copies that other applications bundled. The managed Claude hook and status line
-are Bash scripts, and Git for Windows supplies the Git Bash that Claude Code's
+copies that other applications bundled. The managed Claude hook is a Bash
+script, and Git for Windows supplies the Git Bash that Claude Code's
 Bash and Monitor tools use; without it Claude Code falls back to its PowerShell
 tool. See [Claude Code setup](https://code.claude.com/docs/en/setup). WinGet
 installs it under `C:\Program Files\Git` and adds only its `cmd` directory to

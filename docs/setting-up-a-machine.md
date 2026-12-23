@@ -23,7 +23,7 @@ brew install chezmoi
 ```
 
 On Windows, install Git for Windows and chezmoi by hand, then make Git Bash
-available to Claude Code. The managed hooks and status line are Bash scripts.
+available to Claude Code. The managed Claude hook is a Bash script.
 The [WinGet Configuration file](./installation/winget.md) declares both tools
 again, so later updates come from it. It also installs mise and Starship, and
 its first `winget configure` runs before the mise-tools step below.
@@ -128,9 +128,12 @@ managed separately through explicit CLI commands.
 8. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
-before starting the new shell. Claude's hook needs mise and its status line
-needs jq. Agent agreements refer to globally installed skills, so check the
-agent only after these prerequisites are present.
+before starting the new shell. Claude's hook needs mise, and on macOS the
+[monthly budget script](./claude-code-mod.md#the-monthly-budget) needs jq. The
+[tui-panes mod](./claude-code-mod.md) is written against Claude Code 2.1.354, and
+its pull request and issue details need the `gh` sign-in above. Agent agreements
+refer to globally installed skills, so check the agent only after these
+prerequisites are present.
 
 ## Windows
 
@@ -225,13 +228,11 @@ a new session. Follow [Starship setup](https://starship.rs/guide/)
 and [mise shell setup](https://mise.jdx.dev/shell-setup.html).
 
 Claude runs the managed `.sh` files through Bash with quoted home paths.
-The Windows status line uses GNU utilities and `cygpath` from Git Bash and
-uses the supplied `rate_limits` JSON for usage display. It avoids macOS
-Keychain access. The session-start hook prepares mise's environment for
-Claude's Bash tool. Interactive PowerShell gets mise from the managed profiles
-above. See
-[Claude's hooks](https://code.claude.com/docs/en/hooks) and
-[Windows status lines](https://code.claude.com/docs/en/statusline#windows-configuration).
+The session-start hook prepares mise's environment for Claude's Bash tool.
+Interactive PowerShell gets mise from the managed profiles above. See
+[Claude's hooks](https://code.claude.com/docs/en/hooks). The status bar and side
+panel come from [the tui-panes mod](./claude-code-mod.md), which runs no shell
+script on Windows.
 
 The project's `.claude/skills/` entries are committed symbolic links. Git for
 Windows with `core.symlinks=false` can check them out as small text files,
@@ -253,7 +254,9 @@ renderer: fullscreen, inside Rex and outside it
 ([why](./claude-code-tui.md#why)).
 
 Start a new Claude session and verify both SessionStart hooks, mise-managed
-commands, the status line and global skill discovery. Compare
+commands, the status bar and pill of [the tui-panes mod](./claude-code-mod.md)
+and global skill discovery. A machine that applied an earlier version then
+[deletes the old status line script](./claude-code-mod.md#files-checks-and-the-old-status-line-script). Compare
 `~/.agents/AGENTS.md` and `~/.codex/AGENTS.md`. They should contain identical
 machine agreements. Check the `CLAUDE.md` import. See the repository's
 [verification gates](./contributing/testing/verification-commands.md).
@@ -270,7 +273,8 @@ local change before replacement. A tool or skill command may fail after files
 were already applied, so fix its reported cause and rerun that explicit
 command. Check and record a lockfile even after a partially failed skill run.
 
-If a hook or status line fails, check its command, Bash, mise, jq and Git Bash
-utilities in the same shell Claude uses. Windows paths with spaces, native
+If a hook fails, check its command, Bash, mise and Git Bash utilities in the
+same shell Claude uses. If the status bar is missing, see
+[when something fails](./claude-code-mod.md#when-something-fails). Windows paths with spaces, native
 ACLs and junctions need native checks. Report untested machine behavior as
 unverified.

@@ -31,8 +31,8 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has thirty-four files on `axmb`, thirty on `pbmb` and
-     thirty-one on `axpc`.
+   - The managed list has ninety-one files on `axmb`, and eighty-seven on
+     `pbmb` and on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list, apart from the hook script

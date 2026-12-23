@@ -19,6 +19,9 @@ is classic either way, because it ignores the `tui` setting. A session that sets
 the variable takes precedence over the setting at startup (Claude Code docs, read
 2026-12-14).
 
+[The tui-panes mod](./claude-code-mod.md) depends on this renderer: its side panel
+docks beside the transcript, and its buttons take clicks, only in fullscreen.
+
 Rex is a terminal with a built-in multiplexer. It is installed outside this
 repository, its Windows app is in alpha, and it sets `REX_BLOCK` and other
 `REX_` variables in each terminal it opens. Rex is 1.0.1 on all three machines.

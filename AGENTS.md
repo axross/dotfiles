@@ -138,9 +138,10 @@ project and selects
 [the post-push review route](./docs/governance/post-push-review.md#the-post-push-review).
 
 Changes to the review or CI infrastructure, secret handling, the skill sets,
-machine selection and ignore templates, and the managed Claude hooks, status
-line or settings SHOULD also receive a human reviewer, in addition to the
-post-push review, not a lighter path.
+machine selection and ignore templates, and the managed Claude hooks, settings,
+tui-panes mod or monthly budget script, the last two because they run commands
+on the host, SHOULD also receive a human reviewer, in addition to the post-push
+review, not a lighter path.
 
 ## Skill maintenance
 

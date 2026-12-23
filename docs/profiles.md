@@ -59,7 +59,7 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive twenty-five files:
+All three machines receive eighty-one files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
@@ -77,17 +77,19 @@ All three machines receive twenty-five files:
 - `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
-- `~/.claude/settings.json`, `~/.claude/hooks/session-start.sh` and `~/.claude/statusline.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses.
+- `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses, and the settings load the mod below.
+- `~/.claude/mods/tui-panes/`, the fifty-seven files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source
 with `includeTemplate`. Machine and OS branches describe that machine's tools, identity and installed skill set.
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
-macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
-`~/.config/karabiner/karabiner.json`. Both Macs also receive
-`~/.agents/docs/mobile-devices.md`, making thirty common and macOS files and
-twelve procedures on each. That shared guide owns simulator and emulator use on a
+macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
+`~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
+mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
+Both Macs also receive `~/.agents/docs/mobile-devices.md`, making eighty-seven
+common and macOS files and twelve procedures on each. That shared guide owns simulator and emulator use on a
 Mac: the dedicated devices, the limit of one guarded device at a time and the use
 of other named devices. It is linked from both Macs’ indexes and agreements. Each
 Mac keeps its own local device records. Windows ignores the guide, preserving any unrelated file
@@ -103,7 +105,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twenty-five common payloads, making twenty-eight common
+PowerShell 5.1), to the eighty-one common payloads, making eighty-four common
 and Windows files and eleven procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -111,9 +113,9 @@ WinGet file, not from the mise configuration,
 and [WinGet packages](./installation/winget.md) covers applying it. Its managed
 Git and SSH entry files include `~/.gitconfig.local` and `~/.ssh/config.local`
 for owner-managed identity, signing and host settings. Git for Windows supplies
-Bash for the managed `.sh` files. Claude's Windows status line uses its
-supplied JSON usage values. [Windows setup](./setting-up-a-machine.md#windows)
-covers machine-local configuration adoption.
+Bash for the managed `.sh` files. It does not receive the monthly budget script.
+[Windows setup](./setting-up-a-machine.md#windows) covers machine-local
+configuration adoption.
 
 The two private machines, `axmb` and `axpc`, also receive the files of
 [agent usage telemetry](./agent-usage-telemetry.md):
@@ -123,8 +125,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
 - The Codex hook, `~/.codex/hooks/report-repository.sh` or `.ps1`.
 - On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
 
-That makes thirty-four managed files on `axmb` and thirty-one on `axpc`, while
-`pbmb` stays at thirty. The credential file beside the configuration and
+That makes ninety-one managed files on `axmb` and eighty-seven on `axpc`, while
+`pbmb` stays at eighty-seven. The credential file beside the configuration and
 `~/.codex/hooks.json` are not managed. On `axmb` the Brewfile also declares
 `grafana-alloy`, and `~/.claude/settings.json` and `~/.codex/config.toml` on both
 private machines send telemetry to the local Alloy.

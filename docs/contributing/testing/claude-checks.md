@@ -1,17 +1,18 @@
 ---
 type: "Procedure"
 title: "Claude checks"
-description: "Check rendered Claude settings, hooks and status-line behavior in isolated state."
+description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes mod in isolated state."
 ---
 
 # Claude checks
 
-Contributors use this guide to check rendered Claude settings, hooks and status-line
-behavior in isolated state.
+Contributors use this guide to check rendered Claude settings, the session-start
+hook, the monthly budget script and the
+[tui-panes mod](../../claude-code-mod.md) in isolated state.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-## Claude settings, hooks and status line
+## Claude settings, hooks and budget script
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -32,21 +33,33 @@ actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts_
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
-On `axmb` and `axpc`, `jq .env` of the rendered settings lists the telemetry
+Then read the values that load [the mod](../../claude-code-mod.md):
+
+```bash
+jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DIRS")))), theme, statusLine: has("statusLine")}' \
+  "$check_home/.claude/settings.json"
+```
+
+On every machine it prints:
+
+```text
+{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
+```
+
+On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
 variables, with the four content-logging ones at `0` and both endpoints on
-`127.0.0.1`. On `pbmb`, the settings have no `env` key.
+`127.0.0.1`. On `pbmb`, `env` has the mod's three variables only.
 
 Verify a shell or hook change in a new shell or harness session with isolated
 state: a syntax check does not show that a hook finds mise or `jq` on the `PATH`
-Claude exports. Before executing the rendered status-line script, MUST prepare the
-isolated fixture runtime with the following steps:
+Claude exports. Before executing the rendered monthly budget script, MUST prepare
+the isolated fixture runtime with the following steps:
 
 1. Clear inherited values with `env -i`, set `HOME` and `CLAUDE_CONFIG_DIR` to
-   the scratch home and its `.claude` directory, and set `XDG_CONFIG_HOME`,
-   `XDG_CACHE_HOME` and `TMPDIR` to scratch locations.
-2. Use synthetic settings and fixture paths only; keep transcript and
-   working-directory fixtures inside scratch. Remove credential environment
-   values and isolate `CLAUDE_SECURESTORAGE_CONFIG_DIR` too.
+   scratch locations, and set `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `TMPDIR`
+   to scratch locations.
+2. Use synthetic credentials and fixture paths only. Remove credential
+   environment values and isolate `CLAUDE_SECURESTORAGE_CONFIG_DIR` too.
 3. Enforce runtime isolation. It MUST prevent host keychain access, real
    `security` execution, real credential reads and outbound network access,
    including background children. Use controlled, non-forwarding fixture
@@ -59,22 +72,90 @@ isolated fixture runtime with the following steps:
    the last dependent check. Use a timeout, stop verified remaining fixture
    children before cleanup, and follow [scratch cleanup](./verification-commands.md#remove-a-scratch-directory)
    even after failure.
-6. Check the rendered command with supplied synthetic fixture JSON, including
-   missing values, only inside that isolated runtime. Use the following example:
+6. Run the rendered script with synthetic answers, including the failing ones,
+   only inside that isolated runtime, as below.
+
+The script is deployed to the Macs only, so run the fixture on a Mac against a
+`darwin` render, in the shell that ran the
+[scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home).
+First create the stand-ins and check that they are what the script will find:
 
 ```bash
-echo '{}' | bash "$check_home/.claude/statusline.sh"
+budget_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-budget.XXXXXXXX") &&
+  printf 'Scratch directory: %s\n' "$budget_tmp"
+mkdir -p "$budget_tmp/bin"
+cat >"$budget_tmp/bin/security" <<'EOF'
+#!/bin/bash
+[ -e "$FIXTURE/no-credential" ] && exit 44
+echo '{"claudeAiOauth":{"accessToken":"fixture-token"}}'
+EOF
+cat >"$budget_tmp/bin/curl" <<'EOF'
+#!/bin/bash
+# forwards nothing; answers from the case's files, and only if the token came on stdin
+grep -q 'Bearer fixture-token' || exit 1
+printf '%s\n' "$*" >>"$FIXTURE/arguments"
+while [ $# -gt 0 ]; do
+  case $1 in
+    -D) : >"$2" ;;
+    -o) cp "$FIXTURE/body" "$2" ;;
+  esac
+  shift
+done
+cat "$FIXTURE/code"
+EOF
+chmod +x "$budget_tmp/bin/security" "$budget_tmp/bin/curl"
+env -i HOME="$budget_tmp" PATH="$budget_tmp/bin:/usr/bin:/bin" \
+  /bin/bash -c 'command -v security; command -v curl' </dev/null
 ```
 
-The command exits 0 and prints a line even for an empty object. For a render
-substituted to `axpc` (`target_os=windows`), the script calls `cygpath`, which
-macOS does not have, so it also prints `cygpath: command not found` on standard
-error and still exits 0; that is expected, and the run is rendered output on a
-substituted OS, not native evidence of Git Bash path conversion. Repeat with a
-fixture holding the fields the change touches. For the session-start hook, run
-it with `CLAUDE_ENV_FILE` pointing at a temporary file: it must exit 0, and a
-second run must not add a second line. A scratch `HOME` works; print its path
-when you create it, as [Remove a scratch
+Stop unless both printed paths are the two stand-ins under `$budget_tmp/bin`.
+`HOME` and the empty standard input are part of the isolation: macOS's Bash
+reads `~/.bashrc` for a `-c` command when its input is a socket, as an agent's
+shell can be.
+Then run the cases in the same shell:
+
+```bash
+budget_case() {  # name, HTTP status, body, and optionally no-credential
+  local dir="$budget_tmp/$1" out rc
+  mkdir -p "$dir/home" "$dir/cache" "$dir/tmp"
+  printf '%s' "$2" >"$dir/code"
+  printf '%s' "$3" >"$dir/body"
+  [ "${4:-}" != no-credential ] || : >"$dir/no-credential"
+  out=$(env -i PATH="$budget_tmp/bin:/usr/bin:/bin" HOME="$dir/home" \
+    CLAUDE_CONFIG_DIR="$dir/home/.claude" XDG_CONFIG_HOME="$dir/home/.config" \
+    XDG_CACHE_HOME="$dir/cache" TMPDIR="$dir/tmp" FIXTURE="$dir" \
+    /bin/bash "$check_home/.claude/monthly-budget.sh")
+  rc=$?
+  printf '%s: rc=%s [%s]\n' "$1" "$rc" "$out"
+}
+spend='{"spend":{"enabled":true,"used":{"amount_minor":4200,"exponent":2},"limit":{"amount_minor":10000,"exponent":2}}}'
+extra='{"extra_usage":{"is_enabled":true,"monthly_limit":10000,"used_credits":1234,"decimal_places":2}}'
+budget_case spend 200 "$spend"
+budget_case extra 200 "$extra"
+budget_case no-credential 200 "$spend" no-credential
+budget_case failed 500 ''
+budget_case unknown 200 '{"something":1}'
+grep -rl --exclude-dir=bin fixture-token "$budget_tmp"; echo "token search rc=$?"
+```
+
+Every case prints `rc=0`. The brackets hold:
+
+| Case | Printed |
+| --- | --- |
+| `spend` | `{"used":42,"limit":100}` |
+| `extra` | `{"used":12.34,"limit":100}` |
+| `no-credential`, `failed`, `unknown` | nothing |
+
+The token search lists no file and prints `token search rc=1`: the token is in no
+argument or cache file, and the printed lines above show that it is in no output.
+These cases cover the two answer shapes and the failures. A change to the cache,
+the lock or the `Retry-After` handling adds a case for it, ageing the `at` value
+in a case's `cache/claude-statusline/usage-*.json` where needed. The stand-ins do
+not show what the real endpoint or keychain answers.
+
+For the session-start hook, run it with `CLAUDE_ENV_FILE` pointing at a temporary
+file: it must exit 0, and a second run must not add a second line. A scratch
+`HOME` works; print its path when you create it, as [Remove a scratch
 directory](./verification-commands.md#remove-a-scratch-directory) says. With mise
 2026.12.6 on `axmb` on 2026-12-14, the hook exited 0 twice and wrote the shims
 activation line once under `env -i` with a scratch `HOME`, scratch `MISE_*_DIR`
@@ -85,5 +166,64 @@ mise state stays untouched, and stop any process still running from the scratch
 directory (`pgrep -f` with its path) before
 [removing it](./verification-commands.md#remove-a-scratch-directory), because `timeout` does not reach
 orphaned children.
+
+## Claude mod
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+Run these against a rendered copy of the mod: the source folder's manifest folder
+is `dot_claude-plugin`, which Claude Code does not read. The mod's files are the
+same on every machine, so one rendered home is enough. In the shell that ran the
+[scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
+
+```bash
+mod="$check_home/.claude/mods/tui-panes"
+CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin validate "$mod"; echo "validate rc=$?"
+CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin test "$mod"; echo "test rc=$?"
+```
+
+Both print `rc=0`, and the tests report `0 fail`. In Claude Code 2.1.354,
+validation passes with one warning, for the missing author. It also lists what
+the plugin directory would refuse (no README or license), which concerns
+publishing; this mod is not published. Report the `claude --version` that ran
+them.
+
+`claude plugin validate` does not report type errors. A type check needs `tsc`
+(TypeScript 5.4 or later), which this repository does not declare; follow the
+machine agreement's [rules](../../../config/dot_agents/AGENTS.md.tmpl), section
+"Installing Tools", before installing it. Without it, report type errors as
+unchecked. Claude Code writes the mod API's types when a session loads a mod from
+a folder passed with `--plugin-dir`, so use a copy:
+
+1. Copy the rendered mod, so that the type files stay out of the rendered home:
+
+   ```bash
+   mkdir -p "$check_tmp/typed" && cp -R "$mod" "$check_tmp/typed/"
+   ```
+
+2. From the checkout, start a session on the copy and leave it with `/exit`
+   without sending a prompt:
+
+   ```bash
+   claude --plugin-dir "$check_tmp/typed/tui-panes"
+   ```
+
+3. Confirm that the copy now has `tsconfig.json` and `.claude-plugin/types/`,
+   then run:
+
+   ```bash
+   tsc -p "$check_tmp/typed/tui-panes"; echo "tsc rc=$?"
+   ```
+
+   A clean run prints only `tsc rc=0`. If the files were not written, report type
+   errors as unchecked.
+
+The tests answer for the engine from memory. What Claude Code itself draws, the
+keys and clicks, and the width rules in
+[the mod's situation table](../../claude-code-mod.md#when-it-opens-by-itself)
+show only in a real session, started on a copy as in step 2 with
+`--settings '{"theme":"custom:tui-panes:dark","env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}'`. Report what was not tried there
+as unchecked. A render on a substituted OS is not evidence of behavior on
+Windows.
 
 Back to [Testing](./index.md).

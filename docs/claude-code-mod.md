@@ -1,0 +1,336 @@
+---
+type: "Specification"
+title: "Claude Code's terminal UI comes from the tui-panes mod"
+description: "What the tui-panes mod shows in Claude Code (status bar, tool cards, side panel, drawer and pill), how to open and move it, what it reads and runs, and what happens when a part fails."
+---
+
+# Claude Code's terminal UI comes from the tui-panes mod
+
+On `axmb`, `pbmb` and `axpc`, Claude Code's terminal UI has four additions: a
+one-row status bar, a small framed card for each tool call, a side panel with
+tabs for tasks, changes, agents and the session, and a button on the hint line
+that opens the panel. They come from one mod, `tui-panes`, written in this
+repository (`config/dot_claude/mods/tui-panes/`) and deployed to
+`~/.claude/mods/tui-panes/`. No third-party mod is installed. It is written
+against Claude Code 2.1.354; no check of an earlier version is recorded.
+
+The managed `~/.claude/settings.json` turns it on with four values:
+
+| Setting | Effect |
+| --- | --- |
+| `env.CLAUDE_CODE_PLUGIN_DIRS` = `~/.claude/mods/tui-panes` | Loads the mod in each session. |
+| `theme` = `custom:tui-panes:dark` | Selects the [theme the mod carries](#colors). |
+| `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-lists) that fill the tasks tab. |
+| `env.CLAUDE_CODE_ENABLE_TASKS` = `0` | Picks the kind of task tool for which Claude Code [draws no list of its own](#the-task-tools-and-claude-codes-own-lists). |
+
+The panel docks beside the transcript, and takes clicks, only in Claude Code's
+[fullscreen renderer](./claude-code-tui.md), which the same settings select. The
+mod draws for the terminal; other surfaces, such as the desktop app, keep Claude
+Code's own drawing.
+
+## The status bar
+
+The row at the bottom shows, from the left, the model with its version and
+effort, the Git branch and the issue number as a link. On the right it shows the
+prompt cache, context use and plan usage:
+
+| Part | Meaning |
+| --- | --- |
+| `cache 42m` | Time left before the prompt cache expires: whole minutes from five minutes up, seconds below, then `cold`. Green means more than half of its lifetime is left, yellow more than a fifth, red less. Its gauge shows the time left, unlike the other gauges, which show use. It is left out before the first response and when nothing was cached. |
+| `ctx` | Share of the context window in use. |
+| `5h`, `wk` | Share of the five-hour and weekly plan limits used. |
+| `month $42/$100` | [Monthly budget](#the-monthly-budget), only for an account with no weekly limit. |
+
+The effort is the one that the last request to that model used, or a level saved
+since then with `/model` or `/effort`. Before the first request it is the level
+saved for the model in the settings. With no saved level, the bar shows none
+until the first request. A level picked for the session only shows from the next
+request on. So do one given by `--effort` and one changed in the Option+P picker
+without changing the model.
+
+The bar always takes one row. In a narrower window it drops parts in this order:
+the gauges for context and plan usage; the version and effort, with the cache
+gauge becoming a dot; part of the branch name; the whole branch name; the model
+name; the cache dot; the word `month`. Anything still too wide is cut at the
+right.
+
+Where managed settings name a status line command, that line stands in place of
+the bar.
+
+The bar replaced the `statusline.sh` script, because keeping both would have
+meant two mechanisms to maintain. It leaves out what the script also showed:
+session name and ID, folder, repository, line changes, compactions and token
+counts. The [session tab](#session) has the name, ID, compactions, cost and
+session time.
+
+## The transcript
+
+Each prompt you type and each tool call has a rounded frame. Claude's replies,
+task notices and messages from agents have none and stay in full.
+
+A tool call is one card with one line: a state mark, the kind, the target and
+the outcome. Calls are not grouped, so three reads give three cards.
+
+| Tool | Kind | Target | Outcome |
+| --- | --- | --- | --- |
+| Read | `Read` | path | line count |
+| Write | `Write` | path | `new, N lines`, or for an existing file `+N -N` and a diff toggle |
+| Edit | `Edit` | path | `+N -N` and a diff toggle |
+| Bash, PowerShell | `Run` | first line of the command, then `+N lines` | output line count |
+| Grep, Glob | `Search`, `Find` | pattern and folder | match or file count |
+| WebFetch, WebSearch | `Web` | address or query | status or result count |
+| Agent | `Agent` | task description | agent type and tokens |
+| Skill | `Skill` | skill name | `loaded` |
+| MCP tool | `MCP` | server and tool | `done` |
+| Any other tool | `Tool` | tool name | `done` |
+
+- `AskUserQuestion` and `ExitPlanMode` keep Claude Code's own drawing, so the
+  transcript keeps the decision.
+- `TaskCreate`, `TaskUpdate` and `TodoWrite` get no row, because the panel shows
+  the tasks.
+- The marks are `▶` running or in the background, `✓` done, `✗` failed, `■`
+  interrupted or stopped, and `⊘` denied. A call counts as denied only when its
+  result says so. A command or agent sent to the background shows
+  `in background` until its notice arrives; after a resume, one without a notice
+  shows as stopped.
+- A failed call's outcome is its first output line that names an error, or its
+  last line. When that does not fit, it moves to a second line of the card.
+- A target that does not fit loses leading folders first, then the word on the
+  diff toggle, then its end.
+- The diff toggle opens at most 20 lines, followed by the number left out.
+- `Ctrl+O` shows Claude Code's own tool rows with everything in them. Your prompts
+  keep the mod's frame there. The mod changes only the drawing; the stored transcript is whole.
+- With a screen reader, the transcript keeps Claude Code's own rows.
+
+## The panel, the drawer and the pill
+
+One pane takes two forms. In a fullscreen window 110 columns or wider it is the
+**panel**, docked beside the transcript: 35% of the width, from 42 to 56
+columns, or the width you dragged it to. Otherwise it is the **drawer**, in
+Claude Code's own frame above the prompt, at most half the window high.
+
+While the pane is closed, the **pill** stands at the end of the hint line, after
+the permission mode. Click it to open the pane. It shows a state mark, the done
+and total tasks and the number of running and waiting agents, or `Panel` when
+there is neither. The mark is the first that applies: an agent is waiting, an
+agent failed since your last prompt, something is running, something is pending,
+everything is done.
+
+The pill takes the place of Claude Code's other hints on that line, such as
+`esc to interrupt`. Claude Code's count of background work, such as `1 shell`
+or `2 background tasks`, stays before the pill. When the line is too short, `1 shell · ↓ to manage` shortens to
+`1 shell ↓`, then the agent count goes, then the background count, then the task
+count.
+
+### When it opens by itself
+
+| Situation | Result |
+| --- | --- |
+| Fullscreen, 144 columns or more, at startup | The panel is open. |
+| Fullscreen, 110 to 143 columns, at startup | The panel is open when you have opened it on that machine before and have not closed it by hand since. Otherwise it waits for the pill, a key or `/panel`. |
+| Fullscreen, below 110 columns, at startup | Closed. The pill, a key and `/panel` open the drawer. |
+| Not fullscreen, any width | Closed at startup. A key and `/panel` open the drawer; nothing is clickable. |
+| The panel is open and the window narrows below 110 | The mod closes it, so that no drawer covers the transcript unasked. |
+| The window widens to 110 or more and you have not closed the pane | The mod asks for the panel again, and Claude Code places it under the rules above. |
+| You closed the panel or drawer | It stays closed at any width until you open it again. A new session follows the startup rows. |
+| The drawer is open and the window widens to 110 | It becomes the panel. |
+
+### Keys and `/panel`
+
+`/panel` opens or closes the pane, also during a turn. `/panel tasks`,
+`changes`, `agents` and `session` open it on that tab, and `/panel earlier`
+shows or hides the older tasks. Tabs and toggles also take clicks, and
+Claude Code's `×` closes the pane.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+X`, then `V` | Open or close |
+| `Ctrl+X`, then `T` | Tasks |
+| `Ctrl+X`, then `C` | Changes |
+| `Ctrl+X`, then `G` | Agents |
+| `Ctrl+X`, then `I` | Session |
+| `Ctrl+X`, then `E` | Show or hide older tasks |
+
+The keys do nothing while a permission question is open. The letters are not
+free choices: of the letters after `Ctrl+X`, a mod receives only
+`c e f g i j k l n q s t u v w z` in Claude Code 2.1.354, measured on 2026-12-23
+by pressing each one in a real session. `o`, for example, belongs to Claude
+Code's permission prompt.
+
+In a long list, the wheel moves the list under the fixed tabs. So do the arrow
+keys while the pane holds the keyboard, which `Ctrl+X`, then `Tab` gives it.
+Until you move it, the running task or the first active agent stays in view, and
+the last row says `+N more`.
+
+### Tasks
+
+The issue number and title, as a link, then the tasks on a vertical line with
+the time each took. The running task is a card in the panel and a filled area in
+the drawer. Only the latest done task shows; `▸ N earlier` opens the older ones.
+The tab's name counts done and total tasks.
+
+### Changes
+
+Pull requests come first, then the changed files.
+
+- A pull request shows its number as a link, one label, its title in at most two
+  lines and its checks. The label is `Draft`, `In review`, `Changes requested`,
+  `✓ Approved`, `Merged` or `Closed`. A merged or closed one takes one line.
+  Where the repository requires no review, each reviewer's last approval or
+  request for changes counts, whatever they commented later.
+- The mark of a merged one is `✓` and of a closed one `■`. For an open one it is
+  the first that applies: `✗` for a failed check or requested changes, `▶` while
+  a check runs, `✓` when approved, otherwise `○`. In the
+  panel, the card of a `✗` one has a red frame and of a `▶` one a yellow frame.
+- Checks are one dot each, failed in red first, then passed in green, then one
+  spinner for each running one, followed by a count and the name of the first
+  failed or running check. Neutral and skipped checks are left out, and so
+  is a cancelled one that a newer run of the same check replaced. When the dots
+  do not fit, only the counts show.
+- The file list holds what the branch changed since it left the default branch,
+  plus what is not committed, including untracked files that Git does not
+  ignore. Each row has `M` changed, `A` added, `D` deleted, `R` renamed, `T` type
+  changed or `U` in conflict, the path and the added and removed line counts.
+  A binary file, or an untracked file over 1 MB, shows `bin` or `new` instead of
+  counts. At most 500 files are listed; the heading keeps the full number.
+
+### Agents
+
+Running, waiting, pending and idle agents come first, each with its type, model
+or state, elapsed time, task, latest activity and tokens. Finished ones take one
+line each and stay for the session. Waiting means that Claude Code reports the
+agent held by its own background work, a plan's approval or another agent. The
+tab's name counts the running and waiting agents.
+
+### Session
+
+The session's name and, in the panel only, its full ID; context use with the
+number of compactions; the prompt cache's time left; plan limits with their
+reset times, and the monthly budget where it applies; estimated cost, session
+time, model and branch.
+
+### In the drawer
+
+The drawer has no frames of its own, because one rounded frame inside another
+looked wrong: a vertical line joins agents, and another joins pull requests.
+While it is open, the mod dims Claude's replies and draws its own cards and
+prompts darker. The prompt and the rows Claude Code draws, such as notices, stay
+bright.
+
+## The task tools and Claude Code's own lists
+
+The panel already shows tasks and agents, so the maintainer had Claude Code's own
+two lists turned off:
+
+- **Tasks.** `CLAUDE_CODE_ENABLE_TASKS=0` gives Claude the older `TodoWrite` tool
+  in place of `TaskCreate` and the other Task tools. With those, Claude Code draws
+  its own task list above the prompt, which a mod cannot remove; with `TodoWrite`
+  it draws none. The cost is what only the Task tools have: tasks that wait for
+  one another, and one list shared between sessions or an agent team. A subagent
+  keeps a `TodoWrite` list of its own, which the tasks tab does not show.
+- **Agents.** The mod hides Claude Code's rows of agents under the status bar,
+  whatever their state, and with them the keys that select, open and stop an
+  agent there. `/tasks` still opens and stops one.
+
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is needed too. Without it, Claude Code gives
+either kind of tool only to Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
+([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability),
+read 2026-12-23), and the tasks tab stays empty on a newer one.
+
+## Colors
+
+There is one dark palette, drawn on the terminal's own background. Claude Code
+pins a prompt that has scrolled out of view as a filled header row, which no mod
+can draw, so the mod's theme takes Claude Code's `dark-ansi` and changes only
+that fill (`userMessageBackground`) to the terminal's background, `#17181c`.
+Claude Code takes no transparent value there: a changed terminal background
+needs a changed value in `themes/dark.json`.
+
+The selected tab, the pill and the pull request labels have rounded ends made
+of Powerline glyphs. On a terminal that cannot draw them, setting
+`HAS_ROUNDED_ENDS` to `false` in `hooks/shared/theme.ts` gives square ends on
+every machine.
+
+## When something fails
+
+| Failure | What you see |
+| --- | --- |
+| The mod does not load | Claude Code's own UI, its default dark theme and no status line. Start `claude --debug` and read the debug log for the reason. |
+| A transcript row or the hint line fails to draw | Claude Code's own drawing of it. A card that fails also leaves its result showing. |
+| The panel fails to draw | It closes and the pill comes back. |
+| The status bar fails | No status line until it is fixed. |
+| `git` or `gh` fails, is missing or takes over ten seconds | The last known values stay; with none, the part is left out. Outside a Git repository the changes tab says so. |
+
+A failing part never blocks Claude's work.
+
+## Where the figures come from
+
+The mod makes no model calls. It runs `git`, `gh` and the budget script only in
+an interactive terminal session, and drawing never waits for them.
+
+| Figure | Source and timing |
+| --- | --- |
+| Tasks | The main conversation's `TodoWrite` calls. Where a session has the Task tools instead, their calls in the main conversation and its subagents. Kept with the transcript, so a resume brings them back. `/clear` empties the list. |
+| Agents | Each agent's start, activity and end, and Claude Code's agent list every five seconds while one is active. Kept with the transcript. `/clear` drops finished ones. |
+| Context, limits, cost, prompt cache | Claude Code's session usage. |
+| Compactions | Counted after each compaction and turn from the session's transcript file, so a resume keeps the number. |
+| Branch | `git`, every ten seconds, so a switch made elsewhere shows. |
+| Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so no fsmonitor hook runs, and diffs run no external diff or text conversion. A clean or process filter that the repository's own Git configuration names still runs, as with any `git diff`. |
+| Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |
+| Pull requests | The branch's own (not for `main` or `master`) and those that the session's shell commands created or changed, at most ten. |
+| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session, also a failed one, pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, but at once, or as soon as a running request ends, after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
+| Session name | Claude Code's own session files, `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/*.json`. Their format is undocumented, so a change in it only leaves the name out. The mod never writes there. |
+
+Every string from outside the mod is stripped of ANSI sequences and control
+characters before it is drawn.
+
+### The monthly budget
+
+Claude Code's usage figures have no monthly budget, which an enterprise account
+has instead of a weekly limit. On macOS, `~/.claude/monthly-budget.sh` reads it
+from an undocumented endpoint, `https://api.anthropic.com/api/oauth/usage`, with
+Claude Code's own OAuth token from the keychain or `.credentials.json`. The token
+reaches `curl` on standard input, never as an argument or in a file. The script
+needs `jq`, `curl`, `security` and `shasum`.
+
+The mod runs the script only when the account has no weekly limit: once Claude
+Code reports plan limits and none is weekly, or when the first reply brought no
+limits. It then runs every 120 seconds. The script asks the endpoint at most
+once per two minutes, backs off after a failure, keeps its cache in
+`${XDG_CACHE_HOME:-~/.cache}/claude-statusline/` and prints
+`{"used": <dollars>, "limit": <dollars>}` only from an answer at most 15 minutes
+old. Windows does not receive the script, so `axpc` shows no monthly budget.
+
+## Files, checks and the old status line script
+
+The mod's folder is deployed with its tests, so that the deployed copy can be
+tested as it is. In the source tree its manifest folder is `dot_claude-plugin`,
+because chezmoi leaves out a source folder named `.claude-plugin`. Claude Code
+writes type files into the deployed folder; they stay unmanaged.
+[Claude mod checks](./contributing/testing/claude-checks.md#claude-mod) verify a
+change.
+
+A machine that applied an earlier version still has `~/.claude/statusline.sh`.
+No setting uses it, and an apply does not remove it. Once a new session on that
+machine shows the status bar, the pill and the theme, delete the file by hand.
+
+## Why it looks this way
+
+- **The panel is Claude Code's own docked pane,** which keeps a close mark and a
+  divider that a mod cannot remove. A painted panel without them needed a layer
+  under the interface and guessed sizes, and the maintainer dropped it.
+- **The drawer is framed above the prompt.** A full-width drawer floating over
+  the transcript was chosen first, but Claude Code cuts such a box at 40 columns
+  by 8 rows.
+- **The pill is on the hint line.** A pill floating above the prompt could not
+  open the drawer on a narrow screen, and one on its own row takes a row.
+
+## Not checked
+
+No check of the following is recorded here: the keys and taps from Rex on an
+iPhone, whether a link opens on the device that was tapped, the drawing on
+`pbmb` and `axpc`, including the Powerline glyphs, and the monthly budget on an
+account with no weekly limit, which stand-ins cover
+([Claude checks](./contributing/testing/claude-checks.md#claude-settings-hooks-and-budget-script)).
+When one is checked, record the result here with the machine, date and Claude
+Code version.

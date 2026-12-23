@@ -59,7 +59,7 @@ upstream commit; two commits are present today (`864b6e6` for eleven skills,
 lists. The set is
 the project flow this repository adopted from the maintainer's other project,
 without that project's application-specific skills, plus `shell-script-authoring` for the
-hook, status-line and provisioning scripts here.
+hook, monthly budget and provisioning scripts here.
 
 ## Upstreams
 
