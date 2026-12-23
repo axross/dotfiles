@@ -1,0 +1,239 @@
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Owner commands for agent usage telemetry on Windows.
+
+.DESCRIPTION
+register     start Alloy now and at every logon, without elevation
+start        start a registered Alloy again
+stop         stop it until the next start or logon
+status       say whether it is registered and running, and whether the
+             package's own service is disabled
+unregister   stop it and remove the logon task
+hook-add     add the Codex hook to hooks.json
+hook-remove  remove that hook again
+
+hook-add and hook-remove take another hooks.json as an optional argument.
+#>
+
+param(
+    [Parameter(Mandatory, Position = 0)]
+    [ValidateSet('register', 'start', 'stop', 'status', 'unregister', 'hook-add', 'hook-remove')]
+    [string] $Command,
+
+    [Parameter(Position = 1)]
+    [string] $Path
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$taskName = 'agent-usage-alloy'
+$config = Join-Path $HOME '.config' 'alloy' 'config.alloy'
+$credential = Join-Path $HOME '.config' 'alloy' 'grafana-cloud.json'
+$events = 'SessionStart', 'SubagentStart'
+
+function Assert-Credential {
+    if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "$credential does not exist" }
+    $mine = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # The current user, SYSTEM and Administrators.
+    $allowed = $mine, 'S-1-5-18', 'S-1-5-32-544'
+    $others = (Get-Acl -LiteralPath $credential).GetAccessRules(
+        $true, $true, [System.Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.IdentityReference.Value -notin $allowed }
+    if ($others) { throw "$credential is readable by others; limit it to your account" }
+    try {
+        $content = Get-Content -LiteralPath $credential -Raw | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        # The parser's message can quote the file.
+        throw "$credential is not valid JSON"
+    }
+    foreach ($key in 'endpoint', 'instance_id', 'token') {
+        if ($content[$key] -isnot [string] -or -not $content[$key]) {
+            throw "$credential needs a non-empty $key string"
+        }
+    }
+}
+
+function Get-AlloyPath {
+    $alloy = Join-Path $env:ProgramFiles 'GrafanaLabs' 'Alloy' 'alloy-windows-amd64.exe'
+    if (-not (Test-Path -LiteralPath $alloy)) {
+        throw "$alloy is missing; install GrafanaLabs.Alloy with WinGet"
+    }
+    return $alloy
+}
+
+# Only the processes that run this configuration, never the package's service.
+function Get-OwnProcess {
+    Get-CimInstance Win32_Process -Filter "Name = 'alloy-windows-amd64.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($config) }
+}
+
+function Stop-Alloy {
+    if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $taskName
+    }
+    foreach ($process in @(Get-OwnProcess)) { Stop-Process -Id $process.ProcessId }
+}
+
+function Write-ServiceState {
+    $service = Get-Service -Name 'Alloy' -ErrorAction SilentlyContinue
+    if (-not $service) {
+        'package service: not installed'
+        return
+    }
+    "package service: startup $($service.StartType), $($service.Status)"
+    if ($service.StartType -ne 'Disabled' -or $service.Status -ne 'Stopped') {
+        'It runs as SYSTEM and is not used here. Disable it from an administrator PowerShell:'
+        '  Set-Service -Name Alloy -StartupType Disabled; Stop-Service -Name Alloy'
+    }
+}
+
+function Register-Alloy {
+    Assert-Credential
+    $alloy = Get-AlloyPath
+    if (-not (Test-Path -LiteralPath $config)) { throw "$config is missing; apply the dotfiles first" }
+    $storage = Join-Path $env:LOCALAPPDATA $taskName
+    $arguments = '--headless "{0}" run "{1}" --disable-reporting "--storage.path={2}" --server.http.listen-addr=127.0.0.1:43181' -f $alloy, $config, $storage
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    # conhost --headless keeps a console window from opening at logon.
+    $registration = @{
+        TaskName  = $taskName
+        Action    = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32' 'conhost.exe') -Argument $arguments
+        Trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
+        Principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+        Settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+        Force     = $true
+    }
+    Stop-Alloy
+    Register-ScheduledTask @registration | Out-Null
+    Start-ScheduledTask -TaskName $taskName
+    Write-ServiceState
+}
+
+function Write-Status {
+    $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($task) { "registered: yes (task $taskName, $($task.State))" } else { 'registered: no' }
+    if (@(Get-OwnProcess).Count -gt 0) { 'running: yes' } else { 'running: no' }
+    Write-ServiceState
+}
+
+# Add our handler to hooks.json, or remove it. Other entries stay as they are,
+# and the previous file is kept next to it. Appending after existing entries
+# keeps the positions that Codex's hook trust is keyed by.
+function Edit-Hooks([switch] $Remove) {
+    $file = if ($Path) { $Path } else {
+        Join-Path ($env:CODEX_HOME ?? (Join-Path $HOME '.codex')) 'hooks.json'
+    }
+    $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($file)
+    $script = Join-Path $HOME '.codex' 'hooks' 'report-repository.ps1'
+    $windows = $env:SystemRoot ?? 'C:\Windows'
+    $hook = "$windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
+
+    $options = [System.Text.Json.JsonSerializerOptions]::new()
+    $options.WriteIndented = $true
+    $options.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
+
+    $existed = Test-Path -LiteralPath $file
+    if ($existed) {
+        if ((Get-Item -LiteralPath $file -Force).LinkType) { throw "$file is a link; not editing it" }
+        try {
+            $root = [System.Text.Json.Nodes.JsonNode]::Parse([System.IO.File]::ReadAllText($file))
+            $before = $root.ToJsonString($options)
+        }
+        catch { throw "$file is not valid JSON; not editing it" }
+    }
+    else {
+        if ($Remove) { "$file does not exist"; return }
+        $root = [System.Text.Json.Nodes.JsonObject]::new()
+        $before = ''
+    }
+    if ($root -isnot [System.Text.Json.Nodes.JsonObject]) { throw "$file is not a JSON object; not editing it" }
+
+    if ($null -eq $root['hooks'] -and -not $Remove) {
+        $root['hooks'] = [System.Text.Json.Nodes.JsonObject]::new()
+    }
+    $hooks = $root['hooks']
+    if ($null -ne $hooks -and $hooks -isnot [System.Text.Json.Nodes.JsonObject]) {
+        throw "$file does not have the expected shape; not editing it"
+    }
+
+    foreach ($name in $events) {
+        if ($null -eq $hooks) { break }
+        if ($null -eq $hooks[$name]) {
+            if ($Remove) { continue }
+            $hooks[$name] = [System.Text.Json.Nodes.JsonArray]::new()
+        }
+        $groups = $hooks[$name]
+        if ($groups -isnot [System.Text.Json.Nodes.JsonArray]) {
+            throw "$file does not have the expected shape; not editing it"
+        }
+
+        $found = $false
+        for ($group = $groups.Count - 1; $group -ge 0; $group--) {
+            if ($groups[$group] -isnot [System.Text.Json.Nodes.JsonObject]) { continue }
+            $handlers = $groups[$group]['hooks']
+            if ($handlers -isnot [System.Text.Json.Nodes.JsonArray]) { continue }
+            for ($index = $handlers.Count - 1; $index -ge 0; $index--) {
+                $handler = $handlers[$index]
+                if ($handler -isnot [System.Text.Json.Nodes.JsonObject]) { continue }
+                if ("$($handler['type'])" -cne 'command' -or "$($handler['command'])" -cne $hook) { continue }
+                $found = $true
+                if ($Remove) {
+                    $handlers.RemoveAt($index)
+                    if ($handlers.Count -eq 0) { $groups.RemoveAt($group) }
+                }
+            }
+        }
+
+        if ($Remove) {
+            if ($found -and $groups.Count -eq 0) { $null = $hooks.Remove($name) }
+        }
+        elseif (-not $found) {
+            $entry = @{ hooks = @([ordered] @{ type = 'command'; command = $hook; timeout = 5 }) } |
+                ConvertTo-Json -Depth 5 -Compress
+            $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($entry))
+        }
+    }
+
+    $after = $root.ToJsonString($options)
+    if ($after -ceq $before) { "$file already is as wanted"; return }
+
+    $directory = Split-Path -Parent $file
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    $temporary = Join-Path $directory ([System.IO.Path]::GetRandomFileName())
+    try {
+        [System.IO.File]::WriteAllText($temporary, $after + "`n")
+        # Replace keeps the file's access rules and writes the backup.
+        if ($existed) { [System.IO.File]::Replace($temporary, $file, "$file.agent-usage.bak") }
+        else { [System.IO.File]::Move($temporary, $file) }
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
+    }
+    "updated $file"
+}
+
+switch ($Command) {
+    'register' { Register-Alloy }
+    'start' {
+        Assert-Credential
+        Start-ScheduledTask -TaskName $taskName
+    }
+    'stop' { Stop-Alloy }
+    'status' { Write-Status }
+    'unregister' {
+        Stop-Alloy
+        if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+        }
+    }
+    'hook-add' {
+        Edit-Hooks
+        'Codex asks you to trust the new hook the next time it starts.'
+    }
+    'hook-remove' { Edit-Hooks -Remove }
+}

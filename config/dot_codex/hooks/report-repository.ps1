@@ -1,0 +1,73 @@
+# Codex SessionStart and SubagentStart hook. It sends the local Alloy the thread
+# ID, the repository name and, for a subagent, its type, so that Codex records
+# can be counted by repository. Nothing else is sent.
+#
+# A hook must not disturb the session: it prints nothing and always exits 0.
+# It runs under Windows PowerShell 5.1 and PowerShell 7, so keep it ASCII.
+
+# git writes to stderr when there is no origin; that is not a failure here.
+$ErrorActionPreference = 'SilentlyContinue'
+
+# The lowercased last segment of a remote URL, without ".git". Empty for a local
+# path, which names a directory on this machine.
+function Get-RepositoryName([string] $Url) {
+    if (-not $Url -or $Url -match '^(?:[\\/.~]|file:)') { return '' }
+    if ($Url -match '://') {
+        if ($Url -notmatch '://[^/]*/') { return '' }
+    }
+    elseif ($Url -notmatch '^[^/\\:]{2,}:') {
+        # Not the scp form, host:path. One letter before the colon is a drive.
+        return ''
+    }
+    $name = (($Url.TrimEnd('/') -replace '\.git$', '') -split '[/:]')[-1].ToLowerInvariant()
+    if ($name -cnotmatch '^[a-z0-9_.-]{1,100}$' -or $name -notmatch '[a-z0-9]') { return '' }
+    return $name
+}
+
+try {
+    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    # agent_id is the subagent's own thread; session_id stays the parent's there.
+    $subagent = $payload.hook_event_name -eq 'SubagentStart'
+    $thread = if ($subagent) { [string] $payload.agent_id } else { [string] $payload.session_id }
+    $kind = if ($subagent) { [string] $payload.agent_type } else { '' }
+    $name = ''
+    if ($payload.cwd -and (Test-Path -LiteralPath $payload.cwd -PathType Container)) {
+        $env:GIT_OPTIONAL_LOCKS = '0'
+        $origin = & git -C $payload.cwd remote get-url origin 2>$null
+        if ($LASTEXITCODE -eq 0) { $name = Get-RepositoryName ([string] $origin) }
+    }
+
+    if ($thread -and ($name -or $kind)) {
+        $attributes = @(
+            @{ key = 'event.name'; value = @{ stringValue = 'codex.thread_repository' } }
+            @{ key = 'conversation.id'; value = @{ stringValue = $thread } }
+            if ($name) { @{ key = 'repository'; value = @{ stringValue = $name } } }
+            if ($kind) { @{ key = 'agent_type'; value = @{ stringValue = $kind } } }
+        )
+        $record = @{
+            timeUnixNano = '{0}000000' -f [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            attributes   = $attributes
+        }
+        $body = @{ resourceLogs = @(@{ scopeLogs = @(@{ logRecords = @($record) }) }) } |
+            ConvertTo-Json -Depth 10 -Compress
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+
+        # The override exists for tests. The destination stays on loopback.
+        $port = 43180
+        if ($env:AGENT_USAGE_PORT -match '^[0-9]+$') { $port = [int] $env:AGENT_USAGE_PORT }
+        $request = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$port/v1/logs")
+        $request.Method = 'POST'
+        $request.ContentType = 'application/json'
+        $request.Proxy = $null
+        $request.Timeout = 2000
+        $request.ReadWriteTimeout = 2000
+        $stream = $request.GetRequestStream()
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Close()
+        $request.GetResponse().Close()
+    }
+}
+catch {
+    # Alloy being stopped is normal. There is nothing to tell the session.
+}
+exit 0

@@ -1,0 +1,296 @@
+"""Check the Codex hook script and the commands that add it to hooks.json.
+
+The PowerShell versions run only when a PowerShell 7 path is given.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import tempfile
+import time
+
+from run import FORBIDDEN, REPO, Alloy, free_port, plain
+
+HOOKS = os.path.join(REPO, "config/dot_codex/hooks")
+OWNER = os.path.join(REPO, "config/dot_config/alloy")
+
+# The entry that another tool owns in the same file, plus content that a
+# rewrite could damage.
+EXISTING = {
+    "description": "existing <hooks> & 'quotes' é",
+    "hooks": {
+        "SessionStart": [
+            {
+                "matcher": "",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "/bin/sh -c 'rex __internal session-start --agent codex || true'",
+                        "timeout": 10,
+                    }
+                ],
+            }
+        ],
+        "Stop": [{"hooks": [{"type": "command", "command": "true", "async": True}]}],
+    },
+}
+
+# (name, origin or None for no origin, expected repository or None)
+ORIGINS = [
+    ("https", "https://example.invalid/never-owner/DotFiles.git", "dotfiles"),
+    ("scp", "git@example.invalid:never-owner/Tools.git/", "tools"),
+    ("ssh", "ssh://git@example.invalid:22/never-owner/app.js", "app.js"),
+    ("none", None, None),
+    ("path", "/Users/never-user/never-repo.git", None),
+    ("relative", "../never-repo", None),
+    ("file", "file:///never-user/never-repo.git", None),
+    ("drive", "C:/never-user/never-repo", None),
+    ("host", "https://never.example.invalid", None),
+]
+
+
+def environment(home, port):
+    return {
+        "PATH": "/usr/bin:/bin",
+        "HOME": home,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "AGENT_USAGE_PORT": str(port),
+    }
+
+
+def make_repository(root, name, origin):
+    path = os.path.join(root, name)
+    env = environment(root, 0)
+    subprocess.run(["git", "init", "--quiet", path], check=True, env=env)
+    if origin:
+        subprocess.run(["git", "-C", path, "remote", "add", "origin", origin], check=True, env=env)
+    return path
+
+
+def hook_input(event, session, cwd, **extra):
+    return json.dumps(
+        {
+            "hook_event_name": event,
+            "session_id": session,
+            "cwd": cwd,
+            "model": "never-model",
+            "transcript_path": "/Users/never-user/never-transcript.jsonl",
+            "permission_mode": "never-mode",
+            "source": "startup",
+            **extra,
+        }
+    )
+
+
+def run_hook(command, stdin, env):
+    started = time.monotonic()
+    result = subprocess.run(command, input=stdin, env=env, capture_output=True, text=True, timeout=30)
+    problems = []
+    if result.returncode != 0:
+        problems.append("exit %d" % result.returncode)
+    if result.stdout or result.stderr:
+        problems.append("output %r" % (result.stdout + result.stderr)[:200])
+    return problems, time.monotonic() - started
+
+
+def check_delivery(binary, work, label, command):
+    """Run the hook against a real Alloy and compare what reaches the receiver."""
+    failures = []
+    alloy = Alloy(binary, work, "axmb", "darwin")
+    try:
+        alloy.wait_ready()
+        root = tempfile.mkdtemp(dir=work)
+        env = environment(root, alloy.port)
+        if label == "pwsh":
+            env["PATH"] += ":" + os.path.dirname(command[0])
+        calls, expected = [], []
+
+        def base(session):
+            return {
+                "event.name": "codex.thread_repository",
+                "agent": "codex",
+                "machine": "axmb",
+                "session_id": session,
+            }
+
+        for name, origin, repository in ORIGINS:
+            session = "%s-%s" % (label, name)
+            path = make_repository(root, name, origin)
+            calls.append(hook_input("SessionStart", session, path))
+            if repository:
+                expected.append({**base(session), "repository": repository})
+        for name, repository in (("https", "dotfiles"), ("none", None)):
+            thread = "%s-agent-%s" % (label, name)
+            calls.append(
+                hook_input(
+                    "SubagentStart",
+                    "parent",
+                    os.path.join(root, name),
+                    agent_id=thread,
+                    agent_type="reviewer",
+                    turn_id="never-turn",
+                )
+            )
+            record = {**base(thread), "subagent_type": "reviewer"}
+            if repository:
+                record["repository"] = repository
+            expected.append(record)
+        calls.append(hook_input("SessionStart", "%s-nodir" % label, "/never/missing"))
+        calls.append("never, not JSON")
+
+        for stdin in calls:
+            problems, _ = run_hook(command, stdin, env)
+            failures += ["%s hook: %s" % (label, problem) for problem in problems]
+
+        actual = [plain(record.get("attributes")) for _, _, record in alloy.wait_records(len(expected))]
+        key = lambda item: json.dumps(item, sort_keys=True)
+        if sorted(map(key, actual)) != sorted(map(key, expected)):
+            failures.append(
+                "%s hook records: got %r, expected %r" % (label, sorted(map(key, actual)), sorted(map(key, expected)))
+            )
+        for _, _, body in alloy.receiver.snapshot():
+            if FORBIDDEN in body.lower():
+                failures.append("%s hook: forbidden value in output" % label)
+    finally:
+        alloy.stop()
+    return failures
+
+
+def check_without_alloy(work, label, command):
+    """The hook must succeed in time when nothing listens or nothing answers."""
+    failures = []
+    root = tempfile.mkdtemp(dir=work)
+    path = make_repository(root, "repo", ORIGINS[0][1])
+    stdin = hook_input("SessionStart", "stopped", path)
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        for state, port in (("stopped", free_port()), ("silent", silent.getsockname()[1])):
+            env = environment(root, port)
+            if label == "pwsh":
+                env["PATH"] += ":" + os.path.dirname(command[0])
+            problems, seconds = run_hook(command, stdin, env)
+            failures += ["%s hook, Alloy %s: %s" % (label, state, problem) for problem in problems]
+            # hooks.json gives the handler 5 seconds.
+            if seconds >= 5:
+                failures.append("%s hook, Alloy %s: took %.1f s" % (label, state, seconds))
+    return failures
+
+
+def read(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def check_hook_commands(work, label, command):
+    failures = []
+    root = tempfile.mkdtemp(dir=work)
+    # PowerShell writes its own files under HOME, so keep that apart.
+    env = environment(tempfile.mkdtemp(dir=work), 0)
+
+    def edit(action, path):
+        return subprocess.run(command + [action, path], env=env, capture_output=True, text=True, timeout=60)
+
+    def expect(condition, message):
+        if not condition:
+            failures.append("%s hooks.json: %s" % (label, message))
+
+    path = os.path.join(root, "hooks.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(EXISTING, handle, indent=2)
+    os.chmod(path, 0o600)
+    original = read(path)
+
+    result = edit("hook-add", path)
+    expect(result.returncode == 0, "add failed: " + result.stderr[:300])
+    added = json.loads(read(path))
+    # Windows keeps access rules instead of a mode.
+    if label == "bash":
+        expect(os.stat(path).st_mode & 0o077 == 0, "add widened the file mode")
+    expect(read(path + ".agent-usage.bak") == original, "no backup of the previous file")
+    expect(added["description"] == EXISTING["description"], "description changed")
+    expect(added["hooks"]["Stop"] == EXISTING["hooks"]["Stop"], "another event changed")
+    for name, before in (("SessionStart", 1), ("SubagentStart", 0)):
+        groups = added["hooks"].get(name, [])
+        expect(len(groups) == before + 1, "%s has %d groups" % (name, len(groups)))
+        expect(groups[:before] == EXISTING["hooks"].get(name, []), "%s entries changed" % name)
+        handler = groups[-1]["hooks"][0]
+        expect("report-repository" in handler["command"] and handler["timeout"] == 5, "%s handler" % name)
+
+    once = read(path)
+    result = edit("hook-add", path)
+    expect(result.returncode == 0 and read(path) == once, "a second add changed the file")
+
+    result = edit("hook-remove", path)
+    expect(result.returncode == 0, "remove failed: " + result.stderr[:300])
+    expect(json.loads(read(path)) == EXISTING, "remove did not leave the original entries")
+    removed = read(path)
+    edit("hook-remove", path)
+    expect(read(path) == removed, "a second remove changed the file")
+
+    # A group that holds our handler next to another one keeps the other.
+    shared = json.loads(once)
+    ours = shared["hooks"]["SessionStart"].pop()["hooks"][0]
+    shared["hooks"]["SessionStart"][0]["hooks"].append(ours)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(shared, handle)
+    edit("hook-remove", path)
+    expect(json.loads(read(path))["hooks"]["SessionStart"] == EXISTING["hooks"]["SessionStart"], "shared group")
+
+    fresh = os.path.join(root, "new", "hooks.json")
+    result = edit("hook-add", fresh)
+    expect(result.returncode == 0 and os.path.exists(fresh), "add did not create a missing file")
+    if os.path.exists(fresh):
+        expect(sorted(json.loads(read(fresh))["hooks"]) == ["SessionStart", "SubagentStart"], "new file")
+
+    missing = os.path.join(root, "absent", "hooks.json")
+    edit("hook-remove", missing)
+    expect(not os.path.exists(missing), "remove created a file")
+
+    for content in (b"{never json", b"", b"[]", b"{} {}", b'{"hooks": []}', b'{"hooks": {"SessionStart": {}}}'):
+        with open(path, "wb") as handle:
+            handle.write(content)
+        result = edit("hook-add", path)
+        expect(result.returncode != 0 and read(path) == content, "did not refuse %r" % content)
+
+    link = os.path.join(root, "link.json")
+    os.symlink(path, link)
+    with open(path, "wb") as handle:
+        handle.write(b"{}")
+    result = edit("hook-add", link)
+    expect(result.returncode != 0 and os.path.islink(link) and read(path) == b"{}", "edited through a link")
+
+    leftovers = [name for name in os.listdir(root) if name not in ("hooks.json", "hooks.json.agent-usage.bak", "new", "link.json")]
+    expect(not leftovers, "temporary files left: %r" % leftovers)
+    return failures
+
+
+def check(binary, work, pwsh):
+    variants = [
+        (
+            "bash",
+            ["/bin/bash", os.path.join(HOOKS, "executable_report-repository.sh")],
+            ["/bin/bash", os.path.join(OWNER, "executable_agent-usage.sh")],
+        )
+    ]
+    if pwsh:
+        start = [os.path.abspath(pwsh), "-NoLogo", "-NoProfile", "-NonInteractive", "-File"]
+        variants.append(
+            (
+                "pwsh",
+                start + [os.path.join(HOOKS, "report-repository.ps1")],
+                start + [os.path.join(OWNER, "agent-usage.ps1")],
+            )
+        )
+    failures = []
+    for label, hook, owner in variants:
+        found = check_delivery(binary, work, label, hook)
+        found += check_without_alloy(work, label, hook)
+        found += check_hook_commands(work, label, owner)
+        print("%s hook and hooks.json: %d failures" % (label, len(found)))
+        failures += found
+    if not pwsh:
+        print("PowerShell scripts: not checked (no --pwsh)")
+    return failures

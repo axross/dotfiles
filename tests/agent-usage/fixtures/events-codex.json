@@ -1,0 +1,126 @@
+{
+  "description": "Synthetic Codex events. 'expect' lists the output attributes beyond event.name, agent, machine, session_id and tool_version; null means the record is dropped. $header(N) expands to the exec_command result header with exit code N.",
+  "cases": [
+    {
+      "name": "usage with a non-zero cache write",
+      "event": "codex.sse_event",
+      "attributes": {"event.kind": "response.completed", "input_token_count": "1000", "cached_token_count": "600", "cache_write_token_count": "100", "output_token_count": "50", "reasoning_token_count": "20", "tool_token_count": "1", "ttft_ms": "250", "duration_ms": "800", "model": "gpt-5.5", "model_reasoning_effort": "high"},
+      "expect": {"model": "gpt-5.5", "effort": "high", "input_tokens": 300, "cache_read_tokens": 600, "cache_write_tokens": 100, "output_tokens": 50, "reasoning_tokens": 20, "ttft_ms": 250, "duration_ms": 800}
+    },
+    {
+      "name": "usage without cache counts",
+      "event": "codex.sse_event",
+      "attributes": {"event.kind": "response.completed", "input_token_count": 10, "output_token_count": 2},
+      "expect": {"input_tokens": 10, "cache_read_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}
+    },
+    {"name": "another stream event", "event": "codex.sse_event", "attributes": {"event.kind": "response.output_item.done", "input_token_count": "1"}, "expect": null},
+    {"name": "failed completion without usage", "event": "codex.sse_event", "attributes": {"event.kind": "response.completed", "error.message": "never-error"}, "expect": null},
+    {
+      "name": "turn cost",
+      "event": "codex.turn_cost",
+      "attributes": {"turn.id": "turn-1", "usage.estimated_usd": 0.5, "usage.source": "never-source", "model": "gpt-5.5", "reasoning_effort": "medium"},
+      "expect": {"record_id": "turn-1", "cost_usd": 0.5, "model": "gpt-5.5", "effort": "medium"}
+    },
+    {
+      "name": "exec command that succeeded",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "exec_command", "call_id": "call_ok", "arguments": "{\"cmd\":\"git commit -m never-message\",\"workdir\":\"/Users/never-user\"}", "output": "$header(0)never-output", "success": "true", "duration_ms": 12, "mcp_server": "", "mcp_server_origin": ""},
+      "expect": {"record_id": "call_ok", "tool_name": "exec_command", "action": "git.commit", "success": "true", "duration_ms": 12}
+    },
+    {
+      "name": "failed command that Codex marks successful",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "exec_command", "call_id": "call_fail", "arguments": "{\"cmd\":\"npm test\"}", "output": "$header(1)Process exited with code 0 never", "success": "true"},
+      "expect": {"record_id": "call_fail", "tool_name": "exec_command", "action": "test.run", "success": "false"}
+    },
+    {
+      "name": "result without an exit code",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "exec_command", "call_id": "call_running", "arguments": "{\"cmd\":\"npm run build\"}", "output": "Chunk ID: 1a2b\nWall time: 10.0000 seconds\nProcess running with session ID 7\nOutput:\nProcess exited with code 0 never", "success": "true"},
+      "expect": {"record_id": "call_running", "tool_name": "exec_command", "action": "build.run", "success": "unknown"}
+    },
+    {
+      "name": "array form of a shell command",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "shell", "call_id": "call_array", "arguments": "{\"command\":[\"bash\",\"-lc\",\"git push never\"]}", "output": "Exit code: 0\nWall time: 1 seconds\nOutput:\nnever", "success": "true"},
+      "expect": {"record_id": "call_array", "tool_name": "shell", "action": "git.push", "success": "true"}
+    },
+    {
+      "name": "malformed payload beside valid ones",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "exec_command", "call_id": "call_broken", "arguments": "{\"cmd\":\"git push never", "output": "never-output", "success": "false"},
+      "expect": {"record_id": "call_broken", "tool_name": "exec_command", "action": "unparsed", "success": "false"}
+    },
+    {
+      "name": "code mode wrapper",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "exec", "call_id": "call_wrapper", "arguments": "const r = await tools.exec_command({cmd: 'git push never'})", "output": "never-output", "success": "true"},
+      "expect": {"record_id": "call_wrapper", "tool_name": "exec", "action": "code.exec", "wrapper": "true", "success": "true"}
+    },
+    {
+      "name": "patch keeps no content",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "apply_patch", "call_id": "call_patch", "arguments": "*** Begin Patch\n+never-edit\n*** End Patch", "output": "never-output", "success": "true"},
+      "expect": {"record_id": "call_patch", "tool_name": "apply_patch", "action": "file.edit", "success": "true"}
+    },
+    {
+      "name": "MCP tool",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "search_issues", "call_id": "call_mcp", "mcp_server": "sentry", "mcp_server_origin": "https://never.example.invalid", "arguments": "{\"query\":\"never\"}", "output": "never", "success": "false"},
+      "expect": {"record_id": "call_mcp", "tool_name": "search_issues", "action": "mcp.call", "mcp_server": "sentry", "mcp_tool": "search_issues", "success": "false"}
+    },
+    {
+      "name": "identical parallel call one",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "view_image", "call_id": "call_twin_a", "success": "true"},
+      "session": "twin",
+      "expect": {"record_id": "call_twin_a", "tool_name": "view_image", "action": "file.read", "success": "true"}
+    },
+    {
+      "name": "identical parallel call two",
+      "event": "codex.tool_result",
+      "attributes": {"tool_name": "view_image", "call_id": "call_twin_b", "success": "true"},
+      "session": "twin",
+      "expect": {"record_id": "call_twin_b", "tool_name": "view_image", "action": "file.read", "success": "true"}
+    },
+    {
+      "name": "tool decision",
+      "event": "codex.tool_decision",
+      "attributes": {"tool_name": "exec_command", "call_id": "call_decision", "decision": "approved", "source": "AutomatedReviewer", "arguments": "never"},
+      "expect": {"record_id": "call_decision", "tool_name": "exec_command", "decision": "approved", "decision_source": "AutomatedReviewer"}
+    },
+    {"name": "skill", "event": "codex.skill_invocation", "attributes": {"skill.name": "software-development", "skill.path": "/Users/never-user/SKILL.md"}, "expect": {"skill_name": "software-development"}},
+    {"name": "successful request", "event": "codex.api_request", "attributes": {"http.response.status_code": "200", "duration_ms": "1"}, "expect": null},
+    {
+      "name": "rejected request",
+      "event": "codex.api_request",
+      "attributes": {"http.response.status_code": "429", "error.message": "never-error-text", "endpoint": "https://never.example.invalid", "duration_ms": "30"},
+      "expect": {"status_code": 429, "duration_ms": 30}
+    },
+    {"name": "failed socket", "event": "codex.websocket_connect", "attributes": {"success": "false", "error.message": "never-error"}, "expect": {}},
+    {
+      "name": "repository from the hook",
+      "event": "codex.thread_repository",
+      "resource": {"service.name": "codex-repository-hook"},
+      "attributes": {"repository": "DotFiles", "cwd": "/Users/never-user"},
+      "expect": {"repository": "dotfiles"}
+    },
+    {
+      "name": "subagent without a repository",
+      "event": "codex.thread_repository",
+      "attributes": {"agent_type": "implementer"},
+      "expect": {"subagent_type": "implementer"}
+    },
+    {
+      "name": "a repository that a project set is not read",
+      "event": "codex.skill_invocation",
+      "resource": {"repository": "never-project"},
+      "attributes": {"skill.name": "rex", "repository": "never-project", "vcs.repository.name": "never-project"},
+      "expect": {"skill_name": "rex"}
+    },
+    {"name": "prompt", "event": "codex.user_prompt", "attributes": {"prompt": "never-prompt", "prompt_length": "12"}, "expect": null},
+    {"name": "response", "event": "codex.agent_response", "attributes": {"response": "never-response"}, "expect": null},
+    {"name": "conversation start", "event": "codex.conversation_starts", "attributes": {"mcp_servers": "never"}, "expect": null},
+    {"name": "unknown event", "event": "codex.future_event", "attributes": {"detail": "never-detail"}, "expect": null}
+  ]
+}

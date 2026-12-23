@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""Check the agent usage telemetry path with synthetic data only.
+
+Renders the real Alloy configuration with a test port and a loopback
+destination, replays the fixtures through a real Alloy, and asserts the exact
+records that come out. It then checks the Codex hook script and the commands
+that add it to hooks.json.
+
+    python3 tests/agent-usage/run.py /path/to/alloy [--pwsh /path/to/pwsh]
+"""
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+# Leave no compiled files in the checkout.
+sys.dont_write_bytecode = True
+
+from receiver import Receiver
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+TEMPLATE = os.path.join(REPO, "config/dot_config/alloy/config.alloy.tmpl")
+LISTEN = "127.0.0.1:43180"
+
+# Every value that must not leave the machine contains this word.
+FORBIDDEN = b"never"
+
+INSTANCE_ID, TOKEN = "000000", "synthetic-token"
+VERSIONS = {"claude-code": "2.1.0", "codex": "0.179.0"}
+SERVICES = {"claude-code": "agent-usage-claude-code", "codex": "agent-usage-codex"}
+
+
+def load(name):
+    with open(os.path.join(HERE, "fixtures", name), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def any_value(value):
+    if isinstance(value, bool):
+        return {"boolValue": value}
+    if isinstance(value, int):
+        return {"intValue": str(value)}
+    if isinstance(value, float):
+        return {"doubleValue": value}
+    return {"stringValue": value}
+
+
+def plain_value(value):
+    if "intValue" in value:
+        return int(value["intValue"])
+    for key in ("stringValue", "doubleValue", "boolValue"):
+        if key in value:
+            return value[key]
+    return value or None
+
+
+def attributes(mapping):
+    return [{"key": key, "value": any_value(value)} for key, value in mapping.items()]
+
+
+def plain(pairs):
+    return {pair["key"]: plain_value(pair["value"]) for pair in pairs or []}
+
+
+def header(code):
+    return (
+        "Chunk ID: 1a2b\nWall time: 0.0100 seconds\n"
+        "Process exited with code %d\nOriginal token count: 3\nOutput:\n" % code
+    )
+
+
+def expand(value):
+    for code in (0, 1):
+        if isinstance(value, str):
+            value = value.replace("$header(%d)" % code, header(code))
+    return value
+
+
+class Batch:
+    """OTLP records to send, and the exact output expected for them."""
+
+    def __init__(self, machine):
+        self.machine = machine
+        self.groups = {}
+        self.expected = []
+        self.sessions = set()
+        self.sequence = 0
+
+    def add(self, agent, event, extra, expect, session, resource=None):
+        self.sequence += 1
+        now = str(1700000000000000000 + self.sequence * 1000000)
+        record = {
+            "observedTimeUnixNano": now,
+            "severityNumber": 9,
+            "severityText": "never-severity",
+            "traceId": "5b8efff798038103d269b633813fc60c",
+            "spanId": "eee19b7ec3c1b174",
+            "eventName": "never-event-name",
+        }
+        hook = event == "codex.thread_repository"
+        if agent == "claude-code":
+            name = "claude_code." + event
+            record["timeUnixNano"] = now
+            record["body"] = {"stringValue": name}
+            values = {
+                "event.name": event,
+                "event.sequence": self.sequence,
+                "event.timestamp": "never-timestamp",
+                "session.id": session,
+                "prompt.id": "never-prompt-id",
+                "user.id": "never-user-id",
+                "user.email": "never@example.invalid",
+                "user.account_uuid": "never-account-uuid",
+                "organization.id": "never-organization",
+                "terminal.type": "never-terminal",
+                "cwd": "/Users/never-user",
+            }
+            base = {
+                "service.name": "claude-code",
+                "service.version": VERSIONS[agent],
+                "host.name": "never-host",
+                "user.email": "never@example.invalid",
+                "repository": "never-project",
+            }
+        else:
+            name = event
+            values = {"event.name": event, "conversation.id": session}
+            base = {"service.name": "codex_cli_rs", "host.name": "never-host", "env": "never-env"}
+            if not hook:
+                values.update(
+                    {
+                        "app.version": VERSIONS[agent],
+                        "event.timestamp": "never-timestamp",
+                        "user.email": "never@example.invalid",
+                        "user.account_id": "never-account-id",
+                        "auth_mode": "never-auth-mode",
+                        "originator": "never-originator",
+                        "terminal.type": "never-terminal",
+                        "slug": "never-slug",
+                    }
+                )
+        values.update({key: expand(value) for key, value in extra.items()})
+        record["attributes"] = attributes(values)
+        base.update(resource or {})
+        key = json.dumps(base, sort_keys=True)
+        self.groups.setdefault(key, []).append(record)
+        self.sessions.add(session)
+
+        if expect is None:
+            return
+        output = {
+            "event.name": name,
+            "agent": agent,
+            "machine": self.machine,
+            "session_id": session,
+        }
+        if not hook:
+            output["tool_version"] = VERSIONS[agent]
+        for key, value in expect.items():
+            output[key] = str(self.sequence) if value == "$sequence" else value
+        self.expected.append(output)
+
+    def add_events(self, agent, name):
+        for index, case in enumerate(load(name)["cases"]):
+            session = "%s-%s-%s" % (agent, self.machine, case.get("session", "%03d" % index))
+            self.add(
+                agent,
+                case["event"],
+                case["attributes"],
+                case["expect"],
+                session,
+                case.get("resource"),
+            )
+
+    def add_commands(self, name, claude_tool):
+        for index, case in enumerate(load(name)["commands"]):
+            command, action = case[0], case[1]
+            program = {"program": case[2]} if len(case) > 2 else {}
+            parameters = {"command": command, "description": "never-description"}
+            extra = {
+                "tool_name": claude_tool,
+                "tool_use_id": "toolu_cmd%03d" % index,
+                "success": "true",
+                "duration_ms": "10",
+                "tool_input": json.dumps(parameters),
+            }
+            if claude_tool == "Bash":
+                extra["tool_parameters"] = json.dumps(
+                    {"bash_command": "never-word", "full_command": command}
+                )
+            result = {"action": action, "success": "true", "duration_ms": 10, **program}
+            self.add(
+                "claude-code",
+                "tool_result",
+                extra,
+                {"record_id": extra["tool_use_id"], "tool_name": claude_tool, **result},
+                "claude-%s-cmd%03d" % (self.machine, index),
+            )
+            extra = {
+                "tool_name": "exec_command",
+                "call_id": "call_cmd%03d" % index,
+                "success": "true",
+                "duration_ms": "10",
+                "arguments": json.dumps({"cmd": command, "workdir": "/Users/never-user"}),
+                "output": header(0) + "never-output",
+            }
+            self.add(
+                "codex",
+                "codex.tool_result",
+                extra,
+                {"record_id": extra["call_id"], "tool_name": "exec_command", **result},
+                "codex-%s-cmd%03d" % (self.machine, index),
+            )
+
+    def payload(self):
+        scope = {
+            "name": "never-scope",
+            "version": "never-version",
+            "attributes": attributes({"never": "never"}),
+        }
+        return {
+            "resourceLogs": [
+                {
+                    "resource": {"attributes": attributes(json.loads(key))},
+                    "scopeLogs": [{"scope": scope, "logRecords": records}],
+                }
+                for key, records in self.groups.items()
+            ]
+        }
+
+
+class Alloy:
+    """The rendered configuration running under a real Alloy."""
+
+    def __init__(self, binary, work, machine, system, mutate=None, credential=True):
+        self.binary = binary
+        self.machine = machine
+        self.receiver = Receiver()
+        root = tempfile.mkdtemp(prefix=machine + "-", dir=work)
+        home = os.path.join(root, "home")
+        os.makedirs(os.path.join(home, ".config/alloy"))
+        if credential:
+            path = os.path.join(home, ".config/alloy/grafana-cloud.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "endpoint": "http://127.0.0.1:%d/otlp" % self.receiver.port,
+                        "instance_id": INSTANCE_ID,
+                        "token": TOKEN,
+                    },
+                    handle,
+                )
+            os.chmod(path, 0o600)
+
+        config = render(root, home, machine, system)
+        assert config.count('endpoint = "%s"' % LISTEN) == 1, "listen address"
+        assert config.count("endpoint = ") == 2, "unexpected listener or destination"
+        self.port = free_port()
+        config = config.replace(LISTEN, "127.0.0.1:%d" % self.port)
+        if mutate:
+            old, new = mutate
+            assert config.count(old) == 1, "the mutation no longer applies"
+            config = config.replace(old, new)
+        path = os.path.join(root, "config.alloy")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(config)
+        subprocess.run([binary, "validate", path], check=True, capture_output=True)
+
+        self.log = os.path.join(root, "alloy.log")
+        self.admin = free_port()
+        with open(self.log, "wb") as log:
+            self.process = subprocess.Popen(
+                [
+                    binary,
+                    "run",
+                    path,
+                    "--disable-reporting",
+                    "--storage.path=" + os.path.join(root, "storage"),
+                    "--server.http.listen-addr=127.0.0.1:%d" % self.admin,
+                ],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+            )
+
+    def wait_ready(self):
+        deadline = time.monotonic() + 30
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                break
+            try:
+                opener.open("http://127.0.0.1:%d/-/ready" % self.admin, timeout=1)
+                with socket.create_connection(("127.0.0.1", self.port), timeout=1):
+                    return
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("Alloy did not become ready:\n" + self.read_log())
+
+    def read_log(self):
+        with open(self.log, "rb") as handle:
+            return handle.read().decode("utf-8", "replace")
+
+    def send(self, payload):
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/v1/logs" % self.port,
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(request, timeout=10) as response:
+            response.read()
+
+    def records(self):
+        found = []
+        for _, _, body in self.receiver.snapshot():
+            for resource in json.loads(body).get("resourceLogs", []):
+                for scope in resource.get("scopeLogs", []):
+                    for record in scope.get("logRecords", []):
+                        found.append(
+                            (resource.get("resource", {}), scope.get("scope", {}), record)
+                        )
+        return found
+
+    def wait_records(self, count):
+        """Wait for the expected records, then for any that should not follow."""
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and len(self.records()) < count:
+            time.sleep(0.1)
+        time.sleep(1.0)
+        return self.records()
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        self.receiver.close()
+
+
+def render(root, home, machine, system):
+    config = os.path.join(root, "chezmoi.toml")
+    open(config, "w", encoding="utf-8").close()
+    data = {"machine": machine, "chezmoi": {"homeDir": home, "os": system}}
+    result = subprocess.run(
+        [
+            "chezmoi",
+            "--config",
+            config,
+            "--source",
+            REPO,
+            "--persistent-state",
+            os.path.join(root, "state.boltdb"),
+            "--override-data",
+            json.dumps(data),
+            "execute-template",
+            "--file",
+            TEMPLATE,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout
+
+
+def compare(alloy, batch):
+    """Return the failures, each prefixed with its kind."""
+    failures = []
+    found = alloy.wait_records(len(batch.expected))
+
+    for path, headers, body in alloy.receiver.snapshot():
+        if FORBIDDEN in body.lower():
+            at = body.lower().index(FORBIDDEN)
+            failures.append("forbidden value in output: %r" % body[max(0, at - 80) : at + 40])
+        if path != "/otlp/v1/logs":
+            failures.append("path: " + path)
+        basic = base64.b64encode(("%s:%s" % (INSTANCE_ID, TOKEN)).encode()).decode()
+        if headers.get("Authorization") != "Basic " + basic:
+            failures.append("authorization header is not from the credential file")
+    if FORBIDDEN in alloy.read_log().lower().encode():
+        failures.append("forbidden value in the Alloy log")
+
+    actual = []
+    for resource, scope, record in found:
+        output = plain(record.get("attributes"))
+        actual.append(output)
+        agent = output.get("agent")
+        want = {"service.name": SERVICES.get(agent), "service.instance.id": alloy.machine}
+        if plain(resource.get("attributes")) != want:
+            failures.append("resource: %r" % plain(resource.get("attributes")))
+        if any(scope.values()):
+            failures.append("scope: %r" % scope)
+        extra = set(record) - {"timeUnixNano", "observedTimeUnixNano", "body", "attributes", "traceId", "spanId"}
+        if extra or record.get("traceId") or record.get("spanId"):
+            failures.append("record fields: %r" % {k: record[k] for k in record if k != "attributes"})
+        if record.get("body") != {"stringValue": output.get("event.name")}:
+            failures.append("body: %r" % record.get("body"))
+
+    def key(mapping):
+        return json.dumps(mapping, sort_keys=True)
+
+    want = sorted(map(key, batch.expected))
+    got = sorted(map(key, actual))
+    for item in set(want) | set(got):
+        if want.count(item) != got.count(item):
+            kind = "missing" if want.count(item) > got.count(item) else "unexpected"
+            failures.append("%s record: %s" % (kind, item))
+    return sorted(failures)
+
+
+def fixtures(machine):
+    batch = Batch(machine)
+    if machine == "axpc":
+        batch.add_commands("commands-powershell.json", "PowerShell")
+    else:
+        batch.add_commands("commands-posix.json", "Bash")
+        batch.add_events("claude-code", "events-claude-code.json")
+        batch.add_events("codex", "events-codex.json")
+    return batch
+
+
+def replay(binary, work, machine, system, mutate=None):
+    alloy = Alloy(binary, work, machine, system, mutate)
+    try:
+        alloy.wait_ready()
+        batch = fixtures(machine)
+        alloy.send(batch.payload())
+        return batch, compare(alloy, batch)
+    finally:
+        alloy.stop()
+
+
+def check_missing_credential(binary, work):
+    alloy = Alloy(binary, work, "axmb", "darwin", credential=False)
+    try:
+        code = alloy.process.wait(timeout=30)
+        return [] if code != 0 else ["Alloy exited 0 without a credential file"]
+    except subprocess.TimeoutExpired:
+        return ["Alloy keeps running without a credential file"]
+    finally:
+        alloy.stop()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("alloy", help="path to the Alloy binary")
+    parser.add_argument("--pwsh", help="path to PowerShell 7, to check the Windows scripts")
+    options = parser.parse_args()
+    binary = os.path.abspath(options.alloy)
+
+    started = time.monotonic()
+    work = tempfile.mkdtemp(prefix="agent-usage-test-")
+    failures = []
+    try:
+        for machine, system in (("axmb", "darwin"), ("axpc", "windows")):
+            batch, found = replay(binary, work, machine, system)
+            print("%s: %d records sent, %d expected, %d failures" % (
+                machine,
+                sum(map(len, batch.groups.values())),
+                len(batch.expected),
+                len(found),
+            ))
+            failures += found
+
+        # The check must be able to fail: send the whole command as the program.
+        broken = (
+            'set(log.attributes["program"], log.cache["program"])',
+            'set(log.attributes["program"], log.cache["cmd"])',
+        )
+        _, found = replay(binary, work, "axmb", "darwin", broken)
+        caught = [item for item in found if item.startswith("forbidden value in output")]
+        print("broken transform: %s" % ("caught" if caught else "NOT caught"))
+        if not caught:
+            failures.append("a forbidden value in the output does not fail the check")
+
+        found = check_missing_credential(binary, work)
+        print("missing credential: %d failures" % len(found))
+        failures += found
+
+        import scripts
+
+        failures += scripts.check(binary, work, options.pwsh)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    for failure in failures:
+        print("FAIL " + failure)
+    print("%s in %.0f seconds" % ("FAILED" if failures else "PASSED", time.monotonic() - started))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

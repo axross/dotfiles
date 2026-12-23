@@ -1,0 +1,131 @@
+{
+  "description": "Synthetic Claude Code events. 'expect' lists the output attributes beyond event.name, agent, machine, session_id and tool_version; null means the record is dropped.",
+  "cases": [
+    {
+      "name": "api request",
+      "event": "api_request",
+      "attributes": {"model": "claude-opus-5-6", "input_tokens": "120", "output_tokens": "45", "cache_read_tokens": "1000", "cache_creation_tokens": "200", "cost_usd": "0.0123", "cost_usd_micros": "12300", "duration_ms": "900", "ttft_ms": 300, "request_id": "req_synthetic1", "query_source": "repl_main_thread", "effort": "high", "speed": "never-speed", "vcs.repository.name": "DotFiles", "vcs.repository.url.full": "https://never.example.invalid/never/dotfiles", "vcs.owner.name": "never-owner"},
+      "expect": {"record_id": "req_synthetic1", "model": "claude-opus-5-6", "input_tokens": 120, "output_tokens": 45, "cache_read_tokens": 1000, "cache_write_tokens": 200, "cost_usd": 0.0123, "duration_ms": 900, "ttft_ms": 300, "query_source": "repl_main_thread", "effort": "high", "repository": "dotfiles"}
+    },
+    {
+      "name": "api error keeps the status, not the error text",
+      "event": "api_error",
+      "attributes": {"model": "claude-opus-5-6", "status_code": "529", "error": "never-error-text for never@example.invalid", "request_id": "req_synthetic2", "duration_ms": "5", "attempt": "1"},
+      "expect": {"record_id": "req_synthetic2", "model": "claude-opus-5-6", "status_code": 529, "duration_ms": 5}
+    },
+    {
+      "name": "read tool",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Read", "tool_use_id": "toolu_read", "success": "true", "duration_ms": "4", "tool_input": "{\"file_path\":\"/Users/never-user/never.txt\"}", "tool_parameters": "{\"file_path\":\"/Users/never-user/never.txt\"}", "tool_result_size_bytes": "10"},
+      "expect": {"record_id": "toolu_read", "tool_name": "Read", "action": "file.read", "success": "true", "duration_ms": 4}
+    },
+    {
+      "name": "edit tool keeps no content and no error text",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Edit", "tool_use_id": "toolu_edit", "success": "false", "error": "never-error-text", "error_type": "never-type", "tool_input": "{\"file_path\":\"/never\",\"old_string\":\"never-edit\",\"new_string\":\"never-edit\"}"},
+      "expect": {"record_id": "toolu_edit", "tool_name": "Edit", "action": "file.edit", "success": "false"}
+    },
+    {
+      "name": "search tool",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Grep", "tool_use_id": "toolu_grep", "success": "true", "tool_input": "{\"pattern\":\"never-pattern\"}"},
+      "expect": {"record_id": "toolu_grep", "tool_name": "Grep", "action": "code.search", "success": "true"}
+    },
+    {
+      "name": "MCP tool from parameters",
+      "event": "tool_result",
+      "attributes": {"tool_name": "mcp_tool", "tool_use_id": "toolu_mcp1", "success": "true", "tool_parameters": "{\"mcp_server_name\":\"github\",\"mcp_tool_name\":\"get_issue\",\"never\":\"never\"}", "tool_input": "{\"owner\":\"never\"}"},
+      "expect": {"record_id": "toolu_mcp1", "tool_name": "mcp_tool", "action": "mcp.call", "mcp_server": "github", "mcp_tool": "get_issue", "success": "true"}
+    },
+    {
+      "name": "MCP tool from its name",
+      "event": "tool_result",
+      "attributes": {"tool_name": "mcp__sentry__search_issues", "tool_use_id": "toolu_mcp2", "success": "true"},
+      "expect": {"record_id": "toolu_mcp2", "tool_name": "mcp__sentry__search_issues", "action": "mcp.call", "mcp_server": "sentry", "mcp_tool": "search_issues", "success": "true"}
+    },
+    {
+      "name": "tool that is not in the table",
+      "event": "tool_result",
+      "attributes": {"tool_name": "FutureTool", "tool_use_id": "toolu_future", "success": "true", "tool_input": "{\"command\":\"never-command\"}"},
+      "expect": {"record_id": "toolu_future", "tool_name": "FutureTool", "action": "other", "success": "true"}
+    },
+    {
+      "name": "malformed payload beside valid ones",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Bash", "tool_use_id": "toolu_broken", "success": "true", "tool_parameters": "{\"full_command\":\"git push never", "tool_input": "{\"command\":\"never"},
+      "expect": {"record_id": "toolu_broken", "tool_name": "Bash", "action": "unparsed", "success": "true"}
+    },
+    {
+      "name": "shell call without any command",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Bash", "tool_use_id": "toolu_nocmd", "success": "true"},
+      "expect": {"record_id": "toolu_nocmd", "tool_name": "Bash", "action": "unparsed", "success": "true"}
+    },
+    {
+      "name": "tool input cut by truncation falls back to the full command",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Bash", "tool_use_id": "toolu_long", "success": "true", "tool_input": "{\"command\":\"git push never…", "tool_parameters": "{\"bash_command\":\"git\",\"full_command\":\"git push origin never-branch\",\"description\":\"never-description\"}"},
+      "expect": {"record_id": "toolu_long", "tool_name": "Bash", "action": "git.push", "success": "true"}
+    },
+    {
+      "name": "identical parallel call one",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Read", "tool_use_id": "toolu_twin_a", "success": "true", "duration_ms": "1"},
+      "session": "twin",
+      "expect": {"record_id": "toolu_twin_a", "tool_name": "Read", "action": "file.read", "success": "true", "duration_ms": 1}
+    },
+    {
+      "name": "identical parallel call two",
+      "event": "tool_result",
+      "attributes": {"tool_name": "Read", "tool_use_id": "toolu_twin_b", "success": "true", "duration_ms": "1"},
+      "session": "twin",
+      "expect": {"record_id": "toolu_twin_b", "tool_name": "Read", "action": "file.read", "success": "true", "duration_ms": 1}
+    },
+    {
+      "name": "tool decision carries no command",
+      "event": "tool_decision",
+      "attributes": {"tool_name": "Bash", "tool_use_id": "toolu_decision", "decision": "reject", "source": "user_reject", "tool_parameters": "{\"full_command\":\"never-command\"}"},
+      "expect": {"record_id": "toolu_decision", "tool_name": "Bash", "decision": "reject", "decision_source": "user_reject"}
+    },
+    {
+      "name": "skill",
+      "event": "skill_activated",
+      "attributes": {"skill.name": "software-development", "skill.source": "never-source", "plugin.name": "never-plugin"},
+      "expect": {"record_id": "$sequence", "skill_name": "software-development"}
+    },
+    {
+      "name": "subagent",
+      "event": "subagent_completed",
+      "attributes": {"agent_type": "reviewer", "duration_ms": "60000", "total_tokens": "123", "model": "claude-opus-5-6"},
+      "expect": {"record_id": "$sequence", "subagent_type": "reviewer", "duration_ms": 60000, "model": "claude-opus-5-6"}
+    },
+    {
+      "name": "compaction",
+      "event": "compaction",
+      "attributes": {"trigger": "auto", "success": "true", "pre_tokens": "150000", "post_tokens": "20000", "duration_ms": "3000", "error": "never"},
+      "expect": {"record_id": "$sequence", "compaction_trigger": "auto", "pre_tokens": 150000, "post_tokens": 20000, "duration_ms": 3000, "success": "true"}
+    },
+    {
+      "name": "hook",
+      "event": "hook_execution_complete",
+      "attributes": {"hook_event": "PreToolUse", "hook_name": "never-hook", "num_blocking": "1", "num_success": "0", "hook_definitions": "never-command"},
+      "expect": {"record_id": "$sequence", "hook_event": "PreToolUse", "num_blocking": 1}
+    },
+    {
+      "name": "a repository that a project set is not read",
+      "event": "api_request",
+      "attributes": {"request_id": "req_project", "repository": "never-project"},
+      "expect": {"record_id": "req_project"}
+    },
+    {
+      "name": "unknown attribute and free text in kept fields",
+      "event": "api_request",
+      "attributes": {"request_id": "req_text", "future.attribute": "never-future", "model": "never model with spaces", "effort": "NEVER/PATH", "query_source": "/never/path"},
+      "expect": {"record_id": "req_text"}
+    },
+    {"name": "prompt", "event": "user_prompt", "attributes": {"prompt": "never-prompt", "prompt_length": "12"}, "expect": null},
+    {"name": "response", "event": "assistant_response", "attributes": {"response": "never-response"}, "expect": null},
+    {"name": "raw API body", "event": "api_request_body", "attributes": {"body": "never-body"}, "expect": null},
+    {"name": "unknown event", "event": "future_event", "attributes": {"detail": "never-detail"}, "expect": null}
+  ]
+}
