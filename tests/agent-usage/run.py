@@ -3,9 +3,10 @@
 
 renders the real Alloy configuration with a test port and a loopback
 destination, replays the fixtures through a real Alloy, and asserts the exact
-records that come out, each against log schema version 1. it then checks the
-Codex hook script, the commands of the owner scripts and the issue job.
-independent parts run at the same time.
+records that come out, each against log schema version 1. it also passes
+through Alloy what the Codex usage hook and the Claude Code mod themselves post.
+it then checks the Codex hook script, the commands of the owner scripts and the
+issue job. independent parts run at the same time.
 
     python3 tests/agent-usage/run.py /path/to/alloy [--pwsh /path/to/pwsh]
 """
@@ -38,6 +39,8 @@ LISTEN = "127.0.0.1:43180"
 # every other file that names the port, and how often.
 PORT_USES = {
     "config/dot_claude/settings.json.tmpl": 2,
+    "config/dot_claude/mods/agent-usage/tests/skills.test.ts": 1,
+    "config/.chezmoitemplates/agent-usage-core.mjs": 1,
     "config/.chezmoitemplates/codex-config": 1,
     "config/dot_codex/hooks/executable_report-repository.sh": 1,
     "config/dot_codex/hooks/report-repository.ps1": 1,
@@ -548,6 +551,73 @@ def check_missing_credential(binary, work):
         alloy.stop()
 
 
+def check_senders(binary, work, impacts):
+    """whether the records that the hook and the mod post come out as sent."""
+    import scripts
+
+    root = tempfile.mkdtemp(prefix="senders-", dir=work)
+    home = os.path.join(root, "home")
+    hook, mod = os.path.join(root, "hook"), os.path.join(root, "mod")
+    for folder in (home, hook, mod):
+        os.makedirs(folder)
+    sources = os.path.join(REPO, "config/dot_codex/hooks")
+    hooks = os.path.join(REPO, "config/dot_claude/mods/agent-usage/hooks")
+    shutil.copy(os.path.join(sources, "report-usage.mjs"), hook)
+    shutil.copy(os.path.join(hooks, "register.ts"), mod)
+    for folder, name, template in (
+        (hook, "agent-usage-core.mjs", os.path.join(sources, "agent-usage-core.mjs.tmpl")),
+        (mod, "core.mjs", os.path.join(hooks, "core.mjs.tmpl")),
+    ):
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+            handle.write(render(root, home, "axmb", "darwin", template))
+
+    capture = Receiver()
+    try:
+        scripts.make_repository(root, "sample-repo", "https://example.invalid/owner/sample-repo.git")
+        found = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True)
+        result = subprocess.run(
+            [found.stdout.strip(), os.path.join(HERE, "senders.mjs"), hook, mod, root],
+            env=scripts.environment(home, capture.port),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        posts = [json.loads(body) for _, _, body in capture.snapshot()]
+    finally:
+        capture.close()
+    if result.returncode != 0:
+        return ["senders: exit %d, %r" % (result.returncode, result.stderr[-500:])]
+
+    expected = []
+    for post in posts:
+        for record in post["resourceLogs"][0]["scopeLogs"][0]["logRecords"]:
+            sent = plain(record["attributes"])
+            name = sent.pop("event.name")
+            event = {"agent_usage.request": "usage.attributed", "agent_usage.compact": "context.compact", "agent_usage.skill_file": "skill.file"}[name]
+            expected.append(dict(sent, event=event, schema_version=1, machine="axmb", source_event=name))
+
+    alloy = Alloy(binary, work, "axmb", "darwin")
+    try:
+        alloy.wait_ready()
+        for post in posts:
+            alloy.send(post)
+        actual = [plain(record.get("attributes")) for _, _, record in alloy.wait_records(len(expected))]
+    finally:
+        alloy.stop()
+
+    failures = []
+    key = lambda record: json.dumps(record, sort_keys=True)
+    if sorted(map(key, actual)) != sorted(map(key, expected)):
+        failures.append("senders: came out as %r, sent as %r" % (actual, expected))
+    for record in actual:
+        failures += ["senders: %s: %r" % (problem, record) for problem in schema.check(record, impacts)]
+    kinds = {(record.get("event"), record.get("agent")) for record in actual}
+    wanted = {("usage.attributed", "codex"), ("context.compact", "codex"), ("skill.file", "codex"), ("skill.file", "claude-code")}
+    if kinds != wanted:
+        failures.append("senders: records of %r" % sorted(kinds, key=repr))
+    return failures
+
+
 def check_port():
     """whether both tools and the hooks send to the port that Alloy listens on."""
     port = LISTEN.rsplit(":", 1)[1]
@@ -638,6 +708,7 @@ def main():
                 for label, machine, system, kind, mutation in MUTATIONS
             ]
             missing = pool.submit(check_missing_credential, binary, work)
+            senders = pool.submit(check_senders, binary, work, impacts)
             checked = scripts.check(pool, binary, work, pwsh)
 
             expected = []
@@ -662,6 +733,9 @@ def main():
                     failures.append(label + ": the broken configuration passes the check")
             found = missing.result()
             print("missing credential: %d failures" % len(found))
+            failures += found
+            found = senders.result()
+            print("the hook's and the mod's own records: %d failures" % len(found))
             failures += found
             failures += checked()
     finally:

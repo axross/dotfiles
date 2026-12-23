@@ -1,0 +1,734 @@
+// Codex usage hook: reads what a session's logs gained since the last run and
+// sends the local Alloy one record per model request, compaction and opened
+// skill file. Codex runs it on Stop, SubagentStop and SessionStart without
+// waiting, and on Interrupt and SessionEnd within three seconds.
+// docs/agent-usage-telemetry.md owns what it sends.
+//
+// a hook must not disturb the session: it prints nothing and always exits 0.
+
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+
+import * as core from './agent-usage-core.mjs'
+
+// USD per million tokens at API list prices, retrieved 2026-12-23 from
+// https://developers.openai.com/api/docs/pricing, in the order input, cached
+// input, cache write, output. a request with more than LONG_CONTEXT input
+// tokens takes the long price. a model that is not listed gets no cost.
+const LONG_CONTEXT = 272_000
+const SOL = { short: [2, 0.1, 2.5, 10], long: [4, 0.2, 5, 15] }
+const PRICES = {
+  'gpt-6.3-astra': { short: [8, 0.4, 10, 40], long: [16, 0.8, 20, 60] },
+  'gpt-6.1-sol': SOL,
+  'gpt-6.2-sol': SOL,
+}
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+// Grafana promises to keep a record up to about an hour late.
+const TIMESTAMP_LIMIT = 45 * MINUTE
+const HISTORY = 2 * DAY
+const KEPT = 14 * DAY
+// Codex gives Interrupt and SessionEnd three seconds; the hook takes two.
+const SYNC_BUDGET = 1900
+const ASYNC_BUDGET = 2 * MINUTE
+// what a run that reads must leave for git and for sending.
+const READ_RESERVE = 700
+const LOCK_WAIT = 500
+// a live hook is never this old, so an older lock's process ID was reused.
+const LOCK_LIMIT = 15 * MINUTE
+const SEND_TIMEOUT = 2000
+const GIT_TIMEOUT = 1000
+const ASK_TIMEOUT = 3000
+const BATCH_SIZE = 200
+const OPENED_KEPT = 1000
+
+const EVENTS = ['SessionStart', 'Stop', 'SubagentStop', 'Interrupt', 'SessionEnd']
+const WAITED = ['Interrupt', 'SessionEnd']
+
+// ----------------------------------------------------------------- files ----
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(readText(file))
+  } catch {
+    return null
+  }
+}
+
+/** whole or not at all: a stopped run never leaves half a file. */
+function writeJson(file, value) {
+  const temporary = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 })
+  fs.renameSync(temporary, file)
+}
+
+function remove(file) {
+  try {
+    fs.unlinkSync(file)
+  } catch {
+    // already gone.
+  }
+}
+
+function list(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+}
+
+function age(file) {
+  try {
+    return Date.now() - fs.statSync(file).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+// ----------------------------------------------------------------- locks ----
+
+const held = new Set()
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code !== 'ESRCH'
+  }
+}
+
+/** a lock whose process is gone is void at once. */
+function isStale(file) {
+  const pid = Number(readText(file))
+  // one without its ID is being written, unless it stays so.
+  if (!(pid > 0)) return age(file) > 10_000
+  return age(file) > LOCK_LIMIT || !isAlive(pid)
+}
+
+function create(file) {
+  try {
+    fs.writeFileSync(file, String(process.pid), { flag: 'wx', mode: 0o600 })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** one remover at a time, so that none removes the lock that replaced it. */
+function breakStale(file) {
+  const guard = `${file}.break`
+  if (!create(guard)) {
+    if (age(guard) > 10_000) remove(guard)
+    return false
+  }
+  if (isStale(file)) remove(file)
+  remove(guard)
+  return true
+}
+
+async function lock(file, wait) {
+  const until = Date.now() + wait
+  for (;;) {
+    if (create(file)) {
+      held.add(file)
+      return true
+    }
+    if (isStale(file) && breakStale(file)) continue
+    if (Date.now() >= until) return false
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+}
+
+function unlock(file) {
+  if (held.delete(file) && readText(file) === String(process.pid)) remove(file)
+}
+
+process.on('exit', () => [...held].forEach(unlock))
+
+// ------------------------------------------------------------------ setup ----
+
+/** the time that a UUIDv7, such as a session or turn ID, was made at. */
+function uuidTime(id) {
+  const match = /^([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(id ?? '')
+  return match ? Number.parseInt(match[1] + match[2], 16) : null
+}
+
+function setup(event) {
+  const windows = process.platform === 'win32'
+  const home = os.homedir()
+  const env = core.environment({
+    home,
+    windows,
+    temporary: [process.env.TMPDIR, process.env.TEMP],
+    claudeHome: process.env.CLAUDE_CONFIG_DIR,
+    codexHome: process.env.CODEX_HOME,
+  })
+  const stateRoot = windows
+    ? process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
+    : process.env.XDG_STATE_HOME || path.join(home, '.local', 'state')
+  const started = Math.round(Date.now() - process.uptime() * 1000)
+  return {
+    env,
+    started,
+    deadline: started + (WAITED.includes(event) ? SYNC_BUDGET : ASYNC_BUDGET),
+    codexHome: process.env.CODEX_HOME || path.join(home, '.codex'),
+    stateDir: path.join(stateRoot, 'agent-usage', 'codex'),
+    repositories: new Map(),
+  }
+}
+
+/** when the hook first ran: usage from before it is never sent. */
+function installedAt(ctx, turnId) {
+  const file = path.join(ctx.stateDir, 'installed')
+  try {
+    // the first run's own turn counts.
+    fs.writeFileSync(file, String(uuidTime(turnId) ?? ctx.started), { flag: 'wx', mode: 0o600 })
+  } catch {
+    // noted before.
+  }
+  const at = Number(readText(file))
+  return at > 0 ? at : ctx.started
+}
+
+/** a program's output, or null where it fails or does not answer in time. */
+function run(ctx, [program, ...args], { cwd, timeout }) {
+  const limit = Math.min(timeout, ctx.deadline - Date.now())
+  if (limit <= 0) return null
+  return new Promise(resolve => {
+    const options = { cwd, timeout: limit, killSignal: 'SIGKILL', windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }
+    try {
+      execFile(program, args, options, (error, stdout) => resolve(error ? null : stdout))
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+async function repository(ctx, cwd) {
+  if (!cwd) return ''
+  if (!ctx.repositories.has(cwd)) {
+    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT })
+    ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
+  }
+  return ctx.repositories.get(cwd)
+}
+
+// ------------------------------------------------------------------- logs ----
+
+const LOG_NAME = /^rollout-.*\.jsonl$/
+
+/** the session logs under day folders that may hold one written since `since`. */
+function listLogs(ctx, since, named = []) {
+  const found = new Map()
+  const add = file => {
+    const name = path.basename(file)
+    if (found.has(name) || !LOG_NAME.test(name)) return
+    try {
+      const { size, mtimeMs } = fs.statSync(file)
+      found.set(name, { name, file, size, mtimeMs })
+    } catch {
+      // moved meanwhile.
+    }
+  }
+  named.filter(Boolean).forEach(add)
+  const sessions = path.join(ctx.codexHome, 'sessions')
+  for (const year of list(sessions)) {
+    for (const month of list(path.join(sessions, year.name))) {
+      for (const day of list(path.join(sessions, year.name, month.name))) {
+        // the folders are named in local time.
+        if (Date.UTC(year.name, month.name - 1, day.name) + 2 * DAY < since) continue
+        const dir = path.join(sessions, year.name, month.name, day.name)
+        for (const entry of list(dir)) add(path.join(dir, entry.name))
+      }
+    }
+  }
+  // a session that was archived while open ends from there.
+  const archived = path.join(ctx.codexHome, 'archived_sessions')
+  for (const entry of list(archived)) add(path.join(archived, entry.name))
+  return [...found.values()]
+}
+
+/** the complete lines from byte `from`, each with the offset after it. */
+function* completeLines(file, from, step = 1 << 20) {
+  const handle = fs.openSync(file, 'r')
+  try {
+    const chunk = Buffer.alloc(step)
+    let rest = Buffer.alloc(0)
+    let offset = from
+    let at = from
+    for (;;) {
+      const count = fs.readSync(handle, chunk, 0, chunk.length, at)
+      if (count === 0) return
+      at += count
+      const data = Buffer.concat([rest, chunk.subarray(0, count)])
+      let start = 0
+      for (let end = data.indexOf(10); end >= 0; end = data.indexOf(10, start)) {
+        offset += end + 1 - start
+        yield [data.toString('utf8', start, end), offset]
+        start = end + 1
+      }
+      // a partly written last line waits for the next run.
+      rest = data.subarray(start)
+    }
+  } finally {
+    fs.closeSync(handle)
+  }
+}
+
+/** a log's thread, from its first line alone. */
+function firstEntry(file) {
+  try {
+    for (const [line] of completeLines(file, 0, 1 << 16)) {
+      const entry = JSON.parse(line)
+      return entry.type === 'session_meta' ? core.codexThreadMeta(entry.payload) : null
+    }
+  } catch {
+    // not a session log that the hook understands.
+  }
+  return null
+}
+
+/** the session's logs that have grown, with the main thread's first. */
+function discover(ctx, state, sessionId, listing) {
+  // an unknown log can be of this session only if it was written since the
+  // last run, or since the session began.
+  const since = Math.max(uuidTime(sessionId) ?? 0, state.scanned ?? 0) - MINUTE
+  const grown = []
+  for (const { name, file, size, mtimeMs } of listing) {
+    let log = state.logs[name]
+    if (!log) {
+      if (mtimeMs < since) continue
+      const meta = firstEntry(file)
+      if (meta?.sessionId !== sessionId) continue
+      log = state.logs[name] = { meta, offset: 0, calls: {} }
+    }
+    if (size < log.offset) Object.assign(log, { offset: 0, calls: {} })
+    if (size > log.offset) grown.push({ file, log })
+  }
+  const rank = ({ log }) => (log.meta.origin === 'main' ? 0 : 1)
+  return grown.sort((one, other) => rank(one) - rank(other))
+}
+
+/** one log entry into what the rules and the records need, each with its time. */
+async function readEntry(ctx, state, reading, entry) {
+  const { log, items } = reading
+  const payload = entry?.payload
+  if (!payload || core.codexInherited(entry, log.meta)) return
+  const at = Date.parse(entry.timestamp)
+  if (!Number.isFinite(at)) return
+  const cwd = log.cwd ?? log.meta.cwd
+
+  if (entry.type === 'turn_context') {
+    log.cwd = payload.cwd ?? log.cwd
+    log.effort = payload.effort
+  } else if (entry.type === 'token_usage_record') {
+    reading.compaction = undefined
+    items.push({ kind: 'request', at, log, cwd, id: payload.response_id, model: payload.model, effort: log.effort, usage: payload.usage ?? {} })
+  } else if (entry.type === 'compacted') {
+    // the request that wrote the summary.
+    const request = payload.latest_token_usage_record
+    const before = request?.response_id === payload.compaction_response_id ? request?.usage?.input_tokens : undefined
+    reading.compaction = { kind: 'compaction', at, log, cwd, id: payload.compaction_response_id ?? payload.window_id, before }
+    items.push(reading.compaction)
+  } else if (payload.type === 'token_count' && reading.compaction) {
+    reading.compaction.after = payload.info?.last_token_usage?.total_tokens
+    reading.compaction = undefined
+  } else {
+    const events = await core.codexEvents(entry, {
+      meta: log.meta,
+      calls: log.calls,
+      env: ctx.env,
+      exists: fs.existsSync,
+      agentTypeOf: id => Object.values(state.logs).find(one => one.meta.threadId === id)?.meta.agentType ?? null,
+    })
+    for (const event of events) items.push({ kind: 'event', at, log, cwd, event })
+  }
+}
+
+async function readLog(ctx, state, { file, log }, items) {
+  const reading = { log, items }
+  for (const [line, offset] of completeLines(file, log.offset)) {
+    if (Date.now() > ctx.deadline - READ_RESERVE) return
+    try {
+      await readEntry(ctx, state, reading, JSON.parse(line))
+    } catch {
+      // an entry that the hook does not understand.
+    }
+    log.offset = offset
+  }
+}
+
+// ---------------------------------------------------------------- records ----
+
+/** Codex counts cached and written tokens within its input tokens. */
+function tokens(usage) {
+  const read = usage.cached_input_tokens ?? 0
+  const written = usage.cache_write_input_tokens ?? 0
+  return {
+    tokens_input_uncached: Math.max(0, (usage.input_tokens ?? 0) - read - written),
+    tokens_input_cache_read: read,
+    tokens_input_cache_write: written,
+    tokens_output: usage.output_tokens,
+    tokens_output_reasoning: usage.reasoning_output_tokens,
+  }
+}
+
+function cost(model, usage) {
+  if (!Object.hasOwn(PRICES, model)) return {}
+  const price = PRICES[model][usage.input_tokens > LONG_CONTEXT ? 'long' : 'short']
+  const counts = tokens(usage)
+  const spent = [counts.tokens_input_uncached, counts.tokens_input_cache_read, counts.tokens_input_cache_write, counts.tokens_output ?? 0]
+  const usd = spent.reduce((sum, count, at) => sum + count * price[at], 0) / 1_000_000
+  return { cost_usd: Number(usd.toFixed(9)), cost_basis: 'list_price' }
+}
+
+/** what the records of one thread share. */
+function envelope(sessionId, meta, id, at) {
+  return { agent: 'codex', event_id: id, request_at: new Date(at).toISOString(), session_id: sessionId, thread_id: meta.threadId }
+}
+
+function threadOf(meta) {
+  return meta.origin === 'main' ? undefined : meta.threadId
+}
+
+/** the phase the request was sent in, noting that the thread's request ended. */
+function takePhase(state, meta) {
+  // a review is a task of its own each time, so it takes the phase of now.
+  if (meta.origin === 'approval_review') return state.rules.phase
+  const thread = threadOf(meta)
+  const phase = core.requestPhase(state.rules, thread)
+  state.rules = core.step(state.rules, { type: 'request', thread })
+  return phase
+}
+
+function requestRecord(sessionId, state, item, isCompaction) {
+  const { meta } = item.log
+  const phase = takePhase(state, meta)
+  return {
+    key: item.id,
+    at: item.at,
+    cwd: item.cwd,
+    event: 'agent_usage.request',
+    fields: {
+      ...envelope(sessionId, meta, item.id, item.at),
+      request_origin: isCompaction ? 'compact' : meta.origin,
+      // Codex calls a subagent without a role "default".
+      subagent_type: meta.origin === 'subagent' ? (meta.agentType ?? 'default') : undefined,
+      phase,
+      model: item.model,
+      effort: item.effort,
+      ...tokens(item.usage),
+      ...cost(item.model, item.usage),
+    },
+  }
+}
+
+function compactionRecord(sessionId, state, item) {
+  const { meta } = item.log
+  return {
+    key: `compact:${item.id}`,
+    at: item.at,
+    cwd: item.cwd,
+    event: 'agent_usage.compact',
+    fields: {
+      ...envelope(sessionId, meta, item.id, item.at),
+      phase: core.phaseOf(state.rules, threadOf(meta)),
+      tokens_before: item.before,
+      tokens_after: item.after,
+      outcome: 'success',
+    },
+  }
+}
+
+/** a skill folder's entries, links followed. */
+function folder(dir) {
+  return list(dir).map(entry => {
+    let found = entry
+    let size = 0
+    try {
+      found = fs.statSync(path.join(dir, entry.name))
+      size = found.size
+    } catch {
+      // a link that leads nowhere.
+    }
+    return { name: entry.name, kind: found.isDirectory() ? 'dir' : 'file', size }
+  })
+}
+
+/** a record of an opened skill file, once per thread and compaction. */
+async function skillRecord(ctx, sessionId, state, item) {
+  const { meta } = item.log
+  const thread = threadOf(meta) ?? ''
+  const file = item.event.path
+  const skill = await core.classifySkillFile(file, { env: ctx.env, exists: fs.existsSync })
+  if (!skill) return null
+  const real = fs.realpathSync(file)
+  const compactions = state.compactions[thread] ?? 0
+  const key = core.skillKey({ session: sessionId, thread, file: real, compactions })
+  if (state.opened.includes(key)) return null
+  state.opened = [...state.opened, key].slice(-OPENED_KEPT)
+  const totals = skill.fileKind === 'body' ? await core.referenceTotals(skill.skillDir, { list: folder }) : null
+  return {
+    key,
+    at: item.at,
+    cwd: item.cwd,
+    event: 'agent_usage.skill_file',
+    fields: {
+      ...envelope(sessionId, meta, key, item.at),
+      phase: core.phaseOf(state.rules, threadOf(meta)),
+      skill_name: skill.skillName,
+      file_kind: skill.fileKind,
+      file_name: skill.fileName,
+      file_bytes: fs.statSync(real).size,
+      compaction_count: compactions,
+      reference_count: totals?.count,
+      reference_bytes: totals?.bytes,
+    },
+  }
+}
+
+/** asks GitHub where the rules need it, before anything later is applied. */
+async function answerQuestion(ctx, state, cwd, cutoff) {
+  const question = core.pendingQuestion(state.rules)
+  if (!question) return
+  let merged = null
+  // nothing that is sent can depend on the answer about an old message.
+  if (question.at >= cutoff) {
+    const stdout = await run(ctx, core.pullArgv(question.pr), { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT })
+    if (stdout !== null) merged = core.mergedBefore(stdout, question.at)
+  }
+  state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })
+}
+
+/** runs the items through the rules; returns the records that they give. */
+async function applyItems(ctx, sessionId, state, items, cutoff) {
+  const summaries = new Set(items.filter(item => item.kind === 'compaction').map(item => item.id))
+  const records = []
+  // by time across the logs; a log's own order holds where times are equal.
+  for (const item of items.sort((one, other) => one.at - other.at)) {
+    const isNew = item.at >= cutoff
+    let record = null
+    try {
+      if (item.kind === 'request') {
+        // made even when old: it moves the phase that later requests take.
+        record = requestRecord(sessionId, state, item, summaries.has(item.id))
+      } else if (item.kind === 'compaction') {
+        const thread = threadOf(item.log.meta) ?? ''
+        state.compactions[thread] = (state.compactions[thread] ?? 0) + 1
+        record = compactionRecord(sessionId, state, item)
+      } else if (item.event.type === 'skill_open') {
+        // not noted when old, so that opening it again counts.
+        if (isNew) record = await skillRecord(ctx, sessionId, state, item)
+      } else {
+        state.rules = core.step(state.rules, item.event)
+        await answerQuestion(ctx, state, item.cwd, cutoff)
+      }
+    } catch {
+      // a skill that moved meanwhile.
+    }
+    if (isNew && record?.fields.event_id) records.push(record)
+  }
+  for (const record of records) record.fields.repository = await repository(ctx, record.cwd)
+  return records
+}
+
+// ---------------------------------------------------------------- sending ----
+
+/** the records as request bodies, each with when it was made. */
+function batches(records) {
+  const now = Date.now()
+  const made = []
+  for (let from = 0; from < records.length; from += BATCH_SIZE) {
+    const requests = records
+      .slice(from, from + BATCH_SIZE)
+      .map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - TIMESTAMP_LIMIT)))
+    const [body] = requests
+    body.resourceLogs[0].scopeLogs[0].logRecords = requests.flatMap(one => one.resourceLogs[0].scopeLogs[0].logRecords)
+    made.push({ at: now, body: JSON.stringify(body) })
+  }
+  return made
+}
+
+/** new timestamps for a batch that waited too long to keep its old ones. */
+function retimed(batch) {
+  const now = Date.now()
+  const body = JSON.parse(batch.body)
+  for (const record of body.resourceLogs[0].scopeLogs[0].logRecords) {
+    const at = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
+    record.timeUnixNano = `${Math.max(at, now - TIMESTAMP_LIMIT)}000000`
+  }
+  return { at: now, body: JSON.stringify(body) }
+}
+
+/** whether Alloy accepted the body. loopback, so no proxy. */
+function post(ctx, body) {
+  const timeout = Math.min(SEND_TIMEOUT, ctx.deadline - Date.now())
+  if (timeout <= 0) return false
+  return new Promise(resolve => {
+    const options = {
+      method: 'POST',
+      agent: false,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+      signal: AbortSignal.timeout(timeout),
+    }
+    const request = http.request(core.logsUrl(process.env.AGENT_USAGE_PORT), options, response => {
+      response.resume()
+      resolve(response.statusCode >= 200 && response.statusCode < 300)
+    })
+    request.on('error', () => resolve(false))
+    request.end(body)
+  })
+}
+
+/** sends what waits in the state, dropping each batch only once accepted. */
+async function flush(ctx, state, file) {
+  while (state.pending.length > 0) {
+    if (Date.now() - state.pending[0].at > TIMESTAMP_LIMIT) {
+      state.pending[0] = retimed(state.pending[0])
+      writeJson(file, state)
+    }
+    if (!(await post(ctx, state.pending[0].body))) return
+    state.pending.shift()
+    writeJson(file, state)
+  }
+}
+
+/**
+ * saves what was read, with its records as batches, before any is sent. the
+ * list of sent IDs keeps a fork's copy of another session's history out. false
+ * where nothing was saved, so that the next run reads the same again.
+ */
+async function commit(ctx, state, file, records) {
+  state.scanned = ctx.started
+  if (records.length === 0) {
+    writeJson(file, state)
+    return true
+  }
+  const guard = path.join(ctx.stateDir, 'sent.lock')
+  if (!(await lock(guard, LOCK_WAIT))) return false
+  try {
+    const listed = path.join(ctx.stateDir, 'sent.json')
+    const now = Date.now()
+    const sent = Object.fromEntries(Object.entries(readJson(listed) ?? {}).filter(([, at]) => now - at < KEPT))
+    const fresh = []
+    for (const record of records) {
+      if (Object.hasOwn(sent, record.key)) continue
+      sent[record.key] = now
+      fresh.push(record)
+    }
+    state.pending.push(...batches(fresh))
+    // the batches first: a run stopped here sends them again rather than never.
+    writeJson(file, state)
+    writeJson(listed, sent)
+    return true
+  } finally {
+    unlock(guard)
+  }
+}
+
+// ------------------------------------------------------------------- runs ----
+
+function loadState(file) {
+  const fresh = { rules: core.initialState(), compactions: {}, opened: [], logs: {}, pending: [] }
+  return { ...fresh, ...readJson(file) }
+}
+
+/** reads and sends one session, unless another run is at it. */
+async function runSession(ctx, sessionId, cutoff, listing, wait) {
+  const file = path.join(ctx.stateDir, `${sessionId}.json`)
+  const guard = path.join(ctx.stateDir, `${sessionId}.lock`)
+  if (!(await lock(guard, wait))) return
+  try {
+    const state = loadState(file)
+    await flush(ctx, state, file)
+    const items = []
+    for (const grown of discover(ctx, state, sessionId, listing)) await readLog(ctx, state, grown, items)
+    const records = await applyItems(ctx, sessionId, state, items, cutoff)
+    if (await commit(ctx, state, file, records)) await flush(ctx, state, file)
+  } finally {
+    unlock(guard)
+  }
+}
+
+function isSessionId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
+}
+
+/** other sessions that a killed or failed run left with something to send. */
+async function catchUp(ctx, current, cutoff) {
+  const listing = listLogs(ctx, 0)
+  const waiting = new Set()
+  const known = new Map()
+  for (const { name } of list(ctx.stateDir)) {
+    const file = path.join(ctx.stateDir, name)
+    if (name !== 'installed' && age(file) > KEPT) remove(file)
+    const id = name.replace(/\.json$/, '')
+    if (id === name || id === 'sent') continue
+    const state = loadState(file)
+    if (state.pending.length > 0) waiting.add(id)
+    for (const [log, { offset }] of Object.entries(state.logs)) known.set(log, { id, offset })
+  }
+  for (const { name, file, size, mtimeMs } of listing) {
+    if (mtimeMs < Date.now() - HISTORY) continue
+    const read = known.get(name)
+    if (read) {
+      if (size > read.offset) waiting.add(read.id)
+    } else waiting.add(firstEntry(file)?.sessionId)
+  }
+  waiting.delete(current)
+  for (const id of waiting) {
+    if (Date.now() > ctx.deadline - READ_RESERVE) return
+    if (!isSessionId(id)) continue
+    try {
+      await runSession(ctx, id, cutoff, listing, 0)
+    } catch {
+      // the next session all the same.
+    }
+  }
+}
+
+async function input() {
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+async function main() {
+  const payload = await input()
+  const event = payload.hook_event_name
+  if (!EVENTS.includes(event)) return
+  const ctx = setup(event)
+  // reading is stopped by the deadline; this ends whatever else still waits.
+  setTimeout(() => process.exit(0), Math.max(0, ctx.deadline - Date.now())).unref()
+  fs.mkdirSync(ctx.stateDir, { recursive: true, mode: 0o700 })
+  fs.chmodSync(ctx.stateDir, 0o700)
+  const cutoff = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY)
+
+  const session = payload.session_id
+  if (isSessionId(session)) {
+    const named = [payload.transcript_path, payload.agent_transcript_path]
+    const listing = listLogs(ctx, uuidTime(session) ?? 0, named)
+    await runSession(ctx, session, cutoff, listing, LOCK_WAIT)
+  }
+  if (event === 'SessionStart') await catchUp(ctx, session, cutoff)
+}
+
+process.on('uncaughtException', () => process.exit(0))
+process.on('unhandledRejection', () => process.exit(0))
+main()
+  .catch(() => {})
+  .finally(() => process.exit(0))

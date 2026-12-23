@@ -1,0 +1,702 @@
+// the Codex usage hook run as Codex runs it, against a local receiver, with
+// synthetic session logs in the form of codex-cli 0.179.0 and invented values:
+//   node --test tests/agent-usage/hook.test.mjs
+
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const CONFIG = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../config')
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+let root
+let hook
+
+before(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-usage-hook-'))
+  // as chezmoi renders them: the core's template holds no braces of its own.
+  hook = path.join(root, 'hooks', 'report-usage.mjs')
+  fs.mkdirSync(path.dirname(hook))
+  fs.copyFileSync(path.join(CONFIG, 'dot_codex/hooks/report-usage.mjs'), hook)
+  fs.copyFileSync(path.join(CONFIG, '.chezmoitemplates/agent-usage-core.mjs'), path.join(root, 'hooks', 'agent-usage-core.mjs'))
+})
+
+after(() => fs.rmSync(root, { recursive: true, force: true }))
+
+/** a UUIDv7 made at `at`, as Codex names sessions, threads and turns. */
+function uuid(at = Date.now() - HOUR) {
+  const time = at.toString(16).padStart(12, '0')
+  const random = randomBytes(10).toString('hex')
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
+}
+
+// ----------------------------------------------------------------- world ----
+
+/** one machine: a home with Codex, a repository, a receiver and the hook. */
+async function world(t, { installed = 1 } = {}) {
+  const dir = fs.mkdtempSync(path.join(root, 'world-'))
+  const home = path.join(dir, 'home')
+  const repo = path.join(home, 'code', 'sample-repo')
+  const state = path.join(home, 'state', 'agent-usage', 'codex')
+  const bin = path.join(dir, 'bin')
+  fs.mkdirSync(repo, { recursive: true })
+  fs.mkdirSync(bin)
+  for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://example.invalid/owner/sample-repo.git']]) {
+    assert.equal(spawnSync('git', ['-C', repo, ...args]).status, 0)
+  }
+  if (installed !== null) {
+    fs.mkdirSync(state, { recursive: true })
+    fs.writeFileSync(path.join(state, 'installed'), String(installed))
+  }
+
+  // the receiver's answers: 'ok', 'fail', 'hang' or 'slow'.
+  const posts = []
+  const held = []
+  const alloy = { answer: 'ok' }
+  const server = http.createServer((request, response) => {
+    const chunks = []
+    request.on('data', chunk => chunks.push(chunk))
+    request.on('end', () => {
+      const answer = alloy.answer
+      posts.push({ body: Buffer.concat(chunks).toString('utf8'), accepted: answer === 'ok' || answer === 'slow', path: request.url })
+      const reply = () => response.writeHead(answer === 'fail' ? 500 : 200).end('{}')
+      if (answer === 'hang') held.push(response)
+      else if (answer === 'slow') setTimeout(reply, 300)
+      else reply()
+    })
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    for (const response of held) response.destroy()
+    server.closeAllConnections()
+    server.close()
+  })
+
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    PATH: [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
+    CODEX_HOME: path.join(home, '.codex'),
+    XDG_STATE_HOME: path.join(home, 'state'),
+    LOCALAPPDATA: path.join(home, 'state'),
+    AGENT_USAGE_PORT: String(server.address().port),
+    GIT_CONFIG_NOSYSTEM: '1',
+  }
+
+  const start = payload => {
+    const child = spawn(process.execPath, [hook], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    let output = ''
+    child.stdout.on('data', chunk => (output += chunk))
+    child.stderr.on('data', chunk => (output += chunk))
+    const began = Date.now()
+    const done = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal, output, ms: Date.now() - began })))
+    child.stdin.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
+    return { child, done }
+  }
+
+  /** runs the hook for one event; it always succeeds and prints nothing. */
+  const run = async (event, session, more = {}) => {
+    const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }).done
+    assert.deepEqual([result.code, result.output], [0, ''], `${event} is not quiet`)
+    return result
+  }
+
+  const records = (accepted = posts.filter(post => post.accepted)) =>
+    accepted.flatMap(post =>
+      JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => ({
+        at: Number(record.timeUnixNano.slice(0, -6)),
+        ...Object.fromEntries(record.attributes.map(({ key, value }) => [key, value.intValue === undefined ? (value.stringValue ?? value.doubleValue) : Number(value.intValue)])),
+      })),
+    )
+  const requests = () => records().filter(record => record['event.name'] === 'agent_usage.request')
+  const sent = () => requests().map(record => record.event_id).sort()
+
+  const waitForPost = async () => {
+    const count = posts.length
+    for (let tries = 0; tries < 500 && posts.length === count; tries += 1) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.ok(posts.length > count, 'nothing was posted')
+  }
+
+  return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost }
+}
+
+// ------------------------------------------------------------------ logs ----
+
+/** a session log as Codex writes it: one thread, entry by entry. */
+function log(world, { session, thread = session, origin = 'main', role, inherited, at = Date.now() - 10 * MINUTE, folder = 'sessions', extra = {} } = {}) {
+  const made = new Date(at)
+  const two = number => String(number).padStart(2, '0')
+  const day = [String(made.getFullYear()), two(made.getMonth() + 1), two(made.getDate())]
+  const dir = path.join(world.env.CODEX_HOME, folder, ...(folder === 'sessions' ? day : []))
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `rollout-${day.join('-')}T00-00-00-${thread}.jsonl`)
+  let ordinal = 0
+  let clock = at
+
+  const source = {
+    main: 'exec',
+    subagent: { subagent: { thread_spawn: { parent_thread_id: session, depth: 1, agent_role: role ?? null } } },
+    approval_review: { subagent: { other: 'guardian' } },
+  }[origin]
+
+  const one = {
+    file,
+    id: session,
+    thread,
+    get at() {
+      return clock
+    },
+    /** the next entries are written from this time on. */
+    since(time) {
+      clock = time
+      return one
+    },
+    line(text) {
+      fs.appendFileSync(file, text)
+      return one
+    },
+    entry(type, payload, more = {}) {
+      clock += 1000
+      return one.line(`${JSON.stringify({ timestamp: new Date(clock).toISOString(), ordinal: ordinal++, type, payload, ...more })}\n`)
+    },
+    item(value) {
+      return one.entry('event_msg', { type: 'item_completed', thread_id: thread, turn_id: 'turn-1', item: value, completed_at_ms: clock })
+    },
+    context(cwd = world.repo, effort = 'high') {
+      return one.entry('turn_context', { turn_id: 'turn-1', cwd, model: 'gpt-6.3-astra', effort })
+    },
+    message(text) {
+      return one.item({ type: 'UserMessage', id: 'message-1', content: [{ type: 'text', text, text_elements: [] }] })
+    },
+    command(script, { exit = 0, cwd = world.repo } = {}) {
+      return one.item({ type: 'CommandExecution', id: 'exec-1', command: ['/bin/zsh', '-lc', script], cwd: pathToFileURL(cwd).href, status: exit === 0 ? 'completed' : 'failed', aggregated_output: '', exit_code: exit })
+    },
+    request(id, { model = 'gpt-6.3-astra', input = 1000, cached = 600, written = 100, output = 50, reasoning = 10 } = {}) {
+      const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: written, output_tokens: output, reasoning_output_tokens: reasoning, total_tokens: input + output }
+      one.last = { thread_id: thread, turn_id: 'turn-1', session_id: session, response_id: id, model, usage }
+      return one.entry('token_usage_record', one.last)
+    },
+    /** as Codex writes a compaction, after the request that made the summary. */
+    compaction(after) {
+      one.entry('compacted', { message: '', compaction_response_id: one.last.response_id, latest_token_usage_record: one.last, window_number: 1, replacement_history: [] })
+      if (after !== undefined) one.entry('event_msg', { type: 'token_count', info: { last_token_usage: { input_tokens: 0, output_tokens: 0, total_tokens: after } } })
+      return one
+    },
+    spawned(child, kind = 'started') {
+      return one.item({ type: 'SubAgentActivity', id: `call-${child.slice(-4)}`, kind, agent_thread_id: child, agent_path: '/root/child' })
+    },
+  }
+
+  if (!fs.existsSync(file)) {
+    one.entry('session_meta', {
+      session_id: session,
+      id: thread,
+      cwd: world.repo,
+      originator: 'codex_exec',
+      cli_version: '0.179.0',
+      source,
+      thread_source: origin === 'approval_review' ? 'guardian_review' : origin === 'main' ? 'user' : 'subagent',
+      ...(role ? { agent_role: role } : {}),
+      ...(inherited ? { subagent_history_start_ordinal: inherited } : {}),
+      ...extra,
+    })
+  }
+  return one
+}
+
+/** a session with two requests in its main thread. */
+function twoRequests(at) {
+  return async t => {
+    const w = await world(t)
+    const id = uuid(at)
+    const main = log(w, { session: id }).context().message('look at it').request('resp_1').request('resp_2')
+    return { w, main, session: { id } }
+  }
+}
+
+// ----------------------------------------------------------------- tests ----
+
+describe('each request is sent once', () => {
+  test('read twice, and only what is new later', async t => {
+    const { w, main, session } = await twoRequests()(t)
+    await w.run('Stop', session)
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+    main.request('resp_3')
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2', 'resp_3'])
+    assert.equal(w.posts.length, 2)
+    assert.equal(w.posts[0].path, '/v1/logs')
+  })
+
+  test('after a failed send, byte for byte', async t => {
+    const { w, session } = await twoRequests()(t)
+    w.alloy.answer = 'fail'
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), [])
+    w.alloy.answer = 'ok'
+    await w.run('Stop', session)
+    await w.run('Stop', session)
+    assert.equal(w.posts.length, 2)
+    assert.equal(w.posts[1].body, w.posts[0].body)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  test('with Alloy not listening', async t => {
+    const { w, session } = await twoRequests()(t)
+    const port = w.env.AGENT_USAGE_PORT
+    w.env.AGENT_USAGE_PORT = '1'
+    await w.run('Stop', session)
+    w.env.AGENT_USAGE_PORT = port
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  test('after a cancelled run', async t => {
+    const { w, session } = await twoRequests()(t)
+    w.alloy.answer = 'hang'
+    const running = w.start({ hook_event_name: 'Stop', session_id: session.id, cwd: w.repo })
+    await w.waitForPost()
+    running.child.kill('SIGKILL')
+    await running.done
+    assert.ok(fs.existsSync(path.join(w.state, `${session.id}.lock`)), 'the killed run left its lock')
+    w.alloy.answer = 'ok'
+    const next = await w.run('SessionEnd', session)
+    await w.run('Stop', session)
+    assert.ok(next.ms < 2000, `the dead lock was waited for: ${next.ms} ms`)
+    assert.equal(w.posts.length, 2)
+    assert.equal(w.posts[1].body, w.posts[0].body)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  test('with a stale lock', async t => {
+    const { w, session } = await twoRequests()(t)
+    const dead = spawnSync(process.execPath, ['-e', '']).pid
+    fs.writeFileSync(path.join(w.state, `${session.id}.lock`), String(dead))
+    fs.writeFileSync(path.join(w.state, 'sent.lock'), String(dead))
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+    assert.deepEqual(fs.readdirSync(w.state).filter(name => name.includes('.lock')), [])
+  })
+
+  test('with a live lock, left to the next run after half a second', async t => {
+    const { w, session } = await twoRequests()(t)
+    const lock = path.join(w.state, `${session.id}.lock`)
+    fs.writeFileSync(lock, String(process.pid))
+    const left = await w.run('Stop', session)
+    assert.ok(left.ms >= 500, `waited ${left.ms} ms`)
+    assert.deepEqual(w.sent(), [])
+    assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid))
+    fs.rmSync(lock)
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  test('with two processes at once', async t => {
+    const { w, main, session } = await twoRequests()(t)
+    for (let n = 3; n <= 40; n += 1) main.request(`resp_${n}`)
+    w.alloy.answer = 'slow'
+    await Promise.all([w.run('Stop', session), w.run('SubagentStop', session), w.run('Stop', session)])
+    assert.equal(w.sent().length, 40)
+    assert.equal(new Set(w.sent()).size, 40)
+  })
+
+  test('a resumed session', async t => {
+    const { w, main, session } = await twoRequests()(t)
+    await w.run('SessionEnd', session)
+    main.since(Date.now() - MINUTE).message('and now this').request('resp_3')
+    await w.run('SessionStart', session, { source: 'resume' })
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2', 'resp_3'])
+    assert.equal(w.posts.length, 2)
+  })
+
+  test('a killed session, caught up on by the next one', async t => {
+    const { w, session } = await twoRequests()(t)
+    const other = { id: uuid() }
+    await w.run('SessionStart', other, { source: 'startup' })
+    await w.run('SessionStart', other, { source: 'startup' })
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+    assert.deepEqual(new Set(w.requests().map(record => record.session_id)), new Set([session.id]))
+  })
+
+  test('a failed batch of a finished session, sent by the next one', async t => {
+    const { w, session } = await twoRequests()(t)
+    w.alloy.answer = 'fail'
+    await w.run('SessionEnd', session)
+    w.alloy.answer = 'ok'
+    await w.run('SessionStart', { id: uuid() })
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+    assert.equal(w.posts.at(-1).body, w.posts[0].body)
+  })
+
+  test('an interrupted session, within its time limit', async t => {
+    const { w, session } = await twoRequests()(t)
+    const result = await w.run('Interrupt', session, { turn_id: uuid() })
+    assert.ok(result.ms < 3000)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  for (const event of ['Interrupt', 'SessionEnd']) {
+    test(`${event} ends in time when Alloy does not answer`, async t => {
+      const { w, session } = await twoRequests()(t)
+      w.alloy.answer = 'hang'
+      const result = await w.run(event, session)
+      assert.ok(result.ms < 3000, `${result.ms} ms`)
+      w.alloy.answer = 'ok'
+      await w.run('Stop', session)
+      assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+    })
+  }
+
+  test('a forked session with copied history', async t => {
+    const { w, session } = await twoRequests()(t)
+    await w.run('Stop', session)
+    const fork = { id: uuid(Date.now() - MINUTE) }
+    log(w, { session: fork.id, extra: { forked_from_id: session.id }, at: Date.now() - MINUTE })
+      .request('resp_1')
+      .request('resp_2')
+      .request('resp_of_the_fork')
+    await w.run('Stop', fork)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2', 'resp_of_the_fork'])
+    assert.equal(w.requests().at(-1).session_id, fork.id)
+  })
+
+  test('an archived session', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    log(w, { session: session.id, folder: 'archived_sessions' }).request('resp_1')
+    await w.run('SessionEnd', session)
+    assert.deepEqual(w.sent(), ['resp_1'])
+  })
+})
+
+describe('the threads of a session', () => {
+  test('subagents and an approval review, each with its origin, type and phase', async t => {
+    const w = await world(t)
+    const at = Date.now() - 10 * MINUTE
+    const session = { id: uuid(at) }
+    const [reviewer, plain, guardian] = [uuid(at + 1), uuid(at + 2), uuid(at + 3)]
+    const main = log(w, { session: session.id, at }).context().message('fix it').request('main_plans')
+    main.command('git commit -m x').request('main_commits').spawned(reviewer).spawned(plain)
+
+    const child = log(w, { session: session.id, thread: reviewer, origin: 'subagent', role: 'reviewer', inherited: 3, at: main.at })
+    // the parent's history, copied into the subagent's log below its start.
+    child.request('main_plans').command('git commit -m y').request('child_reviews')
+    log(w, { session: session.id, thread: plain, origin: 'subagent', at: main.at }).request('child_plain')
+    log(w, { session: session.id, thread: guardian, origin: 'approval_review', at: child.at }).command('git commit -m z').request('guard_1', { model: 'codex-auto-review' })
+    main.since(child.at + 5000).request('main_waits').request('main_goes_on')
+    // another session's log in the same folder.
+    log(w, { session: uuid(), at }).request('not_ours')
+
+    await w.run('SubagentStop', session, { agent_id: reviewer, agent_transcript_path: child.file, transcript_path: main.file })
+    const rows = Object.fromEntries(w.requests().map(record => [record.event_id, record]))
+    assert.deepEqual(Object.keys(rows).sort(), ['child_plain', 'child_reviews', 'guard_1', 'main_commits', 'main_goes_on', 'main_plans', 'main_waits'])
+    const of = id => [rows[id].request_origin, rows[id].subagent_type, rows[id].thread_id, rows[id].phase]
+    assert.deepEqual(of('main_plans'), ['main', undefined, session.id, 'planning_research'])
+    // the request that made the commit counts as planning.
+    assert.deepEqual(of('main_commits'), ['main', undefined, session.id, 'planning_research'])
+    assert.deepEqual(of('child_reviews'), ['subagent', 'reviewer', reviewer, 'review'])
+    assert.deepEqual(of('child_plain'), ['subagent', 'default', plain, 'review'])
+    assert.deepEqual(of('guard_1'), ['approval_review', undefined, guardian, 'review'])
+    // the hook takes the end of the thread's previous request as when one was
+    // sent, so the reviewer's start shows from the request after the next one.
+    assert.deepEqual(of('main_waits'), ['main', undefined, session.id, 'implementation'])
+    assert.deepEqual(of('main_goes_on'), ['main', undefined, session.id, 'review'])
+    for (const record of w.requests()) {
+      assert.deepEqual([record.agent, record.session_id, record.repository, record.effort], ['codex', session.id, 'sample-repo', record.thread_id === session.id ? 'high' : undefined])
+    }
+  })
+
+  test('a subagent that gets a new task takes the phase of that moment', async t => {
+    const w = await world(t)
+    const at = Date.now() - 10 * MINUTE
+    const session = { id: uuid(at) }
+    const child = uuid(at + 1)
+    const main = log(w, { session: session.id, at }).message('look').spawned(child)
+    const sub = log(w, { session: session.id, thread: child, origin: 'subagent', at: main.at }).request('before')
+    main.since(sub.at).command('git commit -m x')
+    main.entry('response_item', { type: 'function_call', name: 'followup_task', call_id: `call-${child.slice(-4)}` }).spawned(child, 'interacted')
+    sub.since(main.at).request('after')
+    await w.run('Stop', session)
+    const phases = Object.fromEntries(w.requests().map(record => [record.event_id, record.phase]))
+    assert.deepEqual(phases, { before: 'planning_research', after: 'implementation' })
+  })
+
+  test('the phase goes on between runs', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    const main = log(w, { session: session.id }).message('fix it').command('git commit -m x').request('one')
+    await w.run('Stop', session)
+    main.request('two')
+    await w.run('Stop', session)
+    assert.deepEqual(w.requests().map(record => record.phase), ['planning_research', 'implementation'])
+  })
+})
+
+describe('the message after a person merged', () => {
+  const session = async (t, script) => {
+    const w = await world(t)
+    fs.writeFileSync(path.join(w.bin, 'gh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    const id = uuid()
+    log(w, { session: id })
+      .message('do it')
+      .command('git commit -m x')
+      .command('gh pr create --fill')
+      .request('made_ready')
+      .message('merged, go on')
+      .request('after_merge')
+      .message('and something else')
+      .request('next_task')
+    return { w, session: { id } }
+  }
+  const phases = w => Object.fromEntries(w.requests().map(record => [record.event_id, record.phase]))
+
+  test('stays delivery, and the one after it plans', { skip: process.platform === 'win32' }, async t => {
+    const merged = new Date(Date.now() - HOUR).toISOString()
+    const { w, session: one } = await session(t, `printf '{"state":"MERGED","mergedAt":"${merged}"}'`)
+    await w.run('Stop', one)
+    assert.equal(phases(w).after_merge, 'delivery')
+    assert.equal(phases(w).next_task, 'planning_research')
+  })
+
+  test('plans when GitHub does not answer in three seconds', { skip: process.platform === 'win32' }, async t => {
+    const { w, session: one } = await session(t, 'exec sleep 20')
+    const result = await w.run('Stop', one)
+    assert.ok(result.ms >= 3000 && result.ms < 8000, `${result.ms} ms`)
+    assert.equal(phases(w).after_merge, 'planning_research')
+  })
+})
+
+describe('time', () => {
+  const nanos = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => Number(record.timeUnixNano.slice(0, -6)))
+
+  test('a request older than 45 minutes gets the limited timestamp and its true time', async t => {
+    const w = await world(t)
+    const at = Date.now() - 3 * HOUR
+    const session = { id: uuid(at) }
+    const main = log(w, { session: session.id, at }).request('old')
+    const old = main.at
+    main.since(Date.now() - 5 * MINUTE).request('recent')
+    const began = Date.now()
+    await w.run('Stop', session)
+    const [first, second] = w.requests()
+    assert.equal(first.request_at, new Date(old).toISOString())
+    assert.ok(first.at >= began - 45 * MINUTE && first.at <= Date.now() - 45 * MINUTE)
+    assert.equal(second.at, Date.parse(second.request_at))
+  })
+
+  test('a stale batch gets new timestamps', async t => {
+    const w = await world(t)
+    const at = Date.now() - 3 * HOUR
+    const session = { id: uuid(at) }
+    log(w, { session: session.id, at }).request('old')
+    w.alloy.answer = 'fail'
+    await w.run('Stop', session)
+
+    // as if the run had been 46 minutes ago.
+    const file = path.join(w.state, `${session.id}.json`)
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const [batch] = state.pending
+    batch.at -= 46 * MINUTE
+    batch.body = batch.body.replace(/"timeUnixNano":"(\d+)000000"/g, (_, ms) => `"timeUnixNano":"${Number(ms) - 46 * MINUTE}000000"`)
+    fs.writeFileSync(file, JSON.stringify(state))
+
+    w.alloy.answer = 'ok'
+    const began = Date.now()
+    await w.run('Stop', session)
+    assert.ok(nanos(w.posts.at(-1))[0] >= began - 45 * MINUTE)
+    assert.equal(w.requests()[0].request_at, JSON.parse(w.posts[0].body).resourceLogs[0].scopeLogs[0].logRecords[0].attributes.find(one => one.key === 'request_at').value.stringValue)
+  })
+
+  test('history from before the installation is not sent', async t => {
+    const w = await world(t, { installed: null })
+    const session = { id: uuid(Date.now() - HOUR) }
+    const main = log(w, { session: session.id, at: Date.now() - HOUR }).message('before').request('before_install')
+    const turn = Date.now() - MINUTE
+    main.since(turn).message('after').request('of_the_first_turn')
+    await w.run('Stop', session, { turn_id: uuid(turn) })
+    assert.deepEqual(w.sent(), ['of_the_first_turn'])
+    assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turn))
+  })
+
+  test('a catch-up leaves usage from before the installation alone', async t => {
+    const w = await world(t, { installed: null })
+    log(w, { session: uuid() }).request('before_install')
+    const session = { id: uuid() }
+    await w.run('SessionStart', session)
+    await w.run('SessionStart', session)
+    assert.deepEqual(w.sent(), [])
+  })
+
+  test('history older than two days is not sent when its session is resumed', async t => {
+    const w = await world(t)
+    const at = Date.now() - 72 * HOUR
+    const session = { id: uuid(at) }
+    const main = log(w, { session: session.id, at }).message('long ago').command('git commit -m x').request('three_days_old')
+    main.since(Date.now() - MINUTE).request('resumed')
+    await w.run('SessionStart', session, { source: 'resume' })
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resumed'])
+    // what was passed over still moved the phase.
+    assert.equal(w.requests()[0].phase, 'implementation')
+  })
+
+  test('state older than 14 days is removed', async t => {
+    const w = await world(t)
+    const stale = path.join(w.state, `${uuid()}.json`)
+    fs.writeFileSync(stale, '{}')
+    const then = new Date(Date.now() - 15 * 24 * HOUR)
+    fs.utimesSync(stale, then, then)
+    fs.utimesSync(path.join(w.state, 'installed'), then, then)
+    await w.run('SessionStart', { id: uuid() })
+    assert.deepEqual([fs.existsSync(stale), fs.existsSync(path.join(w.state, 'installed'))], [false, true])
+  })
+})
+
+describe('reading', () => {
+  test('entries that it does not understand do not stop it', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    const main = log(w, { session: session.id }).request('one')
+    main.line('not json\n').line('null\n').line('{"type":"event_msg"}\n').line('[1,2]\n')
+    main.entry('something_new', { type: 'whatever' }).entry('event_msg', { type: 'item_completed', item: { type: 'CommandExecution', command: 7 } })
+    main.entry('event_msg', { type: 'item_completed', item: { type: 'UserMessage', content: 'odd' } }).entry('token_usage_record', { model: 'gpt-6.3-astra' })
+    main.request('two')
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['one', 'two'])
+  })
+
+  test('a partly written last line waits', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    const main = log(w, { session: session.id }).request('one').request('two')
+    const whole = fs.readFileSync(main.file)
+    fs.writeFileSync(main.file, whole.subarray(0, whole.length - 20))
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['one'])
+    fs.writeFileSync(main.file, whole)
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['one', 'two'])
+  })
+
+  test('the state is readable by the user only', { skip: process.platform === 'win32' }, async t => {
+    const { w, session } = await twoRequests()(t)
+    await w.run('Stop', session)
+    assert.equal(fs.statSync(w.state).mode & 0o777, 0o700)
+    for (const name of [`${session.id}.json`, 'sent.json']) assert.equal(fs.statSync(path.join(w.state, name)).mode & 0o777, 0o600)
+  })
+
+  test('it stays quiet on input that it cannot read', async t => {
+    const w = await world(t)
+    for (const payload of ['', 'not json', 'null', '{}', '{"hook_event_name":"Stop","session_id":"../x"}', '{"hook_event_name":"PreToolUse"}']) {
+      const result = await w.start(payload).done
+      assert.deepEqual([result.code, result.output], [0, ''], payload)
+    }
+    assert.equal(w.posts.length, 0)
+  })
+})
+
+describe('records', () => {
+  test('tokens that do not overlap and a cost at list prices', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    log(w, { session: session.id })
+      .request('astra', { input: 100_000, cached: 60_000, written: 10_000, output: 2000, reasoning: 500 })
+      .request('astra_at_limit', { input: 272_000, cached: 0, written: 0, output: 0 })
+      .request('astra_long', { input: 300_000, cached: 200_000, written: 50_000, output: 1000 })
+      .request('sol', { model: 'gpt-6.1-sol', input: 100_000, cached: 40_000, written: 20_000, output: 1000 })
+      .request('sol_long', { model: 'gpt-6.2-sol', input: 300_000, cached: 100_000, written: 0, output: 1000 })
+      .request('unlisted', { model: 'codex-auto-review' })
+    await w.run('Stop', session)
+    const rows = Object.fromEntries(w.requests().map(record => [record.event_id, record]))
+    const { tokens_input_uncached, tokens_input_cache_read, tokens_input_cache_write, tokens_output, tokens_output_reasoning } = rows.astra
+    assert.deepEqual([tokens_input_uncached, tokens_input_cache_read, tokens_input_cache_write, tokens_output, tokens_output_reasoning], [30_000, 60_000, 10_000, 2000, 500])
+    // (30,000 x 8 + 60,000 x 0.40 + 10,000 x 10 + 2,000 x 40) / 1,000,000
+    assert.equal(rows.astra.cost_usd, 0.444)
+    assert.equal(rows.astra_at_limit.cost_usd, 2.176)
+    // (50,000 x 16 + 200,000 x 0.80 + 50,000 x 20 + 1,000 x 60) / 1,000,000
+    assert.equal(rows.astra_long.cost_usd, 2.02)
+    // (40,000 x 2 + 40,000 x 0.10 + 20,000 x 2.50 + 1,000 x 10) / 1,000,000
+    assert.equal(rows.sol.cost_usd, 0.144)
+    // (200,000 x 4 + 100,000 x 0.20 + 1,000 x 15) / 1,000,000
+    assert.equal(rows.sol_long.cost_usd, 0.835)
+    assert.equal(rows.astra.cost_basis, 'list_price')
+    assert.deepEqual(['cost_usd' in rows.unlisted, 'cost_basis' in rows.unlisted], [false, false])
+  })
+
+  test('a compaction, with the size before and after', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    const main = log(w, { session: session.id }).message('fix it').command('git commit -m x').request('works')
+    main.request('sums_up', { input: 90_000 }).compaction(20_000).request('goes_on').request('sums_again', { input: 80_000 }).compaction()
+    await w.run('Stop', session)
+    const origins = Object.fromEntries(w.requests().map(record => [record.event_id, record.request_origin]))
+    assert.deepEqual(origins, { works: 'main', sums_up: 'compact', goes_on: 'main', sums_again: 'compact' })
+    const compactions = w.records().filter(record => record['event.name'] === 'agent_usage.compact')
+    assert.deepEqual(
+      compactions.map(({ at, request_at, ...rest }) => rest),
+      [
+        { 'event.name': 'agent_usage.compact', agent: 'codex', event_id: 'sums_up', session_id: session.id, thread_id: session.id, repository: 'sample-repo', phase: 'implementation', tokens_before: 90_000, tokens_after: 20_000, outcome: 'success' },
+        { 'event.name': 'agent_usage.compact', agent: 'codex', event_id: 'sums_again', session_id: session.id, thread_id: session.id, repository: 'sample-repo', phase: 'implementation', tokens_before: 80_000, outcome: 'success' },
+      ],
+    )
+    await w.run('Stop', session)
+    assert.equal(w.records().filter(record => record['event.name'] === 'agent_usage.compact').length, 2)
+  })
+
+  test('the skill files that are opened', async t => {
+    const w = await world(t)
+    const at = Date.now() - 10 * MINUTE
+    const session = { id: uuid(at) }
+    const child = uuid(at + 1)
+    const skill = path.join(w.home, '.agents', 'skills', 'sample-skill')
+    fs.mkdirSync(path.join(skill, 'references'), { recursive: true })
+    fs.writeFileSync(path.join(skill, 'SKILL.md'), 'a'.repeat(300))
+    fs.writeFileSync(path.join(skill, 'references', 'detail.md'), 'b'.repeat(70))
+    fs.mkdirSync(path.join(w.home, 'notes', 'skills', 'other'), { recursive: true })
+    fs.writeFileSync(path.join(w.home, 'notes', 'skills', 'other', 'SKILL.md'), 'not under a skill root')
+
+    const main = log(w, { session: session.id, at }).context()
+    main.command(`cat ${skill}/SKILL.md`).command(`sed -n 1,5p ${skill}/SKILL.md`).command(`cat ${w.home}/notes/skills/other/SKILL.md`)
+    main.command('cat references/detail.md', { cwd: skill }).request('one').compaction(100)
+    main.item({ type: 'UserMessage', id: 'message-2', content: [{ type: 'skill', name: 'sample-skill', path: `${skill}/SKILL.md` }] }).spawned(child)
+    log(w, { session: session.id, thread: child, origin: 'subagent', at: main.at }).command(`cat ${skill}/SKILL.md`)
+    await w.run('Stop', session)
+    await w.run('Stop', session)
+
+    const files = w.records().filter(record => record['event.name'] === 'agent_usage.skill_file')
+    assert.deepEqual(
+      files.map(record => [record.thread_id, record.file_kind, record.file_name, record.file_bytes, record.compaction_count, record.reference_count, record.reference_bytes]),
+      [
+        [session.id, 'body', 'SKILL.md', 300, 0, 1, 70],
+        [session.id, 'reference', 'detail.md', 70, 0, undefined, undefined],
+        [session.id, 'body', 'SKILL.md', 300, 1, 1, 70],
+        [child, 'body', 'SKILL.md', 300, 0, 1, 70],
+      ],
+    )
+    for (const record of files) {
+      assert.deepEqual([record.agent, record.skill_name, record.session_id, record.repository], ['codex', 'sample-skill', session.id, 'sample-repo'])
+      assert.match(record.event_id, /^skill:[0-9a-f]{16}$/)
+    }
+    // no path or command leaves the machine.
+    for (const post of w.posts) assert.ok(!post.body.includes(w.dir) && !post.body.includes('cat '))
+  })
+
+  test('nothing but the listed fields', async t => {
+    const { w, session } = await twoRequests()(t)
+    await w.run('Stop', session)
+    const [record] = w.requests()
+    assert.deepEqual(Object.keys(record).sort(), [
+      'agent', 'at', 'cost_basis', 'cost_usd', 'effort', 'event.name', 'event_id', 'model', 'phase', 'repository', 'request_at', 'request_origin', 'session_id', 'thread_id',
+      'tokens_input_cache_read', 'tokens_input_cache_write', 'tokens_input_uncached', 'tokens_output', 'tokens_output_reasoning',
+    ])
+  })
+})
