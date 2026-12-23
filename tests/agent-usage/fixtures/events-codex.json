@@ -18,7 +18,7 @@
     {
       "name": "turn cost",
       "event": "codex.turn_cost",
-      "attributes": {"turn.id": "turn-1", "usage.estimated_usd": 0.5, "usage.source": "never-source", "model": "gpt-5.5", "reasoning_effort": "medium"},
+      "attributes": {"turn.id": "turn-1", "usage.estimated_usd": "0.5", "usage.source": "never-source", "model": "gpt-5.5", "reasoning_effort": "medium"},
       "expect": {"record_id": "turn-1", "cost_usd": 0.5, "model": "gpt-5.5", "effort": "medium"}
     },
     {
