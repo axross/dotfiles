@@ -181,14 +181,15 @@ Both Macs declare the same tool entry:
 `npm:agent-device` has both `version = "latest"` and `node = "latest"`.
 The shared Node definition and project Node selection remain unchanged.
 
-Use an isolated scratch HOME and mise data/state/cache to install just the
-rendered Node and CLI declarations with a bare install, following the machine
-agreement's scratch-state exception. Save resolved versions and inspect the
-actual executable launcher. Under a competing project Node require that the
-launcher runs the resolved latest Node and the project retains its own Node.
-Check installed CLI help against its versioned upstream contract. Keep this
-exact installation through device verification, then remove scratch resources.
-Do not apply candidate configuration or install into the real tool store.
+Use a [scratch-state experiment](../../../config/dot_agents/docs/installing-tools.md#qualify-a-scratch-state-experiment)
+that meets all of the installation guide's conditions to install just the
+rendered Node and CLI declarations with a bare install. Save resolved versions
+and inspect the actual executable launcher. Under a competing project Node
+require that the launcher runs the resolved latest Node and the project retains
+its own Node. Check installed CLI help against its versioned upstream contract.
+Keep this exact installation through device verification, then remove scratch
+resources. Do not apply candidate configuration or install into the real tool
+store.
 
 ## Git and SSH identity
 
