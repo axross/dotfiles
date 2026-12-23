@@ -45,9 +45,9 @@ const UNSEEN_WINDOW: PaneWindow = { columns: 80, rows: 24, isFullscreen: false }
 
 const USAGE_TEXT = 'Use /panel, or /panel tasks, changes, agents, session or earlier.'
 const CHORDS = {
-  'ctrl+x o': 'toggle',
+  'ctrl+x v': 'toggle',
   'ctrl+x t': 'tasks',
-  'ctrl+x d': 'changes',
+  'ctrl+x c': 'changes',
   'ctrl+x g': 'agents',
   'ctrl+x i': 'session',
   'ctrl+x e': 'earlier',
@@ -192,7 +192,7 @@ export function registerPane(on: On): void {
   }).catch(($, e, next) => next(e))
 
   // spelled out, so that validate can tell the prompt's Enter is left alone.
-  on('ui.key', { key: ['ctrl+x o', 'ctrl+x t', 'ctrl+x d', 'ctrl+x g', 'ctrl+x i', 'ctrl+x e'] }, async ($, e, next) => {
+  on('ui.key', { key: ['ctrl+x v', 'ctrl+x t', 'ctrl+x c', 'ctrl+x g', 'ctrl+x i', 'ctrl+x e'] }, async ($, e, next) => {
     const action = CHORDS[e.key as keyof typeof CHORDS]
     if (action === undefined) return next(e)
     await act($, action)
