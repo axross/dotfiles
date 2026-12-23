@@ -1,3 +1,5 @@
 *.sh text eol=lf
 .chezmoiroot text eol=lf
 config/** text eol=lf
+.claude/agents/*.md text eol=lf
+.codex/agents/*.toml text eol=lf
