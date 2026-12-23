@@ -146,9 +146,10 @@ free choices: of the letters after `Ctrl+X`, a mod receives only
 by pressing each one in a real session. `o`, for example, belongs to Claude
 Code's permission prompt.
 
-In a long list, the wheel, and the arrow keys while the pane holds the keyboard,
-move the list under the fixed tabs. Until you move it, the running task or the
-first active agent stays in view, and the last row says `+N more`.
+In a long list, the wheel moves the list under the fixed tabs. So do the arrow
+keys while the pane holds the keyboard, which `Ctrl+X`, then `Tab` gives it.
+Until you move it, the running task or the first active agent stays in view, and
+the last row says `+N more`.
 
 ### Tasks
 
