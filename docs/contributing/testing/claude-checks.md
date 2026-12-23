@@ -32,6 +32,10 @@ actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts_
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
+On `axmb` and `axpc`, `jq .env` of the rendered settings lists the telemetry
+variables, with the four content-logging ones at `0` and both endpoints on
+`127.0.0.1`. On `pbmb`, the settings have no `env` key.
+
 Verify a shell or hook change in a new shell or harness session with isolated
 state: a syntax check does not show that a hook finds mise or `jq` on the `PATH`
 Claude exports. Before executing the rendered status-line script, MUST prepare the

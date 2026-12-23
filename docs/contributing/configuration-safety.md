@@ -26,6 +26,8 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device with bound Node, and Windows additions, deployed as mise's global config |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
+| `config/dot_config/alloy/`, `config/dot_codex/hooks/` | The [agent usage telemetry](../agent-usage-telemetry.md) Alloy configuration, owner scripts and Codex hook |
+| `tests/agent-usage/` | The fixture check for that telemetry |
 | `docs/` | Checkout-only living documentation in OKF format |
 | `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |
 | `.claude/agents/`, `.codex/agents/` | Project subagents for both hosts |

@@ -2,6 +2,9 @@ brew "act"
 brew "chezmoi"
 brew "fresh-editor"
 brew "git"
+{{- if eq .machine "axmb" }}
+brew "grafana-alloy"
+{{- end }}
 brew "lazygit"
 brew "mas"
 brew "mise"
