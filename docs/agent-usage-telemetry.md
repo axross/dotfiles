@@ -98,12 +98,13 @@ shell are named from one table for both agents, for example `Read` is
 `other` and keeps its `tool_name`.
 
 A shell command often runs several programs, so the one with the largest effect
-names it. Alloy first opens `bash -c`, `sh -c`, `zsh -c` and `pwsh -Command`
-wrappers, then removes heredoc bodies, quoted text and comments before matching.
+names it. Alloy first opens `bash -c`, `sh -c`, `zsh -c`, `pwsh -Command` and
+`cmd /c` wrappers, then removes heredoc bodies, quoted text and comments before
+matching.
 
 | Order | Kind | Actions |
 | --- | --- | --- |
-| 1 | Publish | `git.push`, `github.pr.create`, `.merge`, `.comment`, `.review`, `.update`, `github.issue.create`, `.comment`, `.update`, `github.release.publish`, `github.workflow.run`, `github.repo.update`, `github.api.write`, `package.publish`, `container.push`, `app.deploy`, `http.write` |
+| 1 | Publish | `git.push`, `github.pr.create`, `.merge`, `.comment`, `.review`, `.update`, `github.issue.create`, `.comment`, `.update`, `github.gist.create`, `github.release.publish`, `github.workflow.run`, `github.repo.update`, `github.api.write`, `package.publish`, `container.push`, `app.deploy`, `http.write` |
 | 2 | Commit | `git.commit` |
 | 3 | Delete or change | `git.add`, `.checkout`, `.reset`, `.merge`, `.rebase`, `.cherry-pick`, `.revert`, `.stash`, `.pull`, `.fetch`, `.clone`, `.worktree`, `.branch`, `.delete`, `.change`, `github.api.graphql`, `file.delete`, `.move`, `.copy`, `.create`, `.link`, `.chmod`, `.edit`, `.write`, `package.install`, `.remove`, `config.apply`, `.edit`, `container.run`, `infra.apply`, `process.kill`, `service.control`, `code.format` |
 | 4 | Test or build | `test.run`, `build.run`, `lint.run` |
@@ -113,15 +114,19 @@ wrappers, then removes heredoc bodies, quoted text and comments before matching.
 | 8 | Shell only | `shell.builtin`, such as `cd` or an assignment on its own |
 
 `unparsed` marks a shell call whose command could not be read at all, for
-example when the tool cut the JSON that holds it. Claude Code shortens long
-values in the field that carries a PowerShell command, so a long PowerShell
-command can be `unparsed`.
+example when a tool cut the JSON that holds it. When only the start of a command
+can be read, as after an unbalanced quote or a construct that the rules cannot
+follow, the action is the publish, commit, delete, change, test or build action
+that the start shows, and otherwise `other`.
 
-`program` is sent only with `other`, and only when the rules are sure which word
-is the command: at most 32 letters, digits, `.`, `_` and `-`. It is empty after
-a heredoc that was not read whole, an unbalanced quote, a quoted substitution,
-or a similar construct. The rules are patterns, not a shell parser, so an
-unusual command can get a less specific action.
+`program` is sent only with `other`, and only for a plain command: every line is
+plain characters and quoted strings that close on their line. A command gets no
+`program` when it has, for example, a heredoc, a substitution, parentheses or
+braces, a line continuation, a quoted `-c` script, an option on a prefix such as
+`sudo`, or, in PowerShell, a variable assignment. So many commands have an empty
+`program`. The name is at most 32 letters, digits, `.`, `_` and `-`. The rules
+are patterns, not a shell parser, so an unusual command can get a less specific
+action.
 
 ## Set up a machine
 
@@ -144,6 +149,10 @@ nothing.
    ```powershell
    pwsh -NoProfile -File "$HOME\.config\alloy\agent-usage.ps1" register
    ```
+
+   At every start, the LaunchAgent and the Windows logon task go through the
+   owner script's `run` command. It starts nothing unless the credential file is
+   complete, names an `https://` endpoint and is readable only by you.
 
    On `axpc` the package also installs a service that runs as SYSTEM. It is not
    used here. `register` and `status` print the command that disables it, which
@@ -181,7 +190,7 @@ it, so a machine without the file uploads nothing.
 
 | Key | Value |
 | --- | --- |
-| `endpoint` | The stack's OTLP endpoint URL, ending in `/otlp` |
+| `endpoint` | The stack's OTLP endpoint URL, starting with `https://` and ending in `/otlp` |
 | `instance_id` | The numeric instance ID that Grafana Cloud shows with that URL |
 | `token` | The `logs:write` token |
 
@@ -236,9 +245,11 @@ python3 tests/agent-usage/run.py /opt/homebrew/opt/grafana-alloy/bin/alloy
 It renders the real configuration with a test port and a local receiver, replays
 [the fixtures](../tests/agent-usage/fixtures/) and compares the exact records
 that come out. It fails when a forbidden value reaches the output, and proves
-that it can by running once with a deliberately broken rule. It then checks the
-hook script and the `hooks.json` commands. Add `--pwsh <path>` to check the
-PowerShell scripts too.
+that it can by running with deliberately broken rules, among them one without the
+test that a command must pass to give a `program`. It then checks the hook
+script, the `hooks.json` commands and that `run` refuses a bad credential. Add
+`--pwsh <path>` to check the PowerShell scripts too; the Windows access rules on
+the credential are checked only on Windows.
 
 ## Limits
 
@@ -246,8 +257,13 @@ PowerShell scripts too.
   default time, a few minutes. Records are lost when the machine stays offline
   longer, when Alloy or the machine stops with records unsent, and while Alloy
   is not running. The agents work normally in all of these cases.
-- The hook gives up after two seconds and always succeeds, so a stopped Alloy
-  does not delay or fail a Codex session.
+- The hook gives up on an Alloy that does not answer after about two seconds
+  and always succeeds, so it does not fail a Codex session.
+- Claude Code shortens a long value in the field that carries a PowerShell
+  command: past 512 characters, only about the first 128 arrive. A long
+  PowerShell command in Claude Code is therefore only partly visible. Its action
+  is what the start shows, from publish to test or build, and otherwise `other`,
+  without a `program`. A Bash command arrives whole, in another field.
 - Grafana Cloud's free plan keeps logs for 14 days.
 
 The following have not been verified on a live system: the records that each
@@ -261,8 +277,9 @@ apps.
 
 On the machine:
 
-1. Run the owner script's `unregister` and `hook-remove`.
-2. Delete `~/.config/alloy/grafana-cloud.json`.
+1. Run the owner script's `stop`, then `unregister` and `hook-remove`.
+2. Delete `~/.config/alloy/grafana-cloud.json`. Do this only after `stop`,
+   because a running Alloy keeps the token that it has read.
 
 The tools still try to send to loopback, where nothing listens. To stop that,
 remove the telemetry settings from the repository, because an apply restores the
