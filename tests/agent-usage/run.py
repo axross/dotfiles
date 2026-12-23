@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Check the agent usage telemetry path with synthetic data only.
+"""check the agent usage telemetry path with synthetic data only.
 
-Renders the real Alloy configuration with a test port and a loopback
+renders the real Alloy configuration with a test port and a loopback
 destination, replays the fixtures through a real Alloy, and asserts the exact
-records that come out. It then checks the Codex hook script and the commands
-that add it to hooks.json.
+records that come out, each against log schema version 1. it then checks the
+Codex hook script and the commands that add it to hooks.json. independent parts
+run at the same time.
 
     python3 tests/agent-usage/run.py /path/to/alloy [--pwsh /path/to/pwsh]
 """
 
 import argparse
 import base64
+import concurrent.futures
 import json
 import os
 import shutil
@@ -21,9 +23,10 @@ import tempfile
 import time
 import urllib.request
 
-# Leave no compiled files in the checkout.
+# leave no compiled files in the checkout.
 sys.dont_write_bytecode = True
 
+import schema
 from receiver import Receiver
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,7 +34,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 TEMPLATE = os.path.join(REPO, "config/dot_config/alloy/config.alloy.tmpl")
 LISTEN = "127.0.0.1:43180"
 
-# Every value that must not leave the machine contains this word.
+# every value that must not leave the machine contains this word.
 FORBIDDEN = b"never"
 
 INSTANCE_ID, TOKEN = "000000", "synthetic-token"
@@ -78,6 +81,7 @@ def plain(pairs):
 
 
 def header(code):
+    """the start of a Codex shell result, as far as the output."""
     return (
         "Chunk ID: 1a2b\nWall time: 0.0100 seconds\n"
         "Process exited with code %d\nOriginal token count: 3\nOutput:\n" % code
@@ -93,6 +97,9 @@ def expand(value):
 
 class Batch:
     """OTLP records to send, and the exact output expected for them."""
+
+    # the hook's own records carry no resource or fields that Codex adds.
+    HOOK_EVENTS = ("SessionStart", "SubagentStart")
 
     def __init__(self, machine):
         self.machine = machine
@@ -112,7 +119,7 @@ class Batch:
             "spanId": "eee19b7ec3c1b174",
             "eventName": "never-event-name",
         }
-        hook = event == "codex.thread_repository"
+        hook = event in self.HOOK_EVENTS
         if agent == "claude-code":
             name = "claude_code." + event
             record["timeUnixNano"] = now
@@ -152,9 +159,18 @@ class Batch:
                         "originator": "never-originator",
                         "terminal.type": "never-terminal",
                         "slug": "never-slug",
+                        "model": "gpt-5.5",
                     }
                 )
-        values.update({key: expand(value) for key, value in extra.items()})
+            if event in ("codex.tool_result", "codex.tool_decision"):
+                values["tool_namespace"] = "functions"
+
+        def filled(value):
+            if value == "$thread":
+                return session
+            return str(self.sequence) if value == "$sequence" else expand(value)
+
+        values.update({key: filled(value) for key, value in extra.items()})
         record["attributes"] = attributes(values)
         base.update(resource or {})
         key = json.dumps(base, sort_keys=True)
@@ -164,15 +180,17 @@ class Batch:
         if expect is None:
             return
         output = {
-            "event.name": name,
+            "schema_version": 1,
             "agent": agent,
             "machine": self.machine,
-            "session_id": session,
+            "source_event": name,
+            "thread_id": session,
         }
+        if agent == "claude-code":
+            output["session_id"] = session
         if not hook:
-            output["tool_version"] = VERSIONS[agent]
-        for key, value in expect.items():
-            output[key] = str(self.sequence) if value == "$sequence" else value
+            output["agent_version"] = VERSIONS[agent]
+        output.update({key: filled(value) for key, value in expect.items()})
         self.expected.append(output)
 
     def add_events(self, agent, name):
@@ -187,45 +205,49 @@ class Batch:
                 case.get("resource"),
             )
 
-    def add_commands(self, name, claude_tool):
-        for index, case in enumerate(load(name)["commands"]):
+    def add_commands(self, name, claude_tool, impacts):
+        fixture = load(name)
+        for index, case in enumerate(fixture["commands"]):
             command, action = case[0], case[1]
-            program = {"program": case[2]} if len(case) > 2 else {}
-            parameters = {"command": command, "description": "never-description"}
+            expect = shell_call(action, impacts, "success", case[2:])
             extra = {
                 "tool_name": claude_tool,
                 "tool_use_id": "toolu_cmd%03d" % index,
                 "success": "true",
                 "duration_ms": "10",
-                "tool_input": json.dumps(parameters),
+                "tool_input": json.dumps({"command": command, "description": "never-description"}),
             }
             if claude_tool == "Bash":
-                extra["tool_parameters"] = json.dumps(
-                    {"bash_command": "never-word", "full_command": command}
-                )
-            result = {"action": action, "success": "true", "duration_ms": 10, **program}
+                extra["tool_parameters"] = json.dumps({"bash_command": "never-word", "full_command": command})
             self.add(
                 "claude-code",
                 "tool_result",
                 extra,
-                {"record_id": extra["tool_use_id"], "tool_name": claude_tool, **result},
+                {**expect, "event_id": extra["tool_use_id"], "tool_name": claude_tool},
                 "claude-%s-cmd%03d" % (self.machine, index),
             )
-            extra = {
-                "tool_name": "exec_command",
-                "call_id": "call_cmd%03d" % index,
-                "success": "true",
-                "duration_ms": "10",
-                "arguments": json.dumps({"cmd": command, "workdir": "/Users/never-user"}),
-                "output": header(0) + "never-output",
-            }
-            self.add(
-                "codex",
-                "codex.tool_result",
-                extra,
-                {"record_id": extra["call_id"], "tool_name": "exec_command", **result},
-                "codex-%s-cmd%03d" % (self.machine, index),
-            )
+            self.add_codex_command("cmd%03d" % index, command, 0, expect)
+        for index, case in enumerate(fixture["exit1"]):
+            command, outcome, action = case[0], case[1], case[2]
+            expect = shell_call(action, impacts, outcome, case[3:])
+            self.add_codex_command("exit%03d" % index, command, 1, expect)
+
+    def add_codex_command(self, name, command, code, expect):
+        extra = {
+            "tool_name": "exec_command",
+            "call_id": "call_" + name,
+            "success": "true",
+            "duration_ms": "9000",
+            "arguments": json.dumps({"cmd": command, "workdir": "/Users/never-user"}),
+            "output": header(code) + "never-output",
+        }
+        self.add(
+            "codex",
+            "codex.tool_result",
+            extra,
+            {**expect, "event_id": extra["call_id"], "tool_name": "exec_command"},
+            "codex-%s-%s" % (self.machine, name),
+        )
 
     def payload(self):
         scope = {
@@ -251,8 +273,25 @@ class Batch:
         }
 
 
+def shell_call(action, impacts, outcome, program):
+    """the fields of a shell call's record that its command decides."""
+    record = {
+        "event": "tool.call",
+        "outcome": outcome,
+        "duration_ms": 10,
+        "tool_kind": "shell",
+        "action": action,
+        "action_impact": impacts[action],
+    }
+    if "." in action:
+        record["action_area"] = action.split(".")[0]
+    if program:
+        record["program"] = program[0]
+    return record
+
+
 class Alloy:
-    """The rendered configuration running under a real Alloy."""
+    """the rendered configuration running under a real Alloy."""
 
     def __init__(self, binary, work, machine, system, mutate=None, credential=True):
         self.binary = binary
@@ -345,7 +384,7 @@ class Alloy:
         return found
 
     def wait_records(self, count):
-        """Wait for the expected records, then for any that should not follow."""
+        """wait for the expected records, then for any that should not follow."""
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and len(self.records()) < count:
             time.sleep(0.1)
@@ -389,8 +428,8 @@ def render(root, home, machine, system):
     return result.stdout
 
 
-def compare(alloy, batch):
-    """Return the failures, each prefixed with its kind."""
+def compare(alloy, batch, impacts):
+    """return the failures, each prefixed with its kind."""
     failures = []
     found = alloy.wait_records(len(batch.expected))
 
@@ -419,8 +458,10 @@ def compare(alloy, batch):
         extra = set(record) - {"timeUnixNano", "observedTimeUnixNano", "body", "attributes", "traceId", "spanId"}
         if extra or record.get("traceId") or record.get("spanId"):
             failures.append("record fields: %r" % {k: record[k] for k in record if k != "attributes"})
-        if record.get("body") != {"stringValue": output.get("event.name")}:
+        if record.get("body") != {"stringValue": output.get("event")}:
             failures.append("body: %r" % record.get("body"))
+        for problem in schema.check(output, impacts):
+            failures.append("schema: %s: %r" % (problem, output))
 
     def key(mapping):
         return json.dumps(mapping, sort_keys=True)
@@ -434,24 +475,24 @@ def compare(alloy, batch):
     return sorted(failures)
 
 
-def fixtures(machine):
+def fixtures(machine, impacts):
     batch = Batch(machine)
     if machine == "axpc":
-        batch.add_commands("commands-powershell.json", "PowerShell")
+        batch.add_commands("commands-powershell.json", "PowerShell", impacts)
     else:
-        batch.add_commands("commands-posix.json", "Bash")
+        batch.add_commands("commands-posix.json", "Bash", impacts)
     batch.add_events("claude-code", "events-claude-code.json")
     batch.add_events("codex", "events-codex.json")
     return batch
 
 
-def replay(binary, work, machine, system, mutate=None):
+def replay(binary, work, machine, system, impacts, mutate=None):
     alloy = Alloy(binary, work, machine, system, mutate)
     try:
         alloy.wait_ready()
-        batch = fixtures(machine)
+        batch = fixtures(machine, impacts)
         alloy.send(batch.payload())
-        return batch, compare(alloy, batch)
+        return batch, compare(alloy, batch, impacts)
     finally:
         alloy.stop()
 
@@ -467,58 +508,102 @@ def check_missing_credential(binary, work):
         alloy.stop()
 
 
+def starts(pwsh, home):
+    """whether PowerShell runs under the environment that the check gives it."""
+    import scripts
+
+    env = scripts.environment(home, 0)
+    env["PATH"] += ":" + os.path.dirname(pwsh)
+    try:
+        return subprocess.run(
+            [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "exit 0"],
+            env=env,
+            capture_output=True,
+            timeout=60,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+# the check must be able to fail: each mutation must give a failure of its kind.
+# the first four let a command's text through; the last two break the schema.
+FORBIDDEN_FOUND, SCHEMA_BROKEN = "forbidden value in output", "schema: "
+MUTATIONS = (
+    ("broken transform", "axmb", "darwin", FORBIDDEN_FOUND, (
+        'set(log.attributes["program"], log.cache["program"])',
+        'set(log.attributes["program"], log.cache["cmd"])',
+    )),
+    ("no program gate, POSIX", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["plain"] == true and ', "")),
+    ("no program gate, PowerShell", "axpc", "windows", FORBIDDEN_FOUND, ('log.cache["plain"] == true and ', "")),
+    ("no unchanged-command gate", "axmb", "darwin", FORBIDDEN_FOUND, ('log.cache["kept"] == true and ', "")),
+    ("a value outside its set", "axmb", "darwin", SCHEMA_BROKEN, (
+        '"allowed") where log.cache["agent"] == "codex"',
+        '"approved") where log.cache["agent"] == "codex"',
+    )),
+    ("a field on the wrong event", "axmb", "darwin", SCHEMA_BROKEN, (
+        'where log.cache["llm"] == true and IsString(log.cache["in"]["model"])',
+        'where IsString(log.cache["in"]["model"])',
+    )),
+)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="check the agent usage telemetry path with synthetic data.")
     parser.add_argument("alloy", help="path to the Alloy binary")
     parser.add_argument("--pwsh", help="path to PowerShell 7, to check the Windows scripts")
     options = parser.parse_args()
     binary = os.path.abspath(options.alloy)
+    pwsh = os.path.abspath(options.pwsh) if options.pwsh else None
+
+    import scripts
 
     started = time.monotonic()
     work = tempfile.mkdtemp(prefix="agent-usage-test-")
     failures = []
     try:
-        for machine, system in (("axmb", "darwin"), ("axpc", "windows")):
-            batch, found = replay(binary, work, machine, system)
-            print("%s: %d records sent, %d expected, %d failures" % (
-                machine,
-                sum(map(len, batch.groups.values())),
-                len(batch.expected),
-                len(found),
-            ))
+        if pwsh and not starts(pwsh, tempfile.mkdtemp(dir=work)):
+            print(
+                "FAIL %s does not start under the check's environment, whose HOME is a temporary directory. "
+                "pass the PowerShell binary itself, not a version manager's shim." % options.pwsh
+            )
+            return 1
+        impacts = schema.shell_impacts(TEMPLATE)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, min(8, os.cpu_count() or 2))) as pool:
+            replays = [
+                (machine, pool.submit(replay, binary, work, machine, system, impacts))
+                for machine, system in (("axmb", "darwin"), ("axpc", "windows"))
+            ]
+            mutations = [
+                (label, kind, pool.submit(replay, binary, work, machine, system, impacts, mutation))
+                for label, machine, system, kind, mutation in MUTATIONS
+            ]
+            missing = pool.submit(check_missing_credential, binary, work)
+            checked = scripts.check(pool, binary, work, pwsh)
+
+            expected = []
+            for machine, future in replays:
+                batch, found = future.result()
+                expected += batch.expected
+                print("%s: %d records sent, %d expected, %d failures" % (
+                    machine,
+                    sum(map(len, batch.groups.values())),
+                    len(batch.expected),
+                    len(found),
+                ))
+                failures += found
+            found = schema.uncovered(expected)
+            print("schema coverage: %d failures" % len(found))
             failures += found
-
-        # The check must be able to fail: send the whole command as the program,
-        # and then drop each test that a command must pass to give a program.
-        mutations = (
-            ("broken transform", "axmb", "darwin", (
-                'set(log.attributes["program"], log.cache["program"])',
-                'set(log.attributes["program"], log.cache["cmd"])',
-            )),
-            ("no program gate, POSIX", "axmb", "darwin", (
-                'log.cache["plain"] == true and ', "",
-            )),
-            ("no program gate, PowerShell", "axpc", "windows", (
-                'log.cache["plain"] == true and ', "",
-            )),
-            ("no unchanged-command gate", "axmb", "darwin", (
-                'log.cache["kept"] == true and ', "",
-            )),
-        )
-        for label, machine, system, mutation in mutations:
-            _, found = replay(binary, work, machine, system, mutation)
-            caught = [item for item in found if item.startswith("forbidden value in output")]
-            print("%s: %s" % (label, "caught" if caught else "NOT caught"))
-            if not caught:
-                failures.append(label + ": a forbidden value in the output does not fail the check")
-
-        found = check_missing_credential(binary, work)
-        print("missing credential: %d failures" % len(found))
-        failures += found
-
-        import scripts
-
-        failures += scripts.check(binary, work, options.pwsh)
+            for label, kind, future in mutations:
+                _, found = future.result()
+                caught = any(item.startswith(kind) for item in found)
+                print("%s: %s" % (label, "caught" if caught else "NOT caught"))
+                if not caught:
+                    failures.append(label + ": the broken configuration passes the check")
+            found = missing.result()
+            print("missing credential: %d failures" % len(found))
+            failures += found
+            failures += checked()
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

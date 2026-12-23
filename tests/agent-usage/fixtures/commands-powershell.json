@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic PowerShell commands as [command, action, program]. Every value that must not leave the machine contains 'never'.",
+  "description": "Synthetic PowerShell commands as [command, action, program]. Every value that must not leave the machine contains 'never'. 'exit1' is [command, outcome, action, program] for a Codex command that exits with code 1.",
   "commands": [
     ["git status", "git.inspect"],
     ["git add .; git commit -m 'never-message'; git push origin never-branch", "git.push"],
@@ -214,5 +214,16 @@
     ["& sc.exe stop never", "other", "sc"],
     ["C:\\Windows\\System32\\SC.EXE query never", "other", "SC"],
     ["sc.exe query never; git push", "git.push"]
+  ],
+  "exit1": [
+    ["rg never-pattern", "success", "code.search"],
+    ["& rg never-pattern", "success", "code.search"],
+    ["C:\\never\\rg.exe never", "success", "code.search"],
+    ["git diff --exit-code never", "success", "git.inspect"],
+    ["Get-Content never.txt | rg never", "success", "code.search"],
+    ["rg never; Write-Output never", "failure", "code.search"],
+    ["if ($true) { rg never }", "failure", "code.search"],
+    ["Get-Content never.txt | Select-String never", "failure", "code.search"],
+    ["npm test", "failure", "test.run"]
   ]
 }

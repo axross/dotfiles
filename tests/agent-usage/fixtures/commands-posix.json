@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic POSIX shell commands as [command, action, program]. Every value that must not leave the machine contains 'never'.",
+  "description": "Synthetic POSIX shell commands as [command, action, program]. Every value that must not leave the machine contains 'never'. 'exit1' is [command, outcome, action, program] for a Codex command that exits with code 1.",
   "commands": [
     ["git status", "git.inspect"],
     ["git add -A && git commit -m 'never-message' && git push origin never-branch", "git.push"],
@@ -387,5 +387,41 @@
     ["ni never", "other", "ni"],
     ["sc never", "other", "sc"],
     ["ac never", "other", "ac"]
+  ],
+  "exit1": [
+    ["rg never-pattern", "success", "code.search"],
+    ["grep -r never-pattern never-dir", "success", "code.search"],
+    ["egrep never never.txt", "success", "code.search"],
+    ["fgrep never never.txt", "success", "code.search"],
+    ["find never-dir -name never", "success", "code.search"],
+    ["diff never-a never-b", "success", "file.read"],
+    ["test -f never", "success", "shell.builtin"],
+    ["[ -f never ]", "success", "shell.builtin"],
+    ["git diff --exit-code never", "success", "git.inspect"],
+    ["git -C /Users/never-user diff --quiet", "success", "git.inspect"],
+    ["git grep never-pattern", "success", "code.search"],
+    ["cat never.txt | grep never", "success", "code.search"],
+    ["npm test 2>&1 | grep never", "success", "test.run"],
+    ["git log |& rg never", "success", "git.inspect"],
+    ["git log |\n  rg never", "success", "git.inspect"],
+    ["LC_ALL=C grep never never.txt", "success", "code.search"],
+    ["/usr/bin/grep never never.txt", "success", "code.search"],
+    ["timeout 5 rg never", "success", "code.search"],
+    ["rg never 2>/dev/null\n", "success", "code.search"],
+    ["rg never > never.txt", "success", "code.search"],
+    ["rg 'never; never && never' # never; never", "success", "code.search"],
+    ["bash -c 'rg never'", "success", "code.search"],
+    ["rg never && echo never", "failure", "code.search"],
+    ["rg never || true", "failure", "code.search"],
+    ["rg never; true", "failure", "code.search"],
+    ["cd /Users/never-user && rg never", "failure", "code.search"],
+    ["rg never\nrg never", "failure", "code.search"],
+    ["rg never &", "failure", "code.search"],
+    ["(rg never)", "failure", "code.search"],
+    ["grep never never.txt | wc -l", "failure", "code.search"],
+    ["bash -c 'rg never; true'", "failure", "code.search"],
+    ["git status", "failure", "git.inspect"],
+    ["npm test", "failure", "test.run"],
+    ["acmectl never", "failure", "other", "acmectl"]
   ]
 }

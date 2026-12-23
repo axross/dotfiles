@@ -1,6 +1,6 @@
-"""Check the Codex hook script and the commands that add it to hooks.json.
+"""check the Codex hook script and the commands that add it to hooks.json.
 
-The PowerShell versions run only when a PowerShell 7 path is given.
+the PowerShell versions run only when a PowerShell 7 path is given.
 """
 
 import json
@@ -10,12 +10,13 @@ import subprocess
 import tempfile
 import time
 
-from run import FORBIDDEN, REPO, Alloy, free_port, plain
+import schema
+from run import FORBIDDEN, REPO, TEMPLATE, Alloy, free_port, plain
 
 HOOKS = os.path.join(REPO, "config/dot_codex/hooks")
 OWNER = os.path.join(REPO, "config/dot_config/alloy")
 
-# The entry that another tool owns in the same file, plus content that a
+# the entry that another tool owns in the same file, plus content that a
 # rewrite could damage.
 EXISTING = {
     "description": "existing <hooks> & 'quotes' é",
@@ -98,7 +99,7 @@ def run_hook(command, stdin, env):
 
 
 def check_delivery(binary, work, label, command):
-    """Run the hook against a real Alloy and compare what reaches the receiver."""
+    """run the hook against a real Alloy and compare what reaches the receiver."""
     failures = []
     alloy = Alloy(binary, work, "axmb", "darwin")
     try:
@@ -109,12 +110,15 @@ def check_delivery(binary, work, label, command):
             env["PATH"] += ":" + os.path.dirname(command[0])
         calls, expected = [], []
 
-        def base(session):
+        def base(thread, session=None, source="SessionStart"):
             return {
-                "event.name": "codex.thread_repository",
+                "schema_version": 1,
+                "event": "session.context" if source == "SessionStart" else "subagent.run",
                 "agent": "codex",
                 "machine": "axmb",
-                "session_id": session,
+                "source_event": source,
+                "thread_id": thread,
+                "session_id": session or thread,
             }
 
         for name, origin, repository in ORIGINS:
@@ -135,7 +139,7 @@ def check_delivery(binary, work, label, command):
                     turn_id="never-turn",
                 )
             )
-            record = {**base(thread), "subagent_type": "reviewer"}
+            record = {**base(thread, "parent", "SubagentStart"), "subagent_type": "reviewer"}
             if repository:
                 record["repository"] = repository
             expected.append(record)
@@ -143,6 +147,8 @@ def check_delivery(binary, work, label, command):
         calls.append(hook_input("SessionStart", "%s-non-ascii" % label, path))
         expected.append({**base("%s-non-ascii" % label), "repository": ORIGINS[0][2]})
         calls.append(hook_input("SessionStart", "%s-nodir" % label, "/never/missing"))
+        # another hook event sends nothing.
+        calls.append(hook_input("Stop", "%s-stop" % label, os.path.join(root, "https")))
         calls.append("never, not JSON")
 
         for stdin in calls:
@@ -155,6 +161,9 @@ def check_delivery(binary, work, label, command):
             failures.append(
                 "%s hook records: got %r, expected %r" % (label, sorted(map(key, actual)), sorted(map(key, expected)))
             )
+        impacts = schema.shell_impacts(TEMPLATE)
+        for record in actual:
+            failures += ["%s hook, schema: %s" % (label, problem) for problem in schema.check(record, impacts)]
         for _, _, body in alloy.receiver.snapshot():
             if FORBIDDEN in body.lower():
                 failures.append("%s hook: forbidden value in output" % label)
@@ -164,7 +173,7 @@ def check_delivery(binary, work, label, command):
 
 
 def check_without_alloy(work, label, command):
-    """The hook must succeed in time when nothing listens or nothing answers."""
+    """the hook must succeed in time when nothing listens or nothing answers."""
     failures = []
     root = tempfile.mkdtemp(dir=work)
     path = make_repository(root, "repo", ORIGINS[0][1])
@@ -235,7 +244,7 @@ def check_hook_commands(work, label, command):
     edit("hook-remove", path)
     expect(read(path) == removed, "a second remove changed the file")
 
-    # A group that holds our handler next to another one keeps the other.
+    # a group that holds our handler next to another one keeps the other.
     shared = json.loads(once)
     ours = shared["hooks"]["SessionStart"].pop()["hooks"][0]
     shared["hooks"]["SessionStart"][0]["hooks"].append(ours)
@@ -303,19 +312,19 @@ def check_refusals(work, label, command):
         log = os.path.join(env["LOCALAPPDATA"], "agent-usage-alloy", "alloy.log")
         result = subprocess.run(command + ["run"], env=env, capture_output=True, text=True, timeout=60)
         said = result.stdout + result.stderr
-        # The Windows task has no window, so the refusal must be in its log.
+        # the Windows task has no window, so the refusal must be in its log.
         if label == "pwsh":
             kept = read(log).decode("utf-8", "replace") if os.path.exists(log) else ""
             if reason not in kept or "never" in kept.lower().replace("never.example", ""):
                 failures.append("%s run, %s credential: log %r" % (label, name, kept[:200]))
-        # A refusal exits 0, so that neither system starts it again and again.
+        # a refusal exits 0, so that neither system starts it again and again.
         if result.returncode != 0 or reason not in said or "never" in said.lower().replace("never.example", ""):
             failures.append("%s run, %s credential: exit %d, %r" % (label, name, result.returncode, said[:200]))
     return failures
 
 
 def check_restart():
-    """The Windows task itself is only registered on Windows; read its settings."""
+    """the Windows task itself is only registered on Windows; read its settings."""
     with open(os.path.join(OWNER, "agent-usage.ps1"), encoding="utf-8") as handle:
         script = handle.read()
     if "-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)" not in script:
@@ -323,7 +332,8 @@ def check_restart():
     return []
 
 
-def check(binary, work, pwsh):
+def check(pool, binary, work, pwsh):
+    """start the checks in the pool, and return how to collect their failures."""
     variants = [
         (
             "bash",
@@ -332,7 +342,7 @@ def check(binary, work, pwsh):
         )
     ]
     if pwsh:
-        start = [os.path.abspath(pwsh), "-NoLogo", "-NoProfile", "-NonInteractive", "-File"]
+        start = [pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-File"]
         variants.append(
             (
                 "pwsh",
@@ -340,14 +350,27 @@ def check(binary, work, pwsh):
                 start + [os.path.join(OWNER, "agent-usage.ps1")],
             )
         )
-    failures = check_restart()
-    for label, hook, owner in variants:
-        found = check_delivery(binary, work, label, hook)
-        found += check_without_alloy(work, label, hook)
-        found += check_hook_commands(work, label, owner)
-        found += check_refusals(work, label, owner)
-        print("%s hook, hooks.json and run: %d failures" % (label, len(found)))
-        failures += found
-    if not pwsh:
-        print("PowerShell scripts: not checked (no --pwsh)")
-    return failures
+    running = [
+        (
+            label,
+            [
+                pool.submit(check_delivery, binary, work, label, hook),
+                pool.submit(check_without_alloy, work, label, hook),
+                pool.submit(check_hook_commands, work, label, owner),
+                pool.submit(check_refusals, work, label, owner),
+            ],
+        )
+        for label, hook, owner in variants
+    ]
+
+    def collect():
+        failures = check_restart()
+        for label, futures in running:
+            found = [failure for future in futures for failure in future.result()]
+            print("%s hook, hooks.json and run: %d failures" % (label, len(found)))
+            failures += found
+        if not pwsh:
+            print("PowerShell scripts: not checked (no --pwsh)")
+        return failures
+
+    return collect

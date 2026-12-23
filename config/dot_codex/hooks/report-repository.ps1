@@ -1,14 +1,15 @@
-# Codex SessionStart and SubagentStart hook. It sends the local Alloy the thread
-# ID, the repository name and, for a subagent, its type, so that Codex records
-# can be counted by repository. Nothing else is sent.
+# Codex SessionStart and SubagentStart hook. it sends the local Alloy the event
+# kind, the thread ID, the session it belongs to, the repository name and, for a
+# subagent, its type, so that Codex records can be counted by repository.
+# nothing else is sent.
 #
-# A hook must not disturb the session: it prints nothing and always exits 0.
-# It runs under Windows PowerShell 5.1 and PowerShell 7, so keep it ASCII.
+# a hook must not disturb the session: it prints nothing and always exits 0.
+# it runs under Windows PowerShell 5.1 and PowerShell 7, so keep it ASCII.
 
 # git writes to stderr when there is no origin; that is not a failure here.
 $ErrorActionPreference = 'SilentlyContinue'
 
-# The lowercased last segment of a remote URL, without ".git". Empty for a local
+# the lowercased last segment of a remote URL, without ".git". empty for a local
 # path, which names a directory on this machine.
 function Get-RepositoryName([string] $Url) {
     if (-not $Url -or $Url -match '^(?:[\\/.~]|file:)') { return '' }
@@ -16,7 +17,7 @@ function Get-RepositoryName([string] $Url) {
         if ($Url -notmatch '://[^/]*/') { return '' }
     }
     elseif ($Url -notmatch '^[^/\\:]{2,}:') {
-        # Not the scp form, host:path. One letter before the colon is a drive.
+        # not the scp form, host:path. one letter before the colon is a drive.
         return ''
     }
     $name = (($Url.TrimEnd('/') -replace '\.git$', '') -split '[/:]')[-1].ToLowerInvariant()
@@ -28,8 +29,11 @@ try {
     # Codex writes UTF-8, which [Console]::In would read in the console code page.
     $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8)
     $payload = $reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    $hookEvent = [string] $payload.hook_event_name
+    if ($hookEvent -cne 'SessionStart' -and $hookEvent -cne 'SubagentStart') { exit 0 }
     # agent_id is the subagent's own thread; session_id stays the parent's there.
-    $subagent = $payload.hook_event_name -eq 'SubagentStart'
+    $subagent = $hookEvent -ceq 'SubagentStart'
+    $session = [string] $payload.session_id
     $thread = if ($subagent) { [string] $payload.agent_id } else { [string] $payload.session_id }
     $kind = if ($subagent) { [string] $payload.agent_type } else { '' }
     $name = ''
@@ -41,8 +45,9 @@ try {
 
     if ($thread -and ($name -or $kind)) {
         $attributes = @(
-            @{ key = 'event.name'; value = @{ stringValue = 'codex.thread_repository' } }
+            @{ key = 'event.name'; value = @{ stringValue = $hookEvent } }
             @{ key = 'conversation.id'; value = @{ stringValue = $thread } }
+            if ($session) { @{ key = 'session.id'; value = @{ stringValue = $session } } }
             if ($name) { @{ key = 'repository'; value = @{ stringValue = $name } } }
             if ($kind) { @{ key = 'agent_type'; value = @{ stringValue = $kind } } }
         )
@@ -54,7 +59,7 @@ try {
             ConvertTo-Json -Depth 10 -Compress
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
 
-        # The override exists for tests. The destination stays on loopback.
+        # the override exists for tests. the destination stays on loopback.
         $port = 43180
         if ($env:AGENT_USAGE_PORT -match '^[0-9]+$') { $port = [int] $env:AGENT_USAGE_PORT }
         $request = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$port/v1/logs")
@@ -70,6 +75,6 @@ try {
     }
 }
 catch {
-    # Alloy being stopped is normal. There is nothing to tell the session.
+    # Alloy being stopped is normal. there is nothing to tell the session.
 }
 exit 0
