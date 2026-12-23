@@ -130,8 +130,8 @@ that the start shows, and otherwise `other`.
 plain characters and quoted strings that close on their line. A command gets no
 `program` when it has, for example, a heredoc, a substitution, parentheses or
 braces, a line continuation, a quoted `-c` script, an option on a prefix such as
-`sudo`, or, in PowerShell, a variable assignment. So many commands have an empty
-`program`. The name is at most 32 letters, digits, `.`, `_` and `-`. The rules
+`sudo`, a `#` that could start a comment, or, in PowerShell, a variable
+assignment. So many commands have an empty `program`. The name is at most 32 letters, digits, `.`, `_` and `-`. The rules
 are patterns, not a shell parser, so an unusual command can get a less specific
 action.
 
@@ -169,6 +169,9 @@ nothing.
    At every start, the LaunchAgent and the Windows logon task go through the
    owner script's `run` command. It starts nothing unless the credential file is
    complete, names an `https://` endpoint and is readable only by you.
+
+   On `axpc` the task is set to start again up to three times, a minute apart,
+   when it fails. A refusal by `run` is not a failure.
 
    On `axpc` the package also installs a service that runs as SYSTEM. It is not
    used here. `register` and `status` print the command that disables it, which
@@ -285,8 +288,10 @@ the credential are checked only on Windows.
   default time, a few minutes. Records are lost when the machine stays offline
   longer, when Alloy or the machine stops with records unsent, and while Alloy
   is not running. The agents work normally in all of these cases.
-- The hook gives up on an Alloy that does not answer after about two seconds
-  and always succeeds, so it does not fail a Codex session.
+- The hook runs before the session goes on, so that a very short run does not
+  lose its record. With an Alloy that hangs, each session or subagent start
+  waits about two seconds, plus the start of PowerShell on `axpc`. The hook
+  then gives up and succeeds, so it does not fail a Codex session.
 - Claude Code shortens a long value in the field that carries a PowerShell
   command: past 512 characters, only about the first 128 arrive. A long
   PowerShell command in Claude Code is therefore only partly visible. Its action
@@ -298,14 +303,16 @@ The following have not been verified on a live system: the records that each
 real tool version sends, compared with the fixtures; the upload to Grafana
 Cloud, its index labels and its handling of records that differ only in
 `record_id`; the monthly log volume; the Windows logon task, including that it
-opens no console window; the hook when Codex runs it on Windows; and the desktop
-apps.
+opens no console window and whether Task Scheduler restarts it when Alloy exits
+with an error; the hook when Codex runs it on Windows; and the desktop apps.
 
 ## Remove it
 
 On the machine:
 
-1. Run the owner script's `stop`, then `unregister` and `hook-remove`.
+1. Run the owner script's `stop`, then `unregister` and `hook-remove`. Codex's
+   trust in a hook depends on its place in `hooks.json`, so it can ask again to
+   trust hooks that were added after this one.
 2. Delete `~/.config/alloy/grafana-cloud.json`. Do this only after `stop`,
    because a running Alloy keeps the token that it has read.
 

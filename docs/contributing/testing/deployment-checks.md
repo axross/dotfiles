@@ -71,6 +71,8 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
 check that its directory is `0700` and that both Claude scripts are `0755`
 (`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
+`.agents/docs/mobile-devices.md`, `.codex/hooks/report-repository.sh`,
+`.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
 none of them appears in `managed`.
 
