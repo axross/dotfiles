@@ -87,9 +87,10 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.config/karabiner/karabiner.json`. Both Macs also receive
 `~/.agents/docs/mobile-devices.md`, making thirty files and twelve procedures
-on each. That shared guide owns the dedicated simulator and emulator workflow
-and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
-local device records. Windows ignores the guide, preserving any unrelated file
+on each. That shared guide owns simulator and emulator use on a Mac: the
+dedicated devices, the limit of one guarded device at a time and the use of other
+named devices. It is linked from both Macs’ indexes and agreements. Each Mac
+keeps its own local device records. Windows ignores the guide, preserving any unrelated file
 already at that path. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
