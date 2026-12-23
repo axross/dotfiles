@@ -16,7 +16,7 @@ Its commands are POSIX shell commands (bash or zsh), for this machine. A host's 
 The machine agreement's Installing Tools rules still govern every tool this document names.
 
 Start with [eligibility](#what-counts-as-a-disposable-directory), including the
-[child session worktree exclusion](#child-session-worktrees), before using the
+[started session worktree exclusion](#child-session-worktrees), before using the
 [helpers](#helpers) and [trust checks](#before-trusting).
 Success includes [recorded installs](#install-and-record)
 and [cleanup](#clean-up). Use [Hand back](#hand-back) when another holder must finish.
@@ -29,7 +29,7 @@ The temporary areas are the host's session scratch area and the OS temporary dir
 
 A **copy** is either of these, and never a copy of third-party content:
 
-- **A linked git worktree** whose source passes the trusted-source test. Its source is the first entry of `git -C <candidate> worktree list --porcelain -z`; its own root (`git -C <candidate> rev-parse --show-toplevel`) is not that first entry; and `git -C <source> worktree list --porcelain -z` lists it. Every comparison uses the agreement's path rule. Whoever created the worktree does not matter. A child session's worktree under [Rex child sessions](./rex.md) is no copy; see [Child session worktrees](#child-session-worktrees).
+- **A linked git worktree** whose source passes the trusted-source test. Its source is the first entry of `git -C <candidate> worktree list --porcelain -z`; its own root (`git -C <candidate> rev-parse --show-toplevel`) is not that first entry; and `git -C <source> worktree list --porcelain -z` lists it. Every comparison uses the agreement's path rule. Whoever created the worktree does not matter. The worktree of a child or independent session under [Rex child sessions](./rex.md) is no copy; see [Child session worktrees](#child-session-worktrees).
 - **A clone** that the agent made in the current work, strictly inside a temporary area, from a trusted local checkout or that checkout's `origin` remote.
 
 A **work directory** is a directory that the agent created for the current work, strictly inside a temporary area. A copy placed there is a copy.
@@ -43,7 +43,7 @@ The exception never covers a copy whose checked-out content comes from a third p
 
 ### Child session worktrees
 
-A child session's worktree under [Rex child sessions](./rex.md) is outside the exception. A session recognises it by observable facts: a session whose `REX_PARENT_BLOCK` environment variable is set and non-empty never applies the exception to any linked worktree, and a parent treats a worktree that it created for a child under that document the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, until a child session's install record is handed to its parent. A session with `REX_PARENT_BLOCK` set still applies the exception to a clone or work directory that it creates itself.
+The worktree of a session that another session started under [Rex child sessions](./rex.md), a child or an independent session, is outside the exception. A session recognises itself by observable facts: its `REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` environment variable is set and non-empty, or, after a resume, it finds its brief as that document sets out. Such a session never applies the exception to any linked worktree, and the session that started it treats the worktree it created for it the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, because no step yet hands a started session's install record on. A started session still applies the exception to a clone or work directory that it creates itself.
 
 ## Helpers
 
@@ -442,7 +442,7 @@ The record goes where the work keeps its state, as relative entries only: no abs
 
 Before it returns, an agent removes each clone and work directory that it created, as the cleanup below sets out. Its report hands its caller only the record of the directories that remain, and the version list.
 
-A session whose `REX_PARENT_BLOCK` is set puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](./rex.md), whose filter removes `@` and `/`. A session with no caller to receive its record, no report to a human and no run state that holds the record removes the directory or asks the human before it ends.
+A session that another session started puts any remaining record in its pane summary for the human, never in the one-line report of [Rex child sessions](./rex.md), whose filter removes `@` and `/`. A session with no caller to receive its record, no report to a human and no run state that holds the record removes the directory or asks the human before it ends.
 
 ## Clean up
 

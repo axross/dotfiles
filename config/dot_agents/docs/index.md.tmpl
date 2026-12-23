@@ -16,6 +16,7 @@ Choose a model for a task, in any session:
 
 - [Judge a task's tier](./task-models.md#choose-a-tier) from the [tier table](./task-models.md#tiers).
 - [Compare it with the running model](./task-models.md#match-the-running-model) before a fresh session's task or when the work proves harder.
+- [Decide where a task runs](./task-models.md#where-a-task-runs), [split a request](./task-models.md#split-a-request) or [start over in a new session](./task-models.md#start-over).
 - [Change a tier's model](./task-models.md#change-a-model).
 
 ## Rex sessions
@@ -24,15 +25,16 @@ Choose a model for a task, in any session:
 Start with the [PowerShell 7 setup for `Test-Exit`](./rex-naming.md#rex-naming).
 
 {{ end -}}
-Choose ordinary naming or the child launch and recovery steps:
+Choose ordinary naming or the launch and recovery steps of a child or independent session:
 
 - [Name an ordinary session, tab or pane](./rex-naming.md#name-sessions-tabs-and-panes).
 - [Check parent and child identity](./rex.md#am-i-a-parent-or-a-child).
-- [Choose a child's model at launch and confirm an Ultra one](./child-session-models.md).
+- [Choose a started session's model at launch and confirm an Ultra one](./child-session-models.md).
 - [Choose launch arguments](./rex.md#launch-arguments).
-- [Start a child](./rex.md#start-the-child).
+- [Start a child or independent session](./rex.md#start-the-child).
 - [Recover a child's location](./rex.md#record-and-recover-the-child-location) or [handle launch failure](./rex.md#launch-failure).
 - [Receive reports](./rex.md#receiving-reports) and [release resources](./rex.md#clean-up) using the decision table.
+- [Release your own resources](./rex.md#release-your-own-resources), [make a child independent](./rex.md#make-a-child-independent) or [handle a child's own children](./rex.md#children-of-a-child).
 
 ## Tool installation
 
@@ -64,7 +66,7 @@ the repository:
 
 Establish eligibility and limits before trusting or installing:
 
-- [Check disposable-directory eligibility](./mise-disposable-directories.md#what-counts-as-a-disposable-directory), including the [child worktree exclusion](./mise-disposable-directories.md#child-session-worktrees).
+- [Check disposable-directory eligibility](./mise-disposable-directories.md#what-counts-as-a-disposable-directory), including the [started session worktree exclusion](./mise-disposable-directories.md#child-session-worktrees).
 - [Check before trusting](./mise-disposable-directories.md#before-trusting).
 - [Apply the limits on the exception](./mise-disposable-directories.md#limits).
 - [Record installs](./mise-disposable-directories.md#install-and-record).

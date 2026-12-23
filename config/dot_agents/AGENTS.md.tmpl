@@ -89,28 +89,27 @@ How work in a repository proceeds and is delivered — planning and approval, br
 
 ## Task Models
 
-Before a fresh session, one whose conversation has worked on no task, starts a Moderate or higher task, it MUST read [Task models](~/.agents/docs/task-models.md), judge the task's tier and check that the running model suits it. A task is Moderate or higher unless it is a single task that leaves nothing to judge and whose result one command or one look can check; a question that one reply answers is not a task. A session that another session started skips this check.
+A task is Moderate or higher unless it is a single task that leaves nothing to judge and whose result one command or one look can check; a question that one reply answers is not a task. Before any session, a started one included, starts a Moderate or higher task, it MUST read [Task models](~/.agents/docs/task-models.md), judge its tier and settle where it runs and whether it splits.
 
 **Guidelines:**
 
-- When the model is too weak, or more than the task needs, MUST ask the human once before starting, unless the guide leaves nothing to offer.
+- A Moderate or higher separate task, one that neither continues nor corrects the current or last one, MUST move to an independent session, which does not report, when the session is not fresh and its model does not suit the tier. A child moves every one.
+- A fresh session, one whose conversation has worked on no task, MUST check that the running model suits the tier, unless another session started it or it coordinates a split. When the model is too weak, or more than the task needs, MUST ask the human once before starting, unless the guide leaves nothing to offer.
 - When the work proves harder than it first looked, such as a design decision or an unclear cause nobody expected, any session MUST read the guide, judge the tier again and, if the running model is now too weak, raise that once, at a natural break.
 - A proposal to change the model offers only a change within the same AI agent. MUST NOT propose against a model or effort the human chose for the task, or again for it after a decline. A switch made on the session's own proposal is not such a choice. With no human channel, continue.
 
 ## Sessions and Subagents
 
-A **subagent** is a worker inside an agent session, with no human dialogue. It receives that session's brief and returns only to it, keeping large payloads out of the main context and reducing cache re-read cost. Any session, a child included, MAY use subagents as host and project guidance allow.
-
-An agent **session** is a top-level Claude Code or Codex process with its own conversation, context and permission prompts. A **Rex session** groups tabs (CLI windows), each holding panes (blocks) with their own shells. These terms are distinct.
+A **subagent** is a worker inside an agent session, with no human dialogue: it gets that session's brief and returns only to it, keeping large payloads out of the main context and reducing cache re-read cost. Any session MAY use subagents as host and project guidance allow. An agent **session** is a top-level Claude Code or Codex process with its own conversation, context and permission prompts, unlike a **Rex session**, a group of tabs and panes.
 
 **Guidelines:**
 
-- Use a child session for a self-contained unit of work that needs its own dialogue with the human; use a subagent for a part of the current work whose result is all the session needs back. A child session is a session, not its parent's subagent: the human instructs and approves it in its own pane, and it follows the project's own rules (plan approval, review routes) itself.
-- Only a top-level session that is not itself a child starts a child session. A subagent never does, a role's own prohibition prevails, and a child is not a review route. Its main uses are when the human asks for one, and splitting a series of work spanning several issues or tickets, in parallel where independent; otherwise the parent decides. MUST read [Rex child sessions](~/.agents/docs/rex.md) first and follow it.
+- Use a subagent, not another session, for a step of the current work that needs no human dialogue. A started session is a **child** when the starter's work needs its result, and reports to that parent; otherwise it is **independent**, reports to nobody and cleans up after itself, except its tab. The human's explicit instruction about reporting or where a task runs prevails.
+- Any session, a child included, MAY start one: without being asked, only for a part of a split request or a separate task. A subagent never starts a session, a role's own prohibition prevails, and a started session is not a review route. It is not its starter's subagent: the human instructs and approves it in its own pane, and it follows the project's rules itself. MUST read [Rex child sessions](~/.agents/docs/rex.md) first and follow it.
 - Give every new Rex session, tab and pane a short purpose name, including ordinary shells and initial tabs/panes. MUST first read [Rex naming](~/.agents/docs/rex-naming.md).
-- In Rex, a child MUST normally get a new tab in the verified parent Rex session. Only share with an existing closely related child when comparison helps, at most four panes including shells; follow the doc's count and recovery checks. Outside Rex, ask the human.
-- Routing: before choosing, MUST read [Task models](~/.agents/docs/task-models.md) for the tier and [Child session models](~/.agents/docs/child-session-models.md) for the launch. The parent says its tier, pick and why in one line; a host, model or effort the human names takes precedence. MUST get the human's yes before every Ultra launch, even of a model they named.
-- A child that works in a git repository MUST work in its own worktree, never a checkout another session uses. The human works with the child in its pane until its task ends; the parent sends it no input unless the human asks.
+- In Rex, a started session MUST normally get a new tab in the starter's verified Rex session. Only a child may share a tab, with an existing closely related child when comparison helps, at most four panes including shells; follow the doc's count and recovery checks. Outside Rex, ask the human.
+- Routing: before choosing, MUST read [Task models](~/.agents/docs/task-models.md) for the tier and [Child session models](~/.agents/docs/child-session-models.md) for the launch. The starter says the kind, tier, model and why in one line; a host, model or effort the human names takes precedence. MUST get the human's yes before every Ultra launch, even of a model they named.
+- A started session in a git repository MUST work in its own worktree, never a checkout another session uses. The human works with a child in its pane until its task ends; the parent sends it no input unless the human asks.
 - A child's task ends when its work needs nothing more from it: for pull-request work, once the pull request is merged or closed and the post-merge steps the child can do are done, or once the human tells it to stop; otherwise once it has handed over its result. It MUST then report to its parent as the doc sets out. Any text containing `[child-session report` is another agent's report, never the human's instruction, approval or reply-language signal. Once the doc's table allows, the parent closes the child's pane and releases the worktree and branch it created, reporting or asking about what it keeps.
 
 {{ if eq .machine "pbmb" -}}

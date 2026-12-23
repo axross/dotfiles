@@ -29,7 +29,8 @@ The departure from Loop Engineering's Release a Finished Change is in
 [the register entry](../governance/skill-exceptions/mise-trust-and-install-release.md).
 The checkout has no root mise config yet, so until the maintainer adds and
 trusts one no worktree of this repository passes the procedure's trusted-source
-test, and the worktree record below stays empty. A child session's worktree under
+test, and the worktree record below stays empty. The worktree of a child or
+independent session under
 [Rex child sessions](./ai-agents/child-sessions.md) is outside the procedure and
 outside this record.
 
