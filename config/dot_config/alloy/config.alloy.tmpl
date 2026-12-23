@@ -52,6 +52,20 @@
 {{- $scanPosix := printf `^(?:#[^\n]*\n)?(?:(?:[^"'#<\\$ \t\n;&|()]|\$'(?:\\[\s\S]|[^'\\])*'|\$|%s|'[^']*'|\\[\s\S])#*|"(?:\\[\s\S]|[^"\\$]|\$+[^($"\\])*\$+\(|[ \t\n;&|()](?:#[^\n]*\n)?|<)*?` $dq -}}
 {{- $scanPs := `^(?:#[^\n]*\n)?(?:(?:[^"'#<@\x60 \t\n;&|(){}]|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*'|\x60[\s\S])#*|[ \t\n;&|(){}](?:#[^\n]*\n)?|[<@])*?` -}}
 {{- $leftoverPosix := printf `(%s)<<` $scanPosix -}}
+
+{{- /*
+  A double-quoted string that holds command substitutions becomes those
+  substitutions, up to three, so that what they run is classified and the words
+  around them are not. The last group keeps every other string and comment.
+*/ -}}
+{{- $inSubPosix := `(?:[^()"'\\]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\((?:[^()"']|"(?:\\[\s\S]|[^"\\])*"|'[^']*')*\))*` -}}
+{{- $textPosix := `(?:[^"\\$]|\\[\s\S]|\$+[^($"\\])*` -}}
+{{- $onePosix := printf `%s\$*?(\$\(%s\))` $textPosix $inSubPosix -}}
+{{- $liftPosix := printf `"%s(?:%s)?(?:%s)?%s\$*"|"(\x60[^\x60"\\]*\x60)"|((?:^|[\s;&|()])#[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S])` $onePosix $onePosix $onePosix $textPosix -}}
+{{- $inSubPs := `(?:[^()"']|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*'|\((?:[^()"']|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*')*\))*` -}}
+{{- $textPs := `(?:[^"\x60$]|\x60[\s\S]|""|\$+[^($"\x60])*` -}}
+{{- $onePs := printf `%s\$*?(\$\(%s\))` $textPs $inSubPs -}}
+{{- $liftPs := printf `"%s(?:%s)?(?:%s)?%s\$*"|((?:^|[\s;&|(){}])#[^\n]*|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*'|\x60[\s\S])` $onePs $onePs $onePs $textPs -}}
 {{- $leftoverPs := printf `(%s)(?:<#|@["']|--%%)` $scanPs -}}
 
 {{- /* Words that run another command, with the options that take a value. */ -}}
@@ -470,6 +484,11 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "\\$\\(\\([^()]*\\)\\)", "$$A") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "\\(\\([^()\\n]*\\)\\)", ":") where log.cache["posix"] == true`,
 
+      // A shell that find runs with -exec is a wrapper to open.
+{{- range until 2 }}
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[;&|({])[ \\t]*(?:[^ \\t\\n;&|'\"]*/)?find[ \\t](?:\\\\.|'[^'\\n]*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|[^\\n;&|\\\\'\"])*)[ \\t]-(?:exec|execdir|ok|okdir)[ \\t]+((?:[^ \\t\\n;&|'\"]*/)?(?:ba|z|da)?sh[ \\t])", "${1}\n${2}") where log.cache["posix"] == true`,
+{{- end }}
+
       // Open bash -c, sh -c, zsh -c, pwsh -Command and cmd /c wrappers. A script
       // with escapes inside double quotes is not taken for a shell builtin.
       `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\\.|[^"\\])*\\.` $wrapper | quote }})`,
@@ -484,7 +503,7 @@ otelcol.processor.transform "normalize" {
       // alone on its line, as in the shell. RE2 has no backreferences, so each
       // round builds a pattern for the next delimiter. A delimiter that is not
       // read whole leaves its "<<" behind, which cuts the command there.
-{{- range until 6 }}
+{{- range until 16 }}
       `delete_key(log.cache, "d") where log.cache["d"] != nil`,
       `set(log.cache["d"], ExtractPatterns(log.cache["c"], {{ printf `%s<<-?[ \t]*\\?["']?(?P<d>[A-Za-z_][A-Za-z0-9_.-]*)` $scanPosix | quote }})["d"]) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?[A-Za-z_]")`,
       `replace_pattern(log.cache["d"], "\\.", "\\.") where log.cache["d"] != nil`,
@@ -511,6 +530,12 @@ otelcol.processor.transform "normalize" {
 
       // A quoted or attached HTTP method still says what the request does.
       `replace_pattern(log.cache["c"], "((?:[ \\t]-[A-Za-z]*X|--request|--method|[ \\t]-(?i:me[a-z]*))[ \\t=:]*)[\"']((?i:get|post|put|patch|delete))[\"']", "${1}${2}") where log.cache["c"] != nil`,
+
+      // Substitutions inside double quotes, twice for one inside another.
+{{- range until 2 }}
+      `replace_pattern(log.cache["c"], {{ $liftPosix | quote }}, "${1}${2}${3}${4}${5}") where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\(|\\x60")`,
+      `replace_pattern(log.cache["c"], {{ $liftPs | quote }}, "${1}${2}${3}${4}") where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\(")`,
+{{- end }}
 
       // Quoted text and comments, scanned once from the left.
       `replace_pattern(log.cache["c"], {{ printf `(^|[\s;&|()])(#)[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|%s|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\.` $dq | quote }}, "${1}${2}$$Q") where log.cache["posix"] == true`,
@@ -540,10 +565,16 @@ otelcol.processor.transform "normalize" {
 
       // Command substitutions run commands, so they can set the action, but
       // they never supply a program name.
+      // The lines of one that has no parentheses of its own are joined, up to
+      // eight, so that each is read.
+{{- range until 8 }}
+      `replace_pattern(log.cache["c"], "([$<>]\\([^()\\n]*)\\n", "${1};") where log.cache["c"] != nil`,
+{{- end }}
       `set(log.cache["s"], log.cache["c"]) where log.cache["c"] != nil`,
       `replace_pattern(log.cache["s"], "\\x60([^\\x60]*)\\x60", "\n\x06${1}\n") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["s"], "[$<>]\\(", "\n\x06") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["s"], "(?m)^[^\\x06\\n][^\\n]*$", "") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["s"], "(?m)^(\\x06[^()\\n]*)\\)[^\\n]*$", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["s"], "\\x06", "") where log.cache["c"] != nil`,
 {{- range until 3 }}
       `replace_pattern(log.cache["c"], "[$<>]\\([^()]*\\)", "$$S") where log.cache["c"] != nil`,
@@ -599,8 +630,8 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
 {{- end }}
 
-      // The highest class present names the call. Class 5 is a line outside the
-      // substitutions that no rule matched.
+      // The highest class present names the call. Class 5 is a line that no rule
+      // matched, in the command or in a substitution.
       `set(log.cache["main"], log.cache["c"]) where log.cache["c"] != nil`,
       `replace_pattern(log.cache["main"], "(?s)\\x07.*$", "") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "\\x07", "") where log.cache["c"] != nil`,
@@ -609,7 +640,7 @@ otelcol.processor.transform "normalize" {
 {{- end }}
       // What was cut off may do more than any class below.
       `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["cut"] == true`,
-      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
+      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
 {{- range list "6" "7" }}
       `set(log.cache["action"], ExtractPatterns(log.cache["c"], "(?m)^\\x01{{ . }}:(?P<a>[a-z._-]+)$")["a"]) where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^\\x01{{ . }}:")`,
 {{- end }}

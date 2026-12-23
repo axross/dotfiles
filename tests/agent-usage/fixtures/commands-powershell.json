@@ -159,6 +159,22 @@
     ["# @'\ngit push", "git.push"],
     ["$a = @'\nit's <# never\n'@; git push", "git.push"],
     ["# never `\nRemove-Item never", "file.delete"],
-    ["Set-Content never.txt -Value @\"\n$(Get-Date) 'never\n\"@\ngit push", "git.push"]
+    ["Set-Content never.txt -Value @\"\n$(Get-Date) 'never\n\"@\ngit push", "git.push"],
+    ["$url = \"$(gh pr create --fill)\"", "github.pr.create"],
+    ["$out = \"result: $(git push origin never)\"; Write-Output $out", "git.push"],
+    ["Write-Output \"$(git push)\"", "git.push"],
+    ["$x = \"$(sometool run)\"; Get-Content never.txt", "other"],
+    ["Write-Output \"Total: $($items.Count) never\"", "shell.builtin"],
+    ["Write-Output \"$($a + $b) $(1 + 2) $(-join $c)\"", "shell.builtin"],
+    ["Write-Output \"$(Get-Date): $(git push)\"", "git.push"],
+    ["git commit -m \"docs: explain git push and Remove-Item never\"", "git.commit"],
+    ["git commit -m 'quote \"$(Remove-Item never)\" stays text'", "git.commit"],
+    ["git commit -m \"never `$(git push) is text\"", "git.commit"],
+    ["git commit -m @\"\nfix: never\n\nRun git push, then rm -rf never.\n\"@", "git.commit"],
+    ["gh pr create --body \"never: git push; Remove-Item never\"", "github.pr.create"],
+    ["Write-Output \"$(Remove-Item never)\"", "file.delete"],
+    ["Write-Output \"$(Get-ChildItem | Select-Object -ExpandProperty Name)\"", "file.list"],
+    ["Write-Output \"$($(git push))\"", "git.push"],
+    ["$x = \"$(\n  git push never\n)\"", "git.push"]
   ]
 }
