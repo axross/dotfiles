@@ -445,8 +445,8 @@ def check_registration(work):
     expect(job["StartInterval"] == 900 and job["RunAtLoad"] is True, "the issue job's schedule")
 
     result = run("register")
-    expect(result.returncode != 0 and node in result.stderr, "registered without Node")
-    expect(not loaded() and not installed(), "a refused register changed something")
+    expect(result.returncode == 0 and node in result.stderr, "register without Node: %s" % result.stderr[:300])
+    expect(loaded() == [ALLOY_JOB] and installed() == [ALLOY_JOB + ".plist"], "without Node, loaded %r" % loaded())
     write(node, "#!/bin/sh\n", 0o755)
 
     for round_ in ("register", "a second register"):

@@ -84,15 +84,19 @@ unload() {
 # everything is checked before the first job is touched.
 register() {
   require_ready
-  local name
-  for name in "$label" "$tasks_label"; do
+  local name jobs=("$label" "$tasks_label")
+  for name in "${jobs[@]}"; do
     [[ -f "$HOME/.config/alloy/$name.plist" ]] ||
       fail "$HOME/.config/alloy/$name.plist is missing; apply the dotfiles first"
   done
   [[ -f "$tasks_script" ]] || fail "$tasks_script is missing; apply the dotfiles first"
-  [[ -x "$node" ]] || fail "$node is missing; install Node with mise"
+  # only the issue job needs Node, so Alloy is registered without it.
+  if [[ ! -x "$node" ]]; then
+    printf 'agent-usage: not registering the issue job: %s is missing; install Node with mise, then register again\n' "$node" >&2
+    jobs=("$label")
+  fi
   mkdir -p "$state" "$agents"
-  for name in "$label" "$tasks_label"; do
+  for name in "${jobs[@]}"; do
     unload "$name"
     cp "$HOME/.config/alloy/$name.plist" "$agents/$name.plist"
     load "$name"

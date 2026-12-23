@@ -744,6 +744,9 @@ issue job needs mise's Node and `gh`, logged in to the `axross` account with
    pwsh -NoProfile -File "$HOME\.config\alloy\agent-usage.ps1" register
    ```
 
+   Without mise's Node, `register` on `axmb` registers Alloy alone and says
+   that it left out the issue job; run it again once Node is installed.
+
    At every start, the LaunchAgent and the Windows logon task go through the
    owner script's `run` command. It starts nothing unless the credential file is
    complete, names an `https://` endpoint and is readable only by you.
