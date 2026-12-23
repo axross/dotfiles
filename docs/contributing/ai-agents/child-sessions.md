@@ -236,11 +236,12 @@ The accepted costs and risks are these:
 - Codex Desktop's separate archive clean-up is not covered by the setting. It
   removes a worktree only when the archived chat owns it. Whether Desktop takes
   ownership of a hand-made one when a CLI chat is opened in it was not traced.
-- Claude Code's periodic sweep removes subagent and background-session
-  worktrees older than `cleanupPeriodDays`. Its
+- Claude Code's periodic sweep removes worktrees that Claude created for
+  subagents and background sessions once they are older than
+  `cleanupPeriodDays`. Its
   [documentation](https://code.claude.com/docs/en/worktrees), read on
-  2026-12-22, says the sweep also keeps a worktree with changed or untracked
-  files or unpushed commits, gitignored files not counting. It lists a
+  2026-12-22, says the sweep keeps one with changed or untracked files or
+  unpushed commits, gitignored files not counting. It lists a
   `git worktree add` worktree outside `.claude/worktrees/` among those it keeps
   too, so the former sibling location had an exemption that the new one does
   not. Whether a hand-made worktree inside is ever removed, for example after
