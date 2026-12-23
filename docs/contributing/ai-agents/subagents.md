@@ -60,9 +60,9 @@ a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
 `-b` hashes the bytes as they are and puts `*` before each path on every platform; without it, the mode and that mark
-depend on the platform. This was observed on `axpc` on 2026-12-23 with `shasum` 6.04 and Git 2.56.1; the output on macOS
-follows from `shasum`'s source and has not been observed. A checkout made before the attribute existed may need a
-[one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
+depend on the platform. The LF checkout and the Windows output were observed on `axpc` on 2026-12-23 with `shasum` 6.04
+and Git 2.56.1; the output on macOS follows from `shasum`'s source and has not been observed. A checkout made before the
+attribute existed may need a [one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
 
 Host syntax differs in every pair's front matter. The Claude Code files give `model: sonnet` and an `effort`. The Codex
 files give `model_reasoning_effort` and, except for the `reviewer`, `model = "gpt-6.1-sol"`. The Codex `reviewer` names
@@ -111,7 +111,7 @@ changes=$(git status --porcelain --untracked-files=no -- .claude/agents .codex/a
   git checkout -- .claude/agents .codex/agents
 ```
 
-It removes nothing when `git status` fails or a tracked definition has an uncommitted change. That second refusal prints
+The block removes nothing when `git status` fails or a tracked definition has an uncommitted change. That second refusal prints
 nothing, so run the [hash command](#differences-between-the-two-definitions) afterwards. If `rm` or `git checkout` fails,
 for example on a file another program holds open or on a leftover `index.lock`, definitions can stay deleted. Recover as
 follows:
