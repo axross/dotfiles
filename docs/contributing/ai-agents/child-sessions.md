@@ -82,8 +82,8 @@ maintainer decided:
 | --- | --- | --- |
 | Highest (first choice superseded on 2026-12-22 by the [Ultra decision](#ultra-decision-of-2026-12-22)) | Claude Code, `claude-opus-5-6`, `xhigh` | None |
 | High | Claude Code, `claude-opus-5-6`, `medium` | None |
-| Moderate | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
-| Low | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
+| Moderate (order superseded on 2026-12-22 by the [model default decisions](#model-default-decisions-of-2026-12-22)) | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
+| Low (order superseded on 2026-12-22 by the [model default decisions](#model-default-decisions-of-2026-12-22)) | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
 - A fallback is used only when the first choice is unavailable for any reason.
 - The guide's task definitions of all four tiers. Highest does not depend on an
@@ -103,7 +103,9 @@ maintainer decided:
   get it. This replaces the earlier decision to leave its default model alone.
   The `opus` alias stays unpinned by design: it is the interactive default, not
   a child session tier. A later `/model` choice still writes the installed file
-  and appears as a difference on the next apply.
+  and appears as a difference on the next apply. Only the `opus` value was
+  superseded on 2026-12-22, by the
+  [model default decisions](#model-default-decisions-of-2026-12-22).
 - Subagent models and Codex's default model do not change.
 
 The maintainer first chose Claude Fable 5.2 at `medium` for Highest. Anthropic's
@@ -168,6 +170,24 @@ was rejected, because the agreement routes to the naming guide and is kept short
 The deployed naming guide writes the GitHub form as `#<issue number>`, because
 the [agreement checks](../testing/agreement-checks.md) reject `#` followed by a
 digit in that guide.
+
+### Model default decisions of 2026-12-22
+
+The maintainer changed two defaults, under
+[the approved plan](https://github.com/axross/dotfiles/issues/101). No reason was
+recorded for either.
+
+- The managed Claude Code `"model"` is `sonnet` in place of `opus`. The rest of
+  the [2026-12-21 choice](#routing-decisions-of-2026-12-21) holds: the key is
+  managed for all three machines, the alias is unpinned and is not a child
+  session tier, and a later `/model` choice still appears as a difference on the
+  next apply.
+- For the Moderate and Low tiers, Claude Code is the first choice and Codex the
+  fallback. The model IDs and efforts are unchanged, and a fallback is still used
+  only when the first choice is unavailable.
+- The subagent definitions and Codex's default model are unchanged. Subagents
+  without their own `model` follow the session, so they now run on Sonnet by
+  default.
 
 ## The report channel
 
