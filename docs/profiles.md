@@ -216,9 +216,9 @@ relative to the destination home:
 
 | Machine | Eligible existing trust |
 | --- | --- |
-| `axmb` | `.local/share/chezmoi` and `Repositories/{polyproxy,btnopen.com,juicio,runners,claude-loop-template,secret-skills,skills,dotfiles}` |
+| `axmb` | `.local/share/chezmoi` and `Repositories/{polyproxy,btnopen.com,juicio,crewshed,claude-loop-template,secret-skills,skills,dotfiles}` |
 | `pbmb` | `.local/share/chezmoi` |
-| `axpc` | `.local/share/chezmoi` and `repository/runners` |
+| `axpc` | `.local/share/chezmoi` and `repository/crewshed` |
 
 Missing entries stay absent. Every explicit untrusted entry survives, including
 unlisted children of a trusted repository. Output keys use native absolute
