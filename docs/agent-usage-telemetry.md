@@ -60,6 +60,26 @@ Only two values become Loki index labels:
 The log line is the event name, and every other field is attached to it as
 structured metadata.
 
+### What the senders keep
+
+The mod and the usage hook keep their state under `~/.local/state/agent-usage/`,
+or `$XDG_STATE_HOME/agent-usage/`, and on Windows under
+`%LOCALAPPDATA%\agent-usage\`:
+
+- `claude-code/` has one file for each session: its phase, what names the pull
+  request of its last delivery, how often each thread was compacted and which
+  skill files were counted. The mod removes a file that did not change for 14
+  days when a session starts.
+- `codex/` has one file for each session: how far each log was read, the phase,
+  and the records that Alloy has not yet accepted. It also has the IDs sent in
+  the last 14 days, which keep a forked session's copied history out, the time
+  of the hook's first run, and lock files. Only you can read the folder and its
+  files. When a session starts, the hook removes files older than 14 days.
+
+The usage hook only reads Codex's session logs. It reads each from where it
+stopped, and when a session starts it also reads what other sessions of the last
+two days wrote after their last hook, such as one that was killed.
+
 ## What leaves the machine
 
 Alloy sends only the fields of [the log schema](#log-schema-version-1), and only
@@ -136,7 +156,7 @@ Each event comes from these source events and adds these fields:
 | `skill.file` | a file of a skill was opened | the mod's `agent_usage.skill_file` | the usage hook's `agent_usage.skill_file` | `request_at`, `phase`, `skill_name`, `file_kind`, `file_name`, `file_bytes`, `compaction_count`; on a body also `reference_count` and `reference_bytes` |
 | `subagent.run` | one subagent | `subagent_completed`, when it finishes | the hook's `SubagentStart`, when it starts | `subagent_type`; Claude Code only: `phase` |
 | `session.context` | where a main thread works | none | the hook's `SessionStart` | none |
-| `context.compact` | a conversation was compacted | `compaction` | the usage hook's `agent_usage.compact` | `outcome`, `trigger`, `tokens_before`, `tokens_after`, `phase`; Codex only: `request_at` |
+| `context.compact` | a conversation was compacted | `compaction` | the usage hook's `agent_usage.compact` | `outcome`, `tokens_before`, `tokens_after`, `phase`; Claude Code only: `trigger`; Codex only: `request_at` |
 | `hook.run` | the hooks of one hook event finished | `hook_execution_complete` | none | `outcome`, `hook_event`, `blocking_count`, `failure_count` |
 | `task.session` | a session worked on a GitHub issue | the issue job's `agent_usage.task` | the issue job's `agent_usage.task` | `task_repository`, `task_number`, `complexity`, `task_machine`, `session_tasks`, with `session_id` |
 
@@ -199,7 +219,13 @@ These fields hold the same values for both tools, except where a tool is named:
   to the millisecond. A record of the usage hook can carry a
   [later timestamp](#the-codex-estimate-and-coverage).
 - **`request_origin` of `usage.attributed`** is `main`, `subagent`, `compact` or
-  `approval_review`, Codex's internal review of a call that needs approval.
+  `approval_review`, Codex's internal review of a call that needs approval. An
+  approval review's request counts toward the session that it serves, in the
+  main conversation's phase. A Codex subagent without a role has the
+  `subagent_type` `default`.
+- **Sizes of a Codex compaction.** `tokens_before` is the input of the request
+  that wrote the summary, and `tokens_after` is Codex's own estimate of the
+  context after it. Either is left out when the log does not give it.
 - **`cost_basis`** is `list_price`, which marks `cost_usd` on `usage.attributed`
   as the usage hook's own estimate.
 - **`file_kind`** is `body` for a skill's `SKILL.md` and `reference` for another
@@ -421,8 +447,11 @@ keeps the phase in which it got its latest task: a reviewer that starts during
 planning counts as planning. Fixing what a review found is implementation. A session that never changes anything counts wholly as
 planning and research, unless it reviews a pull request. A request belongs to
 the phase in force when it was sent, so the request that makes the first edit
-still counts as planning. A compaction counts toward the phase in which it
-happens. A command whose effect cannot be read from its text, such as a script
+still counts as planning. For Codex this is only approximate: the usage hook
+takes the phase at the end of the thread's previous request, and Codex writes a
+request's usage before the calls that its response made, so the request after a
+change of phase usually still counts with the earlier one. A compaction counts
+toward the phase in which it happens. A command whose effect cannot be read from its text, such as a script
 that writes files, is missed until the next of these events.
 
 ### Skills
@@ -435,8 +464,9 @@ Markdown files.
 - A file counts as opened when the Skill or Read tool opens it, or a shell
   command names it as an operand of `cat`, `sed`, `head`, `tail`, `less`, `bat`,
   `rg`, `grep`, `treemd` or `Get-Content`. For Claude Code, a skill typed as
-  `/name` or preloaded into a subagent counts too. A skill that Codex inserts by
-  itself counts only when its log shows it.
+  `/name` or preloaded into a subagent counts too, and for Codex a skill that
+  its log lists as a part of a person's message. A skill that Codex inserts into
+  a conversation by itself is not seen.
 - One thread that opens one file counts once between two compactions, however
   many parts it reads.
 - A repeat is the same skill body opened by more than one thread of a session,
@@ -459,6 +489,12 @@ days old when the hook first sees it, is not sent. Loki does not keep a record
 that arrives much later than its timestamp, so the hook puts a record's
 timestamp at most 45 minutes back, and `request_at` holds the true time: a chart over time can show
 a request of a longer turn up to that turn's length too late.
+
+The hook writes each batch of records to its state before it sends it, and
+removes it after Alloy accepted it. A batch that was interrupted is sent again
+unchanged, and Loki keeps identical records once. A batch that waited more than
+45 minutes gets new timestamps first, so it can count twice if Alloy had accepted
+it just before the hook was stopped.
 
 ## Queries
 
@@ -899,7 +935,9 @@ The records and the counts made from them have these limits:
 - Alloy keeps unsent records in memory only and retries for the exporter's
   default time, a few minutes. Records are lost when the machine stays offline
   longer, when Alloy or the machine stops with records unsent, and while Alloy
-  is not running. The agents work normally in all of these cases.
+  is not running. The agents work normally in all of these cases. The mod does
+  not send a skill file record again when Alloy does not take it; the usage hook
+  keeps its records and tries at its next run.
 - The repository hook runs before the session goes on, so that a very short run
   does not lose its record. With an Alloy that hangs, each session or subagent
   start waits about two seconds, plus the start of PowerShell on `axpc`. The
@@ -946,6 +984,17 @@ The records and the counts made from them have these limits:
   with `gh` logged out, no new pair is learned.
 - Records from before the mod and the usage hook have no `phase`, no skill file
   and no attributed Codex usage. They age out after 14 days.
+- A person's merge is learned only from `gh`, as [Phases](#phases) says. On
+  Codex the hook asks when it reads the log, after the message, and compares the
+  time of the merge with the time of the message.
+- A request that Claude Code makes on the side, outside a turn, takes the phase
+  of the thread's last request.
+- A skill preloaded into a subagent is counted for the first subagent that then
+  makes its first request, so two that start at once can swap.
+- A connector's comment on a pull request reads as an issue comment, as
+  [Action names](#action-names) says.
+- A skill attached to a Codex message counts only where the log lists it; no
+  real log with one has been seen.
 
 Checked on macOS with Claude Code 2.1.354 and Codex 0.179.0, both
 non-interactive: their real records match the schema, and their token counts and
@@ -954,14 +1003,21 @@ not to Grafana Cloud. Checked in Grafana Cloud with synthetic records: the
 upload, the two index labels, records that differ only in `event_id`, and the
 queries above that read the tools' own records.
 
-The records of the mod, the usage hook and the issue job, and the connector
-action names, are checked with the fixtures only. The job's GraphQL query
-returned issues with their fields from GitHub on 2026-12-23.
+The records of the mod and the usage hook are checked with the fixtures, and by
+passing the records that each posts for an invented session through a test
+Alloy. Those of the issue job, and the connector action names, are checked with
+the fixtures only. The job's GraphQL query returned issues with their fields
+from GitHub on 2026-12-23.
+
+The usage hook was also run on macOS by a non-interactive Codex 0.179.0, set as
+a hook for that run on the command line, with a subagent, and with compactions:
+for each thread its token totals equal those of Codex's own telemetry.
 
 The following have not been verified on a live system: records of a model
-failure, a Codex cost, a compaction or a denied Codex call; the issue job under
-`launchd`, including that `gh` finds its login there; the usage hook's commands
-under Codex, and on Windows the wrapper; the repository hook when Codex runs
+failure or a denied Codex call; a Claude Code compaction; the mod in a real
+session; the issue job under `launchd`, including that `gh` finds its login
+there; the entries that `hook-add` writes for the usage hook, and on Windows the
+wrapper; the repository hook when Codex runs
 it; an upload of real records; the monthly log volume; the records of
 either tool on Windows, compared with the fixtures; the Windows logon task,
 including that it opens no console window and whether Task Scheduler restarts it
@@ -978,6 +1034,8 @@ On the machine:
 2. Delete `~/.config/alloy/grafana-cloud.json`. Do this only after `stop`,
    because a running Alloy keeps the token that it has read. On `axmb`, delete
    `~/.local/state/alloy/task-sessions.json`, the pairs that the job kept.
+3. Delete [what the senders keep](#what-the-senders-keep): the `agent-usage`
+   state folder.
 
 The tools still send their full events to loopback, where any local program can
 listen once Alloy is gone. To stop that:
