@@ -22,9 +22,10 @@
   The only commands that may supply "program": every line is plain characters
   and quoted strings that close on their line. Anything else, such as a
   heredoc, a substitution, a continuation or an unusual quote, gives no name.
-  The test reads the command before anything rewrites it.
+  The test reads the command before anything rewrites it. A "#" must continue
+  a word, so a command that may hold a comment gives no name.
 */ -}}
-{{- $plainPosix := `(?:[\t !#%*+,\-./0-9:;=?@A-Z^_a-z|~>]|&&|&>|&[ \t]|>&|\$[A-Za-z0-9_?#]|'[^'\n]*'|"(?:[^"\\\x60\n$]|\$+[^({"\\\x60\n$])*\$*")` -}}
+{{- $plainPosix := `(?:[\t !%*+,\-./0-9:;=?@A-Z^_a-z|~>]|[0-9A-Za-z_./:=\-]#+|&&|&>|&[ \t]|>&|\$[A-Za-z0-9_?#]|'[^'\n]*'|"(?:[^"\\\x60\n$]|\$+[^({"\\\x60\n$])*\$*")` -}}
 {{- $grammarPosix := printf `^%s*&?\r?(?:\n%s*&?\r?)*$` $plainPosix $plainPosix -}}
 {{- /* PowerShell also takes U+2018 to U+201F as quotes. */ -}}
 {{- $quotedPs := `'[^'\n\x{2018}-\x{201F}]*'|"(?:[^"\x60\n$\x{2018}-\x{201F}]|\$+[^({"\x60\n$\x{2018}-\x{201F}])*\$*"` -}}
@@ -37,7 +38,7 @@
   prefix with options, whose values would look like the command, and a value
   that stripping an assignment would leave behind.
 */ -}}
-{{- $unnamed := `-(?:[A-Za-z]*c|[Cc]ommand)[ \t]+["']|[ \t]/[cCkK][ \t]+["']|(?:^|[ \t\n;|&/])(?:env|sudo|xargs|nice|timeout|stdbuf|caffeinate|npx|time|exec|command|builtin|nohup)(?:\.exe)?[ \t]+-` -}}
+{{- $unnamed := `-(?:[A-Za-z]*c|(?i:command))[ \t]+["']|[ \t]/[cCkK][ \t]+["']|(?:^|[ \t\n;|&/])(?:env|sudo|xargs|nice|timeout|stdbuf|caffeinate|npx|time|exec|command|builtin|nohup)(?:\.exe)?[ \t]+-` -}}
 {{- $unnamedPosix := printf `%s|(?:^|[ \t\n;|&])[A-Za-z_][A-Za-z0-9_]*\+?=[ \t]+[^ \t\n;|&#]` $unnamed -}}
 {{- /* Any PowerShell assignment, and a line that ends in an operator. */ -}}
 {{- $unnamedPs := printf `%s|\$[A-Za-z0-9_:.?]+[ \t]*[-+*/%%?]*=|(?:^|[ \t\n'";|&])(?:\$[A-Za-z0-9_:.?]*|[0-9][A-Za-z0-9.]*)?-[A-Za-z]+[ \t]*\r?\n` $unnamed -}}
@@ -469,6 +470,10 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "[\\x{201C}-\\x{201E}]", "\"") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "[\\x{2013}-\\x{2015}]", "-") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "[\\x00-\\x08\\x0b-\\x1f]", " ") where log.cache["c"] != nil`,
+      // The steps from here to the quote scan read quoted text and comments as
+      // if they were code. A program name is taken only when they leave the
+      // command as it is.
+      `set(log.cache["orig"], log.cache["c"]) where log.cache["c"] != nil`,
 
       // Line continuations. A comment does not continue, so its trailing
       // escape goes first.
@@ -481,8 +486,8 @@ otelcol.processor.transform "normalize" {
 
       // Here-strings and arithmetic, which only look like heredocs.
       `replace_pattern(log.cache["c"], "<<<", " < ") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "\\$\\(\\([^()]*\\)\\)", "$$A") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "\\(\\([^()\\n]*\\)\\)", ":") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "\\$\\(\\([^()\"']*\\)\\)", "$$A") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "\\(\\([^()\\n\"']*\\)\\)", ":") where log.cache["posix"] == true`,
 
       // A shell that find runs with -exec is a wrapper to open.
 {{- range until 2 }}
@@ -536,6 +541,8 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], {{ $liftPosix | quote }}, "${1}${2}${3}${4}${5}") where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\(|\\x60")`,
       `replace_pattern(log.cache["c"], {{ $liftPs | quote }}, "${1}${2}${3}${4}") where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\(")`,
 {{- end }}
+
+      `set(log.cache["kept"], true) where log.cache["c"] != nil and log.cache["c"] == log.cache["orig"]`,
 
       // Quoted text and comments, scanned once from the left.
       `replace_pattern(log.cache["c"], {{ printf `(^|[\s;&|()])(#)[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|%s|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\.` $dq | quote }}, "${1}${2}$$Q") where log.cache["posix"] == true`,
@@ -651,7 +658,7 @@ otelcol.processor.transform "normalize" {
 
       // The program name of an unclassified command, only from a command that
       // passed the test above and was read to its end.
-      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["plain"] == true and log.cache["cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
+      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["plain"] == true and log.cache["kept"] == true and log.cache["cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
       `set(log.attributes["program"], log.cache["program"]) where log.cache["program"] != nil and IsMatch(log.cache["program"], "^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$") and IsMatch(log.cache["program"], "[A-Za-z]")`,
     ]
   }

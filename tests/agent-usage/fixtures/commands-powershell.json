@@ -175,6 +175,9 @@
     ["Write-Output \"$(Remove-Item never)\"", "file.delete"],
     ["Write-Output \"$(Get-ChildItem | Select-Object -ExpandProperty Name)\"", "file.list"],
     ["Write-Output \"$($(git push))\"", "git.push"],
-    ["$x = \"$(\n  git push never\n)\"", "git.push"]
+    ["$x = \"$(\n  git push never\n)\"", "git.push"],
+    ["ls ' -X \"get' '; neverword; ' ' -X \"get'", "other"],
+    ["ls # ; pwsh -COMMAND \"neverword\" ; other", "other"],
+    ["pwsh -COMMAND \"never-tool\"", "other"]
   ]
 }

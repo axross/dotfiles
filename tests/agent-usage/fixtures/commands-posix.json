@@ -266,6 +266,16 @@
     ["cat <<A <<B <<C <<D <<E <<F <<G <<H\nnever\nA\nnever\nB\nnever\nC\nnever\nD\nnever\nE\nnever\nF\nnever\nG\nnever\nH\ngit push", "git.push"],
     ["out=\"$(\n  git push never\n)\"", "git.push"],
     ["out=\"$(\n  cd never\n  git status\n  git push\n)\"", "git.push"],
-    ["gh pr create --title never --body \"$(cat <<'EOF'\n## never\n- git push (rm -rf never)\nEOF\n)\"", "github.pr.create"]
+    ["gh pr create --title never --body \"$(cat <<'EOF'\n## never\n- git push (rm -rf never)\nEOF\n)\"", "github.pr.create"],
+    ["grep -rn \"((\" never-src; rm -rf never-build; grep -rn \"))\" never-src", "file.delete"],
+    ["grep -n '((' never.sh && git push && grep -n '))' never.sh", "git.push"],
+    ["ls \"((\" never '))' && echo \"; neverword \" && ls '((' never \"))\"", "file.list"],
+    ["ls ' -X \"get' '; neverword; ' ' -X \"get'", "other"],
+    ["ls # ; find . -exec sh --version; neverword", "other"],
+    ["ls # ; pwsh -COMMAND \"neverword\" ; other", "other"],
+    ["pwsh -COMMAND \"never-tool\"", "other"],
+    ["# never note\nacmectl never", "other"],
+    ["acmectl never # neverword", "other"],
+    ["acmectl never#12 --ref=never#3", "other", "acmectl"]
   ]
 }

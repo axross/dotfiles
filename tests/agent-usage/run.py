@@ -484,7 +484,7 @@ def main():
             failures += found
 
         # The check must be able to fail: send the whole command as the program,
-        # and then drop the test that a command must pass to give a program.
+        # and then drop each test that a command must pass to give a program.
         mutations = (
             ("broken transform", "axmb", "darwin", (
                 'set(log.attributes["program"], log.cache["program"])',
@@ -495,6 +495,9 @@ def main():
             )),
             ("no program gate, PowerShell", "axpc", "windows", (
                 'log.cache["plain"] == true and ', "",
+            )),
+            ("no unchanged-command gate", "axmb", "darwin", (
+                'log.cache["kept"] == true and ', "",
             )),
         )
         for label, machine, system, mutation in mutations:
