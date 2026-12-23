@@ -17,13 +17,22 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Check the rendered `starship.toml` for each machine with an available TOML
 parser, for example `tomllib` from Python 3.11 or later. Check the rendered
-`.config/mise/config.toml` with mise itself, which parses it offline. Run mise
-under `env -i` so that inherited `__MISE_*`, `XDG_CONFIG_HOME` and
-`MISE_CONFIG_DIR` values cannot reach it, with `HOME` set to the scratch home,
-scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a directory outside that
-home. Take mise's directory from `env -i`, because in zsh with mise activation
-`command -v mise` names a shell function, not the binary. The block uses the
-`check_home` variable the setup block defined and the session's `jq`.
+`.config/mise/config.toml` with mise itself, which parses it offline.
+
+On Windows, including in Git Bash, use the PowerShell form below instead of the
+Bash one. mise there takes its home directory from the Windows profile API
+(`SHGetKnownFolderPath`) and ignores `USERPROFILE` and `HOME`, so setting them
+to the scratch home does not redirect it: mise still reads the real
+`~/.config/mise/config.toml`. The PowerShell form names the rendered directory
+with `MISE_CONFIG_DIR` instead.
+
+On macOS, run mise under `env -i` so that inherited `__MISE_*`,
+`XDG_CONFIG_HOME` and `MISE_CONFIG_DIR` values cannot reach it, with `HOME` set
+to the scratch home, scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a
+directory outside that home. Take mise's directory from `env -i`, because in zsh
+with mise activation `command -v mise` names a shell function, not the binary.
+The block uses the `check_home` variable the setup block defined and the
+session's `jq`.
 
 Do not paste the Bash block whole. Run only through scratch-directory creation
 first. Before its `config ls --json`, repeat the entire shown `env -i` prefix
@@ -42,26 +51,47 @@ Use the following example in those separate stages:
 mise_dir=$(env -i PATH="$PATH" sh -c 'dirname "$(command -v mise)"')
 mise_scratch=$(mktemp -d "${TMPDIR:-/tmp}/mise-check.XXXXXXXX") &&
   printf 'Scratch directory: %s\n' "$mise_scratch"
-env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
-  MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
-  mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
-  jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json"
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*)
+    echo 'On Windows, use the PowerShell form: mise there ignores HOME.'
+    false ;;
+  *)
+    env -i PATH="$mise_dir:/usr/bin:/bin" HOME="$check_home" MISE_DATA_DIR="$mise_scratch/data" \
+      MISE_STATE_DIR="$mise_scratch/state" MISE_CACHE_DIR="$mise_scratch/cache" MISE_OFFLINE=1 \
+      mise -C "$mise_scratch" config ls --json > "$mise_scratch/config-ls.json" &&
+      jq -r '.[] | .path, (.tools | join(" "))' "$mise_scratch/config-ls.json" ;;
+esac
 echo "rc=$?"
 ```
 
 mise writes its output to a file first, so `jq` runs only when mise succeeded,
-and `rc` is mise's exit status when it failed and `jq`'s otherwise. The block
-prints a `Scratch directory:` line and then one configuration, the rendered
+and `rc` is mise's exit status when it failed and `jq`'s otherwise. On macOS the
+block prints a `Scratch directory:` line and then one configuration, the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
 machine, `npm:agent-device` for both Macs, and the two Windows tools,
 PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
-configuration and `rc` is not 0. The Windows form below sets and restores the
-variables instead of clearing the environment, and prints mise's exit status the
-same way. It is unverified until the native post-merge run on `axpc`. When you
-are done with the Bash block, [remove its scratch
+configuration and `rc` is not 0. In Git Bash and other MINGW, MSYS or Cygwin
+shells the block does not run `config ls`: it names the PowerShell form and
+prints `rc=1`. When you are done with the Bash block, [remove its scratch
 directory](./verification-commands.md#remove-a-scratch-directory); it is separate from the setup block's
 scratch home.
+
+The PowerShell form needs PowerShell 7 and stops before doing anything in an
+older shell, because Windows PowerShell 5.1's `ConvertFrom-Json` returns a JSON
+array as one object, so a count of the listed paths could pass with two. For the
+run it removes `XDG_CONFIG_HOME` and every `MISE_*` and `__MISE_*` variable,
+sets `MISE_CONFIG_DIR` to `.config\mise` under the rendered home, with scratch
+`MISE_*_DIR` values and `MISE_OFFLINE=1`, and afterwards restores the removed
+variables and removes its scratch directory. It prints the `config ls` JSON, in
+which you check the machine's tools as above, and then `rc=`. `rc=0` means that
+mise exited 0 and listed exactly one configuration, the rendered `config.toml`.
+Otherwise `rc` is not 0: it is mise's exit status when mise failed, and 1, after
+the paths listed, when mise exited 0 but listed another file, several files or
+none. Anything else mise lists, such as a `conf.d` file or an `[env]` `_.file`
+entry, would fail that comparison until the check is updated, should the
+dotfiles ever manage one. The form was run natively on `axpc` with mise
+2026.12.6 on 2026-12-23.
 
 Before executing the PowerShell form, MUST complete the following guard steps:
 
@@ -83,24 +113,36 @@ Use the following example only with that guard in place:
 
 ```powershell
 $renderedHome = 'C:\path\to\scratch\home'   # cygpath -w "$check_home" in Git Bash
-# Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
-$scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $scratch | Out-Null
-$names = 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_OFFLINE'
-$saved = @{}
-foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
-try {
-  foreach ($n in 'XDG_CONFIG_HOME', 'MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE') { Remove-Item "Env:\$n" -ErrorAction Ignore }
-  $env:USERPROFILE = $renderedHome; $env:HOME = $renderedHome
-  $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
-  $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
-  $json = mise -C $scratch config ls --json
-  $miseRc = $LASTEXITCODE
-  $json
-  "rc=$miseRc"
-} finally {
-  foreach ($n in $names) { if ($null -eq $saved[$n]) { Remove-Item "Env:\$n" -ErrorAction Ignore } else { Set-Item "Env:\$n" $saved[$n] } }
-  Remove-Item -Recurse -Force -LiteralPath $scratch
+& {
+  if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'This check needs PowerShell 7.' }
+  $rendered = Join-Path $renderedHome '.config\mise\config.toml'
+  # Outside the user profile: under it, mise would read a real ~/mise.toml or ~/mise.local.toml as an ancestor config.
+  $scratch = Join-Path "$env:SystemDrive\" ('mise-check-' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $scratch | Out-Null
+  $saved = @{}
+  Get-ChildItem Env: | Where-Object Name -Match '^(XDG_CONFIG_HOME$|MISE_|__MISE_)' | ForEach-Object { $saved[$_.Name] = $_.Value }
+  try {
+    foreach ($n in $saved.Keys) { Remove-Item "Env:\$n" -ErrorAction Ignore }
+    $env:MISE_CONFIG_DIR = Join-Path $renderedHome '.config\mise'
+    $env:MISE_DATA_DIR = "$scratch\data"; $env:MISE_STATE_DIR = "$scratch\state"
+    $env:MISE_CACHE_DIR = "$scratch\cache"; $env:MISE_OFFLINE = '1'
+    $json = mise -C $scratch config ls --json
+    $miseRc = $LASTEXITCODE
+    $json
+    if ($miseRc -eq 0) {
+      $paths = @($json | Out-String | ConvertFrom-Json | ForEach-Object path)
+      if ($paths.Count -ne 1 -or $paths[0] -ne $rendered) {
+        "Expected only $rendered, but mise listed:"
+        $paths
+        $miseRc = 1
+      }
+    }
+    "rc=$miseRc"
+  } finally {
+    Get-ChildItem Env: | Where-Object Name -Match '^(__)?MISE_' | ForEach-Object { Remove-Item "Env:\$($_.Name)" -ErrorAction Ignore }
+    foreach ($n in $saved.Keys) { Set-Item "Env:\$n" $saved[$n] }
+    Remove-Item -Recurse -Force -LiteralPath $scratch
+  }
 }
 ```
 
