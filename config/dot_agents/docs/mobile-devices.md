@@ -540,7 +540,9 @@ WAIT
 | 1 | A bad argument or an unsafe state, including `in-use` | Stop and ask the human. Remove nothing. |
 
 Run the script once per wait and let it do the checking. Never run it, or check
-on it, once per cycle. How you run it depends on your host:
+on it, once per cycle. When it ends, read its last line and exit status before
+anything else: a completion notice alone does not mean that the guard is free.
+How you run it depends on your host:
 
 - **Claude Code, interactive top-level session:** run it as a background command
   (`run_in_background`) with an explicit `timeout` longer than the remaining
@@ -553,9 +555,13 @@ on it, once per cycle. How you run it depends on your host:
   reports that it acquired the guard, or when the caller stops.
 - **Codex on these Macs:** start the command, then collect its exit with one
   `write_stdin` whose `yield_time_ms` covers the remaining wait. The configured
-  `background_terminal_max_timeout` allows up to 35 minutes. Human input can
-  return the call early, and a Codex session started before that setting keeps a
-  5-minute window. In either case collect again with the remaining time.
+  `background_terminal_max_timeout` allows up to 35 minutes. When that call runs
+  inside an outer tool call, such as `functions.exec` followed by
+  `functions.wait`, give each outer call a `yield_time_ms` that covers the
+  remaining wait too: a short outer yield wakes you every time it ends. Human
+  input can return the call early, and a Codex session started before that
+  setting keeps a 5-minute window. In either case collect again with the
+  remaining time.
 - **Any other host:** wait only if it can wake you once when the command exits.
   Otherwise report the held guard and ask the human.
 
@@ -931,12 +937,15 @@ If export fails, inspect the verified simulator's backing preferences under
 to establish original absence; a failed command alone proves none. Record
 presence, types, values and exact restoration commands in `$work/settings.before`.
 Compare complete keyboard/accessibility exports later, not just three keys;
-use relevant saved keyboard/language/locale keys from the global export. Observed
-v0.22.5 changed keys include:
+use relevant saved keyboard/language/locale keys from the global export. Keys
+observed to change include:
 
 - Keyboard tips: `DidShowContinuousPathIntroduction`, `MultilingualKeyboardTip`
   and `UIKeyboardDidShowInternationalInfoIntroduction`.
-- Keyboard selection: `KeyboardLastUsed` and `KeyboardsCurrentAndNext`.
+- Keyboard selection: `KeyboardLastUsed`, `KeyboardLastUsedForLanguage`,
+  `KeyboardsCurrentAndNext` and `KeyboardInputModeUpdateDate`.
+- Keyboard features: `DictationLanguagesEnabled` and
+  `IsMixmojiSuggestionsEnabled`.
 - Accessibility: `ApplicationAccessibilityEnabled`, `AccessibilityEnabled`,
   `AutomationEnabled` and `LocalizedStringLookupInfoEnabled`.
 
@@ -1530,13 +1539,14 @@ ad 60 screenshot "$work/pose-$SECONDS.png"
 ## Test ordinary Japanese input
 
 Use the original settings and package baselines captured before helper use.
-Keep system language unchanged if adding a keyboard suffices. On the observed
-iOS 27.2 Settings search field, Japanese – Romaji was already available:
-long-press the globe with `ad 60 longpress <x> <y>` and choose it from the current
-UI. On the observed Pixel 10 Pro API 37 Google APIs image, open Gboard Settings →
+Keep system language unchanged if adding a keyboard suffices. In the Settings
+search field on the iOS 27.3 iPhone and iPad, Japanese – Romaji (`日本語ローマ字`)
+was already available: long-press the globe with `ad 60 longpress <x> <y>` and
+choose it from the current UI. On the iPad, clearing that field also hides the
+keyboard, so focus the field again before you restore the layout. On the observed Pixel 10 Pro API 37 Google APIs image, open Gboard Settings →
 Languages → Add keyboard → Japanese → QWERTY, then select it with the globe.
-Neither route has been observed on iOS 27.3 or on the Pixel 10 Pro Fold, so
-confirm it in the current UI there. Save the original layout list; do not add
+Neither route has been observed on the iPhone Duo or on the Pixel 10 Pro Fold,
+so confirm it in the current UI there. Save the original layout list; do not add
 Japanese again if already present.
 
 Use `ad 60 snapshot --json` (without `-i`) to inspect keyboard key rectangles. Derive
