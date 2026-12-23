@@ -89,18 +89,31 @@ function fresh(): Saved {
   return { ...core.initialState(), compactions: {}, opened: [] }
 }
 
+function isRecord(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** a state file's text as the state it holds; it throws where it holds none. */
+function restored(text: string): Saved {
+  const saved: Saved = { ...fresh(), ...(JSON.parse(text) as Partial<Saved>) }
+  const isWhole =
+    core.PHASES.includes(saved.phase) &&
+    isRecord(saved.threads) &&
+    isRecord(saved.compactions) &&
+    Array.isArray(saved.opened)
+  if (!isWhole) throw new Error('unexpected state')
+  // a question that an earlier process left open will never be answered.
+  return saved.asking ? core.step(saved, { type: 'merge_answer', id: saved.asking.id, merged: null }) : saved
+}
+
 async function load($: EngineInterface, id: string): Promise<Session> {
-  let saved = fresh()
   try {
     const { stateDir } = await onMachine($)
-    const stored = JSON.parse(await $.fs.read(`${stateDir}/${id}.json`)) as Saved
-    if (core.PHASES.includes(stored.phase)) saved = { ...saved, ...stored }
+    return { id, saved: restored(await $.fs.read(`${stateDir}/${id}.json`)) }
   } catch {
-    // no file yet: a new session.
+    // no file yet, or one that cannot be used: a new session.
+    return { id, saved: fresh() }
   }
-  // a question that an earlier process left open will never be answered.
-  if (saved.asking) saved = core.step(saved, { type: 'merge_answer', id: saved.asking.id, merged: null })
-  return { id, saved }
 }
 
 /** the session in progress; `/clear` and a resume go on under another ID. */

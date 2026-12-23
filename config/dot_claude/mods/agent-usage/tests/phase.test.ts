@@ -200,6 +200,24 @@ describe('the state file', () => {
 })
 
 describe('when something fails', () => {
+  const unusable = {
+    empty: '',
+    'cut off': '{"phase":"review","thre',
+    'not an object': '7',
+    'of another shape': '{"phase":"review","threads":null}',
+    'with an open question of another shape': '{"phase":"delivery","asking":{"id":1,"since":7}}',
+  }
+  for (const [how, text] of Object.entries(unusable)) {
+    test(`a state file that is ${how} starts the session over`, async ($, on) => {
+      const self = world(on)
+      self.files.set(`${STATE}/session-1.json`, { text, mtimeMs: self.clock.now() })
+      expect(await record($, self, 'tool_result')).toBe('planning_research')
+      await edit($)
+      expect(await record($, self, 'tool_result')).toBe('implementation')
+      expect(JSON.parse(self.files.get(`${STATE}/session-1.json`)!.text).phase).toBe('implementation')
+    })
+  }
+
   test('everything passes through unchanged', async ($, on) => {
     const self = world(on)
     self.isBroken = true
