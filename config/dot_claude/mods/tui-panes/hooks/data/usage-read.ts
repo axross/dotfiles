@@ -15,7 +15,7 @@ const BUDGET_MS = 120_000
 const BUDGET_TIMEOUT_MS = 15_000
 
 // lost with a reload, and learned again.
-let heldEffort: { model: string; level: string | undefined } | undefined
+let heldEffort: { model: string; level?: string; saved?: string } | undefined
 let hasReplied = false
 let lastBudgetAt = Number.NEGATIVE_INFINITY
 let isRunningBudget = false
@@ -25,26 +25,40 @@ function baseModel(id: string): string {
   return id.replace(/\[[^\]]*\]$/, '')
 }
 
-export function holdEffort(model: string, level: string | undefined): void {
-  heldEffort = { model: baseModel(model), level }
-}
-
-/** `/model` and `/effort` can save another level, so what was held may be out of date. */
-export async function effortCommanded($: EngineInterface, level?: string): Promise<void> {
-  heldEffort = undefined
-  const model = await $.session.model()
-  if (level !== undefined && EFFORT_LEVELS.includes(level)) holdEffort(model, level)
-  await readModel($)
-}
-
-async function effortOf($: EngineInterface, id: string): Promise<string | undefined> {
-  const model = baseModel(id)
-  if (heldEffort?.model === model) return heldEffort.level
+async function savedEffort($: EngineInterface, model: string): Promise<string | undefined> {
   const forced = await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')
   if (forced !== undefined && EFFORT_LEVELS.includes(forced)) return forced
   const settings = fields(await $.settings.read())
   const saved = fields(fields(settings.modelSettings)[model])
   return optional(saved.effortLevel) ?? optional(settings.effortLevel)
+}
+
+async function holdEffort($: EngineInterface, id: string, level: string | undefined): Promise<void> {
+  const model = baseModel(id)
+  heldEffort = { model, level, saved: await savedEffort($, model) }
+}
+
+async function effortOf($: EngineInterface, id: string): Promise<string | undefined> {
+  const model = baseModel(id)
+  const saved = await savedEffort($, model)
+  // a level saved since then is the person's newer choice.
+  const isHeld = heldEffort?.model === model && heldEffort.saved === saved
+  return isHeld ? heldEffort?.level : saved
+}
+
+export async function requested(
+  $: EngineInterface,
+  model: string,
+  level: string | undefined,
+): Promise<void> {
+  await holdEffort($, model, level)
+  await $.state.set(MODEL, { id: model, effort: level })
+}
+
+export async function readModel($: EngineInterface, typedLevel = ''): Promise<void> {
+  const id = await $.session.model()
+  if (EFFORT_LEVELS.includes(typedLevel)) await holdEffort($, id, typedLevel)
+  await $.state.set(MODEL, { id, effort: await effortOf($, id) })
 }
 
 /** the first reply is what brings the plan's limits, if any. */
@@ -116,11 +130,6 @@ export async function checkBudget($: EngineInterface): Promise<void> {
   } finally {
     isRunningBudget = false
   }
-}
-
-export async function readModel($: EngineInterface, id?: string): Promise<void> {
-  const model = id ?? (await $.session.model())
-  await $.state.set(MODEL, { id: model, effort: await effortOf($, model) })
 }
 
 export async function readUsage($: EngineInterface): Promise<void> {

@@ -2,7 +2,7 @@ import { update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { isActiveAgent } from '../pane/agents-view'
-import { MINUTE_SECONDS } from '../shared/format'
+import { MINUTE_SECONDS, SECOND_MS } from '../shared/format'
 import { fields, optional, string } from '../shared/values'
 import { cacheView } from '../status/cache'
 import { toolCard, treatmentOf } from '../transcript/tool-card'
@@ -15,12 +15,11 @@ import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
 import {
   checkBudget,
-  effortCommanded,
   forgetBudget,
-  holdEffort,
   measured,
   readModel,
   readUsage,
+  requested,
   setReplied,
 } from './usage-read'
 
@@ -73,7 +72,7 @@ async function redrawForTime($: EngineInterface): Promise<void> {
   const { value: usage = null } = await $.state.get(USAGE)
   const { value: isDrawn = false } = await $.state.get(PANE_DRAWN)
   const { value: tab = 'tasks' } = await $.state.get(TAB)
-  const second = Math.floor(now / TICK_MS)
+  const second = Math.floor(now / SECOND_MS)
   const cache = cacheView(usage?.cache, now)
   const parts = [cache?.text, cache?.color]
   if (isDrawn && tab === 'tasks') {
@@ -258,8 +257,7 @@ export function registerData(on: On): void {
   on('turn.step', async function* ($, e, next) {
     if (isCollecting && e.agentId === undefined) {
       // absent for a model that takes none.
-      holdEffort(e.model, e.effort === undefined ? undefined : String(e.effort))
-      await readModel($, e.model)
+      await requested($, e.model, e.effort === undefined ? undefined : String(e.effort))
     }
     const result = yield* next(e)
     if (isCollecting && e.agentId === undefined) {
@@ -286,12 +284,29 @@ export function registerData(on: On): void {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // the picker's key, `/config`, fast mode and a remote switch run no command.
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    const passed = await next(e)
+    if (isCollecting) await $.clock.after(0, () => void readModel($))
+    return passed
+  }).catch(($, e, next) => next(e))
+
+  on('classic.PostCompact', async ($, e, next) => {
+    const passed = await next(e)
+    if (isCollecting) {
+      await $.clock.after(0, async () => {
+        await Promise.all([readCompactions($), readUsage($)])
+      })
+    }
+    return passed
+  }).catch(($, e, next) => next(e))
+
   on('command.run', { command: ['rename', 'model', 'effort'] }, async ($, e, next) => {
     const ran = await next(e)
     if (!isCollecting) return ran
     const level = e.command === 'effort' ? e.args.trim() : undefined
     const isRename = e.command === 'rename'
-    await $.clock.after(0, () => void (isRename ? readName($) : effortCommanded($, level)))
+    await $.clock.after(0, () => void (isRename ? readName($) : readModel($, level)))
     return ran
   }).catch(($, e, next) => next(e))
 }

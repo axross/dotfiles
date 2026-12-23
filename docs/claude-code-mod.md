@@ -34,17 +34,18 @@ The row at the bottom shows, from the left, the model with its version and
 effort, the Git branch and the issue number as a link. On the right it shows the
 prompt cache, context use and plan usage:
 
-The effort is the one of the last request to that model. Before the first one it
-is the level saved for the model in the settings, so a level given only for the
-session, by `--effort` or in the `/model` or `/effort` picker, shows from the
-first request on. With no saved level, the bar shows none until then.
-
 | Part | Meaning |
 | --- | --- |
 | `cache 42m` | Time left before the prompt cache expires: whole minutes from five minutes up, seconds below, then `cold`. Green means more than half of its lifetime is left, yellow more than a fifth, red less. Its gauge shows the time left, unlike the other gauges, which show use. It is left out before the first response and when nothing was cached. |
 | `ctx` | Share of the context window in use. |
 | `5h`, `wk` | Share of the five-hour and weekly plan limits used. |
 | `month $42/$100` | [Monthly budget](#the-monthly-budget), only for an account with no weekly limit. |
+
+The effort is the one that the last request to that model used, or a level saved
+or typed after `/effort` since then. Before the first request it is the level
+saved for the model in the settings. With no saved level, the bar shows none
+until the first request. A level picked for the session only shows from the next
+request on, and so does one given by `--effort`.
 
 The bar always takes one row. In a narrower window it drops parts in this order:
 the gauges for context and plan usage; the version and effort, with the cache
@@ -93,8 +94,8 @@ the outcome. Calls are not grouped, so three reads give three cards.
 - A target that does not fit loses leading folders first, then the word on the
   diff toggle, then its end.
 - The diff toggle opens at most 20 lines, followed by the number left out.
-- `Ctrl+O` shows Claude Code's own rows with everything in them. The mod changes
-  only the drawing; the stored transcript is whole.
+- `Ctrl+O` shows Claude Code's own tool rows with everything in them. Your prompts
+  keep the mod's frame there. The mod changes only the drawing; the stored transcript is whole.
 - With a screen reader, the transcript keeps Claude Code's own rows.
 
 ## The panel, the drawer and the pill
@@ -268,7 +269,7 @@ an interactive terminal session, and drawing never waits for them.
 | Tasks | The main conversation's `TodoWrite` calls. Where a session has the Task tools instead, their calls in the main conversation and its subagents. Kept with the transcript, so a resume brings them back. `/clear` empties the list. |
 | Agents | Each agent's start, activity and end, and Claude Code's agent list every five seconds while one is active. Kept with the transcript. `/clear` drops finished ones. |
 | Context, limits, cost, prompt cache | Claude Code's session usage. |
-| Compactions | Counted from the session's transcript file, so a resume keeps the number. |
+| Compactions | Counted after each compaction and turn from the session's transcript file, so a resume keeps the number. |
 | Branch | `git`, every ten seconds, so a switch made elsewhere shows. |
 | Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so no fsmonitor hook runs, and diffs run no external diff or text conversion. A clean or process filter that the repository's own Git configuration names still runs, as with any `git diff`. |
 | Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |

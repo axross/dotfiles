@@ -435,6 +435,16 @@ describe('compactions', () => {
     expect(await session($, self)).toContain('compacted 3×')
   })
 
+  test('are counted again after `/compact`, which ends no turn', async ($, on) => {
+    on('classic.PostCompact', () => ({}))
+    const self = host(on)
+    await start($, self)
+    self.files.set('/t/session.jsonl', boundary)
+    await $.classic.PostCompact({ trigger: 'manual', compact_summary: '' } as never)
+    await self.clock.settle()
+    expect(await session($, self)).toContain('compacted 1×')
+  })
+
   test('are left out at zero', async ($, on) => {
     const self = host(on)
     await start($, self)
@@ -490,6 +500,33 @@ describe('the effort of the model', () => {
     expect(await bar($)).toContain('Opus 5.6 max')
     self.model = 'claude-sonnet-5-6'
     await command($, 'model', 'sonnet')
+    await self.clock.settle()
+    expect(await bar($)).toContain('Sonnet 5.6 medium')
+  })
+
+  test('stays the last request\'s when a picker closes without a change', async ($, on) => {
+    on('command.run', () => ({ text: '' }))
+    on('turn.step', async function* (_, e) {
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+    })
+    const self = host(on)
+    await start($, self)
+    await step($, 'claude-opus-5-6', 'max')
+    await command($, 'effort')
+    await self.clock.settle()
+    expect(await bar($)).toContain('Opus 5.6 max')
+    self.settings = { modelSettings: { 'claude-opus-5-6': { effortLevel: 'low' } } }
+    await command($, 'effort')
+    await self.clock.settle()
+    expect(await bar($)).toContain('Opus 5.6 low')
+  })
+
+  test('changes with a model switched without a command', async ($, on) => {
+    on('classic.PostModelSwitch', () => ({}))
+    const self = host(on)
+    await start($, self)
+    self.model = 'claude-sonnet-5-6'
+    await $.classic.PostModelSwitch({ source: 'picker' } as never)
     await self.clock.settle()
     expect(await bar($)).toContain('Sonnet 5.6 medium')
   })
