@@ -465,7 +465,9 @@ still counts as planning. For Codex, the usage hook takes the phase in force whe
 the request's usage appears in the log, which Codex writes before the results of
 the calls that the response made. A compaction counts toward the phase in which
 it happens. A command whose effect cannot be read from its text, such as a script
-that writes files, is missed until the next of these events.
+that writes files, is missed until the next of these events. So are a `gh api`
+call that writes, such as one that merges, and a command inside `$(...)` or
+backticks, except in `name=$(...)`.
 
 ### Skills
 

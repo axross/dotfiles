@@ -253,6 +253,9 @@ for (const make of [claude, codex]) {
       'cat > src/a.ts <<EOF\nx\nEOF',
       'git apply ../fix.diff',
       'git add -A && git commit -m "$(cat <<\'EOF\'\nfix: it\n\nbody\nEOF\n)"',
+      'out="$(git commit -m x 2>&1)"',
+      'out=$(cd src && git commit -m x); echo "$out"',
+      'sha=$(git rev-parse HEAD) out=$(printf x | tee src/a.ts)',
     ]) {
       test(`a shell change: ${command.split('\n')[0]}`, async () => {
         const s = start()
@@ -274,6 +277,15 @@ for (const make of [claude, codex]) {
         'python3 build.py',
         'git commit -m x || echo failed',
         'if false; then git commit -m x; fi',
+        // the status is not the substituted command's.
+        'echo "$(git commit -m x)"',
+        'export out=$(git commit -m x)',
+        'out=$(git commit -m x) || echo failed',
+        'out=$(git commit -m x || echo failed)',
+        // quoted text and a heredoc inside one run nothing.
+        'body="$(cat <<\'EOF\'\ngit commit -m x\n$(git commit -m x)\nEOF\n)"',
+        "out=$(echo '$(git commit -m x)')",
+        'n=$((n > 3))',
       ]) {
         await s.shell(command)
         assert.equal(s.phase, PLAN, command)
@@ -757,6 +769,11 @@ describe('asking GitHub and sending', () => {
     assert.deepEqual(await of('gh pr create -t t -b b', 'https://github.com/o/r/pull/7\n'), { target: 'https://github.com/o/r/pull/7' })
     assert.deepEqual(core.pullArgv({ target: '7', repo: 'o/r' }), ['gh', 'pr', 'view', '7', '--repo', 'o/r', '--json', 'state,mergedAt'])
     assert.deepEqual(core.pullArgv({ target: '--web' }), ['gh', 'pr', 'view', '--json', 'state,mergedAt'])
+  })
+
+  test('a pull request created into a variable', async () => {
+    const events = await core.shellEvents('url=$(gh pr create --draft --fill)', { cwd: REPO, env, exists, output: '' })
+    assert.deepEqual(events, [{ type: 'pr_create', draft: true, pr: { dir: REPO } }])
   })
 
   test('merged before the message', () => {

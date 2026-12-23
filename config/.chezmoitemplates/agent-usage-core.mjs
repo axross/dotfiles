@@ -254,7 +254,10 @@ function tokenize(source, from, powershell, home, nested = false) {
   }
   const substitution = start => {
     unsettled()
-    at = tokenize(source, start, powershell, home, true).end
+    const inner = tokenize(source, start, powershell, home, true)
+    at = inner.end
+    // `$(` runs commands, unlike `<(` as read here and the arithmetic `$((`.
+    if (source[start - 2] === '$' && source[start] !== '(') (word.commands ??= []).push(inner.tokens)
   }
   // a variable after `$`: only the home directory is known.
   const variable = () => {
@@ -745,13 +748,18 @@ function gitCommand(args, dir, windows) {
  */
 export function shellActions(script, { shell = 'posix', cwd, env = environment() } = {}) {
   const powershell = shell === 'powershell'
-  const windows = env.windows
   const { tokens } = tokenize(String(script), 0, powershell, env.home)
+  return tokenActions(tokens, cwd ? normalizePath(cwd, env.windows) : null, { powershell, env })
+}
+
+/** `shellActions` of a script's tokens, run in `from`. */
+function tokenActions(tokens, from, { powershell, env }) {
+  const windows = env.windows
   const items = commandsOf(tokens)
   judge(items, powershell)
   const actions = []
   const stack = []
-  let dir = cwd ? normalizePath(cwd, windows) : null
+  let dir = from
   const locate = word => (word && !word.dynamic && word.value !== '' ? resolvePath(dir, word.value, windows) : null)
 
   for (const item of items) {
@@ -774,6 +782,11 @@ export function shellActions(script, { shell = 'posix', cwd, env = environment()
       // `2>&1` and `>&-` copy or close a descriptor.
       if (op === '>&' && /^(?:\d+|-)$/.test(target.value)) continue
       write(target)
+    }
+    // `name=$(commands)` succeeds or fails as the last substitution's commands do.
+    if (!powershell && sure && item.words.every(word => /^[A-Za-z_]\w*\+?=/.test(word.value))) {
+      const inner = item.words.flatMap(word => word.commands ?? []).at(-1)
+      if (inner) actions.push(...tokenActions(inner, dir, { powershell, env }))
     }
 
     const unwrapped = unwrap(item.words, powershell)
