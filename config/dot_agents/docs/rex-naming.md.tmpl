@@ -36,6 +36,8 @@ Before creating anything, follow the [PowerShell 7 setup for `Test-Exit`](#rex-n
 {{ end -}}
 Give every new level a short readable purpose name. For example, use `Checkout` for the Rex session, `Payment failures` for a tab and `Trace retries` for its pane. A tool name, number or path alone is insufficient. This applies to ordinary shells too, including the first tab and pane created together. Keep existing names intact.
 
+When a session, tab or pane is tied to exactly one GitHub issue or Jira ticket, prefix its purpose name with the issue number or ticket key, as in `#<issue number> Payment failures` or `ABC-123 Payment failures`. Decide this for each level on its own when you name it: a level tied to no issue or ticket, or to several, takes no prefix. Once a level is named, do not rename it to add or remove a prefix, even when an issue is opened later or another issue's pane joins its tab. Quote the name in a command, because an unquoted `#` can start a shell comment.
+
 A Rex session groups related work, a tab is a switchable layout, and every pane can run its own shell. Rex uses the following terms and creation commands:
 
 | UI term | CLI term | Creates |

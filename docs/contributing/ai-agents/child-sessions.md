@@ -68,6 +68,19 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 
 Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
 
+### Name prefix decision of 2026-12-22
+
+The maintainer decided, in [axross/dotfiles#95](https://github.com/axross/dotfiles/issues/95),
+that a Rex session, tab or pane tied to exactly one GitHub issue or Jira ticket
+carries the issue number or ticket key in front of its purpose name, so that a
+person can find it by that number or key. A level tied to none or to several
+takes no prefix. A named level is not renamed to add or remove a prefix, so one
+created before its issue, or a shared tab that a second issue's pane joins,
+cannot be found by the newer number. The deployed naming guide writes the GitHub
+form as `#<issue number>`, because the
+[agreement checks](../testing/agreement-checks.md) reject `#` followed by a digit
+in that guide.
+
 ### Routing decisions of 2026-12-21
 
 [Child session models](../../../config/dot_agents/docs/child-session-models.md),
