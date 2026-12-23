@@ -65,8 +65,9 @@ session time.
 
 ## The transcript
 
-Each prompt you type and each tool call has a rounded frame. Claude's replies,
-task notices and messages from agents have none and stay in full.
+Each prompt you type and each tool call has a rounded frame. Claude's replies and
+messages from agents have none and stay in full. [Task notices](#task-notices) and
+[answered questions](#answered-questions) have rows of their own.
 
 A tool call is one card with one line: a state mark, the kind, the target and
 the outcome. Calls are not grouped, so three reads give three cards.
@@ -84,23 +85,84 @@ the outcome. Calls are not grouped, so three reads give three cards.
 | MCP tool | `MCP` | server and tool | `done` |
 | Any other tool | `Tool` | tool name | `done` |
 
-- `AskUserQuestion` and `ExitPlanMode` keep Claude Code's own drawing, so the
-  transcript keeps the decision.
+- `ExitPlanMode` keeps Claude Code's own drawing, so the transcript keeps the
+  decision.
 - `TaskCreate`, `TaskUpdate` and `TodoWrite` get no row, because the panel shows
   the tasks.
 - The marks are `▶` running or in the background, `✓` done, `✗` failed, `■`
   interrupted or stopped, and `⊘` denied. A call counts as denied only when its
   result says so. A command or agent sent to the background shows
-  `in background` until its notice arrives; after a resume, one without a notice
-  shows as stopped.
+  `in background` until a notice ends it; after a resume, one without such a
+  notice shows as stopped. An agent that waits on its own background work has not
+  ended. A task that Claude stops with `TaskStop`, or that you stop in `/tasks`,
+  turns to `stopped`, with or without a notice.
 - A failed call's outcome is its first output line that names an error, or its
   last line. When that does not fit, it moves to a second line of the card.
 - A target that does not fit loses leading folders first, then the word on the
   diff toggle, then its end.
 - The diff toggle opens at most 20 lines, followed by the number left out.
-- `Ctrl+O` shows Claude Code's own tool rows with everything in them. Your prompts
-  keep the mod's frame there. The mod changes only the drawing; the stored transcript is whole.
+- Claude Code folds some calls into one group, which the mod draws as their
+  cards. A group with a failed or interrupted call shows the cards alone, without
+  the `Ran 1 shell command · 1 failed` line, and so without the hook timings,
+  recalled memory or other rows that Claude Code keeps in such a group. A group
+  without one keeps the line when it holds something the cards do not show.
+- `Ctrl+O` shows Claude Code's own tool rows with everything in them, and its own
+  drawing of notices and answers. Your prompts keep the mod's frame there. The mod
+  changes only the drawing; the stored transcript is whole.
 - With a screen reader, the transcript keeps Claude Code's own rows.
+
+### Task notices
+
+A background task reports by a notice, which the mod reads from the wording of
+its summary. The wording is English and undocumented, so a Claude Code update can
+change it. A notice with other wording keeps Claude Code's drawing and is never
+left out. So do the notices of workflows, skills, remote and MCP tasks.
+
+| Notice | Frame | Mark and kind | Outcome |
+| --- | --- | --- | --- |
+| Command, exit code 0 | none | `✓ Run` | `background · done` |
+| Command completed with another code | none | `✓ Run` | `background · exit 1: No matches found` |
+| Command failed | red | `✗ Run` | `background · exit N` |
+| Agent finished | none | `✓ Agent` | `finished · <duration>` |
+| Agent waiting | yellow | `◆ Agent` | `waiting · <duration>` |
+| Agent failed | red | `✗ Agent` | the reason |
+| Agent stopped | grey | `■ Agent` | `stopped by <who>` |
+| Command stopped, reported after a resume | grey | `■ Run` | `stopped` |
+| Command cut off by the end of the last session | grey | `■ Run` | `session ended` |
+| Several commands completed at once | none | `✓ Run` | `background · done` |
+| Monitor event | none | `• Watch` | `event` |
+| Monitor stream ended | none | `• Watch` | `ended` |
+| Monitor script failed | red | `✗ Watch` | `exit N` |
+
+A command's notice shows the first line of the command, and an agent's its
+description, as the launch card does. A monitor's notice, and that of a task
+whose launch the mod did not record, shows the title in the summary; where there
+is none, Claude Code's row stays. A row without a frame starts in the column of
+the text inside a frame.
+
+A success is **left out** when the launch card already shows it: the command
+exited with 0 or the agent finished, the main conversation launched the task, the
+task is recorded as done, no `/clear` or compaction of the main conversation came
+after the launch, and no earlier notice of the task joined the conversation. Any
+other success takes one line, so an agent's finish after a wait or a resumed
+agent's next finish is drawn. A row for several commands is left out only when
+each of them would be. The choice is made once, as the notice joins the
+conversation, and a resume keeps it. The log then does not show when such a task
+finished; the maintainer accepted that.
+
+The mod keeps the launches and these choices with the transcript, at most 50,000
+characters of each, dropping the oldest. A notice whose launch was dropped takes
+the summary's title, and a row whose choice was dropped is drawn again.
+
+### Answered questions
+
+An answered `AskUserQuestion` dialog is one card: each question's header and its
+answer, and a note on its own line as `note: …`. The question's text is left to
+`Ctrl+O`. Where fewer than 16 cells would be left for the answers, each header
+stands above its answer. A dialog closed with Esc is a card with `⊘`, the
+headers and `declined`. An open dialog is Claude Code's own, and so is one that
+resolved itself after idling, asked for another round, got a free response or
+left a question without an answer.
 
 ## The panel, the drawer and the pill
 
@@ -213,9 +275,9 @@ time, model and branch.
 
 The drawer has no frames of its own, because one rounded frame inside another
 looked wrong: a vertical line joins agents, and another joins pull requests.
-While it is open, the mod dims Claude's replies and draws its own cards and
-prompts darker. The prompt and the rows Claude Code draws, such as notices, stay
-bright.
+While it is open, the mod dims Claude's replies and draws its own cards, notices
+and prompts darker. The prompt and the rows Claude Code draws, such as slash
+command output, stay bright.
 
 ## The task tools and Claude Code's own lists
 
@@ -332,5 +394,10 @@ iPhone, whether a link opens on the device that was tapped, the drawing on
 `pbmb` and `axpc`, including the Powerline glyphs, and the monthly budget on an
 account with no weekly limit, which stand-ins cover
 ([Claude checks](./contributing/testing/claude-checks.md#claude-settings-hooks-and-budget-script)).
+Nor is there a record of these: a failed agent's or a failed monitor's notice,
+whose wording was read in stored sessions and not seen reaching a hook; what an
+agent stopped in `/tasks` raises; whether a command launched before `/clear`
+reports to the conversation after it; and whether a resumed session gives a
+dismissed question the same output.
 When one is checked, record the result here with the machine, date and Claude
 Code version.
