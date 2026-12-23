@@ -6,6 +6,7 @@
   mark positions while a command is classified:
     \x01  a line that a rule classified, followed by "<class>:<action>"
     \x02  the PowerShell call operator
+    \x03  sc.exe in PowerShell, which is not the alias "sc"
     \x06  the start of a command substitution
     \x07  the boundary between the command and its substitutions
   Every one of them is removed from the command before it is read.
@@ -15,7 +16,7 @@
   A shell that runs a quoted script: its command line up to the quote, then
   what may follow the closing quote, such as the script's own arguments.
 */ -}}
-{{- $wrapper := `(^|[;&|({\n])[ \t]*(?:(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n;&|"']*|env|sudo|nohup|exec|time|timeout[ \t]+[0-9.]+[smhd]?)[ \t]+)*(?:[^ \t\n;&|"']*[/\\])?(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?(?:[ \t]+(?:-[-A-Za-z]+|/[A-Za-z])(?:[ \t]+[A-Za-z]+)?)*?[ \t]+(?:-[A-Za-z]*c|-(?i:command)|/[cCkK])[ \t]+` -}}
+{{- $wrapper := `(^|[;&|({\n])[ \t]*(?:(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n;&|"'<>]*|env|sudo|nohup|exec|time|timeout[ \t]+[0-9.]+[smhd]?)[ \t]+)*(?:[^ \t\n;&|"']*[/\\])?(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?(?:[ \t]+(?:-[-A-Za-z]+|/[A-Za-z])(?:[ \t]+[A-Za-z]+)?)*?[ \t]+(?:-[A-Za-z]*c|-(?i:command)|/[cCkK])[ \t]+` -}}
 {{- $wrapperEnd := `(?:[ \t]+(?:[^ \t\n;&|()<>"'0-9][^ \t\n;&|()<>"']*|"[^"\n]*"|'[^'\n]*'))*[ \t]*($|[;&|)}\n]|[0-9]*[<>])` -}}
 
 {{- /*
@@ -69,27 +70,41 @@
 {{- $liftPs := printf `"%s(?:%s)?(?:%s)?%s\$*"|((?:^|[\s;&|(){}])#[^\n]*|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*'|\x60[\s\S])` $onePs $onePs $onePs $textPs -}}
 {{- $leftoverPs := printf `(%s)(?:<#|@["']|--%%)` $scanPs -}}
 
-{{- /* Words that run another command, with the options that take a value. */ -}}
-{{- $assignment := `[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*` -}}
-{{- $env := printf `env(?:[ \t]+(?:(?:-[uCSP]|--unset|--chdir)[ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*` $assignment -}}
-{{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n]+|-[^ \t\n]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n]+|-[^ \t\n]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n]+|-[^ \t\n]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n]+|[ \t]+[^- \t\n][^ \t\n]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run|\x02?(?i:cmd)(?:\.exe)?(?:[ \t]+/[A-Za-z](?::[^ \t\n]+)?)*?[ \t]+/[cCkK])` $env $assignment -}}
+{{- /*
+  words that run another command, with the options that take a value. no value
+  holds "<" or ">": a redirection written against it would otherwise be taken
+  with it, and leave its target's file name in the place of the command.
+*/ -}}
+{{- $assignment := `[A-Za-z_][A-Za-z0-9_]*=[^ \t\n<>]*` -}}
+{{- $env := printf `env(?:[ \t]+(?:(?:-[uCSP]|--unset|--chdir)[ \t]+[^ \t\n<>]+|-[^ \t\n<>]*|%s))*` $assignment -}}
+{{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n<>]+|-[^ \t\n<>]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n<>]+|-[^ \t\n<>]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n<>]+|-[^ \t\n<>]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n<>]+|-[^ \t\n<>]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n<>]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n<>]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n<>]+|[ \t]+[^- \t\n<>][^ \t\n<>]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run|\x02?(?i:cmd)(?:\.exe)?(?:[ \t]+/[A-Za-z](?::[^ \t\n<>]+)?)*?[ \t]+/[cCkK])` $env $assignment -}}
 
 {{- /* Tools that deploy, which may carry a version, as in wrangler@latest. */ -}}
 {{- $deployer := `(?:vercel|wrangler|firebase|flyctl|fly)(?:@[^ \t\n<>]+)?` -}}
 {{- $deploys := printf `%s(?:[ \t]+--)?[ \t]+(?:(?:pages|versions)[ \t]+)?(?:deploy|publish)` $deployer -}}
+{{- /*
+  options that a deploy tool takes before its subcommand. only listed options
+  take the next word as their value, so an app that is named "deploy" is not
+  read as the subcommand.
+*/ -}}
+{{- $deployOptions := printf `(?m)^(%s)(?:[ \t]+(?:(?:-a|--app|-c|--config|-e|--env|-P|--project|-t|--token|--access-token|-S|--scope|-A|--local-config|--cwd|--only|--profile)(?:[ \t]+|=)[^ \t\n<>]+|--[A-Za-z][A-Za-z0-9-]*=[^ \t\n<>]*|-y|--yes|--debug|--verbose|--json|--non-interactive|-f|--force|--no-color|--prebuilt))+([ \t]|$)` $deployer -}}
+{{- /* test, lint and build tools that pnpm, yarn or bunx can run by name. */ -}}
+{{- $direct := `(?:jest|vitest|playwright|eslint|stylelint|prettier|biome|tsc|vite|next)` -}}
 {{- $script := `(?:npm|pnpm|yarn|bun)[ \t]+run(?:-script)?[ \t]+` -}}
 
 {{- /*
   class: 1 publish or push, 2 commit, 3 delete or change, 4 test or build,
-  6 inspect, 7 read, 8 shell builtin. Class 5 is a line that no rule matches.
-  A rule matches the start of one command line; earlier rules win.
+  6 inspect, 7 read, 8 shell builtin. class 5 is a line that no rule matches.
+  a rule matches the start of one command line; earlier rules win. a fourth
+  element limits a rule to PowerShell, for an alias that names another program
+  in a POSIX shell.
 */ -}}
 {{- $rules := list
   (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)`)
 
   (list "4" "build.run" (printf `%s(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?` $deploys))
   (list "6" "package.inspect" `(?:npm|pnpm|yarn|cargo)(?:[ \t]+npm)?[ \t]+publish(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?`)
-  (list "4" "lint.run" (printf `%s(?:deploy|publish|release)(?::[^ \t\n<>]*)?:(?:check|dry-run)` $script))
+  (list "4" "lint.run" (printf `(?:%s|(?:pnpm|yarn)[ \t]+)(?:deploy|publish|release)(?::[^ \t\n<>]*)?:(?:check|dry-run)` $script))
   (list "4" "build.run" `make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:-n|--dry-run)(?:[ \t]+[^ \t\n<>]+)*`)
 
   (list "1" "git.push" `git[ \t]+push`)
@@ -112,8 +127,8 @@
   (list "1" "container.push" `docker[ \t]+(?:compose[ \t]+)?push|docker[ \t]+(?:(?:compose|buildx)[ \t]+)?(?:build|bake)[ \t](?:.*[ \t])?--push`)
   (list "1" "app.deploy" (printf `%s|vercel(?:@[^ \t\n<>]+)?[ \t]+.*--prod.*` $deploys))
   (list "1" "app.deploy" `vercel(?:@[^ \t\n<>]+)?(?:[ \t]+(?:--prod|--yes|-y|--force|--prebuilt|--public|--no-wait|--logs|--(?:archive|target)=[^ \t\n<>]+))*[ \t]*(?:[<>][^\n]*)?$`)
-  (list "1" "app.deploy" (printf `%sdeploy(?::[^ \t\n<>]*)?|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+deploy` $script))
-  (list "1" "package.publish" (printf `%s(?:publish|release)(?::[^ \t\n<>]*)?|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:publish|release)` $script))
+  (list "1" "app.deploy" (printf `%sdeploy(?::[^ \t\n<>]*)?|yarn[ \t]+deploy(?::[^ \t\n<>]*)?|pnpm[ \t]+deploy:[^ \t\n<>]+|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+deploy` $script))
+  (list "1" "package.publish" (printf `%s(?:publish|release)(?::[^ \t\n<>]*)?|(?:pnpm|yarn)[ \t]+(?:release(?::[^ \t\n<>]*)?|publish:[^ \t\n<>]+)|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:publish|release)` $script))
   (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[dFT][^ \t\n]+|-[A-Za-z]*[dFT]|--data|--data-raw|--data-binary|--data-urlencode|--form|--form-string|--json|--upload-file)(?:[ \t=@$]|$)).*`)
   (list "1" "http.write" `(?i:invoke-restmethod|invoke-webrequest|irm|iwr)[ \t].*(?i:-me[a-z]*)(?:[ \t]+|:[ \t]*)(?i:post|put|patch|delete).*`)
 
@@ -157,12 +172,14 @@
   (list "3" "file.delete" `rm|rmdir|trash|unlink|shred|(?i:remove-item|ri|del|erase|rd)`)
   (list "3" "file.move" `mv|(?i:move-item|rename-item|mi|ren)`)
   (list "3" "file.copy" `cp|rsync|scp|ditto|(?i:copy-item|cpi)`)
-  (list "3" "file.create" `mkdir|touch|mktemp|(?i:new-item|ni|md)`)
+  (list "3" "file.create" `mkdir|touch|mktemp|(?i:new-item|md)`)
+  (list "3" "file.create" `(?i:ni)` "ps")
   (list "3" "file.link" `ln`)
   (list "3" "file.chmod" `chmod|chown|chgrp|xattr|icacls`)
   (list "3" "file.edit" `sed[ \t]+(?:.*[ \t])?(?:-[A-Za-z]*i[^ \t]*|--in-place[^ \t]*)`)
   (list "3" "file.edit" `perl[ \t]+-[A-Za-z]*i[^ \t]*|patch|apply_patch|yq[ \t]+(?:.*[ \t])?-i`)
-  (list "3" "file.write" `tee|(?:cat|echo|printf)(?:[ \t].*)?>.*|(?i:set-content|add-content|out-file|sc|ac)`)
+  (list "3" "file.write" `tee|(?:cat|echo|printf)(?:[ \t].*)?>.*|(?i:set-content|add-content|out-file)`)
+  (list "3" "file.write" `(?i:sc|ac)` "ps")
 
   (list "6" "package.inspect" `brew[ \t]+(?:list|info|search|outdated|deps)|(?:npm|pnpm|yarn)[ \t]+(?:ls|list|view|info|outdated|why)|winget[ \t]+(?:list|show|search)|pip3?[ \t]+(?:list|show)`)
   (list "4" "lint.run" `winget[ \t]+configure[ \t]+validate`)
@@ -202,7 +219,8 @@
   (list "4" "build.run" `(?:go|cargo|swift|dotnet|flutter|vite|next|mise[ \t]+run)[ \t]+build|make|ninja|cmake|gradle|gradlew|mvn|tsc|xcodebuild`)
 
   (list "6" "http.read" `curl|wget|(?i:invoke-restmethod|invoke-webrequest|irm|iwr)`)
-  (list "6" "code.search" `rg|grep|egrep|fgrep|ag|fd|find|mdfind|findstr|(?i:select-string|sls)`)
+  (list "6" "code.search" `rg|grep|egrep|fgrep|ag|fd|find|mdfind|findstr|(?i:select-string)`)
+  (list "6" "code.search" `(?i:sls)` "ps")
   (list "6" "file.list" `ls|tree|eza|(?i:get-childitem|gci|dir|get-item|gi)`)
   (list "6" "system.inspect" `which|command[ \t]+-[vV]|type|uname|sw_vers|date|whoami|id|printenv|df|du|stat|file|hostname|sysctl|where\.exe|(?i:get-command|gcm|get-service|get-scheduledtask|get-ciminstance|get-acl|get-date|get-module)`)
 
@@ -615,8 +633,9 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "[{}]", "\n") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], ";;|;|\\||&", "\n") where log.cache["c"] != nil`,
 
-      // Strip what precedes the command word: keywords, assignments, wrappers.
-      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|time(?:[ \\t]+-p)?(?:[ \\t]+|$)|(?:if|then|elif|else|while|until|do|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n]*))*[ \\t]*", "") where log.cache["posix"] == true`,
+      // strip what precedes the command word: keywords, assignments, wrappers.
+      // an assignment ends at a redirection, which stays.
+      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|time(?:[ \\t]+-p)?(?:[ \\t]+|$)|(?:if|then|elif|else|while|until|do|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n<>]*))*[ \\t]*", "") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(?im)^(?:[ \\t]*(?:\\$[A-Za-z0-9_:.\\[\\]]+[ \\t]*[-+*/]?=|[(!]|(?:if|elseif|else|while|until|do|try|finally|catch|return)(?:[ \\t]+|$)|(?:if|elseif|while)\\())*[ \\t]*", "") where log.cache["ps"] == true`,
 
       // Reduce a path to the file name, then strip the words that run another
@@ -625,16 +644,22 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "(?m)^[^ \\t\\n\\x01\\x02\\x07<>=]*/([^ \\t\\n/<>]+)", "${1}") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^(\\x02?)(?:[^ \\t\\n\\x07$\\[@<>=][^ \\t\\n\\x07<>=]*)?[\\\\/]([^ \\t\\n\\\\/<>]+)", "${1}${2}") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], {{ printf `(?m)^%s[ \t]+([^- \t\n=<>][^ \t\n=<>]*(?:[ \t]|$))` $prefix | quote }}, "${1}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n]*(?:[ \\t]+|$))+", "") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n<>]*(?:[ \\t]+|$|([<>])))+", "${1}") where log.cache["posix"] == true`,
 {{- end }}
       `replace_pattern(log.cache["c"], "(?m)(?:[ \\t]*[)}])+[ \\t]*$", "") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)[ \\t]+$", "") where log.cache["c"] != nil`,
 
-      // Drop options ahead of subcommands.
+      // drop options ahead of subcommands. sc.exe keeps its extension, which
+      // tells it apart from the alias.
+      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)((?i:sc\\.exe)(?:[ \\t]|$))", "${1}\x03${2}") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^(\\x02?[A-Za-z0-9_.-]+)\\.(?i:exe|cmd|bat)([ \\t]|$)", "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^git(?:[ \\t]+(?:-C|-c|--git-dir|--work-tree|--namespace)[ \\t]+[^ \\t\\n]+|[ \\t]+(?:--git-dir|--work-tree)=[^ \\t\\n]+|[ \\t]+(?:--no-pager|--no-optional-locks|-P|--literal-pathspecs))+", "git") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^gh(?:[ \\t]+(?:-R|--repo)[ \\t]+[^ \\t\\n]+)+", "gh") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^(npm|pnpm|yarn)(?:[ \\t]+(?:--prefix|--dir|-C|--filter|--workspace)(?:[ \\t]+|=)[^ \\t\\n]+|[ \\t]+(?:-s|--silent|-r|--recursive))+", "${1}") where log.cache["c"] != nil`,
+      // the same short option takes a value in one package manager and none in
+      // another.
+      `replace_pattern(log.cache["c"], "(?m)^npm(?:[ \\t]+(?:--prefix|--dir|-C|--filter|--workspace|-w)(?:[ \\t]+|=)[^ \\t\\n<>]+|[ \\t]+(?:-s|--silent|-r|--recursive))+", "npm") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "(?m)^pnpm(?:[ \\t]+(?:--prefix|--dir|-C|--filter|-F|--workspace)(?:[ \\t]+|=)[^ \\t\\n<>]+|[ \\t]+(?:-s|--silent|-r|--recursive|-w|--workspace-root))+", "pnpm") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "(?m)^yarn(?:[ \\t]+(?:--prefix|--dir|-C|--filter|--workspace)(?:[ \\t]+|=)[^ \\t\\n<>]+|[ \\t]+(?:-s|--silent|-r|--recursive))+", "yarn") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^(make|mise)(?:[ \\t]+(?:-C|--directory)[ \\t]+[^ \\t\\n]+|[ \\t]+-j[0-9]*)+", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^docker[ \\t]+compose(?:[ \\t]+(?:-f|-p|--file|--project-name|--profile)[ \\t]+[^ \\t\\n]+)+", "docker compose") where log.cache["c"] != nil`,
 
@@ -643,21 +668,24 @@ otelcol.processor.transform "normalize" {
 
       // The call operator, and PowerShell lines that are expressions.
       `replace_pattern(log.cache["c"], "(?m)^\\x02([^$ \\t\\n])", "${1}") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+(%s(?:[ \t<>]|$))` $deployer | quote }}, "${1}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+((?:%s|%s)(?:[ \t<>]|$))` $deployer $direct | quote }}, "${1}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], {{ $deployOptions | quote }}, "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^[$\\[@0-9,+*=-][^\\n]*$", "") where log.cache["ps"] == true`,
+      // input redirections first, so that an output after one is still seen.
+      `replace_pattern(log.cache["c"], "(?m)^(?:[0-9]*<[ \\t]*[^ \\t\\n<>]+[ \\t]*)+", "") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^[0-9]*>[^\\n]*$", "\x013:file.write") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(?m)^(?:[0-9]*<[ \\t]*[^ \\t\\n]+[ \\t]*)+", "") where log.cache["posix"] == true`,
 
-      // Classify each line.
+      // classify each line.
 {{- range $rules }}
-      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t<>][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t<>][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where {{ if gt (len .) 3 }}log.cache["ps"] == true{{ else }}log.cache["c"] != nil{{ end }}`,
 {{- end }}
 
       // The highest class present names the call. Class 5 is a line that no rule
       // matched, in the command or in a substitution.
       `set(log.cache["main"], log.cache["c"]) where log.cache["c"] != nil`,
       `replace_pattern(log.cache["main"], "(?s)\\x07.*$", "") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["main"], "\\x03((?i:sc))\\.(?i:exe)", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "\\x07", "") where log.cache["c"] != nil`,
 {{- range list "1" "2" "3" "4" }}
       `set(log.cache["action"], ExtractPatterns(log.cache["c"], "(?m)^\\x01{{ . }}:(?P<a>[a-z._-]+)$")["a"]) where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^\\x01{{ . }}:")`,
