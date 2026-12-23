@@ -107,6 +107,7 @@
   "ambient-suggestions-enabled" true
   "keepRemoteControlAwakeWhilePluggedIn" true "preventSleepWhileRunning" true
   "composerEnterBehavior" "cmdAlways" "show-context-window-usage" true
+  "worktree-auto-cleanup-enabled" false
   "appearanceLightCodeThemeId" "github" "appearanceDarkCodeThemeId" "github"
   "codeFontSize" 14 -}}
 {{- $_ := mergeOverwrite $desktop $preferences -}}

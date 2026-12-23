@@ -175,6 +175,7 @@ The modifier manages these common preferences:
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
+| Desktop worktrees | `worktree-auto-cleanup-enabled` is false, so Codex Desktop's automatic worktree cleanup is off; its archive clean-up is separate ([why](./contributing/ai-agents/child-sessions.md#worktree-location-decision-of-2026-12-22)). |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 
