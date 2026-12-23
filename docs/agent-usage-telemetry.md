@@ -428,7 +428,7 @@ The main conversation starts in `planning_research` and moves as follows:
 
 | To | When |
 | --- | --- |
-| `implementation` | from any phase, at a change: an edit of a file inside a Git work tree, outside temporary and agent-memory folders; a shell command that writes such a file; a `git commit` that succeeds; or the start of an `implementer` |
+| `implementation` | from any phase, at a change: an edit of a file inside a Git work tree, outside temporary and agent-memory folders; a shell command that writes such a file; a `git commit` that succeeds, wherever it is made; or the start of an `implementer` |
 | `review` | from `implementation`, when a `reviewer` starts or a pull request is created as a draft; from `planning_research`, when the session reads a pull request's diff, checks it out or posts a review on it |
 | `delivery` | from any phase, when a pull request is created ready, marked ready or merged |
 | `planning_research` | after a `delivery`, at the next message that a person sends, even if a later fix moved the phase to `implementation` meanwhile; and at `/clear` |

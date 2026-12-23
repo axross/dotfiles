@@ -798,7 +798,7 @@ export function shellActions(script, { shell = 'posix', cwd, env = environment()
       const git = gitCommand(args, dir, windows)
       const flags = parseArguments(git.args, ['-m', '-F', '-C', '-c', '--message', '--file', '--author', '--date', '--directory'])
       if (git.sub === 'commit' && sure && !flags.has('--dry-run', '--help', '-h', '--short', '--porcelain')) {
-        actions.push(prune({ op: 'commit', dir: git.dir ?? undefined }))
+        actions.push({ op: 'commit' })
       }
       if (git.sub === 'apply' && sure && git.dir && !flags.has('--check', '--stat', '--numstat', '--summary', '--cached', '--help')) {
         actions.push({ op: 'write', path: git.dir, isDir: true })
