@@ -131,11 +131,26 @@ async function apply($: EngineInterface, events: Event[]): Promise<void> {
   await save($, now)
 }
 
+/** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
+async function findGh($: EngineInterface): Promise<string> {
+  const { home, windows } = await onMachine($)
+  const data = windows ? (await $.env.get('LOCALAPPDATA')) || `${home}/AppData/Local` : `${home}/.local/share`
+  const install = `${data}/mise/installs/gh/latest`
+  const found = await $.fs.list(install).catch(() => [])
+  // macOS's release archive keeps a folder of its own inside the install.
+  for (const folder of ['', ...found.map(entry => `${entry.name}/`)]) {
+    const path = `${install}/${folder}bin/gh${windows ? '.exe' : ''}`
+    if (await exists($, path)) return path
+  }
+  return 'gh'
+}
+
 async function ask($: EngineInterface, question: Question): Promise<void> {
   let merged: boolean | null = null
   try {
     const cwd = question.pr.dir ?? (await $.session.cwd())
-    const ran = await $.process.run(core.pullArgv(question.pr), { cwd, timeoutMs: ASK_TIMEOUT_MS })
+    const [, ...args] = core.pullArgv(question.pr)
+    const ran = await $.process.run([await findGh($), ...args], { cwd, timeoutMs: ASK_TIMEOUT_MS })
     if (ran.exitCode === 0) merged = core.mergedBefore(ran.stdout, question.at)
   } catch {
     // no gh, or no answer in time.

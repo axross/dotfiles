@@ -220,6 +220,17 @@ function run(ctx, [program, ...args], { cwd, timeout }) {
   })
 }
 
+/** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
+function findGh({ home, windows }) {
+  const data = windows ? process.env.LOCALAPPDATA || `${home}/AppData/Local` : `${home}/.local/share`
+  const install = `${data}/mise/installs/gh/latest`
+  // macOS's release archive keeps a folder of its own inside the install.
+  const paths = ['.', ...list(install).map(entry => entry.name)].map(folder =>
+    path.join(install, folder, 'bin', windows ? 'gh.exe' : 'gh'),
+  )
+  return paths.find(one => fs.existsSync(one)) ?? 'gh'
+}
+
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
@@ -501,7 +512,8 @@ async function answerQuestion(ctx, state, cwd, cutoff) {
   let merged = null
   // nothing that is sent can depend on the answer about an old message.
   if (question.at >= cutoff) {
-    const stdout = await run(ctx, core.pullArgv(question.pr), { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT })
+    const [, ...args] = core.pullArgv(question.pr)
+    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT })
     if (stdout !== null) merged = core.mergedBefore(stdout, question.at)
   }
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })

@@ -485,6 +485,16 @@ describe('the message after a person merged', () => {
     assert.equal(phases(w).next_task, 'planning_research')
   })
 
+  test("asks mise's gh where no gh is on PATH", { skip: process.platform === 'win32' }, async t => {
+    const merged = new Date(Date.now() - HOUR).toISOString()
+    const { w, session: one } = await session(t, 'exit 1')
+    const bin = path.join(w.env.HOME, '.local/share/mise/installs/gh/latest/gh_1.0.0_macOS_arm64/bin')
+    fs.mkdirSync(bin, { recursive: true })
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '{"state":"MERGED","mergedAt":"${merged}"}'\n`, { mode: 0o755 })
+    await w.run('Stop', one)
+    assert.equal(phases(w).after_merge, 'delivery')
+  })
+
   test('plans when GitHub does not answer in three seconds', { skip: process.platform === 'win32' }, async t => {
     const { w, session: one } = await session(t, 'exec sleep 20')
     const result = await w.run('Stop', one)

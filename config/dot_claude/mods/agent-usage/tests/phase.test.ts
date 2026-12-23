@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { answered, call, edit, record, request, say, shell, STATE, world } from './world'
+import { answered, call, edit, HOME, record, request, say, shell, STATE, world } from './world'
 
 describe('the phase of a record', () => {
   test('a request whose record comes after its tool calls keeps the phase it was sent in', async ($, on) => {
@@ -92,6 +92,14 @@ describe('the message after a delivery', () => {
     expect(await record($, self, 'user_prompt')).toBe('delivery')
     await say($, self)
     expect(await record($, self, 'user_prompt')).toBe('planning_research')
+  })
+
+  test("asks mise's gh by its full path where it is installed", async ($, on) => {
+    const gh = `${HOME}/.local/share/mise/installs/gh/latest/gh_1.0.0_macOS_arm64/bin/gh`
+    const self = world(on, { files: { [gh]: '' } })
+    await delivered($, self)
+    await say($, self)
+    expect(self.runs.map(argv => argv[0])).toEqual([gh])
   })
 
   test('does not wait for gh, and a request sent meanwhile takes the answer', async ($, on) => {

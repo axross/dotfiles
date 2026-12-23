@@ -987,6 +987,10 @@ The records and the counts made from them have these limits:
 - A person's merge is learned only from `gh`, as [Phases](#phases) says. On
   Codex the hook asks when it reads the log, after the message, and compares the
   time of the merge with the time of the message.
+- The mod and the usage hook run mise's `gh` from its `latest` install, else the
+  `gh` on PATH. With neither, or with `gh` logged out, the message after a merge
+  starts `planning_research`. They run `git` from PATH, and without it a skill
+  file record, and a record of the usage hook, has no `repository`.
 - A request that Claude Code makes on the side, outside a turn, takes the phase
   of the thread's last request.
 - A skill preloaded into a subagent is counted for the first subagent that then
