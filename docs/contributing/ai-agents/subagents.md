@@ -60,22 +60,8 @@ a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
 `-b` hashes the bytes as they are and puts `*` before each path on every platform; without it, the mode and that mark
-depend on the platform.
-
-A checkout made before the attribute existed can keep CRLF: Git does not rewrite an unchanged file, and `git status`
-reports nothing. Where `git ls-files --eol .claude/agents .codex/agents` shows `w/crlf`, in a linked worktree too,
-update that checkout to a revision that has the attribute and run this from its root:
-
-```bash
-changes=$(git status --porcelain --untracked-files=no -- .claude/agents .codex/agents) &&
-  test -z "$changes" &&
-  git ls-files -z -- .claude/agents .codex/agents | xargs -0 rm -- &&
-  git checkout -- .claude/agents .codex/agents
-```
-
-It removes nothing when `git status` fails or a tracked definition has an uncommitted change. If only the last command
-fails, for example on a leftover `index.lock`, the six files stay deleted: clear the cause and run
-`git checkout -- .claude/agents .codex/agents`.
+depend on the platform (observed with `shasum` 6.04 and Git 2.56.1 on `axpc`). A checkout made before the attribute
+existed may need a [one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
 
 Host syntax differs in every pair's front matter. The Claude Code files give `model: sonnet` and an `effort`. The Codex
 files give `model_reasoning_effort` and, except for the `reviewer`, `model = "gpt-6.1-sol"`. The Codex `reviewer` names
@@ -110,6 +96,24 @@ The adopted definitions differ as follows:
     message no other actor" paragraph (no starting or messaging of sessions, agents or MCP session tools, and no
     `SendMessage`) and its post-push posting exception. It tells the Codex reviewer never to post, and it adds the
     host-enforcement wording that the Codex `investigator` also carries.
+
+### Refresh a checkout that still has CRLF definitions
+
+A checkout made before the attribute existed can keep CRLF: Git does not rewrite an unchanged file, and `git status`
+reports nothing. Where `git ls-files --eol .claude/agents .codex/agents` shows `w/crlf`, in a linked worktree too,
+update that checkout to a revision that has the attribute and run this from its root:
+
+```bash
+changes=$(git status --porcelain --untracked-files=no -- .claude/agents .codex/agents) &&
+  test -z "$changes" &&
+  git ls-files -z -- .claude/agents .codex/agents | xargs -0 rm -- &&
+  git checkout -- .claude/agents .codex/agents
+```
+
+It removes nothing when `git status` fails or a tracked definition has an uncommitted change. That second refusal prints
+nothing, so run the [hash command](#differences-between-the-two-definitions) afterwards. If `rm` or `git checkout` fails,
+for example on a file another program holds open or on a leftover `index.lock`, definitions can stay deleted: clear the
+cause, run `git checkout -- .claude/agents .codex/agents`, then run the block again.
 
 ## Host boundaries
 
