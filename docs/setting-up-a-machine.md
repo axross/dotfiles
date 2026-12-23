@@ -118,7 +118,9 @@ managed separately through explicit CLI commands.
    need it to read and move an issue's Project status
    ([issue metadata](./contributing/ai-agents/issue-metadata.md)). A machine
    set up earlier needs this too.
-6. Start an agent session, then [check the result](#check-the-result).
+6. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
+   Until then nothing is collected, and neither tool reports that.
+7. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
 before starting the new shell. Claude's hook needs mise and its status line

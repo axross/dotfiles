@@ -273,7 +273,8 @@ are patterns, not a shell parser, so an unusual command can get a less specific
 action.
 
 An output redirect counts as `file.write` only after `cat`, `echo` or `printf`,
-or without a command. `jq . a.json > b.json` or `git diff > change.patch` keeps
+or without a command. In PowerShell it also counts after `Write-Output`, a
+string or a variable. `jq . a.json > b.json` or `git diff > change.patch` keeps
 its `inspect` action, so a count of `action_impact` `change` misses such writes.
 
 A command substitution inside double quotes sets the action like one without
@@ -335,15 +336,19 @@ count by (agent) (
 A command that outlasts its first wait, 10 seconds by default, is a `running`
 call with a `process_id`. Its exit code comes with a later `shell.input` call of
 the same `thread_id` and `process_id`. The result has one row for each command
-that finished; the value is not meaningful.
+that finished; the value is not meaningful. Codex can, rarely, give two long
+commands in one thread the same `process_id`. Both outcomes then appear under
+one of the two actions.
 
 ```logql
 sum by (thread_id, process_id, outcome) (
   count_over_time({service_name="agent-usage-codex"} | event="tool.call" | action="shell.input" | outcome=~"success|failure" | process_id!="" | keep thread_id, process_id, outcome [$__range])
 )
 * on (thread_id, process_id) group_left (action, action_impact)
-sum by (thread_id, process_id, action, action_impact) (
-  count_over_time({service_name="agent-usage-codex"} | event="tool.call" | outcome="running" | action!="shell.input" | process_id!="" | keep thread_id, process_id, action, action_impact [$__range])
+topk by (thread_id, process_id) (1,
+  sum by (thread_id, process_id, action, action_impact) (
+    count_over_time({service_name="agent-usage-codex"} | event="tool.call" | outcome="running" | action!="shell.input" | process_id!="" | keep thread_id, process_id, action, action_impact [$__range])
+  )
 )
 ```
 

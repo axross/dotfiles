@@ -192,6 +192,7 @@
   (list "3" "file.edit" `perl[ \t]+-[A-Za-z]*i[^ \t]*|patch|apply_patch|yq[ \t]+(?:.*[ \t])?-i`)
   (list "3" "file.write" `tee|(?:cat|echo|printf)(?:[ \t].*)?>.*|(?i:set-content|add-content|out-file)`)
   (list "3" "file.write" `(?i:sc|ac)` "ps")
+  (list "3" "file.write" `(?i:write-output|write)(?:[ \t].*)?>.*` "ps")
 
   (list "6" "package.inspect" `brew[ \t]+(?:list|info|search|outdated|deps)|(?:npm|pnpm|yarn)[ \t]+(?:ls|list|view|info|outdated|why)|winget[ \t]+(?:list|show|search)|pip3?[ \t]+(?:list|show)`)
   (list "4" "lint.run" `winget[ \t]+configure[ \t]+validate`)
@@ -844,6 +845,8 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+((?:%s|%s)(?:[ \t<>]|$))` $deployer $direct | quote }}, "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], {{ $deployOptions | quote }}, "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["is_powershell"] == true`,
+      // a value sent to a file is a write.
+      `replace_pattern(log.cache["c"], "(?m)^\\$[A-Za-z0-9_:.]*(?:\\[[^\\]\\n]*\\])?[ \\t]*[0-9*]*>[^\\n]*$", "\x013:file.write") where log.cache["is_powershell"] == true`,
       // a value on its own, but not a program such as 7z.
       `replace_pattern(log.cache["c"], "(?m)^(?:[$\\[@,+*=-]|[0-9]+\\.\\.|(?:0[xX][0-9A-Fa-f]+|[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[dDlL]?(?:[kKmMgGtTpP][bB])?(?:[^A-Za-z0-9_.\\n]|$))[^\\n]*$", "") where log.cache["is_powershell"] == true`,
       // input redirections first, so that an output after one is still seen.
