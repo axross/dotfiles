@@ -127,6 +127,7 @@ left out. So do the notices of workflows, skills, remote and MCP tasks.
 | Agent waiting | yellow | `◆ Agent` | `waiting · <duration>` |
 | Agent failed | red | `✗ Agent` | the reason |
 | Agent stopped | grey | `■ Agent` | `stopped by <who>` |
+| Command you stopped in `/tasks` | grey | `■ Run` | `stopped by the user` |
 | Command stopped, reported after a resume | grey | `■ Run` | `stopped` |
 | Command cut off by the end of the last session | grey | `■ Run` | `session ended` |
 | Several commands completed at once | none | `✓ Run` | `background · done` |
@@ -137,7 +138,8 @@ left out. So do the notices of workflows, skills, remote and MCP tasks.
 A command's notice shows the first line of the command, and an agent's its
 description, as the launch card does. A monitor's notice, and that of a task
 whose launch the mod did not record, shows the title in the summary; where there
-is none, Claude Code's row stays. A row without a frame starts in the column of
+is none, Claude Code's row stays. It also stays for a stop in `/tasks` whose task
+the mod did not record as a command. A row without a frame starts in the column of
 the text inside a frame.
 
 A success is **left out** when the launch card already shows it: the command
@@ -390,14 +392,19 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 ## Not checked
 
 No check of the following is recorded here: the keys and taps from Rex on an
-iPhone, whether a link opens on the device that was tapped, the drawing on
-`pbmb` and `axpc`, including the Powerline glyphs, and the monthly budget on an
-account with no weekly limit, which stand-ins cover
-([Claude checks](./contributing/testing/claude-checks.md#claude-settings-hooks-and-budget-script)).
-Nor is there a record of these: a failed agent's or a failed monitor's notice,
-whose wording was read in stored sessions and not seen reaching a hook; what an
-agent stopped in `/tasks` raises; whether a command launched before `/clear`
-reports to the conversation after it; and whether a resumed session gives a
-dismissed question the same output.
+iPhone, whether a link opens on the device that was tapped, and the Powerline
+glyphs on `pbmb` and `axpc`. Three rows are covered by tests alone: a failed
+agent's notice, a failed monitor's notice and an answer with a note.
 When one is checked, record the result here with the machine, date and Claude
 Code version.
+
+Checked on 2026-12-23:
+
+- `pbmb` and `axpc`, Claude Code 2.1.357: the bar and the panel are drawn, and on
+  `axpc` a tool card. On `pbmb`, whose account has no weekly limit, the bar shows
+  the monthly budget.
+- `axmb`, Claude Code 2.1.354: the task notices and answers, apart from the three
+  above, at 170 and 60 columns. An agent stopped in `/tasks` gives the notice
+  `stopped by user`. A command launched before `/clear` reports to the
+  conversation after it, under the summary's title. A resumed session draws a
+  dismissed question as before.

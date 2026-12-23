@@ -167,6 +167,13 @@ const TABLE = [
     frame: GREY,
   },
   {
+    name: 'a command the person stopped',
+    launch: 'Run',
+    summary: 'Task "Build" was stopped by the user',
+    words: ['■ ', 'Run    ', 'npm run t1', 'stopped by the user'],
+    frame: GREY,
+  },
+  {
     name: 'a command stopped, reported after a resume',
     launch: 'Run',
     summary: 'Background shell command was stopped by the user or by the app connected to this session',
@@ -236,7 +243,6 @@ describe('a notice', () => {
     await launchRun($, 't1')
     for (const text of [
       'Background command "Build" completed',
-      'Task "Build" was stopped by the user',
       'Dynamic workflow "Review" completed',
       'Agent "Review" finished.',
     ]) {
@@ -250,6 +256,9 @@ describe('a notice', () => {
 
     expect(words(await row($, 't1', finished('Say "a" &\nmore')))[2]).toBe('Say "a" & more')
     expect(words(await row($, 't2', exit0('Run the tests')))[2]).toBe('Run the tests')
+    // a monitor's stop has the same wording, so the launch must tell them apart.
+    const stopped = 'Task "Build" was stopped by the user'
+    expect(isEngine(await row($, 't1', stopped))).toBe(true)
     const cut = "Background shell command didn't finish before the previous session ended"
     expect(isEngine(await row($, 't1', cut))).toBe(true)
   })

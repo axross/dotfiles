@@ -13,6 +13,8 @@ export type Notice = {
   isTimed?: true
   /** a success that the launch card may show, so that its row may be left out. */
   isOmissible?: true
+  /** true where only the recorded launch tells that the task is a command. */
+  isLaunchNeeded?: true
   /** how many commands a folded row stands for. */
   folded?: number
 }
@@ -49,6 +51,10 @@ const WORDINGS: readonly Wording[] = [
   [
     /^Agent "([\s\S]*)" was stopped by ([\s\S]+)$/,
     (title, who) => ({ kind: 'Agent', state: 'stopped', outcome: `stopped by ${who}`, title }),
+  ],
+  [
+    /^Task "([\s\S]*)" was stopped by the user$/,
+    title => ({ kind: 'Run', state: 'stopped', outcome: 'stopped by the user', title, isLaunchNeeded: true }),
   ],
   [
     /^Background shell command was stopped by the user or by the app connected to this session$/,

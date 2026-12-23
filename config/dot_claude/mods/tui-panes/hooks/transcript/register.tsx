@@ -98,6 +98,7 @@ async function drawNotice(
 
   const taskId = notice.kind === 'Watch' ? undefined : e.props.task?.id
   const launch = taskId === undefined ? undefined : await launchOf($, taskId)
+  if (notice.isLaunchNeeded && launch?.kind !== notice.kind) return undefined
   const target =
     notice.folded === undefined ? launch?.target || notice.title : `${notice.folded} commands`
   if (!target) return undefined
