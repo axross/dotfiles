@@ -28,8 +28,10 @@ const PRICES = {
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
-// Grafana promises to keep a record up to about an hour late.
+// Grafana promises to keep a record up to about an hour late. a new record is
+// stamped at most 45 minutes back, and none is sent stamped more than 55 back.
 const TIMESTAMP_LIMIT = 45 * MINUTE
+const SEND_LIMIT = 55 * MINUTE
 const HISTORY = 2 * DAY
 const KEPT = 14 * DAY
 // Codex gives Interrupt and SessionEnd three seconds; the hook takes two.
@@ -538,7 +540,7 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
 
 // ---------------------------------------------------------------- sending ----
 
-/** the records as request bodies, each with when it was made. */
+/** the records as request bodies. */
 function batches(records) {
   const now = Date.now()
   const made = []
@@ -548,20 +550,22 @@ function batches(records) {
       .map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - TIMESTAMP_LIMIT)))
     const [body] = requests
     body.resourceLogs[0].scopeLogs[0].logRecords = requests.flatMap(one => one.resourceLogs[0].scopeLogs[0].logRecords)
-    made.push({ at: now, body: JSON.stringify(body) })
+    made.push(JSON.stringify(body))
   }
   return made
 }
 
-/** new timestamps for a batch that waited too long to keep its old ones. */
-function retimed(batch) {
+/** the body to send now: as it was, unless a timestamp in it has grown too old. */
+function retimed(body) {
   const now = Date.now()
-  const body = JSON.parse(batch.body)
-  for (const record of body.resourceLogs[0].scopeLogs[0].logRecords) {
+  const parsed = JSON.parse(body)
+  const records = parsed.resourceLogs[0].scopeLogs[0].logRecords
+  if (records.every(record => now - record.timeUnixNano / 1e6 <= SEND_LIMIT)) return body
+  for (const record of records) {
     const at = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
     record.timeUnixNano = `${Math.max(at, now - TIMESTAMP_LIMIT)}000000`
   }
-  return { at: now, body: JSON.stringify(body) }
+  return JSON.stringify(parsed)
 }
 
 /** whether Alloy accepted the body. loopback, so no proxy. */
@@ -587,11 +591,12 @@ function post(ctx, body) {
 /** sends what waits in the state, dropping each batch only once accepted. */
 async function flush(ctx, state, file) {
   while (state.pending.length > 0) {
-    if (Date.now() - state.pending[0].at > TIMESTAMP_LIMIT) {
-      state.pending[0] = retimed(state.pending[0])
+    const body = retimed(state.pending[0])
+    if (body !== state.pending[0]) {
+      state.pending[0] = body
       writeJson(file, state)
     }
-    if (!(await post(ctx, state.pending[0].body))) return
+    if (!(await post(ctx, body))) return
     state.pending.shift()
     writeJson(file, state)
   }

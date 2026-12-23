@@ -511,7 +511,8 @@ describe('time', () => {
     assert.equal(second.at, Date.parse(second.request_at))
   })
 
-  test('a stale batch gets new timestamps', async t => {
+  /** a batch that failed to send, its timestamp then moved to `minutes` ago. */
+  const waited = async (t, minutes) => {
     const w = await world(t)
     const at = Date.now() - 3 * HOUR
     const session = { id: uuid(at) }
@@ -519,19 +520,27 @@ describe('time', () => {
     w.alloy.answer = 'fail'
     await w.run('Stop', session)
 
-    // as if the run had been 46 minutes ago.
     const file = path.join(w.state, `${session.id}.json`)
     const state = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const [batch] = state.pending
-    batch.at -= 46 * MINUTE
-    batch.body = batch.body.replace(/"timeUnixNano":"(\d+)000000"/g, (_, ms) => `"timeUnixNano":"${Number(ms) - 46 * MINUTE}000000"`)
+    state.pending = state.pending.map(body => body.replace(/"timeUnixNano":"\d+"/, `"timeUnixNano":"${Date.now() - minutes * MINUTE}000000"`))
     fs.writeFileSync(file, JSON.stringify(state))
 
     w.alloy.answer = 'ok'
     const began = Date.now()
     await w.run('Stop', session)
+    return { w, began, waiting: state.pending[0] }
+  }
+
+  test('a batch stamped under 55 minutes ago is sent again byte for byte', async t => {
+    const { w, waiting } = await waited(t, 54)
+    assert.equal(w.posts.at(-1).body, waiting)
+  })
+
+  test('a batch stamped over 55 minutes ago gets new timestamps', async t => {
+    const { w, began } = await waited(t, 56)
     assert.ok(nanos(w.posts.at(-1))[0] >= began - 45 * MINUTE)
-    assert.equal(w.requests()[0].request_at, JSON.parse(w.posts[0].body).resourceLogs[0].scopeLogs[0].logRecords[0].attributes.find(one => one.key === 'request_at').value.stringValue)
+    const [before] = w.records([w.posts[0]])
+    assert.equal(w.requests()[0].request_at, before.request_at)
   })
 
   test('history from before the installation is not sent', async t => {
