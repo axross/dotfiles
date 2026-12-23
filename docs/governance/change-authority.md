@@ -215,10 +215,16 @@ the `claude-review.yaml` job, which can:
 - run on a fresh GitHub-hosted `ubuntu-latest` virtual machine, install
   subprocess isolation dependencies and run Anthropic's release-tagged
   Action with its official marketplace code-review plugin
-- let Claude inspect the diff and necessary context with `Read`, `Grep`,
-  `Glob`, `gh pr view` and `gh pr diff`. The only permitted writes are
-  advisory output through `gh pr comment` with a literal body and inline
-  findings through the inline comment tool on the requested pull request
+- before Claude starts, fetch the merge base and head commits without
+  credentials and write their diff with whole-file context outside the checkout,
+  as [the adapter](../operations/ci/claude-review-adapter.md#supplied-head-diff)
+  describes
+- after Claude, read the Action's execution file and log only how many reads of
+  that diff succeeded and failed
+- let Claude inspect the diff, that head diff and necessary context with
+  `Read`, `Grep`, `Glob`, `gh pr view` and `gh pr diff`. The only permitted
+  writes are advisory output through `gh pr comment` with a literal body and
+  inline findings through the inline comment tool on the requested pull request
 - pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
 - let the action request a GitHub OpenID Connect identity token through the
   job's `id-token: write` permission, and exchange it for the Claude GitHub App
