@@ -1236,8 +1236,10 @@ guard and these rules. The dedicated names, records, markers, `sim_*` and
    `if other_idle; then echo idle; else echo 'running or unconfirmed'; fi`.
    Anything but `idle` can mean use outside the guard: run `release_after_stop`,
    read the saved query to tell a running device from a failed query, and ask the
-   human. A yes to using a running device covers this one use: acquire again,
-   record the prior state `booted` and never shut the device down.
+   human. A yes to using a running device covers this one use: acquire again and
+   check again, because the device may have stopped meanwhile. If it is still
+   running, record the prior state `booted` and never shut the device down. If it
+   is idle now, go on as for any idle device, with the prior state `shutdown`.
 4. Run `other_record` immediately before the command that boots the device. Run
    `other_booted` once the boot is confirmed, including when the repository's own
    tool booted it. For an emulator, run `other_emulator` as soon as its process
@@ -1727,7 +1729,11 @@ The block handles each state of the guard. Stop here when it released the guard.
 For a device outside the five, `other_record` comes before any boot, so its
 record decides. If the run used agent-device, first reload its CLI values as
 below, close its session and stop its daemon; skip that when it never created a
-CLI config. Then run this block. It replaces every other step of this section,
+CLI config.
+
+If your retained progress shows that a boot may have started and
+`$work/other.json` is missing, do not run this block: keep the guard and stop for
+the human. Otherwise run it. It replaces every other step of this section,
 including the boot choice and target selection:
 
 ```bash
@@ -1739,8 +1745,8 @@ fi
 release_after_stop
 ```
 
-If it fails, or your retained progress shows a boot without a record, keep the
-guard and stop for the human. The rest of this section is for the five targets.
+If it fails, keep the guard and stop for the human. The rest of this section is
+for the five targets.
 
 If interruption preceded CLI config creation, skip CLI reload and do not call
 `ad` or rerun setup to invent a new run. Under this sequence device mutation
@@ -1934,7 +1940,9 @@ to [final checks](#final-checks).
 
 ### Final checks
 
-Complete this final cleanup checklist before releasing the claim:
+Complete this final cleanup checklist before releasing the claim. Items 1 and 2
+are for the five targets; for a device outside the five, a successful
+`other_shutdown` replaces them:
 
 1. For an Android target, run `adb_server_check` before collecting fresh
    inventories. Save fresh inventories of the run's platform under `$work` and
@@ -1950,9 +1958,8 @@ Complete this final cleanup checklist before releasing the claim:
    Never delete a target to clear a lock.
 4. Leave the shared adb server running.
 
-This block defines the comparison and runs it. A failure means the target is not
-confirmed down. For a device outside the five, `other_shutdown` is that
-confirmation instead, so the block skips it:
+This block defines the comparison and runs it, except for a device outside the
+five. A failure means the target is not confirmed down:
 
 ```bash
 final_check() {
