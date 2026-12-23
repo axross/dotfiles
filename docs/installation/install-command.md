@@ -261,7 +261,7 @@ Run the whole block in one shell call. In Bash or Zsh, with `jq`:
 codex="$HOME/.codex/config.toml"
 public='
 model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
-personality service_tier windows.sandbox
+personality service_tier windows.sandbox background_terminal_max_timeout
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line
@@ -335,7 +335,7 @@ On `axpc`, in PowerShell 7.5 or later, with the same list:
     $codex = Join-Path $HOME '.codex/config.toml'
     $public = -split @'
 model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
-personality service_tier windows.sandbox
+personality service_tier windows.sandbox background_terminal_max_timeout
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line

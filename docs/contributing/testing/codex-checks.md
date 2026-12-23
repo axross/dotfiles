@@ -43,6 +43,8 @@ limit to report. Run these checks:
    - No project or hook trust was seeded.
    - No connector approval was seeded.
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
+   - `background_terminal_max_timeout` is `2100000` on each Mac and absent on
+     `axpc`.
    - Unrelated Codex files remain untouched.
    - The macOS file mode is `0600`.
    - Verification succeeds and the final diff is empty.
@@ -62,6 +64,10 @@ limit to report. Run these checks:
    version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
    and `sidebar_width_percent = 36`, and a third with only
    `alternate_screen = "auto"`. Keep each input in its own scratch destination.
+
+   Give each populated input a different top-level
+   `background_terminal_max_timeout`. Expect each Mac to replace it with
+   `2100000` and `axpc` to keep it.
 
    Preview and apply the results. Compare common preferences with
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)

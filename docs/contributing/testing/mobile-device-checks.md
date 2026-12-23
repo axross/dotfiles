@@ -16,7 +16,10 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Also run the [shared agreement checks](./agreement-checks.md), including its helper
 and all shared Mac text checks in their documented shell order. Before any device
 provisioning or operation, MUST read and follow the deployed `~/.agents/docs/mobile-devices.md`; it owns device
-selection, claims, identity checks and cleanup.
+selection, claims, identity checks and cleanup. To verify a changed guide, MUST read the deployed guide first, then
+exercise the candidate rendered in a scratch home. The candidate uses the guide's real state directory, CoreSimulator
+device set and AVD home, and only the devices and records it creates may persist. Before starting, confirm that no
+other session on the Mac holds a guard or a dedicated device.
 
 Before native exercises, MUST complete the isolated scratch launcher preparation in
 [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
@@ -26,9 +29,12 @@ cleanup; remove its scratch resources only after their last dependency finishes.
 For the mobile-device guide, keep raw device evidence local and run this checklist:
 
 - Parse every `bash` fence with `bash -n` and read the rendered guide on both Macs.
-  Check fixed selections against installed definitions: iPhone 18 Pro and iPad
-  (A16), iOS 27.2; official `pixel_10_pro`, Command-line Tools 24.0, Android 17
-  API 37.0 Google APIs arm64-v8a. Check project, issue and machine names and
+  Check fixed selections against installed definitions: iPhone 18 Pro, iPad
+  (A16) and iPhone Duo on iOS 27.3; official `pixel_10_pro` and
+  `pixel_10_pro_fold`, Command-line Tools 24.0, Android 17 API 37.0 Google APIs
+  arm64-v8a. Check the device names: `Agentic <model> iOS 27.3` for the three
+  simulators, and the unchanged AVD names with their `Agentic` display names.
+  Check project, issue and machine names and
   checkout-only links with the [shared Mac guide text checks](./agreement-checks.md#check-shared-agreement-text).
 - Exercise first creation, reuse, unmatched records, duplicate/busy targets,
   interrupted creation and missing prerequisites with disposable inventories.
@@ -68,9 +74,11 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   Hang each process/start-time/command and lsof identity/port/holder probe too.
   Confirm calls and pauses obey their shared deadlines, query timeouts prevent
   device mutation, and records survive.
-- Recover in a fresh shell using the original independently retained token/work
-  path and helper-only blocks. Verify missing or mismatched evidence stops
-  cleanup; compare preserved initial inventories and setting originals afterwards.
+- Recover in a fresh shell using the original independently retained token and
+  `kind`, and helper-only blocks. For a device outside the five, recover before
+  its record, after its boot and with a record but no confirmed boot. Verify
+  missing or mismatched evidence stops cleanup; compare preserved initial
+  inventories and setting originals afterwards.
   Confirm Apple cleanup skips `Shutdown`, shuts down only `Booted` or `Booting`,
   and stops on unknown states or a failed state query.
 - Use disposable command substitutes for app installation, launch, interaction,
@@ -85,13 +93,14 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   and stale JSON status through explicit unpinned config: an empty stale
   `.data.claims` cannot prove no live owner; inspect `.data.devices` too. Require zero
   starts, replacements or stops and unchanged claims/recovery records, even
-  when the requested platform is iOS. Cover legacy whole-set and per-device
-  guard contention; fresh-shell recovery must reject a different owner and handle
-  interruption before CLI config exists. Check override rejection before status,
+  when the requested platform is iOS. Cover contention with the machine-wide
+  guard, a legacy whole-set guard and a legacy per-target guard; fresh-shell
+  recovery must reject a different owner or kind and handle interruption before
+  CLI config exists. Check override rejection before status,
   jq-generated iOS/Android device pins, Android allowlist/testIme defaults,
   platform-specific flags, wrapper deadlines and retention of its required guard.
-  Reject wrong kind/guard in both platform selectors before provisioning/marker
-  writes. Inject an incompatible PATH adb and absent/decoy inherited package
+  Reject a wrong kind/platform pairing in both platform selectors before
+  provisioning/marker writes, and a second kind while the guard is held. Inject an incompatible PATH adb and absent/decoy inherited package
   variables; native paths must use the verified absolute adb and retained bundle.
   Exercise both Apple boot routes with missing/pre-existing/new helpers, requiring
   pre-helper inventory and a proven post-close cleanup route before cold CLI use.
@@ -99,16 +108,65 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
   enabled originals. Require restoration only after runner teardown and fresh
   ownership checks. Reject Android settings that match before shutdown but
   differ on cold boot; retain all private evidence on uncertainty.
-- Using the exact scratch-installed launcher, boot and claim all three dedicated
-  devices, launch an app, inspect and interact from compact current snapshots,
-  capture/read a local PNG and close. Native creation and exact-port Android
-  boot remain guarded. Use app-less CLI open first where safe; choose the iOS
-  boot path before any runner/helper setting change.
+- Extract the guide's own code from the rendered file and run it under
+  `/bin/bash` with a disposable state directory and command substitutes:
+  - Run repeated races of two and three contenders, at least 20 rounds, and
+    require exactly one winner in each round. Include a dedicated kind against
+    `other`.
+  - Cover an empty `guards/`, an absent `guards/`, a hidden entry under it, an
+    entry that disappears between listing and testing it, a symlink or file at
+    each guard path, a failed write and a `mkdir` failure that is not a busy
+    guard. Cover a legacy entry that appears after `mkdir`, and `in-use` that
+    appears during the wait.
+  - Run the waiter against a free and a held guard, a shortened deadline, a
+    re-run with the same deadline, and deadlines with a leading zero, an
+    overflow, milliseconds, a past value and a value too far ahead. Require an
+    unchanged guard, and output that shows only the age and a validated kind.
+  - Interrupt a run after `mkdir`, after the `owner` write, after the work
+    directory is removed, after `kind` is removed and after `owner` is removed,
+    then recover.
+  - Stop before a change, after a change with confirmed cleanup and with
+    unconfirmed cleanup. Change an unrelated device's state during a run.
+  - Run discovery with a runtime that lacks the Duo type and with a missing Fold
+    profile. Run an Apple kind with no Android variables set.
+  - Run the display-name step with the key absent, correct, different and
+    duplicated.
+  - Capture an Android screen when `screencap` writes a warning before the image,
+    and on the Fold with its inner panel listed and missing. Require a named
+    panel on the Fold and a failure for anything that is not a PNG.
+  - For `other`, cover the record, matching and mismatching cleanup, and
+    recovery.
+- Check each host's waiting route with a fixture guard that a timer releases
+  after 11 minutes, past Claude Code's 10-minute foreground limit and Codex's
+  5-minute default window. On Claude Code, run the wait as a background command
+  from an interactive session and count the wake-ups and output lines. On Codex,
+  use a session with the configured `background_terminal_max_timeout` and count
+  the collection calls.
+- Using the exact scratch-installed launcher, give each of iPhone 18 Pro, iPad
+  (A16), iPhone Duo and Pixel 10 Pro Fold the full exercise: create, boot, claim,
+  CLI open, app launch, snapshots, Japanese input, restoration, shutdown and
+  release. Interact from compact current snapshots and capture/read a local PNG.
+  Native creation and exact-port Android boot remain guarded. Use app-less CLI
+  open first where safe; choose the iOS boot path before any runner/helper
+  setting change.
+  - Run the iPhone exercise with `ANDROID_HOME` and `ANDROID_SDK_ROOT` unset.
+  - Cold-boot the Duo at least twice to check the lit panel and the screen
+    deadline. On the Duo and the Fold, run `fold open` and `fold closed`, capture
+    the lit screen after each and restore the baseline pose.
+  - For the existing Pixel 10 Pro, run only its native check, boot, screenshot
+    and release, and confirm that nothing but its display name changed. The Fold
+    exercises the same Android code paths in full.
+  - For a device outside the five, create one throwaway stock-type simulator,
+    name it as the destination, boot, capture, shut down and release through that
+    route, then delete the simulator.
+  - Confirm that the display names survive a boot and shutdown and that
+    `emu avd name` still returns the AVD name. Ask a person to look at the names
+    in Xcode and Android Studio, and report that check as not done otherwise.
 - While each original session remains usable, open the exact ID under a different
   session from another workspace. Require JSON `DEVICE_IN_USE` with matching
   live owner/target and `DEVICE_CLAIM_LIVE_OWNER` across daemons. Timeout,
   uncertain ownership and pending recovery do not prove contention.
-- On each target use the ordinary OS software keyboard, with Android
+- On each target that gets the full exercise, use the ordinary OS software keyboard, with Android
   `--no-test-ime`, to compose `にほん`, choose `日本` and read back committed text
   as separate observations. Use full JSON snapshots without `-i` for current
   keyboard rectangles and viewport
@@ -132,7 +190,8 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
 Before any restoration action, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
 [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface),
 and read and follow the deployed `~/.agents/docs/mobile-devices.md` for device
-selection, claims, identity checks and cleanup. Retain its native ownership guards.
+selection, claims, identity checks and cleanup. When the guide itself is under test, read it first, then follow the
+candidate rendered in a scratch home, as above. Retain its native ownership guards.
 Use the exact retained scratch installation from [Verify agent-device and its
 launcher](./tool-checks.md#verify-agent-device-and-its-launcher) through
 restoration and cleanup.
