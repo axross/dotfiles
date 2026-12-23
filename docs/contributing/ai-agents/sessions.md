@@ -117,6 +117,10 @@ This repository commits no `.worktreeinclude`.
 Among other things, they load [the tui-panes mod](../../claude-code-mod.md) and
 turn on the task tools for every model.
 
+On `axmb` and `axpc` their `env` block also turns on Claude Code's OpenTelemetry
+logs and sends them to a local Alloy; `pbmb` gets no telemetry variables. [Agent usage
+telemetry](../../agent-usage-telemetry.md) records what leaves the machine.
+
 ## Visual Deliverables
 
 The machine agreement's "Showing Visual Deliverables" section routes a design

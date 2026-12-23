@@ -36,7 +36,8 @@ diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc
 Then read the values that load [the mod](../../claude-code-mod.md):
 
 ```bash
-jq -c '{env, theme, statusLine: has("statusLine")}' "$check_home/.claude/settings.json"
+jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DIRS")))), theme, statusLine: has("statusLine")}' \
+  "$check_home/.claude/settings.json"
 ```
 
 On every machine it prints:
@@ -44,6 +45,10 @@ On every machine it prints:
 ```text
 {"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
 ```
+
+On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
+variables, with the four content-logging ones at `0` and both endpoints on
+`127.0.0.1`. On `pbmb`, `env` has the mod's three variables only.
 
 Verify a shell or hook change in a new shell or harness session with isolated
 state: a syntax check does not show that a hook finds mise or `jq` on the `PATH`

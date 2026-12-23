@@ -16,10 +16,12 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the eighty-one common files plus six files on each Mac, or three
-additional files on Windows, against the
+additional files on Windows, and the telemetry files (four on `axmb`, three on
+`axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has eighty-seven entries on each Mac and eighty-four on `axpc`.
+list has ninety-one entries on `axmb`, and eighty-seven on `pbmb` and on
+`axpc`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
@@ -27,7 +29,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 87 for each Mac and 84 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 91 for `axmb`, and 87 for `pbmb` and for `axpc`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
@@ -71,8 +73,11 @@ On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner
 check that its directory is `0700` and that both Claude scripts,
 `session-start.sh` and `monthly-budget.sh`, are `0755`
 (`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
-`.claude/monthly-budget.sh`, `.config/karabiner`, `.zshenv`, `.zshrc`,
-`Brewfile` and `Repositories`, and none of them appears in `managed`.
+`.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
+`.codex/hooks/report-repository.sh`,
+`.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`,
+`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
+none of them appears in `managed`.
 
 ## Attributes and modes
 

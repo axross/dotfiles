@@ -31,10 +31,15 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has eighty-seven files on each Mac and eighty-four on `axpc`.
+   - The managed list has ninety-one files on `axmb`, and eighty-seven on
+     `pbmb` and on `axpc`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
-     files in the list.
+     files in the list, apart from the hook script
+     `.codex/hooks/report-repository.sh` on `axmb` and `.ps1` on `axpc`.
+   - On `axmb` and `axpc`, `[otel]` matches
+     [the configuration contract](../../profiles.md#codex-preferences-and-local-state);
+     on `pbmb` there is no `[otel]` table.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
@@ -48,6 +53,9 @@ limit to report. Run these checks:
    - Marketplaces and nested MCP environment values.
    - Connector approvals and hooks.
    - Local skills and unrelated application state, including onboarding markers.
+   - `[otel]` with a key the template does not set, such as `environment`, and
+     another value for one it sets. `axmb` and `axpc` keep the first and replace
+     the second; `pbmb` keeps both.
    - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
 
    Seed a second input per machine with only the `[tui]` state an earlier

@@ -11,6 +11,14 @@ properties:
         source: winget
         useLatest: true
     - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: alloy
+      directives:
+        description: Install or upgrade Grafana Alloy
+      settings:
+        id: GrafanaLabs.Alloy
+        source: winget
+        useLatest: true
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
       id: chezmoi
       directives:
         description: Install or upgrade chezmoi

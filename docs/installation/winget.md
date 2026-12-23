@@ -13,8 +13,11 @@ Brewfile: chezmoi deploys it to Windows only, and macOS lists it under
 `chezmoi ignored`. Applying configuration installs nothing; the owner runs the
 commands below.
 
-The file declares seven command-line tools that WinGet manages on `axpc`:
-act, chezmoi, fresh-editor, Git for Windows, lazygit, mise and Starship.
+The file declares eight tools that WinGet manages on `axpc`: act, chezmoi,
+fresh-editor, Git for Windows, Grafana Alloy, lazygit, mise and Starship.
+Grafana Alloy is for [agent usage telemetry](../agent-usage-telemetry.md). Its
+installer also registers a service that runs as SYSTEM, which is not used here;
+the telemetry guide disables it.
 Preinstalled Windows apps, GUI applications, fonts and Microsoft Store packages
 stay outside it and are installed individually. Tools that mise manages, such
 as `gh` and `rg`, are not declared here, so each tool has one installer.
@@ -66,7 +69,9 @@ Avoid the fallback by not upgrading a package that is running. A running
 `chezmoi.exe`, such as the parent of a shell that `chezmoi cd` started, can
 block its own upgrade, and so can Git under a running Git Bash and mise under
 its shims. Apply from a shell that has no Claude Code, Git Bash, `chezmoi cd` or
-mise child process.
+mise child process. Before an Alloy upgrade, stop a running telemetry Alloy with
+its [owner script](../agent-usage-telemetry.md#set-up-a-machine), and start it
+again afterwards.
 
 To recover, read the failing resource's output, then install the package again
 with `winget install --id <id> -e`, using the `id` from the file, and rerun

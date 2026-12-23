@@ -72,6 +72,7 @@ Select all applicable rows from the following table:
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or `monthly-budget.sh` | All three | [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script). |
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks. An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `tests/agent-usage/` | All three | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
 | `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
@@ -190,6 +191,10 @@ Follow [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions).
 #### Verify agent-device and its launcher
 
 Follow [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
+
+### Agent usage telemetry
+
+Follow [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry).
 
 ### Codex preferences and local state
 
