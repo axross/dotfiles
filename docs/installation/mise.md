@@ -64,7 +64,8 @@ state and cache directories, a bare install fetched
 `mcat-v0.7.0-aarch64-apple-darwin.tar.xz`, and the installed binary printed
 `mcat 0.7.0`. Installs on `pbmb` and `axpc` were not checked then.
 
-After the home install above, check that the mise copy runs:
+After the home install above, check that the mise copy runs. The first command
+prints a path under mise's install directory, and the second prints a version:
 
 ```sh
 mise -C "$HOME" which mcat
