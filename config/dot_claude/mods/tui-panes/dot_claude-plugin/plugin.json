@@ -1,0 +1,6 @@
+{
+  "name": "tui-panes",
+  "version": "0.1.0",
+  "description": "Frames prompts and tool calls, and adds a side pane and a one-row status bar to the terminal UI.",
+  "types": "./types/index.d.ts"
+}

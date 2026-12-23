@@ -1,0 +1,79 @@
+// the mod draws on the terminal's own background. the pinned header's fill
+// lives in themes/dark.json, which cannot import from here.
+
+export const PALETTE = {
+  text: '#dfe1e6',
+  muted: '#979ba6',
+  line: '#383b44',
+  accent: '#9db8ff',
+  ok: '#8fd3a0',
+  error: '#ff9b93',
+  warning: '#ecca7c',
+  selectedTabFill: '#9db8ff',
+  selectedTabText: '#14161c',
+  pillFill: '#33384a',
+  addedFill: '#1d3326',
+  removedFill: '#3a2224',
+  gaugeTrack: '#3b3f4a',
+  dimmedText: '#6b6e78',
+  dimmedLine: '#33363f',
+} as const
+
+export type Colors = {
+  text: string
+  muted: string
+  line: string
+  accent: string
+  ok: string
+  error: string
+  warning: string
+}
+
+const BRIGHT: Colors = {
+  text: PALETTE.text,
+  muted: PALETTE.muted,
+  line: PALETTE.line,
+  accent: PALETTE.accent,
+  ok: PALETTE.ok,
+  error: PALETTE.error,
+  warning: PALETTE.warning,
+}
+
+const DIMMED: Colors = {
+  text: PALETTE.dimmedText,
+  muted: PALETTE.dimmedText,
+  line: PALETTE.dimmedLine,
+  accent: PALETTE.dimmedText,
+  ok: PALETTE.dimmedText,
+  error: PALETTE.dimmedText,
+  warning: PALETTE.dimmedText,
+}
+
+export function colorsFor(isDimmed: boolean): Colors {
+  return isDimmed ? DIMMED : BRIGHT
+}
+
+export const STATE_MARKS = {
+  running: '▶',
+  background: '▶',
+  done: '✓',
+  failed: '✗',
+  interrupted: '■',
+  stopped: '■',
+  denied: '⊘',
+  pending: '○',
+  waiting: '◆',
+  idle: '◇',
+} as const
+
+/** false gives the selected tab and the pill square ends, where the terminal lacks powerline glyphs. */
+export const HAS_ROUNDED_ENDS = true
+
+export const END_CAPS = HAS_ROUNDED_ENDS
+  ? { left: '\uE0B6', right: '\uE0B4' }
+  : { left: ' ', right: ' ' }
+
+/** a rounded cap is a glyph in the fill's color; a square one is a filled space. */
+export function endCapStyle(fill: string): { color?: string; backgroundColor?: string } {
+  return HAS_ROUNDED_ENDS ? { color: fill } : { backgroundColor: fill }
+}
