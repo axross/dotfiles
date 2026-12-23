@@ -504,7 +504,10 @@ than as low use. A request from before the hook's installation, or more than two
 days old when the hook first sees it, is not sent. Loki does not keep a record
 that arrives much later than its timestamp, so the hook puts a record's
 timestamp at most 45 minutes back, and `request_at` holds the true time: a chart over time can show
-a request of a longer turn up to that turn's length too late.
+a request of a longer turn up to that turn's length too late. After an outage of
+Alloy, or when the hook first sees older records, the whole late period shows
+together at about the time it was sent, at most 45 minutes before it; totals and
+`request_at` stay right.
 
 The hook writes each batch of records to its state before it sends it, and
 removes it after Alloy accepted it. A batch that was interrupted is sent again
