@@ -80,13 +80,15 @@ def hook_input(event, session, cwd, **extra):
             "permission_mode": "never-mode",
             "source": "startup",
             **extra,
-        }
+        },
+        # Codex sends UTF-8, not escapes.
+        ensure_ascii=False,
     )
 
 
 def run_hook(command, stdin, env):
     started = time.monotonic()
-    result = subprocess.run(command, input=stdin, env=env, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(command, input=stdin, env=env, capture_output=True, encoding="utf-8", timeout=30)
     problems = []
     if result.returncode != 0:
         problems.append("exit %d" % result.returncode)
@@ -137,6 +139,9 @@ def check_delivery(binary, work, label, command):
             if repository:
                 record["repository"] = repository
             expected.append(record)
+        path = make_repository(root, "never \u65e5\u672c r\u00e9po", ORIGINS[0][1])
+        calls.append(hook_input("SessionStart", "%s-non-ascii" % label, path))
+        expected.append({**base("%s-non-ascii" % label), "repository": ORIGINS[0][2]})
         calls.append(hook_input("SessionStart", "%s-nodir" % label, "/never/missing"))
         calls.append("never, not JSON")
 
@@ -274,12 +279,17 @@ def check_refusals(work, label, command):
     cases = [("missing", None, 0o600, "does not exist")]
     cases += [
         ("malformed", "{never json", 0o600, "not "),
+        ("trailing comma", json.dumps(good)[:-1] + ",}", 0o600, "not "),
+        ("comment", json.dumps(good) + " // never", 0o600, "not "),
+        ("single quotes", json.dumps(good).replace('"', "'"), 0o600, "not "),
         ("incomplete", json.dumps({**good, "token": ""}), 0o600, "token"),
         ("plain http", json.dumps({**good, "endpoint": "http://never.example.invalid/otlp"}), 0o600, "https://"),
     ]
     # Windows keeps access rules instead of a mode, which no other system has.
     if label == "bash":
         cases.append(("group-readable", json.dumps(good), 0o640, "readable by others"))
+    else:
+        cases.append(("byte order mark", "\ufeff" + json.dumps(good), 0o600, "not "))
     for name, content, mode, reason in cases:
         home = tempfile.mkdtemp(dir=work)
         if content is not None:
@@ -288,10 +298,16 @@ def check_refusals(work, label, command):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(content)
             os.chmod(path, mode)
-        result = subprocess.run(
-            command + ["run"], env=environment(home, 0), capture_output=True, text=True, timeout=60
-        )
+        env = environment(home, 0)
+        env["LOCALAPPDATA"] = os.path.join(home, "local")
+        log = os.path.join(env["LOCALAPPDATA"], "agent-usage-alloy", "alloy.log")
+        result = subprocess.run(command + ["run"], env=env, capture_output=True, text=True, timeout=60)
         said = result.stdout + result.stderr
+        # The Windows task has no window, so the refusal must be in its log.
+        if label == "pwsh":
+            kept = read(log).decode("utf-8", "replace") if os.path.exists(log) else ""
+            if reason not in kept or "never" in kept.lower().replace("never.example", ""):
+                failures.append("%s run, %s credential: log %r" % (label, name, kept[:200]))
         # macOS exits 0, so that launchd does not start it again and again.
         stopped = result.returncode == 0 if label == "bash" else result.returncode != 0
         if not stopped or reason not in said or "never" in said.lower().replace("never.example", ""):

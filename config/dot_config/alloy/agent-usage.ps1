@@ -8,12 +8,15 @@ Owner commands for agent usage telemetry on Windows.
 register     start Alloy now and at every logon, without elevation
 start        start a registered Alloy again
 stop         stop it until the next start or logon
-status       say whether it is registered and running, and whether the
-             package's own service is disabled
+status       say whether it is registered and running, whether the task's
+             executable still exists and whether the package's own service
+             is disabled
 unregister   stop it and remove the logon task
 hook-add     add the Codex hook to hooks.json
 hook-remove  remove that hook again
-run          what the logon task calls: check the credential, then run Alloy
+run          what the logon task calls: check the credential, then run Alloy.
+             A refusal and what Alloy writes to stderr go to
+             %LOCALAPPDATA%\agent-usage-alloy\alloy.log, new at each start
 
 hook-add and hook-remove take another hooks.json as an optional argument.
 #>
@@ -37,15 +40,23 @@ $events = 'SessionStart', 'SubagentStart'
 
 function Assert-Credential {
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "$credential does not exist" }
+    # ConvertFrom-Json takes comments, trailing commas, single quotes and a byte
+    # order mark, all of which Alloy refuses. These bytes are read as Alloy does.
+    $content = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     try {
-        $content = Get-Content -LiteralPath $credential -Raw | ConvertFrom-Json -AsHashtable
+        $bytes = [System.IO.File]::ReadAllBytes($credential)
+        $root = [System.Text.Json.JsonDocument]::Parse([System.ReadOnlyMemory[byte]] $bytes).RootElement
+        foreach ($property in $root.EnumerateObject()) {
+            if ($property.Value.ValueKind -eq 'String') { $content[$property.Name] = $property.Value.GetString() }
+            else { $content[$property.Name] = $null }
+        }
     }
     catch {
         # The parser's message can quote the file.
-        throw "$credential is not valid JSON"
+        throw "$credential is not a JSON object in UTF-8 without a byte order mark"
     }
     foreach ($key in 'endpoint', 'instance_id', 'token') {
-        if ($content[$key] -isnot [string] -or -not $content[$key]) {
+        if (-not $content[$key]) {
             throw "$credential needs a non-empty $key string"
         }
     }
@@ -79,7 +90,17 @@ function Stop-Alloy {
     if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
         Stop-ScheduledTask -TaskName $taskName
     }
-    foreach ($process in @(Get-OwnProcess)) { Stop-Process -Id $process.ProcessId }
+    foreach ($process in @(Get-OwnProcess)) {
+        $id = $process.ProcessId
+        # The task stopping can end the process before this reaches it.
+        Stop-Process -Id $id -ErrorAction SilentlyContinue
+        Wait-Process -Id $id -Timeout 10 -ErrorAction SilentlyContinue
+        if (Get-Process -Id $id -ErrorAction SilentlyContinue) { throw "Alloy process $id did not stop" }
+    }
+}
+
+function Get-LogPath {
+    Join-Path $env:LOCALAPPDATA $taskName 'alloy.log'
 }
 
 function Write-ServiceState {
@@ -95,11 +116,23 @@ function Write-ServiceState {
     }
 }
 
+# The task has no window, so what goes wrong here is kept in a log.
 function Invoke-Alloy {
-    Assert-Credential
-    $alloy = Get-AlloyPath
     $storage = Join-Path $env:LOCALAPPDATA $taskName
-    & $alloy run $config --disable-reporting "--storage.path=$storage" --server.http.listen-addr=127.0.0.1:43181
+    $log = Get-LogPath
+    $null = New-Item -ItemType Directory -Force -Path $storage
+    Set-Content -LiteralPath $log -Value $null
+    try {
+        Assert-Credential
+        $alloy = Get-AlloyPath
+    }
+    catch {
+        Add-Content -LiteralPath $log -Value "not starting Alloy: $($_.Exception.Message)"
+        throw
+    }
+    # PowerShell 7.0 and 7.1 stop on a redirected stderr line under 'Stop'.
+    $ErrorActionPreference = 'Continue'
+    & $alloy run $config --disable-reporting "--storage.path=$storage" --server.http.listen-addr=127.0.0.1:43181 2>> $log
     exit $LASTEXITCODE
 }
 
@@ -131,7 +164,11 @@ function Register-Alloy {
 function Write-Status {
     $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     if ($task) { "registered: yes (task $taskName, $($task.State))" } else { 'registered: no' }
-    if (@(Get-OwnProcess).Count -gt 0) { 'running: yes' } else { 'running: no' }
+    # The task names the pwsh.exe that registered it, which an upgrade can move.
+    if ($task -and $task.Actions[0].Arguments -match '"([^"]+)"' -and -not (Test-Path -LiteralPath $Matches[1])) {
+        "the task starts $($Matches[1]), which no longer exists; run register again"
+    }
+    if (@(Get-OwnProcess).Count -gt 0) { 'running: yes' } else { "running: no (log: $(Get-LogPath))" }
     Write-ServiceState
 }
 

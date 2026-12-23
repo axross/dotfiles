@@ -25,7 +25,9 @@ function Get-RepositoryName([string] $Url) {
 }
 
 try {
-    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    # Codex writes UTF-8, which [Console]::In would read in the console code page.
+    $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8)
+    $payload = $reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
     # agent_id is the subagent's own thread; session_id stays the parent's there.
     $subagent = $payload.hook_event_name -eq 'SubagentStart'
     $thread = if ($subagent) { [string] $payload.agent_id } else { [string] $payload.session_id }
