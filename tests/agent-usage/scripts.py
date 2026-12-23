@@ -48,6 +48,9 @@ ORIGINS = [
     ("file", "file:///never-user/never-repo.git", None),
     ("drive", "C:/never-user/never-repo", None),
     ("host", "https://never.example.invalid", None),
+    ("host-slash", "https://never.example.invalid/", None),
+    ("port-slash", "https://never.example.invalid:8443//", None),
+    ("upper-suffix", "https://example.invalid/never-owner/Notes.GIT", "notes"),
 ]
 
 

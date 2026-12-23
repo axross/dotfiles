@@ -694,9 +694,14 @@ On the machine:
 2. Delete `~/.config/alloy/grafana-cloud.json`. Do this only after `stop`,
    because a running Alloy keeps the token that it has read.
 
-The tools still try to send to loopback, where nothing listens. To stop that,
-remove the telemetry settings from the repository, because an apply restores the
-managed ones.
+The tools still send their full events to loopback, where any local program can
+listen once Alloy is gone. To stop that:
+
+1. Remove the telemetry settings from the repository, because an apply restores
+   the managed ones, then apply on each machine. This stops Claude Code.
+2. Close Codex on each machine, then delete the `[otel]` table, with its
+   subtables, from `~/.codex/config.toml`. An apply keeps every Codex key that
+   the repository does not set, so the exporter stays there until you delete it.
 
 To revoke access, delete the machine's token or access policy in the Grafana
 Cloud portal. A Grafana service account token made for checking the data is a

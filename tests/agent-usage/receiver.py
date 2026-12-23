@@ -36,10 +36,6 @@ class Receiver:
         with self._lock:
             return list(self.requests)
 
-    def clear(self):
-        with self._lock:
-            self.requests.clear()
-
     def close(self):
         self._server.shutdown()
         self._server.server_close()

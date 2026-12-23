@@ -23,7 +23,7 @@ and `Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`, and
 `.codex/hooks/report-repository.ps1`, `.config/alloy/agent-usage.ps1`,
 `Documents` and `configuration.winget`; for `pbmb`, `.codex/hooks`,
 `.config/alloy`, `Documents` and `configuration.winget`. `managed` lists none of
-them, and no `Documents/...` path appears in it. Observed with chezmoi v2.74.2.
+them, and no `Documents/...` path appears in it. Observed with chezmoi v2.75.0.
 Then run the file through WinGet:
 
 ```powershell

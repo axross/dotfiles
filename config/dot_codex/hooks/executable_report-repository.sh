@@ -62,6 +62,7 @@ report() {
 # nothing for a local path, which names a directory on this machine.
 repository_name() {
   local url="$1" name
+  while [[ "$url" == */ ]]; do url="${url%/}"; done
   case "$url" in
     "" | /* | .* | "~"* | file:*) return ;;
     *://*/*) ;;
@@ -71,9 +72,8 @@ repository_name() {
       [[ "$url" =~ ^[^/:]{2,}: ]] || return
       ;;
   esac
-  while [[ "$url" == */ ]]; do url="${url%/}"; done
-  url="${url%.git}"
   name="$(printf '%s' "${url##*[/:]}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  name="${name%.git}"
   [[ "$name" =~ ^[a-z0-9_.-]{1,100}$ && "$name" =~ [a-z0-9] ]] || return
   printf '%s' "$name"
 }

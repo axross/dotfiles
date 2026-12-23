@@ -12,6 +12,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 # the lowercased last segment of a remote URL, without ".git". empty for a local
 # path, which names a directory on this machine.
 function Get-RepositoryName([string] $Url) {
+    $Url = $Url.TrimEnd('/')
     if (-not $Url -or $Url -match '^(?:[\\/.~]|file:)') { return '' }
     if ($Url -match '://') {
         if ($Url -notmatch '://[^/]*/') { return '' }
@@ -20,7 +21,7 @@ function Get-RepositoryName([string] $Url) {
         # not the scp form, host:path. one letter before the colon is a drive.
         return ''
     }
-    $name = (($Url.TrimEnd('/') -replace '\.git$', '') -split '[/:]')[-1].ToLowerInvariant()
+    $name = ($Url -split '[/:]')[-1].ToLowerInvariant() -replace '\.git$', ''
     if ($name -cnotmatch '^[a-z0-9_.-]{1,100}$' -or $name -notmatch '[a-z0-9]') { return '' }
     return $name
 }

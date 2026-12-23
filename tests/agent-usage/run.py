@@ -15,6 +15,7 @@ import base64
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -33,6 +34,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 TEMPLATE = os.path.join(REPO, "config/dot_config/alloy/config.alloy.tmpl")
 LISTEN = "127.0.0.1:43180"
+
+# every other file that names the port, and how often.
+PORT_USES = {
+    "config/dot_claude/settings.json.tmpl": 2,
+    "config/.chezmoitemplates/codex-config": 1,
+    "config/dot_codex/hooks/executable_report-repository.sh": 1,
+    "config/dot_codex/hooks/report-repository.ps1": 1,
+}
 
 # every value that must not leave the machine contains this word.
 FORBIDDEN = b"never"
@@ -508,6 +517,18 @@ def check_missing_credential(binary, work):
         alloy.stop()
 
 
+def check_port():
+    """whether both tools and the hooks send to the port that Alloy listens on."""
+    port = LISTEN.rsplit(":", 1)[1]
+    found = []
+    for path, count in PORT_USES.items():
+        with open(os.path.join(REPO, path), encoding="utf-8") as handle:
+            actual = len(re.findall(r"\b%s\b" % port, handle.read()))
+        if actual != count:
+            found.append("port: %s names %s %d times, expected %d" % (path, port, actual, count))
+    return found
+
+
 def starts(pwsh, home):
     """whether PowerShell runs under the environment that the check gives it."""
     import scripts
@@ -567,6 +588,9 @@ def main():
                 "pass the PowerShell binary itself, not a version manager's shim." % options.pwsh
             )
             return 1
+        found = check_port()
+        print("port: %d failures" % len(found))
+        failures += found
         impacts = schema.shell_impacts(TEMPLATE)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, min(8, os.cpu_count() or 2))) as pool:
             replays = [
