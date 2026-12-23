@@ -17,7 +17,7 @@
 {{- $_ := set . "eligible" (list
   ".local/share/chezmoi"
   "Repositories/polyproxy" "Repositories/btnopen.com" "Repositories/juicio"
-  "Repositories/runners" "Repositories/claude-loop-template"
+  "Repositories/crewshed" "Repositories/claude-loop-template"
   "Repositories/secret-skills" "Repositories/skills" "Repositories/dotfiles") -}}
 {{- end -}}
 
@@ -28,7 +28,7 @@
 
 {{- define "codex-axpc" -}}
 {{- $_ := set .config "windows" (mergeOverwrite (get .config "windows" | default dict) (dict "sandbox" "elevated")) -}}
-{{- $_ := set . "eligible" (list ".local/share/chezmoi" "repository/runners") -}}
+{{- $_ := set . "eligible" (list ".local/share/chezmoi" "repository/crewshed") -}}
 {{- end -}}
 
 {{- /* toToml handles escaping and arrays of tables; omit its empty parent
