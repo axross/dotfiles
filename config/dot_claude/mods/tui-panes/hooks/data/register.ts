@@ -7,7 +7,7 @@ import { toolCard, treatmentOf } from '../transcript/tool-card'
 import type { TuiPanesAgent, TuiPanesTab } from '../../types'
 import { acted, ended, spawned, synced } from './agents'
 import { forgetBranchName, readBranch, readChanges } from './git-read'
-import { askGitHub, askIfStale, askSoon, noteCommand, refreshWhileInView } from './github-read'
+import { askGitHub, askIfStale, forgetAsks, noteCommand, refreshWhileInView } from './github-read'
 import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
 import { checkBudget, measured, readModel, readUsage, setEffort, setReplied } from './usage-read'
@@ -137,7 +137,7 @@ export function registerData(on: On): void {
       forgetSession()
       forgetBranchName()
       setReplied(false)
-      askSoon()
+      forgetAsks()
       await $.state.set(COMPACTIONS, 0)
       await $.clock.after(0, async () => {
         await startCollecting($)
@@ -266,7 +266,7 @@ export function registerData(on: On): void {
   on('prompt.submit', async ($, e, next) => {
     const { kind } = e.origin
     if (isCollecting && (kind === 'composer' || kind === 'bridge')) {
-      await $.state.set(FAILURE_CLEARED_AT, await $.clock.now())
+      await $.state.set(FAILURE_CLEARED_AT, await $.clock.now(), { lasts: 'transcript' })
     }
     return next(e)
   }).catch(($, e, next) => next(e))

@@ -173,6 +173,78 @@ describe('github', () => {
     expect(await changesTab($, self)).not.toContain('#11')
   })
 
+  test('asks about the new branch as soon as an ask about the old one ends', async ($, on) => {
+    const view = (number: number) => ({
+      stdout: JSON.stringify({ title: `Issue ${number}`, url: `https://github.com/a/b/issues/${number}` }),
+    })
+    const self = host(on, {
+      commands: {
+        ...REPOSITORY,
+        'git branch --show-current': { stdout: 'issue-1-old\n' },
+        'gh issue view 1 --json title,url': view(1),
+        'gh issue view 2 --json title,url': view(2),
+      },
+    })
+    self.ghMs = 15_000
+    await start($, self)
+    self.commands.set('git branch --show-current', { stdout: 'issue-2-new\n' })
+    await self.clock.advance(10_000)
+    self.ghMs = 0
+    await self.clock.advance(6000)
+    const status = textOf(await renderStatus($, 160))
+    expect(status).toContain('#2')
+    expect(status).not.toContain('#1 ')
+    expect(self.ran('gh issue view 2')).toBe(1)
+  })
+
+  test('drops a late issue where the new branch names none', async ($, on) => {
+    const written: unknown[] = []
+    on('state.set', { plugin: 'tui-panes', key: 'issue' }, (_, e, next) => {
+      written.push(e.value)
+      return next(e)
+    })
+    const self = host(on, {
+      commands: { ...REPOSITORY, 'git branch --show-current': { stdout: 'issue-1-old\n' } },
+    })
+    self.ghMs = 15_000
+    await start($, self)
+    self.commands.set('git branch --show-current', { stdout: 'main\n' })
+    await self.clock.advance(10_000)
+    self.ghMs = 0
+    written.length = 0
+    await self.clock.advance(6000)
+    expect(written.every(issue => issue === null)).toBe(true)
+  })
+
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`drops an answer that comes after a ${source}`, async ($, on) => {
+      on('classic.SessionStart', () => ({}))
+      on('tool.call', () => ({ result: { stdout: '', stderr: '' } }))
+      let isAfter = false
+      // the engine empties what belongs to the conversation before.
+      on('state.get', { plugin: 'tui-panes', key: 'commandIssue' }, (_, e, next) =>
+        isAfter ? { value: { value: undefined, version: 9 } } : next(e),
+      )
+      const written: unknown[] = []
+      on('state.set', { plugin: 'tui-panes', key: 'issue' }, (_, e, next) => {
+        if (isAfter) written.push(e.value)
+        return next(e)
+      })
+      const self = host(on, {
+        commands: { ...REPOSITORY, 'git branch --show-current': { stdout: 'main\n' } },
+      })
+      await start($, self)
+      await self.clock.advance(31_000)
+      self.ghMs = 8000
+      await $.tool.call({ tool: 'Bash', command: 'gh issue comment 7 --body x' })
+      await self.clock.advance(1000)
+      isAfter = true
+      await $.classic.SessionStart({ source })
+      await self.clock.advance(10_000)
+      expect(written.filter(issue => issue !== null)).toEqual([])
+    })
+  }
+
   test('shows each pull request with its label, checks and counts', async ($, on) => {
     const checks = [
       check('lint', 'COMPLETED', 'SUCCESS'),

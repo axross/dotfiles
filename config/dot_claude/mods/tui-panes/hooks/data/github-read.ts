@@ -31,23 +31,23 @@ let lastAskAt = Number.NEGATIVE_INFINITY
 let lastAnswerAt = Number.NEGATIVE_INFINITY
 let isAsking = false
 let isAskQueued = false
-/** rises with each branch switch, so that an answer about the old one is dropped. */
-let branchTurn = 0
+/** rises with each other branch or conversation, so that an answer asked before it is dropped. */
+let askTurn = 0
 /** the pull requests of the branch itself, as last listed. */
 let branchPullUrls: string[] = []
 
 /** what belonged to another branch must not stand if gh fails now. */
 export async function forgetBranch($: EngineInterface): Promise<void> {
-  branchTurn += 1
   const stale = branchPullUrls
-  branchPullUrls = []
+  forgetAsks()
   await update($, PULLS, pulls => (pulls ?? []).filter(pull => !stale.includes(pull.url)))
   await $.state.set(ISSUE, null)
-  askSoon()
 }
 
-/** the next ask waits for no spacing. */
-export function askSoon(): void {
+/** drops the answer of an ask that still runs, and lets the next one start without spacing. */
+export function forgetAsks(): void {
+  askTurn += 1
+  branchPullUrls = []
   lastAskAt = Number.NEGATIVE_INFINITY
 }
 
@@ -67,7 +67,7 @@ async function gh($: EngineInterface, argv: string[]): Promise<unknown> {
 }
 
 async function askIssue($: EngineInterface): Promise<void> {
-  const turn = branchTurn
+  const turn = askTurn
   const { value: branch = null } = await $.state.get(BRANCH)
   const fromBranch = branchIssue(branch ?? '')
   const { value: fromCommand = null } = await $.state.get(COMMAND_ISSUE)
@@ -80,7 +80,7 @@ async function askIssue($: EngineInterface): Promise<void> {
   const repo = wanted.repo === undefined ? [] : ['--repo', wanted.repo]
   const argv = ['gh', 'issue', 'view', String(wanted.number), ...repo, '--json', 'title,url']
   const answer = await gh($, argv)
-  if (turn !== branchTurn) return
+  if (turn !== askTurn) return
   const { value: before = null } = await $.state.get(ISSUE)
   const isSame = before?.number === wanted.number && before.repo === wanted.repo
   const known = isSame ? { ...before, ...wanted } : wanted
@@ -93,7 +93,7 @@ async function askIssue($: EngineInterface): Promise<void> {
 }
 
 async function askPulls($: EngineInterface): Promise<void> {
-  const turn = branchTurn
+  const turn = askTurn
   const { value: refs = [] } = await $.state.get(PULL_REFS)
   const { value: before = [] } = await $.state.get(PULLS)
   const { value: branch = null } = await $.state.get(BRANCH)
@@ -102,7 +102,7 @@ async function askPulls($: EngineInterface): Promise<void> {
 
   if (branch && !PROTECTED_BRANCHES.includes(branch)) {
     const answer = await gh($, branchPullsArgv(branch))
-    if (turn !== branchTurn) return
+    if (turn !== askTurn) return
     if (Array.isArray(answer)) {
       const own = answer.flatMap(entry => pullOf(entry) ?? [])
       branchPullUrls = own.map(pull => pull.url)
@@ -118,7 +118,7 @@ async function askPulls($: EngineInterface): Promise<void> {
     const pull = pullOf(await gh($, pullUrlArgv(ref.url ?? String(ref.number)))) ?? before.find(isRef)
     if (pull !== undefined) keep(pull)
   }
-  if (turn !== branchTurn) return
+  if (turn !== askTurn) return
   await $.state.set(PULLS, [...found.values()].sort(byStanding).slice(0, PULL_LIMIT))
 }
 
@@ -137,6 +137,7 @@ export async function askGitHub($: EngineInterface): Promise<void> {
   }
   isAsking = true
   lastAskAt = now
+  const turn = askTurn
   try {
     await askIssue($)
     await askPulls($)
@@ -144,6 +145,7 @@ export async function askGitHub($: EngineInterface): Promise<void> {
   } finally {
     isAsking = false
   }
+  if (turn !== askTurn) await askGitHub($)
 }
 
 /** asks on the tab's arrival when the answer is over a minute old. */

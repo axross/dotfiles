@@ -211,10 +211,12 @@ two lists turned off:
 - **Tasks.** `CLAUDE_CODE_ENABLE_TASKS=0` gives Claude the older `TodoWrite` tool
   in place of `TaskCreate` and the other Task tools. With those, Claude Code draws
   its own task list above the prompt, which a mod cannot remove; with `TodoWrite`
-  it draws none. The cost is what only the Task tools have, such as tasks that
-  wait for one another and a list shared between sessions.
-- **Agents.** The mod hides Claude Code's rows of running agents under the status
-  bar. `/tasks` still opens and stops an agent.
+  it draws none. The cost is what only the Task tools have: tasks that wait for
+  one another, and one list shared between sessions or an agent team. A subagent
+  keeps a `TodoWrite` list of its own, which the tasks tab does not show.
+- **Agents.** The mod hides Claude Code's rows of agents under the status bar,
+  whatever their state, and with them the keys that select, open and stop an
+  agent there. `/tasks` still opens and stops one.
 
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is needed too. Without it, Claude Code gives
 either kind of tool only to Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
@@ -254,7 +256,7 @@ an interactive terminal session, and drawing never waits for them.
 
 | Figure | Source and timing |
 | --- | --- |
-| Tasks | The task tools' calls in the main conversation and its subagents; `TodoWrite` counts in the main conversation only. Kept with the transcript, so a resume brings them back. `/clear` empties the list. |
+| Tasks | The main conversation's `TodoWrite` calls. Where a session has the Task tools instead, their calls in the main conversation and its subagents. Kept with the transcript, so a resume brings them back. `/clear` empties the list. |
 | Agents | Each agent's start, activity and end, and Claude Code's agent list every five seconds while one is active. Kept with the transcript. `/clear` drops finished ones. |
 | Context, limits, cost, prompt cache | Claude Code's session usage. |
 | Compactions | Counted from the session's transcript file, so a resume keeps the number. |
@@ -262,7 +264,7 @@ an interactive terminal session, and drawing never waits for them.
 | Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so that a repository's configuration cannot run a program, and diffs run no external diff or text conversion. |
 | Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |
 | Pull requests | The branch's own (not for `main` or `master`) and those that the session's shell commands created or changed, at most ten. |
-| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, or at once after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
+| Titles, states, checks, reviews | `gh`, with read requests and your own login: at startup, when the branch changes and after a command in the session pushes or runs `gh issue` or `gh pr`, at most once every 30 seconds, but at once, or as soon as a running request ends, after a branch switch, `/clear`, `/branch` or a resume; once a minute while the changes tab shows an open pull request, and at once when the tab comes into view with an answer over a minute old. |
 | Session name | Claude Code's own session files, `${CLAUDE_CONFIG_DIR:-~/.claude}/sessions/*.json`. Their format is undocumented, so a change in it only leaves the name out. The mod never writes there. |
 
 Every string from outside the mod is stripped of ANSI sequences and control
