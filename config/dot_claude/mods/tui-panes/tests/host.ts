@@ -1,0 +1,221 @@
+import { mock } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
+import type { AgentInfo, On } from 'claude-code'
+
+import { CWD, textOf } from './support'
+
+export const HOME = '/home/u'
+export const START = 1_800_000_000_000
+
+type Ran = { exitCode?: number; stdout?: string; stderr?: string }
+type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number } }
+
+export type Host = {
+  clock: ReturnType<typeof mock.clock>
+  runs: Run[]
+  /** the byte offsets the transcript was read from. */
+  offsets: number[]
+  opened: Array<Record<string, any>>
+  closed: string[]
+  panes: Map<string, { isPlaced: boolean }>
+  files: Map<string, string>
+  commands: Map<string, Ran>
+  agents: AgentInfo[]
+  usage: Record<string, any>
+  isPlacing: boolean
+  isTooSlow: boolean
+  run: (line: string) => Run | undefined
+  ran: (start: string) => number
+}
+
+export type HostOptions = {
+  platform?: 'macos' | 'windows'
+  store?: Record<string, unknown>
+  /** by the argv joined with spaces, git's two protections left out. */
+  commands?: Record<string, Ran>
+  files?: Record<string, string>
+}
+
+/** the words of a command without the protections every git call carries. */
+export function words(argv: readonly string[]): string {
+  return argv.join(' ').replace('-c core.fsmonitor= -c safe.bareRepository=explicit ', '')
+}
+
+export function host(on: On, options: HostOptions = {}): Host {
+  const clock = mock.clock(on, { now: START })
+  mock.store(on, options.store ?? {})
+  mock.env(on, { HOME })
+  const self: Host = {
+    clock,
+    runs: [],
+    offsets: [],
+    opened: [],
+    closed: [],
+    panes: new Map(),
+    files: new Map(Object.entries({ '/t/session.jsonl': '', ...options.files })),
+    commands: new Map(Object.entries(options.commands ?? {})),
+    agents: [],
+    usage: { startedAt: START, context: { window: 200_000 }, rateLimits: [] },
+    isPlacing: true,
+    isTooSlow: false,
+    run: line => self.runs.find(entry => words(entry.argv) === line),
+    ran: start => self.runs.filter(entry => words(entry.argv).startsWith(start)).length,
+  }
+
+  on('session.info', () => ({
+    value: {
+      transcriptPath: '/t/session.jsonl',
+      isScreenReader: false,
+      platform: options.platform ?? 'macos',
+    },
+  }))
+  on('session.cwd', () => ({ value: CWD }))
+  on('session.id', () => ({ value: 'abc-123' }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.usage', () => ({ value: self.usage as never }))
+  on('settings.read', () => ({ value: { effortLevel: 'high' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('agent.list', () => ({ value: self.agents }))
+  on('process.run', (_, e) => {
+    self.runs.push({ argv: [...e.argv], init: e.init })
+    if (self.isTooSlow) throw new Error('timed out')
+    const ran = self.commands.get(words(e.argv)) ?? { exitCode: 1 }
+    const { exitCode = 0, stdout = '', stderr = '' } = ran
+    return { value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const bytes = (path: string) => new TextEncoder().encode(self.files.get(path) ?? '')
+  on('fs.stat', (_, e) => {
+    if (!self.files.has(e.path)) throw new Error('ENOENT')
+    return { value: { kind: 'file', size: bytes(e.path).length, mtimeMs: 1, isLink: false } }
+  })
+  on('fs.read', (_, e) => {
+    if (!self.files.has(e.path)) throw new Error('ENOENT')
+    if (e.as !== 'bytes') return { value: self.files.get(e.path)! }
+    const from = e.offset ?? 0
+    self.offsets.push(from)
+    const part = bytes(e.path).subarray(from, from + (e.length ?? Infinity))
+    const base64 = (part as unknown as { toBase64: () => string }).toBase64()
+    return { value: { base64 } }
+  })
+  on('fs.list', (_, e) => ({
+    value: [...self.files.keys()]
+      .filter(path => path.startsWith(`${e.path}/`))
+      .map(path => {
+        const name = path.slice(e.path.length + 1)
+        return { name, kind: 'file' as const, size: 1, mtimeMs: 1, isLink: false }
+      }),
+  }))
+  on('ui.open', (_, e) => {
+    self.opened.push({ ...e })
+    self.panes.set(e.id, { isPlaced: self.isPlacing })
+    return { value: self.isPlacing ? { isPlaced: true } : { isPlaced: false, reason: 'narrow' } }
+  })
+  on('ui.close', (_, e) => {
+    self.closed.push(e.id)
+    self.panes.delete(e.id)
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({
+    value: [...self.panes].map(([id, pane]) => ({
+      id,
+      title: 'Panel',
+      isShown: true,
+      isFocused: false,
+      ...pane,
+    })),
+  }))
+  return self
+}
+
+export async function start($: Engine, self: Host): Promise<void> {
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await self.clock.settle()
+}
+
+export const PANE = {
+  plugin: 'tui-panes',
+  component: 'Pane',
+  requestId: 'tui-panes',
+  surface: 'terminal',
+} as const
+
+export function paneProps({ columns = 50, rows = 30, placement = 'dock' as 'dock' | 'inline' } = {}) {
+  return {
+    title: 'Panel',
+    isFocused: false,
+    bodyColumns: columns,
+    placement,
+    scroll: { offset: 0, bodyRows: rows },
+    view: {},
+  }
+}
+
+export function renderPane($: Engine, size: Parameters<typeof paneProps>[0] = {}) {
+  return $.ui.render({
+    component: 'Pane',
+    surface: 'terminal',
+    requestId: 'tui-panes',
+    props: paneProps(size),
+    viewport: { columns: 160, rows: 50, isFullscreen: true },
+  })
+}
+
+/** the pane's drawing, a string a terminal line: tabs, a blank, then the list. */
+export async function paneLines($: Engine, size: Parameters<typeof paneProps>[0] = {}) {
+  const tree = (await renderPane($, size)) as { children: unknown[] }
+  return tree.children.map(line => textOf(line).trimEnd())
+}
+
+export function renderStatus($: Engine, columns: number, { isFullscreen = true, rows = 50 } = {}) {
+  return $.ui.render({
+    component: 'StatusLine',
+    surface: 'terminal',
+    requestId: 'status',
+    props: { text: null, isManaged: false, isWorking: false, maxRows: 3, columns: columns - 4 },
+    viewport: { columns, rows, isFullscreen },
+  })
+}
+
+export function renderHint($: Engine, columns: number, hint = '') {
+  return $.ui.render({
+    component: 'PromptHint',
+    surface: 'terminal',
+    requestId: 'hint',
+    props: { isDraft: false, isWorking: false, hint },
+    viewport: { columns, rows: 40, isFullscreen: true },
+  })
+}
+
+export function panel($: Engine, args = '') {
+  return $.command.run({
+    command: 'panel',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+}
+
+export function agentInfo(over: Partial<AgentInfo> & { id: string }): AgentInfo {
+  return {
+    type: 'implementer',
+    description: 'Do the work',
+    status: 'running',
+    taskStatus: 'running',
+    label: over.description ?? 'Do the work',
+    startTime: START,
+    tokenCount: 0,
+    cwd: CWD,
+    kind: 'local_agent',
+    ...over,
+  } as AgentInfo
+}
+
+export function turnEnd($: Engine, over: { agentId?: string; reason?: 'answer' | 'error' } = {}) {
+  const fields = { reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't' }
+  return $.turn.complete({ ...fields, ...over } as never)
+}
+
+export function spawnAgent($: Engine, subagentType: string, description: string) {
+  return $.agent.spawn({ subagentType, description, prompt: description } as never)
+}

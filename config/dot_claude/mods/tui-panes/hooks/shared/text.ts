@@ -73,3 +73,25 @@ export function cut(text: string, cells: number): string {
 export function padEnd(text: string, cells: number): string {
   return text + ' '.repeat(Math.max(0, cells - cellWidth(text)))
 }
+
+/** breaks at spaces where it can, and ends the last of `limit` lines with an ellipsis. */
+export function wrapLines(text: string, cells: number, limit: number): string[] {
+  const lines: string[] = []
+  let rest = text.trim()
+  while (rest !== '' && lines.length < limit - 1 && cellWidth(rest) > cells) {
+    let head = ''
+    for (const cluster of clusters(rest)) {
+      if (cellWidth(head + cluster.text) > cells) break
+      head += cluster.text
+    }
+    if (head === '') break
+    const space = head.lastIndexOf(' ')
+    const isMidWord = rest.charAt(head.length) !== ' '
+    // a space far back would leave most of the line empty.
+    if (isMidWord && space > head.length / 2) head = head.slice(0, space)
+    lines.push(head.trimEnd())
+    rest = rest.slice(head.length).trimStart()
+  }
+  if (rest !== '') lines.push(cut(rest, cells))
+  return lines
+}

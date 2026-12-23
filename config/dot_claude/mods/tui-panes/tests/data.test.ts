@@ -1,0 +1,413 @@
+import { describe, expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
+
+import { PULL_FIELDS } from '../hooks/data/github'
+import { host, PANE, panel, paneLines, paneProps, renderPane, renderStatus, start, START, turnEnd, words, type Host, type HostOptions } from './host'
+import { elements, overflows, textOf } from './support'
+
+const DIFF = 'git diff --no-ext-diff --no-textconv --ignore-submodules=dirty --find-renames -z'
+const LIST = `gh pr list --head issue-105-tui --state all --limit 5 --json ${PULL_FIELDS}`
+const ISSUE = 'gh issue view 105 --json title,url'
+
+const REPOSITORY: NonNullable<HostOptions['commands']> = {
+  'git branch --show-current': { stdout: 'issue-105-tui\n' },
+  'git rev-parse --show-toplevel': { stdout: '/repo\n' },
+  'git symbolic-ref --quiet refs/remotes/origin/HEAD': { stdout: 'refs/remotes/origin/main\n' },
+  'git merge-base HEAD refs/remotes/origin/main': { stdout: 'base1\n' },
+  [`${DIFF} --name-status base1 --`]: { stdout: 'M\0src/設定.ts\0A\0added.ts\0D\0gone.ts\0R090\0old.ts\0new.ts\0' },
+  [`${DIFF} --numstat base1 --`]: { stdout: '3\t1\tsrc/設定.ts\0' + '2\t0\tadded.ts\0' + '0\t4\tgone.ts\0' + '1\t1\t\0old.ts\0new.ts\0' },
+  'git ls-files --others --exclude-standard -z': { stdout: 'メモ.txt\0' },
+  'git ls-files --unmerged -z': { stdout: '' },
+}
+
+const pull = (number: number, over: Record<string, unknown> = {}) => ({
+  number,
+  title: `Pull ${number}`,
+  url: `https://github.com/a/b/pull/${number}`,
+  state: 'OPEN',
+  isDraft: false,
+  reviewDecision: '',
+  latestReviews: [],
+  statusCheckRollup: [],
+  ...over,
+})
+
+const check = (name: string, status: string, conclusion = '') => ({ __typename: 'CheckRun', name, status, conclusion })
+
+async function changesTab($: Engine, self: Host, size = {}): Promise<string> {
+  await panel($, 'changes')
+  await self.clock.settle()
+  return (await paneLines($, size)).join('\n')
+}
+
+describe('git', () => {
+  test('runs with the protections and the environment of the status line', async ($, on) => {
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    const calls = self.runs.filter(run => run.argv[0] === 'git')
+    expect(calls.length).toBeGreaterThan(6)
+    for (const { argv, init } of calls) {
+      expect(argv.slice(1, 5)).toEqual(['-c', 'core.fsmonitor=', '-c', 'safe.bareRepository=explicit'])
+      expect(init?.env).toEqual({ GIT_OPTIONAL_LOCKS: '0' })
+      expect(init?.timeoutMs).toBe(10_000)
+    }
+    const diffs = calls.filter(run => run.argv.includes('diff'))
+    expect(diffs).toHaveLength(2)
+    for (const { argv } of diffs) {
+      for (const flag of ['--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', '-z']) {
+        expect(argv).toContain(flag)
+      }
+    }
+  })
+
+  test('lists each changed file once with its counts', async ($, on) => {
+    const self = host(on, { commands: REPOSITORY, files: { '/repo/メモ.txt': 'a\nb\n' } })
+    await start($, self)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('Files 5 ')
+    expect(shown).toContain('+8 -6')
+    expect(shown).toMatch(/M src\/設定\.ts\+3 -1/)
+    expect(shown).toMatch(/A added\.ts\+2 -0/)
+    expect(shown).toMatch(/D gone\.ts\+0 -4/)
+    expect(shown).toMatch(/R new\.ts\+1 -1/)
+    expect(shown).toMatch(/A メモ\.txt\+2 -0/)
+    expect(overflows(await renderPane($, { columns: 40 }))).toEqual([])
+  })
+
+  test('says so outside a repository', async ($, on) => {
+    const self = host(on, { commands: { 'git rev-parse --show-toplevel': { exitCode: 128 } } })
+    await start($, self)
+    expect(await changesTab($, self)).toContain('Not a Git repository')
+  })
+
+  test('falls back to the local main, then to HEAD', async ($, on) => {
+    const self = host(on, {
+      commands: {
+        'git rev-parse --show-toplevel': { stdout: '/repo\n' },
+        'git rev-parse --verify --quiet HEAD': { stdout: 'abc\n' },
+      },
+    })
+    await start($, self)
+    expect(self.run('git merge-base HEAD refs/heads/main')).toBeDefined()
+    expect(self.run(`${DIFF} --numstat HEAD --`)).toBeDefined()
+  })
+
+  test('reads again after a tool call that can change files', async ($, on) => {
+    on('tool.call', () => ({ result: {} }))
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    const before = self.ran('git ls-files --others')
+    await $.tool.call({ tool: 'Read', file_path: '/repo/a' })
+    await self.clock.settle()
+    expect(self.ran('git ls-files --others')).toBe(before)
+    await $.tool.call({ tool: 'Write', file_path: '/repo/a', content: '' })
+    await self.clock.settle()
+    expect(self.ran('git ls-files --others')).toBe(before + 1)
+  })
+
+  test('a branch switch shows within ten seconds', async ($, on) => {
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    self.commands.set('git branch --show-current', { stdout: 'other\n' })
+    await self.clock.advance(10_000)
+    expect(textOf(await renderStatus($, 160))).toContain('other')
+  })
+})
+
+describe('github', () => {
+  const answers = (pulls: unknown[]) => ({
+    ...REPOSITORY,
+    [ISSUE]: { stdout: JSON.stringify({ title: 'ターミナルの画面を作り直す', url: 'https://github.com/a/b/issues/105' }) },
+    [LIST]: { stdout: JSON.stringify(pulls) },
+  })
+
+  test('heads the tasks tab with the issue of the branch, as a link', async ($, on) => {
+    const self = host(on, { commands: answers([]) })
+    await start($, self)
+    await panel($)
+    expect((await paneLines($)).join('\n')).toContain('#105  ターミナルの画面を作り直す')
+    const links = elements(await renderPane($), 'Link')
+    expect(links.map(link => link.props?.href)).toContain('https://github.com/a/b/issues/105')
+    expect(overflows(await renderPane($, { columns: 40 }))).toEqual([])
+  })
+
+  test('shows each pull request with its label, checks and counts', async ($, on) => {
+    const checks = [
+      check('lint', 'COMPLETED', 'SUCCESS'),
+      check('test', 'IN_PROGRESS'),
+      check('shell', 'COMPLETED', 'FAILURE'),
+      check('docs', 'COMPLETED', 'SKIPPED'),
+    ]
+    const many = Array.from({ length: 80 }, (_, index) => check(`c${index}`, 'COMPLETED', 'SUCCESS'))
+    const self = host(on, {
+      commands: answers([
+        pull(5, { statusCheckRollup: checks }),
+        pull(4, { isDraft: true }),
+        pull(3, { reviewDecision: 'APPROVED', statusCheckRollup: many }),
+        pull(2, { state: 'MERGED' }),
+        pull(1, { state: 'CLOSED' }),
+      ]),
+    })
+    await start($, self)
+    const shown = await changesTab($, self)
+    for (const label of ['In review', 'Draft', '✓ Approved', 'Merged', 'Closed']) {
+      expect(shown).toContain(label)
+    }
+    expect(shown).toContain('•• ')
+    expect(shown).toContain('1 failed  shell')
+    expect(shown).toContain('80/80')
+    expect(shown).not.toContain('•'.repeat(60))
+    expect(shown).toContain('✗ #5')
+    expect(shown).toContain('○ #4')
+    expect(shown).toContain('✓ #2  Pull 2')
+    expect(shown).toContain('■ #1  Pull 1')
+    const tree = await renderPane($)
+    expect(elements(tree, 'Client').map(client => client.props?.props?.count)).toEqual([1])
+  })
+
+  test('asks after a push at most every thirty seconds', async ($, on) => {
+    on('tool.call', () => ({ result: { stdout: '', stderr: '' } }))
+    const self = host(on, { commands: answers([]) })
+    await start($, self)
+    expect(self.ran('gh pr list')).toBe(1)
+    await $.tool.call({ tool: 'Bash', command: 'git push' })
+    await self.clock.settle()
+    expect(self.ran('gh pr list')).toBe(1)
+    self.commands.set(LIST, { stdout: JSON.stringify([pull(9)]) })
+    await self.clock.advance(30_000)
+    expect(self.ran('gh pr list')).toBe(2)
+    expect(await changesTab($, self)).toContain('#9')
+  })
+
+  test('shows a merge made on github within a minute while the tab is in view', async ($, on) => {
+    const self = host(on, { commands: answers([pull(9)]) })
+    await start($, self)
+    expect(await changesTab($, self)).toContain('In review')
+    self.commands.set(LIST, { stdout: JSON.stringify([pull(9, { state: 'MERGED' })]) })
+    await self.clock.advance(61_000)
+    expect(await changesTab($, self)).toContain('Merged')
+    const asked = self.ran('gh pr list')
+    await self.clock.advance(180_000)
+    // nothing open is left to watch.
+    expect(self.ran('gh pr list')).toBeLessThanOrEqual(asked + 1)
+  })
+
+  test('keeps the pull requests the session commands made', async ($, on) => {
+    on('tool.call', (_, e) =>
+      (e.tool as string) === 'PowerShell'
+        ? { result: { stdout: 'https://github.com/a/b/pull/31\n', stderr: '' } }
+        : { result: { stdout: '', stderr: '', gitOperation: { pr: { number: 30, url: 'https://github.com/a/b/pull/30', action: 'created' } } } },
+    )
+    const view = (number: number) => ({ stdout: JSON.stringify(pull(number)) })
+    const self = host(on, {
+      commands: {
+        ...answers([]),
+        [`gh pr view https://github.com/a/b/pull/30 --json ${PULL_FIELDS}`]: view(30),
+        [`gh pr view https://github.com/a/b/pull/31 --json ${PULL_FIELDS}`]: view(31),
+      },
+    })
+    await start($, self)
+    await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
+    await $.tool.call({ tool: 'PowerShell', command: 'gh pr create --fill' } as never)
+    await self.clock.advance(30_000)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('#30')
+    expect(shown).toContain('#31')
+  })
+
+  test('takes the issue of the last gh issue command on another branch', async ($, on) => {
+    on('tool.call', () => ({ result: { stdout: 'https://github.com/c/d/issues/7\n', stderr: '' } }))
+    const self = host(on, {
+      commands: {
+        ...REPOSITORY,
+        'git branch --show-current': { stdout: 'feature\n' },
+        'gh issue view 7 --repo c/d --json title,url': { stdout: JSON.stringify({ title: 'Seven', url: 'https://github.com/c/d/issues/7' }) },
+      },
+    })
+    await start($, self)
+    await $.tool.call({ tool: 'Bash', command: 'gh issue create --title Seven' })
+    await self.clock.advance(30_000)
+    await panel($)
+    expect((await paneLines($)).join('\n')).toContain('#7  Seven')
+  })
+
+  test('without gh the rest of the panel still works', async ($, on) => {
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('Files 5')
+    expect(shown).not.toContain('#1')
+    await panel($, 'tasks')
+    expect((await paneLines($)).join('\n')).toContain('#105')
+  })
+
+  test('keeps the last known values when gh and git stop answering', async ($, on) => {
+    on('tool.call', () => ({ result: { stdout: '', stderr: '' } }))
+    const self = host(on, { commands: answers([pull(9)]) })
+    await start($, self)
+    self.isTooSlow = true
+    await $.tool.call({ tool: 'Bash', command: 'git push' })
+    await self.clock.advance(61_000)
+    const shown = await changesTab($, self)
+    expect(shown).toContain('#9')
+    expect(shown).toContain('Files 5')
+  })
+})
+
+describe('compactions', () => {
+  const boundary = `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain: false })}\n`
+  const session = async ($: Engine, self: Host) => {
+    await panel($, 'session')
+    await self.clock.settle()
+    return (await paneLines($)).join('\n')
+  }
+
+  test('are counted from a transcript over 4 MiB, then only from what it gained', async ($, on) => {
+    on('turn.complete', () => ({ text: '' }))
+    const filler = `${JSON.stringify({ type: 'user', text: 'あ'.repeat(1000) })}\n`
+    const long = boundary + filler.repeat(1600) + boundary
+    const self = host(on, { files: { '/t/session.jsonl': long } })
+    await start($, self)
+    expect(await session($, self)).toContain('compacted 2×')
+    const size = new TextEncoder().encode(long).length
+    expect(size).toBeGreaterThan(4 * 1024 * 1024)
+    self.offsets.length = 0
+    self.files.set('/t/session.jsonl', long + boundary)
+    await turnEnd($)
+    await self.clock.settle()
+    expect(self.offsets).toEqual([size])
+    expect(await session($, self)).toContain('compacted 3×')
+  })
+
+  test('are left out at zero', async ($, on) => {
+    const self = host(on)
+    await start($, self)
+    expect(await session($, self)).not.toContain('compacted')
+  })
+})
+
+describe('the monthly budget', () => {
+  const SCRIPT = '/home/u/.claude/monthly-budget.sh'
+  const limits = (...kinds: string[]) => kinds.map(kind => ({ kind, percentUsed: 1 }))
+  const runs = (self: Host) => self.runs.filter(run => words(run.argv) === SCRIPT).length
+
+  test('does not run with a weekly limit reported', async ($, on) => {
+    const self = host(on)
+    self.usage = { ...self.usage, rateLimits: limits('five_hour', 'seven_day') }
+    await start($, self)
+    await self.clock.advance(600_000)
+    expect(runs(self)).toBe(0)
+  })
+
+  test('runs every two minutes without one, and shows a later figure', async ($, on) => {
+    const self = host(on)
+    self.usage = { ...self.usage, rateLimits: limits('five_hour') }
+    await start($, self)
+    expect(runs(self)).toBe(1)
+    expect(textOf(await renderStatus($, 160))).not.toContain('month')
+    self.commands.set(SCRIPT, { stdout: '{"used": 42, "limit": 100}\n' })
+    await self.clock.advance(121_000)
+    expect(runs(self)).toBe(2)
+    expect(textOf(await renderStatus($, 160))).toContain('month $42/$100')
+  })
+
+  test('waits for the first reply when no limit is reported yet', async ($, on) => {
+    on('turn.complete', () => ({ text: '' }))
+    const self = host(on)
+    await start($, self)
+    await self.clock.advance(5000)
+    expect(runs(self)).toBe(0)
+    await turnEnd($)
+    await self.clock.settle()
+    expect(runs(self)).toBe(1)
+  })
+
+  test('does not run off macOS', async ($, on) => {
+    const self = host(on, { platform: 'windows' })
+    self.usage = { ...self.usage, rateLimits: limits('five_hour') }
+    await start($, self)
+    await self.clock.advance(300_000)
+    expect(runs(self)).toBe(0)
+  })
+
+  test('shows only two finite numbers with a limit above zero', async ($, on) => {
+    const self = host(on, { commands: { [SCRIPT]: { stdout: '{"used": 1, "limit": 0}' } } })
+    self.usage = { ...self.usage, rateLimits: limits('five_hour') }
+    await start($, self)
+    expect(textOf(await renderStatus($, 160))).not.toContain('month')
+  })
+})
+
+describe('the status bar', () => {
+  test('shows its parts in one row, the cache from the first response on', async ($, on) => {
+    on('session.measure', () => ({ changed: [] }))
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    const before = textOf(await renderStatus($, 160))
+    expect(before).toContain('Opus 5.6 high')
+    expect(before).toContain('issue-105-tui')
+    expect(before).not.toContain('cache')
+
+    await $.session.measure({
+      context: { tokens: 1, window: 200_000, percent: 62 },
+      rateLimits: [{ kind: 'five_hour', percentUsed: 34 }, { kind: 'seven_day', percentUsed: 21 }],
+      promptCache: { isWarm: true, ttl: '5m', expiresAt: START + 240_000 },
+      changed: [],
+    })
+    const after = textOf(await renderStatus($, 160))
+    for (const part of ['cache', '240s', 'ctx', '62%', '34%', '21%']) expect(after).toContain(part)
+    await self.clock.advance(1000)
+    expect(textOf(await renderStatus($, 160))).toContain('239s')
+    await self.clock.advance(240_000)
+    expect(textOf(await renderStatus($, 160))).toContain('cold')
+    for (const columns of [40, 80, 110, 144, 200]) {
+      expect(overflows(await renderStatus($, columns))).toEqual([])
+    }
+  })
+
+  test('falls back to claude code when its state cannot be read', async ($, on) => {
+    on('ui.render', { component: 'StatusLine' }, ($, e) => {
+      const { Text } = $.ui.resolve(e)
+      return Text({ children: 'engine' })
+    })
+    // a value of the wrong shape makes the drawing throw.
+    on('state.get', { plugin: 'tui-panes', key: 'usage' }, () => ({
+      value: { value: { limits: 5 }, version: 1 },
+    }))
+    mock.clock(on)
+    expect(textOf(await renderStatus($, 100))).toBe('engine')
+  })
+})
+
+test('nothing is collected outside a terminal session', async ($, on) => {
+  const self = host(on, { commands: REPOSITORY })
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  await self.clock.advance(30_000)
+  expect(self.runs).toEqual([])
+})
+
+test('the check spinner turns, one glyph a running check', async ($, on) => {
+  const running = { __typename: 'CheckRun', name: 'slow', status: 'IN_PROGRESS', conclusion: '' }
+  const self = host(on, {
+    commands: { ...REPOSITORY, [LIST]: { stdout: JSON.stringify([pull(5, { statusCheckRollup: [running, running] })]) } },
+  })
+  await start($, self)
+  await panel($, 'changes')
+  await self.clock.settle()
+  const ui = await $.ui.mount({ ...PANE, props: paneProps() })
+  const spinner = 'checks:https://github.com/a/b/pull/5'
+  expect(await ui.find({ type: 'Text', text: /⠋⠋/, in: spinner })).toBeDefined()
+  await ui.advance(120)
+  expect(await ui.find({ type: 'Text', text: /⠙⠙/, in: spinner })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a resume inside the session reads it again', async ($, on) => {
+  on('classic.SessionStart', () => ({}))
+  const self = host(on, { commands: REPOSITORY })
+  await start($, self)
+  const before = self.ran('git ls-files --others')
+  await $.classic.SessionStart({ source: 'resume' })
+  await self.clock.settle()
+  expect(self.ran('git ls-files --others')).toBeGreaterThan(before)
+})

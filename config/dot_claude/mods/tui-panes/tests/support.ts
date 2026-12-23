@@ -24,6 +24,7 @@ export function textOf(node: unknown): string {
   if (typeof node === 'string') return node
   const element = node as Exclude<Node, string>
   if (element?.type === 'Markdown') return String(element.props?.text ?? '')
+  if (element?.type === 'Link') return String(element.props?.label ?? '')
   return (element?.children ?? []).map(textOf).join('')
 }
 
