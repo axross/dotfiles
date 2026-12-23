@@ -26,7 +26,7 @@ to the scratch home does not redirect it: mise still reads the real
 `~/.config/mise/config.toml`. The PowerShell form names the rendered directory
 with `MISE_CONFIG_DIR` instead.
 
-On macOS, run mise under `env -i` so that inherited `__MISE_*`,
+On macOS and Linux, run mise under `env -i` so that inherited `__MISE_*`,
 `XDG_CONFIG_HOME` and `MISE_CONFIG_DIR` values cannot reach it, with `HOME` set
 to the scratch home, scratch `MISE_*_DIR` values, `MISE_OFFLINE=1` and `-C` a
 directory outside that home. Take mise's directory from `env -i`, because in zsh
@@ -65,8 +65,9 @@ echo "rc=$?"
 ```
 
 mise writes its output to a file first, so `jq` runs only when mise succeeded,
-and `rc` is mise's exit status when it failed and `jq`'s otherwise. On macOS the
-block prints a `Scratch directory:` line and then one configuration, the rendered
+and `rc` is mise's exit status when it failed and `jq`'s otherwise. On macOS and
+Linux the block prints a `Scratch directory:` line and then one configuration,
+the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
 machine, `npm:agent-device` for both Macs, and the two Windows tools,
 PowerShell and Python, only for `axpc`, then
@@ -79,8 +80,9 @@ scratch home.
 
 The PowerShell form needs PowerShell 7 and stops before doing anything in an
 older shell, because Windows PowerShell 5.1's `ConvertFrom-Json` returns a JSON
-array as one object, so a count of the listed paths could pass with two. For the
-run it removes `XDG_CONFIG_HOME` and every `MISE_*` and `__MISE_*` variable,
+array as one object, so the form could not read the listed paths and would fail
+even a correct run. For the run it removes `XDG_CONFIG_HOME` and every
+`MISE_*` and `__MISE_*` variable,
 sets `MISE_CONFIG_DIR` to `.config\mise` under the rendered home, with scratch
 `MISE_*_DIR` values and `MISE_OFFLINE=1`, and afterwards restores the removed
 variables and removes its scratch directory. It prints the `config ls` JSON, in
