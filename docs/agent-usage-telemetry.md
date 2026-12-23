@@ -447,11 +447,10 @@ keeps the phase in which it got its latest task: a reviewer that starts during
 planning counts as planning. Fixing what a review found is implementation. A session that never changes anything counts wholly as
 planning and research, unless it reviews a pull request. A request belongs to
 the phase in force when it was sent, so the request that makes the first edit
-still counts as planning. For Codex this is only approximate: the usage hook
-takes the phase at the end of the thread's previous request, and Codex writes a
-request's usage before the calls that its response made, so the request after a
-change of phase usually still counts with the earlier one. A compaction counts
-toward the phase in which it happens. A command whose effect cannot be read from its text, such as a script
+still counts as planning. For Codex, the usage hook takes the phase in force when
+the request's usage appears in the log, which Codex writes before the results of
+the calls that the response made. A compaction counts toward the phase in which
+it happens. A command whose effect cannot be read from its text, such as a script
 that writes files, is missed until the next of these events.
 
 ### Skills
@@ -995,6 +994,9 @@ The records and the counts made from them have these limits:
   [Action names](#action-names) says.
 - A skill attached to a Codex message counts only where the log lists it; no
   real log with one has been seen.
+- Codex sometimes writes a call's result before the usage of the request that made
+  the call, often for the start of a subagent. That request then counts in the new
+  phase.
 
 Checked on macOS with Claude Code 2.1.354 and Codex 0.179.0, both
 non-interactive: their real records match the schema, and their token counts and

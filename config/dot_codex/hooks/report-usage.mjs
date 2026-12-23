@@ -405,19 +405,8 @@ function threadOf(meta) {
   return meta.origin === 'main' ? undefined : meta.threadId
 }
 
-/** the phase the request was sent in, noting that the thread's request ended. */
-function takePhase(state, meta) {
-  // a review is a task of its own each time, so it takes the phase of now.
-  if (meta.origin === 'approval_review') return state.rules.phase
-  const thread = threadOf(meta)
-  const phase = core.requestPhase(state.rules, thread)
-  state.rules = core.step(state.rules, { type: 'request', thread })
-  return phase
-}
-
 function requestRecord(sessionId, state, item, isCompaction) {
   const { meta } = item.log
-  const phase = takePhase(state, meta)
   return {
     key: item.id,
     at: item.at,
@@ -428,7 +417,9 @@ function requestRecord(sessionId, state, item, isCompaction) {
       request_origin: isCompaction ? 'compact' : meta.origin,
       // Codex calls a subagent without a role "default".
       subagent_type: meta.origin === 'subagent' ? (meta.agentType ?? 'default') : undefined,
-      phase,
+      // Codex writes a request's usage before its calls return, so the phase of
+      // now is the one that it was sent in.
+      phase: core.phaseOf(state.rules, threadOf(meta)),
       model: item.model,
       effort: item.effort,
       ...tokens(item.usage),
@@ -524,7 +515,6 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
     let record = null
     try {
       if (item.kind === 'request') {
-        // made even when old: it moves the phase that later requests take.
         record = requestRecord(sessionId, state, item, summaries.has(item.id))
       } else if (item.kind === 'compaction') {
         const thread = threadOf(item.log.meta) ?? ''

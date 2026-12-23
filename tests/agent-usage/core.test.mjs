@@ -536,28 +536,6 @@ for (const make of [claude, codex]) {
       await resumed.message()
       assert.equal(resumed.question.pr.target, '7')
     })
-
-    test('a request whose record comes after its tool calls keeps the phase it was sent in', async () => {
-      const s = start()
-      const record = thread => {
-        const phase = core.requestPhase(s.state, thread)
-        s.state = core.step(s.state, { type: 'request', thread })
-        return phase
-      }
-      await s.edit()
-      assert.equal(record(), PLAN, 'the request that makes the first edit')
-      assert.equal(record(), IMPL)
-      await s.shell('gh pr ready 7')
-      assert.equal(record(), IMPL, 'the request that makes it ready')
-      assert.equal(record(), DELIVERY)
-      await s.message()
-      await s.answer(false)
-      await s.edit()
-      assert.equal(record(), PLAN, 'the first request after the message')
-      await s.agent('reviewer', 'r1')
-      await s.diffPull({ thread: 'r1' })
-      assert.equal(record('r1'), REVIEW, 'a reviewer keeps the phase of its task')
-    })
   })
 }
 

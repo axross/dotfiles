@@ -178,6 +178,10 @@ function log(world, { session, thread = session, origin = 'main', role, inherite
     command(script, { exit = 0, cwd = world.repo } = {}) {
       return one.item({ type: 'CommandExecution', id: 'exec-1', command: ['/bin/zsh', '-lc', script], cwd: pathToFileURL(cwd).href, status: exit === 0 ? 'completed' : 'failed', aggregated_output: '', exit_code: exit })
     },
+    /** a response's entry for a call that it makes. */
+    call(name = 'exec') {
+      return one.entry('response_item', { type: 'custom_tool_call', status: 'completed', name, call_id: 'call-1', input: '' })
+    },
     request(id, { model = 'gpt-6.3-astra', input = 1000, cached = 600, written = 100, output = 50, reasoning = 10 } = {}) {
       const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: written, output_tokens: output, reasoning_output_tokens: reasoning, total_tokens: input + output }
       one.last = { thread_id: thread, turn_id: 'turn-1', session_id: session, response_id: id, model, usage }
@@ -385,34 +389,48 @@ describe('the threads of a session', () => {
     const session = { id: uuid(at) }
     const [reviewer, plain, guardian] = [uuid(at + 1), uuid(at + 2), uuid(at + 3)]
     const main = log(w, { session: session.id, at }).context().message('fix it').request('main_plans')
-    main.command('git commit -m x').request('main_commits').spawned(reviewer).spawned(plain)
+    main.command('git commit -m x').request('main_committed').spawned(reviewer).spawned(plain)
 
     const child = log(w, { session: session.id, thread: reviewer, origin: 'subagent', role: 'reviewer', inherited: 3, at: main.at })
     // the parent's history, copied into the subagent's log below its start.
     child.request('main_plans').command('git commit -m y').request('child_reviews')
     log(w, { session: session.id, thread: plain, origin: 'subagent', at: main.at }).request('child_plain')
     log(w, { session: session.id, thread: guardian, origin: 'approval_review', at: child.at }).command('git commit -m z').request('guard_1', { model: 'codex-auto-review' })
-    main.since(child.at + 5000).request('main_waits').request('main_goes_on')
+    main.since(child.at + 5000).request('main_waits')
     // another session's log in the same folder.
     log(w, { session: uuid(), at }).request('not_ours')
 
     await w.run('SubagentStop', session, { agent_id: reviewer, agent_transcript_path: child.file, transcript_path: main.file })
     const rows = Object.fromEntries(w.requests().map(record => [record.event_id, record]))
-    assert.deepEqual(Object.keys(rows).sort(), ['child_plain', 'child_reviews', 'guard_1', 'main_commits', 'main_goes_on', 'main_plans', 'main_waits'])
+    assert.deepEqual(Object.keys(rows).sort(), ['child_plain', 'child_reviews', 'guard_1', 'main_committed', 'main_plans', 'main_waits'])
     const of = id => [rows[id].request_origin, rows[id].subagent_type, rows[id].thread_id, rows[id].phase]
     assert.deepEqual(of('main_plans'), ['main', undefined, session.id, 'planning_research'])
-    // the request that made the commit counts as planning.
-    assert.deepEqual(of('main_commits'), ['main', undefined, session.id, 'planning_research'])
+    assert.deepEqual(of('main_committed'), ['main', undefined, session.id, 'implementation'])
     assert.deepEqual(of('child_reviews'), ['subagent', 'reviewer', reviewer, 'review'])
     assert.deepEqual(of('child_plain'), ['subagent', 'default', plain, 'review'])
     assert.deepEqual(of('guard_1'), ['approval_review', undefined, guardian, 'review'])
-    // the hook takes the end of the thread's previous request as when one was
-    // sent, so the reviewer's start shows from the request after the next one.
-    assert.deepEqual(of('main_waits'), ['main', undefined, session.id, 'implementation'])
-    assert.deepEqual(of('main_goes_on'), ['main', undefined, session.id, 'review'])
+    assert.deepEqual(of('main_waits'), ['main', undefined, session.id, 'review'])
     for (const record of w.requests()) {
       assert.deepEqual([record.agent, record.session_id, record.repository, record.effort], ['codex', session.id, 'sample-repo', record.thread_id === session.id ? 'high' : undefined])
     }
+  })
+
+  test('a request counts in the phase in force when its record comes', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    // as Codex writes a response: its call, its usage, then the call's result.
+    log(w, { session: session.id }).context().message('fix it').call().request('commits').command('git commit -m x').request('after_commit')
+    await w.run('Stop', session)
+    const phases = Object.fromEntries(w.requests().map(record => [record.event_id, record.phase]))
+    assert.deepEqual(phases, { commits: 'planning_research', after_commit: 'implementation' })
+  })
+
+  test('a result that comes before its own request is already in force', async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    log(w, { session: session.id }).context().message('fix it').call().command('git commit -m x').request('commits')
+    await w.run('Stop', session)
+    assert.deepEqual(w.requests().map(record => record.phase), ['implementation'])
   })
 
   test('a subagent that gets a new task takes the phase of that moment', async t => {
@@ -433,7 +451,7 @@ describe('the threads of a session', () => {
   test('the phase goes on between runs', async t => {
     const w = await world(t)
     const session = { id: uuid() }
-    const main = log(w, { session: session.id }).message('fix it').command('git commit -m x').request('one')
+    const main = log(w, { session: session.id }).message('fix it').call().request('one').command('git commit -m x')
     await w.run('Stop', session)
     main.request('two')
     await w.run('Stop', session)

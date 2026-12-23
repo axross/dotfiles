@@ -11,23 +11,13 @@ const PLANNING = 'planning_research'
 const SINCE_LIMIT = 50
 
 export function initialState() {
-  return { phase: PLANNING, delivered: null, asking: null, asked: 0, threads: {}, sent: { '': PLANNING } }
+  return { phase: PLANNING, delivered: null, asking: null, asked: 0, threads: {} }
 }
 
 /** the phase a thread's requests belong to; no thread is the main conversation. */
 export function phaseOf(state, thread) {
   if (thread && Object.hasOwn(state.threads, thread)) return state.threads[thread]
   return state.phase
-}
-
-/**
- * the phase of a request whose record ends it, as in Codex's log, where the
- * record can follow the tool calls of its own response: the phase at the end of
- * the thread's previous request. ask before applying `{ type: 'request' }`.
- */
-export function requestPhase(state, thread) {
-  const key = thread ?? ''
-  return Object.hasOwn(state.sent, key) ? state.sent[key] : phaseOf(state, thread)
 }
 
 /** what to ask GitHub before the state is final: was `pr` merged before `at`? */
@@ -39,26 +29,18 @@ export function pendingQuestion(state) {
 /**
  * the next state. events: change, subagent_task {thread, agentType},
  * pr_create {draft, pr}, pr_ready {pr}, pr_merge {pr}, pr_read, message {at},
- * merge_answer {id, merged: true | false | null}, request (a request ended),
- * clear. `thread` names a subagent. any other event leaves the state as it is.
+ * merge_answer {id, merged: true | false | null}, clear. `thread` names a
+ * subagent. any other event leaves the state as it is.
  */
 export function step(state, event) {
   if (event.type === 'clear') return initialState()
-  if (event.type === 'message') return fromHere(messaged(state, event))
-  if (event.type === 'merge_answer') {
-    const next = answered(state, event)
-    return next === state ? state : fromHere(next)
-  }
+  if (event.type === 'message') return messaged(state, event)
+  if (event.type === 'merge_answer') return answered(state, event)
   const next = advance(state, event)
   if (!state.asking) return next
   // kept even where it moves nothing now: the answer may change that.
   const since = [...state.asking.since, event].slice(-SINCE_LIMIT)
   return { ...next, asking: { ...state.asking, since } }
-}
-
-/** a message comes between requests, so the next one is sent in its phase. */
-function fromHere(state) {
-  return { ...state, sent: { ...state.sent, '': state.phase } }
 }
 
 function messaged(state, event) {
@@ -100,10 +82,8 @@ function advance(state, event) {
       if (type === 'implementer') phase = 'implementation'
       else if (type === 'reviewer' && phase === 'implementation') phase = 'review'
       const threads = { ...state.threads, [event.thread]: phase }
-      return { ...state, phase, threads, sent: { ...state.sent, [event.thread]: phase } }
+      return { ...state, phase, threads }
     }
-    case 'request':
-      return { ...state, sent: { ...state.sent, [event.thread ?? '']: phaseOf(state, event.thread) } }
     case 'pr_create':
       if (!event.draft) return deliver(true)
       return state.phase === 'implementation' ? to('review') : state

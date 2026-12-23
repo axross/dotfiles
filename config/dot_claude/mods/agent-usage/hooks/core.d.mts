@@ -13,7 +13,6 @@ export type State = {
   asking: { id: number; at: number; pr: PullRef } | null
   asked: number
   threads: Record<string, Phase>
-  sent: Record<string, Phase>
 }
 
 export type Question = { id: number; at: number; pr: PullRef }
