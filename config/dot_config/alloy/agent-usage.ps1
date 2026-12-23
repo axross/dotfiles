@@ -13,13 +13,14 @@ status       say whether it is registered and running, and whether the
 unregister   stop it and remove the logon task
 hook-add     add the Codex hook to hooks.json
 hook-remove  remove that hook again
+run          what the logon task calls: check the credential, then run Alloy
 
 hook-add and hook-remove take another hooks.json as an optional argument.
 #>
 
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('register', 'start', 'stop', 'status', 'unregister', 'hook-add', 'hook-remove')]
+    [ValidateSet('register', 'start', 'stop', 'status', 'unregister', 'run', 'hook-add', 'hook-remove')]
     [string] $Command,
 
     [Parameter(Position = 1)]
@@ -36,13 +37,6 @@ $events = 'SessionStart', 'SubagentStart'
 
 function Assert-Credential {
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "$credential does not exist" }
-    $mine = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    # The current user, SYSTEM and Administrators.
-    $allowed = $mine, 'S-1-5-18', 'S-1-5-32-544'
-    $others = (Get-Acl -LiteralPath $credential).GetAccessRules(
-        $true, $true, [System.Security.Principal.SecurityIdentifier]) |
-        Where-Object { $_.IdentityReference.Value -notin $allowed }
-    if ($others) { throw "$credential is readable by others; limit it to your account" }
     try {
         $content = Get-Content -LiteralPath $credential -Raw | ConvertFrom-Json -AsHashtable
     }
@@ -55,6 +49,16 @@ function Assert-Credential {
             throw "$credential needs a non-empty $key string"
         }
     }
+    if ($content['endpoint'] -cnotmatch '^https://') {
+        throw "the endpoint in $credential does not start with https://"
+    }
+    $mine = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # The current user, SYSTEM and Administrators.
+    $allowed = $mine, 'S-1-5-18', 'S-1-5-32-544'
+    $others = (Get-Acl -LiteralPath $credential).GetAccessRules(
+        $true, $true, [System.Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.IdentityReference.Value -notin $allowed }
+    if ($others) { throw "$credential is readable by others; limit it to your account" }
 }
 
 function Get-AlloyPath {
@@ -91,12 +95,22 @@ function Write-ServiceState {
     }
 }
 
-function Register-Alloy {
+function Invoke-Alloy {
     Assert-Credential
     $alloy = Get-AlloyPath
-    if (-not (Test-Path -LiteralPath $config)) { throw "$config is missing; apply the dotfiles first" }
     $storage = Join-Path $env:LOCALAPPDATA $taskName
-    $arguments = '--headless "{0}" run "{1}" --disable-reporting "--storage.path={2}" --server.http.listen-addr=127.0.0.1:43181' -f $alloy, $config, $storage
+    & $alloy run $config --disable-reporting "--storage.path=$storage" --server.http.listen-addr=127.0.0.1:43181
+    exit $LASTEXITCODE
+}
+
+function Register-Alloy {
+    Assert-Credential
+    $null = Get-AlloyPath
+    if (-not (Test-Path -LiteralPath $config)) { throw "$config is missing; apply the dotfiles first" }
+    # The task goes through "run", so the credential is checked at every start.
+    $pwsh = Join-Path $PSHOME 'pwsh.exe'
+    $script = Join-Path $HOME '.config' 'alloy' 'agent-usage.ps1'
+    $arguments = '--headless "{0}" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{1}" run' -f $pwsh, $script
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     # conhost --headless keeps a console window from opening at logon.
     $registration = @{
@@ -225,6 +239,7 @@ switch ($Command) {
     }
     'stop' { Stop-Alloy }
     'status' { Write-Status }
+    'run' { Invoke-Alloy }
     'unregister' {
         Stop-Alloy
         if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {

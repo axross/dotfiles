@@ -267,6 +267,38 @@ def check_hook_commands(work, label, command):
     return failures
 
 
+def check_refusals(work, label, command):
+    """"run" must not start Alloy with a credential that it cannot trust."""
+    failures = []
+    good = {"endpoint": "https://example.invalid/otlp", "instance_id": "000000", "token": "never-token"}
+    cases = [("missing", None, 0o600, "does not exist")]
+    cases += [
+        ("malformed", "{never json", 0o600, "not "),
+        ("incomplete", json.dumps({**good, "token": ""}), 0o600, "token"),
+        ("plain http", json.dumps({**good, "endpoint": "http://never.example.invalid/otlp"}), 0o600, "https://"),
+    ]
+    # Windows keeps access rules instead of a mode, which no other system has.
+    if label == "bash":
+        cases.append(("group-readable", json.dumps(good), 0o640, "readable by others"))
+    for name, content, mode, reason in cases:
+        home = tempfile.mkdtemp(dir=work)
+        if content is not None:
+            os.makedirs(os.path.join(home, ".config/alloy"))
+            path = os.path.join(home, ".config/alloy/grafana-cloud.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            os.chmod(path, mode)
+        result = subprocess.run(
+            command + ["run"], env=environment(home, 0), capture_output=True, text=True, timeout=60
+        )
+        said = result.stdout + result.stderr
+        # macOS exits 0, so that launchd does not start it again and again.
+        stopped = result.returncode == 0 if label == "bash" else result.returncode != 0
+        if not stopped or reason not in said or "never" in said.lower().replace("never.example", ""):
+            failures.append("%s run, %s credential: exit %d, %r" % (label, name, result.returncode, said[:200]))
+    return failures
+
+
 def check(binary, work, pwsh):
     variants = [
         (
@@ -289,7 +321,8 @@ def check(binary, work, pwsh):
         found = check_delivery(binary, work, label, hook)
         found += check_without_alloy(work, label, hook)
         found += check_hook_commands(work, label, owner)
-        print("%s hook and hooks.json: %d failures" % (label, len(found)))
+        found += check_refusals(work, label, owner)
+        print("%s hook, hooks.json and run: %d failures" % (label, len(found)))
         failures += found
     if not pwsh:
         print("PowerShell scripts: not checked (no --pwsh)")

@@ -38,6 +38,8 @@ credential_problem() {
     echo "$credential is readable by others; run chmod 600 on it"
   elif ! "$jq" -e '[.endpoint, .instance_id, .token] | all(type == "string" and length > 0)' "$credential" >/dev/null 2>&1; then
     echo "$credential is not JSON with endpoint, instance_id and token strings"
+  elif ! "$jq" -e '.endpoint | startswith("https://")' "$credential" >/dev/null 2>&1; then
+    echo "the endpoint in $credential does not start with https://"
   fi
 }
 
@@ -61,10 +63,16 @@ load() {
   fi
 }
 
+# bootout can return before the job is gone, and a load would then race it.
 unload() {
-  if loaded; then
-    launchctl bootout "$domain/$label"
-  fi
+  loaded || return 0
+  launchctl bootout "$domain/$label" || true
+  local attempt
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    loaded || return 0
+    sleep 0.2
+  done
+  fail "$label is still loaded 10 seconds after launchctl bootout"
 }
 
 run() {
