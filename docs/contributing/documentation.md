@@ -152,22 +152,35 @@ tmp_parent=$(cd "${TMPDIR:-/tmp}" && pwd -P) &&
   cp -R "$skill_dir/scripts" "$validator_tmp/" &&
   npm ci --prefix "$validator_tmp/scripts" --ignore-scripts &&
   python3 -m venv "$validator_tmp/venv" &&
-  "$validator_tmp/venv/bin/pip" install PyYAML==6.0.3 &&
+  venv_bin="$validator_tmp/venv/bin" &&
+  { [ -d "$venv_bin" ] || { venv_bin="$validator_tmp/venv/Scripts" && cp "$venv_bin/python.exe" "$venv_bin/python3.exe"; }; } &&
+  "$venv_bin/python3" -m pip install PyYAML==6.0.3 &&
   curl -fsSL https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/527e81aff55992be21507e97004286789126f88c/skills/okf-generate/scripts/validate.py -o "$validator_tmp/venv/validate-okf-v0.3.py" &&
-  { PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" --source-root . docs; check_rc=$?; }
+  { PATH="$venv_bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" --source-root . docs; check_rc=$?; }
 (exit "$check_rc")
 ```
 
-The block works in bash and zsh, also when run again in the same shell, and
-ends with the check's own exit status: 0 when it passes, 1 for findings to
-fix, and 2 when the check could not run. A failed setup step also ends with 2.
+The block works in bash and zsh, and in Git Bash on Windows, also when run
+again in the same shell, and ends with the check's own exit status: 0 when it
+passes, 1 for findings to fix, and 2 when the check could not run. A failed
+setup step also ends with 2.
 
-Before cleanup, retain the validator scratch directory printed above for all
-dependent checks. For delivery or verification-procedure moves, complete
+A Windows virtual environment keeps its executables in `Scripts/`, not `bin/`,
+and holds `python.exe` but no `python3.exe`. `check-docs.mjs` starts `python3`,
+so without that name the check runs a Python outside the environment, which
+lacks the PyYAML installed above. The block therefore takes `bin/` when it
+exists, and otherwise takes `Scripts/` and copies `python.exe` to `python3.exe`
+there. A shell script named `python3` does not serve, because Node.js cannot
+start it on Windows without a shell. Observed on `axpc` on 2026-12-23 with
+Python 3.13.18 and Node.js 26.15.1.
+
+Before cleanup, retain the validator scratch directory printed above and
+`venv_bin` for all dependent checks. For delivery or verification-procedure
+moves, complete
 [Documentation migration checks](./testing/verification-commands.md#documentation),
 including all relocated examples and the shared [PowerShell parser availability](./testing/verification-commands.md#powershell-parser-availability) rule.
-When changing deployed guides, retain the same validator directory through
-[Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
+When changing deployed guides, retain the same validator directory and
+`venv_bin` through [Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
 for each clean rendered collection. Check the delivered files without a checkout
 source root; checking source templates does not verify their selected links.
 
