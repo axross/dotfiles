@@ -29,7 +29,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 93 for `axmb`, 88 for `axpc` and 87 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 103 for `axmb`, 98 for `axpc` and 87 for `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
