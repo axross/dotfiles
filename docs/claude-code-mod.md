@@ -144,10 +144,13 @@ the text inside a frame.
 
 A success is **left out** when the launch card already shows it: the command
 exited with 0 or the agent finished, the main conversation launched the task, the
-task is recorded as done, no `/clear` or compaction of the main conversation came
+task is recorded as done, an agent was the only one asked for in its model
+request, no `/clear` or compaction of the main conversation came
 after the launch, and no earlier notice of the task joined the conversation. Any
 other success takes one line, so an agent's finish after a wait or a resumed
-agent's next finish is drawn. A row for several commands is left out only when
+agent's next finish is drawn. So is that of agents asked for together, because
+Claude Code draws those as one `N background agents launched` block, which has no
+cards and does not change when they finish. A row for several commands is left out only when
 each of them would be. The choice is made once, as the notice joins the
 conversation, and a resume keeps it. The log then does not show when such a task
 finished; the maintainer accepted that.
@@ -393,8 +396,9 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 
 No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, and the Powerline
-glyphs on `pbmb` and `axpc`. Three rows are covered by tests alone: a failed
-agent's notice, a failed monitor's notice and an answer with a note.
+glyphs, the task notices and the answers on `pbmb` and `axpc`. Four rows are
+covered by tests alone: the notices of a failed agent, of a failed monitor and of
+a command stopped and reported after a resume, and an answer with a note.
 When one is checked, record the result here with the machine, date and Claude
 Code version.
 
@@ -403,8 +407,8 @@ Checked on 2026-12-23:
 - `pbmb` and `axpc`, Claude Code 2.1.357: the bar and the panel are drawn, and on
   `axpc` a tool card. On `pbmb`, whose account has no weekly limit, the bar shows
   the monthly budget.
-- `axmb`, Claude Code 2.1.354: the task notices and answers, apart from the three
-  above, at 170 and 60 columns. An agent stopped in `/tasks` gives the notice
+- `axmb`, Claude Code 2.1.354: the task notices and answers, apart from the four
+  above, most of them at 170 and 60 columns. An agent stopped in `/tasks` gives the notice
   `stopped by user`. A command launched before `/clear` reports to the
   conversation after it, under the summary's title. A resumed session draws a
   dismissed question as before.

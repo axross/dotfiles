@@ -12,6 +12,8 @@ export type TuiPanesLaunch = {
   id: string
   kind: 'Run' | 'Agent'
   target: string
+  /** an agent's: the model request that asked for it. */
+  step?: string
   /** true once a notice of the task joined the conversation. */
   isNoticed?: true
   /** true once `/clear` or a compaction may have taken the launch card away. */

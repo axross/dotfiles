@@ -25,9 +25,22 @@ export function cardsLost(launches: readonly TuiPanesLaunch[]): TuiPanesLaunch[]
   return bounded(launches.map(launch => ({ ...launch, isCardGone: true })))
 }
 
+// claude code draws agents asked for in one request as one block, with no cards
+// and no sign of their end.
+function hasOwnCard(launches: readonly TuiPanesLaunch[], launch: TuiPanesLaunch): boolean {
+  if (launch.kind !== 'Agent') return true
+  if (launch.step === undefined) return false
+  return !launches.some(other => other.id !== launch.id && other.step === launch.step)
+}
+
 /** true where the launch card is sure to show a first success of the task. */
-export function isShownByCard(launch: TuiPanesLaunch | undefined, isDone: boolean): boolean {
-  return launch !== undefined && !launch.isCardGone && !launch.isNoticed && isDone
+export function isShownByCard(
+  launches: readonly TuiPanesLaunch[],
+  launch: TuiPanesLaunch | undefined,
+  isDone: boolean,
+): boolean {
+  if (launch === undefined || launch.isCardGone || launch.isNoticed) return false
+  return isDone && hasOwnCard(launches, launch)
 }
 
 export function decided(

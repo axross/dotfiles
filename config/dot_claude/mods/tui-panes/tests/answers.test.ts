@@ -183,6 +183,30 @@ describe('a dismissed dialog', () => {
     expect(isEmpty(after)).toBe(true)
   })
 
+  test('empties a result row drawn before its call row', async ($, on) => {
+    stubEngine(on)
+    const ui = await $.ui.mount({
+      component: 'ToolResult',
+      surface: 'terminal',
+      requestId: 'toolu_1',
+      props: { tool: TOOL, tool_use_id: 'toolu_1', isErrored: true, output: DECLINED },
+      viewport: { columns: 98, rows: 40 },
+      plugin: 'tui-panes',
+    } as never)
+    expect(isEmpty(await ui.drawn())).toBe(false)
+    await renderToolUse($, declined)
+
+    expect(isEmpty(await ui.drawn())).toBe(true)
+    await ui.unmount()
+  })
+
+  test('is dimmed with the drawer open', async ($, on) => {
+    stubEngine(on)
+    openDrawer(on)
+
+    expect(cards(await renderToolUse($, declined))[0]?.props?.borderColor).toBe('#33363f')
+  })
+
   test('cuts its headers to fit', async ($, on) => {
     stubEngine(on)
     const call = await renderToolUse($, declined, { columns: 34 })

@@ -10,13 +10,17 @@ type Call = { tool: string; [name: string]: unknown }
 /** the engine beneath: a transcript, and each call answered by what it asks for. */
 function world(on: On, options: { isScreenReader?: boolean } = {}): void {
   stubEngine(on, options)
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
   mock.session(on)
   on('tool.call', (_, e) => {
     const call = e as unknown as Record<string, string>
     if (call.tool === 'Agent') {
-      return { result: { status: 'async_launched', agentId: call.name, description: call.description } }
+      const status = call.status ?? 'async_launched'
+      return { result: { status, agentId: call.name, description: call.description } }
     }
-    if (call.tool === 'TaskStop') return { result: { message: 'stopped', task_id: call.task_id } }
+    if (call.tool === 'TaskStop') return { result: { message: 'stopped' } }
     return { result: { stdout: '', stderr: '', backgroundTaskId: call.description } }
   })
 }
@@ -24,8 +28,22 @@ function world(on: On, options: { isScreenReader?: boolean } = {}): void {
 const launchRun = ($: Engine, id: string, command = `npm run ${id}`, over: object = {}) =>
   $.tool.call({ tool: 'Bash', command, description: id, run_in_background: true, ...over } as never)
 
-const launchAgent = ($: Engine, id: string, description = `Check ${id}`) =>
-  $.tool.call({ tool: 'Agent', name: id, description, prompt: description } as never)
+/** a model request of the main conversation, or of an agent. */
+async function request($: Engine, turnId: string, agentId?: string) {
+  const input = { model: 'claude-opus-5-6', turnId, index: 0, agentId } as never
+  for await (const _ of $.turn.step(input)) {
+    // only the end of the stream matters.
+  }
+}
+
+const callAgent = ($: Engine, id: string, description = `Check ${id}`, over: object = {}) =>
+  $.tool.call({ tool: 'Agent', name: id, description, prompt: description, ...over } as never)
+
+/** an agent asked for alone in its request. */
+async function launchAgent($: Engine, id: string, description?: string) {
+  await request($, `turn-${id}`)
+  await callAgent($, id, description)
+}
 
 const escaped = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -263,6 +281,34 @@ describe('a notice', () => {
     expect(isEngine(await row($, 't1', cut))).toBe(true)
   })
 
+  test('of a remote agent is named by its summary', async ($, on) => {
+    world(on)
+    await callAgent($, 'r1', 'Local name', { status: 'remote_launched' })
+
+    expect(words(await row($, 'r1', finished('Remote name')))[2]).toBe('Remote name')
+  })
+
+  test('keeps a long command short in its record', async ($, on) => {
+    world(on)
+    await launchRun($, 't1', 'x'.repeat(500))
+    const tree = await row($, 't1', exit0('Build'), { columns: 400 })
+
+    expect(words(tree)[2]).toBe('x'.repeat(200))
+  })
+
+  test('of a failed agent stays failed, whatever its reason says', async ($, on) => {
+    world(on)
+    for (const reason of ['the job "lint" finished', '"x" is waiting on its own background work']) {
+      const summary = `Agent "Check" failed: ${reason}`
+      await launchAgent($, 'a1')
+      await append($, { id: 'a1', summary, status: 'failed' })
+      const [card] = cards(await row($, 'a1', summary, { task: { id: 'a1', status: 'failed' } }))
+
+      expect(line(card)).toEqual(['✗ ', 'Agent  ', 'Check a1', reason])
+      expect((await launchCard($, 'Agent', 'a1'))[0]).toBe('✗ ')
+    }
+  })
+
   test('reads a title with quotes and line breaks', async ($, on) => {
     world(on)
     const failed = 'Agent "Say "no" finished\nsoon" failed: broke\nbadly'
@@ -403,6 +449,41 @@ describe('a success notice', () => {
     }
   })
 
+  for (const [name, status] of [
+    ['in the background', undefined],
+    ['in the foreground', 'completed'],
+    ['on another machine', 'remote_launched'],
+  ] as const) {
+    test(`is drawn for an agent asked for beside another ${name}`, async ($, on) => {
+      world(on)
+      await request($, 'turn-1')
+      await callAgent($, 'a1')
+      await request($, 'turn-sub', 'a1')
+      await callAgent($, 'a2', 'Other', { status })
+      await append($, { id: 'a1', summary: finished('x'), status: 'completed' })
+
+      expect(words(await row($, 'a1', finished('x')))).toEqual(['✓ ', 'Agent  ', 'Check a1', 'finished'])
+    })
+  }
+
+  test('is drawn for an agent whose request was not seen', async ($, on) => {
+    world(on)
+    await callAgent($, 'a1')
+    await append($, { id: 'a1', summary: finished('x'), status: 'completed' })
+
+    expect(isEmpty(await row($, 'a1', finished('x')))).toBe(false)
+  })
+
+  test('is left out for agents asked for one after another', async ($, on) => {
+    world(on)
+    for (const id of ['a1', 'a2']) await launchAgent($, id)
+    for (const id of ['a1', 'a2']) {
+      await append($, { id, summary: finished('x'), status: 'completed' })
+
+      expect(isEmpty(await row($, id, finished('x')))).toBe(true)
+    }
+  })
+
   test('is drawn when the task is not recorded as done', async ($, on) => {
     world(on)
     on('state.get', { plugin: 'tui-panes', key: 'agents' }, () => ({
@@ -535,6 +616,16 @@ describe('a folded row', () => {
     })
   }
 
+  test('does not count a failed command', async ($, on) => {
+    world(on)
+    for (const id of ['t1', 't2', 't3']) await launchRun($, id)
+    await end($, 't1')
+    await append($, { id: 't2', summary: 'Background command "t2" failed with exit code 2', status: 'failed' })
+    await end($, 't3')
+
+    expect(isEmpty(await $.ui.render(notice(folded, { uuid: 'u-t1' })))).toBe(true)
+  })
+
   test('counts from its own row on', async ($, on) => {
     world(on)
     await end($, 'unknown')
@@ -628,6 +719,9 @@ describe('a stopped task', () => {
     await launchAgent($, 'a1')
 
     expect(await launchCard($, 'Agent', 'a1')).toEqual(['■ ', 'stopped'])
+    // a failure in its notice says more than the pane record.
+    await append($, { id: 'a1', summary: 'Agent "x" failed: broke', status: 'failed' })
+    expect((await launchCard($, 'Agent', 'a1'))[0]).toBe('✗ ')
   })
 })
 

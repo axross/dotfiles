@@ -55,7 +55,10 @@ async function recordRunning($: EngineInterface, taskId: string): Promise<void> 
 
 export type RanCall = {
   tool: string
+  id: string
   input: unknown
+  /** the model request that asked for it, where one was seen. */
+  step?: string
   /** absent in the main conversation. */
   agentId?: string
   result?: unknown
@@ -71,17 +74,19 @@ export async function recordCall($: EngineInterface, call: RanCall): Promise<voi
     if (taskId !== undefined) await recordStop($, taskId)
   }
   const taskId = backgroundTaskId(call.tool, call.result)
-  if (taskId === undefined) return
-  await recordRunning($, taskId)
+  if (taskId !== undefined) await recordRunning($, taskId)
   const kind = LAUNCH_KINDS[call.tool]
-  // a remote agent's notices keep Claude Code's row.
+  const isAgent = kind === 'Agent'
+  // an agent in the foreground, or a remote one, is kept under its call's id: it
+  // can take away the card of one asked for beside it.
   const isRemote = fields(call.result).status === 'remote_launched'
-  if (kind === undefined || isRemote || call.agentId !== undefined) return
+  const id = isAgent && (taskId === undefined || isRemote) ? call.id : taskId
+  if (kind === undefined || id === undefined || call.agentId !== undefined) return
   const target = launchTarget(call.tool, call.input).slice(0, TARGET_CHARACTERS)
   await update(
     $,
     TASK_LAUNCHES,
-    launches => launched(launches ?? [], { id: taskId, kind, target }),
+    launches => launched(launches ?? [], { id, kind, target, ...(isAgent && { step: call.step }) }),
     { lasts: 'transcript' },
   )
 }
@@ -135,7 +140,7 @@ async function decideRow(
 
   const records = await taskRecords($, { isAgent: launch?.kind === 'Agent' })
   const isDone = records(report.taskId)?.status === 'done'
-  const isLeftOut = notice?.isOmissible === true && isShownByCard(launch, isDone)
+  const isLeftOut = notice?.isOmissible === true && isShownByCard(launches, launch, isDone)
   const isCommand = report.status === 'done' && isCommandSummary(report.summary)
   if (!isLeftOut && !isCommand) return
   const decision = {
@@ -151,7 +156,7 @@ export async function recordNotice($: EngineInterface, e: SessionAppendInput): P
   if (e.door === 'queue') return
   const report = taskReport(rowBody(e))
   if (report === undefined) return
-  const notice = parseNotice(report.summary)
+  const notice = parseNotice(report.summary, report.status)
   await recordEnd($, report, notice?.state === 'waiting')
   if (e.agentId === undefined) await decideRow($, e.uuid, report, notice)
 }

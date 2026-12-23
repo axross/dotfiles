@@ -3,6 +3,7 @@ import type { EngineInterface, On, RenderInput, RenderViewport } from 'claude-co
 
 import { UNSEEN_WINDOW } from '../pane/situation'
 import { colorsFor } from '../shared/theme'
+import { latestStep } from '../shared/step'
 import { isModDrawn } from '../shared/surface'
 import { fields } from '../shared/values'
 import { answersOf, declinedCard, DIALOG_TOOL, dialogOf, type Dialog } from './answers'
@@ -91,7 +92,7 @@ async function drawNotice(
   elements: Parameters<typeof drawCard>[0],
   e: RenderInput<'UserMessage'>,
 ) {
-  const notice = parseNotice(e.props.text)
+  const notice = parseNotice(e.props.text, e.props.task?.status)
   if (notice === undefined) return undefined
   const { Box } = elements
   if (notice.isOmissible && (await isNoticeLeftOut($, e.requestId, notice.folded))) return <Box />
@@ -119,9 +120,12 @@ export function registerTranscript(on: On): void {
   const declinedCards = new Set<string>()
 
   on('tool.call', async ($, e, next) => {
+    const step = latestStep()
     const ran = await next(e)
     await recordCall($, {
       tool: e.tool,
+      id: e.tool_use_id,
+      step,
       input: fields(e),
       agentId: e.agentId,
       result: ran.result,

@@ -26,6 +26,7 @@ const JOINER = '\u200D'
 const EMOJI_PRESENTATION_SELECTOR = '\uFE0F'
 const ELLIPSIS = '…'
 const WIDE_CELLS = 2
+const FIRST_WIDE = 0x1100
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/
 
 type Cluster = { text: string; cells: number }
@@ -33,6 +34,7 @@ type Cluster = { text: string; cells: number }
 function codePointCells(character: string): number {
   if (ZERO_WIDTH.test(character)) return 0
   const code = character.codePointAt(0) ?? 0
+  if (code < FIRST_WIDE) return 1
   return WIDE_RANGES.some(([low, high]) => code >= low && code <= high) ? WIDE_CELLS : 1
 }
 
@@ -79,21 +81,29 @@ export function padEnd(text: string, cells: number): string {
 
 export function wrapLines(text: string, cells: number, limit: number): string[] {
   const lines: string[] = []
-  let rest = text.trim()
-  while (rest !== '' && lines.length < limit - 1 && cellWidth(rest) > cells) {
-    let head = ''
-    for (const cluster of clusters(rest)) {
-      if (cellWidth(head + cluster.text) > cells) break
-      head += cluster.text
+  // split once: an answer can be thousands of characters long.
+  const all = clusters(text.trim())
+  const textBetween = (start: number, end?: number) =>
+    all.slice(start, end).map(cluster => cluster.text).join('')
+  let start = 0
+  while (start < all.length && lines.length < limit - 1) {
+    let end = start
+    let used = 0
+    let space = -1
+    for (let next = all[end]; next && used + next.cells <= cells; next = all[end]) {
+      if (next.text === ' ') space = end
+      used += next.cells
+      end += 1
     }
-    if (head === '') break
-    const space = head.lastIndexOf(' ')
-    const isMidWord = rest.charAt(head.length) !== ' '
+    if (end === all.length || end === start) break
     // a space far back would leave most of the line empty.
-    if (isMidWord && space > head.length / 2) head = head.slice(0, space)
-    lines.push(head.trimEnd())
-    rest = rest.slice(head.length).trimStart()
+    const isMidWord = all[end]?.text !== ' '
+    if (isMidWord && space - start > (end - start) / 2) end = space
+    lines.push(textBetween(start, end).trimEnd())
+    start = end
+    while (all[start]?.text.trim() === '') start += 1
   }
+  const rest = textBetween(start)
   if (rest !== '') lines.push(cut(rest, cells))
   return lines
 }
