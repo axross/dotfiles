@@ -313,6 +313,26 @@ describe('each request is sent once', () => {
     assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
   })
 
+  test("with another session's run holding the list of sent IDs", async t => {
+    const { w, session } = await twoRequests()(t)
+    const lock = path.join(w.state, 'sent.lock')
+    fs.writeFileSync(lock, String(process.pid))
+    setTimeout(() => fs.rmSync(lock), 900)
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  test('with that list held for good, ends within the budget of an interrupt', async t => {
+    const { w, session } = await twoRequests()(t)
+    const lock = path.join(w.state, 'sent.lock')
+    fs.writeFileSync(lock, String(process.pid))
+    const result = await w.run('Interrupt', session)
+    assert.ok(result.ms < 2500, `${result.ms} ms`)
+    fs.rmSync(lock)
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
   test('with two processes at once', async t => {
     const { w, main, session } = await twoRequests()(t)
     for (let n = 3; n <= 40; n += 1) main.request(`resp_${n}`)

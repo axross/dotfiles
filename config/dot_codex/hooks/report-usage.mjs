@@ -706,7 +706,8 @@ async function commit(ctx, state, file, records) {
     return true
   }
   const guard = path.join(ctx.stateDir, 'sent.lock')
-  if (!(await lock(guard, LOCK_WAIT))) return false
+  // what was read would be lost to this run, so it waits as long as it can.
+  if (!(await lock(guard, ctx.deadline - SEND_RESERVE - Date.now()))) return false
   try {
     const listed = path.join(ctx.stateDir, 'sent.json')
     const now = Date.now()
