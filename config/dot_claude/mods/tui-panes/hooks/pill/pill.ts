@@ -1,3 +1,4 @@
+import { isBusyAgent } from '../pane/agents-view'
 import { counted } from '../shared/format'
 import { cellWidth } from '../shared/text'
 import { PALETTE, STATE_MARKS } from '../shared/theme'
@@ -9,7 +10,6 @@ export type Pill = {
   agents?: string
 }
 
-/** the first that applies: waiting, failed, running, pending, done. */
 function pillMark(
   tasks: readonly TuiPanesTask[],
   agents: readonly TuiPanesAgent[],
@@ -40,7 +40,7 @@ export function pillOf(
   failureClearedAt: number,
 ): Pill {
   const done = tasks.filter(task => task.status === 'completed').length
-  const busy = agents.filter(agent => agent.status === 'running' || agent.status === 'waiting').length
+  const busy = agents.filter(isBusyAgent).length
   return {
     mark: pillMark(tasks, agents, failureClearedAt),
     ...(tasks.length > 0 && { tasks: `${done}/${tasks.length}` }),
@@ -52,7 +52,6 @@ export const OPEN_MARK = '▴'
 const CAP_CELLS = 2
 const SEPARATOR = ' · '
 
-/** the words between the pill's caps, after its mark. */
 export function pillWords(pill: Pill): string {
   const counts = [pill.tasks, pill.agents].filter(Boolean).join(SEPARATOR)
   return counts === '' ? 'Panel' : counts
@@ -81,10 +80,6 @@ function lineCells(line: HintLine): number {
   return before + pillCells(line.pill)
 }
 
-/**
- * the background text shortens, then the agent count goes, then the background
- * count, then the task count.
- */
 export function fitHint(pill: Pill, count: string | undefined, room: number): HintLine {
   const long = count === undefined ? undefined : `${count} · ↓ to manage`
   const short = count === undefined ? undefined : `${count} ↓`

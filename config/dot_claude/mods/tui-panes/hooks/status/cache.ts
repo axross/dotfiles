@@ -1,11 +1,10 @@
+import { MINUTE_MS, SECOND_MS } from '../shared/format'
 import { PALETTE } from '../shared/theme'
 import type { TuiPanesCache } from '../../types'
 
 export type CacheView = {
   isCold: boolean
-  /** `42m`, `38s` or `cold`. */
   text: string
-  /** the part of the lifetime that is left, 0 to 1. */
   left: number
   color: string
 }
@@ -23,8 +22,8 @@ export function cacheView(cache: TuiPanesCache | undefined, now: number): CacheV
   const left = Math.min(1, remaining / LIFETIME_MS[cache.ttl])
   const text =
     remaining >= SECONDS_BELOW_MS
-      ? `${Math.floor(remaining / 60_000)}m`
-      : `${Math.ceil(remaining / 1000)}s`
+      ? `${Math.floor(remaining / MINUTE_MS)}m`
+      : `${Math.ceil(remaining / SECOND_MS)}s`
   const color = left > HALF ? PALETTE.ok : left > FIFTH ? PALETTE.warning : PALETTE.error
   return { isCold: false, text, left, color }
 }

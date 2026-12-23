@@ -36,7 +36,6 @@ function hunkRows(hunk: Hunk): DiffRow[] {
   return rows
 }
 
-/** the rows of a tool result's `structuredPatch`; none for any other shape. */
 export function diffRows(structuredPatch: unknown): DiffRow[] {
   if (!Array.isArray(structuredPatch)) return []
   return structuredPatch.filter(isHunk).flatMap(hunkRows)

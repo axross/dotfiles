@@ -73,7 +73,6 @@ export const END_CAPS = HAS_ROUNDED_ENDS
   ? { left: '\uE0B6', right: '\uE0B4' }
   : { left: ' ', right: ' ' }
 
-/** a rounded cap is a glyph in the fill's color; a square one is a filled space. */
 export function endCapStyle(fill: string): { color?: string; backgroundColor?: string } {
   return HAS_ROUNDED_ENDS ? { color: fill } : { backgroundColor: fill }
 }

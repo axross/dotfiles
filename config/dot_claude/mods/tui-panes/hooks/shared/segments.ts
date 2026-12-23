@@ -10,7 +10,6 @@ export type TextSegment = {
 }
 
 export type PressSegment = {
-  /** what a press asks for, and the button's key. */
   action: string
   parts: readonly TextSegment[]
 }
@@ -19,16 +18,15 @@ export type SpinnerSegment = { spinner: number; color: string; id: string }
 
 export type Segment = TextSegment | PressSegment | SpinnerSegment
 
-/** one terminal line. */
 export type Row = {
   left: readonly Segment[]
   right?: readonly Segment[]
   fill?: string
-  /** the list entry the row belongs to. */
   entry?: string
-  /** true on the rows a list keeps in view. */
   isFocus?: boolean
 }
+
+const BORDER_CELLS = 2
 
 export const BLANK_ROW: Row = { left: [] }
 
@@ -56,10 +54,9 @@ export function rowText(row: Row): string {
   return right === '' ? left : `${left} | ${right}`
 }
 
-/** a rounded frame around `rows`, which fit `width` less four cells. */
 export function framed(rows: readonly Row[], width: number, color: string): Row[] {
   const edge = (left: string, right: string, from: Row | undefined): Row => ({
-    left: [{ text: `${left}${'─'.repeat(Math.max(0, width - 2))}${right}`, color }],
+    left: [{ text: `${left}${'─'.repeat(Math.max(0, width - BORDER_CELLS))}${right}`, color }],
     entry: from?.entry,
     isFocus: from?.isFocus,
   })

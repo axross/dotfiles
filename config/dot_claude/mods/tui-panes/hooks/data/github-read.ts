@@ -8,10 +8,12 @@ import {
   GH_REFRESH_MS,
   GH_SPACING_MS,
   GH_TIMEOUT_MS,
+  isSettled,
   printedPulls,
   PULL_LIMIT,
   pullOf,
   pullUrlArgv,
+  TITLE_LIMIT,
   withPulls,
 } from './github'
 import { fields, optional, string, type Fields } from '../shared/values'
@@ -33,7 +35,6 @@ let isAsking = false
 let isAskQueued = false
 /** rises with each other branch or conversation, so that an answer asked before it is dropped. */
 let askTurn = 0
-/** the pull requests of the branch itself, as last listed. */
 let branchPullUrls: string[] = []
 
 /** what belonged to another branch must not stand if gh fails now. */
@@ -44,7 +45,6 @@ export async function forgetBranch($: EngineInterface): Promise<void> {
   await $.state.set(ISSUE, null)
 }
 
-/** drops the answer of an ask that still runs, and lets the next one start without spacing. */
 export function forgetAsks(): void {
   askTurn += 1
   branchPullUrls = []
@@ -52,8 +52,7 @@ export function forgetAsks(): void {
 }
 
 function byStanding(a: TuiPanesPull, b: TuiPanesPull): number {
-  const settled = (pull: TuiPanesPull) => (pull.state === 'merged' || pull.state === 'closed' ? 1 : 0)
-  return settled(a) - settled(b) || b.number - a.number
+  return Number(isSettled(a)) - Number(isSettled(b)) || b.number - a.number
 }
 
 async function gh($: EngineInterface, argv: string[]): Promise<unknown> {
@@ -87,7 +86,7 @@ async function askIssue($: EngineInterface): Promise<void> {
   const { title, url } = fields(answer)
   await $.state.set(ISSUE, {
     ...known,
-    ...(typeof title === 'string' && { title: title.slice(0, 300) }),
+    ...(typeof title === 'string' && { title: title.slice(0, TITLE_LIMIT) }),
     ...(string(url).startsWith('https://') && { url: string(url) }),
   })
 }
@@ -122,7 +121,6 @@ async function askPulls($: EngineInterface): Promise<void> {
   await $.state.set(PULLS, [...found.values()].sort(byStanding).slice(0, PULL_LIMIT))
 }
 
-/** at most one ask in thirty seconds; one that falls inside runs when they end. */
 export async function askGitHub($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
   const wait = isAsking ? GH_SPACING_MS : lastAskAt + GH_SPACING_MS - now
@@ -148,7 +146,6 @@ export async function askGitHub($: EngineInterface): Promise<void> {
   if (turn !== askTurn) await askGitHub($)
 }
 
-/** asks on the tab's arrival when the answer is over a minute old. */
 export async function askIfStale($: EngineInterface): Promise<void> {
   if ((await $.clock.now()) - lastAnswerAt > GH_REFRESH_MS) await askGitHub($)
 }
@@ -158,12 +155,11 @@ export async function refreshWhileInView($: EngineInterface): Promise<void> {
   const { value: tab = 'tasks' } = await $.state.get(TAB)
   if (!isDrawn || tab !== 'changes') return
   const { value: pulls = [] } = await $.state.get(PULLS)
-  const isOpen = pulls.some(pull => pull.state !== 'merged' && pull.state !== 'closed')
+  const isOpen = pulls.some(pull => !isSettled(pull))
   const now = await $.clock.now()
   if (isOpen && now - lastAskAt >= GH_REFRESH_MS) await askGitHub($)
 }
 
-/** what a shell command did on github, from its words and its result. */
 export async function noteCommand($: EngineInterface, command: string, result: Fields): Promise<void> {
   const printed = `${string(result.stdout)}\n${string(result.stderr)}`
   const operation = fields(result.gitOperation)

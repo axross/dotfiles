@@ -25,6 +25,7 @@ const SKIN_TONE = /^[\u{1F3FB}-\u{1F3FF}]$/u
 const JOINER = '\u200D'
 const EMOJI_PRESENTATION_SELECTOR = '\uFE0F'
 const ELLIPSIS = '…'
+const WIDE_CELLS = 2
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/
 
 type Cluster = { text: string; cells: number }
@@ -32,7 +33,7 @@ type Cluster = { text: string; cells: number }
 function codePointCells(character: string): number {
   if (ZERO_WIDTH.test(character)) return 0
   const code = character.codePointAt(0) ?? 0
-  return WIDE_RANGES.some(([low, high]) => code >= low && code <= high) ? 2 : 1
+  return WIDE_RANGES.some(([low, high]) => code >= low && code <= high) ? WIDE_CELLS : 1
 }
 
 function clusters(text: string): Cluster[] {
@@ -44,7 +45,7 @@ function clusters(text: string): Cluster[] {
       isJoining || ZERO_WIDTH.test(character) || SKIN_TONE.test(character)
     if (last !== undefined && attaches) {
       last.text += character
-      if (character === EMOJI_PRESENTATION_SELECTOR) last.cells = 2
+      if (character === EMOJI_PRESENTATION_SELECTOR) last.cells = WIDE_CELLS
     } else {
       found.push({ text: character, cells: codePointCells(character) })
     }
@@ -59,7 +60,6 @@ export function cellWidth(text: string): number {
   return clusters(text).reduce((sum, cluster) => sum + cluster.cells, 0)
 }
 
-/** the result takes at most `cells`, ending in an ellipsis when text was lost. */
 export function cut(text: string, cells: number): string {
   if (cells <= 0) return ''
   if (cellWidth(text) <= cells) return text
@@ -77,7 +77,6 @@ export function padEnd(text: string, cells: number): string {
   return text + ' '.repeat(Math.max(0, cells - cellWidth(text)))
 }
 
-/** breaks at spaces where it can, and ends the last of `limit` lines with an ellipsis. */
 export function wrapLines(text: string, cells: number, limit: number): string[] {
   const lines: string[] = []
   let rest = text.trim()

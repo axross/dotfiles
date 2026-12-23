@@ -22,11 +22,6 @@ export type StatusInput = {
 
 export type StatusBar = { left: Segment[]; right: Segment[] }
 
-/**
- * how far the bar has shrunk, in the order parts go: gauges for context and
- * plan usage; the version and effort, with the cache gauge becoming its dot;
- * part of the branch name; all of it; the model; the cache dot; `month`.
- */
 const enum Level {
   full,
   noGauges,

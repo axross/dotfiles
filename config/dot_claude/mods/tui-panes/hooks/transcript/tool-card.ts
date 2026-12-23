@@ -24,7 +24,6 @@ export type CardState =
   | 'interrupted'
   | 'stopped'
 
-/** `head` is cut only at its end; `path` loses leading folders first. */
 export type Target = { head: string; path: string }
 
 export type Outcome =
@@ -79,7 +78,6 @@ function pathTarget(value: unknown, cwd: string): Target {
 type Description = {
   kind: string
   target: Target
-  /** the outcome of a call that finished; undefined reads as `done`. */
   outcome?: Outcome
   diff?: readonly DiffRow[]
 }
@@ -217,7 +215,6 @@ function describe(call: ToolCall, cwd: string): Description {
   }
 }
 
-/** `record` is undefined for a call that did not go to the background. */
 function stateOf(call: ToolCall, record: TaskRecord | undefined): CardState {
   if (call.isRunning) return 'running'
   if (call.isInterrupted || fields(call.output).interrupted === true) return 'interrupted'

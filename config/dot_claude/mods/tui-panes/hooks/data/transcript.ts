@@ -14,7 +14,6 @@ function isBoundary(line: string): boolean {
   }
 }
 
-/** the boundaries among `lines`, each a whole line. */
 export function boundaries(lines: readonly string[]): number {
   return lines.filter(isBoundary).length
 }

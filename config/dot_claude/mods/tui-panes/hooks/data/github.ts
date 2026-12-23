@@ -3,9 +3,10 @@ import { fields, list, string, type Fields } from '../shared/values'
 
 export const GH_TIMEOUT_MS = 10_000
 export const PULL_LIMIT = 10
-/** no two asks start closer than this. */
+export const TITLE_LIMIT = 300
+const CHECK_NAME_LIMIT = 100
+const BRANCH_PULL_LIMIT = 5
 export const GH_SPACING_MS = 30_000
-/** while open pull requests are in view. */
 export const GH_REFRESH_MS = 60_000
 
 export const PULL_FIELDS =
@@ -15,7 +16,6 @@ function reviewState(pull: Fields): 'review' | 'changes' | 'approved' {
   if (pull.reviewDecision === 'APPROVED') return 'approved'
   if (pull.reviewDecision === 'CHANGES_REQUESTED') return 'changes'
   if (string(pull.reviewDecision) !== '') return 'review'
-  // without a decision, each reviewer's latest approval or request for changes counts.
   const latest = new Map<string, string>()
   for (const review of list(pull.reviews)) {
     const state = string(review.state)
@@ -74,8 +74,12 @@ export function checksOf(rollup: unknown): TuiPanesChecks {
     failed: count('failed'),
     passed: count('passed'),
     running: count('running'),
-    ...(named !== undefined && named.name !== '' && { name: named.name.slice(0, 100) }),
+    ...(named !== undefined && named.name !== '' && { name: named.name.slice(0, CHECK_NAME_LIMIT) }),
   }
+}
+
+export function isSettled(pull: TuiPanesPull): boolean {
+  return pull.state === 'merged' || pull.state === 'closed'
 }
 
 export function pullOf(value: unknown): TuiPanesPull | undefined {
@@ -84,7 +88,7 @@ export function pullOf(value: unknown): TuiPanesPull | undefined {
   if (typeof pull.number !== 'number' || !url.startsWith('https://')) return undefined
   return {
     number: pull.number,
-    title: string(pull.title).slice(0, 300),
+    title: string(pull.title).slice(0, TITLE_LIMIT),
     url,
     state: pullState(pull),
     checks: checksOf(pull.statusCheckRollup),
@@ -96,7 +100,8 @@ export function pullUrlArgv(target: string): string[] {
 }
 
 export function branchPullsArgv(branch: string): string[] {
-  return ['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--limit', '5', '--json', PULL_FIELDS]
+  const limit = String(BRANCH_PULL_LIMIT)
+  return ['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--limit', limit, '--json', PULL_FIELDS]
 }
 
 const PULL_URL = /https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/g
@@ -105,7 +110,6 @@ export function printedPulls(text: string): TuiPanesPullRef[] {
   return [...text.matchAll(PULL_URL)].map(match => ({ number: Number(match[1]), url: match[0] }))
 }
 
-/** the newest last, one entry a pull request, at most ten. */
 export function withPulls(
   refs: readonly TuiPanesPullRef[],
   found: readonly TuiPanesPullRef[],

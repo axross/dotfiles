@@ -24,7 +24,10 @@ export function isActiveAgent(agent: TuiPanesAgent): boolean {
   return ACTIVE.includes(agent.status)
 }
 
-/** active ones first, then the rest, each newest first. */
+export function isBusyAgent(agent: TuiPanesAgent): boolean {
+  return agent.status === 'running' || agent.status === 'waiting'
+}
+
 export function orderedAgents(agents: readonly TuiPanesAgent[]): TuiPanesAgent[] {
   const newest = [...agents].sort((a, b) => b.startedAt - a.startedAt)
   return [...newest.filter(isActiveAgent), ...newest.filter(agent => !isActiveAgent(agent))]
@@ -40,7 +43,6 @@ const STATUS_MARKS: Record<TuiPanesAgentStatus, { mark: string; color: string }>
   stopped: { mark: STATE_MARKS.stopped, color: PALETTE.muted },
 }
 
-/** running and done are told by their marks alone. */
 function stateWord(status: TuiPanesAgentStatus): string {
   return status === 'running' || status === 'completed' ? '' : status
 }
@@ -59,7 +61,6 @@ function split(left: string, right: string, width: number): [string, string] {
   return [cut(left, width - rightCells), right]
 }
 
-/** `gutter` stands under the mark, on the second and third row. */
 function activeRows(agent: TuiPanesAgent, now: number, width: number, gutter = INDENT): Row[] {
   const { mark, color } = STATUS_MARKS[agent.status]
   const spent = time(agent, now)
@@ -116,7 +117,6 @@ function focused(rows: Row[]): Row[] {
   return rows.map(row => ({ ...row, isFocus: true }))
 }
 
-/** the drawer joins every agent with a vertical line. */
 function joinedRows(agents: readonly TuiPanesAgent[], view: AgentsView): Row[] {
   const typeCells = typeColumn(agents.filter(agent => !isActiveAgent(agent)))
   return agents.flatMap((agent, index) => {

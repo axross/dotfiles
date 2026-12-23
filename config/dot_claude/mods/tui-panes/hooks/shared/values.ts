@@ -1,5 +1,3 @@
-// narrowing for what arrives as `unknown`: tool results, command output, settings.
-
 export type Fields = Record<string, unknown>
 
 export function fields(value: unknown): Fields {

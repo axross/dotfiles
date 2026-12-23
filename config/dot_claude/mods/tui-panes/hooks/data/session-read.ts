@@ -7,12 +7,13 @@ const COMPACTIONS = { plugin: 'tui-panes', key: 'compactions' } as const
 const SESSION_ID = { plugin: 'tui-panes', key: 'sessionId' } as const
 const SESSION_NAME = { plugin: 'tui-panes', key: 'sessionName' } as const
 
+const NEWLINE_BYTE = 10
+
 // where the last read got to; a reload starts over.
 let transcript = { path: '', offset: 0, count: 0 }
 let isCounting = false
 let sessionFile: string | undefined
 
-/** another conversation: its transcript and session file are others. */
 export function forgetSession(): void {
   transcript = { path: '', offset: 0, count: 0 }
   sessionFile = undefined
@@ -44,7 +45,6 @@ export async function readName($: EngineInterface): Promise<void> {
   await $.state.set(SESSION_NAME, name ?? null)
 }
 
-/** reads only what the transcript gained since the last count. */
 export async function readCompactions($: EngineInterface): Promise<void> {
   if (isCounting) return
   isCounting = true
@@ -60,7 +60,7 @@ export async function readCompactions($: EngineInterface): Promise<void> {
       const { base64 } = await $.fs.read(path, { as: 'bytes', offset, length: READ_BYTES })
       const bytes = (Uint8Array as unknown as { fromBase64: (text: string) => Uint8Array })
         .fromBase64(base64)
-      const end = bytes.lastIndexOf(10)
+      const end = bytes.lastIndexOf(NEWLINE_BYTE)
       if (end < 0) {
         // a line longer than one read is no boundary; an unfinished one is read again.
         if (bytes.length < READ_BYTES) break

@@ -10,7 +10,6 @@ import type { TuiPanesBudget, TuiPanesModel, TuiPanesUsage } from '../../types'
 
 export type SessionView = {
   name: string | null
-  /** shown in the docked panel only. */
   id: string | null
   usage: TuiPanesUsage | null
   budget: TuiPanesBudget | null
@@ -29,7 +28,6 @@ const WEEK_MS = 7 * 24 * 3_600_000
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** `18:00` for today, `Mon 09:00` within a week, else `Jan 4 09:00`; local time. */
 export function resetTime(iso: string, now: number): string | undefined {
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return undefined
@@ -43,7 +41,6 @@ type Meter = {
   label: string
   note?: string
   figure: string
-  /** the reset time or the total, dropped first. */
   extra?: string
   share: number
   color: string

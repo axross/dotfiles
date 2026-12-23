@@ -2,12 +2,11 @@ import type { TuiPanesChanges, TuiPanesFile } from '../../types'
 
 export const GIT_TIMEOUT_MS = 10_000
 export const FILE_LIMIT = 500
-/** an untracked file over this is not read for its lines. */
 export const UNTRACKED_LIMIT_BYTES = 1024 * 1024
 
 export const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0' } as const
 
-/** a repository's config must not run a program. */
+/** no fsmonitor hook and no stray bare repository; a clean filter that the config names still runs. */
 export function gitArgv(...args: string[]): string[] {
   return ['git', '-c', 'core.fsmonitor=', '-c', 'safe.bareRepository=explicit', ...args]
 }

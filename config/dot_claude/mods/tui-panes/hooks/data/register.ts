@@ -2,6 +2,8 @@ import { update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { isActiveAgent } from '../pane/agents-view'
+import { MINUTE_SECONDS } from '../shared/format'
+import { fields, optional, string } from '../shared/values'
 import { cacheView } from '../status/cache'
 import { toolCard, treatmentOf } from '../transcript/tool-card'
 import type { TuiPanesAgent, TuiPanesTab } from '../../types'
@@ -11,8 +13,15 @@ import { forgetBranchName, readBranch, readChanges } from './git-read'
 import { askGitHub, askIfStale, forgetAsks, noteCommand, refreshWhileInView } from './github-read'
 import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
-import { checkBudget, measured, readModel, readUsage, setEffort, setReplied } from './usage-read'
-import { fields, optional, string } from '../shared/values'
+import {
+  checkBudget,
+  forgetBudget,
+  measured,
+  readModel,
+  readUsage,
+  setEffort,
+  setReplied,
+} from './usage-read'
 
 const AGENTS = { plugin: 'tui-panes', key: 'agents' } as const
 const COMPACTIONS = { plugin: 'tui-panes', key: 'compactions' } as const
@@ -75,7 +84,7 @@ async function redrawForTime($: EngineInterface): Promise<void> {
     const { value: agents = [] } = await $.state.get(AGENTS)
     if (agents.some(isActiveAgent)) parts.push(String(second))
   }
-  if (isDrawn && tab === 'session') parts.push(String(Math.floor(second / 60)))
+  if (isDrawn && tab === 'session') parts.push(String(Math.floor(second / MINUTE_SECONDS)))
   const next = parts.join('|')
   if (next === signature) return
   signature = next
@@ -96,7 +105,6 @@ async function startCollecting($: EngineInterface): Promise<void> {
   ])
 }
 
-/** a tab came into view. */
 export async function shown($: EngineInterface, tab: TuiPanesTab): Promise<void> {
   if (!isCollecting) return
   if (tab === 'session') {
@@ -139,6 +147,7 @@ export function registerData(on: On): void {
       forgetSession()
       forgetBranchName()
       setReplied(false)
+      forgetBudget()
       await $.state.set(COMPACTIONS, 0)
       await $.clock.after(0, async () => {
         await startCollecting($)

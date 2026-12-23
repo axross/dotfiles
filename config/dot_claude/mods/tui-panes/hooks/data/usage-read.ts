@@ -27,6 +27,10 @@ export function setReplied(value: boolean): void {
   hasReplied = value
 }
 
+export function forgetBudget(): void {
+  lastBudgetAt = Number.NEGATIVE_INFINITY
+}
+
 function usageOf(
   usage: SessionUsage | SessionMeasureInput,
   startedAt: number | undefined,

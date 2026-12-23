@@ -1,3 +1,4 @@
+import { isSettled } from '../data/github'
 import { cleanLine } from '../shared/clean'
 import { shortenPath } from '../shared/path'
 import { BLANK_ROW, framed, segmentsCells, type Row, type Segment } from '../shared/segments'
@@ -43,7 +44,6 @@ function chip(state: TuiPanesPull['state']): Segment[] {
 
 type Mark = { mark: string; color: string; frame: string }
 
-/** the first that applies. */
 export function pullMark(pull: TuiPanesPull): Mark {
   if (pull.state === 'merged') return { mark: STATE_MARKS.done, color: PALETTE.ok, frame: PALETTE.line }
   if (pull.state === 'closed') return { mark: STATE_MARKS.stopped, color: PALETTE.muted, frame: PALETTE.line }
@@ -74,7 +74,6 @@ function checkCount(checks: TuiPanesChecks): Segment {
   return { text: `${checks.passed}/${total}`, color: PALETTE.muted }
 }
 
-/** without checks there is no row. */
 export function checksRow(pull: TuiPanesPull, width: number): Segment[] | null {
   const { failed, passed, running, name } = pull.checks
   const total = failed + passed + running
@@ -110,7 +109,6 @@ function settledRow(pull: TuiPanesPull, width: number): Row {
   }
 }
 
-/** `gutter` stands under the mark, on every row but the first. */
 function openRows(pull: TuiPanesPull, width: number, gutter: Segment): Row[] {
   const { mark, color } = pullMark(pull)
   const head: Row = {
@@ -123,10 +121,6 @@ function openRows(pull: TuiPanesPull, width: number, gutter: Segment): Row[] {
   const checks = checksRow(pull, width - MARK_CELLS)
   const rows = [head, ...title, ...(checks === null ? [] : [{ left: [gutter, ...checks] }])]
   return rows.map(row => ({ ...row, entry: pull.url }))
-}
-
-function isSettled(pull: TuiPanesPull): boolean {
-  return pull.state === 'merged' || pull.state === 'closed'
 }
 
 function pullRows(view: ChangesView): Row[] {
@@ -152,7 +146,6 @@ const STATUS_COLORS: Record<TuiPanesFile['status'], string> = {
   U: PALETTE.error,
 }
 
-/** the cells of the added and removed columns, sized by the widest figure. */
 type Columns = { added: number; removed: number }
 
 function counts(file: TuiPanesFile, columns: Columns): Segment[] {

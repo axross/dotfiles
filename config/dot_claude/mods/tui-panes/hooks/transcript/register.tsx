@@ -23,7 +23,6 @@ function rowWidth(viewport: RenderViewport | undefined): number {
   return Math.max(NARROWEST_ROW_CELLS, columns - ROW_MARGIN_CELLS)
 }
 
-/** a person's own typing, not a notice or a message from an agent. */
 function isTypedPrompt(props: { origin: { kind: string }; from?: unknown; task?: unknown }): boolean {
   // `unclassified` covers prompts stored before claude code stamped an origin.
   const isPersons = ['composer', 'bridge', 'unclassified'].includes(props.origin.kind)

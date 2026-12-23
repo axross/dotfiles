@@ -1,21 +1,28 @@
 #!/bin/bash
 #
-# Monthly budget reader, installed to ~/.claude/monthly-budget.sh on macOS and
+# monthly budget reader, installed to ~/.claude/monthly-budget.sh on macOS and
 # run by the tui-panes mod (mods/tui-panes).
 #
-# Prints one line, {"used":<dollars>,"limit":<dollars>}, from an answer of
-# /api/oauth/usage at most 15 minutes old, and otherwise nothing. Enterprise
+# prints one line, {"used":<dollars>,"limit":<dollars>}, from an answer of
+# /api/oauth/usage at most 15 minutes old, and otherwise nothing. enterprise
 # accounts carry no weekly window, so their spend is read from this endpoint,
-# which ccstatusline reads too. It is undocumented, so a change in its shape
-# only hides the figure. An answer older than two minutes is fetched again
+# which ccstatusline reads too. it is undocumented, so a change in its shape
+# only hides the figure. an answer older than two minutes is fetched again
 # within this run, unless the lock says to wait.
 #
-# Requires jq, curl, security and shasum.
+# requires jq, curl, security and shasum.
 
 set -u
 
 usage_ttl=120      # seconds before a cached answer is fetched again
 usage_max_age=900  # a cached answer older than this is not shown
+request_timeout=5
+# seconds that the lock holds off the next fetch, by what happened.
+claim_wait=30
+no_token_wait=300
+failure_wait=60
+rate_limit_wait=300
+rate_limit_max_wait=3600
 usage_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline"
 
 # Claude Code keeps each config dir's credentials under its own keychain
@@ -31,7 +38,7 @@ usage_lock="$usage_cache_dir/usage-$usage_key.lock"  # holds the epoch before wh
 work=
 trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 
-# Fetches usage once and replaces the cache, or sets the lock. The token stays
+# fetches usage once and replaces the cache, or sets the lock. the token stays
 # in this function: it reaches curl through stdin, never through an argument or
 # a file.
 refresh_usage() {
@@ -44,19 +51,19 @@ refresh_usage() {
   [ -n "$token" ] || token=$(jq -r '.claudeAiOauth.accessToken // empty' \
     "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" 2>/dev/null)
   if [ -z "$token" ]; then
-    printf '%s\n' $((now + 300)) >"$usage_lock"
+    printf '%s\n' $((now + no_token_wait)) >"$usage_lock"
     return
   fi
 
   work=$(umask 077 && mktemp -d "$usage_cache_dir/fetch.XXXXXX") || return
   code=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
-    curl -sS --max-time 5 --config - -H 'anthropic-beta: oauth-2025-04-20' \
+    curl -sS --max-time "$request_timeout" --config - -H 'anthropic-beta: oauth-2025-04-20' \
       -D "$work/headers" -o "$work/body" -w '%{http_code}' \
       https://api.anthropic.com/api/oauth/usage 2>/dev/null)
   token=
 
   # `spend` carries minor units and an exponent; `extra_usage` is the older
-  # shape of the same monthly budget. `monthly` holds dollars. An answer of
+  # shape of the same monthly budget. `monthly` holds dollars. an answer of
   # neither shape, with no weekly window either, is cached as no budget.
   if [ "$code" = 200 ] && jq -c --argjson at "$now" '
       def minor($m): if ($m | type) == "object" and ($m.amount_minor | type) == "number"
@@ -72,12 +79,12 @@ refresh_usage() {
     mv -f "$work/usage" "$usage_file"
     rm -f "$usage_lock"
   else
-    retry=60
+    retry=$failure_wait
     if [ "$code" = 429 ]; then
       retry=$(awk 'tolower($1) == "retry-after:" { print int($2) }' "$work/headers" 2>/dev/null)
-      case $retry in '' | *[!0-9]*) retry=300 ;; esac
-      [ "$retry" -lt 60 ] && retry=60
-      [ "$retry" -gt 3600 ] && retry=3600
+      case $retry in '' | *[!0-9]*) retry=$rate_limit_wait ;; esac
+      [ "$retry" -lt "$failure_wait" ] && retry=$failure_wait
+      [ "$retry" -gt "$rate_limit_max_wait" ] && retry=$rate_limit_max_wait
     fi
     printf '%s\n' $((now + retry)) >"$usage_lock"
   fi
@@ -97,8 +104,8 @@ blocked=$(cat "$usage_lock" 2>/dev/null)
 case $blocked in '' | *[!0-9]*) blocked=0 ;; esac
 now=$(date +%s)
 if [ "$(usage_age)" -ge "$usage_ttl" ] && [ "$blocked" -le "$now" ]; then
-  # Claim the lock first so that another session does not start a second fetch.
-  printf '%s\n' $((now + 30)) >"$usage_lock"
+  # claim the lock first so that another session does not start a second fetch.
+  printf '%s\n' $((now + claim_wait)) >"$usage_lock"
   refresh_usage </dev/null
 fi
 

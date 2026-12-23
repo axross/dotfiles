@@ -6,7 +6,6 @@ const TASK_ID = /<task-id>([^<]+)<\/task-id>/
 const STATUS = /<status>([^<]+)<\/status>/
 const AGENT_TOKENS = /<subagent_tokens>(\d+)<\/subagent_tokens>/
 
-/** the id a call's result gives when its command or agent went to the background. */
 export function backgroundTaskId(tool: string, output: unknown): string | undefined {
   const result = output as Record<string, unknown> | null | undefined
   let id: unknown

@@ -100,7 +100,6 @@ function toggleRow(earlier: readonly TuiPanesTask[], view: TasksView): Row {
   }
 }
 
-/** solid under what is done, dashed under what is not. */
 function connector(isAfterDone: boolean): Row {
   return {
     left: [

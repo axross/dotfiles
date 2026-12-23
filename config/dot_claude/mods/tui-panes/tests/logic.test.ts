@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { acted, ended, spawned, synced } from '../hooks/data/agents'
-import { branchIssue, commandIssue, touchesGitHub } from '../hooks/data/commands'
+import { branchIssue, commandIssue, runsPullCommand, touchesGitHub } from '../hooks/data/commands'
 import { changesOf, nameStatus, numstat, textLines } from '../hooks/data/git'
 import { checksOf, printedPulls, pullState, withPulls } from '../hooks/data/github'
 import { sessionName } from '../hooks/data/session-name'
@@ -238,6 +238,12 @@ describe('the issue', () => {
     expect(commandIssue('gh issue create --title x', url)).toEqual({ number: 9, repo: 'a/b', url })
     expect(commandIssue('gh issue comment 12 -R a/b --body hi', '')).toEqual({ number: 12, repo: 'a/b' })
     expect(commandIssue('gh issue view 12', url)).toBe(undefined)
+    expect(commandIssue('cd x && GH_PAGER= gh issue edit 24', '')).toEqual({ number: 24 })
+    expect(commandIssue('for n in 1; do gh issue edit 24; done', '')).toEqual({ number: 24 })
+    expect(commandIssue('rg -n "gh issue edit 24" docs', '')).toBe(undefined)
+    expect(commandIssue('rg "gh issue comment" docs', url)).toBe(undefined)
+    expect(runsPullCommand('git push && gh pr create --fill')).toBe(true)
+    expect(runsPullCommand('rg "gh pr create" docs')).toBe(false)
     expect(commandIssue('gh issue create --body "see 3"', '')).toBe(undefined)
   })
 

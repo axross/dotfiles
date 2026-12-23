@@ -5,13 +5,11 @@ import type { Card, Outcome, Target } from './tool-card'
 const MARK_CELLS = 2
 export const KIND_CELLS = 7
 export const GAP_CELLS = 2
-/** the most cells a long outcome must leave to the target. */
 const TARGET_FLOOR_CELLS = 8
 const SECOND_LINE_INDENT_CELLS = 2
 
 export type CardLayout = {
   target: string
-  /** null when the outcome stands on the second line. */
   outcome: Outcome | null
   toggle: string | null
   secondLine: string | null
@@ -31,7 +29,6 @@ function fitTarget(target: Target, cells: number): string {
   return target.head + shortenPath(target.path, pathCells)
 }
 
-/** true when dropping leading folders alone makes the target fit, its end kept. */
 function fitsByFolders(target: Target, cells: number): boolean {
   const name = target.path.slice(Math.max(target.path.lastIndexOf('/'), target.path.lastIndexOf('\\')) + 1)
   return cellWidth(target.head + name) <= cells
@@ -49,7 +46,6 @@ function failedLayout(card: Card, available: number, inner: number): CardLayout 
   }
 }
 
-/** how a card's one line shares `inner` cells between its parts. */
 export function cardLayout(card: Card, inner: number, isDiffOpen: boolean): CardLayout {
   const available = inner - MARK_CELLS - KIND_CELLS
   if (card.state === 'failed') return failedLayout(card, available, inner)

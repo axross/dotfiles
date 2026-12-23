@@ -3,12 +3,12 @@ import type { TuiPanesTask } from '../../types'
 type Status = TuiPanesTask['status']
 
 const TEXT_LIMIT = 300
+const ID_TEXT_LIMIT = 40
 
 function isStatus(value: unknown): value is Status {
   return value === 'pending' || value === 'in_progress' || value === 'completed'
 }
 
-/** the times a task carries after it moves to `status`. */
 function moved(task: TuiPanesTask, status: Status, now: number): TuiPanesTask {
   if (status === task.status) return task
   const { startedAt, finishedAt, ...rest } = task
@@ -58,7 +58,6 @@ export function updated(
 
 export type Todo = { content: string; status: string; activeForm?: string }
 
-/** the whole list, keeping the times of the entries it held before. */
 export function replaced(
   tasks: readonly TuiPanesTask[],
   todos: readonly Todo[],
@@ -69,7 +68,7 @@ export function replaced(
     const found = left.findIndex(task => task.subject === kept(todo.content))
     const before: TuiPanesTask =
       found < 0
-        ? { id: `todo:${index}:${todo.content.slice(0, 40)}`, subject: kept(todo.content), status: 'pending' }
+        ? { id: `todo:${index}:${todo.content.slice(0, ID_TEXT_LIMIT)}`, subject: kept(todo.content), status: 'pending' }
         : left.splice(found, 1)[0]!
     const next = todo.activeForm === undefined ? before : { ...before, activeForm: kept(todo.activeForm) }
     return isStatus(todo.status) ? moved(next, todo.status, now) : next

@@ -115,7 +115,6 @@ async function gitChanges($: EngineInterface) {
   return changesOf(statuses, numstat(counts.stdout), untracked, paths.length)
 }
 
-/** never more than one read at a time; one asked for meanwhile follows. */
 export async function readChanges($: EngineInterface): Promise<void> {
   if (isReadingChanges) {
     isReadWanted = true

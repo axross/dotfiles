@@ -41,7 +41,7 @@ async function changesTab($: Engine, self: Host, size = {}): Promise<string> {
 }
 
 describe('git', () => {
-  test("keeps a repository's config from running a program", async ($, on) => {
+  test("reads with no fsmonitor hook, external diff or text conversion", async ($, on) => {
     const self = host(on, { commands: REPOSITORY })
     await start($, self)
     const calls = self.runs.filter(run => run.argv[0] === 'git')
@@ -466,6 +466,19 @@ describe('the monthly budget', () => {
     expect(runs(self)).toBe(2)
     expect(textOf(await renderStatus($, 160))).toContain('month $42/$100')
   })
+
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`runs again at once after a ${source}, which empties the state`, async ($, on) => {
+      on('classic.SessionStart', () => ({}))
+      const self = host(on)
+      self.usage = { ...self.usage, rateLimits: limits('five_hour') }
+      await start($, self)
+      expect(runs(self)).toBe(1)
+      await $.classic.SessionStart({ source })
+      await self.clock.advance(1000)
+      expect(runs(self)).toBe(2)
+    })
+  }
 
   test('waits for the first reply when no limit is reported yet', async ($, on) => {
     on('turn.complete', () => ({ text: '' }))

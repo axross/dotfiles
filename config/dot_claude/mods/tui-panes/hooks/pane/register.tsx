@@ -36,9 +36,7 @@ const USAGE = { plugin: 'tui-panes', key: 'usage' } as const
 
 export const PANE_ID = 'tui-panes'
 const PANE_TITLE = 'Panel'
-/** the person's last open or close of the pane on this machine. */
 const STORE_KEY = 'personLastAction'
-/** the tabs and the blank row under them. */
 const HEADER_ROWS = 2
 const PADDING_CELLS = 2
 const UNSEEN_WINDOW: PaneWindow = { columns: 80, rows: 24, isFullscreen: false }
@@ -59,7 +57,6 @@ function isTab(value: string): value is TuiPanesTab {
 
 let seen: PaneWindow | undefined
 let applied: PaneWindow | undefined
-/** the list as last drawn, which the wheel and the arrows move. */
 let drawn: { tab: TuiPanesTab; offset: number; maxOffset: number } | undefined
 
 async function minePlaced($: EngineInterface) {
@@ -67,7 +64,6 @@ async function minePlaced($: EngineInterface) {
   return panes.find(pane => pane.id === PANE_ID)
 }
 
-/** `placement` is the engine's word from the pane's own drawing. */
 async function sync($: EngineInterface, placement?: string): Promise<void> {
   const isDrawn = (await minePlaced($))?.isPlaced === true
   const isDrawer =
@@ -139,7 +135,6 @@ async function closeByPerson($: EngineInterface): Promise<void> {
   await sync($)
 }
 
-/** `toggle`, a tab's name or `earlier`; false for anything else. */
 async function act($: EngineInterface, action: string): Promise<boolean> {
   const isDrawn = (await minePlaced($))?.isPlaced === true
   if (action === 'toggle') {

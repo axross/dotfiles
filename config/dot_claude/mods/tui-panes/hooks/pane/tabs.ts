@@ -1,4 +1,5 @@
 import { END_CAPS, endCapStyle, PALETTE } from '../shared/theme'
+import { isBusyAgent } from './agents-view'
 import { segmentsCells, type PressSegment, type Row, type TextSegment } from '../shared/segments'
 import type { TuiPanesAgent, TuiPanesChanges, TuiPanesTab, TuiPanesTask } from '../../types'
 
@@ -19,7 +20,7 @@ export function tabCounts(
   changes: TuiPanesChanges | null,
 ): TabCounts {
   const done = tasks.filter(task => task.status === 'completed').length
-  const busy = agents.filter(agent => agent.status === 'running' || agent.status === 'waiting').length
+  const busy = agents.filter(isBusyAgent).length
   return {
     ...(tasks.length > 0 && { tasks: `${done}/${tasks.length}` }),
     ...(busy > 0 && { agents: String(busy) }),
@@ -44,7 +45,6 @@ function endCapColors(): Pick<TextSegment, 'color' | 'fill'> {
   return { color: style.color, fill: style.backgroundColor }
 }
 
-/** counts go first when the row does not fit. */
 export function tabsRow(width: number, counts: TabCounts, selected: TuiPanesTab): Row {
   const full = TABS.map(name => tab(name, counts[name], name === selected))
   if (segmentsCells(full) <= width) return { left: full }

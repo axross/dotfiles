@@ -34,7 +34,6 @@ function revived(agent: TuiPanesAgent, status: TuiPanesAgentStatus): TuiPanesAge
   return { ...rest, status }
 }
 
-/** a tool call of an agent says what it does, and that it is running. */
 export function acted(
   agents: readonly TuiPanesAgent[],
   id: string,

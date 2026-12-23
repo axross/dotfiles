@@ -11,7 +11,6 @@ const NAMES_A_FAILURE =
 const REPORTS_NO_FAILURE = /\b(?:0|no) (?:errors?|failures?|failed)\b/i
 const ERROR_TAG = /<\/?tool_use_error>/g
 
-/** the text the model read for a call that errored. */
 export function errorText(output: unknown): string {
   if (typeof output === 'string') return clean(output).replace(ERROR_TAG, '').trim()
   const streams = output as { stdout?: unknown; stderr?: unknown } | null | undefined
@@ -23,7 +22,6 @@ export function isDenial(text: string): boolean {
   return DENIALS.some(denial => denial.test(text))
 }
 
-/** the first line that names an error or failure, else the last one; never a bare exit code. */
 export function failureLine(text: string): string {
   const lines = text
     .split('\n')

@@ -6,10 +6,6 @@ export function relativePath(path: string, cwd: string): string {
   return isInside ? path.slice(cwd.length + 1) : path
 }
 
-/**
- * leading folders are dropped first, then the end of the name. `marker` stands
- * in front of a path that lost folders.
- */
 export function shortenPath(path: string, cells: number, marker = ''): string {
   if (cellWidth(path) <= cells) return path
   const separator = path.includes('/') ? '/' : '\\'
