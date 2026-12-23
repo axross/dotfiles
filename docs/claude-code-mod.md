@@ -54,6 +54,9 @@ gauge becoming a dot; part of the branch name; the whole branch name; the model
 name; the cache dot; the word `month`. Anything still too wide is cut at the
 right.
 
+Where managed settings name a status line command, that line stands in place of
+the bar.
+
 The bar replaced the `statusline.sh` script, because keeping both would have
 meant two mechanisms to maintain. It leaves out what the script also showed:
 session name and ID, folder, repository, line changes, compactions and token

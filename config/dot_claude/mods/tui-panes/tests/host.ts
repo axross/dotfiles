@@ -180,12 +180,16 @@ export async function paneLines($: Engine, size: Parameters<typeof paneProps>[0]
   return tree.children.map(line => textOf(line).trimEnd())
 }
 
-export function renderStatus($: Engine, columns: number, { isFullscreen = true, rows = 50 } = {}) {
+export function renderStatus(
+  $: Engine,
+  columns: number,
+  { isFullscreen = true, rows = 50, isManaged = false } = {},
+) {
   return $.ui.render({
     component: 'StatusLine',
     surface: 'terminal',
     requestId: 'status',
-    props: { text: null, isManaged: false, isWorking: false, maxRows: 3, columns: columns - 4 },
+    props: { text: null, isManaged, isWorking: false, maxRows: 3, columns: columns - 4 },
     viewport: { columns, rows, isFullscreen },
   })
 }

@@ -607,6 +607,17 @@ describe('the monthly budget', () => {
 })
 
 describe('the status bar', () => {
+  test('is left out under a status line from managed settings', async ($, on) => {
+    on('ui.render', { component: 'StatusLine' }, ($, e) => {
+      const { Text } = $.ui.resolve(e)
+      return Text({ children: 'engine' })
+    })
+    const self = host(on)
+    await start($, self)
+    expect(textOf(await renderStatus($, 160))).toContain('Opus 5.6')
+    expect(textOf(await renderStatus($, 160, { isManaged: true }))).toBe('engine')
+  })
+
   test('shows its parts in one row, the cache from the first response on', async ($, on) => {
     on('session.measure', () => ({ changed: [] }))
     const self = host(on, { commands: REPOSITORY })
