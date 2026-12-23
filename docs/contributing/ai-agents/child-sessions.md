@@ -181,7 +181,9 @@ recorded for either.
   the [2026-12-21 choice](#routing-decisions-of-2026-12-21) holds: the key is
   managed for all three machines, the alias is unpinned and is not a child
   session tier, and a later `/model` choice still appears as a difference on the
-  next apply.
+  next apply. On Claude Code v2.1.354 or later, where `sonnet` resolves to
+  `claude-sonnet-5-6`, a default session therefore runs at effort `high` instead
+  of `medium`, from the existing `modelSettings` entries.
 - For the Moderate and Low tiers, Claude Code is the first choice and Codex the
   fallback. The model IDs and efforts are unchanged, and a fallback is still used
   only when the first choice is unavailable.
