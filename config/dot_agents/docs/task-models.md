@@ -64,8 +64,8 @@ issue launches nothing and needs no
 - At the start: before a fresh session starts a Moderate or higher task. A
   session is fresh while its conversation has not worked on any task. A question
   that one reply can answer is not a task.
-- Midway, in any session: when the work proves to need a stronger model than the
-  running one.
+- Midway, in any session: when the work proves harder than it first looked, judge
+  the tier again. Only a running model that is now too weak is a reason to propose.
 - A Low task gets no proposal.
 - A session that another session started, such as a child, skips the comparison
   at the start, because its model was chosen for the task.
@@ -112,16 +112,20 @@ Every proposal:
 
 Do not propose:
 
-- against a model, effort or agent the human chose for the task;
+- against a model, effort or agent the human chose for the task. A switch made on
+  your own proposal is not such a choice, so the midway proposal stays open;
 - again for the same task after a decline;
 - in a session with no human channel: continue.
 
 ### After the answer
 
-- When the human chooses to switch, end the turn. Start or resume the task only
+- When the human chooses to switch, end the turn by saying that their next message
+  after the switch starts or resumes the task. Start or resume the task only
   on their next message, after reading the running model again. When it still
   does not suit, say so in one line, proceed and treat the proposal as declined.
-- When the human chooses to start over, leave the task to the new session.
+- When the human chooses to start over, leave the task to the new session. Midway,
+  give the human a short summary to paste there: the task, what is done and what
+  is left, and the branch and any uncommitted files.
 
 ### Find the running model
 

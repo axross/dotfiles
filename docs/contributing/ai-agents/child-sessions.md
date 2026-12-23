@@ -267,9 +267,16 @@ The maintainer decided these, under
   AI agent (Claude Code or Codex) can do. The guide states that as a general
   rule, not as a list of tiers, so that it holds when a row changes. When that
   agent has no model for the tier and the running one is too weak, the session
-  proposes starting over in a session on the recommended agent. No launch exists
-  for that yet, so the human starts it, and a child does not offer it: it
-  continues and tells the human.
+  proposes starting over in a session on the recommended agent.
+
+The approved plan made these choices:
+
+- When that agent has no model for the tier and the running one is stronger than
+  the task needs, the session keeps the task without asking, because it can do
+  the work and starting over costs more than it saves. So a Codex session on the
+  managed default, `gpt-6.3-astra`, keeps a High task.
+- No launch exists yet for a session that starts over, so the human starts it. A
+  child does not offer it: it continues and tells the human.
 
 [Task models](../../../config/dot_agents/docs/task-models.md) holds the
 procedure. It was split off from the child session model guide because that guide
