@@ -385,3 +385,17 @@ test('a failing part leaves claude code drawing in place', async ($, on) => {
   expect(textOf(await renderPane($))).toBe('engine')
   expect(textOf(await renderHint($, 100))).toBe('engine')
 })
+
+test('a panel that fails to draw is closed, so that the pill comes back', async ($, on) => {
+  on('state.get', { plugin: 'tui-panes', key: 'tasks' }, () => ({ value: { value: 5, version: 1 } }))
+  on('ui.render', { component: 'Pane' }, ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return Text({ children: 'engine' })
+  })
+  const self = host(on)
+  await start($, self)
+  await panel($)
+  await renderPane($)
+  await self.clock.settle()
+  expect(self.closed).toEqual([PANE_ID])
+})

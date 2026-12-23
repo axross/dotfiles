@@ -31,11 +31,14 @@ let lastAskAt = Number.NEGATIVE_INFINITY
 let lastAnswerAt = Number.NEGATIVE_INFINITY
 let isAsking = false
 let isAskQueued = false
+/** rises with each branch switch, so that an answer about the old one is dropped. */
+let branchTurn = 0
 /** the pull requests of the branch itself, as last listed. */
 let branchPullUrls: string[] = []
 
 /** what belonged to another branch must not stand if gh fails now. */
 export async function forgetBranch($: EngineInterface): Promise<void> {
+  branchTurn += 1
   const stale = branchPullUrls
   branchPullUrls = []
   await update($, PULLS, pulls => (pulls ?? []).filter(pull => !stale.includes(pull.url)))
@@ -64,6 +67,7 @@ async function gh($: EngineInterface, argv: string[]): Promise<unknown> {
 }
 
 async function askIssue($: EngineInterface): Promise<void> {
+  const turn = branchTurn
   const { value: branch = null } = await $.state.get(BRANCH)
   const fromBranch = branchIssue(branch ?? '')
   const { value: fromCommand = null } = await $.state.get(COMMAND_ISSUE)
@@ -76,6 +80,7 @@ async function askIssue($: EngineInterface): Promise<void> {
   const repo = wanted.repo === undefined ? [] : ['--repo', wanted.repo]
   const argv = ['gh', 'issue', 'view', String(wanted.number), ...repo, '--json', 'title,url']
   const answer = await gh($, argv)
+  if (turn !== branchTurn) return
   const { value: before = null } = await $.state.get(ISSUE)
   const isSame = before?.number === wanted.number && before.repo === wanted.repo
   const known = isSame ? { ...before, ...wanted } : wanted
@@ -88,6 +93,7 @@ async function askIssue($: EngineInterface): Promise<void> {
 }
 
 async function askPulls($: EngineInterface): Promise<void> {
+  const turn = branchTurn
   const { value: refs = [] } = await $.state.get(PULL_REFS)
   const { value: before = [] } = await $.state.get(PULLS)
   const { value: branch = null } = await $.state.get(BRANCH)
@@ -96,6 +102,7 @@ async function askPulls($: EngineInterface): Promise<void> {
 
   if (branch && !PROTECTED_BRANCHES.includes(branch)) {
     const answer = await gh($, branchPullsArgv(branch))
+    if (turn !== branchTurn) return
     if (Array.isArray(answer)) {
       const own = answer.flatMap(entry => pullOf(entry) ?? [])
       branchPullUrls = own.map(pull => pull.url)
@@ -111,6 +118,7 @@ async function askPulls($: EngineInterface): Promise<void> {
     const pull = pullOf(await gh($, pullUrlArgv(ref.url ?? String(ref.number)))) ?? before.find(isRef)
     if (pull !== undefined) keep(pull)
   }
+  if (turn !== branchTurn) return
   await $.state.set(PULLS, [...found.values()].sort(byStanding).slice(0, PULL_LIMIT))
 }
 

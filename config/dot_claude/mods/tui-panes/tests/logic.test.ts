@@ -50,6 +50,14 @@ describe('the situation table', () => {
     expect(paneMove({ ...grown, isClosed: true })).toBe(null)
   })
 
+  test('opens at 144 columns also when the window got there in steps', () => {
+    const closedBefore = { ...still, isStoredClosed: true }
+    expect(paneMove({ ...closedBefore, window: at(115), before: at(100) })).toBe(null)
+    expect(paneMove({ ...closedBefore, window: at(150), before: at(115) })).toBe('ask')
+    expect(paneMove({ ...closedBefore, window: at(160), before: at(150) })).toBe(null)
+    expect(paneMove({ ...closedBefore, window: at(150), before: at(115), isClosed: true })).toBe(null)
+  })
+
   test('a drawer becomes the panel as the window reaches 110', () => {
     expect(paneMove({ ...still, window: at(110), before: at(100), isDrawn: true })).toBe('resize')
   })

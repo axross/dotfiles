@@ -313,5 +313,12 @@ export function registerPane(on: On): void {
         ))}
       </Box>
     )
-  }).catch(($, e, next) => next(e))
+  }).catch(async ($, e, next) => {
+    // claude code would keep the pane open and blank, with no pill to replace it.
+    await $.clock.after(0, async () => {
+      await $.ui.close({ id: PANE_ID })
+      await sync($)
+    })
+    return next(e)
+  })
 }

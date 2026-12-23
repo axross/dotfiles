@@ -41,7 +41,7 @@ async function changesTab($: Engine, self: Host, size = {}): Promise<string> {
 }
 
 describe('git', () => {
-  test('runs with the protections and the environment of the status line', async ($, on) => {
+  test("keeps a repository's config from running a program", async ($, on) => {
     const self = host(on, { commands: REPOSITORY })
     await start($, self)
     const calls = self.runs.filter(run => run.argv[0] === 'git')
@@ -131,22 +131,46 @@ describe('github', () => {
     expect(overflows(await renderPane($, { columns: 40 }))).toEqual([])
   })
 
-  test('writes the branch again after /clear, which empties the state', async ($, on) => {
-    on('classic.SessionStart', () => ({}))
-    let writes = 0
-    on('state.set', { plugin: 'tui-panes', key: 'branch' }, (_, e, next) => {
-      writes += 1
-      return next(e)
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`writes the branch again after a ${source}, which empties the state`, async ($, on) => {
+      on('classic.SessionStart', () => ({}))
+      let writes = 0
+      on('state.set', { plugin: 'tui-panes', key: 'branch' }, (_, e, next) => {
+        writes += 1
+        return next(e)
+      })
+      const self = host(on, { commands: answers([]) })
+      await start($, self)
+      expect(writes).toBe(1)
+      await $.classic.SessionStart({ source })
+      await self.clock.settle()
+      expect(writes).toBe(2)
+      const status = textOf(await renderStatus($, 160))
+      expect(status).toContain('issue-105-tui')
+      expect(status).toContain('#105')
     })
-    const self = host(on, { commands: answers([]) })
+  }
+
+  test('drops an answer about the old branch that comes after a switch', async ($, on) => {
+    const list = (branch: string) =>
+      `gh pr list --head ${branch} --state all --limit 5 --json ${PULL_FIELDS}`
+    const self = host(on, {
+      commands: {
+        ...REPOSITORY,
+        'git branch --show-current': { stdout: 'issue-1-old\n' },
+        'gh issue view 1 --json title,url': { stdout: JSON.stringify({ title: 'Old', url: 'https://github.com/a/b/issues/1' }) },
+        [list('issue-1-old')]: { stdout: JSON.stringify([pull(11)]) },
+      },
+    })
+    self.ghMs = 8000
     await start($, self)
-    expect(writes).toBe(1)
-    await $.classic.SessionStart({ source: 'clear' })
-    await self.clock.settle()
-    expect(writes).toBe(2)
-    const status = textOf(await renderStatus($, 160))
-    expect(status).toContain('issue-105-tui')
-    expect(status).toContain('#105')
+    self.commands.set('git branch --show-current', { stdout: 'issue-2-new\n' })
+    await self.clock.advance(10_000)
+    self.ghMs = 0
+    // gh has no answer for the new branch, so nothing may stand in its place.
+    await self.clock.advance(60_000)
+    expect(textOf(await renderStatus($, 160))).toContain('#2')
+    expect(await changesTab($, self)).not.toContain('#11')
   })
 
   test('shows each pull request with its label, checks and counts', async ($, on) => {

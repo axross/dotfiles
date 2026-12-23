@@ -24,6 +24,8 @@ export type Host = {
   usage: Record<string, any>
   isPlacing: boolean
   isTooSlow: boolean
+  /** how long each gh call takes. */
+  ghMs: number
   run: (line: string) => Run | undefined
   ran: (start: string) => number
 }
@@ -58,6 +60,7 @@ export function host(on: On, options: HostOptions = {}): Host {
     usage: { startedAt: START, context: { window: 200_000 }, rateLimits: [] },
     isPlacing: true,
     isTooSlow: false,
+    ghMs: 0,
     run: line => self.runs.find(entry => words(entry.argv) === line),
     ran: start => self.runs.filter(entry => words(entry.argv).startsWith(start)).length,
   }
@@ -77,7 +80,8 @@ export function host(on: On, options: HostOptions = {}): Host {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('agent.list', () => ({ value: self.agents }))
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
+    if (e.argv[0] === 'gh' && self.ghMs > 0) await self.clock.sleep(self.ghMs)
     self.runs.push({ argv: [...e.argv], init: e.init })
     if (self.isTooSlow) throw new Error('timed out')
     const ran = self.commands.get(words(e.argv)) ?? { exitCode: 1 }

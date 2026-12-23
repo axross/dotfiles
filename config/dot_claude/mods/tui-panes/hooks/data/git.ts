@@ -7,7 +7,7 @@ export const UNTRACKED_LIMIT_BYTES = 1024 * 1024
 
 export const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0' } as const
 
-/** the current status line's protections: a repository's config must not run a program. */
+/** a repository's config must not run a program. */
 export function gitArgv(...args: string[]): string[] {
   return ['git', '-c', 'core.fsmonitor=', '-c', 'safe.bareRepository=explicit', ...args]
 }

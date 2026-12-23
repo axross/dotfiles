@@ -124,8 +124,9 @@ export function registerData(on: On): void {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // another conversation from here on: `/clear`, or a resume inside this process.
-  on('classic.SessionStart', { source: ['clear', 'resume'] }, async ($, e, next) => {
+  // another conversation from here on: `/clear`, `/branch`, or a resume inside this
+  // process. each starts the state over but for what lasts with the transcript.
+  on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
     if (isCollecting) {
       if (e.source === 'clear') {
         await update($, AGENTS, agents => (agents ?? []).filter(isActiveAgent), { lasts: 'transcript' })

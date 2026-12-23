@@ -47,7 +47,10 @@ export function paneMove(situation: Situation): 'ask' | 'close' | 'resize' | nul
     const isNewWidth = before !== undefined && before.columns !== window.columns
     return isNewWidth && isDocked(window) ? 'resize' : null
   }
-  const hasGrown = before === undefined || !isDocked(before)
+  const hasGrown =
+    before === undefined ||
+    !isDocked(before) ||
+    (before.columns < AUTO_COLUMNS && window.columns >= AUTO_COLUMNS)
   if (!isDocked(window) || !hasGrown || isClosed) return null
   return window.columns >= AUTO_COLUMNS || !isStoredClosed ? 'ask' : null
 }
