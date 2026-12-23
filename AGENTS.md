@@ -53,6 +53,7 @@ distinguishes, so a session does not have to open the index for one of these.
 | Adding, renaming, or correcting a document under `docs/` | [Documentation](./docs/contributing/documentation.md) |
 | The machine agreement's child-session rules, `~/.agents/docs/rex.md` or `~/.agents/docs/child-session-models.md` | [Child sessions in Rex](./docs/contributing/ai-agents/child-sessions.md) |
 | The machine agreement's mise trust rules, or `~/.agents/docs/mise-disposable-directories.md` | [mise tools](./docs/installation/mise.md) |
+| The machine agreement's issue metadata rules, or `~/.agents/docs/github-issues.md` | [Issue metadata](./docs/contributing/ai-agents/issue-metadata.md) |
 
 ## Response Approach
 

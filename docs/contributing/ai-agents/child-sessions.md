@@ -12,7 +12,8 @@ owns the rules for a child session. The deployed guide
 `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
 owns the routing: the complexity tiers and each tier's host, model, effort and
-fallback. The deployed protocol,
+fallback. Its Ultra conditions also rate a GitHub issue, without a launch, as
+[Issue metadata](./issue-metadata.md) records. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`

@@ -18,7 +18,7 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists eleven guides on each Mac and ten on `axpc`. Confirm
+The index lists twelve guides on each Mac and eleven on `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
 
@@ -39,6 +39,7 @@ Follow these routes from the index and their original agreement callers:
 - Check the child model choice from the agreement: the tier, the yes before every Ultra launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch.
 - Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
+- Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index: the owner scope, who writes, the read of definitions before choosing, creation, start and takeover, progress, the Project status without moving it backwards, the Ultra rating and a failed or unpermitted write. Follow its link to the Ultra conditions.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
 - Check mobile prerequisites, ownership checks and recovery on both Macs.

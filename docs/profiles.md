@@ -59,7 +59,7 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive twenty-four files:
+All three machines receive twenty-five files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
@@ -68,6 +68,7 @@ All three machines receive twenty-four files:
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
 - `~/.agents/docs/installing-tools.md`, the conditional tool rules, including implicit installs and failures.
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
+- `~/.agents/docs/github-issues.md`, the procedure for an issue's type, fields and Project status. It is a template that renders each machine's name into the session identifier, with PowerShell 7 commands on Windows.
 - `~/.agents/docs/rex-naming.md`, ordinary Rex naming, platform prerequisites and partial-creation recovery.
 - `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
@@ -85,7 +86,7 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv` and
 `~/.config/karabiner/karabiner.json`. Both Macs also receive
-`~/.agents/docs/mobile-devices.md`, making twenty-nine files and eleven procedures
+`~/.agents/docs/mobile-devices.md`, making thirty files and twelve procedures
 on each. That shared guide owns the dedicated simulator and emulator workflow
 and is linked from both Macs’ indexes and agreements. Each Mac keeps its own
 local device records. Windows ignores the guide, preserving any unrelated file
@@ -101,7 +102,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the twenty-four common payloads, making twenty-seven files and ten
+PowerShell 5.1), to the twenty-five common payloads, making twenty-eight files and eleven
 procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the

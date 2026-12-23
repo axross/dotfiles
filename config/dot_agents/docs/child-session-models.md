@@ -44,6 +44,11 @@ requirement. Two do not: a mechanical migration of 200 files, and an
 authentication design that a known scheme satisfies and that a prototype can test
 early, which meets one condition at most.
 
+These conditions also judge whether a GitHub issue is rated Ultra. Rating an
+issue launches nothing and needs no
+[launch confirmation](#confirm-an-ultra-launch);
+[GitHub issues](./github-issues.md#rate-complexity) says what to write.
+
 ## Choose a tier
 
 - The parent MUST judge the tier before the work starts.
