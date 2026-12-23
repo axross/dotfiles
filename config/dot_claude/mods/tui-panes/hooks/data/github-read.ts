@@ -80,8 +80,8 @@ async function askIssue($: EngineInterface): Promise<void> {
   const repo = wanted.repo === undefined ? [] : ['--repo', wanted.repo]
   const argv = ['gh', 'issue', 'view', String(wanted.number), ...repo, '--json', 'title,url']
   const answer = await gh($, argv)
-  if (turn !== askTurn) return
   const { value: before = null } = await $.state.get(ISSUE)
+  if (turn !== askTurn) return
   const isSame = before?.number === wanted.number && before.repo === wanted.repo
   const known = isSame ? { ...before, ...wanted } : wanted
   const { title, url } = fields(answer)
@@ -140,7 +140,7 @@ export async function askGitHub($: EngineInterface): Promise<void> {
   const turn = askTurn
   try {
     await askIssue($)
-    await askPulls($)
+    if (turn === askTurn) await askPulls($)
     lastAnswerAt = await $.clock.now()
   } finally {
     isAsking = false

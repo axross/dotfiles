@@ -128,6 +128,7 @@ export function registerData(on: On): void {
   // process. each starts the state over but for what lasts with the transcript.
   on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
     if (isCollecting) {
+      forgetAsks()
       if (e.source === 'clear') {
         await update($, AGENTS, agents => (agents ?? []).filter(isActiveAgent), { lasts: 'transcript' })
         await $.state.set(TASKS, [], { lasts: 'transcript' })
@@ -137,7 +138,6 @@ export function registerData(on: On): void {
       forgetSession()
       forgetBranchName()
       setReplied(false)
-      forgetAsks()
       await $.state.set(COMPACTIONS, 0)
       await $.clock.after(0, async () => {
         await startCollecting($)

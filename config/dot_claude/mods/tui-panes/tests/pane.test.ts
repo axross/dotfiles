@@ -337,7 +337,7 @@ test('a name given later appears as the tab comes into view', async ($, on) => {
   expect((await paneLines($)).join('\n')).not.toContain('tui work')
 })
 
-test('tasks and agents are kept with the transcript', async ($, on) => {
+test('tasks, agents and a dismissed failure are kept with the transcript', async ($, on) => {
   const kept = new Map<string, unknown>()
   on('state.set', { plugin: 'tui-panes', key: 'tasks' }, (_, e, next) => {
     kept.set('tasks', e.lasts)
@@ -347,13 +347,23 @@ test('tasks and agents are kept with the transcript', async ($, on) => {
     kept.set('agents', e.lasts)
     return next(e)
   })
+  on('state.set', { plugin: 'tui-panes', key: 'failureClearedAt' }, (_, e, next) => {
+    kept.set('failureClearedAt', e.lasts)
+    return next(e)
+  })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
   on('tool.call', () => ({ result: { task: { id: '1', subject: 'x' } } }))
   on('agent.spawn', () => ({ model: 'm', agentId: 'a1' }))
   const self = host(on)
   await start($, self)
   await $.tool.call({ tool: 'TaskCreate', subject: 'x', description: '' })
   await spawnAgent($, 'x', 'y')
-  expect(Object.fromEntries(kept)).toEqual({ tasks: 'transcript', agents: 'transcript' })
+  await $.prompt.submit({ text: 'go on', origin: { kind: 'composer' }, wait: false })
+  expect(Object.fromEntries(kept)).toEqual({
+    tasks: 'transcript',
+    agents: 'transcript',
+    failureClearedAt: 'transcript',
+  })
 })
 
 test('every tab fits japanese text at 36 and 54 cells', async ($, on) => {
