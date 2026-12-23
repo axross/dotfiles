@@ -1,0 +1,258 @@
+{{- $fence := "sh" -}}
+{{- $next := "\\" -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{- $fence = "powershell" -}}
+{{- $next = "`" -}}
+{{- end -}}
+---
+type: "Procedure"
+title: "GitHub issues"
+description: "Set an issue's type and fields when creating it, record the session and progress while working on it and move its Project status, with the commands and recovery."
+---
+
+# GitHub issues
+
+Use this guide for an issue of a repository owned by the GitHub account
+`axross`. None of it applies to another owner. The machine agreement at
+`~/.agents/AGENTS.md`, section "GitHub Issue Metadata", requires reading it and
+owns which writes the maintainer asks for.
+
+{{ if eq .chezmoi.os "windows" -}}
+Its commands are PowerShell 7 commands, for this machine. They are the expected
+form until they have run natively. Claude Code runs them through its PowerShell
+tool. A native command does not stop a PowerShell script when it fails, so read
+each result before the next step.
+{{- else -}}
+Its commands run in Bash or zsh on this machine.
+{{- end }}
+Replace each upper-case placeholder before running a command, such as
+`REPOSITORY`, the name without its owner, and `NUMBER`.
+
+## Who writes
+
+- The session that creates an issue writes its creation values.
+- Only the session assigned to work on an issue writes its start and progress
+  values. Planning alone is work on it. Reviewing, triaging or answering a
+  question about an issue is not.
+- A subagent writes nothing; the session that called it does. A child session
+  working on an issue writes its own values.
+- A role that forbids external writes prevails.
+
+## Before any write
+
+- MUST use `gh` and the endpoints this guide names, even where the session has a
+  GitHub connector. Host permission prompts, refusals and restrictions still
+  apply: report one, and never work around it.
+- MUST add or change a field value with `POST`, naming at least one field, and
+  clear one with `DELETE`.
+- MUST NOT use `PUT`, which replaces every value, or `POST` an empty array, which
+  clears every value.
+- MUST read back the type, the values and the Project status after writing them.
+  GitHub silently drops a type set without push access.
+- MUST report a write that fails, is not permitted or has no matching field or
+  option, and carry on: it never blocks the work.
+
+## Read the definitions and values
+
+Read the repository's issue types and fields before choosing:
+
+```{{ $fence }}
+gh api graphql -f 'owner=axross' -f 'repo=REPOSITORY' -f 'query=
+query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){
+  issueTypes(first:50){nodes{name description isEnabled}}
+  issueFields(first:50){nodes{
+    ... on IssueFieldCommon{fullDatabaseId name description dataType}
+    ... on IssueFieldSingleSelect{options{name description}}
+    ... on IssueFieldMultiSelect{options{name description}}
+  }}
+}}'
+```
+
+Choose from the descriptions of the types, fields and options. They define each
+value, and this guide says only when to write one. A field added later follows
+the same rules. Choose only an enabled type. A field's `fullDatabaseId` is the
+`FIELD_ID` that the commands below take.
+
+Read an issue's type, field values and Project item count:
+
+```{{ $fence }}
+gh api graphql -f 'owner=axross' -f 'repo=REPOSITORY' -F 'number=NUMBER' -f 'query=
+query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){issue(number:$number){
+  issueType{name}
+  issueFieldValues(first:50){nodes{
+    ... on IssueFieldValueCommon{field{... on IssueFieldCommon{fullDatabaseId name}}}
+    ... on IssueFieldSingleSelectValue{option:name}
+    ... on IssueFieldMultiSelectValue{options{name}}
+    ... on IssueFieldTextValue{text:value}
+    ... on IssueFieldNumberValue{number:value}
+    ... on IssueFieldDateValue{date:value}
+  }}
+  projectItems{totalCount}
+}}}'
+```
+
+## Write commands
+
+### Set the Issue Type
+
+```{{ $fence }}
+gh issue edit NUMBER --repo 'axross/REPOSITORY' --type 'TYPE'
+```
+
+`gh issue create` takes the same `--type`. Use this command for an issue that
+already exists.
+
+### Set or change field values
+
+```{{ $fence }}
+gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values' {{ $next }}
+  -F 'issue_field_values[][field_id]=FIELD_ID' -f 'issue_field_values[][value]=VALUE'
+```
+
+`VALUE` is an option's name, or the text of a text field. Set one field per
+command, and run it again for each further field: `gh` sends its `-f` values
+before its `-F` values, so a second pair in one command is mismatched.
+
+### Clear a field
+
+```{{ $fence }}
+gh api --method DELETE -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values/FIELD_ID'
+```
+
+An HTTP 404 means the field is already clear. Confirm that in the read-back,
+because a wrong repository, number or ID can answer the same.
+
+## Create an issue
+
+1. Read the definitions.
+2. Choose the Issue Type, and each single-select value as its description says,
+   including leaving the field empty. Plan and Implementation stay empty before
+   the work starts. [Rate Complexity](#rate-complexity) now, because an open
+   Ultra condition or a High fallback goes into the body.
+3. Give an Epic no Complexity and no Implementation, now or later. It uses Plan,
+   for planning its breakdown.
+4. Create the issue with `--type`.
+5. [Set the chosen field values](#set-or-change-field-values).
+6. Read the values back.
+7. When you created the issue for work you are already doing,
+   [start it](#start-or-take-over-work).
+
+## Start or take over work
+
+1. Read the definitions and the issue's values.
+2. [Set Agent Session ID](#set-agent-session-id).
+3. Fill an empty Issue Type or Complexity from the definitions. Never change one
+   that is set, except to [correct Complexity](#while-working). An Epic gets no
+   Complexity.
+4. Set Plan and Implementation to what has actually happened. A fresh start sets
+   Plan to In Progress. Work that needs no plan sets Plan to Done and
+   Implementation to In Progress. An Epic uses Plan only.
+5. [Move the Project status](#move-the-project-status).
+6. Read the values back.
+
+### Set Agent Session ID
+
+The value is `agent:id@{{ .machine }}`. The host running this session picks the
+pair, not which variable exists, because one host can inherit the other's
+variable:
+
+| Host running this session | `agent` | `id` comes from |
+| --- | --- | --- |
+| Claude Code | `claude-code` | `CLAUDE_CODE_SESSION_ID` |
+| Codex | `codex` | `CODEX_THREAD_ID` |
+
+When that variable is empty, leave the field and report it. A takeover
+overwrites the value, and it is never cleared.
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+$agent = 'AGENT'   # 'claude-code' or 'codex': the host running this session
+$session = switch -CaseSensitive ($agent) { 'claude-code' { $env:CLAUDE_CODE_SESSION_ID } 'codex' { $env:CODEX_THREAD_ID } }
+if ($session) {
+  gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values' `
+    -F 'issue_field_values[][field_id]=FIELD_ID' -f "issue_field_values[][value]=${agent}:${session}@{{ .machine }}"
+} else { 'no session ID for this host: leave the field and report it' }
+```
+{{- else -}}
+```sh
+agent=AGENT   # claude-code or codex: the host running this session
+case $agent in
+  claude-code) session=${CLAUDE_CODE_SESSION_ID:-} ;;
+  codex) session=${CODEX_THREAD_ID:-} ;;
+  *) session= ;;
+esac
+if [ -n "$session" ]; then
+  gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' 'repos/axross/REPOSITORY/issues/NUMBER/issue-field-values' \
+    -F 'issue_field_values[][field_id]=FIELD_ID' -f "issue_field_values[][value]=${agent}:${session}@{{ .machine }}"
+else echo 'no session ID for this host: leave the field and report it'; fi
+```
+{{- end }}
+
+## Move the Project status
+
+Reading a status needs the `read:project` scope and writing one needs `project`.
+The listing and writing commands here have not been run against a Project: they
+follow `gh help` and GitHub's schema.
+
+Take the Project item count from the values query first. At zero there is
+nothing to move.
+
+### List the items
+
+The query returns each item's current status and its Project's status options.
+
+```{{ $fence }}
+gh api graphql -f 'owner=axross' -f 'repo=REPOSITORY' -F 'number=NUMBER' -f 'status=Status' -f 'query=
+query($owner:String!,$repo:String!,$number:Int!,$status:String!){repository(owner:$owner,name:$repo){issue(number:$number){
+  projectItems(first:50){totalCount nodes{
+    id
+    project{id title field(name:$status){... on ProjectV2SingleSelectField{id options{id name}}}}
+    fieldValueByName(name:$status){... on ProjectV2ItemFieldSingleSelectValue{optionId name}}
+  }}
+}}}'
+```
+
+MUST NOT conclude that an issue is in no Project because its items cannot be
+listed: without a Project scope,
+`gh issue view --json projectItems` returns an empty list for an issue that is in
+one.
+
+### Write the status
+
+For each item, find the option named "In progress", ignoring case, among its
+Project's options, which are in their configured order. Leave a Project that has
+no such option. Move the item only when its current status is empty or comes
+earlier in that order. MUST NOT move one backwards.
+
+```{{ $fence }}
+gh project item-edit --id 'ITEM_ID' --project-id 'PROJECT_ID' --field-id 'STATUS_FIELD_ID' --single-select-option-id 'OPTION_ID'
+```
+
+Run the listing command again to read the status back. When items exist and
+cannot be read or written, including a list that holds fewer items than the
+count, report that the status was not updated. For a missing scope, give the
+human the command they run: `gh auth refresh -h github.com -s project`.
+
+## While working
+
+- Set Plan to Done once the plan is approved.
+- Set Implementation to In Progress when it starts, and to Done when the result
+  is verified and reviewed, before handing it to a human to merge or accept. On
+  an issue delivered by several pull requests, Done means its whole scope is.
+- A revised plan or a new finding returns the field concerned to In Progress.
+- Keep the values while waiting for a reply. When giving the work up, clear
+  whichever field is In Progress.
+- Correct Complexity when planning shows it was wrong.
+- An Epic uses Plan only.
+
+## Rate Complexity
+
+The Complexity field's descriptions define its levels. An Epic gets none.
+
+- The [Ultra conditions](./child-session-models.md#ultra-conditions) also judge
+  an issue's Ultra rating. Rating an issue needs no launch confirmation.
+- For High work, when you cannot tell whether two conditions hold, set Ultra
+  and name the open condition: in the issue body when creating the issue, or by
+  telling the human when rating it later.
+- For High work whose Ultra conditions you cannot read because that file is
+  unavailable, set High and give the reason the same way.

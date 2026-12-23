@@ -59,6 +59,8 @@ The grant's targets are:
 - the run's tracking issue and per-slice execution issues explicitly linked
   to it for the approved plan's slices, if any; review-only recovery can have
   none, while fixes require a linked issue and an approved plan
+- the existing GitHub Project items of those tracking and execution issues, for
+  their status only
 - the run's draft pull request against the default branch — for recovery, the
   existing pull request
 - the review provider the post-push review mapping selects, as
@@ -78,6 +80,11 @@ Its covered effects performed without asking are:
 
 - creation of the tracking issue, publication and revision of the plan in its
   body, and status comments and labels on it
+- setting the Issue Type of the run's tracking and execution issues, setting,
+  changing and clearing on them any issue field defined for this repository, and
+  moving the Project status of their existing Project items, all through `gh`,
+  as the deployed [GitHub issues guide](../../config/dot_agents/docs/github-issues.md.tmpl)
+  sets out
 - closing the run's tracking issue and its linked execution issues for the
   approved slices as completed once the [tracking issue completion conditions](../contributing/change-delivery.md#tracking-issue-completion) are satisfied, preserving canonical plan content and assignees; for a
   pull request that affects a machine, which links its issue with `Part of #N`
