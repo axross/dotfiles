@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child session in a named Rex tab by default and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child session in a named Rex tab by default and its own worktree, how the child reports and is cleaned up, why a session compares its model with its task, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -9,11 +9,15 @@ description: "Why an agent session starts a child session in a named Rex tab by 
 The machine agreement's `Sessions and Subagents` section
 ([`config/dot_agents/AGENTS.md.tmpl`](../../../config/dot_agents/AGENTS.md.tmpl))
 owns the rules for a child session. The deployed guide
-`~/.agents/docs/child-session-models.md`
+`~/.agents/docs/task-models.md`
+([`config/dot_agents/docs/task-models.md`](../../../config/dot_agents/docs/task-models.md))
+owns the complexity tiers, each tier's host, model, effort and fallback, and how
+a session compares them with its running model. Its Ultra conditions also rate a
+GitHub issue, without a launch, as [Issue metadata](./issue-metadata.md)
+records. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns the routing: the complexity tiers and each tier's host, model, effort and
-fallback. Its Ultra conditions also rate a GitHub issue, without a launch, as
-[Issue metadata](./issue-metadata.md) records. The deployed protocol,
+owns what only a launch needs: the Ultra confirmation, a partly named choice and
+the fallback. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
@@ -71,9 +75,11 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 
 ### Routing decisions of 2026-12-21
 
-[Child session models](../../../config/dot_agents/docs/child-session-models.md),
-deployed as `~/.agents/docs/child-session-models.md`, owns the tiers and their
-current values; the values below record the choice as it was made. This entry
+[Task models](../../../config/dot_agents/docs/task-models.md), deployed as
+`~/.agents/docs/task-models.md`, owns the tiers and their current values; the
+values below record the choice as it was made. The child session model guide
+owned them until the [task model decisions of
+2026-12-23](#task-model-decisions-of-2026-12-23). This entry
 calls the top tier Highest, its name until it was renamed Ultra on 2026-12-22.
 Two parts of the superseded bullet still hold: the parent judges the task's
 complexity, and a host, model or effort the human names takes precedence. The
@@ -144,8 +150,8 @@ complexity, and for that tier to be called Ultra instead of Highest. So the tier
 was renamed and its first choice became Codex, `gpt-6.3-astra`, `medium`, under
 [the approved plan](https://github.com/axross/dotfiles/issues/91). This records
 both choices as they were made;
-[Child session models](../../../config/dot_agents/docs/child-session-models.md)
-owns the current values.
+[Task models](../../../config/dot_agents/docs/task-models.md) owns the current
+values.
 
 - The guide says that Ultra sets no effort, because codex-cli 0.179.0 lists
   `ultra` among the efforts of `gpt-6.3-astra`. Without that sentence, a parent
@@ -246,6 +252,60 @@ The accepted costs and risks are these:
   too, so the former sibling location had an exemption that the new one does
   not. Whether a hand-made worktree inside is ever removed, for example after
   the child session is backgrounded, is not established.
+
+### Task model decisions of 2026-12-23
+
+The maintainer decided these, under
+[the approved plan](https://github.com/axross/dotfiles/issues/119):
+
+- A session's model is matched to its task in both directions: a model that is
+  too weak and one that is more than the task needs both count. Low tasks are
+  excepted and stay in the current session.
+- When work turns out to need a stronger model midway, the session proposes a
+  switch once, at a natural break.
+- A proposal to change the model offers only what a model change within the same
+  AI agent (Claude Code or Codex) can do. The guide states that as a general
+  rule, not as a list of tiers, so that it holds when a row changes. When that
+  agent has no model for the tier and the running one is too weak, the session
+  proposes starting over in a session on the recommended agent. No launch exists
+  for that yet, so the human starts it, and a child does not offer it: it
+  continues and tells the human.
+
+[Task models](../../../config/dot_agents/docs/task-models.md) holds the
+procedure. It was split off from the child session model guide because that guide
+is read only before launching a child, so a session the human started never
+compared its model with its task: High work could start unnoticed on the managed
+Claude Code default, Sonnet, and Moderate work started on more than it needs on
+the managed Codex default, `gpt-6.3-astra`. The old guide keeps its path and
+headings, each moved heading linking to the new one, because the description of
+the GitHub issue field Complexity names that path and an apply does not remove an
+old file. Renaming it was rejected for the same reason. These decisions
+supersede the earlier statements that Child session models owns the tiers; the
+tiers' values do not change.
+
+These facts shaped the procedure:
+
+- Claude Code's [model configuration](https://code.claude.com/docs/en/model-config),
+  read on 2026-12-23, describes no way for the agent to change its own session's
+  model. `/model <name>` also saves the choice as the default in the user
+  settings, which these dotfiles manage. Pressing `s` in the `/model` picker
+  changes the current session only.
+- Codex CLI 0.180.0 behaves alike: in its `/model` picker, Enter on another
+  model saves the default and `s` applies the choice to the session
+  ([source](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/chatwidget/session_model_selection.rs)).
+  Its `model` setting is managed here too.
+- Claude Code states the running model in the session's context, and stated the
+  new one after a change (observed on 2026-12-23).
+- Observed on `axpc` on 2026-12-23: each of 27 Codex session records under
+  `sessions/`, written by versions 0.174.0 to 0.180.0, was named
+  `rollout-<time>-<id>.jsonl` with the session's own id, and held `turn_context`
+  records naming the model. In the `rust-v0.180.0` source,
+  [`CODEX_THREAD_ID` is that id](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/unified_exec/process_manager.rs),
+  and a reverted thread gets a further
+  [file whose name also holds it](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/rollout/src/recorder.rs).
+  No live Codex session's variable was compared with its file name.
+- After a model switch, the next request reads the whole conversation with no
+  cache hits ([prompt caching](https://code.claude.com/docs/en/prompt-caching)).
 
 ## The report channel
 
@@ -394,8 +454,10 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the required read of the model guide, the Ultra
-confirmation and the worktree rule stay in the section.
+never-the-human rule, the required reads of the model guides, the Ultra
+confirmation and the worktree rule stay in the section. The separate
+`Task Models` section, which applies to every session, is held to at most 1,536
+bytes.
 
 ## Observations
 

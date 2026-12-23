@@ -28,8 +28,10 @@ The maintainer adopted these in
   outside them.
 - The GitHub descriptions define each type, field and option. The guide says when
   to write a value and restates no definition, so a changed description needs no
-  change here. [Child session models](../../../config/dot_agents/docs/child-session-models.md)
-  stays the only definition of the Ultra conditions, and they also rate an issue.
+  change here. [Task models](../../../config/dot_agents/docs/task-models.md)
+  is the only definition of the Ultra conditions, and they also rate an issue. The
+  conditions [moved there](./child-sessions.md#task-model-decisions-of-2026-12-23)
+  from the child session model guide on 2026-12-23.
 - Progress is two fields, Plan and Implementation, each In Progress or Done.
   They replace one Working Phase field, decided on 2026-12-23. A value that
   records how far the work got stays true after a merge closes the issue with no
