@@ -467,8 +467,8 @@ Markdown files.
   command names it as an operand of `cat`, `sed`, `head`, `tail`, `less`, `bat`,
   `rg`, `grep`, `treemd` or `Get-Content`. For Claude Code, a skill typed as
   `/name` or preloaded into a subagent counts too, and for Codex a skill that
-  its log lists as a part of a person's message. A skill that Codex inserts into
-  a conversation by itself is not seen.
+  its log holds as a `<skill>` block, which Codex inserts, or lists as a part of
+  a person's message. No real log with either has been seen.
 - One thread that opens one file counts once between two compactions, however
   many parts it reads.
 - A repeat is the same skill body opened by more than one thread of a session,
@@ -1001,8 +1001,9 @@ The records and the counts made from them have these limits:
   makes its first request, so two that start at once can swap.
 - A connector's comment on a pull request reads as an issue comment, as
   [Action names](#action-names) says.
-- A skill attached to a Codex message counts only where the log lists it; no
-  real log with one has been seen.
+- A skill that Codex inserts itself, or that a person attaches to a message,
+  counts only where the log holds its `<skill>` block or lists it; no real log
+  with either has been seen.
 - Codex sometimes writes a call's result before the usage of the request that made
   the call, often for the start of a subagent. That request then counts in the new
   phase.
