@@ -258,6 +258,10 @@ assignment. So many commands have an empty `program`. The name is at most 32 let
 are patterns, not a shell parser, so an unusual command can get a less specific
 action.
 
+An output redirect counts as `file.write` only after `cat`, `echo` or `printf`,
+or without a command. `jq . a.json > b.json` or `git diff > change.patch` keeps
+its `inspect` action, so a count of `action_impact` `change` misses such writes.
+
 A command substitution inside double quotes sets the action like one without
 them: `url="$(gh pr create)"` is `github.pr.create`, and
 `x="$(acmectl run)"; cat notes.txt` is `other`. The other words of the string
@@ -270,7 +274,7 @@ parentheses.
 ## Queries
 
 These LogQL queries read both tools without naming either, unless the question
-is about one tool. None of them has been verified against Loki. Run them as
+is about one tool. [Limits](#limits) says how they were checked. Run them as
 instant queries in Grafana, which fills in `$__range`. A query that joins by
 call or thread makes one series for each, so Loki's series limit bounds its
 range.

@@ -104,7 +104,7 @@
   in a POSIX shell.
 */ -}}
 {{- $rules := list
-  (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)`)
+  (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)[ \t]*(?:[0-9]*[<>][^\n]*)?$`)
 
   (list "4" "build.run" (printf `%s(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?` $deploys))
   (list "6" "package.inspect" `(?:npm|pnpm|yarn|cargo)(?:[ \t]+npm)?[ \t]+publish(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?`)
@@ -133,7 +133,9 @@
   (list "1" "app.deploy" `vercel(?:@[^ \t\n<>]+)?(?:[ \t]+(?:--prod|--yes|-y|--force|--prebuilt|--public|--no-wait|--logs|--(?:archive|target)=[^ \t\n<>]+))*[ \t]*(?:[<>][^\n]*)?$`)
   (list "1" "app.deploy" (printf `%sdeploy(?::[^ \t\n<>]*)?|yarn[ \t]+deploy(?::[^ \t\n<>]*)?|pnpm[ \t]+deploy:[^ \t\n<>]+|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+deploy` $script))
   (list "1" "package.publish" (printf `%s(?:publish|release)(?::[^ \t\n<>]*)?|(?:pnpm|yarn)[ \t]+(?:release(?::[^ \t\n<>]*)?|publish:[^ \t\n<>]+)|make(?:[ \t]+[^ \t\n<>]+)*?[ \t]+(?:publish|release)` $script))
-  (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[dFT][^ \t\n]+|-[A-Za-z]*[dFT]|--data|--data-raw|--data-binary|--data-urlencode|--form|--form-string|--json|--upload-file)(?:[ \t=@$]|$)).*`)
+  (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[FT][^ \t\n]+|-[A-Za-z]*[FT]|--form|--form-string|--json|--upload-file)(?:[ \t=@$]|$)).*`)
+  (list "6" "http.read" `curl(?:[ \t].*)?[ \t](?:-[0-9fgikLnsSv]*G[A-Za-z]*|--get)(?:[ \t].*)?`)
+  (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:-d[^ \t\n]+|-[A-Za-z]*d|--data|--data-raw|--data-binary|--data-urlencode)(?:[ \t=@$]|$).*`)
   (list "1" "http.write" `(?i:invoke-restmethod|invoke-webrequest|irm|iwr)[ \t].*(?i:-me[a-z]*)(?:[ \t]+|:[ \t]*)(?i:post|put|patch|delete).*`)
 
   (list "2" "git.commit" `git[ \t]+commit`)
@@ -842,7 +844,8 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:bunx(?:[ \t]+--bun)?|(?:pnpm|yarn)(?:[ \t]+dlx)?|npm[ \t]+(?:exec|x)(?:[ \t]+(?:-y|--yes))*(?:[ \t]+--)?)[ \t]+((?:%s|%s)(?:[ \t<>]|$))` $deployer $direct | quote }}, "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], {{ $deployOptions | quote }}, "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "(?m)^[$\\[@0-9,+*=-][^\\n]*$", "") where log.cache["ps"] == true`,
+      // a value on its own, but not a program such as 7z.
+      `replace_pattern(log.cache["c"], "(?m)^(?:[$\\[@,+*=-]|[0-9]+\\.\\.|(?:0[xX][0-9A-Fa-f]+|[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)[dDlL]?(?:[kKmMgGtTpP][bB])?(?:[^A-Za-z0-9_.\\n]|$))[^\\n]*$", "") where log.cache["ps"] == true`,
       // input redirections first, so that an output after one is still seen.
       `replace_pattern(log.cache["c"], "(?m)^(?:[0-9]*<[ \\t]*[^ \\t\\n<>]+[ \\t]*)+", "") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^[0-9]*>[^\\n]*$", "\x013:file.write") where log.cache["posix"] == true`,
