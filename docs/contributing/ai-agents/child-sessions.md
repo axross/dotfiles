@@ -75,16 +75,16 @@ On 2026-12-22 and 2026-12-23 on `axmb`, a parent session with ten Claude Code ch
 
 - A Claude Code child reports to a Claude Code parent with `SendMessage`, which never touches the parent's input box. Every other pair (a Codex parent or child, mixed hosts) uses the Rex route, as does a `SendMessage` that fails or is refused. Windows uses the same procedure, and a send that fails there falls back to Rex.
 - The child learns the parent's address from the parent's `CLAUDE_CODE_MESSAGING_SOCKET`, which the parent passes at launch as `REX_PARENT_SOCKET` beside `REX_PARENT_PID`. The address is used only when it is an absolute single-line path and, on macOS, ends in `/<REX_PARENT_PID>.sock`, which ties it to the process the guards verified.
-- The Rex route waits while the parent's pane is focused, for at most five minutes, and then types only into an input box it reads as empty. A box that holds text is never typed into. A box that cannot be read is treated as holding text. If the box holds more than the report after typing, Enter is not pressed and the human is told.
+- The Rex route waits while the parent's pane is focused, for at most five minutes, and then types only into an input box it reads as empty and only while the parent's `program_status` reports no `blocked` record. A box that holds text is never typed into. A box that cannot be read is treated as holding text. If the box holds more than the report after typing, Enter is not pressed and the human is told.
 - A refusal falls back to the Rex route. A hold for the parent's human does nothing more. A notice that is neither a refusal nor a hold types nothing and tells the human. A `SendMessage` the human denies at a permission prompt sends nothing and tells the human. The plan extended the last rule to a denial by a permission rule or by the auto-mode classifier, which the maintainer's answer did not name; approving the plan accepted it.
 - A parent never replies to a report with `SendMessage`, and a duplicate report is ignored. The rule that a parent sends a child no input unless the human asks stays.
-- The report line's format, the sanitizer and the clean-up decision table do not change. No helper script was added: the procedure stays in the deployed guide, whose input-box finder sits in its own fenced block so that the guide checks can extract it.
+- The report line's format, the sanitizer and the clean-up decision table do not change. No helper script was added: the procedure stays in the deployed guide, whose input-box finder, reading of the screen included, sits in its own fenced block so that the guide checks can extract it.
 
 The four residual risks accepted on 2026-12-15 change status as follows, and approving the plan accepted this table:
 
 | Risk | `SendMessage` route | Rex route |
 | --- | --- | --- |
-| 1. A report answers a prompt the parent shows | Gone | Reduced: a visible prompt hides the box, so nothing is typed; a prompt that appears between the last check and the typing can still take the text |
+| 1. A report answers a prompt the parent shows | Gone | Reduced: nothing is typed while `program_status` reports `blocked` or the cursor is hidden; a prompt that appears between the last check and the typing can still take the text |
 | 2. A report is appended to the human's draft | Gone | Reduced to the moments between the last check and the typing, and between the post-send check and Enter |
 | 3. Two reports interleave | Gone | Changed: a second child that sees the first child's line declines; a random delay spreads children, and the exact-match check keeps two that pass together from pressing Enter |
 | 4. Any process can type into the parent's pane | Changed: a process of the same user that reaches the parent's socket can send a message that looks like a report | Unchanged |
@@ -95,7 +95,8 @@ Alternatives considered:
 
 - Rex only, as first asked: rejected, because the maintainer chose `SendMessage` between Claude Code sessions on 2026-12-23.
 - Waiting for screen quiescence instead of focus: rejected; the maintainer chose focus.
-- Also waiting while the parent's `program_status` is `blocked`: not adopted. At a permission prompt the finder already finds no box, so nothing is typed.
+- Finding the box between the last two `─` rule rows: replaced on 2026-12-23, after live checks showed a Codex composer drawn as shaded rows without rules. The finder is now anchored on the terminal cursor, with the box's border as a second check. Recognizing the shaded rows by their background colour was not adopted, because the colour comes from the theme; a blank padding row bounds the box instead. The block's `modes` method (a separate call, not atomic with the snapshot) and `input_mode` (canonical-mode flags, meaningless for these TUIs) were also considered.
+- Also waiting while the parent's `program_status` is `blocked`: not adopted as a wait, because the maintainer chose focus. It is adopted as a refusal in the final call, independent of the cursor.
 - A receiving-side check that the sender's pid matches the child's pane: dropped. It was not among the maintainer's decisions, and the `from` form on Windows is unknown.
 - Finding the parent by session name with `ListAgents`: dropped, because names change and repeat, and the socket variable is exact.
 - The parent sending its address to the child first: dropped, because it needs parent input into the child.
@@ -304,18 +305,31 @@ How the line travels depends on the pair, since the
   refused. The child waits while the parent's pane is focused, for at most five
   minutes, in calls of at most 110 seconds with a deadline copied between calls.
   Its final invocation then rechecks the line and the guards, waits a random
-  zero to three seconds, rechecks focus and runs the input-box finder. Only a
-  box read as empty gets the line, typed with `rex send`. The child presses
-  Enter only when the box then holds exactly the line, and checks the box again
-  two seconds later. When the box holds text or cannot be read, it types
+  zero to three seconds and rechecks focus. It refuses when the parent's
+  `program_status` has a `blocked` record, runs the input-box finder twice, at
+  least a second apart, and rechecks focus and `program_status`. Only when both
+  reads give an empty box, and no more than 15 seconds have passed since the
+  first read began, does it type the line with `rex send`. The child presses
+  Enter only when two consecutive reads show the same box holding exactly the
+  line, and checks the parent's screen again two seconds later. When the box
+  holds text or cannot be read, or the parent is blocked on a prompt, it types
   nothing and tells the human, and the line stays in the child's final message.
+  `outcome: wait` is the only outcome that sends the child back to the wait.
 
-The finder reads the last 300 rows of the parent's screen in VT form. The box is
-the run of rows between the last two full-width rules, and it must start with
-the parent's prompt mark. Placeholder text is dim, which the plain-text capture
-cannot show, so the finder reads the SGR attributes. It finds no box when a row
-below the lower rule starts with the prompt mark (a permission prompt's option
-list) or when more than ten non-blank rows follow it. The [agreement
+The finder is anchored on the terminal cursor. It reads the parent's screen with
+the block's `format` method (VT form, with the cursor position and the terminal
+modes), reading a large snapshot's tail with `blob_read`, and checks that the row
+count did not change. The mode prefix says whether the cursor is hidden, which a
+TUI does at a permission or question prompt, and the cursor row leads to the
+prompt mark row. The box's border decides where it ends: a rule row above and
+below, or, for Codex only, a blank padding row above and below. It finds no box
+when a row below it starts with the prompt mark (an option list). The box is
+empty when it holds only whitespace and dim text, which covers a placeholder
+(the plain-text capture cannot show it, so the finder reads the SGR attributes)
+and the cursor sits on the mark row at column 3. The finder prints a verdict
+(`empty`, `text`, `nobox` or `unreadable`) with the number of box lines, then
+those lines, then the screen from the last mark row down, which the check after
+Enter compares. A failed Rex call is a failure, never `nobox`. The [agreement
 checks](../testing/agreement-checks.md) extract and parse the guide's fenced
 blocks, the finder's among them.
 
@@ -339,10 +353,15 @@ loss, which the maintainer accepted and the document discloses. The
 [2026-12-23 table](#report-route-decisions-of-2026-12-23) gives each risk's
 status now; the deployed document also lists the risks the routes add: a hold or
 a late refusal that reaches no one until the human acts, an uncommitted
-input-method composition that the finder cannot see, a box that does not have the
-TUI's input focus, more than ten rows below the box, the finder being transcribed
-by the child on every report, and a permission prompt for each wait call in a
-manual-mode child.
+input-method composition that the finder cannot see, the finder's trust in a TUI
+to hide its cursor or report `blocked` whenever its box does not take typing (a
+text field inside a dialog, the `/` and `@` menus and similar states were not
+checked), a draft whose first line is empty and is followed by a line that bounds
+the box, a TUI release that changes its prompt mark, border or cursor behaviour,
+a `blocked` record left behind, the cursor behaviour under ConPTY on Windows
+(unobserved), the screen held by the Rex server for each read, the finder being
+transcribed by the child on every report, and a permission prompt for each wait
+call in a manual-mode child.
 
 ## Worktrees and clean-up
 
@@ -547,14 +566,41 @@ and the panes were throwaway ones, closed afterwards:
   --json` gives `active_window_id` and each window's `focused_block_id`, and a
   pane in a background tab showed as its window's focused block while another
   window was active. `program_status` was `idle`, `done` or `blocked` (kind
-  `permission`) and is not used.
+  `permission`); the Rex route reads it and refuses on `blocked`. A prompt that
+  was escaped left no `blocked` record (an answered prompt was not checked).
 - In `rex capture --format=vt`, an empty Claude Code input box showed a dim
   placeholder (SGR 2), or nothing after a turn; typed text had no dim attribute.
   An empty Codex box was a bold `›`, `ESC[1C` and a dim placeholder. A
-  multi-line draft sat on two rows between the two rules, and Codex began the
-  second with `ESC[1C` where Claude Code used a space. Both boxes lay between
-  two full-width rules, also at 200 columns with Claude Code's side panel open
-  and in its classic renderer. A Claude Code permission prompt had a rule above
-  its title and none below its `❯ 1. Yes` row.
+  multi-line draft sat on two rows, and Codex began the second with `ESC[1C`
+  where Claude Code used a space. A Claude Code box lay between two full-width
+  rules, also at 200 columns with Claude Code's side panel open and in its
+  classic renderer. A Claude Code permission prompt had a rule above its title
+  and none below its `❯ 1. Yes` row. A plain capture cannot tell a placeholder
+  from typed text and reports no cursor.
+
+The first finder looked for the box between the last two rule rows. Live checks
+the same day, on the planning branch, showed that it could not work for Codex:
+
+- The same Codex 0.179.0 drew its composer between two `─` rule rows in some
+  panes and as shaded rows without rules (a blank padding row, the `›` row, a
+  blank padding row) in others. The cause is not known; the pane width, focus,
+  working directory and terminal variables were compared and were not it. A
+  finder that needed rules never found the shaded box.
+- The block's `format` method, with `extra_cursor` and `extra_modes`, returned
+  the terminal modes that differ from their defaults, then the scrollback lines
+  and exactly `rows` screen lines, with the cursor position appended to the last
+  screen row. A reply that did not fit `max_bytes` carried an `id` and a `total`
+  and only the head, and `blob_read` with that `id` returned the tail, ending
+  with `eof` true.
+- In every state checked, the cursor was visible and inside the box when the box
+  takes typing, and hidden otherwise: Claude Code fullscreen (empty, a two-line
+  draft, mid-turn), Claude Code classic (a dim suggestion), Codex shaded (empty,
+  a two-line draft) and Codex ruled (empty), each on the mark row at column 3
+  whenever the box was empty, with the pane focused and unfocused. It was hidden
+  at a Claude Code permission prompt, a Codex approval dialog and the Codex
+  `/model` list, which were observed with the pane unfocused.
+- Typing with `rex send`, `rex send-key` or a paste event did not move Rex focus
+  in a re-check. A focus change seen earlier had a cause that was not
+  identified.
 
 Back to [Development agents](./index.md).

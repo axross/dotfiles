@@ -575,7 +575,7 @@ A Codex child, and a Claude Code child whose parent runs Codex, skip this subsec
 
 ### Rex route
 
-The Rex route types the report into the parent's pane, so it waits while that pane is focused, for at most five minutes, and types only into an input box it can read as empty. When the box holds text or cannot be read, the child types nothing and tells the human. Focus is Rex server state, not human attention: a parent pane left focused costs the full five minutes before the input-box check. The parent's Rex session comes from `rex block inspect` of the parent block. Every step below runs in shell, in calls of at most 110 seconds as the start check does, so give each call a tool timeout of at least two minutes. {{ if eq .chezmoi.os "windows" }}Define `Test-Exit` in each invocation and `Find-Box` (from [the finder](#input-box-finder)) in the final one.{{ else }}Define `find_box` (from [the finder](#input-box-finder)) in the final invocation.{{ end }}
+The Rex route types the report into the parent's pane, so it waits while that pane is focused, for at most five minutes, and types only into an input box it can read as empty. When the box holds text or cannot be read, or the parent is blocked on a prompt, the child types nothing and tells the human. Focus is Rex server state, not human attention: a parent pane left focused costs the full five minutes before the input-box check. The parent's Rex session comes from `rex block inspect` of the parent block. Every step below runs in shell. The wait runs in calls of at most 110 seconds as the start check does, so give each wait call a tool timeout of at least two minutes. The final call is the exception (see step 2). {{ if eq .chezmoi.os "windows" }}Define `Test-Exit` in each invocation and `Find-Box` (from [the finder](#input-box-finder)) in the final one.{{ else }}Define `find_box` (from [the finder](#input-box-finder)) in the final invocation.{{ end }}
 
 1. **Wait.** Every two seconds the block checks whether the parent's pane is the `focused_block_id` of the active window of its Rex session. It prints `proceed` when the pane is not focused or at the deadline, and `continue` when its 110 seconds end first. The first call prints the deadline, an epoch time five minutes ahead. On `continue`, run the block again with {{ if eq .chezmoi.os "windows" }}`$deadline`{{ else }}`deadline`{{ end }} set to that printed value, in the same invocation as the block. A failed or killed call sends nothing, and the child tells the human as for a failed guard. That the limit rests on a deadline copied between calls is accepted.
 
@@ -630,14 +630,21 @@ The Rex route types the report into the parent's pane, so it waits while that pa
 
 {{ end -}}
 
-2. **Final call.** On `proceed`, one invocation does everything below, so that a human approval or a tool round trip cannot fall between a check and the typing. Set {{ if eq .chezmoi.os "windows" }}`$report` to the printed `report:` line as a single-quoted literal, and `$deadline`{{ else }}`report` to the printed `report:` line as a single-quoted literal, and `deadline`{{ end }}, in the same invocation as the block:
+2. **Final call.** On `proceed`, one invocation does everything below, so that a human approval or a tool round trip cannot fall between a check and the typing. Its reads can together take longer than 110 seconds when the server is slow, so it is the one call given a tool timeout of ten minutes, or the host's maximum when that is lower. Set {{ if eq .chezmoi.os "windows" }}`$report` to the printed `report:` line as a single-quoted literal, and `$deadline`{{ else }}`report` to the printed `report:` line as a single-quoted literal, and `deadline`{{ end }}, in the same invocation as the block. Every Rex call that reads the parent's screen, its focus or its status passes `--timeout 20s`:
    1. It runs the sanitizer's final check again on the literal (allowed characters, prefix, outcome word, at most 300 characters) and the guards again. A failure sends nothing.
-   2. It waits a random zero to three seconds, so that children leaving the same wait do not check at the same instant, then checks focus again. Before the deadline a focused pane ends the call with `outcome: wait`, and the child runs the wait again; after it, focus no longer blocks.
-   3. It runs the [finder](#input-box-finder) on the last 300 rows of the parent's screen. When the box holds text, cannot be found, or the capture or finder fails, it types nothing.
-   4. It sends the line with `rex send`. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} A failed send presses nothing. After at least one second, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline (a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0), it runs the finder until two reads give the same output, for up to five seconds. Only when the box's non-dim text, with all whitespace removed, is exactly the report line with all whitespace removed does it press Enter with `rex send-key`. Otherwise it presses nothing and leaves the typed text for the human.
-   5. Two seconds after Enter it runs the finder once more. If the report is still in the box, the capture fails, or Enter failed, it says the report may sit unsubmitted. A box that is gone, as when a prompt appeared because the parent started its turn, is not reported as unsubmitted.
+   2. It waits a random zero to three seconds, so that children leaving the same wait do not check at the same instant, then checks focus. A focus check that fails or cannot be read is `not-sent`. Before the deadline a focused pane ends the call with `outcome: wait`; after it, focus no longer blocks. Focus is checked again in step 3(c), right before the send.
+   3. In this order, so that a human approval or a tool round trip cannot fall between them:
+      - (a) It refuses when any record in `.records[]` of the parent's `program_status` (`rex block call -b <parent> --timeout 20s program_status`) has the state `blocked`, a permission, question or password or other credential prompt. This is a check independent of the cursor. The `not-sent` message names the record's `kind` only when it is `permission`, `question` or `auth`. A failed call, a reply that is not valid JSON and a reply without a `records` array are `not-sent` too.
+      - (b) It runs the [finder](#input-box-finder) twice, at least one second apart. Both reads must give `empty`; any other verdict, `unreadable` included, types nothing, and so does a failed read. A `nobox` on either read is retried once after a second, for a busy parent that is repainting, and the retried read replaces the one it retries.
+      - (c) It checks focus again and then `program_status` again. Before the deadline a focused pane ends the call with `outcome: wait`; a `blocked` record is `not-sent`.
+      - (d) When more than 15 seconds have passed since the start of the earliest read whose verdict counts, it ends with `not-sent: stale check`.
+      - (e) It sends the line (step 4).
 
-   The call prints exactly one `outcome:` line. A call that ends without printing one is never run again.
+      On every `not-sent` outcome, including the stale check and the `blocked` refusal, and when the box holds text, cannot be found or cannot be read, or a read fails, nothing is typed. The child tells the human in its own pane that the report was not sent, with its pane id, so that the human can have the parent read the child's pane. The report line stays in the child's final message.
+   4. It sends the line with `rex send`. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} A failed send presses nothing and the child tells the human. After at least one second, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline (a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0), it runs the finder, about half a second apart, until two consecutive reads whose verdict is `text` give the same verdict line and box lines (a read with another verdict resets the pair; the screen tail, with its timers, is not compared), for up to five seconds. Only when the verdict is `text` and the box's non-dim text, with all whitespace removed, is exactly the report line with all whitespace removed does it press Enter with `rex send-key`. Otherwise it presses nothing, leaves the typed text for the human, and the child tells the human that the report may sit in the parent's input box.
+   5. Two seconds after Enter it runs the finder once more. When the report still appears in the finder's screen tail (both with all whitespace removed), whatever the cursor or the verdict, or the read fails or is `unreadable`, or Enter failed, it ends with `typed-not-submitted`: the report may sit unsubmitted. A report that no longer appears in a readable screen tail, and an empty readable screen tail (no row starts with the prompt mark, as when a prompt replaced the box because the parent started its turn), are not reported as unsubmitted.
+
+   The call prints exactly one `outcome:` line. Only `outcome: wait` is followed by another run of the final call, after a return to step 1 with the same deadline. A call that ends without printing an outcome line is never run again, and the child tells the human that the report may sit in the parent's input box.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -645,13 +652,37 @@ The Rex route types the report into the parent's pane, so it waits while that pa
 # Find-Box from the finder block and Test-Exit, in this same invocation.
 & {
   $stage = 'not-sent'
-  function Read-Box {
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $capture = rex capture -b $env:REX_PARENT_BLOCK --format=vt --timeout 20s
-    Test-Exit 'rex capture'
-    @(Find-Box $mark @($capture | Select-Object -Last 300))
-  }
   function Remove-Space($lines) { (@($lines) -join '') -replace '\s', '' }
+  function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+  function Assert-Focus {
+    $f = rex window ls -s $session --json --timeout 20s | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
+    if ($f -cne 'true' -and $f -cne 'false') { throw 'the focus check failed' }
+    if ($f -ceq 'true' -and (Get-Now) -lt [long]$deadline) { throw 'outcome-wait' }
+  }
+  function Assert-NotBlocked {
+    $reply = rex block call -b $env:REX_PARENT_BLOCK --timeout 20s program_status
+    if ($LASTEXITCODE -ne 0) { throw 'the program status check failed' }
+    $state = ($reply -join "`n") | jq -er 'if (.records | type) != "array" then error("no records") else ([.records[] | select(.state == "blocked")][0]) as $b | if $b == null then "ok" elif ($b.kind == "permission" or $b.kind == "question" or $b.kind == "auth") then "blocked:" + $b.kind else "blocked" end end'
+    if ($LASTEXITCODE -ne 0) { throw 'the program status check failed' }
+    if ($state -ceq 'blocked') { throw 'the parent is blocked on a prompt' }
+    if ($state -clike 'blocked:*') { throw "the parent shows a $($state.Substring(8)) prompt" }
+    if ($state -cne 'ok') { throw 'the program status check failed' }
+  }
+  function Invoke-Find($failure) { try { @(Find-Box $mark) } catch { throw $failure } }
+  function Get-Verdict($read) { ([string]@($read)[0]).Split(' ')[0] }
+  function Get-BoxCount($read) { [int]([string]@($read)[0]).Split(' ')[1] }
+  function Read-Checked {
+    $began = Get-Now
+    $read = Invoke-Find 'the capture or the finder failed'
+    if ((Get-Verdict $read) -ceq 'nobox') { Start-Sleep -Seconds 1; $began = Get-Now; $read = Invoke-Find 'the capture or the finder failed' }
+    switch -CaseSensitive (Get-Verdict $read) {
+      'empty' { }
+      'text' { throw 'the parent input box holds text' }
+      'unreadable' { throw 'the input box could not be read' }
+      default { throw 'no input box found' }
+    }
+    $began
+  }
   try {
     $head = '^' + [regex]::Escape("[child-session report $env:REX_BLOCK] ") + '(merged|closed|done|failed|abandoned),'
     if (($report -cnotmatch $head) -or ($report -cnotmatch '^[A-Za-z0-9 .,:_#\[\]()=-]+\z') -or $report.Length -gt 300) { throw 'the report failed its final check' }
@@ -666,32 +697,39 @@ The Rex route types the report into the parent's pane, so it waits while that pa
     Test-Exit 'guard: the parent is not the recorded agent'
     $mark = if ((($proc | jq -er '.foreground.name') -replace '\.exe$', '') -ceq 'claude') { [string][char]0x276F } else { [string][char]0x203A }
     Start-Sleep -Seconds (Get-Random -Maximum 4)
-    $focused = rex window ls -s $session --json | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
-    if ($focused -cne 'true' -and $focused -cne 'false') { throw 'the focus check failed' }
-    if ($focused -ceq 'true' -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt [long]$deadline) { 'outcome: wait'; return }
-    $box = @(Read-Box)
-    if ($box[0] -cne 'empty') { throw $(if ($box[0] -ceq 'text') { 'the parent input box holds text' } else { 'no input box found' }) }
+    Assert-Focus
+    Assert-NotBlocked
+    $earliest = Read-Checked
+    Start-Sleep -Seconds 1
+    $null = Read-Checked
+    Assert-Focus
+    Assert-NotBlocked
+    if ((Get-Now) - $earliest -gt 15) { throw 'stale check' }
     $stage = 'typed-not-submitted'
     rex send -b $env:REX_PARENT_BLOCK $report
-    Test-Exit 'rex send'
+    if ($LASTEXITCODE -ne 0) { throw 'the send failed, Enter not pressed; the text may sit in the parent input box' }
     Start-Sleep -Seconds 1
-    $previous = $null; $current = $null; $stable = $false; $start = Get-Date
-    while (((Get-Date) - $start).TotalSeconds -lt 5) {
-      $current = @(Read-Box) -join "`n"
-      if ($current -ceq $previous) { $stable = $true; break }
-      $previous = $current; Start-Sleep -Seconds 1
+    $previous = $null; $current = $null; $stable = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 5) {
+      $read = Invoke-Find 'the capture failed, Enter not pressed; the report may sit in the parent input box'
+      $current = @(@($read) | Select-Object -First ((Get-BoxCount $read) + 1)) -join "`n"
+      if ((Get-Verdict $read) -ceq 'text') {
+        if ($current -ceq $previous) { $stable = $true; break }
+        $previous = $current
+      } else { $previous = $null }
+      Start-Sleep -Milliseconds 500
     }
     if (-not $stable) { throw 'the box did not settle, Enter not pressed; the report may sit in the parent input box' }
-    $shown = @($current -split "`n")
-    if ($shown[0] -cne 'text' -or (Remove-Space ($shown | Select-Object -Skip 1)) -cne (Remove-Space $report)) { throw 'the box holds more than the report, Enter not pressed; the report may sit in the parent input box' }
+    if ((Remove-Space (@($current -split "`n") | Select-Object -Skip 1)) -cne (Remove-Space $report)) { throw 'the box holds more than the report, Enter not pressed; the report may sit in the parent input box' }
     rex send-key -b $env:REX_PARENT_BLOCK enter
-    Test-Exit 'rex send-key'
+    if ($LASTEXITCODE -ne 0) { throw 'Enter failed; the report may sit unsubmitted in the parent input box' }
     Start-Sleep -Seconds 2
-    $after = @(Read-Box)
-    if ((Remove-Space ($after | Select-Object -Skip 1)).Contains((Remove-Space $report))) { throw 'the report is still in the parent input box' }
+    $after = Invoke-Find 'the capture after Enter failed; the report may sit unsubmitted in the parent input box'
+    if ((Get-Verdict $after) -ceq 'unreadable') { throw 'the screen could not be read after Enter; the report may sit unsubmitted in the parent input box' }
+    if ((Remove-Space (@($after) | Select-Object -Skip ((Get-BoxCount $after) + 1))).Contains((Remove-Space $report))) { throw 'the report is still on the parent screen' }
     'outcome: submitted'
   } catch {
-    "outcome: ${stage}: $($_.Exception.Message)"
+    if ($_.Exception.Message -ceq 'outcome-wait') { 'outcome: wait' } else { "outcome: ${stage}: $($_.Exception.Message)" }
   }
 }
 ```
@@ -703,7 +741,38 @@ The Rex route types the report into the parent's pane, so it waits while that pa
 (
   finish() { printf 'outcome: %s\n' "$1"; case $1 in wait|submitted) exit 0 ;; *) exit 1 ;; esac; }
   ws() { printf '%s' "$1" | tr -d '[:space:]'; }
-  read_box() ( set -o pipefail; rex capture -b "$REX_PARENT_BLOCK" --format=vt --timeout 20s | tail -n 300 | find_box "$mark" )
+  verdict_of() { printf '%s\n' "$1" | sed -n '1s/ .*//p'; }
+  count_of() { printf '%s\n' "$1" | sed -n '1s/^[a-z]* //p'; }
+  check_focus() {
+    f=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
+    case $f in true|false) ;; *) finish 'not-sent: the focus check failed' ;; esac
+    if [ "$f" = true ] && [ "$(date +%s)" -lt "$deadline" ]; then finish wait; fi
+  }
+  check_blocked() {
+    b=$(rex block call -b "$REX_PARENT_BLOCK" --timeout 20s program_status | jq -er 'if (.records | type) != "array" then error("no records") else ([.records[] | select(.state == "blocked")][0]) as $b | if $b == null then "ok" elif ($b.kind == "permission" or $b.kind == "question" or $b.kind == "auth") then "blocked:" + $b.kind else "blocked" end end') ||
+      finish 'not-sent: the program status check failed'
+    case $b in
+      ok) ;;
+      blocked) finish 'not-sent: the parent is blocked on a prompt' ;;
+      blocked:*) finish "not-sent: the parent shows a ${b#blocked:} prompt" ;;
+      *) finish 'not-sent: the program status check failed' ;;
+    esac
+  }
+  read_checked() {
+    began=$(date +%s)
+    out=$(find_box "$mark") || finish 'not-sent: the capture or the finder failed'
+    if [ "$(verdict_of "$out")" = nobox ]; then
+      sleep 1
+      began=$(date +%s)
+      out=$(find_box "$mark") || finish 'not-sent: the capture or the finder failed'
+    fi
+    case $(verdict_of "$out") in
+      empty) ;;
+      text) finish 'not-sent: the parent input box holds text' ;;
+      unreadable) finish 'not-sent: the input box could not be read' ;;
+      *) finish 'not-sent: no input box found' ;;
+    esac
+  }
   p="[child-session report ${REX_BLOCK:-}] "
   case $report in "$p"merged,*|"$p"closed,*|"$p"done,*|"$p"failed,*|"$p"abandoned,*) ;; *) finish 'not-sent: the report failed its final check' ;; esac
   { [ "${#report}" -le 300 ] && [ "$(printf '%s' "$report" | LC_ALL=C tr -d 'A-Za-z0-9 .,:_#[]()=-' | wc -c | tr -d ' ')" = 0 ]; } || finish 'not-sent: the report failed its final check'
@@ -714,32 +783,38 @@ The Rex route types the report into the parent's pane, so it waits while that pa
     finish 'not-sent: a guard failed'
   case $host in claude) mark=$(printf '\342\235\257') ;; codex) mark=$(printf '\342\200\272') ;; esac
   sleep $(( $(od -An -N1 -tu1 /dev/urandom) % 4 ))
-  focused=$(rex window ls -s "$session" --json | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
-  case $focused in true|false) ;; *) finish 'not-sent: the focus check failed' ;; esac
-  if [ "$focused" = true ] && [ "$(date +%s)" -lt "$deadline" ]; then finish wait; fi
-  box=$(read_box) || finish 'not-sent: the capture or the finder failed'
-  case $(printf '%s\n' "$box" | sed -n 1p) in
-    empty) ;;
-    text) finish 'not-sent: the parent input box holds text' ;;
-    *) finish 'not-sent: no input box found' ;;
-  esac
+  check_focus
+  check_blocked
+  read_checked
+  earliest=$began
+  sleep 1
+  read_checked
+  check_focus
+  check_blocked
+  [ $(( $(date +%s) - earliest )) -le 15 ] || finish 'not-sent: stale check'
   printf '%s' "$report" | rex send -b "$REX_PARENT_BLOCK" || finish 'typed-not-submitted: the send failed, Enter not pressed; the text may sit in the parent input box'
   sleep 1
-  prev=; cur=; stable=no; start=$(date +%s)
-  while [ $(($(date +%s) - start)) -lt 5 ]; do
-    cur=$(read_box) || finish 'typed-not-submitted: the capture failed, Enter not pressed; the report may sit in the parent input box'
-    if [ "$cur" = "$prev" ]; then stable=yes; break; fi
-    prev=$cur; sleep 1
+  prev=; stable=no; start=$(date +%s)
+  while [ $(( $(date +%s) - start )) -lt 5 ]; do
+    out=$(find_box "$mark") || finish 'typed-not-submitted: the capture failed, Enter not pressed; the report may sit in the parent input box'
+    cur=$(printf '%s\n' "$out" | sed -n "1,$(( $(count_of "$out") + 1 ))p")
+    if [ "$(verdict_of "$out")" = text ]; then
+      if [ "$cur" = "$prev" ]; then stable=yes; break; fi
+      prev=$cur
+    else
+      prev=
+    fi
+    sleep 0.5
   done
   [ "$stable" = yes ] || finish 'typed-not-submitted: the box did not settle, Enter not pressed; the report may sit in the parent input box'
-  shown=$(printf '%s\n' "$cur" | sed 1d)
-  { [ "$(printf '%s\n' "$cur" | sed -n 1p)" = text ] && [ "$(ws "$shown")" = "$(ws "$report")" ]; } ||
+  [ "$(ws "$(printf '%s\n' "$cur" | sed 1d)")" = "$(ws "$report")" ] ||
     finish 'typed-not-submitted: the box holds more than the report, Enter not pressed; the report may sit in the parent input box'
   rex send-key -b "$REX_PARENT_BLOCK" enter || finish 'typed-not-submitted: Enter failed; the report may sit unsubmitted in the parent input box'
   sleep 2
-  after=$(read_box) || finish 'typed-not-submitted: the capture after Enter failed; the report may sit unsubmitted in the parent input box'
-  case $(ws "$(printf '%s\n' "$after" | sed 1d)") in
-    *"$(ws "$report")"*) finish 'typed-not-submitted: the report is still in the parent input box' ;;
+  out=$(find_box "$mark") || finish 'typed-not-submitted: the capture after Enter failed; the report may sit unsubmitted in the parent input box'
+  [ "$(verdict_of "$out")" != unreadable ] || finish 'typed-not-submitted: the screen could not be read after Enter; the report may sit unsubmitted in the parent input box'
+  case $(ws "$(printf '%s\n' "$out" | sed "1,$(( $(count_of "$out") + 1 ))d")") in
+    *"$(ws "$report")"*) finish 'typed-not-submitted: the report is still on the parent screen' ;;
   esac
   finish submitted
 )
@@ -752,36 +827,68 @@ The child acts on the outcome line:
 | Outcome line | The child |
 | --- | --- |
 | `outcome: submitted` | Nothing more; the report is done. |
-| `outcome: wait` | Nothing was typed. It runs the wait block again with the same deadline. |
-| `outcome: not-sent: …` | Nothing was typed. It tells the human in its own pane that the report was not sent, with its pane id (`REX_BLOCK`), so that the human can have the parent read the child's pane. The report line stays in the child's final message. |
+| `outcome: wait` | Nothing was typed. It goes back to step 1 with the same deadline, then runs the final call again. This is the only outcome followed by a run of the final call. |
+| `outcome: not-sent: …` | Nothing was typed. It tells the human in its own pane that the report was not sent, with its pane id (`REX_BLOCK`), so that the human can have the parent read the child's pane. The report line stays in the child's final message. This covers a parent blocked on a prompt, a box that holds text or cannot be found or read, a failed read, a stale check and a failed focus check. |
 | `outcome: typed-not-submitted: …` | The report may sit in the parent's input box. It tells the human so, in its own pane. |
 | No `outcome:` line | The call is not run again. It tells the human that the report may sit in the parent's input box. |
 
 ### Input-box finder
 
-The finder reads the last rows of the parent's screen in VT form, taken with `rex capture -b <parent> --format=vt` and cut to the last 300 rows with `tail`{{ if eq .chezmoi.os "windows" }} (`Select-Object -Last 300`), after `[Console]::OutputEncoding` is set to UTF-8{{ end }}. A failed capture is a failure and never "no box": {{ if eq .chezmoi.os "windows" }}`Test-Exit` follows the capture{{ else }}the call checks the status of the whole pipeline with `pipefail`{{ end }}, and a `rex` call has a 10-second default timeout, which the final call raises to 20 seconds for the capture. The finder takes the parent's prompt mark, U+276F (`❯`) for Claude Code and U+203A (`›`) for Codex, and prints a verdict line, then the box's non-dim text:
+The finder is anchored on the terminal cursor, with the box's border as a second check. It takes the parent's prompt mark, U+276F (`❯`) for Claude Code and U+203A (`›`) for Codex, reads the parent's screen itself and prints a verdict line `<verdict> <n>`, then `n` lines of the box's non-dim text, which the check after typing compares, then the screen tail. The reading is part of the finder, so that one block covers it. `rex capture` reports no cursor and is not used.
 
-- `empty`: the box holds nothing but whitespace and dim text.
-- `text`: the box holds other text.
-- `nobox`: no input box was found.
-- A failure of the finder itself is a failure of the call, never `nobox`.
+Verdicts:
 
-How it reads the rows:
+- `empty`: the box holds nothing but whitespace and dim text, and the cursor is where an empty box puts it.
+- `text`: the box holds other text, or the cursor is somewhere else.
+- `nobox`: no input box was found, or the cursor is hidden.
+- `unreadable`: the screen rows could not be established. Nothing is typed, and after Enter it counts as a failed read. No screen tail is printed.
+- A failed Rex call is a failure of the finder, never `nobox`.
 
-1. It normalizes each row on its own. It strips a trailing carriage return. A CSI `n C` (cursor forward, `n` defaulting to 1) becomes `n` spaces. Other CSI and OSC sequences, with either terminator, are removed. An SGR sequence is split on `;` first, a colon group counting as one parameter, and read parameter by parameter, so that the `2` inside `38;2;r;g;b`, `48;2;…`, `58;2;…` or `38;5;2` is not read as dim. An empty parameter means 0. Text after an SGR `2` and before the next `0` or `22` is dim, and dim does not carry from one row to the next. U+00A0 counts as a space.
-2. A rule row is one whose text, apart from spaces, is only `─` characters, at least 20 of them.
-3. It takes the last two rule rows of the capture. The box is the run of rows strictly between them. There is no box when the rule rows are adjacent, when the run's first row does not start at column 0 with the prompt mark, when more than ten non-blank rows follow the lower rule, or when any row below the lower rule starts, after spaces, with the prompt mark (a permission prompt's `❯ 1. Yes` or a Codex selection cursor).
-4. The box is empty when, after the prompt mark is removed, it holds only whitespace and dim text. That covers the placeholder and Claude Code's dim prompt suggestion. Any other character means it holds text.
+The screen tail is the plain text of the screen rows (never scrollback) from the last row that starts at column 0 with the prompt mark to the end of the screen, and it is empty when no row starts with the mark. The verdict line carries the count of box lines that follow it (for example `text 2`), so the box text and the screen tail are split by count and no marker is needed.
+
+Why the cursor: Codex 0.179.0 draws its composer between `─` rule rows in some panes and as shaded rows without rules (a blank padding row, the `›` row, a blank padding row) in others, and a finder that looked for the rules never found the shaded box. In every state checked the cursor was visible and inside the box when the box takes typing, and hidden otherwise. See [Observed and unverified](#observed-and-unverified).
+
+Reading:
+
+- It reads `size`, then the block's `format` method with `{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}`, then `size` again. The JSON arguments go through standard input (`rex block call -b <parent> format -`) and every call passes `--timeout 20s`. The two `size` reads must match (rows and columns), or the verdict is `unreadable`.
+- The reply's `content` is the whole snapshot unless the reply carries an `id`. Then `content` is only the head of a larger snapshot and supplies only the mode prefix, and one `blob_read` supplies the rest: it passes that `id`, starts at `max(0, total - 131072)` and takes `max_bytes` 983040, and its `data` must end with `eof` true (anything else is a failure). `offset` and `total` count raw bytes, so a tail that starts inside a character starts with replacement characters, which fall on scrollback rows. A tail that leaves the screen short is read once more from `max(0, total - 262144)`, and a retry whose `eof` is not true is a failure; a snapshot still short after that is `unreadable`. The head's prefix is used only when the tail is cut (its offset is above 0).
+{{- if eq .chezmoi.os "windows" }}
+- PowerShell sets `[Console]::OutputEncoding` to UTF-8 before reading and restores it afterwards. It sends the JSON as ASCII on standard input and parses each reply in memory with `ConvertFrom-Json`, which keeps the snapshot's line ends and trailing text unchanged, and stays within Windows PowerShell 5.1's 2 MiB limit for that cmdlet, which a 983040-byte reply does. No temporary file is needed.
+{{- else }}
+- The shell streams each reply through `jq -j` into a file, never through command substitution, which strips trailing newlines. A `trap` on `EXIT`, `HUP`, `INT` and `TERM` removes the temporary directory; the three signals exit non-zero after removing it, so a killed call does not go on to send.
+{{- end }}
+- The snapshot begins with the terminal modes that differ from their defaults and ends with the cursor position `ESC[row;colH`, appended to the last screen row. It holds the scrollback lines followed by exactly `rows` screen lines, so the line that carries the final `ESC[row;colH` is screen row `rows`, and screen row `r` is `rows - r` lines above it. Blank lines after it, such as a newline a tool added, are dropped; any other text after it means the snapshot has no cursor position. The cursor position comes from that line.
+
+How it decides:
+
+1. It normalizes each screen row on its own. It strips a trailing carriage return. A CSI `n C` (cursor forward, `n` defaulting to 1) becomes `n` spaces. Other CSI and OSC sequences, with either terminator, are removed. An SGR sequence is split on `;` first, a colon group counting as one parameter, and read parameter by parameter, so that the `2` inside `38;2;r;g;b`, `48;2;…`, `58;2;…` or `38;5;2` is not read as dim. An empty parameter means 0. Text after an SGR `2` and before the next `0` or `22` is dim, and dim does not carry from one row to the next. U+00A0 counts as a space.
+2. The mode prefix is the leading run of CSI sequences whose final byte is `h` or `l`, which is all that `extra_modes` emits. The run ends at the first other byte, and everything from there is screen content, whatever it starts with (an SGR, a cursor-forward `ESC[nC`, an OSC hyperlink); rule 1 normalizes it. The verdict is `nobox` when an `ESC[?…l` sequence in that run has `25` among its parameters (cursor hidden) or when the cursor row is outside `1..rows`. The verdict is `unreadable` when the snapshot has no cursor position, when it has fewer than `rows` lines (fewer than `rows + 1` when the tail was cut), or when the two `size` reads differ. `unreadable` wins over `nobox` and is never retried.
+3. The mark row is the nearest row at or above the cursor row, at most 15 rows up, that starts at column 0 with the prompt mark. It is `nobox` when there is none, when it is screen row 1, or when a row from it to the cursor row, the cursor row included, is a rule row (only `─` characters apart from spaces, at least 20 of them).
+4. The box's border decides its end. A ruled box (Claude Code always, Codex in some panes) has a rule row directly above the mark row, and it ends at the row before the first rule row below the cursor row, which must lie within 15 rows of the mark row. A shaded box (Codex only) has a blank row directly above the mark row, and it ends at the row before the first blank row below the cursor row, within 15 rows of the mark row. Anything else, or no end row, is `nobox`; a Claude Code parent without a rule row directly above the mark row gets no box.
+5. It is `nobox` when any row below the box starts, after spaces, with the prompt mark (a second guard against a selection list).
+6. The box is empty when, after the prompt mark is removed, it holds only whitespace and dim text, which covers the placeholder and Claude Code's dim prompt suggestion, and the cursor is on the mark row at column 3, right after the mark and its space. Any other character means it holds text, and an otherwise empty box with the cursor elsewhere also reads as `text`.
+7. Because the cursor decides, the finder trusts a TUI to hide its cursor, or to report `blocked`, whenever its box does not take typing.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Takes the last rows of a parent's screen in VT form and the parent's prompt mark ([char]0x276F for Claude Code,
-# [char]0x203A for Codex). Returns a verdict (empty, text or nobox), then the box's non-dim text.
-function Find-Box([string]$mark, [string[]]$lines) {
-  if (-not $lines -or -not $mark) { throw 'empty capture or mark' }
-  $token = [regex]'\x1b\[([0-?]*)[ -/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+#%].|\x1b.?|[^\x1b]+'
-  $rows = @()
-  foreach ($line in $lines) {
+# Reads the parent's screen through Rex ($env:REX_PARENT_BLOCK) and returns a verdict line "<verdict> <n>" (empty, text, nobox or
+# unreadable), then the n lines of the box's non-dim text, then the screen tail. $mark is the parent's prompt mark
+# ([char]0x276F for Claude Code, [char]0x203A for Codex). A failed call throws; it is never "no box".
+function Find-Box([string]$mark) {
+  if (-not $mark -or -not $env:REX_PARENT_BLOCK) { throw 'no mark or parent block' }
+  function Get-Reply([string]$method, [string]$json) {
+    $text = if ($json) { $json | rex block call -b $env:REX_PARENT_BLOCK --timeout 20s $method - } else { rex block call -b $env:REX_PARENT_BLOCK --timeout 20s $method }
+    if ($LASTEXITCODE -ne 0) { throw "rex block call $method failed" }
+    try { ($text -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { throw "rex block call $method returned invalid JSON" }
+  }
+  function Get-Size { $s = Get-Reply 'size' $null; if (-not ($s.rows -is [int] -or $s.rows -is [long]) -or $s.rows -lt 1) { throw 'bad size' }; "$($s.rows)x$($s.columns)" }
+  function Read-Tail([long]$offset) {
+    $r = Get-Reply 'blob_read' ('{"id":' + (ConvertTo-Json -Compress $id) + ',"offset":' + $offset + ',"max_bytes":983040}')
+    if ($r.eof -ne $true -or $r.data -isnot [string]) { throw 'blob_read did not reach eof' }
+    $r.data
+  }
+  function Convert-Row([string]$line) {
+    $token = [regex]'\x1b\[([0-?]*)[ -/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+#%].|\x1b.?|[^\x1b]+'
     $plain = ''; $kept = ''; $dim = $false
     foreach ($m in $token.Matches($line.TrimEnd("`r"))) {
       if ($m.Value[0] -ne [char]27) {
@@ -808,130 +915,262 @@ function Find-Box([string]$mark, [string[]]$lines) {
     }
     $plain = $plain.Replace([string][char]0xA0, ' '); $kept = $kept.Replace([string][char]0xA0, ' ')
     $bare = $plain -replace '[ \t]', ''
-    $rows += [pscustomobject]@{
-      Plain = $plain; Kept = $kept; Blank = ($bare -eq '')
-      Rule = ($bare.Length -ge 20 -and $bare.Trim([char]0x2500) -eq '')
+    [pscustomobject]@{ Plain = $plain; Kept = $kept; Blank = ($bare -eq ''); Rule = ($bare.Length -ge 20 -and $bare.Trim([char]0x2500) -eq '') }
+  }
+  function Get-Screen([string]$text) {
+    $lines = @($text -split "`n")
+    while ($lines.Count -gt 0 -and $lines[-1].TrimEnd("`r") -match '^[ \t]*$') { $lines = if ($lines.Count -gt 1) { @($lines[0..($lines.Count - 2)]) } else { @() } }
+    $row = 0; $col = 0
+    $found = $lines.Count -gt 0 -and $lines[-1].TrimEnd("`r") -match '\x1b\[([0-9]+);([0-9]+)H\z'
+    if ($found) { $row = [int]$Matches[1]; $col = [int]$Matches[2] }
+    [pscustomobject]@{ Lines = $lines; Found = $found; Row = $row; Col = $col }
+  }
+  $saved = [Console]::OutputEncoding
+  try {
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $size1 = Get-Size
+    $rows = [int]$size1.Split('x')[0]
+    $format = Get-Reply 'format' '{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}'
+    if ($format.content -isnot [string]) { throw 'format returned no content' }
+    $size2 = Get-Size
+    if ($size1 -cne $size2) { return @('unreadable 0') }
+    $id = $null; $offset = [long]0; $cut = $false; $body = $format.content; $prefix = $body
+    if ($format.PSObject.Properties['id']) {
+      $id = $format.id
+      if ($format.total -isnot [int] -and $format.total -isnot [long]) { throw 'format returned no total' }
+      $offset = [Math]::Max([long]0, [long]$format.total - 131072)
+      $body = Read-Tail $offset
+      $cut = $offset -gt 0
+      $prefix = if ($cut) { $format.content } else { $body }
     }
-  }
-  $lower = -1; $upper = -1
-  for ($r = $rows.Count - 1; $r -ge 0; $r--) {
-    if ($rows[$r].Rule) { if ($lower -lt 0) { $lower = $r } else { $upper = $r; break } }
-  }
-  $verdict = 'nobox'
-  if ($upper -ge 0 -and $lower -gt $upper + 1 -and $rows[$upper + 1].Plain.StartsWith($mark, [StringComparison]::Ordinal)) {
-    $below = 0; $bad = $false
-    for ($r = $lower + 1; $r -lt $rows.Count; $r++) {
-      if (-not $rows[$r].Blank) { $below++ }
-      if ($rows[$r].Plain.TrimStart(" `t").StartsWith($mark, [StringComparison]::Ordinal)) { $bad = $true }
+    $snap = Get-Screen $body
+    if ($snap.Found -and $snap.Lines.Count -lt $rows + [int]$cut -and $offset -gt 0) {
+      $offset = [Math]::Max([long]0, [long]$format.total - 262144)
+      $body = Read-Tail $offset
+      $cut = $offset -gt 0
+      $prefix = if ($cut) { $format.content } else { $body }
+      $snap = Get-Screen $body
     }
-    if ($below -le 10 -and -not $bad) { $verdict = 'text' }
-  }
-  $text = @()
-  if ($verdict -eq 'text') {
-    for ($r = $upper + 1; $r -lt $lower; $r++) {
-      $s = $rows[$r].Kept
-      if ($r -eq $upper + 1 -and $s.StartsWith($mark, [StringComparison]::Ordinal)) { $s = $s.Substring($mark.Length) }
-      $s = $s.Trim(" `t")
-      if ($s -ne '') { $text += $s }
+    if (-not $snap.Found -or $snap.Lines.Count -lt $rows + [int]$cut) { return @('unreadable 0') }
+    $cursorRow = $snap.Row; $cursorCol = $snap.Col
+    $hidden = $false
+    $run = [regex]::Match($prefix, '\A(?:\x1b\[[0-?]*[ -/]*[hl])*').Value
+    foreach ($m in [regex]::Matches($run, '\x1b\[\?([0-9;]*)l')) { if ($m.Groups[1].Value.Split(';') -contains '25') { $hidden = $true } }
+    $screen = @([pscustomobject]@{ Plain = ''; Kept = ''; Blank = $true; Rule = $false })
+    $screen += @($snap.Lines[($snap.Lines.Count - $rows)..($snap.Lines.Count - 1)] | ForEach-Object { Convert-Row $_ })
+    $verdict = ''; $first = 0; $last = 0
+    if ($hidden -or $cursorRow -lt 1 -or $cursorRow -gt $rows) { $verdict = 'nobox' }
+    else {
+      for ($r = $cursorRow; $r -ge 1 -and $cursorRow - $r -le 15; $r--) { if ($screen[$r].Plain.StartsWith($mark, [StringComparison]::Ordinal)) { $first = $r; break } }
+      if ($first -le 1) { $verdict = 'nobox' }
+      else { for ($r = $first; $r -le $cursorRow; $r++) { if ($screen[$r].Rule) { $verdict = 'nobox' } } }
     }
-    if ($text.Count -eq 0) { $verdict = 'empty' }
+    if ($verdict -eq '') {
+      if ($screen[$first - 1].Rule) {
+        for ($r = $cursorRow + 1; $r -le $rows -and $r - $first -le 15; $r++) { if ($screen[$r].Rule) { $last = $r - 1; break } }
+      } elseif ($mark -ceq [string][char]0x203A -and $screen[$first - 1].Blank) {
+        for ($r = $cursorRow + 1; $r -le $rows -and $r - $first -le 15; $r++) { if ($screen[$r].Blank) { $last = $r - 1; break } }
+      }
+      if ($last -eq 0) { $verdict = 'nobox' }
+    }
+    if ($verdict -eq '') {
+      for ($r = $last + 1; $r -le $rows; $r++) { if ($screen[$r].Plain.TrimStart(" `t").StartsWith($mark, [StringComparison]::Ordinal)) { $verdict = 'nobox'; break } }
+    }
+    $text = @()
+    if ($verdict -eq '') {
+      for ($r = $first; $r -le $last; $r++) {
+        $s = $screen[$r].Kept
+        if ($r -eq $first -and $s.StartsWith($mark, [StringComparison]::Ordinal)) { $s = $s.Substring($mark.Length) }
+        $s = $s.Trim(" `t")
+        if ($s -ne '') { $text += $s }
+      }
+      $verdict = if ($text.Count -eq 0 -and $cursorRow -eq $first -and $cursorCol -eq 3) { 'empty' } else { 'text' }
+    }
+    "$verdict $($text.Count)"
+    $text
+    $tailFrom = 0
+    for ($r = $rows; $r -ge 1; $r--) { if ($screen[$r].Plain.StartsWith($mark, [StringComparison]::Ordinal)) { $tailFrom = $r; break } }
+    if ($tailFrom -gt 0) { for ($r = $tailFrom; $r -le $rows; $r++) { $screen[$r].Plain.TrimEnd(" `t") } }
+  } finally {
+    [Console]::OutputEncoding = $saved
   }
-  $verdict
-  $text
 }
 ```
 
 {{ else -}}
 ```sh
-# Reads the last rows of a parent's screen in VT form on standard input; $1 is the parent's prompt mark
-# (U+276F for Claude Code, U+203A for Codex). Prints a verdict line (empty, text or nobox), then the box's non-dim text.
-find_box() {
-  LC_ALL=C awk -v mark="$1" '
-    BEGIN {
-      ESC = sprintf("%c", 27); BEL = sprintf("%c", 7)
-      RULE = "\342\224\200"; NBSP = "\302\240"; ml = length(mark)
-      PARAM = "0123456789:;<=>?"; INTER = " !\"#$%&" sprintf("%c", 39) "()*+,-./"
-    }
-    {
-      line = $0; sub(/\r$/, "", line)
-      plain = ""; nd = ""; dim = 0; n = length(line); i = 1
-      while (i <= n) {
-        c = substr(line, i, 1)
-        if (c != ESC) { plain = plain c; if (!dim) nd = nd c; i++; continue }
-        d = substr(line, i + 1, 1)
-        if (d == "[") {
-          j = i + 2
-          while (j <= n && index(PARAM, substr(line, j, 1))) j++
-          params = substr(line, i + 2, j - i - 2)
-          while (j <= n && index(INTER, substr(line, j, 1))) j++
-          fin = substr(line, j, 1); i = j + 1
-          if (fin == "C") {
-            k = (params ~ /^[0-9]+$/) ? params + 0 : 1
-            if (k < 1) k = 1
-            if (k > 200) k = 200
-            sp = ""; for (m = 0; m < k; m++) sp = sp " "
-            plain = plain sp; if (!dim) nd = nd sp
-          } else if (fin == "m" && params ~ /^[0-9:;]*$/) {
-            np = split(params, ps, ";"); if (np == 0) { np = 1; ps[1] = "" }
-            for (k = 1; k <= np; k++) {
-              q = ps[k]; if (q ~ /:/) continue
-              v = (q == "") ? 0 : q + 0
-              if (v == 0 || v == 22) dim = 0
-              else if (v == 2) dim = 1
-              else if (v == 38 || v == 48 || v == 58) {
-                nx = (k < np && ps[k + 1] ~ /^[0-9]+$/) ? ps[k + 1] + 0 : -1
-                if (nx == 2) k += 4; else if (nx == 5) k += 2
+# Reads the parent's screen through Rex ($REX_PARENT_BLOCK) and prints a verdict line "<verdict> <n>" (empty, text, nobox or
+# unreadable), then the n lines of the box's non-dim text, then the screen tail. $1 is the parent's prompt mark (U+276F for
+# Claude Code, U+203A for Codex). A failed call prints nothing and returns non-zero; it is never "no box".
+find_box() (
+  [ -n "${1:-}" ] && [ -n "${REX_PARENT_BLOCK:-}" ] || exit 1
+  t=$(mktemp -d "${TMPDIR:-/tmp}/find-box.XXXXXXXX") || exit 1
+  trap 'rm -rf "$t"' EXIT
+  trap 'rm -rf "$t"; exit 1' HUP INT TERM
+  call() { rex block call -b "$REX_PARENT_BLOCK" --timeout 20s "$@"; }
+  size() {
+    call size > "$t/size" &&
+      jq -ce '[.rows, .columns] | select(.[0] | type == "number" and . >= 1 and . == floor)' "$t/size"
+  }
+  read_tail() {
+    jq -nc --argjson id "$id" --argjson off "$1" '{id: $id, offset: $off, max_bytes: 983040}' | call blob_read - > "$t/blob" &&
+      jq -e '.eof == true and (.data | type == "string")' "$t/blob" > /dev/null &&
+      jq -j '.data' "$t/blob" > "$t/body"
+  }
+  size1=$(size) || exit 1
+  printf '%s' '{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}' | call format - > "$t/format" || exit 1
+  jq -je '.content | strings' "$t/format" > "$t/head" || exit 1
+  size2=$(size) || exit 1
+  [ "$size1" = "$size2" ] || { echo 'unreadable 0'; exit 0; }
+  rows=$(printf '%s' "$size1" | jq -r '.[0]') || exit 1
+  id=$(jq -c '.id // empty' "$t/format") || exit 1
+  total=0; off=0; cut=0; body=$t/head; prefile=$t/head; final=1
+  if [ -n "$id" ]; then
+    total=$(jq -e '.total | select(type == "number" and . >= 0 and . == floor)' "$t/format") || exit 1
+    off=$(( total > 131072 ? total - 131072 : 0 ))
+    read_tail "$off" || exit 1
+    body=$t/body
+    if [ "$off" -gt 0 ]; then cut=1; final=0; prefile=$t/head; else prefile=$t/body; fi
+  fi
+  analyze() {
+    LC_ALL=C awk -v mark="$1" -v rows="$rows" -v cut="$cut" -v final="$final" -v prefile="$prefile" '
+      function norm(line,   n, i, c, d, j, params, fin, k, sp, np, ps, q, v, nx, cj, dim) {
+        sub(/\r$/, "", line)
+        PL = ""; ND = ""; dim = 0; n = length(line); i = 1
+        while (i <= n) {
+          c = substr(line, i, 1)
+          if (c != ESC) { PL = PL c; if (!dim) ND = ND c; i++; continue }
+          d = substr(line, i + 1, 1)
+          if (d == "[") {
+            j = i + 2
+            while (j <= n && index(PARAM, substr(line, j, 1))) j++
+            params = substr(line, i + 2, j - i - 2)
+            while (j <= n && index(INTER, substr(line, j, 1))) j++
+            fin = substr(line, j, 1); i = j + 1
+            if (fin == "C") {
+              k = (params ~ /^[0-9]+$/) ? params + 0 : 1
+              if (k < 1) k = 1
+              if (k > 200) k = 200
+              sp = ""; for (q = 0; q < k; q++) sp = sp " "
+              PL = PL sp; if (!dim) ND = ND sp
+            } else if (fin == "m" && params ~ /^[0-9:;]*$/) {
+              np = split(params, ps, ";"); if (np == 0) { np = 1; ps[1] = "" }
+              for (k = 1; k <= np; k++) {
+                q = ps[k]; if (q ~ /:/) continue
+                v = (q == "") ? 0 : q + 0
+                if (v == 0 || v == 22) dim = 0
+                else if (v == 2) dim = 1
+                else if (v == 38 || v == 48 || v == 58) {
+                  nx = (k < np && ps[k + 1] ~ /^[0-9]+$/) ? ps[k + 1] + 0 : -1
+                  if (nx == 2) k += 4; else if (nx == 5) k += 2
+                }
               }
             }
+            continue
           }
-          continue
-        }
-        if (d == "]") {
-          j = i + 2
-          while (j <= n) {
-            cj = substr(line, j, 1)
-            if (cj == BEL) { j++; break }
-            if (cj == ESC && substr(line, j + 1, 1) == "\\") { j += 2; break }
-            j++
+          if (d == "]") {
+            j = i + 2
+            while (j <= n) {
+              cj = substr(line, j, 1)
+              if (cj == BEL) { j++; break }
+              if (cj == ESC && substr(line, j + 1, 1) == "\\") { j += 2; break }
+              j++
+            }
+            i = j; continue
           }
-          i = j; continue
+          i += (d != "" && index("()*+#%", d)) ? 3 : 2
         }
-        i += (d != "" && index("()*+#%", d)) ? 3 : 2
+        gsub(NBSP, " ", PL); gsub(NBSP, " ", ND)
       }
-      gsub(NBSP, " ", plain); gsub(NBSP, " ", nd)
-      P[NR] = plain; D[NR] = nd
-      t = plain; gsub(/[ \t]/, "", t)
-      blank[NR] = (t == "")
-      isrule[NR] = (gsub(RULE, "", t) >= 20 && t == "")
-    }
-    END {
-      if (NR == 0) { print "empty capture" > "/dev/stderr"; exit 2 }
-      lower = 0; upper = 0
-      for (r = NR; r >= 1; r--) if (isrule[r]) { if (!lower) lower = r; else { upper = r; break } }
-      verdict = "nobox"
-      if (upper && lower > upper + 1 && substr(P[upper + 1], 1, ml) == mark) {
-        below = 0; bad = 0
-        for (r = lower + 1; r <= NR; r++) {
-          if (!blank[r]) below++
-          s = P[r]; sub(/^[ \t]+/, "", s)
-          if (substr(s, 1, ml) == mark) bad = 1
+      BEGIN {
+        ESC = sprintf("%c", 27); BEL = sprintf("%c", 7)
+        RULE = "\342\224\200"; NBSP = "\302\240"; CODEX = "\342\200\272"; ml = length(mark)
+        PARAM = "0123456789:;<=>?"; INTER = " !\"#$%&" sprintf("%c", 39) "()*+,-./"
+        hidden = 0
+        if ((getline first < prefile) > 0) {
+          i = 1; len = length(first)
+          while (substr(first, i, 2) == ESC "[") {
+            j = i + 2
+            while (j <= len && index(PARAM, substr(first, j, 1))) j++
+            params = substr(first, i + 2, j - i - 2)
+            while (j <= len && index(INTER, substr(first, j, 1))) j++
+            fin = substr(first, j, 1)
+            if (fin != "h" && fin != "l") break
+            if (fin == "l" && substr(params, 1, 1) == "?") {
+              np = split(substr(params, 2), pa, ";")
+              for (k = 1; k <= np; k++) if (pa[k] == "25") hidden = 1
+            }
+            i = j + 1
+          }
         }
-        if (below <= 10 && !bad) verdict = "text"
+        close(prefile)
       }
-      if (verdict == "text") {
+      { R[NR] = $0 }
+      END {
+        n = NR
+        while (n > 0) { x = R[n]; sub(/\r$/, "", x); if (x ~ /^[ \t]*$/) n--; else break }
+        havecur = 0
+        if (n > 0) {
+          rec = R[n]; sub(/\r$/, "", rec); k = 0
+          for (q = length(rec); q >= 1; q--) if (substr(rec, q, 1) == ESC) { k = q; break }
+          if (k && substr(rec, k + 1, 1) == "[") {
+            tl = substr(rec, k + 2)
+            if (tl ~ /^[0-9]+;[0-9]+H$/) { split(substr(tl, 1, length(tl) - 1), cp, ";"); cr = cp[1] + 0; cc = cp[2] + 0; havecur = 1 }
+          }
+        }
+        if (!havecur) { print "unreadable 0"; exit 0 }
+        if (n < rows + cut) { if (!final) exit 3; print "unreadable 0"; exit 0 }
+        base = n - rows
+        for (r = 1; r <= rows; r++) {
+          norm(R[base + r]); P[r] = PL; D[r] = ND
+          t = PL; gsub(/[ \t]/, "", t)
+          blank[r] = (t == "")
+          isrule[r] = (gsub(RULE, "", t) >= 20 && t == "")
+        }
+        verdict = ""; m = 0; e = 0
+        if (hidden || cr < 1 || cr > rows) verdict = "nobox"
+        else {
+          for (r = cr; r >= 1 && cr - r <= 15; r--) if (substr(P[r], 1, ml) == mark) { m = r; break }
+          if (m == 0 || m == 1) verdict = "nobox"
+          else for (r = m; r <= cr; r++) if (isrule[r]) verdict = "nobox"
+        }
+        if (verdict == "") {
+          if (isrule[m - 1]) { for (r = cr + 1; r <= rows && r - m <= 15; r++) if (isrule[r]) { e = r - 1; break } }
+          else if (mark == CODEX && blank[m - 1]) { for (r = cr + 1; r <= rows && r - m <= 15; r++) if (blank[r]) { e = r - 1; break } }
+          if (e == 0) verdict = "nobox"
+        }
+        if (verdict == "") {
+          for (r = e + 1; r <= rows; r++) { s = P[r]; sub(/^[ \t]+/, "", s); if (substr(s, 1, ml) == mark) { verdict = "nobox"; break } }
+        }
         no = 0
-        for (r = upper + 1; r < lower; r++) {
-          s = D[r]
-          if (r == upper + 1 && substr(s, 1, ml) == mark) s = substr(s, ml + 1)
-          gsub(/^[ \t]+/, "", s); gsub(/[ \t]+$/, "", s)
-          if (s != "") out[++no] = s
+        if (verdict == "") {
+          for (r = m; r <= e; r++) {
+            s = D[r]
+            if (r == m && substr(s, 1, ml) == mark) s = substr(s, ml + 1)
+            gsub(/^[ \t]+/, "", s); gsub(/[ \t]+$/, "", s)
+            if (s != "") out[++no] = s
+          }
+          verdict = (no == 0 && cr == m && cc == 3) ? "empty" : "text"
         }
-        if (no == 0) verdict = "empty"
-      }
-      print verdict
-      for (x = 1; x <= no; x++) print out[x]
-    }'
-}
+        printf "%s %d\n", verdict, no
+        for (x = 1; x <= no; x++) print out[x]
+        tm = 0
+        for (r = rows; r >= 1; r--) if (substr(P[r], 1, ml) == mark) { tm = r; break }
+        if (tm) for (r = tm; r <= rows; r++) { s = P[r]; sub(/[ \t]+$/, "", s); print s }
+      }' "$body"
+  }
+  analyze "$1"
+  rc=$?
+  if [ "$rc" = 3 ]; then
+    off=$(( total > 262144 ? total - 262144 : 0 ))
+    read_tail "$off" || exit 1
+    body=$t/body final=1
+    if [ "$off" -gt 0 ]; then cut=1; prefile=$t/head; else cut=0; prefile=$t/body; fi
+    analyze "$1"
+    rc=$?
+  fi
+  exit "$rc"
+)
 ```
 
 {{ end -}}
@@ -950,7 +1189,7 @@ The process check above cannot see any of these four risks. The maintainer accep
 
 | Risk accepted on 2026-12-15 | `SendMessage` route | Rex route |
 | --- | --- | --- |
-| 1. A report answers a prompt the parent shows | Gone: nothing is typed. | Reduced: a visible prompt hides the input box (observed for a Bash permission prompt only), so nothing is typed. A prompt that appears between the last check and `rex send` can still take the text, and a digit in it might pick an option (unverified). Enter is pressed only when the box holds exactly the report. |
+| 1. A report answers a prompt the parent shows | Gone: nothing is typed. | Reduced: nothing is typed while `program_status` reports `blocked` or the cursor is hidden (both observed for Claude Code permission and question prompts and a Codex approval dialog; a hidden cursor alone for the Codex `/model` list). A prompt that appears between the last check and `rex send` can still take the text, and a digit in it might pick an option (unverified). Enter is pressed only when the box holds exactly the report. |
 | 2. A report is appended to the human's draft | Gone. An arriving report can start a turn in an idle parent, whose prompts may then appear while the human types, as with any turn (unverified). | Reduced to the moments between the last check and `rex send`, and between the post-send check and Enter. Enter is not pressed when the box holds anything else. |
 | 3. Two reports interleave | Gone. | Changed: a second child that sees the first child's unsubmitted line declines and tells the human. Children leaving the same focus change or deadline are spread by the random delay, but two can still pass the check together and interleave; the exact-match check then keeps both from pressing Enter. |
 | 4. Any process can type into the parent's pane | Changed: any process of the same user that can reach the parent's socket can send it a cross-session message that looks like a report. Whether `from` can be forged is unverified, and the parent still re-derives state. | Unchanged. |
@@ -961,8 +1200,12 @@ New with the routes:
 
 - A message held for the parent's human may wait or expire, and a refusal that arrives after the child has ended (unverified) reaches no one until the human acts. The parent's pre-completion check of its children covers both.
 - An uncommitted input-method composition in the parent's box is invisible to Rex and the finder. The focus wait mitigates it.
-- The finder checks the box's content, not whether the box has the TUI's input focus (for example an agent list selected below it). It fails closed only when a row below starts with the prompt mark.
-- A busy parent with more than ten non-blank rows below the box gets `nobox`, so the report is not sent and the human is told.
+- The finder trusts the TUI to hide its cursor, or to report `blocked`, whenever its box does not take typing. Not checked: a footer or agent list selected below the box, a text field inside a dialog (the free-text answer of a question prompt, plan feedback, `/rename`; only the question prompt itself was seen to report `blocked` and hide the cursor), the `/` and `@` menus, history search, the rewind menu, transcript mode and vim NORMAL mode (which these dotfiles do not configure). In such a state the report could be typed into that field. Enter is still pressed only when the box read holds exactly the report.
+- A draft whose first line is empty and is followed by a line that bounds the box, with the cursor moved back to the first line, reads as empty, so the report would be typed into that draft: in a shaded Codex box a blank line, in a ruled box a pasted line of 20 or more `─`.
+- A Codex or Claude Code release that changes its prompt mark or box border, or never shows its cursor, makes the Rex route find no box: it fails safe, but no report is delivered by that route until this guide is updated. A release that stops hiding its cursor at a prompt is caught only by the border check and the `blocked` refusal, and so is a Rex release that places another sequence before the modes, which ends the leading run early so that a hide sequence behind it is not seen. Observed with Claude Code 2.1.354 and Codex 0.179.0.
+- A `blocked` record left behind (for example by an ended subagent) would refuse every Rex report from that parent until its status changes. That fails safe, and the `not-sent` message names the record's kind when it is `permission`, `question` or `auth`.
+- On Windows the cursor-hidden gate and the cursor position under ConPTY are unobserved. The Windows Rex route is written to rely on them, with the `blocked` refusal and the border check as the other guards.
+- Each finder read makes the Rex server hold the parent's whole formatted screen and scrollback (up to its 64 MiB limit) for about five minutes. A report makes at least five reads, and about fifteen at most.
 - The child transcribes the finder from this guide on every report. A parity test checks the guide, not each transcription.
 - In a manual-mode child each wait call can raise its own permission prompt.
 
@@ -1143,9 +1386,12 @@ Report routes, observed on macOS on 2026-12-23 with rex 1.0.1, Claude Code 2.1.3
 - A cross-session message to an idle Claude Code session started a turn there by itself. With a draft in that session's input box, a second message was handled as its own turn and the draft stayed unchanged and unsubmitted.
 - No message was held between permission modes, in either direction, including a manual-mode sender to an auto-mode receiver, which is the usual child-to-parent pairing. The sender raised no permission prompt, and the tool returned `success: true` with "in that session's inbox, not yet read by its Claude". No hold or delivery notice appeared on either side.
 - `rex run --env NAME= -- ...` started normally, and the command saw `NAME` set to the empty string.
-- Rex exposes no typing or unsubmitted-input signal. `rex window ls -s <session> --json` gives `active_window_id` and each window's `focused_block_id`, and a pane in a background tab showed as its window's focused block while another window was active. `program_status` was `idle` at an empty prompt, `done` after a turn and `blocked` with kind `permission` at a Claude Code permission prompt, and `idle` in Codex at an empty prompt; it is not used.
-- In `rex capture --format=vt`, an empty Claude Code box was `❯ ` and a placeholder with SGR 2 (dim), or `❯ ` alone after a turn; typed text had no dim attribute. An empty Codex box was a bold `›`, `ESC[1C` and a dim placeholder. A multi-line draft sat on two rows between the two rules; Codex began the second row with `ESC[1C` where Claude Code used a space. Both boxes lay between two full-width `─` rules with the status rows below, also at 200 columns with Claude Code's side panel open and in Claude Code's classic renderer. Rules carried colour SGRs such as `38;5;7` or `38;2;128;128;128`. A Claude Code permission prompt had a full-width rule above the dialog title and no rule below its `❯ 1. Yes` row. Plain `rex capture` cannot tell a placeholder from typed text.
+- Rex exposes no typing or unsubmitted-input signal. `rex window ls -s <session> --json` gives `active_window_id` and each window's `focused_block_id`, and a pane in a background tab showed as its window's focused block while another window was active. `program_status` was `idle` at an empty prompt, `done` after a turn and `blocked` with kind `permission` at a Claude Code permission prompt, and `idle` in Codex at an empty prompt. The Rex route reads it and refuses on `blocked`. A prompt that was escaped left no `blocked` record (an answered prompt was not checked).
+- In `rex capture --format=vt`, an empty Claude Code box was `❯ ` and a placeholder with SGR 2 (dim), or `❯ ` alone after a turn; typed text had no dim attribute. An empty Codex box was a bold `›`, `ESC[1C` and a dim placeholder. A multi-line draft sat on two rows; Codex began the second row with `ESC[1C` where Claude Code used a space. A Claude Code box lay between two full-width `─` rules with the status rows below, also at 200 columns with Claude Code's side panel open and in Claude Code's classic renderer, and its rules carried colour SGRs such as `38;5;7` or `38;2;128;128;128`. A Claude Code permission prompt had a full-width rule above the dialog title and no rule below its `❯ 1. Yes` row. Plain `rex capture` cannot tell a placeholder from typed text and reports no cursor.
+- Codex 0.179.0 drew its composer between two `─` rule rows in some panes and as shaded rows without rules (a blank padding row, the `›` row, a blank padding row) in others. The cause is not known; the width, focus, working directory and terminal variables were compared and were not it.
+- The block's `format` method with `extra_cursor` and `extra_modes` returned the terminal modes that differ from their defaults, then the scrollback lines and exactly `rows` screen lines, with the cursor position `ESC[row;colH` appended to the last screen row without a newline. A reply that did not fit `max_bytes` carried an `id` and a `total` and only the head; `blob_read` with that `id` returned the tail with `eof` true. `size` gave `rows` and `columns`.
+- In every state checked, the cursor was visible and inside the box when the box takes typing, and hidden otherwise: Claude Code fullscreen (empty, a two-line draft, mid-turn), Claude Code classic (a dim suggestion), Codex shaded (empty, a two-line draft) and Codex ruled (empty), each on the mark row at column 3 whenever the box was empty, with the pane focused and unfocused. The cursor was hidden at a Claude Code permission prompt, a Codex approval dialog and the Codex `/model` list (observed with the pane unfocused). Typing with `rex send`, `rex send-key` or a paste event did not move Rex focus in a re-check; a focus change seen earlier had a cause not identified.
 
-Unverified until a run shows otherwise: the Windows commands, the `SendMessage` address form on Windows, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the finder on live captures (it ran only on captures built from the observations above, so a Codex approval dialog, a question prompt and the mod's drawer are among the states not checked live), a parent that returns to its shell after exiting (the guard then fails on the process name), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
+Unverified until a run shows otherwise: the Windows commands, the `SendMessage` address form on Windows, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate and the cursor position under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a parent that returns to its shell after exiting (the guard then fails on the process name), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
 
 Untested cases: the other row 4 cases (an open pull request reported `done`, `merged` or `closed`, and a pull request closed unmerged reported `merged`), a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, and `git merge-base --is-ancestor` exiting 128.
