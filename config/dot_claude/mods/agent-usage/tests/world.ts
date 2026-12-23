@@ -140,7 +140,8 @@ export function world(on: On, { files = {} as { [path: string]: string } } = {})
     return (deny === undefined ? { result: {}, text: '', ...rest } : { deny }) as never
   })
   on('agent.list', () => ({ value: self.listed as never }))
-  on('agent.spawn', () => ({ model: 'haiku', agentId: `agent-${++self.agents}` }))
+  // a resumed agent goes on under the ID that it had.
+  on('agent.spawn', (_, e) => ({ model: 'haiku', agentId: e.resume?.agentId ?? `agent-${++self.agents}` }))
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   on('skill.prompt', (_, e) => ({ text: e.text }))
   on('session.compact', (_, e) => ({ messages: e.messages }))

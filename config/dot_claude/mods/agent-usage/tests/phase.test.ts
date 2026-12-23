@@ -86,6 +86,20 @@ describe('the phase of a record', () => {
     expect(await record($, self, 'tool_result')).toBe('implementation')
   })
 
+  // a SendMessage that resumes a subagent raises agent.spawn again.
+  test('a reviewer resumed after a fix moves the work to review', async ($, on) => {
+    const self = world(on)
+    await edit($)
+    await $.agent.spawn({ subagentType: 'reviewer', prompt: 'p', description: 'd' } as never)
+    await edit($)
+    expect(await record($, self, 'tool_result')).toBe('implementation')
+    await $.agent.spawn({ subagentType: 'reviewer', prompt: 'p', resume: { agentId: 'agent-1' } } as never)
+    await request($, self, 'agent-1')
+    expect(await answered($, self, 1000, 'agent-1')).toBe('review')
+    await request($, self)
+    expect(await answered($, self)).toBe('review')
+  })
+
   test('a record keeps what it had', async ($, on) => {
     const self = world(on)
     await record($, self, 'tool_result', { tool_name: 'Bash' })
