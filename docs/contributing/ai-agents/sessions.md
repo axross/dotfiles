@@ -114,6 +114,9 @@ This repository commits no `.worktreeinclude`.
 
 `~/.claude/settings.json` is a different file: the home-directory settings that
 `config/dot_claude/settings.json.tmpl` generates, unaffected by the project file.
+On `axmb` and `axpc` its `env` block turns on Claude Code's OpenTelemetry logs
+and sends them to a local Alloy; `pbmb` gets no such block. [Agent usage
+telemetry](../../agent-usage-telemetry.md) records what leaves the machine.
 
 ## Visual Deliverables
 

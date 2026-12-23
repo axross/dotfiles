@@ -1,0 +1,274 @@
+---
+type: "Architecture"
+title: "Agent usage telemetry"
+description: "What Claude Code and Codex usage the private machines send to Grafana Cloud, how Alloy reduces it first, and how to set up, check and remove it."
+---
+
+# Agent usage telemetry
+
+`axmb` and `axpc` send a reduced record of Claude Code and Codex activity to
+Grafana Cloud, for dashboards about token cost, repositories and what the agents
+do. `pbmb`, the work Mac, receives no telemetry setting, no Alloy
+configuration, no hook and no Alloy package.
+
+## Data flow
+
+1. Claude Code and Codex send OTLP logs over HTTP to `127.0.0.1:43180`. Claude
+   Code's settings and Codex's `[otel]` table set that address, and both tools'
+   prompt and response logging is off.
+2. Grafana Alloy listens there and nowhere else. It removes everything from each
+   record, then writes back an allowlist of fields.
+3. Alloy sends the result over TLS to the Grafana Cloud OTLP endpoint named in
+   the [credential file](#the-credential-file). Grafana Cloud stores it in Loki.
+
+`~/.config/alloy/config.alloy`, rendered from
+[`config.alloy.tmpl`](../config/dot_config/alloy/config.alloy.tmpl), holds the
+allowlist and the classification rules. Redaction happens on the machine, so a
+record that the rules do not allow never reaches the network. Alloy's own usage
+reporting is off, and its own web page listens on `127.0.0.1:43181`.
+
+Claude Code adds the repository name to its records itself. Codex does not, so
+a [hook](../config/dot_codex/hooks/executable_report-repository.sh) sends one
+`codex.thread_repository` record when a session or subagent starts. It carries
+the thread ID, the repository name, the subagent type and the time. Match it to
+other Codex records by `session_id`. The hook sends nothing when it has neither
+a repository nor a subagent type to report.
+
+Only two values become Loki index labels:
+
+| Label | Value |
+| --- | --- |
+| `service_name` | `agent-usage-claude-code` or `agent-usage-codex` |
+| `service_instance_id` | The machine name |
+
+The log line is the event name, and every other field is attached to it as
+structured metadata.
+
+## What leaves the machine
+
+| Records | Fields |
+| --- | --- |
+| Every record | `event_name`, `agent`, `machine`, `session_id`, `record_id` where the event has a request, call or sequence number, `model`, `effort`, `tool_version` and, where known, `repository` |
+| Usage | `input_tokens` (uncached input only), `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `reasoning_tokens`, `cost_usd`, `query_source`, `duration_ms`, `ttft_ms` |
+| Tool result | `tool_name`, `action`, `program`, `success`, `duration_ms`, `wrapper`, `mcp_server`, `mcp_tool` |
+| Tool decision | `tool_name`, `decision`, `decision_source` |
+| Skills and subagents | `skill_name`, `subagent_type` |
+| Failed API requests | `status_code` |
+| Claude Code compaction and hooks | `compaction_trigger`, `pre_tokens`, `post_tokens`, `hook_event`, `num_blocking` |
+
+The events behind these rows are Claude Code's `api_request`, `api_error`,
+`tool_result`, `tool_decision`, `skill_activated`, `subagent_completed`,
+`compaction` and `hook_execution_complete`, and Codex's `sse_event` (completed
+responses only), `turn_cost`, `tool_result`, `tool_decision`,
+`skill_invocation`, `api_request` and `websocket_connect` (failures only). Every
+other event is dropped, and so is an attribute that is not listed, including one
+that a later tool version adds.
+
+Prompts, responses, tool output, edited content, error messages, command text,
+arguments, file paths, URLs, email addresses and account identifiers are not
+sent. Some names are, and a name can say something about your work: repository,
+MCP server and tool, skill and subagent names, and `program`, the file name of a
+command that no rule classifies, such as a script of your own.
+
+The two tools do send more than this to Alloy on loopback, including command
+text and file paths. Any process on the machine can also post to that port, and
+what it posts goes through the same allowlist.
+
+### Reading the usage fields
+
+- Total input is `input_tokens` plus `cache_read_tokens` plus
+  `cache_write_tokens`.
+- `cost_usd` is the tool's own estimate. Claude Code reports it on each API
+  request; Codex reports it in `codex.turn_cost`, and when it reports none, only
+  token counts are available.
+- `success` for a Codex shell command comes from the exit code in the result's
+  header, because Codex marks every command as successful. It is `unknown` when
+  the result has no exit code, as for a command that is still running.
+- A record with `wrapper` set to `true` is Codex's `exec` tool, which wraps
+  other calls. Leave it out when counting tool use.
+- Count tool use from result records. A tool decision record says whether a
+  call was allowed, not that it ran.
+
+## Action names
+
+Every tool result has one `action`, named `area.verb`. Tools other than the
+shell are named from one table for both agents, for example `Read` is
+`file.read`, `Grep` is `code.search` and `Edit` and `apply_patch` are
+`file.edit`. MCP tools are `mcp.call`. A tool that is not in the table is
+`other` and keeps its `tool_name`.
+
+A shell command often runs several programs, so the one with the largest effect
+names it. Alloy first opens `bash -c`, `sh -c`, `zsh -c` and `pwsh -Command`
+wrappers, then removes heredoc bodies, quoted text and comments before matching.
+
+| Order | Kind | Actions |
+| --- | --- | --- |
+| 1 | Publish | `git.push`, `github.pr.create`, `.merge`, `.comment`, `.review`, `.update`, `github.issue.create`, `.comment`, `.update`, `github.release.publish`, `github.workflow.run`, `github.repo.update`, `github.api.write`, `package.publish`, `container.push`, `app.deploy`, `http.write` |
+| 2 | Commit | `git.commit` |
+| 3 | Delete or change | `git.add`, `.checkout`, `.reset`, `.merge`, `.rebase`, `.cherry-pick`, `.revert`, `.stash`, `.pull`, `.fetch`, `.clone`, `.worktree`, `.branch`, `.delete`, `.change`, `github.api.graphql`, `file.delete`, `.move`, `.copy`, `.create`, `.link`, `.chmod`, `.edit`, `.write`, `package.install`, `.remove`, `config.apply`, `.edit`, `container.run`, `infra.apply`, `process.kill`, `service.control`, `code.format` |
+| 4 | Test or build | `test.run`, `build.run`, `lint.run` |
+| 5 | Unclassified | `other`, with `program` |
+| 6 | Inspect | `git.inspect`, `code.search`, `github.pr.view`, `.list`, `.diff`, `.checks`, `github.issue.view`, `.list`, `github.run.view`, `github.search`, `github.api.read`, `github.inspect`, `package.inspect`, `config.inspect`, `container.inspect`, `infra.inspect`, `process.inspect`, `system.inspect`, `file.list`, `http.read` |
+| 7 | Read | `file.read` |
+| 8 | Shell only | `shell.builtin`, such as `cd` or an assignment on its own |
+
+`unparsed` marks a shell call whose command could not be read at all, for
+example when the tool cut the JSON that holds it. Claude Code shortens long
+values in the field that carries a PowerShell command, so a long PowerShell
+command can be `unparsed`.
+
+`program` is sent only with `other`, and only when the rules are sure which word
+is the command: at most 32 letters, digits, `.`, `_` and `-`. It is empty after
+a heredoc that was not read whole, an unbalanced quote, a quoted substitution,
+or a similar construct. The rules are patterns, not a shell parser, so an
+unusual command can get a less specific action.
+
+## Set up a machine
+
+Do these steps on `axmb` or `axpc`. An apply places the files and starts
+nothing.
+
+1. [Apply the dotfiles](./installation/install-command.md), then install Alloy
+   with [Homebrew](./installation/homebrew.md) or
+   [WinGet](./installation/winget.md). Do not start the service that either
+   package offers.
+2. In Grafana Cloud, create an access policy for this machine with only the
+   `logs:write` scope, and a token for it.
+3. [Create the credential file](#the-credential-file).
+4. Register Alloy, which also starts it now and at every later login:
+
+   ```sh
+   ~/.config/alloy/agent-usage.sh register
+   ```
+
+   ```powershell
+   pwsh -NoProfile -File "$HOME\.config\alloy\agent-usage.ps1" register
+   ```
+
+   On `axpc` the package also installs a service that runs as SYSTEM. It is not
+   used here. `register` and `status` print the command that disables it, which
+   needs an administrator shell.
+
+5. Add the Codex hook, then start Codex and trust the new hook when it asks:
+
+   ```sh
+   ~/.config/alloy/agent-usage.sh hook-add
+   ```
+
+   ```powershell
+   pwsh -NoProfile -File "$HOME\.config\alloy\agent-usage.ps1" hook-add
+   ```
+
+   `hook-add` appends a `SessionStart` and a `SubagentStart` entry to
+   `~/.codex/hooks.json`, which another tool also writes, so chezmoi does not
+   manage that file. Existing entries keep their place, which Codex's trust in
+   them depends on. It keeps the previous file as
+   `hooks.json.agent-usage.bak`, refuses a file that is not valid JSON, and
+   changes nothing when run again.
+
+6. Restart open Claude Code and Codex sessions so that they read the new
+   settings.
+
+The other commands of the owner script are `status`, `start`, `stop` and
+`unregister`. A running Alloy does not reload its configuration, so after an
+apply that changes `config.alloy`, run `stop` and then `start`.
+
+### The credential file
+
+`~/.config/alloy/grafana-cloud.json` holds the destination and token. It is not
+managed by chezmoi and never enters the repository. Alloy does not start without
+it, so a machine without the file uploads nothing.
+
+| Key | Value |
+| --- | --- |
+| `endpoint` | The stack's OTLP endpoint URL, ending in `/otlp` |
+| `instance_id` | The numeric instance ID that Grafana Cloud shows with that URL |
+| `token` | The `logs:write` token |
+
+Create it with a command that reads the values from the terminal, so that the
+token enters neither the shell history nor a process's arguments. On macOS:
+
+```sh
+(
+  umask 077
+  mkdir -p "$HOME/.config/alloy"
+  bash -c '
+    read -r -p "OTLP endpoint URL: " endpoint
+    read -r -p "Instance ID: " instance_id
+    read -r -s -p "Token: " token
+    echo
+    printf "{\"endpoint\": \"%s\", \"instance_id\": \"%s\", \"token\": \"%s\"}\n" \
+      "$endpoint" "$instance_id" "$token" >"$HOME/.config/alloy/grafana-cloud.json"
+  '
+  chmod 600 "$HOME/.config/alloy/grafana-cloud.json"
+)
+```
+
+On Windows, in PowerShell 7, the file is limited to your account before the
+token is written:
+
+```powershell
+$file = "$HOME\.config\alloy\grafana-cloud.json"
+New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+New-Item -ItemType File -Force -Path $file | Out-Null
+icacls $file /inheritance:r /grant:r "${env:USERDOMAIN}\${env:USERNAME}:(F)" | Out-Null
+@{
+  endpoint    = Read-Host 'OTLP endpoint URL'
+  instance_id = Read-Host 'Instance ID'
+  token       = Read-Host 'Token' -MaskInput
+} | ConvertTo-Json | Set-Content -LiteralPath $file
+```
+
+## Check it
+
+`status` says whether Alloy is registered and ready. In Grafana, the Explore
+query `{service_name=~"agent-usage-.*"}` shows what arrived.
+
+After changing the Alloy configuration, the hook scripts or the owner commands,
+run the fixture check from the checkout with an Alloy binary. It needs chezmoi,
+git and macOS's `python3`, uses synthetic data only and sends nothing off the
+machine:
+
+```sh
+python3 tests/agent-usage/run.py /opt/homebrew/opt/grafana-alloy/bin/alloy
+```
+
+It renders the real configuration with a test port and a local receiver, replays
+[the fixtures](../tests/agent-usage/fixtures/) and compares the exact records
+that come out. It fails when a forbidden value reaches the output, and proves
+that it can by running once with a deliberately broken rule. It then checks the
+hook script and the `hooks.json` commands. Add `--pwsh <path>` to check the
+PowerShell scripts too.
+
+## Limits
+
+- Alloy keeps unsent records in memory only and retries for the exporter's
+  default time, a few minutes. Records are lost when the machine stays offline
+  longer, when Alloy or the machine stops with records unsent, and while Alloy
+  is not running. The agents work normally in all of these cases.
+- The hook gives up after two seconds and always succeeds, so a stopped Alloy
+  does not delay or fail a Codex session.
+- Grafana Cloud's free plan keeps logs for 14 days.
+
+The following have not been verified on a live system: the records that each
+real tool version sends, compared with the fixtures; the upload to Grafana
+Cloud, its index labels and its handling of records that differ only in
+`record_id`; the monthly log volume; the Windows logon task, including that it
+opens no console window; the hook when Codex runs it on Windows; and the desktop
+apps.
+
+## Remove it
+
+On the machine:
+
+1. Run the owner script's `unregister` and `hook-remove`.
+2. Delete `~/.config/alloy/grafana-cloud.json`.
+
+The tools still try to send to loopback, where nothing listens. To stop that,
+remove the telemetry settings from the repository, because an apply restores the
+managed ones.
+
+To revoke access, delete the machine's token or access policy in the Grafana
+Cloud portal. A Grafana service account token made for checking the data is a
+separate credential: delete it in Grafana under the service account that owns
+it, and delete the copy stored on the machine.
