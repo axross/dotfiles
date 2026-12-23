@@ -12,7 +12,7 @@ owns when an agent reads the guide and which writes the maintainer asks for. The
 deployed guide `~/.agents/docs/github-issues.md`
 ([`config/dot_agents/docs/github-issues.md.tmpl`](../../../config/dot_agents/docs/github-issues.md.tmpl))
 owns who writes what, when, and the commands. This page keeps the reasons. For
-this repository's own issues, the
+a run's tracking and execution issues in this repository, the
 [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations)
 names the same writes, and a
 [skill exception](../../governance/skill-exceptions/github-issue-metadata-writes.md)
