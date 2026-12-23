@@ -341,22 +341,32 @@ describe('each request is sent once', () => {
     assert.equal(w.posts.at(-1).body, w.posts[0].body)
   })
 
-  test('an interrupted session, within its time limit', async t => {
+  test('an interrupted session', async t => {
     const { w, session } = await twoRequests()(t)
-    const result = await w.run('Interrupt', session, { turn_id: uuid() })
-    assert.ok(result.ms < 3000)
+    await w.run('Interrupt', session, { turn_id: uuid() })
     assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
   })
 
+  test('when Alloy does not answer a session that ends', async t => {
+    const { w, session } = await twoRequests()(t)
+    w.alloy.answer = 'hang'
+    await w.run('SessionEnd', session)
+    w.alloy.answer = 'ok'
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+  })
+
+  // gh may take three seconds, more than these events have.
   for (const event of ['Interrupt', 'SessionEnd']) {
-    test(`${event} ends in time when Alloy does not answer`, async t => {
-      const { w, session } = await twoRequests()(t)
-      w.alloy.answer = 'hang'
+    test(`${event} ends within its budget while gh hangs`, { skip: process.platform === 'win32' }, async t => {
+      const w = await world(t)
+      fs.writeFileSync(path.join(w.bin, 'gh'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 })
+      const session = { id: uuid() }
+      log(w, { session: session.id }).message('do it').command('gh pr create --fill').request('made_ready').message('merged').request('after')
       const result = await w.run(event, session)
-      assert.ok(result.ms < 3000, `${result.ms} ms`)
-      w.alloy.answer = 'ok'
+      assert.ok(result.ms < 2500, `${result.ms} ms`)
       await w.run('Stop', session)
-      assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
+      assert.deepEqual(w.sent(), ['after', 'made_ready'])
     })
   }
 

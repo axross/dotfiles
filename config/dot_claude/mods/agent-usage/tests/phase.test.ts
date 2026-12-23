@@ -174,14 +174,17 @@ describe('the state file', () => {
     expect(await record($, self, 'user_prompt')).toBe('implementation')
   })
 
-  test('holds no path, command or text of the person', async ($, on) => {
+  test('holds no command or text of the person, and of paths only where to ask gh', async ($, on) => {
     const self = world(on, { files: { '/home/u/.agents/skills/a/SKILL.md': 'body' } })
     await edit($)
     await shell($, 'gh pr create -t "a secret title" -b b')
+    const delivered = self.files.get(`${STATE}/session-1.json`)!.text
+    expect(JSON.parse(delivered).delivered.pr).toEqual({ dir: REPO })
     await call($, 'Read', { file_path: '/home/u/.agents/skills/a/SKILL.md' })
     await say($, self, 'a secret prompt')
-    const text = self.files.get(`${STATE}/session-1.json`)!.text
-    for (const word of ['secret', 'skills', 'src/a.ts']) expect(text).not.toContain(word)
+    for (const text of [delivered, self.files.get(`${STATE}/session-1.json`)!.text]) {
+      for (const word of ['secret', 'skills', 'src/a.ts']) expect(text).not.toContain(word)
+    }
   })
 
   test('is removed when it is older than 14 days', async ($, on) => {

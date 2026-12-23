@@ -67,11 +67,13 @@ or `$XDG_STATE_HOME/agent-usage/`, and on Windows under
 `%LOCALAPPDATA%\agent-usage\`:
 
 - `claude-code/` has one file for each session: its phase, what names the pull
-  request of its last delivery, how often each thread was compacted and which
-  skill files were counted. The mod removes a file that did not change for 14
+  request of its last delivery, with the local path of the folder to ask `gh`
+  in, how often each thread was compacted and which skill files were counted. The mod removes a file that did not change for 14
   days when a session starts.
-- `codex/` has one file for each session: how far each log was read, the phase,
-  and the records that Alloy has not yet accepted. It also has the IDs sent in
+- `codex/` has one file for each session: how far each log was read, the local
+  path of the folder that each thread works in, the phase with what names the
+  pull request of its last delivery, and the records that Alloy has not yet
+  accepted. It also has the IDs sent in
   the last 14 days, which keep a forked session's copied history out, the time
   of the hook's first run, and lock files. Only you can read the folder and its
   files. When a session starts, the hook removes files older than 14 days.
