@@ -1,0 +1,1210 @@
+// the rules of the agent usage records, shared by the Claude Code mod and the
+// Codex hook: no imports and no I/O, so whatever looks at a disk is passed in.
+// chezmoi reads this file as a template, so it never holds two opening braces
+// in a row.
+
+// ---------------------------------------------------------------- phases ----
+
+export const PHASES = ['planning_research', 'implementation', 'review', 'delivery']
+
+const PLANNING = 'planning_research'
+const SINCE_LIMIT = 50
+
+export function initialState() {
+  return { phase: PLANNING, delivered: null, asking: null, asked: 0, threads: {}, sent: { '': PLANNING } }
+}
+
+/** the phase a thread's requests belong to; no thread is the main conversation. */
+export function phaseOf(state, thread) {
+  if (thread && Object.hasOwn(state.threads, thread)) return state.threads[thread]
+  return state.phase
+}
+
+/**
+ * the phase of a request whose record ends it, as in Codex's log, where the
+ * record can follow the tool calls of its own response: the phase at the end of
+ * the thread's previous request. ask before applying `{ type: 'request' }`.
+ */
+export function requestPhase(state, thread) {
+  const key = thread ?? ''
+  return Object.hasOwn(state.sent, key) ? state.sent[key] : phaseOf(state, thread)
+}
+
+/** what to ask GitHub before the state is final: was `pr` merged before `at`? */
+export function pendingQuestion(state) {
+  const asking = state.asking
+  return asking ? { id: asking.id, at: asking.at, pr: asking.pr } : null
+}
+
+/**
+ * the next state. events: change, subagent_task {thread, agentType},
+ * pr_create {draft, pr}, pr_ready {pr}, pr_merge {pr}, pr_read, message {at},
+ * merge_answer {id, merged: true | false | null}, request (a request ended),
+ * clear. `thread` names a subagent. any other event leaves the state as it is.
+ */
+export function step(state, event) {
+  if (event.type === 'clear') return initialState()
+  if (event.type === 'message') return fromHere(messaged(state, event))
+  if (event.type === 'merge_answer') {
+    const next = answered(state, event)
+    return next === state ? state : fromHere(next)
+  }
+  const next = advance(state, event)
+  if (!state.asking) return next
+  // kept even where it moves nothing now: the answer may change that.
+  const since = [...state.asking.since, event].slice(-SINCE_LIMIT)
+  return { ...next, asking: { ...state.asking, since } }
+}
+
+/** a message comes between requests, so the next one is sent in its phase. */
+function fromHere(state) {
+  return { ...state, sent: { ...state.sent, '': state.phase } }
+}
+
+function messaged(state, event) {
+  // the message after the one that is still being asked about.
+  if (state.asking) return { ...state, phase: PLANNING, delivered: null, asking: null }
+  if (!state.delivered) return state
+  if (!state.delivered.ask) return { ...state, phase: PLANNING, delivered: null }
+  const id = state.asked + 1
+  const asking = { id, at: event.at, pr: state.delivered.pr, threads: state.threads, since: [] }
+  // delivery goes on until GitHub has answered.
+  return { ...state, phase: 'delivery', delivered: null, asked: id, asking }
+}
+
+function answered(state, event) {
+  const asking = state.asking
+  if (!asking || asking.id !== event.id) return state
+  const merged = event.merged === true
+  const base = {
+    ...state,
+    phase: merged ? 'delivery' : PLANNING,
+    delivered: merged ? { ask: false } : null,
+    asking: null,
+    threads: asking.threads,
+  }
+  // what happened while GitHub was asked counts from the answer's phase.
+  return asking.since.reduce(advance, base)
+}
+
+function advance(state, event) {
+  const to = phase => (state.phase === phase ? state : { ...state, phase })
+  const deliver = ask => {
+    if (state.phase === PLANNING) return state
+    return { ...state, phase: 'delivery', delivered: ask ? { ask, pr: event.pr ?? {} } : { ask } }
+  }
+  switch (event.type) {
+    case 'change':
+      return to('implementation')
+    case 'subagent_task': {
+      const type = String(event.agentType ?? '').split(':').pop()
+      let phase = state.phase
+      if (type === 'implementer') phase = 'implementation'
+      else if (type === 'reviewer' && phase === 'implementation') phase = 'review'
+      const threads = { ...state.threads, [event.thread]: phase }
+      return { ...state, phase, threads, sent: { ...state.sent, [event.thread]: phase } }
+    }
+    case 'request':
+      return { ...state, sent: { ...state.sent, [event.thread ?? '']: phaseOf(state, event.thread) } }
+    case 'pr_create':
+      if (!event.draft) return deliver(true)
+      return state.phase === 'implementation' ? to('review') : state
+    case 'pr_ready':
+      return deliver(true)
+    case 'pr_merge':
+      return deliver(false)
+    case 'pr_read': {
+      const next = state.phase === PLANNING ? to('review') : state
+      if (!event.thread) return next
+      return { ...next, threads: { ...next.threads, [event.thread]: 'review' } }
+    }
+    default:
+      return state
+  }
+}
+
+// -------------------------------------------------------------- messages ----
+
+const MACHINE_MARKERS = [
+  '<task-notification',
+  '<agent-message',
+  '<cross-session-message',
+  '<teammate-message',
+  '<system-reminder',
+  'Another Claude session',
+  '[child-session report',
+  '[child-session note',
+  '[orchestrator notice',
+]
+
+const PERSON_ORIGINS = ['composer', 'bridge', 'sdk', 'auto-continuation', 'slack-ping', 'unclassified']
+
+/** whether a submitted message is a person's. the text is only compared. */
+export function isPersonMessage({ text = '', origin, isMeta } = {}) {
+  if (isMeta) return false
+  if (origin) {
+    if (origin.kind === 'plugin') return origin.asUser === true
+    if (!PERSON_ORIGINS.includes(origin.kind)) return false
+  }
+  const head = String(text).trimStart()
+  return !MACHINE_MARKERS.some(marker => head.startsWith(marker))
+}
+
+// ----------------------------------------------------------------- paths ----
+
+export function normalizePath(path, windows = false) {
+  let text = String(path)
+  if (windows) {
+    text = text.replaceAll('\\', '/')
+    // the spelling of a drive in Git Bash.
+    text = text.replace(/^\/([A-Za-z])(?=\/|$)/, (_, drive) => `${drive.toUpperCase()}:`)
+  }
+  const root = /^(?:[A-Za-z]:)?\//.exec(text)?.[0] ?? (/^[A-Za-z]:$/.test(text) ? `${text}/` : '')
+  const kept = []
+  for (const part of text.slice(root.length).split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..' && kept.length > 0 && kept.at(-1) !== '..') kept.pop()
+    else if (part !== '..' || !root) kept.push(part)
+  }
+  return root + kept.join('/') || '.'
+}
+
+function isAbsolute(path) {
+  return /^(?:[A-Za-z]:)?\//.test(path)
+}
+
+/** `path` seen from `dir`, or null where the text cannot settle it. */
+export function resolvePath(dir, path, windows = false) {
+  const text = normalizePath(path, windows)
+  if (isAbsolute(text)) return text
+  if (!dir) return null
+  return normalizePath(`${dir}/${path}`, windows)
+}
+
+function within(path, dir, windows) {
+  const fold = text => (windows ? text.toLowerCase() : text)
+  return fold(path) === fold(dir) || fold(path).startsWith(`${fold(dir).replace(/\/$/, '')}/`)
+}
+
+/**
+ * what the rules need to know of the machine. `temporary` takes the values of
+ * TMPDIR or TEMP; `claudeHome` and `codexHome` override the usual folders.
+ */
+export function environment({ home = '', windows = false, temporary = [], claudeHome, codexHome } = {}) {
+  const clean = path => normalizePath(path, windows)
+  const base = home ? clean(home) : ''
+  const usual = windows
+    ? [`${base}/AppData/Local/Temp`, 'C:/Windows/Temp', 'C:/tmp']
+    : ['/tmp', '/private/tmp', '/var/tmp', '/var/folders', '/private/var/folders', '/dev']
+  const given = temporary.filter(Boolean).map(clean).filter(path => path.length > 1)
+  return {
+    home: base,
+    windows,
+    claudeHome: claudeHome ? clean(claudeHome) : `${base}/.claude`,
+    codexHome: codexHome ? clean(codexHome) : `${base}/.codex`,
+    temporary: [...usual, ...given, ...given.map(path => `/private${path}`)],
+  }
+}
+
+function isAgentMemory(path, env) {
+  return (
+    /\/\.claude\/agent-memory(?:-local)?\//.test(path) ||
+    (within(path, `${env.claudeHome}/projects`, env.windows) && /\/memory(?:\/|$)/.test(path)) ||
+    within(path, `${env.claudeHome}/memory`, env.windows) ||
+    within(path, `${env.codexHome}/memories`, env.windows)
+  )
+}
+
+function parentsOf(path) {
+  const found = []
+  for (let at = path.lastIndexOf('/'); at >= 0; at = path.lastIndexOf('/', at - 1)) {
+    found.push(path.slice(0, at) || '/')
+    if (at === 0) break
+  }
+  return found
+}
+
+/**
+ * whether an edit of `path` is a change: inside a Git work tree, outside
+ * temporary and agent-memory folders. `exists` may answer with a promise.
+ */
+export async function isWorkFile(path, { exists, env, isDir = false }) {
+  if (!path || !isAbsolute(path)) return false
+  if (env.temporary.some(dir => within(path, dir, env.windows))) return false
+  if (/\/\.git(?:\/|$)/.test(path) || isAgentMemory(path, env)) return false
+  for (const dir of isDir ? [path, ...parentsOf(path)] : parentsOf(path)) {
+    if (await exists(`${dir.replace(/\/$/, '')}/.git`)) return true
+  }
+  return false
+}
+
+// ----------------------------------------------------------------- shell ----
+
+const OPERATORS = ['&>>', '<<<', '<<-', '&&', '||', ';;', '|&', '&>', '>>', '>|', '>&', '<<', '<&', '<>', ';', '&', '|', '(', ')', '<', '>']
+
+/**
+ * words and operators of `source` from `from`. `nested` stops at the `)` that
+ * closes a substitution.
+ */
+function tokenize(source, from, powershell, home, nested = false) {
+  const tokens = []
+  const heredocs = []
+  let at = from
+  let depth = 0
+  let word = null
+
+  const add = (text, literal = false) => {
+    word ??= { type: 'word', value: '', dynamic: false, quoted: false }
+    word.value += text
+    if (literal) word.quoted = true
+  }
+  const unsettled = () => {
+    add('')
+    word.dynamic = true
+  }
+  const end = () => {
+    if (!word) return
+    tokens.push(word)
+    if (tokens.at(-2)?.value === '<<' || tokens.at(-2)?.value === '<<-') {
+      if (tokens.at(-2).type === 'op') heredocs.push({ end: word.value, strip: tokens.at(-2).value === '<<-' })
+    }
+    word = null
+  }
+  const operator = value => {
+    end()
+    tokens.push({ type: 'op', value })
+  }
+  const substitution = start => {
+    unsettled()
+    at = tokenize(source, start, powershell, home, true).end
+  }
+  // a variable after `$`: only the home directory is known.
+  const variable = () => {
+    const rest = source.slice(at + 1)
+    const known = powershell
+      ? /^(?:HOME|env:USERPROFILE|env:HOME)(?![\w:])/i.exec(rest)
+      : /^(?:HOME(?![\w])|\{HOME\})/.exec(rest)
+    if (known && home) {
+      add(home)
+      at += 1 + known[0].length
+      return
+    }
+    const name = (powershell ? /^(?:\{[^}]*\}|[A-Za-z_][\w:]*|[$?^_])/ : /^(?:\{[^}]*\}|[A-Za-z_]\w*|[0-9@*#?$!-])/).exec(rest)
+    if (!name) {
+      add('$')
+      at += 1
+      return
+    }
+    unsettled()
+    word.value += `$${name[0]}`
+    at += 1 + name[0].length
+  }
+  const escape = powershell ? '`' : '\\'
+
+  const doubleQuoted = () => {
+    add('', true)
+    at += 1
+    while (at < source.length) {
+      const char = source[at]
+      if (char === '"') {
+        if (powershell && source[at + 1] === '"') {
+          add('"')
+          at += 2
+          continue
+        }
+        at += 1
+        return
+      }
+      if (char === escape) {
+        const next = source[at + 1] ?? ''
+        if (next === '\n') at += 2
+        else if (powershell || '$`"\\'.includes(next)) {
+          add(next)
+          at += 2
+        } else {
+          add(char)
+          at += 1
+        }
+      } else if (char === '$' && source[at + 1] === '(') substitution(at + 2)
+      else if (char === '$') variable()
+      else if (char === '`') backquoted()
+      else {
+        add(char)
+        at += 1
+      }
+    }
+  }
+  const backquoted = () => {
+    unsettled()
+    at += 1
+    while (at < source.length && source[at] !== '`') at += source[at] === '\\' ? 2 : 1
+    at += 1
+  }
+  const singleQuoted = () => {
+    add('', true)
+    at += 1
+    while (at < source.length) {
+      if (source[at] === "'") {
+        if (powershell && source[at + 1] === "'") {
+          add("'")
+          at += 2
+          continue
+        }
+        at += 1
+        return
+      }
+      add(source[at])
+      at += 1
+    }
+  }
+  const heredocBodies = () => {
+    for (const { end: last, strip } of heredocs.splice(0)) {
+      while (at < source.length) {
+        const stop = source.indexOf('\n', at)
+        const line = source.slice(at, stop < 0 ? source.length : stop)
+        const text = strip ? line.replace(/^\t+/, '') : line
+        // a substitution may close on the delimiter's own line.
+        if (text === last || (text.startsWith(last) && text.slice(last.length).startsWith(')'))) {
+          at += line.length - text.length + last.length
+          if (source[at] === '\n') at += 1
+          break
+        }
+        at += line.length + 1
+      }
+    }
+  }
+
+  while (at < source.length) {
+    const char = source[at]
+    const next = source[at + 1] ?? ''
+    if (char === ' ' || char === '\t' || char === '\r') {
+      end()
+      at += 1
+    } else if (char === '\n') {
+      operator('\n')
+      at += 1
+      heredocBodies()
+    } else if (char === escape) {
+      if (next === '\n') {
+        end()
+        at += 2
+      } else if (next === '\r' && source[at + 2] === '\n') {
+        end()
+        at += 3
+      } else {
+        add(next, true)
+        at += 2
+      }
+    } else if (powershell && char === '<' && next === '#') {
+      const stop = source.indexOf('#>', at + 2)
+      at = stop < 0 ? source.length : stop + 2
+    } else if (powershell && char === '@' && (next === "'" || next === '"')) {
+      const stop = source.indexOf(`\n${next}@`, at + 2)
+      add('', true)
+      unsettled()
+      at = stop < 0 ? source.length : stop + 3
+    } else if (char === '#' && !word) {
+      const stop = source.indexOf('\n', at)
+      at = stop < 0 ? source.length : stop
+    } else if (char === "'") singleQuoted()
+    else if (char === '"') doubleQuoted()
+    else if (char === '`') backquoted()
+    else if (char === '$' && next === '(') substitution(at + 2)
+    else if (char === '$' && next === "'" && !powershell) {
+      at += 1
+      singleQuoted()
+      unsettled()
+    } else if (char === '$') variable()
+    else if ((char === '<' || char === '>') && next === '(' && !powershell) substitution(at + 2)
+    else if (char === '~' && !word && (/^[/\s;&|)]?$/.test(next) || (powershell && next === '\\')) && home) {
+      add(home)
+      at += 1
+    } else if (powershell && char === '*' && next === '>') {
+      at += 1
+    } else if (!powershell && char === '(' && next === '(' && !word) {
+      // arithmetic, whose `>` compares.
+      const stop = source.indexOf('))', at + 2)
+      at = stop < 0 ? source.length : stop + 2
+    } else if (powershell && (char === '{' || char === '}')) {
+      operator(char)
+      at += 1
+    } else if (powershell && char === ',') {
+      end()
+      at += 1
+    } else {
+      const found = OPERATORS.find(op => source.startsWith(op, at))
+      if (!found) {
+        add(char)
+        if ('*?['.includes(char)) word.dynamic = true
+        if (char === '{' && /^[^\s}]*(?:,|\.\.)[^\s}]*\}/.test(source.slice(at + 1))) word.dynamic = true
+        at += 1
+        continue
+      }
+      if (found === '(') depth += 1
+      if (found === ')') {
+        if (depth === 0 && nested) {
+          end()
+          return { tokens, end: at + 1 }
+        }
+        depth -= 1
+      }
+      // `2>` names a descriptor, not a word.
+      if (/^[<>]/.test(found) && word && !word.quoted && /^\d+$/.test(word.value)) word = null
+      operator(found)
+      at += found.length
+    }
+  }
+  end()
+  return { tokens, end: source.length }
+}
+
+const SEPARATORS = [';', '\n', '&', ';;']
+const JOINS = ['&&', '||', '|', '|&']
+const REDIRECTS = ['>', '>>', '>|', '&>', '&>>', '<>', '>&', '<', '<<', '<<-', '<<<', '<&']
+
+/** the simple commands of a script, with the groups around them. */
+function commandsOf(tokens) {
+  const items = []
+  let command = null
+  let join = null
+  const flush = () => {
+    if (command) items.push(command)
+    command = null
+  }
+  const current = () => (command ??= { words: [], redirects: [], join, next: null })
+  for (let at = 0; at < tokens.length; at += 1) {
+    const token = tokens[at]
+    if (token.type === 'word') {
+      // the braces of a POSIX group are words to the tokenizer.
+      if (!command && !token.quoted && (token.value === '{' || token.value === '}')) {
+        items.push({ group: token.value, join })
+        join = null
+      } else current().words.push(token)
+    } else if (REDIRECTS.includes(token.value)) {
+      // inside `[[ ]]` the angle brackets compare.
+      if (command?.words[0]?.value === '[[' && !command.words.some(word => word.value === ']]')) continue
+      const target = tokens[at + 1]?.type === 'word' ? tokens[at + 1] : null
+      if (target) at += 1
+      current().redirects.push({ op: token.value, target })
+    } else if (JOINS.includes(token.value) || SEPARATORS.includes(token.value)) {
+      // a newline after `&&` or `|` carries on.
+      if (token.value === '\n' && !command && JOINS.includes(join)) continue
+      if (command) command.next = token.value
+      else if (items.at(-1)?.group) items.at(-1).next = token.value
+      flush()
+      join = token.value
+    } else {
+      flush()
+      items.push({ group: token.value, join })
+      join = null
+    }
+  }
+  flush()
+  return items
+}
+
+/**
+ * marks what the text cannot settle: `skipped` commands may not have run, and
+ * `doubtful` ones may have failed although the script succeeded.
+ */
+function judge(items, powershell) {
+  let list = []
+  const close = () => {
+    const or = list.findIndex((command, at) => at > 0 && command.join === '||')
+    if (or >= 0) {
+      const first = list[or].words[0]?.value
+      // `cd dir || exit`: going on proves that the left side succeeded.
+      const guard = first === 'exit' || first === 'return' || list[or].guard
+      list.forEach((command, at) => {
+        if (at >= or) command.skipped = true
+        else if (!guard) command.doubtful = true
+      })
+    }
+    if (list.at(-1)?.next === '&') list.forEach(command => (command.doubtful = true))
+    list = []
+  }
+  // the groups that are open, each with whether its commands may not run.
+  const open = []
+  let control = 0
+  for (const [at, item] of items.entries()) {
+    if (item.group === '(' || item.group === '{') {
+      const guard = item.group === '{' && item.join === '||' && leaves(items, at)
+      if (guard) {
+        list.push({ words: [], join: '||', guard: true })
+        close()
+      }
+      // a body after `name()` is a definition, and PowerShell's blocks belong to
+      // `if`, a loop or a pipeline; `if ($?)` is its `&&`.
+      const isFunction = item.group === '{' && items[at - 1]?.group === ')' && items[at - 2]?.group === '('
+      const isBlock = powershell && item.group === '{' && !followsSuccess(items, at)
+      open.push(item.join === '||' || isFunction || isBlock)
+    } else if (item.group) open.pop()
+    if (item.group) continue
+
+    if (!['&&', '||', '|', '|&'].includes(item.join)) close()
+    let head = item.words[0]?.value
+    while (['then', 'do', 'else', 'elif', 'time'].includes(head)) {
+      item.words = item.words.slice(1)
+      head = item.words[0]?.value
+    }
+    if (!powershell) {
+      if (['if', 'while', 'until', 'for', 'case', 'select'].includes(head)) control += 1
+      if (control > 0) item.skipped = true
+      if (['fi', 'done', 'esac'].includes(head)) control -= 1
+    }
+    if (head === '!' || head === 'function' || open.includes(true)) item.skipped = true
+    list.push(item)
+  }
+  close()
+}
+
+/** whether the group that opens at `from` ends the script. */
+function leaves(items, from) {
+  let depth = 0
+  for (const item of items.slice(from)) {
+    if (item.group === '{') depth += 1
+    if (item.group === '}') depth -= 1
+    if (depth === 0) return false
+    const head = item.words?.[0]?.value
+    if (head === 'exit' || head === 'return') return true
+  }
+  return false
+}
+
+/** `if ($?) {` at `at`. */
+function followsSuccess(items, at) {
+  const [test, open, value, close] = items.slice(at - 4, at)
+  return at >= 4 && test.words?.[0]?.value.toLowerCase() === 'if' && open.group === '(' && value.words?.[0]?.value === '$?' && close.group === ')'
+}
+
+function commandName(value, powershell) {
+  const name = String(value).replaceAll('\\', '/').split('/').pop()
+  if (!powershell) return name.replace(/\.exe$/i, '')
+  return name.toLowerCase().replace(/\.(?:exe|cmd|ps1)$/, '')
+}
+
+/** the words without what only wraps the command: assignments, `env`, `timeout`. */
+function unwrap(words, powershell) {
+  let rest = words
+  let dir
+  for (;;) {
+    const head = rest[0]?.value
+    if (head === undefined) return { words: rest, dir }
+    if (powershell) {
+      if (head === '&' || head === '.') rest = rest.slice(1)
+      else if (head.startsWith('$') && rest[1]?.value === '=') rest = rest.slice(2)
+      else return { words: rest, dir }
+      continue
+    }
+    if (/^[A-Za-z_]\w*\+?=/.test(head)) {
+      rest = rest.slice(1)
+      continue
+    }
+    const name = commandName(head, false)
+    if (name === 'command' || name === 'builtin' || name === 'exec' || name === 'nohup') {
+      // `command -v` only looks a name up.
+      if (/^-[vV]$/.test(rest[1]?.value ?? '')) return { words: [], dir }
+      rest = rest.slice(1)
+    } else if (name === 'env') {
+      rest = rest.slice(1)
+      while (rest[0]) {
+        const value = rest[0].value
+        if (value === '-C' || value === '--chdir') {
+          dir = rest[1]
+          rest = rest.slice(2)
+        } else if (value === '-u' || value === '--unset') rest = rest.slice(2)
+        else if (value.startsWith('-') || /^[A-Za-z_]\w*=/.test(value)) rest = rest.slice(1)
+        else break
+      }
+    } else if (name === 'timeout' || name === 'nice' || name === 'stdbuf') {
+      rest = rest.slice(1)
+      while (rest[0]?.value.startsWith('-')) rest = rest.slice(/^-[nks]$/.test(rest[0].value) ? 2 : 1)
+      if (name === 'timeout') rest = rest.slice(1)
+    } else if (name === 'mise' && (rest[1]?.value === 'x' || rest[1]?.value === 'exec')) {
+      const dashes = rest.findIndex(word => word.value === '--')
+      if (dashes < 0) return { words: [], dir }
+      rest = rest.slice(dashes + 1)
+    } else return { words: rest, dir }
+  }
+}
+
+/** splits arguments into operands and flags; `valued` flags take the next word. */
+function parseArguments(args, valued = [], powershell = false) {
+  const operands = []
+  const flags = new Map()
+  let done = false
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]
+    const value = word.value
+    if (done || !value.startsWith('-') || value === '-') operands.push(word)
+    else if (value === '--') done = true
+    else {
+      const equals = value.indexOf('=')
+      const name = equals > 0 ? value.slice(0, equals) : value
+      const key = powershell ? name.toLowerCase() : name
+      if (equals > 0) flags.set(key, { ...word, value: value.slice(equals + 1) })
+      else if (valued.includes(key)) {
+        flags.set(key, args[at + 1] ?? null)
+        at += 1
+      } else if (!powershell && /^-[A-Za-z]{2,}$/.test(value)) {
+        // a cluster of short flags; the last may take the next word.
+        for (const letter of value.slice(1)) flags.set(`-${letter}`, null)
+        const last = `-${value.at(-1)}`
+        if (valued.includes(last)) {
+          flags.set(last, args[at + 1] ?? null)
+          at += 1
+        }
+      } else flags.set(key, null)
+    }
+  }
+  return { operands, flags, has: (...names) => names.some(name => flags.has(name)) }
+}
+
+const SEARCH_VALUES = ['-e', '-f', '-m', '-A', '-B', '-C', '--regexp', '--file', '--max-count', '--after-context', '--before-context', '--context']
+const READERS = {
+  cat: {},
+  head: { valued: ['-n', '-c', '--lines', '--bytes'] },
+  tail: { valued: ['-n', '-c', '--lines', '--bytes'] },
+  less: {},
+  bat: { valued: ['-l', '-r', '-H', '--language', '--line-range', '--highlight-line', '--style', '--theme', '--color', '--paging', '--wrap'] },
+  grep: { valued: SEARCH_VALUES, pattern: ['-e', '-f', '--regexp', '--file'] },
+  rg: {
+    valued: [...SEARCH_VALUES, '-g', '-t', '-T', '-M', '-E', '-r', '-j', '-d', '--glob', '--type', '--type-not', '--max-columns', '--max-depth', '--replace', '--color', '--sort'],
+    pattern: ['-e', '-f', '--regexp', '--file', '--files'],
+  },
+  sed: { valued: ['-e', '-f', '--expression', '--file'], pattern: ['-e', '-f', '--expression', '--file'] },
+  treemd: { valued: ['-s', '-q', '-o', '--section', '--query', '--select', '--output', '--theme'] },
+  'get-content': {
+    valued: ['-path', '-literalpath', '-totalcount', '-head', '-tail', '-first', '-last', '-encoding', '-filter', '-include', '-exclude', '-delimiter', '-readcount', '-stream', '-erroraction'],
+    paths: ['-path', '-literalpath'],
+  },
+}
+const POWERSHELL_ALIASES = { gc: 'get-content', cat: 'get-content', type: 'get-content', sc: 'set-content', ac: 'add-content', tee: 'tee-object', sl: 'set-location', cd: 'set-location', chdir: 'set-location', pushd: 'push-location', popd: 'pop-location' }
+const WRITERS = ['set-content', 'add-content', 'out-file', 'tee-object']
+
+/** the operands of a `sed`, with BSD's separate empty suffix left out. */
+function sedOperands(args) {
+  const inPlace = args.some(word => /^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
+  const at = args.findIndex(word => /^-[A-Za-z]*i$/.test(word.value))
+  const clean = at >= 0 && args[at + 1]?.value === '' ? args.toSpliced(at + 1, 1) : args
+  // `-i.bak` and `-ni` hold no other value, so they go whole.
+  const plain = clean.filter(word => !/^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
+  const parsed = parseArguments(plain, READERS.sed.valued)
+  const operands = parsed.has(...READERS.sed.pattern) ? parsed.operands : parsed.operands.slice(1)
+  return { inPlace, operands }
+}
+
+const GH_VALUES = {
+  create: ['-a', '-b', '-B', '-F', '-H', '-l', '-m', '-p', '-r', '-t', '-T', '-R', '--assignee', '--body', '--base', '--body-file', '--head', '--label', '--milestone', '--project', '--reviewer', '--title', '--template', '--repo', '--recover'],
+  ready: ['-R', '--repo'],
+  merge: ['-b', '-F', '-t', '-A', '-R', '--body', '--body-file', '--subject', '--author-email', '--match-head-commit', '--repo'],
+  diff: ['-R', '--repo', '--color', '-e', '--exclude'],
+  checkout: ['-R', '--repo', '-b', '--branch'],
+  review: ['-b', '-F', '-R', '--body', '--body-file', '--repo'],
+}
+
+function ghAction(args, dir) {
+  let rest = args
+  let repo
+  while (rest[0]?.value.startsWith('-')) {
+    const flag = rest[0].value
+    if (flag === '-R' || flag === '--repo') repo = rest[1]?.value
+    rest = rest.slice(flag === '-R' || flag === '--repo' ? 2 : 1)
+  }
+  let sub = rest[1]?.value
+  if (rest[0]?.value === 'co') {
+    sub = 'checkout'
+    rest = rest.slice(1)
+  } else if (rest[0]?.value === 'pr') rest = rest.slice(2)
+  else return null
+  if (sub === 'new') sub = 'create'
+  if (!Object.hasOwn(GH_VALUES, sub)) return null
+  const parsed = parseArguments(rest, GH_VALUES[sub])
+  if (parsed.has('--help')) return null
+  const named = parsed.flags.get('-R') ?? parsed.flags.get('--repo')
+  repo = named && !named.dynamic ? named.value : repo
+  const target = sub === 'create' ? undefined : parsed.operands[0]
+  const pr = prune({ target: target && !target.dynamic ? target.value : undefined, repo, dir: dir ?? undefined })
+  if (sub === 'create') {
+    if (parsed.has('-w', '--web', '--dry-run', '-h')) return null
+    const draft = parsed.flags.get('--draft')
+    return { op: 'pr_create', draft: parsed.has('-d', '--draft') && draft?.value !== 'false', pr }
+  }
+  if (sub === 'ready') return parsed.has('--undo') ? null : { op: 'pr_ready', pr }
+  // `--auto` waits for the requirements, so nothing says it merged.
+  if (sub === 'merge') return parsed.has('--auto', '--disable-auto', '-h') ? null : { op: 'pr_merge', pr }
+  if (sub === 'diff') return parsed.has('--name-only', '--web', '-w') ? null : { op: 'pr_read', pr }
+  if (sub === 'checkout') return { op: 'pr_read', pr }
+  const posts = parsed.has('-a', '-c', '-r', '--approve', '--comment', '--request-changes')
+  return posts ? { op: 'pr_read', pr } : null
+}
+
+function prune(object) {
+  return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined))
+}
+
+/** git's subcommand, with the directory that its global options move it to. */
+function gitCommand(args, dir, windows) {
+  let at = 0
+  let here = dir
+  while (at < args.length && args[at].value.startsWith('-')) {
+    const flag = args[at].value
+    if (flag === '-C') {
+      const to = args[at + 1]
+      here = to && !to.dynamic ? resolvePath(here, to.value, windows) : null
+      at += 2
+    } else at += ['-c', '--git-dir', '--work-tree', '--namespace', '--config-env'].includes(flag) ? 2 : 1
+  }
+  return { sub: args[at]?.value, args: args.slice(at + 1), dir: here }
+}
+
+/**
+ * what a script does that the rules need, in order:
+ * `{ op: 'commit' }`, `{ op: 'write', path, isDir }`, `{ op: 'open', path }`,
+ * `{ op: 'pr_create', draft, pr }` and `pr_ready`, `pr_merge`, `pr_read`.
+ * changes and pull requests are those that the script's success proves; files
+ * opened are those of commands that certainly ran. the rest is left out.
+ */
+export function shellActions(script, { shell = 'posix', cwd, env = environment() } = {}) {
+  const powershell = shell === 'powershell'
+  const windows = env.windows
+  const { tokens } = tokenize(String(script), 0, powershell, env.home)
+  const items = commandsOf(tokens)
+  judge(items, powershell)
+  const actions = []
+  const stack = []
+  let dir = cwd ? normalizePath(cwd, windows) : null
+  const locate = word => (word && !word.dynamic && word.value !== '' ? resolvePath(dir, word.value, windows) : null)
+
+  for (const item of items) {
+    if (item.group === '(') stack.push(dir)
+    if (item.group === ')') dir = stack.pop() ?? dir
+    if (!item.words) continue
+    const { skipped, doubtful } = item
+    if (skipped) {
+      if (/^(?:cd|set-location|pushd|push-location)$/i.test(item.words[0]?.value ?? '')) dir = null
+      continue
+    }
+    const sure = !doubtful
+    const piped = item.join === '|' || item.next === '|'
+    const write = (word, isDir = false) => {
+      const path = locate(word)
+      if (sure && path && !/^\/dev(?:\/|$)/.test(path) && !/(?:^|\/)(?:\$null|nul)$/i.test(word.value)) actions.push({ op: 'write', path, isDir })
+    }
+    for (const { op, target } of item.redirects) {
+      if (!target || !op.includes('>')) continue
+      // `2>&1` and `>&-` copy or close a descriptor.
+      if (op === '>&' && /^(?:\d+|-)$/.test(target.value)) continue
+      write(target)
+    }
+
+    const unwrapped = unwrap(item.words, powershell)
+    const [head, ...args] = unwrapped.words
+    if (!head || head.dynamic) continue
+    let name = commandName(head.value, powershell)
+    if (powershell) name = POWERSHELL_ALIASES[name] ?? name
+    const outer = dir
+    if (unwrapped.dir) dir = locate(unwrapped.dir)
+
+    if (name === 'cd' || name === 'pushd' || name === 'set-location' || name === 'push-location') {
+      if (!piped) {
+        const to = parseArguments(args, ['-path', '-literalpath'], powershell)
+        const word = to.operands[0] ?? to.flags.get('-path') ?? to.flags.get('-literalpath')
+        if (word) dir = sure ? locate(word) : null
+        else dir = sure && args.length === 0 && env.home ? env.home : null
+      }
+      continue
+    }
+    if (name === 'popd' || name === 'pop-location') dir = null
+    else if (name === 'git') {
+      const git = gitCommand(args, dir, windows)
+      const flags = parseArguments(git.args, ['-m', '-F', '-C', '-c', '--message', '--file', '--author', '--date', '--directory'])
+      if (git.sub === 'commit' && sure && !flags.has('--dry-run', '--help', '-h', '--short', '--porcelain')) {
+        actions.push(prune({ op: 'commit', dir: git.dir ?? undefined }))
+      }
+      if (git.sub === 'apply' && sure && git.dir && !flags.has('--check', '--stat', '--numstat', '--summary', '--cached', '--help')) {
+        actions.push({ op: 'write', path: git.dir, isDir: true })
+      }
+    } else if (name === 'gh') {
+      const action = ghAction(args, dir)
+      if (action && sure) actions.push(action)
+    } else if (name === 'tee') {
+      for (const word of parseArguments(args).operands) write(word)
+    } else if (name === 'patch' && !powershell) {
+      const flags = parseArguments(args, ['-d', '-i', '-p', '--directory', '--input'])
+      if (!flags.has('--dry-run', '--help')) {
+        const to = flags.flags.get('-d') ?? flags.flags.get('--directory')
+        write(to ?? { value: '.', dynamic: false }, true)
+      }
+    } else if (name === 'perl' && args.some(word => /^-[a-z0]*i/.test(word.value))) {
+      const flags = parseArguments(args, ['-e', '-E', '-I', '-M'])
+      const scripted = args.some(word => /^-[a-z0]*[eE]$/.test(word.value))
+      for (const word of flags.operands.slice(scripted ? 0 : 1)) write(word)
+    } else if (WRITERS.includes(name) && powershell) {
+      const flags = parseArguments(args, ['-path', '-filepath', '-literalpath', '-value', '-encoding', '-inputobject', '-variable', '-width'], true)
+      write(flags.flags.get('-path') ?? flags.flags.get('-filepath') ?? flags.flags.get('-literalpath') ?? flags.operands[0])
+    } else if (Object.hasOwn(READERS, name)) {
+      const reader = READERS[name]
+      let operands
+      if (name === 'sed') {
+        const sed = sedOperands(args)
+        if (sed.inPlace) for (const word of sed.operands) write(word)
+        operands = sed.operands
+      } else {
+        const parsed = parseArguments(args, reader.valued, powershell)
+        operands = reader.pattern && !parsed.has(...reader.pattern) ? parsed.operands.slice(1) : parsed.operands
+        for (const flag of reader.paths ?? []) {
+          if (parsed.flags.get(flag)) operands = [parsed.flags.get(flag), ...operands]
+        }
+      }
+      for (const word of operands) {
+        const path = locate(word)
+        if (path) actions.push({ op: 'open', path })
+      }
+    }
+    if (unwrapped.dir) dir = outer
+  }
+  return actions
+}
+
+// ------------------------------------------------------------ pull calls ----
+
+const PULL_URL = /https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/\d+/
+
+/** the pull request that a command or a call named, preferring its URL. */
+function pullRef(pr, output) {
+  const text = String(output ?? '')
+  const named = /(?:^|[\s(])([\w.-]+\/[\w.-]+)#(\d+)(?![\w#])/.exec(text)
+  const url = PULL_URL.exec(pr?.target ?? '')?.[0] ?? PULL_URL.exec(text)?.[0]
+  if (url && !(pr?.target && !url.endsWith(`/${pr.target}`) && /^\d+$/.test(pr.target))) return { target: url }
+  if (named && (!pr?.target || pr.target === named[2])) return { target: named[2], repo: named[1] }
+  return pr ?? {}
+}
+
+/** the argv that asks GitHub about `pr`; run it in `pr.dir` where that is set. */
+export function pullArgv(pr = {}) {
+  const target = pr.target && !String(pr.target).startsWith('-') ? [String(pr.target)] : []
+  const repo = pr.repo && !String(pr.repo).startsWith('-') ? ['--repo', String(pr.repo)] : []
+  return ['gh', 'pr', 'view', ...target, ...repo, '--json', 'state,mergedAt']
+}
+
+/** from gh's answer: merged before `at` (milliseconds); null where it says nothing. */
+export function mergedBefore(stdout, at) {
+  try {
+    const { state, mergedAt } = JSON.parse(stdout)
+    if (typeof state !== 'string') return null
+    return state === 'MERGED' && Date.parse(mergedAt) <= at
+  } catch {
+    return null
+  }
+}
+
+const CONNECTOR_REVIEWS = ['add_review_to_pr', 'create_pull_request_review', 'create_and_submit_pull_request_review', 'submit_pending_pull_request_review', 'pull_request_review_write']
+const CONNECTOR_DIFFS = ['get_pr_diff', 'fetch_pr_patch', 'get_pull_request_diff', 'get_pull_request_files']
+const CONNECTOR_MAY_DIFF = ['fetch_pr', 'get_pr_info']
+
+/** the GitHub tool of a connector call, or null for any other server's. */
+function githubTool(server, tool) {
+  const [prefix, ...rest] = String(tool).split('.')
+  if (prefix === 'github' && rest.length > 0) return rest.join('.')
+  return /github/i.test(server) ? String(tool) : null
+}
+
+/** the events of a connector call that succeeded; `output` is what it answered. */
+export function connectorEvents({ server, tool, args = {}, output = '', ok = true }) {
+  const name = githubTool(server, tool)
+  if (!ok || !name) return []
+  const number = args.pr_number ?? args.pullNumber ?? args.pull_number
+  const repo = args.repo_full_name ?? args.repository_full_name ?? (args.owner && args.repo ? `${args.owner}/${args.repo}` : undefined)
+  const given = prune({ target: number === undefined ? undefined : String(number), repo })
+  const event = (type, more = {}) => [{ type, pr: pullRef(given, output), ...more }]
+  if (name === 'create_pull_request') {
+    // the answer names the new pull request; its body may name others.
+    return event('pr_create', { draft: args.draft === true || args.draft === 'true' })
+  }
+  if (name === 'update_pull_request') return args.draft === false ? event('pr_ready') : []
+  if (name === 'mark_pull_request_ready_for_review') return event('pr_ready')
+  if (name === 'merge_pull_request') return event('pr_merge')
+  if (CONNECTOR_DIFFS.includes(name)) return event('pr_read')
+  if (name === 'pull_request_read') return /diff|files/.test(args.method ?? '') ? event('pr_read') : []
+  // these carry the diff only sometimes.
+  if (CONNECTOR_MAY_DIFF.includes(name)) return /@@ -\d/.test(output) ? event('pr_read') : []
+  if (CONNECTOR_REVIEWS.includes(name)) {
+    // without an action or event the review stays pending.
+    const posted = name === 'create_and_submit_pull_request_review' || name === 'submit_pending_pull_request_review' || args.method === 'submit_pending' || Boolean(args.action ?? args.event)
+    return posted ? event('pr_read') : []
+  }
+  return []
+}
+
+// -------------------------------------------------------------- adapters ----
+
+/**
+ * the events of a shell script. `ok` is that it succeeded and `ran` that it
+ * ran at all; `output` is what it printed. `skill_open {path}` names a file
+ * that a reader opened, a skill's or not.
+ */
+export async function shellEvents(script, { shell, cwd, env, exists, ok = true, ran = ok, output = '' }) {
+  const events = []
+  for (const action of shellActions(script, { shell, cwd, env })) {
+    if (action.op === 'open') {
+      if (ran) events.push({ type: 'skill_open', path: action.path })
+    } else if (!ok) continue
+    else if (action.op === 'commit') events.push({ type: 'change' })
+    else if (action.op === 'write') {
+      if (await isWorkFile(action.path, { exists, env, isDir: action.isDir })) events.push({ type: 'change' })
+    } else {
+      const pr = pullRef(action.pr, output)
+      events.push(prune({ type: action.op, draft: action.draft, pr }))
+    }
+  }
+  return events
+}
+
+const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
+
+/**
+ * Claude Code's adapter: a finished tool call to events. `call` is
+ * `{ tool, input, ok, ran, output, agentId }`. subagents and messages are not
+ * tool calls; their events are made where the mod sees them.
+ */
+export async function claudeToolEvents(call, { cwd, env, exists }) {
+  const { tool, input = {}, ok = true, ran = ok, output = '' } = call
+  let events = []
+  if (EDIT_TOOLS.includes(tool)) {
+    const file = input.file_path ?? input.notebook_path
+    const path = file ? resolvePath(cwd, file, env.windows) : null
+    if (ok && (await isWorkFile(path, { exists, env }))) events = [{ type: 'change' }]
+  } else if (tool === 'Read') {
+    const path = input.file_path ? resolvePath(cwd, input.file_path, env.windows) : null
+    if (ok && path) events = [{ type: 'skill_open', path }]
+  } else if (tool === 'Bash' || tool === 'PowerShell') {
+    const shell = tool === 'PowerShell' ? 'powershell' : 'posix'
+    events = await shellEvents(input.command ?? '', { shell, cwd, env, exists, ok, ran, output })
+  } else if (String(tool).startsWith('mcp__')) {
+    const [, server, ...name] = String(tool).split('__')
+    events = connectorEvents({ server, tool: name.join('__'), args: input, output, ok })
+  }
+  return call.agentId ? events.map(event => ({ ...event, thread: call.agentId })) : events
+}
+
+/** a Codex log's thread, from the payload of its first `session_meta` entry. */
+export function codexThreadMeta(payload = {}) {
+  const subagent = payload.source?.subagent
+  let origin = 'main'
+  if (subagent?.other === 'guardian' || payload.thread_source === 'guardian_review') origin = 'approval_review'
+  else if (subagent) origin = 'subagent'
+  return {
+    threadId: payload.id,
+    sessionId: payload.session_id ?? payload.id,
+    origin,
+    agentType: payload.agent_role ?? subagent?.thread_spawn?.agent_role ?? null,
+    historyStartOrdinal: payload.subagent_history_start_ordinal ?? null,
+    cwd: payload.cwd ?? null,
+  }
+}
+
+/** a subagent's copy of its parent's history, which is not its own work. */
+export function codexInherited(entry, meta) {
+  return meta.historyStartOrdinal !== null && entry.ordinal < meta.historyStartOrdinal
+}
+
+const CODEX_CALLS_LIMIT = 200
+
+function codexShell(command) {
+  if (!Array.isArray(command) || command.length === 0) return null
+  const name = commandName(command[0], true)
+  if (['zsh', 'bash', 'sh'].includes(name)) {
+    const at = command.findIndex((part, index) => index > 0 && /^-[a-z]*c$/.test(part))
+    return at > 0 ? { shell: 'posix', script: command[at + 1] ?? '' } : null
+  }
+  if (name === 'pwsh' || name === 'powershell') {
+    const at = command.findIndex((part, index) => index > 0 && /^-(?:c|command)$/i.test(part))
+    return at > 0 ? { shell: 'powershell', script: command.slice(at + 1).join(' ') } : null
+  }
+  // no shell: the words are the command, so each is quoted.
+  return { shell: 'posix', script: command.map(part => `'${String(part).replaceAll("'", "'\\''")}'`).join(' ') }
+}
+
+function textOf(content) {
+  return (content ?? []).map(part => part?.text ?? '').join('')
+}
+
+/**
+ * Codex's adapter: one log entry to events, each with `at` in milliseconds and,
+ * outside the main thread, `thread`. merge the entries of a session's logs by
+ * time before applying them. `calls` is a plain object that the caller keeps
+ * per log, and `agentTypeOf` gives a subagent's type from its own log.
+ */
+export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf }) {
+  if (codexInherited(entry, meta)) return []
+  const payload = entry.payload ?? {}
+  const at = Date.parse(entry.timestamp)
+  const stamp = events => events.map(event => prune({ ...event, at, thread: meta.origin === 'main' ? undefined : meta.threadId }))
+
+  if (entry.type === 'response_item') {
+    if (payload.type === 'function_call') {
+      calls[payload.call_id] = payload.name
+      const known = Object.keys(calls)
+      if (known.length > CODEX_CALLS_LIMIT) delete calls[known[0]]
+      return []
+    }
+    // a skill that Codex inserts itself.
+    if (payload.type !== 'message' || payload.role !== 'user') return []
+    const paths = (payload.content ?? []).map(part => /^<skill>\s*<name>[^<\n]*<\/name>\s*<path>([^<\n]+)<\/path>/.exec(part?.text ?? '')?.[1])
+    return stamp(paths.filter(Boolean).map(path => ({ type: 'skill_open', path: normalizePath(path, env.windows) })))
+  }
+  if (entry.type !== 'event_msg' || payload.type !== 'item_completed') return []
+  const item = payload.item ?? {}
+  const events = []
+
+  if (item.type === 'CommandExecution') {
+    const run = codexShell(item.command)
+    if (run) {
+      const ran = Number.isInteger(item.exit_code)
+      const ok = item.status === 'completed' && item.exit_code === 0
+      events.push(...(await shellEvents(run.script, { shell: run.shell, cwd: item.cwd, env, exists, ok, ran, output: item.aggregated_output })))
+    }
+  } else if (item.type === 'FileChange' && item.status === 'completed') {
+    for (const [file, change] of Object.entries(item.changes ?? {})) {
+      const path = resolvePath(meta.cwd, change?.move_path ?? file, env.windows)
+      if (await isWorkFile(path, { exists, env })) {
+        events.push({ type: 'change' })
+        break
+      }
+    }
+  } else if (item.type === 'McpToolCall') {
+    const ok = item.status === 'completed' && !item.result?.isError
+    // the address of what was made or changed comes first; a body may name others.
+    const output = `${item.result?.structuredContent?.url ?? ''} ${textOf(item.result?.content)}`
+    events.push(...connectorEvents({ server: item.server, tool: item.tool, args: item.arguments ?? {}, output, ok }))
+  } else if (item.type === 'SubAgentActivity') {
+    // a message without a turn is no new task.
+    if (item.kind === 'started' || (item.kind === 'interacted' && calls[item.id] === 'followup_task')) {
+      const agentType = await agentTypeOf(item.agent_thread_id)
+      return [{ type: 'subagent_task', thread: item.agent_thread_id, agentType, at }]
+    }
+  } else if (item.type === 'UserMessage') {
+    for (const part of item.content ?? []) {
+      if (part?.type === 'skill' && part.path) events.push({ type: 'skill_open', path: normalizePath(part.path, env.windows) })
+    }
+    if (meta.origin === 'main' && isPersonMessage({ text: textOf(item.content) })) events.push({ type: 'message' })
+  }
+  // an approval review reads and runs things to judge them: none of it moves a phase.
+  return stamp(meta.origin === 'approval_review' ? events.filter(event => event.type === 'skill_open') : events)
+}
+
+// ---------------------------------------------------------------- skills ----
+
+const SKILL_FOLDERS = ['.agents', '.claude', '.codex']
+
+async function isSkillRoot(parts, at, { exists, env }) {
+  const root = parts.slice(0, at + 1).join('/')
+  const holder = parts.slice(0, at).join('/')
+  const base = parts.slice(0, at - 1).join('/')
+  if (SKILL_FOLDERS.includes(parts[at - 1])) {
+    if (within(base || '/', env.home, env.windows) && base.length === env.home.length) return true
+    if (await exists(`${base}/.git`)) return true
+  }
+  if (root === `${env.claudeHome}/skills` || root === `${env.codexHome}/skills`) return true
+  if ([env.claudeHome, env.codexHome].some(dir => within(root, `${dir}/plugins`, env.windows))) return true
+  return (await exists(`${holder}/.claude-plugin/plugin.json`)) || (await exists(`${holder}/.codex-plugin/plugin.json`))
+}
+
+/**
+ * `{ skillName, fileKind, fileName, skillDir }` for an absolute path of a
+ * skill's Markdown file that exists, else null.
+ */
+export async function classifySkillFile(path, { exists, env }) {
+  if (!path || !isAbsolute(path) || !/\.md$/i.test(path)) return null
+  const parts = path.split('/')
+  for (let at = 1; at < parts.length - 2; at += 1) {
+    if (parts[at] !== 'skills' || !(await isSkillRoot(parts, at, { exists, env }))) continue
+    for (let end = parts.length - 1; end > at + 1; end -= 1) {
+      const skillDir = parts.slice(0, end).join('/')
+      if (!(await exists(`${skillDir}/SKILL.md`))) continue
+      if (!(await exists(path))) return null
+      return {
+        skillName: parts[end - 1],
+        fileKind: path === `${skillDir}/SKILL.md` ? 'body' : 'reference',
+        fileName: parts.at(-1),
+        skillDir,
+      }
+    }
+  }
+  return null
+}
+
+const REFERENCE_DEPTH = 5
+
+/**
+ * the skill's reference files in total. `list` gives a folder's entries as
+ * `{ name, kind: 'file' | 'dir', size }`, links followed.
+ */
+export async function referenceTotals(skillDir, { list }) {
+  let count = 0
+  let bytes = 0
+  const walk = async (dir, depth) => {
+    const entries = await list(dir)
+    // a folder with its own SKILL.md is another skill.
+    if (depth > 0 && entries.some(entry => entry.name === 'SKILL.md')) return
+    for (const entry of entries) {
+      if (entry.kind === 'dir' && depth < REFERENCE_DEPTH && entry.name !== 'node_modules') await walk(`${dir}/${entry.name}`, depth + 1)
+      else if (entry.kind === 'file' && /\.md$/i.test(entry.name) && entry.name !== 'SKILL.md') {
+        count += 1
+        bytes += entry.size
+      }
+    }
+  }
+  await walk(skillDir, 0)
+  return { count, bytes }
+}
+
+/** a short, stable ID for what the parts name; no path leaves through it. */
+export function hashId(...parts) {
+  const text = JSON.stringify(parts)
+  let first = 0xdeadbeef
+  let second = 0x41c6ce57
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at)
+    first = Math.imul(first ^ code, 2654435761)
+    second = Math.imul(second ^ code, 1597334677)
+  }
+  first = Math.imul(first ^ (first >>> 16), 2246822507) ^ Math.imul(second ^ (second >>> 13), 3266489909)
+  second = Math.imul(second ^ (second >>> 16), 2246822507) ^ Math.imul(first ^ (first >>> 13), 3266489909)
+  return [second, first].map(half => (half >>> 0).toString(16).padStart(8, '0')).join('')
+}
+
+/** one thread, one file, between two compactions: counted once. */
+export function skillKey({ session, thread, file, compactions = 0 }) {
+  return `skill:${hashId(session, thread, file, compactions)}`
+}
+
+// -------------------------------------------------------------- records ----
+
+/** the lowercased last segment of a remote URL without ".git"; "" for a local path. */
+export function repositoryName(remote) {
+  const url = String(remote ?? '').trim().replace(/\/+$/, '')
+  if (url === '' || /^(?:[/.~]|file:)/.test(url)) return ''
+  if (url.includes('://') ? !/^[^:]+:\/\/[^/]*\//.test(url) : !/^[^/:]{2,}:/.test(url)) return ''
+  const name = url.split(/[/:]/).pop().toLowerCase().replace(/\.git$/, '')
+  return /^[a-z0-9_.-]{1,100}$/.test(name) && /[a-z0-9]/.test(name) ? name : ''
+}
+
+/** an OTLP/JSON log request of one record; empty values are left out. */
+export function logRequest(event, fields, at) {
+  const attributes = Object.entries({ 'event.name': event, ...fields })
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([key, value]) => ({
+      key,
+      value: Number.isInteger(value) ? { intValue: String(value) } : typeof value === 'number' ? { doubleValue: value } : { stringValue: String(value) },
+    }))
+  const record = { timeUnixNano: `${Math.trunc(at)}000000`, attributes }
+  const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'agent-usage-sender' } }] }
+  return { resourceLogs: [{ resource, scopeLogs: [{ logRecords: [record] }] }] }
+}
+
+/** the loopback address that records go to; the override is digits only. */
+export function logsUrl(port) {
+  return `http://127.0.0.1:${/^\d{1,5}$/.test(port ?? '') ? port : '43180'}/v1/logs`
+}

@@ -1,0 +1,799 @@
+// the phase rule, both adapters and the skill rules, with synthetic data only:
+//   node --test tests/agent-usage/core.test.mjs
+
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+
+import * as core from '../../config/.chezmoitemplates/agent-usage-core.mjs'
+
+const HOME = '/home/u'
+const REPO = '/home/u/code/repo'
+const AT = Date.parse('2026-01-02T03:04:05.000Z')
+
+const FILES = new Set([
+  `${REPO}/.git`,
+  `${HOME}/.claude/projects/p/.git`,
+  '/private/tmp/scratch/.git',
+])
+const env = core.environment({ home: HOME, temporary: ['/var/folders/x/T/'] })
+const exists = async path => FILES.has(path)
+
+// ------------------------------------------------------------- the tools ----
+
+/** each tool's own form of what a session does, turned into events by its adapter. */
+function claude() {
+  const ctx = { cwd: REPO, env, exists }
+  const call = (tool, input, { thread, ok = true, output = '' } = {}) =>
+    core.claudeToolEvents({ tool, input, ok, ran: ok, output, agentId: thread }, ctx)
+  return {
+    name: 'Claude Code',
+    edit: (path, options) => call('Edit', { file_path: path, old_string: 'a', new_string: 'b' }, options),
+    shell: (command, options) => call('Bash', { command }, options),
+    // the mod makes this one from `agent.spawn`.
+    agent: async (agentType, thread) => [{ type: 'subagent_task', thread, agentType }],
+    message: async (text, origin = { kind: 'composer' }) =>
+      core.isPersonMessage({ text, origin }) ? [{ type: 'message', at: AT }] : [],
+    notification: () => ({ text: 'the build finished', origin: { kind: 'task-notification' } }),
+    agentMessage: () => ({ text: 'a finding', origin: { kind: 'peer' } }),
+    createPull: (draft, options) =>
+      call('mcp__github__create_pull_request', { owner: 'o', repo: 'r', title: 't', head: 'b', base: 'main', draft }, options),
+    readyPull: options => call('mcp__github__update_pull_request', { owner: 'o', repo: 'r', pullNumber: 7, draft: false }, options),
+    mergePull: options => call('mcp__claude_ai_GitHub__merge_pull_request', { owner: 'o', repo: 'r', pullNumber: 7 }, options),
+    diffPull: options => call('mcp__github__pull_request_read', { owner: 'o', repo: 'r', pullNumber: 7, method: 'get_diff' }, options),
+    reviewPull: options => call('mcp__github__pull_request_review_write', { owner: 'o', repo: 'r', pullNumber: 7, method: 'create', event: 'COMMENT' }, options),
+  }
+}
+
+/** an `item_completed` entry as codex-cli 0.179.0 writes it, with invented values. */
+function item(value, { ordinal = 10, at = AT, thread = 'thread-main' } = {}) {
+  return {
+    timestamp: new Date(at).toISOString(),
+    ordinal,
+    type: 'event_msg',
+    payload: {
+      type: 'item_completed',
+      thread_id: thread,
+      turn_id: 'turn-1',
+      item: value,
+      started_at_ms: at - 5,
+      completed_at_ms: at,
+    },
+  }
+}
+
+const commandItem = (script, { exit = 0, cwd = REPO, command } = {}) => ({
+  type: 'CommandExecution',
+  id: 'exec-1',
+  process_id: '12345',
+  command: command ?? ['/bin/zsh', '-lc', script],
+  cwd,
+  parsed_cmd: [{ type: 'unknown', cmd: script }],
+  source: 'unified_exec_startup',
+  status: exit === 0 ? 'completed' : 'failed',
+  aggregated_output: '',
+  exit_code: exit,
+  duration: { secs: 0, nanos: 1000 },
+})
+
+const connectorItem = (tool, args, { ok = true, structured, text = 'Action completed' } = {}) => ({
+  type: 'McpToolCall',
+  id: 'call-1',
+  server: 'codex_apps',
+  tool,
+  arguments: args,
+  readOnlyHint: false,
+  status: ok ? 'completed' : 'failed',
+  result: { content: [{ type: 'text', text }], structuredContent: structured, isError: !ok },
+  duration: { secs: 0, nanos: 1000 },
+})
+
+const changeItem = (path, { status = 'completed', type = 'update' } = {}) => ({
+  type: 'FileChange',
+  id: 'call-2',
+  changes: { [path]: { type, content: 'x' } },
+  status,
+  stdout: 'Success',
+  stderr: '',
+})
+
+const userItem = text => ({ type: 'UserMessage', id: 'user-1', content: [{ type: 'text', text, text_elements: [] }] })
+
+const activityItem = (kind, thread) => ({
+  type: 'SubAgentActivity',
+  model: 'gpt-synthetic',
+  reasoning_effort: 'high',
+  id: 'call-3',
+  kind,
+  agent_thread_id: thread,
+  agent_path: '/root/task',
+})
+
+const mainMeta = core.codexThreadMeta({
+  id: 'thread-main',
+  session_id: 'thread-main',
+  source: 'exec',
+  thread_source: 'user',
+  cwd: REPO,
+})
+
+function subagentMeta(id, role) {
+  return core.codexThreadMeta({
+    id,
+    session_id: 'thread-main',
+    parent_thread_id: 'thread-main',
+    source: { subagent: { thread_spawn: { parent_thread_id: 'thread-main', depth: 1, agent_path: '/root/x', agent_nickname: 'N', agent_role: role } } },
+    thread_source: 'subagent',
+    agent_role: role ?? undefined,
+    cwd: REPO,
+    subagent_history_start_ordinal: 5,
+  })
+}
+
+const approvalMeta = core.codexThreadMeta({
+  id: 'thread-guard',
+  session_id: 'thread-main',
+  source: { subagent: { other: 'guardian' } },
+  thread_source: 'guardian_review',
+  cwd: REPO,
+})
+
+function codex() {
+  const types = new Map()
+  const calls = new Map()
+  const metaOf = thread => (thread ? subagentMeta(thread, types.get(thread)) : mainMeta)
+  const read = (value, thread) => {
+    const meta = metaOf(thread)
+    if (!calls.has(meta.threadId)) calls.set(meta.threadId, {})
+    return core.codexEvents(item(value, { thread: meta.threadId }), {
+      meta,
+      calls: calls.get(meta.threadId),
+      env,
+      exists,
+      agentTypeOf: async id => types.get(id) ?? null,
+    })
+  }
+  const pull = { pr_number: 7, repository_full_name: 'o/r' }
+  return {
+    name: 'Codex',
+    edit: (path, { thread, ok = true } = {}) => read(changeItem(path, { status: ok ? 'completed' : 'failed' }), thread),
+    shell: (command, { thread, ok = true } = {}) => read(commandItem(command, { exit: ok ? 0 : 1 }), thread),
+    agent: async (agentType, thread) => {
+      types.set(thread, agentType)
+      return read(activityItem('started', thread))
+    },
+    message: text => read(userItem(text)),
+    notification: () => ({ text: '<task-notification>\n<task-id>1</task-id>' }),
+    agentMessage: () => ({ text: '[child-session report block 3] done, #1, nothing' }),
+    createPull: (draft, { thread } = {}) =>
+      read(connectorItem('github.create_pull_request', { repository_full_name: 'o/r', title: 't', head_branch: 'b', base_branch: 'main', draft }, { structured: { url: 'https://github.com/o/r/pull/7', number: 7 } }), thread),
+    readyPull: ({ thread } = {}) => read(connectorItem('github.mark_pull_request_ready_for_review', pull), thread),
+    mergePull: ({ thread } = {}) => read(connectorItem('github.merge_pull_request', pull), thread),
+    diffPull: ({ thread } = {}) => read(connectorItem('github.get_pr_diff', { pr_number: 7, repo_full_name: 'o/r' }), thread),
+    reviewPull: ({ thread } = {}) => read(connectorItem('github.add_review_to_pr', { ...pull, action: 'COMMENT', review: 'r' }), thread),
+  }
+}
+
+/** one session: events go through the rule as they come. */
+function session(tool) {
+  let state = core.initialState()
+  const apply = async events => {
+    for (const event of await events) state = core.step(state, event)
+  }
+  return {
+    edit: (path = `${REPO}/src/a.ts`, options) => apply(tool.edit(path, options)),
+    shell: (command, options) => apply(tool.shell(command, options)),
+    agent: (type, thread) => apply(tool.agent(type, thread)),
+    message: (text = 'please go on', origin) => apply(tool.message(text, origin)),
+    notification: () => apply(tool.message(tool.notification().text, tool.notification().origin)),
+    agentMessage: () => apply(tool.message(tool.agentMessage().text, tool.agentMessage().origin)),
+    createPull: (draft, options) => apply(tool.createPull(draft, options)),
+    readyPull: options => apply(tool.readyPull(options)),
+    mergePull: options => apply(tool.mergePull(options)),
+    diffPull: options => apply(tool.diffPull(options)),
+    reviewPull: options => apply(tool.reviewPull(options)),
+    clear: () => apply([{ type: 'clear' }]),
+    answer: merged => apply([{ type: 'merge_answer', id: core.pendingQuestion(state)?.id, merged }]),
+    get state() {
+      return state
+    },
+    set state(value) {
+      state = value
+    },
+    get phase() {
+      return core.phaseOf(state)
+    },
+    of: thread => core.phaseOf(state, thread),
+    get question() {
+      return core.pendingQuestion(state)
+    },
+  }
+}
+
+const PLAN = 'planning_research'
+const IMPL = 'implementation'
+const REVIEW = 'review'
+const DELIVERY = 'delivery'
+
+for (const make of [claude, codex]) {
+  describe(`phases from ${make().name}'s own events`, () => {
+    const start = () => session(make())
+
+    test('the main conversation starts in planning', () => {
+      assert.equal(start().phase, PLAN)
+    })
+
+    test('a change is an edit inside a work tree', async () => {
+      const s = start()
+      await s.edit()
+      assert.equal(s.phase, IMPL)
+    })
+
+    test('an edit outside a repository, in a temporary folder or in memory moves nothing', async () => {
+      const s = start()
+      await s.edit('/home/u/notes.txt')
+      await s.edit('/private/tmp/scratch/a.ts')
+      await s.edit('/var/folders/x/T/a.ts')
+      await s.edit('/home/u/.claude/projects/p/memory/note.md')
+      await s.edit(`${REPO}/.git/info/exclude`)
+      assert.equal(s.phase, PLAN)
+    })
+
+    test('a failed edit or command moves nothing', async () => {
+      const s = start()
+      await s.edit(undefined, { ok: false })
+      await s.shell('git commit -m x', { ok: false })
+      await s.shell('echo a > src/a.ts', { ok: false })
+      assert.equal(s.phase, PLAN)
+    })
+
+    for (const command of [
+      "sed -i 's/a/b/' src/a.ts",
+      'printf x | tee src/a.ts',
+      'cat > src/a.ts <<EOF\nx\nEOF',
+      'git apply ../fix.diff',
+      'git add -A && git commit -m "$(cat <<\'EOF\'\nfix: it\n\nbody\nEOF\n)"',
+    ]) {
+      test(`a shell change: ${command.split('\n')[0]}`, async () => {
+        const s = start()
+        await s.shell(command)
+        assert.equal(s.phase, IMPL)
+      })
+    }
+
+    test('commands that only look, or write elsewhere, move nothing', async () => {
+      const s = start()
+      for (const command of [
+        'git status && git diff',
+        'echo "git commit -m x > src/a.ts"',
+        "cat <<'EOF'\ngit commit -m x\nEOF",
+        'npm test 2>&1 > /tmp/out.log',
+        'echo x > /dev/null',
+        'git commit --dry-run -m x',
+        'sed -n 1,5p src/a.ts',
+        'python3 build.py',
+        'git commit -m x || echo failed',
+        'if false; then git commit -m x; fi',
+      ]) {
+        await s.shell(command)
+        assert.equal(s.phase, PLAN, command)
+      }
+    })
+
+    test('an implementer starting is implementation', async () => {
+      const s = start()
+      await s.agent('implementer', 'a1')
+      assert.equal(s.phase, IMPL)
+      assert.equal(s.of('a1'), IMPL)
+    })
+
+    test('a reviewer from implementation is review, and a fix goes back', async () => {
+      const s = start()
+      await s.edit()
+      await s.agent('reviewer', 'r1')
+      assert.equal(s.phase, REVIEW)
+      await s.edit()
+      assert.equal(s.phase, IMPL)
+      assert.equal(s.of('r1'), REVIEW)
+    })
+
+    test('a reviewer during planning counts as planning', async () => {
+      const s = start()
+      await s.agent('reviewer', 'r1')
+      assert.equal(s.phase, PLAN)
+      assert.equal(s.of('r1'), PLAN)
+      await s.edit()
+      assert.equal(s.of('r1'), PLAN)
+    })
+
+    test('a plan review that reads no pull request stays planning', async () => {
+      const s = start()
+      await s.agent('reviewer', 'r1')
+      await s.shell('cat plan.md && git log --oneline', { thread: 'r1' })
+      assert.equal(s.phase, PLAN)
+      assert.equal(s.of('r1'), PLAN)
+    })
+
+    test('a subagent that gets a new task takes the phase of that moment', async () => {
+      const s = start()
+      await s.agent('investigator', 'i1')
+      await s.edit()
+      assert.equal(s.of('i1'), PLAN)
+      await s.agent('investigator', 'i1')
+      assert.equal(s.of('i1'), IMPL)
+    })
+
+    test('a change by a subagent moves the main conversation too', async () => {
+      const s = start()
+      await s.agent('general-purpose', 'g1')
+      await s.edit(undefined, { thread: 'g1' })
+      assert.equal(s.phase, IMPL)
+      assert.equal(s.of('g1'), PLAN)
+    })
+
+    test('a draft pull request is review, from implementation only', async () => {
+      for (const create of [s => s.shell('gh pr create --draft --title t --body b'), s => s.createPull(true)]) {
+        const early = start()
+        await create(early)
+        assert.equal(early.phase, PLAN)
+        const s = start()
+        await s.edit()
+        await create(s)
+        assert.equal(s.phase, REVIEW)
+      }
+    })
+
+    test('a pull request created ready, marked ready or merged is delivery', async () => {
+      for (const deliver of [
+        s => s.shell('gh pr create --title t --body b'),
+        s => s.createPull(false),
+        s => s.shell('gh pr ready 7'),
+        s => s.readyPull(),
+        s => s.shell('gh pr merge 7 --squash --delete-branch'),
+        s => s.mergePull(),
+      ]) {
+        const s = start()
+        await s.edit()
+        await deliver(s)
+        assert.equal(s.phase, DELIVERY)
+        const reviewed = start()
+        await reviewed.edit()
+        await reviewed.shell('gh pr create -d -t t -b b')
+        await deliver(reviewed)
+        assert.equal(reviewed.phase, DELIVERY)
+      }
+    })
+
+    test('turning a pull request back to draft, or asking for auto-merge, moves nothing', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7 --undo')
+      await s.shell('gh pr merge 7 --auto --squash')
+      assert.equal(s.phase, IMPL)
+    })
+
+    for (const [name, read] of [
+      ['reads the diff', s => s.shell('gh pr diff 7')],
+      ['checks it out', s => s.shell('gh pr checkout 7')],
+      ['posts a review', s => s.shell('gh pr review 7 --comment --body ok')],
+      ['reads the diff by connector', s => s.diffPull()],
+      ['posts a review by connector', s => s.reviewPull()],
+    ]) {
+      test(`a session that only reviews: it ${name}`, async () => {
+        const s = start()
+        await read(s)
+        assert.equal(s.phase, REVIEW)
+      })
+    }
+
+    test('a subagent that reads a diff moves the main conversation and counts as review', async () => {
+      const s = start()
+      await s.agent('general-purpose', 'g1')
+      await s.diffPull({ thread: 'g1' })
+      assert.equal(s.phase, REVIEW)
+      assert.equal(s.of('g1'), REVIEW)
+    })
+
+    test('reading a diff during implementation leaves the main conversation', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr diff 7')
+      assert.equal(s.phase, IMPL)
+    })
+
+    test('after a merge by the agent the next message starts planning, unasked', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.shell('gh pr merge 7 --squash')
+      await s.message()
+      assert.equal(s.question, null)
+      assert.equal(s.phase, PLAN)
+    })
+
+    test('after a person merged, the first message stays delivery and the next plans', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.message()
+      assert.equal(s.question.at, AT)
+      assert.equal(s.question.pr.target, '7')
+      assert.equal(s.phase, DELIVERY)
+      await s.answer(true)
+      assert.equal(s.phase, DELIVERY)
+      await s.message()
+      assert.equal(s.question, null)
+      assert.equal(s.phase, PLAN)
+    })
+
+    for (const [name, merged] of [['not merged', false], ['GitHub did not answer', null]]) {
+      test(`the message after a delivery plans when ${name}`, async () => {
+        const s = start()
+        await s.edit()
+        await s.createPull(false)
+        await s.message()
+        await s.answer(merged)
+        assert.equal(s.phase, PLAN)
+        await s.message()
+        assert.equal(s.question, null)
+      })
+    }
+
+    test('a second message before the answer plans, and the late answer is dropped', async () => {
+      const s = start()
+      await s.edit()
+      await s.readyPull()
+      await s.message()
+      const asked = s.question
+      await s.message()
+      assert.equal(s.phase, PLAN)
+      s.state = core.step(s.state, { type: 'merge_answer', id: asked.id, merged: true })
+      assert.equal(s.phase, PLAN)
+    })
+
+    test('what happens while GitHub is asked counts from the answer', async () => {
+      const s = start()
+      await s.edit()
+      await s.readyPull()
+      await s.message()
+      await s.shell('gh pr diff 7')
+      await s.answer(false)
+      assert.equal(s.phase, REVIEW)
+      const edited = start()
+      await edited.edit()
+      await edited.readyPull()
+      await edited.message()
+      await edited.edit()
+      await edited.answer(true)
+      assert.equal(edited.phase, IMPL)
+    })
+
+    test("a notification and an agent's message after delivery start nothing", async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.notification()
+      await s.agentMessage()
+      assert.equal(s.question, null)
+      assert.equal(s.phase, DELIVERY)
+    })
+
+    test("a fix after delivery, then a person's message, starts planning", async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.edit()
+      assert.equal(s.phase, IMPL)
+      await s.message()
+      await s.answer(false)
+      assert.equal(s.phase, PLAN)
+    })
+
+    test('a message without a delivery changes nothing', async () => {
+      const s = start()
+      await s.edit()
+      await s.message()
+      assert.equal(s.phase, IMPL)
+    })
+
+    test('/clear starts over', async () => {
+      const s = start()
+      await s.edit()
+      await s.shell('gh pr ready 7')
+      await s.clear()
+      assert.equal(s.phase, PLAN)
+      await s.message()
+      assert.equal(s.question, null)
+    })
+
+    test('a resumed session goes on where it was', async () => {
+      const s = start()
+      await s.edit()
+      await s.agent('reviewer', 'r1')
+      await s.shell('gh pr ready 7')
+      const resumed = session(make())
+      resumed.state = JSON.parse(JSON.stringify(s.state))
+      assert.equal(resumed.phase, DELIVERY)
+      assert.equal(resumed.of('r1'), REVIEW)
+      await resumed.message()
+      assert.equal(resumed.question.pr.target, '7')
+    })
+
+    test('a request whose record comes after its tool calls keeps the phase it was sent in', async () => {
+      const s = start()
+      const record = thread => {
+        const phase = core.requestPhase(s.state, thread)
+        s.state = core.step(s.state, { type: 'request', thread })
+        return phase
+      }
+      await s.edit()
+      assert.equal(record(), PLAN, 'the request that makes the first edit')
+      assert.equal(record(), IMPL)
+      await s.shell('gh pr ready 7')
+      assert.equal(record(), IMPL, 'the request that makes it ready')
+      assert.equal(record(), DELIVERY)
+      await s.message()
+      await s.answer(false)
+      await s.edit()
+      assert.equal(record(), PLAN, 'the first request after the message')
+      await s.agent('reviewer', 'r1')
+      await s.diffPull({ thread: 'r1' })
+      assert.equal(record('r1'), REVIEW, 'a reviewer keeps the phase of its task')
+    })
+  })
+}
+
+// ------------------------------------------------------------ one adapter ----
+
+describe("Codex's log", () => {
+  const read = (entry, meta = mainMeta, calls = {}, agentTypeOf = async () => null) =>
+    core.codexEvents(entry, { meta, calls, env, exists, agentTypeOf })
+
+  test('events carry the time, and a thread outside the main one', async () => {
+    assert.deepEqual(await read(item(commandItem('git commit -m x'))), [{ type: 'change', at: AT }])
+    assert.deepEqual(await read(item(commandItem('git commit -m x')), subagentMeta('t2', 'implementer')), [
+      { type: 'change', at: AT, thread: 't2' },
+    ])
+  })
+
+  test('the thread of a log comes from its first entry', () => {
+    assert.equal(mainMeta.origin, 'main')
+    assert.equal(subagentMeta('t2', 'reviewer').origin, 'subagent')
+    assert.equal(subagentMeta('t2', 'reviewer').agentType, 'reviewer')
+    assert.equal(subagentMeta('t2', null).agentType, null)
+    assert.equal(approvalMeta.origin, 'approval_review')
+    assert.equal(approvalMeta.sessionId, 'thread-main')
+  })
+
+  test("a subagent's copy of its parent's history is not read", async () => {
+    const meta = subagentMeta('t2', 'reviewer')
+    assert.deepEqual(await read(item(commandItem('git commit -m x'), { ordinal: 4 }), meta), [])
+  })
+
+  test("an approval review's own commands move nothing", async () => {
+    assert.deepEqual(await read(item(commandItem('git commit -m x')), approvalMeta), [])
+    assert.equal((await read(item(commandItem('cat a/SKILL.md')), approvalMeta))[0].type, 'skill_open')
+  })
+
+  test("only a follow-up task renews a subagent's phase", async () => {
+    const calls = {}
+    const call = (name, id) => ({
+      timestamp: new Date(AT).toISOString(),
+      ordinal: 9,
+      type: 'response_item',
+      payload: { type: 'function_call', status: 'completed', name, arguments: '{}', call_id: id },
+    })
+    await read(call('send_message', 'call-3'), mainMeta, calls)
+    assert.deepEqual(await read(item(activityItem('interacted', 't2')), mainMeta, calls), [])
+    await read(call('followup_task', 'call-3'), mainMeta, calls)
+    assert.equal((await read(item(activityItem('interacted', 't2')), mainMeta, calls))[0].type, 'subagent_task')
+    assert.deepEqual(await read(item(activityItem('completed', 't2')), mainMeta, calls), [])
+  })
+
+  test('PowerShell commands are read as PowerShell', async () => {
+    const command = ['C:\\Program Files\\PowerShell\\7\\pwsh.exe', '-NoProfile', '-Command', 'git add .; if ($?) { git commit -m x }']
+    assert.deepEqual(await read(item(commandItem('', { command }))), [{ type: 'change', at: AT }])
+  })
+
+  test("a subagent's own message is not a person's", async () => {
+    assert.deepEqual(await read(item(userItem('do the task')), subagentMeta('t2', 'reviewer')), [])
+  })
+
+  test('a connector that answers with a diff counts as reading it', async () => {
+    const args = { pr_number: 7, repo_full_name: 'o/r' }
+    const plain = item(connectorItem('github.fetch_pr', args, { text: '{"pull_request":{"number":7}}' }))
+    assert.deepEqual(await read(plain), [])
+    const diffed = item(connectorItem('github.fetch_pr', args, { text: '{"patch":"@@ -1 +1 @@"}' }))
+    assert.equal((await read(diffed))[0].type, 'pr_read')
+  })
+
+  test("a failed connector call and another server's tool give nothing", async () => {
+    assert.deepEqual(await read(item(connectorItem('github.merge_pull_request', {}, { ok: false }))), [])
+    const other = { ...connectorItem('merge_pull_request', {}), server: 'probe' }
+    assert.deepEqual(await read(item(other)), [])
+  })
+
+  test('a skill that Codex inserts or that the person mentions', async () => {
+    const path = `${HOME}/.agents/skills/a/SKILL.md`
+    const inserted = {
+      timestamp: new Date(AT).toISOString(),
+      ordinal: 9,
+      type: 'response_item',
+      payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<skill>\n<name>a</name>\n<path>${path}</path>\nbody\n</skill>` }] },
+    }
+    assert.deepEqual(await read(inserted), [{ type: 'skill_open', path, at: AT }])
+    const mentioned = { type: 'UserMessage', id: 'u', content: [{ type: 'skill', name: 'a', path }] }
+    assert.equal((await read(item(mentioned)))[0].path, path)
+  })
+})
+
+// ---------------------------------------------------------------- skills ----
+
+describe('skill files', () => {
+  const tree = new Set([
+    `${REPO}/.git`,
+    `${HOME}/.agents/skills/a/SKILL.md`,
+    `${HOME}/.agents/skills/a/references/one.md`,
+    `${HOME}/.agents/skills/a/note.txt`,
+    `${HOME}/.agents/skills/not-a-skill/README.md`,
+    `${HOME}/.codex/skills/.system/b/SKILL.md`,
+    `${REPO}/.claude/skills/c/SKILL.md`,
+    `${REPO}/.agents/skills/c/deep/er/two.md`,
+    `${REPO}/.agents/skills/c/SKILL.md`,
+    `${HOME}/.claude/plugins/cache/m/p/1.0.0/skills/d/SKILL.md`,
+    '/opt/mine/.claude-plugin/plugin.json',
+    '/opt/mine/skills/e/SKILL.md',
+    '/opt/other/skills/f/SKILL.md',
+    '/opt/other/.claude/skills/g/SKILL.md',
+    `${REPO}/docs/SKILL.md`,
+  ])
+  const classify = path => core.classifySkillFile(path, { env, exists: async at => tree.has(at) })
+
+  test('the body and the references of a skill', async () => {
+    assert.deepEqual(await classify(`${HOME}/.agents/skills/a/SKILL.md`), {
+      skillName: 'a',
+      fileKind: 'body',
+      fileName: 'SKILL.md',
+      skillDir: `${HOME}/.agents/skills/a`,
+    })
+    const reference = await classify(`${HOME}/.agents/skills/a/references/one.md`)
+    assert.equal(reference.skillName, 'a')
+    assert.equal(reference.fileKind, 'reference')
+    assert.equal(reference.fileName, 'one.md')
+  })
+
+  test('the known roots', async () => {
+    for (const [path, name] of [
+      [`${HOME}/.codex/skills/.system/b/SKILL.md`, 'b'],
+      [`${REPO}/.claude/skills/c/SKILL.md`, 'c'],
+      [`${REPO}/.agents/skills/c/deep/er/two.md`, 'c'],
+      [`${HOME}/.claude/plugins/cache/m/p/1.0.0/skills/d/SKILL.md`, 'd'],
+      ['/opt/mine/skills/e/SKILL.md', 'e'],
+    ]) {
+      assert.equal((await classify(path))?.skillName, name, path)
+    }
+  })
+
+  test('what is no skill file', async () => {
+    for (const path of [
+      `${HOME}/.agents/skills/not-a-skill/README.md`,
+      `${HOME}/.agents/skills/a/note.txt`,
+      `${HOME}/.agents/skills/a/missing.md`,
+      '/opt/other/skills/f/SKILL.md',
+      '/opt/other/.claude/skills/g/SKILL.md',
+      `${REPO}/docs/SKILL.md`,
+      'SKILL.md',
+    ]) {
+      assert.equal(await classify(path), null, path)
+    }
+  })
+
+  test('a shell reader opens the files that it names as operands', () => {
+    const opened = script =>
+      core.shellActions(script, { cwd: `${HOME}/.agents/skills/a`, env }).filter(a => a.op === 'open').map(a => a.path.replace(`${HOME}/.agents/skills/a/`, ''))
+    assert.deepEqual(opened('cat SKILL.md references/one.md'), ['SKILL.md', 'references/one.md'])
+    assert.deepEqual(opened("sed -n '1,120p' SKILL.md && head -n 5 references/one.md"), ['SKILL.md', 'references/one.md'])
+    assert.deepEqual(opened('tail -c 100 SKILL.md | less'), ['SKILL.md'])
+    assert.deepEqual(opened('bat -l md SKILL.md; treemd references/one.md -s "Read"'), ['SKILL.md', 'references/one.md'])
+    assert.deepEqual(opened('grep -n SKILL.md README.md'), ['README.md'])
+    assert.deepEqual(opened('rg -e Read SKILL.md'), ['SKILL.md'])
+    assert.deepEqual(opened('cd references && cat one.md'), ['references/one.md'])
+    assert.deepEqual(opened('cat $FILE *.md "$(ls)"'), [])
+    assert.deepEqual(opened('ls SKILL.md; echo "cat SKILL.md"; wc -l SKILL.md'), [])
+    assert.deepEqual(opened('[ -f x ] || cat SKILL.md'), [])
+  })
+
+  test('PowerShell readers, with Windows paths', () => {
+    const windows = core.environment({ home: 'C:\\Users\\u', windows: true })
+    const opened = script =>
+      core.shellActions(script, { shell: 'powershell', cwd: 'C:\\Users\\u\\code', env: windows }).map(a => a.path)
+    assert.deepEqual(opened('Get-Content -Raw -Path $HOME\\.agents\\skills\\a\\SKILL.md'), ['C:/Users/u/.agents/skills/a/SKILL.md'])
+    assert.deepEqual(opened('gc ~\\s\\SKILL.md -TotalCount 5; type one.md, two.md'), ['C:/Users/u/s/SKILL.md', 'C:/Users/u/code/one.md', 'C:/Users/u/code/two.md'])
+  })
+
+  test('a file read in parts and two threads count as the rules say', () => {
+    const file = `${HOME}/.agents/skills/a/SKILL.md`
+    const key = (thread, compactions = 0) => core.skillKey({ session: 's', thread, file, compactions })
+    assert.equal(key('t1'), key('t1'))
+    assert.notEqual(key('t1'), key('t2'))
+    assert.notEqual(key('t1'), key('t1', 1))
+    assert.match(key('t1'), /^skill:[0-9a-f]{16}$/)
+    assert.ok(!key('t1').includes('home'))
+  })
+
+  test('the reference totals of a skill', async () => {
+    const folders = {
+      '/s': [
+        { name: 'SKILL.md', kind: 'file', size: 100 },
+        { name: 'one.md', kind: 'file', size: 10 },
+        { name: 'run.sh', kind: 'file', size: 7 },
+        { name: 'references', kind: 'dir', size: 0 },
+        { name: 'nested', kind: 'dir', size: 0 },
+      ],
+      '/s/references': [{ name: 'two.MD', kind: 'file', size: 20 }],
+      '/s/nested': [
+        { name: 'SKILL.md', kind: 'file', size: 1 },
+        { name: 'three.md', kind: 'file', size: 1 },
+      ],
+    }
+    assert.deepEqual(await core.referenceTotals('/s', { list: async dir => folders[dir] }), { count: 2, bytes: 30 })
+  })
+})
+
+// -------------------------------------------------------------- the rest ----
+
+describe('asking GitHub and sending', () => {
+  test('the pull request that is asked about', async () => {
+    const of = async (command, output = '') =>
+      (await core.shellEvents(command, { cwd: REPO, env, exists, output }))[0].pr
+    assert.deepEqual(await of('gh pr ready 7'), { target: '7', dir: REPO })
+    assert.deepEqual(await of('gh pr ready', '✓ Pull request o/r#7 is marked as "ready for review"'), { target: '7', repo: 'o/r' })
+    assert.deepEqual(await of('gh pr create -t t -b b', 'https://github.com/o/r/pull/7\n'), { target: 'https://github.com/o/r/pull/7' })
+    assert.deepEqual(core.pullArgv({ target: '7', repo: 'o/r' }), ['gh', 'pr', 'view', '7', '--repo', 'o/r', '--json', 'state,mergedAt'])
+    assert.deepEqual(core.pullArgv({ target: '--web' }), ['gh', 'pr', 'view', '--json', 'state,mergedAt'])
+  })
+
+  test('merged before the message', () => {
+    const answer = (state, mergedAt) => JSON.stringify({ state, mergedAt })
+    assert.equal(core.mergedBefore(answer('MERGED', '2026-01-02T03:04:00Z'), AT), true)
+    assert.equal(core.mergedBefore(answer('MERGED', '2026-01-02T03:05:00Z'), AT), false)
+    assert.equal(core.mergedBefore(answer('OPEN', null), AT), false)
+    assert.equal(core.mergedBefore('not found', AT), null)
+    assert.equal(core.mergedBefore('', AT), null)
+  })
+
+  test('a repository name, and none for a local path', () => {
+    for (const [url, name] of [
+      ['https://example.invalid/o/DotFiles.git', 'dotfiles'],
+      ['git@example.invalid:o/Tools.git/', 'tools'],
+      ['ssh://git@example.invalid:22/o/app.js', 'app.js'],
+      ['/Users/u/repo.git', ''],
+      ['../repo', ''],
+      ['file:///u/repo.git', ''],
+      ['C:/u/repo', ''],
+      ['https://host.example.invalid', ''],
+      ['https://host.example.invalid:8443//', ''],
+      ['', ''],
+    ]) {
+      assert.equal(core.repositoryName(url), name, url)
+    }
+  })
+
+  test('a record as Alloy takes it', () => {
+    const body = core.logRequest('agent_usage.skill_file', { agent: 'claude-code', file_bytes: 12, repository: '', reference_count: 0 }, 1000.5)
+    const record = body.resourceLogs[0].scopeLogs[0].logRecords[0]
+    assert.equal(record.timeUnixNano, '1000000000')
+    assert.deepEqual(record.attributes, [
+      { key: 'event.name', value: { stringValue: 'agent_usage.skill_file' } },
+      { key: 'agent', value: { stringValue: 'claude-code' } },
+      { key: 'file_bytes', value: { intValue: '12' } },
+      { key: 'reference_count', value: { intValue: '0' } },
+    ])
+    assert.equal(body.resourceLogs[0].resource.attributes[0].value.stringValue, 'agent-usage-sender')
+  })
+
+  test('records go to loopback only', () => {
+    assert.equal(core.logsUrl(undefined), 'http://127.0.0.1:43180/v1/logs')
+    assert.equal(core.logsUrl('4000'), 'http://127.0.0.1:4000/v1/logs')
+    assert.equal(core.logsUrl('evil.invalid/x'), 'http://127.0.0.1:43180/v1/logs')
+  })
+})
