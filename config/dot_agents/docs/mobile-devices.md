@@ -1237,9 +1237,10 @@ guard and these rules. The dedicated names, records, markers, `sim_*` and
    Anything but `idle` can mean use outside the guard: run `release_after_stop`,
    read the saved query to tell a running device from a failed query, and ask the
    human. A yes to using a running device covers this one use: acquire again and
-   check again, because the device may have stopped meanwhile. If it is still
-   running, record the prior state `booted` and never shut the device down. If it
-   is idle now, go on as for any idle device, with the prior state `shutdown`.
+   check again, because the device may have stopped meanwhile. If the new query
+   shows it running, record the prior state `booted` and never shut the device
+   down. If it is idle now, go on as for any idle device, with the prior state
+   `shutdown`. A failed query proves neither: run `release_after_stop` and ask.
 4. Run `other_record` immediately before the command that boots the device. Run
    `other_booted` once the boot is confirmed, including when the repository's own
    tool booted it. For an emulator, run `other_emulator` as soon as its process
@@ -1745,8 +1746,8 @@ fi
 release_after_stop
 ```
 
-If it fails, keep the guard and stop for the human. The rest of this section is
-for the five targets.
+If it fails, keep the guard and stop for the human. Apart from that CLI reload,
+the rest of this section is for the five targets.
 
 If interruption preceded CLI config creation, skip CLI reload and do not call
 `ad` or rerun setup to invent a new run. Under this sequence device mutation
