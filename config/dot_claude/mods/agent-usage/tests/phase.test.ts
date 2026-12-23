@@ -1,0 +1,186 @@
+// the mod's own part of the phase rule: what it watches and when. the rule
+// itself is tested in the repository's tests/agent-usage/core.test.mjs.
+
+import { describe, expect, test } from 'claude-code/testing'
+
+import { answered, call, edit, record, request, say, shell, STATE, world } from './world'
+
+describe('the phase of a record', () => {
+  test('a request whose record comes after its tool calls keeps the phase it was sent in', async ($, on) => {
+    const self = world(on)
+    await request($, self)
+    await edit($)
+    expect(await record($, self, 'tool_result')).toBe('implementation')
+    expect(await answered($, self)).toBe('planning_research')
+    await request($, self)
+    expect(await answered($, self)).toBe('implementation')
+  })
+
+  test('the next request has started before the record of the last one', async ($, on) => {
+    const self = world(on)
+    await request($, self)
+    await edit($)
+    await request($, self)
+    expect(await answered($, self, 2000)).toBe('planning_research')
+    expect(await answered($, self, 1000)).toBe('implementation')
+  })
+
+  test("a compaction's request takes the phase of the compaction", async ($, on) => {
+    const self = world(on)
+    await request($, self)
+    await edit($)
+    await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'x', toolUses: [] }] } as never)
+    await self.clock.advance(1000)
+    expect(await answered($, self, 1000)).toBe('implementation')
+  })
+
+  test('a request without a step takes the phase of now', async ($, on) => {
+    const self = world(on)
+    await edit($)
+    expect(await answered($, self)).toBe('implementation')
+  })
+
+  test('a failed, denied, interrupted or background call moves nothing', async ($, on) => {
+    const self = world(on)
+    for (const outcome of [
+      { isError: true, text: 'Error: Exit code 1' },
+      { deny: 'no' },
+      { result: { interrupted: true } },
+      { result: { backgroundTaskId: 'b1' } },
+    ]) {
+      self.outcome = outcome
+      await edit($)
+      await shell($, 'git commit -m x')
+      expect(await record($, self, 'tool_result')).toBe('planning_research')
+    }
+    self.outcome = {}
+    await shell($, 'git commit -m x')
+    expect(await record($, self, 'tool_result')).toBe('implementation')
+  })
+
+  test('a subagent keeps the phase of its task', async ($, on) => {
+    const self = world(on)
+    await edit($)
+    await $.agent.spawn({ subagentType: 'reviewer', prompt: 'p', description: 'd' } as never)
+    await edit($)
+    await request($, self, 'agent-1')
+    expect(await answered($, self, 1000, 'agent-1')).toBe('review')
+    expect(await record($, self, 'tool_result', { agent_id: 'agent-1' })).toBe('review')
+    expect(await record($, self, 'tool_result')).toBe('implementation')
+  })
+
+  test('a record keeps what it had', async ($, on) => {
+    const self = world(on)
+    await record($, self, 'tool_result', { tool_name: 'Bash' })
+    expect(self.logged).toEqual([{ event: 'tool_result', tool_name: 'Bash', 'plugin_attr.phase': 'planning_research' }])
+  })
+})
+
+describe('the message after a delivery', () => {
+  async function delivered($: Parameters<typeof edit>[0], self: ReturnType<typeof world>) {
+    await edit($)
+    await shell($, 'gh pr ready 7')
+    expect(await record($, self, 'tool_result')).toBe('delivery')
+  }
+
+  test('asks gh about the pull request, three seconds at most', async ($, on) => {
+    const self = world(on)
+    await delivered($, self)
+    self.pull = { exitCode: 0, stdout: '{"state":"MERGED","mergedAt":"2020-01-01T00:00:00Z"}' }
+    await say($, self)
+    expect(self.runs).toEqual([['gh', 'pr', 'view', '7', '--json', 'state,mergedAt']])
+    expect(await record($, self, 'user_prompt')).toBe('delivery')
+    await say($, self)
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
+  })
+
+  test('does not wait for gh, and a request sent meanwhile takes the answer', async ($, on) => {
+    const self = world(on)
+    await delivered($, self)
+    self.pullMs = 2000
+    self.pull = { exitCode: 0, stdout: '{"state":"OPEN","mergedAt":null}' }
+    // the submit resolves although gh has not answered.
+    await say($, self)
+    await request($, self)
+    expect(await record($, self, 'user_prompt')).toBe('delivery')
+    await self.clock.advance(1000)
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
+    expect(await answered($, self, 2000)).toBe('planning_research')
+  })
+
+  test('takes planning when gh does not answer', async ($, on) => {
+    const self = world(on)
+    await delivered($, self)
+    await say($, self)
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
+  })
+
+  test("does not take a notification or another agent for a person", async ($, on) => {
+    const self = world(on)
+    await delivered($, self)
+    await say($, self, '<task-notification>', { kind: 'task-notification' })
+    await say($, self, 'a finding', { kind: 'peer' })
+    expect(self.runs).toEqual([])
+    expect(await record($, self, 'user_prompt')).toBe('delivery')
+  })
+
+  test('takes a typed command for a message when it loads a prompt', async ($, on) => {
+    const self = world(on)
+    await delivered($, self)
+    await $.prompt.submit({ text: '/help', command: { name: 'help', args: '' }, wait: 'queue', origin: { kind: 'composer' } } as never)
+    expect(await record($, self, 'user_prompt')).toBe('delivery')
+    await $.prompt.submit({ text: '/fix', command: { name: 'fix', args: '' }, wait: 'queue', origin: { kind: 'composer' } } as never)
+    await $.skill.prompt({ skill: 'fix', text: 't', frontmatter: {}, source: 'userSettings' } as never)
+    await self.clock.settle()
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
+  })
+})
+
+describe('the state file', () => {
+  const END = { reason: 'other', sessionId: 'session-1' }
+
+  test('a resumed session goes on, and another starts in planning', async ($, on) => {
+    const self = world(on)
+    await edit($)
+    await $.session.end(END as never)
+    self.sessionId = 'session-2'
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
+    self.sessionId = 'session-1'
+    expect(await record($, self, 'user_prompt')).toBe('implementation')
+  })
+
+  test('holds no path, command or text of the person', async ($, on) => {
+    const self = world(on, { files: { '/home/u/.agents/skills/a/SKILL.md': 'body' } })
+    await edit($)
+    await shell($, 'gh pr create -t "a secret title" -b b')
+    await call($, 'Read', { file_path: '/home/u/.agents/skills/a/SKILL.md' })
+    await say($, self, 'a secret prompt')
+    const text = self.files.get(`${STATE}/session-1.json`)!.text
+    for (const word of ['secret', 'skills', 'src/a.ts']) expect(text).not.toContain(word)
+  })
+
+  test('is removed when it is older than 14 days', async ($, on) => {
+    const self = world(on)
+    const day = 24 * 60 * 60 * 1000
+    self.files.set(`${STATE}/old.json`, { text: '{}', mtimeMs: self.clock.now() - 15 * day })
+    self.files.set(`${STATE}/new.json`, { text: '{}', mtimeMs: self.clock.now() - 13 * day })
+    await $.session.start({ cwd: '/home/u/code/repo' } as never)
+    await self.clock.settle()
+    expect(self.files.has(`${STATE}/old.json`)).toBe(false)
+    expect(self.files.has(`${STATE}/new.json`)).toBe(true)
+  })
+})
+
+describe('when something fails', () => {
+  test('everything passes through unchanged', async ($, on) => {
+    const self = world(on)
+    self.isBroken = true
+    self.outcome = { text: 'kept' }
+    expect((await edit($)).text).toBe('kept')
+    await request($, self)
+    await record($, self, 'tool_result', { tool_name: 'Edit' })
+    expect(self.logged).toEqual([{ event: 'tool_result', tool_name: 'Edit' }])
+    await $.agent.spawn({ subagentType: 'reviewer', prompt: 'p', description: 'd' } as never)
+    await say($, self)
+  })
+})

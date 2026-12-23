@@ -1,0 +1,5 @@
+{
+  "name": "agent-usage",
+  "version": "0.1.0",
+  "description": "Adds the phase of the work to the telemetry records and reports the skill files that are opened."
+}
