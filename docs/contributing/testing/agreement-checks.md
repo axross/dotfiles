@@ -321,9 +321,9 @@ printed. It checks rendering and extraction separately, rejects unsupported
 fence languages and requires the expected count for every guide before parsing.
 Only the Rex child guide also has one non-executable `text` fence; require
 exactly that count and zero `text` fences in the other guides.
-The expected counts are Rex child 9, naming 6 on macOS or 7 on Windows,
+The expected counts are Rex child 11, naming 6 on macOS or 7 on Windows,
 installation 0, GitHub waits 0, GitHub issues 8, child-session models 0 and
-disposable directories 11: totals 34 and 35. A zero is valid only for the three
+disposable directories 11: totals 36 and 37. A zero is valid only for the three
 documented zero cases; empty extraction of a scripted guide fails. Use a fresh scratch setup for another
 extraction attempt:
 
@@ -331,7 +331,7 @@ extraction attempt:
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
 for doc in rex rex-naming installing-tools github-waits github-issues child-session-models mise-disposable-directories; do
   case "$doc" in
-    rex) expected=9 ;;
+    rex) expected=11 ;;
     rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
     installing-tools|github-waits|child-session-models) expected=0 ;;
     github-issues) expected=8 ;;
@@ -395,7 +395,7 @@ done
 Before either parse loop, define this helper in the same shell invocation as
 the loop. It requires the exact per-guide files and extraction hashes, including
 the documented zero cases. Missing, partial, extra or unreadable inputs fail
-before parsing; the totals are 34 on macOS and 35 on Windows:
+before parsing; the totals are 36 on macOS and 37 on Windows:
 
 ```bash
 check_extracted_files() {
@@ -409,7 +409,7 @@ root, target = sys.argv[1:]
 if target not in ("darwin", "windows"):
     sys.exit("unsupported parse target")
 extension = "ps1" if target == "windows" else "sh"
-counts = {"rex": 9, "rex-naming": 7 if target == "windows" else 6,
+counts = {"rex": 11, "rex-naming": 7 if target == "windows" else 6,
           "installing-tools": 0, "github-waits": 0, "github-issues": 8,
           "child-session-models": 0, "mise-disposable-directories": 11}
 if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:

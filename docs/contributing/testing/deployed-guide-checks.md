@@ -35,7 +35,7 @@ A format check cannot decide whether a link answers the reader's question.
 Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
-- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup, and the report routes: the guard invocation, the route table, the `SendMessage` subsection and the Rex fallback, the wait and final call with their outcome lines, and the finder. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
 - Check the child model choice from the agreement: the tier, the yes before every Ultra launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch.
 - Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
