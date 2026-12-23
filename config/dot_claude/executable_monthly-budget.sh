@@ -4,7 +4,7 @@
 # run by the tui-panes mod (mods/tui-panes).
 #
 # prints one line, {"used":<dollars>,"limit":<dollars>}, from an answer of
-# /api/oauth/usage at most 15 minutes old, and otherwise nothing. enterprise
+# /api/oauth/usage at most 15 minutes old, and otherwise nothing. Enterprise
 # accounts carry no weekly window, so their spend is read from this endpoint,
 # which ccstatusline reads too. it is undocumented, so a change in its shape
 # only hides the figure. an answer older than two minutes is fetched again

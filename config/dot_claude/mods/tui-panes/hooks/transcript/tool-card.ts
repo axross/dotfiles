@@ -43,7 +43,7 @@ export type CardContext = {
   taskRecord: (taskId: string) => TaskRecord | undefined
 }
 
-/** `hidden` has no row because the pane shows it; `engine` keeps claude code's own. */
+/** `hidden` has no row because the pane shows it; `engine` keeps Claude Code's own. */
 type Treatment = 'card' | 'hidden' | 'engine'
 
 const HIDDEN_TOOLS = ['TaskCreate', 'TaskUpdate', 'TodoWrite']
@@ -92,7 +92,7 @@ function readOutcome(output: Fields): Outcome | undefined {
   return lines === undefined ? undefined : text(counted(lines, 'line'))
 }
 
-// claude code counts the empty text after a file's last newline as a line.
+// Claude Code counts the empty text after a file's last newline as a line.
 function readLineCount(file: Fields): number | undefined {
   const lines = number(file.numLines)
   const total = number(file.totalLines)

@@ -2,7 +2,7 @@ import { cleanLine } from '../shared/clean'
 import { compactNumber, minutesLong, modelName } from '../shared/format'
 import { gauge } from '../shared/gauge'
 import { dollars, FIVE_HOUR, limitOf, WEEKLY } from '../shared/limits'
-import { BLANK_ROW, segmentsCells, type Row, type Segment } from '../shared/segments'
+import { BLANK_ROW, GAP_CELLS, segmentsCells, type Row, type Segment } from '../shared/segments'
 import { cellWidth, cut } from '../shared/text'
 import { PALETTE } from '../shared/theme'
 import { cacheView } from '../status/cache'
@@ -22,7 +22,6 @@ export type SessionView = {
 }
 
 const EMPTY_TEXT = 'Nothing to show for this session yet'
-const GAP_CELLS = 2
 const PERCENT = 100
 const WEEK_MS = 7 * 24 * 3_600_000
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']

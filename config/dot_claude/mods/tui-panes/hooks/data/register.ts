@@ -54,7 +54,7 @@ async function listAgents($: EngineInterface): Promise<void> {
     const listed = await $.agent.list()
     const now = await $.clock.now()
     for (const info of listed) listedIds.add(info.id)
-    // one claude code never listed may still run; one from before this process does not.
+    // one Claude Code never listed may still run; one from before this process does not.
     const isExpected = (agent: TuiPanesAgent) =>
       listedIds.has(agent.id) || agent.startedAt < loadedAt
     await update(

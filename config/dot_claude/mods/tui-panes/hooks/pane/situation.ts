@@ -1,5 +1,5 @@
 export const DOCK_COLUMNS = 110
-/** from this width claude code places the pane unasked. */
+/** from this width Claude Code places the pane unasked. */
 export const AUTO_COLUMNS = 144
 
 const WIDTH_SHARE = 0.35

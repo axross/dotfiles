@@ -1,7 +1,16 @@
 import { isSettled } from '../data/github'
 import { cleanLine } from '../shared/clean'
 import { shortenPath } from '../shared/path'
-import { BLANK_ROW, framed, segmentsCells, type Row, type Segment } from '../shared/segments'
+import {
+  BLANK_ROW,
+  FRAME_CELLS,
+  framed,
+  GAP_CELLS,
+  MARK_CELLS,
+  segmentsCells,
+  type Row,
+  type Segment,
+} from '../shared/segments'
 import { cellWidth, cut, wrapLines } from '../shared/text'
 import { END_CAPS, endCapStyle, PALETTE, STATE_MARKS } from '../shared/theme'
 import type { TuiPanesChanges, TuiPanesChecks, TuiPanesFile, TuiPanesPull } from '../../types'
@@ -16,9 +25,6 @@ export type ChangesView = {
 const EMPTY_TEXT = 'No changed files'
 const UNREAD_TEXT = 'Changed files not read yet'
 const OUTSIDE_TEXT = 'Not a Git repository'
-const MARK_CELLS = 2
-const GAP_CELLS = 2
-const FRAME_CELLS = 4
 const TITLE_LINES = 2
 const CHECK_DOT = '•'
 

@@ -33,12 +33,12 @@ export type Host = {
 export type HostOptions = {
   platform?: 'macos' | 'windows'
   store?: Record<string, unknown>
-  /** by the argv joined with spaces, git's two protections left out. */
+  /** by the argv joined with spaces, Git's two protections left out. */
   commands?: Record<string, Ran>
   files?: Record<string, string>
 }
 
-/** the words of a command without the protections every git call carries. */
+/** the words of a command without the protections every Git call carries. */
 export function words(argv: readonly string[]): string {
   return argv.join(' ').replace('-c core.fsmonitor= -c safe.bareRepository=explicit ', '')
 }

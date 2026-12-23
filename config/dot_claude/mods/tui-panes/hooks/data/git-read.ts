@@ -75,7 +75,7 @@ async function untrackedFile($: EngineInterface, root: string, path: string): Pr
   const full = `${root}/${path}`
   try {
     const stat = await $.fs.stat(full)
-    // git counts a link as its one line of target, and following it could leave the repository.
+    // Git counts a link as its one line of target, and following it could leave the repository.
     if (stat.isLink) return { path, lines: 1 }
     if (stat.size > UNTRACKED_LIMIT_BYTES) return { path, note: 'new' }
     const stamp = `${stat.mtimeMs}:${stat.size}`
@@ -128,7 +128,7 @@ export async function readChanges($: EngineInterface): Promise<void> {
       if (changes !== undefined) await $.state.set(CHANGES, changes)
     } while (isReadWanted)
   } catch {
-    // git is missing or too slow: the last known values stay.
+    // Git is missing or too slow: the last known values stay.
   } finally {
     isReadingChanges = false
   }

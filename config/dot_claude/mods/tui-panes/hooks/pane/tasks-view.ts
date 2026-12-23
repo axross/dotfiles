@@ -1,6 +1,14 @@
 import { cleanLine } from '../shared/clean'
 import { elapsed } from '../shared/format'
-import { framed, BLANK_ROW, type Row, type Segment } from '../shared/segments'
+import {
+  BLANK_ROW,
+  FRAME_CELLS,
+  framed,
+  GAP_CELLS,
+  MARK_CELLS,
+  type Row,
+  type Segment,
+} from '../shared/segments'
 import { cellWidth, cut } from '../shared/text'
 import { PALETTE, STATE_MARKS } from '../shared/theme'
 import type { TuiPanesIssue, TuiPanesTask } from '../../types'
@@ -15,9 +23,6 @@ export type TasksView = {
 }
 
 const EMPTY_TEXT = 'No tasks in this session'
-const MARK_CELLS = 2
-const GAP_CELLS = 2
-const FRAME_CELLS = 4
 
 function issueRows(issue: TuiPanesIssue | null, width: number): Row[] {
   if (issue === null) return []

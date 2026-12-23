@@ -84,7 +84,7 @@ export type ListRead = {
   listed: readonly AgentInfo[]
   askedAt: number
   now: number
-  /** true for a record that claude code must still list, were it alive. */
+  /** true for a record that Claude Code must still list, were it alive. */
   isExpected: (agent: TuiPanesAgent) => boolean
 }
 

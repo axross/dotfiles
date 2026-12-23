@@ -66,7 +66,7 @@ export const STATE_MARKS = {
   idle: '◇',
 } as const
 
-/** false gives the selected tab and the pill square ends, where the terminal lacks powerline glyphs. */
+/** false gives the selected tab and the pill square ends, where the terminal lacks Powerline glyphs. */
 export const HAS_ROUNDED_ENDS = true
 
 export const END_CAPS = HAS_ROUNDED_ENDS

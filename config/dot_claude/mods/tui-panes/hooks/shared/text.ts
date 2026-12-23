@@ -1,4 +1,4 @@
-// widths are terminal cells: east asian wide characters and emoji take two,
+// widths are terminal cells: East Asian wide characters and emoji take two,
 // combining marks none. doubtful cases count wide, so a cut never overflows.
 
 const WIDE_RANGES: ReadonlyArray<readonly [number, number]> = [

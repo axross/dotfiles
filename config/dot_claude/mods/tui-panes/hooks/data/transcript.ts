@@ -1,4 +1,4 @@
-/** one read of the transcript: claude code caps an answer at 4 MiB, and bytes come as base64. */
+/** one read of the transcript: Claude Code caps an answer at 4 MiB, and bytes come as base64. */
 export const READ_BYTES = 2 * 1024 * 1024
 
 function isBoundary(line: string): boolean {

@@ -402,7 +402,7 @@ describe('rows the mod leaves or hides', () => {
   })
 })
 
-// claude code counts the empty text after a file's last newline as a line.
+// Claude Code counts the empty text after a file's last newline as a line.
 test('counts the lines of a read file without its last newline', async ($, on) => {
   stubEngine(on)
   const reads = [

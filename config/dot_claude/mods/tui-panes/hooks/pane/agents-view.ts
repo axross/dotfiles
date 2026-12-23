@@ -1,6 +1,14 @@
 import { cleanLine } from '../shared/clean'
 import { compactNumber, elapsed, modelFamily } from '../shared/format'
-import { BLANK_ROW, framed, type Row, type Segment } from '../shared/segments'
+import {
+  BLANK_ROW,
+  FRAME_CELLS,
+  framed,
+  GAP_CELLS,
+  MARK_CELLS,
+  type Row,
+  type Segment,
+} from '../shared/segments'
 import { cellWidth, cut, padEnd } from '../shared/text'
 import { PALETTE, STATE_MARKS } from '../shared/theme'
 import type { TuiPanesAgent, TuiPanesAgentStatus } from '../../types'
@@ -13,9 +21,6 @@ export type AgentsView = {
 }
 
 const EMPTY_TEXT = 'No agents in this session'
-const MARK_CELLS = 2
-const GAP_CELLS = 2
-const FRAME_CELLS = 4
 const TYPE_CELLS = 12
 const INDENT: Segment = { text: '  ' }
 const ACTIVE: readonly TuiPanesAgentStatus[] = ['running', 'waiting', 'pending', 'idle']

@@ -63,7 +63,7 @@ function pillCells(pill: Pill): number {
 }
 
 /**
- * claude code's count of background work, read from the line it hands the hook.
+ * Claude Code's count of background work, read from the line it hands the hook.
  * `← 1 agent` on that line counts other sessions, not work of this one.
  */
 export function backgroundCount(hint: string): string | undefined {
@@ -94,7 +94,7 @@ export function fitHint(pill: Pill, count: string | undefined, room: number): Hi
   return forms.find(form => lineCells(form) <= room) ?? { pill: bare }
 }
 
-// the cells claude code's mode label takes, by the mode's settings name.
+// the cells Claude Code's mode label takes, by the mode's settings name.
 const MODE_CELLS: Record<string, number> = {
   default: 16,
   acceptEdits: 18,

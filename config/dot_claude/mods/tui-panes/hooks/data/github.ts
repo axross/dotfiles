@@ -47,7 +47,7 @@ function checkResult(check: Fields): CheckResult {
   return check.conclusion === 'NEUTRAL' || check.conclusion === 'SKIPPED' ? 'skipped' : 'failed'
 }
 
-/** github keeps a cancelled run beside the newer one that took its place. */
+/** GitHub keeps a cancelled run beside the newer one that took its place. */
 function isReplaced(check: Fields, all: readonly Fields[]): boolean {
   return (
     check.conclusion === 'CANCELLED' &&

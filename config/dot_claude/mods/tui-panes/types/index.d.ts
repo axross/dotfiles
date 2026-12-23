@@ -35,7 +35,7 @@ export type TuiPanesAgent = {
   endedAt?: number
   model?: string
   tokens?: number
-  /** claude code's progress summary, where it differs from the description. */
+  /** Claude Code's progress summary, where it differs from the description. */
   summary?: string
   /** the agent's latest tool call. */
   activity?: string

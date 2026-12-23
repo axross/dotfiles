@@ -28,6 +28,10 @@ export type Row = {
 
 const BORDER_CELLS = 2
 
+export const FRAME_CELLS = 4
+export const MARK_CELLS = 2
+export const GAP_CELLS = 2
+
 export const BLANK_ROW: Row = { left: [] }
 
 export function segmentCells(segment: Segment): number {

@@ -24,7 +24,7 @@ function rowWidth(viewport: RenderViewport | undefined): number {
 }
 
 function isTypedPrompt(props: { origin: { kind: string }; from?: unknown; task?: unknown }): boolean {
-  // `unclassified` covers prompts stored before claude code stamped an origin.
+  // `unclassified` covers prompts stored before Claude Code stamped an origin.
   const isPersons = ['composer', 'bridge', 'unclassified'].includes(props.origin.kind)
   return isPersons && props.from === undefined && props.task === undefined
 }

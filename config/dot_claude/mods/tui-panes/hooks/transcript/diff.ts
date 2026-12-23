@@ -23,7 +23,7 @@ function hunkRows(hunk: Hunk): DiffRow[] {
   for (const line of hunk.lines) {
     if (typeof line !== 'string') continue
     const sign = line.charAt(0)
-    // anything else is git's "no newline at end of file" marker.
+    // anything else is Git's "no newline at end of file" marker.
     if (sign !== ' ' && sign !== '+' && sign !== '-') continue
     rows.push({
       sign,

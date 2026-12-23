@@ -281,7 +281,7 @@ export function registerPane(on: On): void {
 
     const { bodyRows } = e.props.scroll
     const windowRows = e.viewport?.rows
-    // the drawer takes at most half the window, whatever room claude code offers.
+    // the drawer takes at most half the window, whatever room Claude Code offers.
     const room =
       isDrawer && windowRows !== undefined ? Math.min(bodyRows, drawerRows(windowRows)) : bodyRows
     const height = Math.max(1, room - HEADER_ROWS)
@@ -309,7 +309,7 @@ export function registerPane(on: On): void {
       </Box>
     )
   }).catch(async ($, e, next) => {
-    // claude code would keep the pane open and blank, with no pill to replace it.
+    // Claude Code would keep the pane open and blank, with no pill to replace it.
     await $.clock.after(0, async () => {
       await $.ui.close({ id: PANE_ID })
       await sync($)

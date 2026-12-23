@@ -1,7 +1,9 @@
 import type { TuiPanesIssue } from '../../types'
 
 // a search for `gh issue edit` names the command without running it.
-const COMMAND_START = String.raw`(?:^|[;&|(\n]|\b(?:then|do|else)\s)\s*(?:\w+=\S*\s+)*`
+const SHELL_WORD = String.raw`(?:if|elif|while|until|then|do|else|!)\s+`
+const ASSIGNMENT = String.raw`\w+=\S*\s+|\$[\w:]+\s*=\s*`
+const COMMAND_START = String.raw`(?:^|[;&|({\n])\s*(?:${SHELL_WORD}|${ASSIGNMENT})*`
 const PULL_COMMAND = new RegExp(
   `${COMMAND_START}gh\\s+pr\\s+(?:create|edit|merge|comment|close|reopen|ready|review)\\b`,
 )

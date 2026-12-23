@@ -1,7 +1,7 @@
 import { cellWidth } from './text'
 
 // every string from outside the mod goes through here before it is fitted or
-// drawn: claude code refuses a drawing that holds a control character.
+// drawn: Claude Code refuses a drawing that holds a control character.
 
 const ANSI_SEQUENCE =
   /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][\s\S]*?(?:\x07|\x1B\\)|[P_^X][\s\S]*?\x1B\\|[ -/]*[0-~])|\x9B[0-?]*[ -/]*[@-~]/g
