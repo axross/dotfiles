@@ -12,8 +12,8 @@ status       say whether it is registered and running, whether the task's
              executable still exists and whether the package's own service
              is disabled
 unregister   stop it and remove the logon task
-hook-add     add the Codex hook to hooks.json
-hook-remove  remove that hook again
+hook-add     add the Codex hooks to hooks.json
+hook-remove  remove those hooks again
 run          what the logon task calls: check the credential, then run Alloy.
              a refusal and what Alloy writes to stderr go to
              %LOCALAPPDATA%\agent-usage-alloy\alloy.log, new at each start.
@@ -38,7 +38,8 @@ Set-StrictMode -Version Latest
 $taskName = 'agent-usage-alloy'
 $config = Join-Path $HOME '.config' 'alloy' 'config.alloy'
 $credential = Join-Path $HOME '.config' 'alloy' 'grafana-cloud.json'
-$events = 'SessionStart', 'SubagentStart'
+# what Codex runs for usage; it runs mise's Node.
+$usageHook = Join-Path $HOME '.config' 'alloy' 'report-usage.cmd'
 
 function Assert-Credential {
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "$credential does not exist" }
@@ -178,7 +179,24 @@ function Write-Status {
     Write-ServiceState
 }
 
-# add our handler to hooks.json, or remove it. other entries stay as they are,
+# the handlers that hook-add appends, in order, each with its event.
+function Get-HookEntry {
+    $script = Join-Path $HOME '.codex' 'hooks' 'report-repository.ps1'
+    $windows = $env:SystemRoot ?? 'C:\Windows'
+    $repository = "$windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
+
+    foreach ($name in 'SessionStart', 'SubagentStart') {
+        @{ Event = $name; Handler = [ordered] @{ type = 'command'; command = $repository; timeout = 5 } }
+    }
+    foreach ($name in 'Stop', 'SubagentStop', 'SessionStart') {
+        @{ Event = $name; Handler = [ordered] @{ type = 'command'; command = $usageHook; async = $true } }
+    }
+    foreach ($name in 'Interrupt', 'SessionEnd') {
+        @{ Event = $name; Handler = [ordered] @{ type = 'command'; command = $usageHook; timeout = 3 } }
+    }
+}
+
+# add our handlers to hooks.json, or remove them. other entries stay as they are,
 # and the previous file is kept next to it. appending after existing entries
 # keeps the positions that Codex's hook trust is keyed by.
 function Edit-Hooks([switch] $Remove) {
@@ -186,9 +204,11 @@ function Edit-Hooks([switch] $Remove) {
         Join-Path ($env:CODEX_HOME ?? (Join-Path $HOME '.codex')) 'hooks.json'
     }
     $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($file)
-    $script = Join-Path $HOME '.codex' 'hooks' 'report-repository.ps1'
-    $windows = $env:SystemRoot ?? 'C:\Windows'
-    $hook = "$windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
+    # Codex runs a hook under PowerShell or cmd, and only an unquoted path reads
+    # the same in both.
+    if (-not $Remove -and $usageHook -match '[\s&()^%!"''`$;,{}@=]') {
+        throw "$usageHook would need quoting, which Codex's hook shells do not share; not editing $file"
+    }
 
     $options = [System.Text.Json.JsonSerializerOptions]::new()
     $options.WriteIndented = $true
@@ -218,7 +238,9 @@ function Edit-Hooks([switch] $Remove) {
         throw "$file does not have the expected shape; not editing it"
     }
 
-    foreach ($name in $events) {
+    foreach ($entry in Get-HookEntry) {
+        $name = $entry.Event
+        $hook = $entry.Handler.command
         if ($null -eq $hooks) { break }
         if ($null -eq $hooks[$name]) {
             if ($Remove) { continue }
@@ -250,9 +272,8 @@ function Edit-Hooks([switch] $Remove) {
             if ($isFound -and $groups.Count -eq 0) { $null = $hooks.Remove($name) }
         }
         elseif (-not $isFound) {
-            $entry = @{ hooks = @([ordered] @{ type = 'command'; command = $hook; timeout = 5 }) } |
-                ConvertTo-Json -Depth 5 -Compress
-            $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($entry))
+            $added = @{ hooks = @($entry.Handler) } | ConvertTo-Json -Depth 5 -Compress
+            $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($added))
         }
     }
 
@@ -291,7 +312,7 @@ switch ($Command) {
     }
     'hook-add' {
         Edit-Hooks
-        'Codex asks you to trust the new hook the next time it starts.'
+        'Codex asks you to trust the new hooks the next time it starts.'
     }
     'hook-remove' { Edit-Hooks -Remove }
 }

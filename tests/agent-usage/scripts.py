@@ -1,20 +1,39 @@
-"""check the Codex hook script and the commands that add it to hooks.json.
+"""check the Codex hook script, the owner scripts' commands and the issue job.
 
 the PowerShell versions run only when a PowerShell 7 path is given.
 """
 
+import datetime
 import json
 import os
+import plistlib
+import shutil
 import socket
 import subprocess
 import tempfile
 import time
 
 import schema
-from run import FORBIDDEN, REPO, TEMPLATE, Alloy, free_port, plain
+from receiver import Receiver
+from run import FORBIDDEN, REPO, TEMPLATE, Alloy, free_port, plain, render
 
 HOOKS = os.path.join(REPO, "config/dot_codex/hooks")
 OWNER = os.path.join(REPO, "config/dot_config/alloy")
+ALLOY_JOB, TASKS_JOB = "local.agent-usage-alloy", "local.agent-usage-tasks"
+
+# the handlers that hook-add appends to each event, in order: the script each
+# runs, and everything about it but its command.
+REPOSITORY = ("report-repository", {"type": "command", "timeout": 5})
+BACKGROUND = ("report-usage", {"type": "command", "async": True})
+WAITED = ("report-usage", {"type": "command", "timeout": 3})
+HANDLERS = {
+    "SessionStart": [REPOSITORY, BACKGROUND],
+    "SubagentStart": [REPOSITORY],
+    "Stop": [BACKGROUND],
+    "SubagentStop": [BACKGROUND],
+    "Interrupt": [WAITED],
+    "SessionEnd": [WAITED],
+}
 
 # the entry that another tool owns in the same file, plus content that a
 # rewrite could damage.
@@ -220,6 +239,18 @@ def check_hook_commands(work, label, command):
     os.chmod(path, 0o600)
     original = read(path)
 
+    def appended(groups, name):
+        """whether the groups are ours for the event, each with one handler."""
+        if len(groups) != len(HANDLERS[name]):
+            return False
+        for group, (script, rest) in zip(groups, HANDLERS[name]):
+            if list(group) != ["hooks"] or len(group["hooks"]) != 1:
+                return False
+            handler = dict(group["hooks"][0])
+            if script not in handler.pop("command", "") or handler != rest:
+                return False
+        return True
+
     result = edit("hook-add", path)
     expect(result.returncode == 0, "add failed: " + result.stderr[:300])
     added = json.loads(read(path))
@@ -228,13 +259,12 @@ def check_hook_commands(work, label, command):
         expect(os.stat(path).st_mode & 0o077 == 0, "add widened the file mode")
     expect(read(path + ".agent-usage.bak") == original, "no backup of the previous file")
     expect(added["description"] == EXISTING["description"], "description changed")
-    expect(added["hooks"]["Stop"] == EXISTING["hooks"]["Stop"], "another event changed")
-    for name, before in (("SessionStart", 1), ("SubagentStart", 0)):
+    expect(sorted(added["hooks"]) == sorted(HANDLERS), "events after add")
+    for name in HANDLERS:
+        before = EXISTING["hooks"].get(name, [])
         groups = added["hooks"].get(name, [])
-        expect(len(groups) == before + 1, "%s has %d groups" % (name, len(groups)))
-        expect(groups[:before] == EXISTING["hooks"].get(name, []), "%s entries changed" % name)
-        handler = groups[-1]["hooks"][0]
-        expect("report-repository" in handler["command"] and handler["timeout"] == 5, "%s handler" % name)
+        expect(groups[: len(before)] == before, "%s entries changed" % name)
+        expect(appended(groups[len(before) :], name), "%s appended entries: %r" % (name, groups[len(before) :]))
 
     once = read(path)
     result = edit("hook-add", path)
@@ -247,10 +277,32 @@ def check_hook_commands(work, label, command):
     edit("hook-remove", path)
     expect(read(path) == removed, "a second remove changed the file")
 
-    # a group that holds our handler next to another one keeps the other.
+    # a file that the repository hook is already in, with another entry after it:
+    # the usage hook goes after both, so neither moves.
+    other = {"hooks": [{"type": "command", "command": "true"}]}
+    earlier = json.loads(once)
+    for name, handlers in HANDLERS.items():
+        ours = [group for group in earlier["hooks"][name] if "report-usage" in json.dumps(group)]
+        earlier["hooks"][name] = [group for group in earlier["hooks"][name] if group not in ours]
+    for name in ("SessionStart", "SubagentStart"):
+        earlier["hooks"][name].append(other)
+    for name in ("SubagentStop", "Interrupt", "SessionEnd"):
+        earlier["hooks"][name] = [other]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(earlier, handle)
+    edit("hook-add", path)
+    later = json.loads(read(path))
+    for name, groups in earlier["hooks"].items():
+        expect(later["hooks"].get(name, [])[: len(groups)] == groups, "%s: earlier entries moved" % name)
+    edit("hook-remove", path)
+    left = json.loads(read(path))["hooks"]
+    expect(left["SubagentStop"] == [other] and left["Stop"] == EXISTING["hooks"]["Stop"], "remove took another entry")
+
+    # a group that holds our handlers next to another one keeps the other.
     shared = json.loads(once)
-    ours = shared["hooks"]["SessionStart"].pop()["hooks"][0]
-    shared["hooks"]["SessionStart"][0]["hooks"].append(ours)
+    ours = [group["hooks"][0] for group in shared["hooks"]["SessionStart"][1:]]
+    del shared["hooks"]["SessionStart"][1:]
+    shared["hooks"]["SessionStart"][0]["hooks"] += ours
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(shared, handle)
     edit("hook-remove", path)
@@ -260,7 +312,20 @@ def check_hook_commands(work, label, command):
     result = edit("hook-add", fresh)
     expect(result.returncode == 0 and os.path.exists(fresh), "add did not create a missing file")
     if os.path.exists(fresh):
-        expect(sorted(json.loads(read(fresh))["hooks"]) == ["SessionStart", "SubagentStart"], "new file")
+        new = json.loads(read(fresh))["hooks"]
+        expect(list(new) == list(HANDLERS), "new file's events")
+        expect(all(appended(new.get(name, []), name) for name in HANDLERS), "new file's entries")
+        usage = new["Stop"][0]["hooks"][0]["command"]
+        if label == "bash":
+            failures.extend("bash usage hook: " + item for item in check_usage_command(usage, env["HOME"]))
+        else:
+            expect(usage == os.path.join(env["HOME"], ".config", "alloy", "report-usage.cmd"), "usage command " + usage)
+            expect(not check_wrapper(), "wrapper: %r" % check_wrapper())
+            # an unquoted command cannot hold a space, so nothing is added.
+            spaced = dict(env, HOME=tempfile.mkdtemp(prefix="with space ", dir=work))
+            target = os.path.join(root, "spaced.json")
+            result = subprocess.run(command + ["hook-add", target], env=spaced, capture_output=True, text=True, timeout=60)
+            expect(result.returncode != 0 and not os.path.exists(target), "added a command that needs quoting")
 
     missing = os.path.join(root, "absent", "hooks.json")
     edit("hook-remove", missing)
@@ -281,6 +346,319 @@ def check_hook_commands(work, label, command):
 
     leftovers = [name for name in os.listdir(root) if name not in ("hooks.json", "hooks.json.agent-usage.bak", "new", "link.json")]
     expect(not leftovers, "temporary files left: %r" % leftovers)
+    return failures
+
+
+def write(path, content, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    os.chmod(path, mode)
+
+
+def check_usage_command(command, home):
+    """run hooks.json's command as Codex does, with and without Node."""
+    failures = []
+    env = environment(home, 0)
+    stdin = hook_input("Stop", "usage", "/never")
+    problems, _ = run_hook(["/bin/sh", "-c", command], stdin, env)
+    failures += ["without Node: " + problem for problem in problems]
+    record = os.path.join(home, "node.args")
+    # it fails and speaks, as a broken script would.
+    write(
+        os.path.join(home, ".local/share/mise/installs/node/latest/bin/node"),
+        '#!/bin/sh\nprintf "%s\\n" "$@" >"$HOME/node.args"\ncat >>"$HOME/node.args"\necho never\necho never >&2\nexit 1\n',
+        0o755,
+    )
+    problems, _ = run_hook(["/bin/sh", "-c", command], stdin, env)
+    failures += ["with a failing script: " + problem for problem in problems]
+    given = read(record).decode("utf-8") if os.path.exists(record) else ""
+    if given != "%s/.codex/hooks/report-usage.mjs\n%s" % (home, stdin):
+        failures.append("Node got %r" % given[:200])
+    return failures
+
+
+def check_wrapper():
+    """the Windows wrapper runs only on Windows; read what it says."""
+    lines = read(os.path.join(OWNER, "report-usage.cmd")).decode("ascii").splitlines()
+    found = [line for line in lines if not line.startswith("rem ")]
+    wanted = [
+        "@echo off",
+        '"%LOCALAPPDATA%\\mise\\installs\\node\\latest\\node.exe" "%USERPROFILE%\\.codex\\hooks\\report-usage.mjs" >nul 2>&1',
+        "exit /b 0",
+    ]
+    return [] if found == wanted else found
+
+
+# a stand-in for launchctl that keeps which jobs are loaded.
+LAUNCHCTL = """#!/bin/bash
+echo "$*" >>"$HOME/launchctl.calls"
+case "$1" in
+  print) [[ -e "$HOME/loaded/${2##*/}" ]] ;;
+  bootstrap) name="${3##*/}"; touch "$HOME/loaded/${name%.plist}" ;;
+  bootout) rm "$HOME/loaded/${2##*/}" ;;
+  kickstart) [[ -e "$HOME/loaded/${2##*/}" ]] ;;
+  *) exit 1 ;;
+esac
+"""
+
+
+def check_registration(work):
+    """"register" and its counterparts, without the real launchd."""
+    failures = []
+    if not os.access("/opt/homebrew/opt/grafana-alloy/bin/alloy", os.X_OK):
+        return ["registration: needs Homebrew's grafana-alloy, which the owner script names"]
+    root = tempfile.mkdtemp(dir=work)
+    home = os.path.join(root, "home")
+    agents = os.path.join(home, "Library/LaunchAgents")
+    os.makedirs(os.path.join(home, "loaded"))
+    write(os.path.join(root, "bin/launchctl"), LAUNCHCTL, 0o755)
+    env = environment(home, 0)
+    env["PATH"] = os.path.join(root, "bin") + ":" + env["PATH"]
+
+    def expect(condition, message):
+        if not condition:
+            failures.append("registration: " + message)
+
+    def run(action):
+        script = os.path.join(OWNER, "executable_agent-usage.sh")
+        return subprocess.run(["/bin/bash", script, action], env=env, capture_output=True, text=True, timeout=60)
+
+    def loaded():
+        return sorted(os.listdir(os.path.join(home, "loaded")))
+
+    def installed():
+        return sorted(os.listdir(agents)) if os.path.isdir(agents) else []
+
+    credential = {"endpoint": "https://example.invalid/otlp", "instance_id": "000000", "token": "synthetic"}
+    write(os.path.join(home, ".config/alloy/grafana-cloud.json"), json.dumps(credential), 0o600)
+    write(os.path.join(home, ".config/alloy/config.alloy"), "")
+    write(os.path.join(home, ".config/alloy/agent-usage-tasks.mjs"), "")
+    definitions = {}
+    for name in (ALLOY_JOB, TASKS_JOB):
+        definitions[name] = render(root, home, "axmb", "darwin", os.path.join(OWNER, name + ".plist.tmpl")).encode()
+        write(os.path.join(home, ".config/alloy", name + ".plist"), definitions[name].decode())
+    job = plistlib.loads(definitions[TASKS_JOB])
+    node = os.path.join(home, ".local/share/mise/installs/node/latest/bin/node")
+    expect(job["Label"] == TASKS_JOB, "the issue job's label")
+    expect(job["ProgramArguments"] == [node, os.path.join(home, ".config/alloy/agent-usage-tasks.mjs")], "the issue job's command")
+    expect(job["StartInterval"] == 900 and job["RunAtLoad"] is True, "the issue job's schedule")
+
+    result = run("register")
+    expect(result.returncode != 0 and node in result.stderr, "registered without Node")
+    expect(not loaded() and not installed(), "a refused register changed something")
+    write(node, "#!/bin/sh\n", 0o755)
+
+    for round_ in ("register", "a second register"):
+        result = run("register")
+        expect(result.returncode == 0, "%s failed: %s" % (round_, result.stderr[:300]))
+        expect(loaded() == sorted([ALLOY_JOB, TASKS_JOB]), "%s loaded %r" % (round_, loaded()))
+    expect(installed() == sorted([ALLOY_JOB + ".plist", TASKS_JOB + ".plist"]), "installed %r" % installed())
+    for name, content in definitions.items():
+        if os.path.exists(os.path.join(agents, name + ".plist")):
+            expect(read(os.path.join(agents, name + ".plist")) == content, name + " differs from its definition")
+    expect(run("stop").returncode == 0 and not loaded() and len(installed()) == 2, "stop")
+    expect(run("start").returncode == 0 and loaded() == sorted([ALLOY_JOB, TASKS_JOB]), "start")
+    expect(run("unregister").returncode == 0 and not loaded() and not installed(), "unregister")
+    expect(run("start").returncode != 0 and not loaded(), "start without a registration")
+    os.remove(os.path.join(home, ".config/alloy", TASKS_JOB + ".plist"))
+    expect(run("register").returncode != 0 and not loaded() and not installed(), "registered without the job's definition")
+    return failures
+
+
+# a stand-in for gh that answers the two searches from a file, a page at a time.
+GH = """#!/usr/bin/python3
+import json, os, sys
+home = os.environ["HOME"]
+args = sys.argv[1:]
+given = dict(item.split("=", 1) for item in args[3::2])
+with open(os.path.join(home, "gh.calls"), "a") as handle:
+    handle.write(json.dumps({"args": args[:2], "search": given.get("search"), "after": given.get("after")}) + "\\n")
+with open(os.path.join(home, "gh.json")) as handle:
+    answers = json.load(handle)
+if answers is None:
+    sys.exit("gh: synthetic failure")
+pages = answers["open" if "is:open" in given["search"] else "closed"]
+page = int(given.get("after") or 0)
+info = {"hasNextPage": page + 1 < len(pages), "endCursor": str(page + 1)}
+print(json.dumps({"data": {"search": {"pageInfo": info, "nodes": pages[page]}}}))
+"""
+
+TASK_KEYS = ("event.name", "agent", "task_repository", "task_number", "complexity", "session_id", "task_machine", "session_tasks")
+
+
+def issue(repository, number, session=None, complexity=None):
+    """one issue of a search result, with more than the job may pass on."""
+    values = [{"field": {"name": "Plan"}, "option": "never-plan"}, {}]
+    if session:
+        values.append({"field": {"name": "Agent Session ID"}, "text": session})
+    if complexity:
+        values.append({"field": {"name": "Complexity"}, "option": complexity})
+    return {
+        "number": number,
+        "title": "never title",
+        "body": "never body",
+        "repository": {"name": repository},
+        "issueFieldValues": {"nodes": values},
+    }
+
+
+def task(repository, number, agent, session, machine, tasks, complexity=None):
+    record = {
+        "event.name": "agent_usage.task",
+        "agent": agent,
+        "task_repository": repository,
+        "task_number": number,
+        "session_id": session,
+        "task_machine": machine,
+        "session_tasks": tasks,
+    }
+    if complexity:
+        record["complexity"] = complexity
+    return record
+
+
+def check_issue_job(binary, work):
+    failures = []
+    found = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True)
+    if found.returncode != 0:
+        return ["issue job: needs node"]
+    node = found.stdout.strip()
+    home = tempfile.mkdtemp(dir=work)
+    gh = os.path.join(home, ".local/share/mise/installs/gh/latest/gh_0.0.0_test/bin/gh")
+    write(gh, GH, 0o755)
+    state = os.path.join(home, ".local/state/alloy/task-sessions.json")
+    receiver = Receiver()
+
+    def expect(condition, message):
+        if not condition:
+            failures.append("issue job: " + message)
+
+    def run(answers, port=None):
+        """run the job once and return what it posted, or None."""
+        write(os.path.join(home, "gh.json"), json.dumps(answers))
+        before = len(receiver.snapshot())
+        result = subprocess.run(
+            [node, os.path.join(OWNER, "agent-usage-tasks.mjs")],
+            env=environment(home, port or receiver.port),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        expect(result.returncode == 0 and not result.stdout, "exit %d, %r" % (result.returncode, result.stderr[:300]))
+        posted = receiver.snapshot()[before:]
+        expect(len(posted) <= 1, "%d posts in one run" % len(posted))
+        return posted[0] if posted else None
+
+    def records(post):
+        """the posted records, after a check of everything around them."""
+        if post is None:
+            return []
+        path, _, body = post
+        expect(path == "/v1/logs" and b"never" not in body.lower(), "path or a forbidden value: %r" % body[:200])
+        payload = json.loads(body)
+        resources = payload["resourceLogs"]
+        expect(
+            [plain(item["resource"]["attributes"]) for item in resources] == [{"service.name": "agent-usage-sender"}],
+            "resource",
+        )
+        found = [record for item in resources for scope in item["scopeLogs"] for record in scope["logRecords"]]
+        expect(all(sorted(record) == ["attributes", "timeUnixNano"] for record in found), "record fields")
+        expect(len({record["timeUnixNano"] for record in found}) == len(found), "records share a timestamp")
+        for record in found:
+            expect({item["key"] for item in record["attributes"]} <= set(TASK_KEYS), "an unlisted attribute")
+        return [plain(record["attributes"]) for record in found]
+
+    def same(post, wanted, message):
+        key = lambda item: json.dumps(item, sort_keys=True)
+        got = records(post)
+        expect(sorted(map(key, got)) == sorted(map(key, wanted)), "%s: sent %r" % (message, got))
+
+    try:
+        answers = {
+            "open": [
+                [
+                    issue("DotFiles", 1, "claude-code:synthetic-a@axmb", "Moderate"),
+                    issue("dotfiles", 2, "codex:synthetic-c@axpc", "High"),
+                ],
+                [
+                    issue("dotfiles", 3, "codex:synthetic-c@axpc"),
+                    issue("dotfiles", 4, "claude-code:never-work@pbmb", "Low"),
+                    issue("tools", 5, None, "High"),
+                    issue("tools", 6, "never free text", "Low"),
+                ],
+            ],
+            "closed": [[issue("tools", 7, "claude-code:synthetic-d@axmb", "Low")]],
+        }
+        others = [
+            task("dotfiles", 2, "codex", "synthetic-c", "axpc", 2, "High"),
+            task("dotfiles", 3, "codex", "synthetic-c", "axpc", 2),
+            task("tools", 7, "claude-code", "synthetic-d", "axmb", 1, "Low"),
+        ]
+        first = task("dotfiles", 1, "claude-code", "synthetic-a", "axmb", 1, "Moderate")
+        since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14)).strftime("%Y-%m-%d")
+        same(run(answers), [first] + others, "first run")
+        calls = [json.loads(line) for line in read(os.path.join(home, "gh.calls")).decode().splitlines()]
+        wanted = [
+            {"args": ["api", "graphql"], "search": "user:axross is:issue is:open", "after": after}
+            for after in (None, "1")
+        ] + [{"args": ["api", "graphql"], "search": "user:axross is:issue is:closed closed:>=" + since, "after": None}]
+        expect(calls == wanted, "gh calls %r" % calls)
+        expect(os.stat(state).st_mode & 0o077 == 0, "the state file is readable by others")
+
+        # another session takes the first issue over, which is rated anew.
+        answers["open"][0][0] = issue("dotfiles", 1, "claude-code:synthetic-b@axmb", "High")
+        both = [
+            task("dotfiles", 1, "claude-code", "synthetic-a", "axmb", 1, "High"),
+            task("dotfiles", 1, "claude-code", "synthetic-b", "axmb", 1, "High"),
+        ]
+        changed = run(answers)
+        same(changed, both + others, "a second session and a changed complexity")
+        same(run(None), both + others, "a failing gh")
+        os.rename(gh, gh + ".away")
+        same(run(None), both + others, "a missing gh")
+        os.rename(gh + ".away", gh)
+
+        # an issue that the searches no longer give keeps its pair for 14 days.
+        kept = json.loads(read(state))
+        now = datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000
+        for pair in kept["pairs"].values():
+            age = {"synthetic-a": 13, "synthetic-d": 15}.get(pair["session"])
+            if age:
+                pair["seen"] = now - age * 86400000
+        write(state, json.dumps(kept), 0o600)
+        answers["closed"] = [[]]
+        same(run(answers), both + others[:2], "a pair older than 14 days")
+
+        # a run that Alloy does not take still remembers, and a broken file of
+        # its own does not stop the job.
+        answers["closed"] = [[issue("tools", 8, "codex:synthetic-e@axmb")]]
+        run(answers, port=free_port())
+        expect("synthetic-e" in read(state).decode(), "nothing kept while Alloy is stopped")
+        write(state, "{never", 0o600)
+        expect(run({"open": [[]], "closed": [[]]}) is None, "posted with nothing to send")
+
+        alloy = Alloy(binary, work, "axmb", "darwin")
+        try:
+            alloy.wait_ready()
+            if changed:
+                alloy.send(json.loads(changed[2]))
+            got = alloy.wait_records(len(both + others))
+            impacts = schema.shell_impacts(TEMPLATE)
+            converted = []
+            for resource, _, record in got:
+                output = plain(record.get("attributes"))
+                converted.append(output)
+                expect(plain(resource["attributes"])["service.name"] == "agent-usage-tasks", "label")
+                failures.extend("issue job, schema: " + problem for problem in schema.check(output, impacts))
+            envelope = {"schema_version": 1, "event": "task.session", "machine": "axmb", "source_event": "agent_usage.task"}
+            sent = [{**envelope, **{k: v for k, v in item.items() if k != "event.name"}} for item in both + others]
+            key = lambda item: json.dumps(item, sort_keys=True)
+            expect(sorted(map(key, converted)) == sorted(map(key, sent)), "after Alloy: %r" % converted)
+        finally:
+            alloy.stop()
+    finally:
+        receiver.close()
     return failures
 
 
@@ -366,8 +744,15 @@ def check(pool, binary, work, pwsh):
         for label, hook, owner in variants
     ]
 
+    job = pool.submit(check_issue_job, binary, work)
+    registration = pool.submit(check_registration, work)
+
     def collect():
         failures = check_restart()
+        for name, future in (("issue job", job), ("job registration", registration)):
+            found = future.result()
+            print("%s: %d failures" % (name, len(found)))
+            failures += found
         for label, futures in running:
             found = [failure for future in futures for failure in future.result()]
             print("%s hook, hooks.json and run: %d failures" % (label, len(found)))
