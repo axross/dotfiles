@@ -272,9 +272,11 @@ The system prompt names [the head diff](#supplied-head-diff). It holds every
 line of each text file whose content changes between the merge base and the
 head. `gh pr diff` remains the complete diff of the pull request.
 
-- Search the head diff with `Grep` for a file's
-  `diff --git a/<path> b/<path>` header with line numbers, then `Read` that part
-  by line range.
+- Search the head diff with `Grep` for the line that starts with a file's
+  `diff --git a/<path> b/<path>` header, with line numbers, then `Read` that
+  part by line range. Git quotes and escapes a path that contains a double
+  quote, a backslash or a control character. When `Grep` reports the diff as
+  binary, page through it with `Read` instead.
 - Context lines, which start with a space, and added lines, which start with
   `+`, are head content. Removed lines, which start with `-`, are not.
 - Derive a head line number from the hunk header. Count context and added lines
@@ -359,11 +361,8 @@ ceiling. The App can hold broader access, including code and workflow writes.
 A successful comment proves posting access. It does not prove that the narrowed
 request was honored. Preserve that distinction in review evidence.
 
-The workflow adds two steps around the Action that handle PR material. Before
-Claude, the [head content step](#supplied-head-diff) fetches and compares pull
-request objects. It gives the job token to `gh` for the compare lookup, and its
-Git commands run without credentials. After Claude, the read count reads the
-execution file, which holds tool results, and logs counts alone.
+[Supplied head diff](#supplied-head-diff) covers the PR material and credentials
+that the two steps around the Action handle.
 
 The following exposure was read from
 [the Action entry point](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/entrypoints/run.ts),

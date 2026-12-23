@@ -189,9 +189,8 @@ optional. The PR body's acceptance criteria and all mandatory or explicitly
 assigned checks remain required. Missing necessary context is a required gap.
 Claude CI takes head content from the
 [supplied head diff](./docs/operations/ci/claude-review-adapter.md#supplied-head-diff).
-For a path that diff does not list, or lists with a mode change alone, the
-target checkout's copy counts as the reviewed content, as
-[the register records](./docs/governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content).
+The target checkout's copy counts as the reviewed content only where
+[the register records it](./docs/governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content).
 
 [Code Review's review scoping](./.agents/skills/code-review/SKILL.md#review-scoping)
 owns boundary checks: open each owner a change names and every scope-overlapping
