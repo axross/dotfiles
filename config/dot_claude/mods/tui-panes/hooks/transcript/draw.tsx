@@ -1,16 +1,15 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import { clean } from '../shared/clean'
+import { FRAME_CELLS, GAP_CELLS } from '../shared/segments'
 import { PALETTE, STATE_MARKS, type Colors } from '../shared/theme'
 import { cellWidth, cut, padEnd } from '../shared/text'
 import { DIFF_LINE_LIMIT, type DiffRow } from './diff'
-import { cardLayout, GAP_CELLS, KIND_CELLS } from './layout'
+import { cardLayout, KIND_CELLS } from './layout'
 import type { Card, CardState } from './tool-card'
 
 type Terminal = Elements['terminal']
 
-/** border and padding, both sides. */
-const FRAME_CELLS = 4
 const PROMPT_MARK = '> '
 const REPLY_MARK = '● '
 

@@ -15,11 +15,12 @@ import { forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
 import {
   checkBudget,
+  effortCommanded,
   forgetBudget,
+  holdEffort,
   measured,
   readModel,
   readUsage,
-  setEffort,
   setReplied,
 } from './usage-read'
 
@@ -37,7 +38,6 @@ const BRANCH_MS = 10_000
 const AGENTS_MS = 5000
 const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit', 'Bash', 'PowerShell']
 const SHELL_TOOLS = ['Bash', 'PowerShell']
-const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 // none of this is drawn, and a reload may start it over.
 let isCollecting = false
@@ -92,8 +92,6 @@ async function redrawForTime($: EngineInterface): Promise<void> {
 }
 
 async function startCollecting($: EngineInterface): Promise<void> {
-  const settings = fields(await $.settings.read())
-  setEffort(optional(settings.effortLevel))
   await readModel($)
   await readUsage($)
   await Promise.all([
@@ -260,7 +258,7 @@ export function registerData(on: On): void {
   on('turn.step', async function* ($, e, next) {
     if (isCollecting && e.agentId === undefined) {
       // absent for a model that takes none.
-      setEffort(e.effort === undefined ? undefined : String(e.effort))
+      holdEffort(e.model, e.effort === undefined ? undefined : String(e.effort))
       await readModel($, e.model)
     }
     const result = yield* next(e)
@@ -291,10 +289,9 @@ export function registerData(on: On): void {
   on('command.run', { command: ['rename', 'model', 'effort'] }, async ($, e, next) => {
     const ran = await next(e)
     if (!isCollecting) return ran
-    const level = e.args.trim()
-    if (e.command === 'effort' && EFFORT_LEVELS.includes(level)) setEffort(level)
+    const level = e.command === 'effort' ? e.args.trim() : undefined
     const isRename = e.command === 'rename'
-    await $.clock.after(0, () => void (isRename ? readName($) : readModel($)))
+    await $.clock.after(0, () => void (isRename ? readName($) : effortCommanded($, level)))
     return ran
   }).catch(($, e, next) => next(e))
 }

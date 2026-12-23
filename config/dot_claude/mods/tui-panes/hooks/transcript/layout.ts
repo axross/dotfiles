@@ -1,10 +1,9 @@
 import { shortenPath } from '../shared/path'
+import { GAP_CELLS, MARK_CELLS } from '../shared/segments'
 import { cellWidth, cut } from '../shared/text'
 import type { Card, Outcome, Target } from './tool-card'
 
-const MARK_CELLS = 2
 export const KIND_CELLS = 7
-export const GAP_CELLS = 2
 const TARGET_FLOOR_CELLS = 8
 const SECOND_LINE_INDENT_CELLS = 2
 

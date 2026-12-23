@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { PULL_FIELDS } from '../hooks/data/github'
-import { host, PANE, panel, paneLines, paneProps, renderPane, renderStatus, start, START, turnEnd, words, type Host, type HostOptions } from './host'
+import { command, host, PANE, panel, paneLines, paneProps, renderPane, renderStatus, start, START, turnEnd, words, type Host, type HostOptions } from './host'
 import { elements, overflows, textOf } from './support'
 
 const DIFF = 'git diff --no-ext-diff --no-textconv --ignore-submodules=dirty --find-renames -z'
@@ -439,6 +439,68 @@ describe('compactions', () => {
     const self = host(on)
     await start($, self)
     expect(await session($, self)).not.toContain('compacted')
+  })
+})
+
+describe('the effort of the model', () => {
+  const bar = async ($: Engine) => textOf(await renderStatus($, 160))
+
+  async function step($: Engine, model: string, effort?: string) {
+    const input = { model, effort, turnId: 't', index: 0 } as never
+    for await (const _ of $.turn.step(input)) {
+      // only the end of the stream matters.
+    }
+  }
+
+  test('is the one saved for the model before the first request', async ($, on) => {
+    const self = host(on)
+    await start($, self)
+    expect(await bar($)).toContain('Opus 5.6 high')
+  })
+
+  test('is found for a model with the long-context suffix', async ($, on) => {
+    const self = host(on)
+    self.model = 'claude-sonnet-5-6[1m]'
+    await start($, self)
+    expect(await bar($)).toContain('Sonnet 5.6 medium')
+  })
+
+  test('comes from the shared level where the model has none', async ($, on) => {
+    const self = host(on)
+    self.settings = { effortLevel: 'low' }
+    await start($, self)
+    expect(await bar($)).toContain('Opus 5.6 low')
+  })
+
+  test('is left out where nothing is saved', async ($, on) => {
+    const self = host(on)
+    self.settings = {}
+    await start($, self)
+    expect(await bar($)).toMatch(/Opus 5\.6(?! (?:low|medium|high|xhigh|max))/)
+  })
+
+  test('follows a request, and after /model the new model', async ($, on) => {
+    on('command.run', () => ({ text: '' }))
+    on('turn.step', async function* (_, e) {
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+    })
+    const self = host(on)
+    await start($, self)
+    await step($, 'claude-opus-5-6', 'max')
+    expect(await bar($)).toContain('Opus 5.6 max')
+    self.model = 'claude-sonnet-5-6'
+    await command($, 'model', 'sonnet')
+    await self.clock.settle()
+    expect(await bar($)).toContain('Sonnet 5.6 medium')
+  })
+
+  test('follows a level typed after /effort', async ($, on) => {
+    on('command.run', () => ({ text: '' }))
+    const self = host(on)
+    await start($, self)
+    await command($, 'effort', 'max')
+    await self.clock.settle()
+    expect(await bar($)).toContain('Opus 5.6 max')
   })
 })
 

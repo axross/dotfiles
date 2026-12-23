@@ -34,6 +34,11 @@ The row at the bottom shows, from the left, the model with its version and
 effort, the Git branch and the issue number as a link. On the right it shows the
 prompt cache, context use and plan usage:
 
+The effort is the one of the last request to that model. Before the first one it
+is the level saved for the model in the settings, so a level given only for the
+session, by `--effort` or in the `/model` or `/effort` picker, shows from the
+first request on. With no saved level, the bar shows none until then.
+
 | Part | Meaning |
 | --- | --- |
 | `cache 42m` | Time left before the prompt cache expires: whole minutes from five minutes up, seconds below, then `cold`. Green means more than half of its lifetime is left, yellow more than a fifth, red less. Its gauge shows the time left, unlike the other gauges, which show use. It is left out before the first response and when nothing was cached. |

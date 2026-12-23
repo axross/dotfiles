@@ -11,6 +11,8 @@ type Ran = { exitCode?: number; stdout?: string; stderr?: string }
 type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number } }
 
 export type Host = {
+  model: string
+  settings: Record<string, unknown>
   clock: ReturnType<typeof mock.clock>
   runs: Run[]
   /** the byte offsets the transcript was read from. */
@@ -57,6 +59,13 @@ export function host(on: On, options: HostOptions = {}): Host {
     files: new Map(Object.entries({ '/t/session.jsonl': '', ...options.files })),
     commands: new Map(Object.entries(options.commands ?? {})),
     agents: [],
+    model: 'claude-opus-5-6',
+    settings: {
+      modelSettings: {
+        'claude-opus-5-6': { effortLevel: 'high' },
+        'claude-sonnet-5-6': { effortLevel: 'medium' },
+      },
+    },
     usage: { startedAt: START, context: { window: 200_000 }, rateLimits: [] },
     isPlacing: true,
     isTooSlow: false,
@@ -74,9 +83,9 @@ export function host(on: On, options: HostOptions = {}): Host {
   }))
   on('session.cwd', () => ({ value: CWD }))
   on('session.id', () => ({ value: 'abc-123' }))
-  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.model', () => ({ value: self.model }))
   on('session.usage', () => ({ value: self.usage as never }))
-  on('settings.read', () => ({ value: { effortLevel: 'high' } }))
+  on('settings.read', () => ({ value: self.settings }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('agent.list', () => ({ value: self.agents }))
@@ -191,13 +200,17 @@ export function renderHint($: Engine, columns: number, hint = '') {
   })
 }
 
-export function panel($: Engine, args = '') {
+export function command($: Engine, name: string, args = '') {
   return $.command.run({
-    command: 'panel',
+    command: name,
     args,
     origin: { kind: 'composer' },
     presentation: { isFullscreen: true, columns: 160 },
   })
+}
+
+export function panel($: Engine, args = '') {
+  return command($, 'panel', args)
 }
 
 export function agentInfo(over: Partial<AgentInfo> & { id: string }): AgentInfo {
