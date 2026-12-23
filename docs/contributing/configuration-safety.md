@@ -100,5 +100,7 @@ Check these environment conditions before the operation they govern:
 - Git commits and tags use the machine's signing configuration. Report signing failure instead of disabling it.
 - `git config --global` updates a home output. Review and adopt that change before applying again. On Windows, use `git
   config --file "$HOME/.gitconfig.local"` for owner-managed machine values.
+- On Windows, do not run `gh auth setup-git`: it rewrites the managed GitHub credential entries in `~/.gitconfig`.
+  [Windows setup](../setting-up-a-machine.md#windows) gives the recovery.
 - Never run `chezmoi apply` against the real home while developing; use a scratch home as [Debugging
   configuration](../../docs/contributing/testing/debugging-configuration.md#reproduce-in-a-scratch-home) sets out.

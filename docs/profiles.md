@@ -168,6 +168,34 @@ the deployment source while the owner edits inside `config/`: a copy named
 Permissions are encoded using chezmoi's attributes and the destination machine's umask. See
 [applying configuration](./installation/install-command.md).
 
+### GitHub credential helper on Windows
+
+On `axpc`, the managed `~/.gitconfig` sets Git's credential helper for
+`https://github.com` and `https://gist.github.com` to the mise-managed `gh`.
+Identity, signing and the helpers for other hosts stay in
+`~/.gitconfig.local`. macOS renders set no credential helper. The helper is
+managed because a local entry naming one `gh` version broke Git against GitHub
+on `axpc` on 2026-12-23, after mise had removed that version, and
+`chezmoi diff` cannot show a stale entry in an owner-managed file. The entries
+are built this way:
+
+- The path goes through `AppData/Local/mise/installs/gh/latest`, which mise
+  keeps pointing at an installed `gh`, so it survives an upgrade. On `axpc` it
+  was a directory junction on 2026-12-23 (mise 2026.12.6). `!gh auth git-credential` was
+  rejected: it depends on `PATH` and on the mise shim, which resolves
+  per-directory configuration.
+- The path starts at chezmoi's `homeDir`, not `destDir`, because a scratch
+  destination holds no `gh`.
+- They come after the include of `~/.gitconfig.local`, so a stale local entry,
+  existing or written later, does not win.
+- An empty `helper` comes first and resets the helper list, so neither the
+  system's Git Credential Manager nor an earlier local entry answers for these
+  two hosts.
+
+The owner therefore cannot override the helper for these two hosts in
+`~/.gitconfig.local`. [Windows setup](./setting-up-a-machine.md#windows) covers
+signing in and why not to run `gh auth setup-git`.
+
 ## Codex preferences and local state
 
 `config/dot_codex/modify_private_config.toml` modifies `~/.codex/config.toml`.
