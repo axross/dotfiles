@@ -42,10 +42,11 @@ prompt cache, context use and plan usage:
 | `month $42/$100` | [Monthly budget](#the-monthly-budget), only for an account with no weekly limit. |
 
 The effort is the one that the last request to that model used, or a level saved
-or typed after `/effort` since then. Before the first request it is the level
+since then with `/model` or `/effort`. Before the first request it is the level
 saved for the model in the settings. With no saved level, the bar shows none
 until the first request. A level picked for the session only shows from the next
-request on, and so does one given by `--effort`.
+request on. So do one given by `--effort` and one changed in the Option+P picker
+without changing the model.
 
 The bar always takes one row. In a narrower window it drops parts in this order:
 the gauges for context and plan usage; the version and effort, with the cache

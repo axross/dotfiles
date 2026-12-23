@@ -11,6 +11,8 @@ const DRAWER_FRAME_ROWS = 2
 
 export type PaneWindow = { columns: number; rows: number; isFullscreen: boolean }
 
+export const UNSEEN_WINDOW: PaneWindow = { columns: 80, rows: 24, isFullscreen: false }
+
 export function panelColumns(columns: number): number {
   const wanted = Math.floor(columns * WIDTH_SHARE)
   return Math.min(WIDEST_PANEL, Math.max(NARROWEST_PANEL, wanted))

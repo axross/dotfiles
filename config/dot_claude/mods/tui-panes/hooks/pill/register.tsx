@@ -1,6 +1,7 @@
 import type { On } from 'claude-code'
 
 import { openByPerson } from '../pane/register'
+import { UNSEEN_WINDOW } from '../pane/situation'
 import { END_CAPS, endCapStyle, PALETTE } from '../shared/theme'
 import { backgroundCount, fitHint, hintRoom, OPEN_MARK, pillOf, pillWords } from './pill'
 
@@ -9,8 +10,6 @@ const FAILURE_CLEARED_AT = { plugin: 'tui-panes', key: 'failureClearedAt' } as c
 const PANE_DRAWN = { plugin: 'tui-panes', key: 'isPaneDrawn' } as const
 const TASKS = { plugin: 'tui-panes', key: 'tasks' } as const
 const PERMISSION_MODE = { plugin: 'engine', key: 'mode' } as const
-
-const FALLBACK_COLUMNS = 80
 
 export function registerPill(on: On): void {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
@@ -30,7 +29,7 @@ export function registerPill(on: On): void {
     ])
     if (isDrawn) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const room = hintRoom(e.viewport?.columns ?? FALLBACK_COLUMNS, mode)
+    const room = hintRoom(e.viewport?.columns ?? UNSEEN_WINDOW.columns, mode)
     const line = fitHint(pillOf(tasks, agents, clearedAt), backgroundCount(e.props.hint), room)
     const { mark } = line.pill
     const cap = endCapStyle(PALETTE.pillFill)

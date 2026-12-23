@@ -1,6 +1,7 @@
 import type { On } from 'claude-code'
 
 import { observe } from '../pane/register'
+import { UNSEEN_WINDOW } from '../pane/situation'
 import { drawRow } from '../shared/draw-rows'
 import { FIVE_HOUR, limitOf, WEEKLY } from '../shared/limits'
 import { statusBar } from './bar'
@@ -15,7 +16,6 @@ const USAGE = { plugin: 'tui-panes', key: 'usage' } as const
 
 /** the cells of the window beside the status line. */
 const LINE_MARGIN_CELLS = 4
-const FALLBACK_ROWS = 24
 
 export function registerStatus(on: On): void {
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
@@ -23,7 +23,7 @@ export function registerStatus(on: On): void {
     const width = e.props.columns
     await observe($, {
       columns: width + LINE_MARGIN_CELLS,
-      rows: e.viewport?.rows ?? FALLBACK_ROWS,
+      rows: e.viewport?.rows ?? UNSEEN_WINDOW.rows,
       isFullscreen: e.viewport?.isFullscreen === true,
     })
     if (e.props.isManaged) return next(e)

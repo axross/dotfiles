@@ -1,6 +1,7 @@
 import { update } from 'claude-code'
 import type { EngineInterface, On, RenderViewport } from 'claude-code'
 
+import { UNSEEN_WINDOW } from '../pane/situation'
 import { colorsFor } from '../shared/theme'
 import { isModDrawn } from '../shared/surface'
 import { backgroundTaskId, taskNotice, type TaskRecord } from './background'
@@ -13,13 +14,12 @@ const DRAWER_OPEN = { plugin: 'tui-panes', key: 'isDrawerOpen' } as const
 const FINISHED_TASKS = { plugin: 'tui-panes', key: 'finishedTasks' } as const
 const RUNNING_TASK_IDS = { plugin: 'tui-panes', key: 'runningTaskIds' } as const
 
-const FALLBACK_COLUMNS = 80
 /** the cells the transcript keeps beside a row. */
 const ROW_MARGIN_CELLS = 2
 const NARROWEST_ROW_CELLS = 20
 
 function rowWidth(viewport: RenderViewport | undefined): number {
-  const columns = viewport?.columns ?? FALLBACK_COLUMNS
+  const columns = viewport?.columns ?? UNSEEN_WINDOW.columns
   return Math.max(NARROWEST_ROW_CELLS, columns - ROW_MARGIN_CELLS)
 }
 

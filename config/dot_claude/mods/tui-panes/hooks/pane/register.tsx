@@ -9,7 +9,14 @@ import type { TuiPanesTab } from '../../types'
 import { agentsRows } from './agents-view'
 import { changesRows } from './changes-view'
 import { sessionRows } from './session-view'
-import { drawerRows, isDocked, paneMove, panelColumns, type PaneWindow } from './situation'
+import {
+  drawerRows,
+  isDocked,
+  paneMove,
+  panelColumns,
+  UNSEEN_WINDOW,
+  type PaneWindow,
+} from './situation'
 import { TABS, tabCounts, tabsRow } from './tabs'
 import { tasksRows } from './tasks-view'
 import { listWindow } from './window'
@@ -39,7 +46,6 @@ const PANE_TITLE = 'Panel'
 const STORE_KEY = 'personLastAction'
 const HEADER_ROWS = 2
 const PADDING_CELLS = 2
-const UNSEEN_WINDOW: PaneWindow = { columns: 80, rows: 24, isFullscreen: false }
 
 const USAGE_TEXT = 'Use /panel, or /panel tasks, changes, agents, session or earlier.'
 const CHORDS = {
