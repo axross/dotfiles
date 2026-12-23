@@ -191,8 +191,9 @@ recorded for either.
   fallback. The model IDs and efforts are unchanged, and a fallback is still used
   only when the first choice is unavailable.
 - The subagent definitions and Codex's default model are unchanged. Subagents
-  without their own `model` follow the session, so they now run on Sonnet by
-  default.
+  without their own `model`
+  [follow the session](https://code.claude.com/docs/en/sub-agents), so they now
+  run on Sonnet by default.
 
 ## The report channel
 
