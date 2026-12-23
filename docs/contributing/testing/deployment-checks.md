@@ -16,11 +16,11 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the eighty-one common files plus six files on each Mac, or three
-additional files on Windows, and the telemetry files (six on `axmb`, four on
-`axpc`, none on `pbmb`), against the
+additional files on Windows, and the telemetry files (sixteen on `axmb`,
+fourteen on `axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has ninety-three entries on `axmb`, eighty-eight on `axpc` and
+list has one hundred and three entries on `axmb`, ninety-eight on `axpc` and
 eighty-seven on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source

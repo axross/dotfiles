@@ -128,14 +128,18 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   LaunchAgent definition, `~/.config/alloy/local.agent-usage-tasks.plist`.
 - On `axpc`, `~/.config/alloy/report-usage.cmd`, which Codex's hooks run to start
   the usage hook.
+- The usage hook, `~/.codex/hooks/report-usage.mjs`, and the shared rules that it
+  imports, `~/.codex/hooks/agent-usage-core.mjs`.
+- The eight files of a second Claude Code mod, `~/.claude/mods/agent-usage/`,
+  tests included, which `~/.claude/settings.json` on these two machines also
+  loads.
 
-That makes ninety-three managed files on `axmb` and eighty-eight on `axpc`, while
+That makes one hundred and three managed files on `axmb` and ninety-eight on `axpc`, while
 `pbmb` stays at eighty-seven. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
-Alloy. Their `~/.claude/settings.json` also loads a second mod, `agent-usage`,
-from `~/.claude/mods/agent-usage/`.
+Alloy.
 
 Chezmoi deploys both profiles from one shared body,
 `config/.powershell/profile.ps1`; each profile source is a one-line template

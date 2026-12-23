@@ -22,8 +22,9 @@ and `Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`, and
 `Documents/WindowsPowerShell`. For `axmb`, `ignored` lists
 `.codex/hooks/report-repository.ps1`, `.config/alloy/agent-usage.ps1`,
 `.config/alloy/report-usage.cmd`,
-`Documents` and `configuration.winget`; for `pbmb`, `.codex/hooks`,
-`.config/alloy`, `Documents` and `configuration.winget`. `managed` lists none of
+`Documents` and `configuration.winget`; for `pbmb`,
+`.claude/mods/agent-usage`, `.codex/hooks`, `.config/alloy`, `Documents` and
+`configuration.winget`. `managed` lists none of
 them, and no `Documents/...` path appears in it. Observed with chezmoi v2.75.0.
 Then run the file through WinGet:
 
