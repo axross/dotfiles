@@ -18,7 +18,9 @@ function world(on: On, options: { isScreenReader?: boolean } = {}): void {
     const call = e as unknown as Record<string, string>
     if (call.tool === 'Agent') {
       const status = call.status ?? 'async_launched'
-      return { result: { status, agentId: call.name, description: call.description } }
+      // a remote launch names its task in another field.
+      const id = status === 'remote_launched' ? { taskId: call.name } : { agentId: call.name }
+      return { result: { status, ...id, description: call.description } }
     }
     if (call.tool === 'TaskStop') return { result: { message: 'stopped' } }
     return { result: { stdout: '', stderr: '', backgroundTaskId: call.description } }
@@ -29,8 +31,8 @@ const launchRun = ($: Engine, id: string, command = `npm run ${id}`, over: objec
   $.tool.call({ tool: 'Bash', command, description: id, run_in_background: true, ...over } as never)
 
 /** a model request of the main conversation, or of an agent. */
-async function request($: Engine, turnId: string, agentId?: string) {
-  const input = { model: 'claude-opus-5-6', turnId, index: 0, agentId } as never
+async function request($: Engine, turnId: string, agentId?: string, index = 0) {
+  const input = { model: 'claude-opus-5-6', turnId, index, agentId } as never
   for await (const _ of $.turn.step(input)) {
     // only the end of the stream matters.
   }
@@ -309,6 +311,14 @@ describe('a notice', () => {
     }
   })
 
+  test('of a stopped agent stays stopped, whatever its title says', async ($, on) => {
+    world(on)
+    const summary = 'Agent "Why "lint" failed: find out" was stopped by Claude'
+    const [card] = cards(await row($, 'a1', summary, { task: { id: 'a1', status: 'killed' } }))
+
+    expect(line(card)).toEqual(['■ ', 'Agent  ', 'Why "lint" failed: find out', 'stopped by Claude'])
+  })
+
   test('reads a title with quotes and line breaks', async ($, on) => {
     world(on)
     const failed = 'Agent "Say "no" finished\nsoon" failed: broke\nbadly'
@@ -476,7 +486,10 @@ describe('a success notice', () => {
 
   test('is left out for agents asked for one after another', async ($, on) => {
     world(on)
-    for (const id of ['a1', 'a2']) await launchAgent($, id)
+    for (const [index, id] of ['a1', 'a2'].entries()) {
+      await request($, 'turn-1', undefined, index)
+      await callAgent($, id)
+    }
     for (const id of ['a1', 'a2']) {
       await append($, { id, summary: finished('x'), status: 'completed' })
 
@@ -541,7 +554,7 @@ describe('a success notice', () => {
     world(on)
     await launchRun($, 't1')
     const summary = exit0('x')
-    await append($, { id: 't1', summary, status: 'completed', door: 'queue', origin: 'engine', uuid: 'q' })
+    await append($, { id: 't1', summary, status: 'completed', door: 'queue', uuid: 'q' })
     await append($, { id: 't1', summary, status: 'completed', agentId: 'a9', uuid: 'sub' })
     expect(isEmpty(await row($, 't1', summary, { uuid: 'q' }))).toBe(false)
     expect(isEmpty(await row($, 't1', summary, { uuid: 'sub' }))).toBe(false)

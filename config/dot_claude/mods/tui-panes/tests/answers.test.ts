@@ -30,7 +30,7 @@ function dialog(entries: Array<[string, string, string?]>, over: object = {}) {
 }
 
 const TWO = dialog([
-  ['Machines', 'axmb, pbmb, axpc'],
+  ['Machines', 'Desktop, Laptop'],
   ['Update', 'Update and apply', 'only this time'],
 ])
 const input = { questions: [asked('Machines'), asked('Update')] }
@@ -62,7 +62,7 @@ describe('an answered dialog', () => {
 
     expect(isEmpty(call)).toBe(true)
     expect(textLines(card)).toEqual([
-      '✓ Asked  Machines  axmb, pbmb, axpc',
+      '✓ Asked  Machines  Desktop, Laptop',
       '         Update    Update and apply',
       '                   note: only this time',
     ])
@@ -132,7 +132,7 @@ describe('an answered dialog', () => {
     ['resolved itself after idling', { ...TWO, afkTimeoutMs: 60_000 }],
     ['asked for another round', { ...TWO, followUp: true }],
     ['got a free response', { ...TWO, response: 'neither' }],
-    ['left a question open', { ...TWO, answers: { 'Machines?': 'axmb' } }],
+    ['left a question open', { ...TWO, answers: { 'Machines?': 'Desktop' } }],
     ['has no questions', { ...TWO, questions: [] }],
     ['has an answer of an unknown shape', { ...TWO, answers: { 'Machines?': 1, 'Update?': 2 } }],
     ['has no header', { ...TWO, questions: [{ question: 'Machines?' }] }],

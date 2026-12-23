@@ -143,17 +143,19 @@ the mod did not record as a command. A row without a frame starts in the column 
 the text inside a frame.
 
 A success is **left out** when the launch card already shows it: the command
-exited with 0 or the agent finished, the main conversation launched the task, the
-task is recorded as done, an agent was the only one asked for in its model
-request, no `/clear` or compaction of the main conversation came
-after the launch, and no earlier notice of the task joined the conversation. Any
-other success takes one line, so an agent's finish after a wait or a resumed
-agent's next finish is drawn. So is that of agents asked for together, because
-Claude Code draws those as one `N background agents launched` block, which has no
-cards and does not change when they finish. A row for several commands is left out only when
-each of them would be. The choice is made once, as the notice joins the
-conversation, and a resume keeps it. The log then does not show when such a task
-finished; the maintainer accepted that.
+exited with 0 or the agent finished, the main conversation launched the task,
+the task is recorded as done, an agent was the only one asked for in its model
+request, no `/clear` or compaction of the main conversation came after the
+launch, and no earlier notice of the task joined the conversation. Any other
+success takes one line, so an agent's finish after a wait or a resumed agent's
+next finish is drawn. So is that of agents asked for together, because Claude
+Code draws those as one `N background agents launched` block, which has no cards
+and does not change when they finish. A row for several commands is left out
+only when each of them would be. The choice is made once, as the notice joins
+the conversation, and a resume keeps it. The log then does not show when such a
+task finished; the maintainer accepted that. The choice assumes a fullscreen
+session, which the managed settings select. In any other, whether a launch card
+that has scrolled away is drawn again when its task ends was not checked.
 
 The mod keeps the launches and these choices with the transcript, at most 50,000
 characters of each, dropping the oldest. A notice whose launch was dropped takes

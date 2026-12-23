@@ -78,12 +78,13 @@ const WORDINGS: readonly Wording[] = [
 
 /** `status` settles a title or a reason that holds another wording. */
 export function parseNotice(summary: string, status?: string): Notice | undefined {
-  const isFailed = status === 'failed'
+  const isStopped = status === 'killed' || status === 'stopped'
+  const ended = status === 'failed' ? 'failed' : isStopped ? 'stopped' : undefined
   for (const [pattern, read] of WORDINGS) {
     const [match, first = '', second = ''] = pattern.exec(summary) ?? []
     if (match === undefined) continue
     const notice = read(first, second)
-    if (!isFailed || notice.state === 'failed') return notice
+    if (ended === undefined || notice.state === ended) return notice
   }
   return undefined
 }

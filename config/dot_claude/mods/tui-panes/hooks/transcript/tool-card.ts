@@ -52,7 +52,9 @@ export type CardContext = {
 type Treatment = 'card' | 'hidden' | 'engine'
 
 const HIDDEN_TOOLS = ['TaskCreate', 'TaskUpdate', 'TodoWrite']
-const ENGINE_TOOLS = ['AskUserQuestion', 'ExitPlanMode']
+/** its answered or dismissed dialogs have cards of their own. */
+export const DIALOG_TOOL = 'AskUserQuestion'
+const ENGINE_TOOLS = [DIALOG_TOOL, 'ExitPlanMode']
 
 export function treatmentOf(tool: string): Treatment {
   if (HIDDEN_TOOLS.includes(tool)) return 'hidden'

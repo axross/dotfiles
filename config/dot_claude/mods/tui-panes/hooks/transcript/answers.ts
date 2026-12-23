@@ -4,7 +4,6 @@ import { cellWidth, padEnd, wrapLines } from '../shared/text'
 import { fields, list, string } from '../shared/values'
 import type { Card } from './tool-card'
 
-export const DIALOG_TOOL = 'AskUserQuestion'
 export const DIALOG_KIND = 'Asked'
 /** the output of a dialog closed with Esc. */
 const DECLINED_OUTPUT = 'User rejected tool use'

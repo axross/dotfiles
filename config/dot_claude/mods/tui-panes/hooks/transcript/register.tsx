@@ -6,7 +6,7 @@ import { colorsFor } from '../shared/theme'
 import { latestStep } from '../shared/step'
 import { isModDrawn } from '../shared/surface'
 import { fields } from '../shared/values'
-import { answersOf, declinedCard, DIALOG_TOOL, dialogOf, type Dialog } from './answers'
+import { answersOf, declinedCard, dialogOf, type Dialog } from './answers'
 import { drawAnswers } from './draw-answers'
 import { drawCard, drawDimmedReply, drawPrompt } from './draw'
 import { isFramedNotice, noticeCard, parseNotice } from './notice'
@@ -19,7 +19,7 @@ import {
   recordQueuedStop,
   taskRecords,
 } from './task-state'
-import { toolCard, treatmentOf, type ToolCall } from './tool-card'
+import { DIALOG_TOOL, toolCard, treatmentOf, type ToolCall } from './tool-card'
 
 // the engine reads a state reference only from a const of the file that uses it.
 const DIFF_OPEN = { plugin: 'tui-panes', key: 'isDiffOpen' } as const
