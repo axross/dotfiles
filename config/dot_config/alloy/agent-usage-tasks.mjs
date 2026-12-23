@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 const OWNER = "axross";
 // Grafana keeps the records this long.
 const KEPT = 14 * 24 * 60 * 60 * 1000;
-// pbmb sends no usage, so its sessions have nothing to join.
+// the work Mac sends no usage, so its sessions have nothing to join.
 const SESSION = /^(claude-code|codex):([A-Za-z0-9_-]{1,128})@(axmb|axpc)$/;
 const REPOSITORY = /^[a-z0-9_.-]{1,100}$/;
 
