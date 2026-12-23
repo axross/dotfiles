@@ -173,6 +173,7 @@ The modifier manages these common preferences:
 | --- | --- |
 | Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
+| Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect a [mobile-device guard wait](../config/dot_agents/docs/mobile-devices.md#wait-for-the-device-guard). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |

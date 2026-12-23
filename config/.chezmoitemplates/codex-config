@@ -1,6 +1,8 @@
 {{- define "codex-mac" -}}
 {{- $_ := set .config.desktop "dock-icon-preference" "codex-system" -}}
 {{- $_ := set .config.desktop "mac-menu-bar-enabled" false -}}
+{{- /* lets one terminal poll collect the mobile-device guard wait */ -}}
+{{- $_ := set .config "background_terminal_max_timeout" 2100000 -}}
 {{- if hasKey .config "windows" }}{{ $_ := unset .config.windows "sandbox" }}{{ end -}}
 {{- end -}}
 
