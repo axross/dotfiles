@@ -12,8 +12,20 @@
 {{- $_ := set . "path" $path -}}
 {{- end -}}
 
+{{- /* Events go to the local Alloy, which rebuilds them from an allowlist.
+      Other keys of the table stay as the machine has them. */ -}}
+{{- define "codex-otel" -}}
+{{- $otel := get .config "otel" | default dict -}}
+{{- $_ := set $otel "exporter" (dict "otlp-http" (dict "endpoint" "http://127.0.0.1:43180/v1/logs" "protocol" "binary")) -}}
+{{- range list "log_user_prompt" "log_agent_responses" "log_guardian_assessments" "log_sse_deltas" }}{{ $_ := set $otel . false }}{{ end -}}
+{{- /* 256 bytes keeps the result header that carries the exit code. */ -}}
+{{- $_ := set $otel "tool_result" (mergeOverwrite (get $otel "tool_result" | default dict) (dict "max_bytes" 256)) -}}
+{{- $_ := set .config "otel" $otel -}}
+{{- end -}}
+
 {{- define "codex-axmb" -}}
 {{- template "codex-mac" . -}}
+{{- template "codex-otel" . -}}
 {{- $_ := set . "eligible" (list
   ".local/share/chezmoi"
   "Repositories/polyproxy" "Repositories/btnopen.com" "Repositories/juicio"
@@ -27,6 +39,7 @@
 {{- end -}}
 
 {{- define "codex-axpc" -}}
+{{- template "codex-otel" . -}}
 {{- $_ := set .config "windows" (mergeOverwrite (get .config "windows" | default dict) (dict "sandbox" "elevated")) -}}
 {{- $_ := set . "eligible" (list ".local/share/chezmoi" "repository/crewshed") -}}
 {{- end -}}

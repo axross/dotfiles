@@ -265,6 +265,9 @@ personality service_tier windows.sandbox
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line
+otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
+otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
+otel.log_sse_deltas otel.tool_result.max_bytes
 plugins.github@openai-curated.enabled
 plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
 plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled
@@ -335,6 +338,9 @@ personality service_tier windows.sandbox
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line
+otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
+otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
+otel.log_sse_deltas otel.tool_result.max_bytes
 plugins.github@openai-curated.enabled
 plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
 plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled
