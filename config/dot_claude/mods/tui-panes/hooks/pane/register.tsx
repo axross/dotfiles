@@ -73,10 +73,14 @@ async function sync($: EngineInterface, placement?: string): Promise<void> {
   const isDrawer =
     isDrawn &&
     (placement === undefined ? !isDocked(seen ?? UNSEEN_WINDOW) : placement === 'inline')
-  const { value: wasDrawn = false } = await $.state.get(PANE_DRAWN)
-  const { value: wasDrawer = false } = await $.state.get(DRAWER_OPEN)
-  if (isDrawn !== wasDrawn) await $.state.set(PANE_DRAWN, isDrawn)
-  if (isDrawer !== wasDrawer) await $.state.set(DRAWER_OPEN, isDrawer)
+  const [{ value: wasDrawn = false }, { value: wasDrawer = false }] = await Promise.all([
+    $.state.get(PANE_DRAWN),
+    $.state.get(DRAWER_OPEN),
+  ])
+  await Promise.all([
+    isDrawn !== wasDrawn && $.state.set(PANE_DRAWN, isDrawn),
+    isDrawer !== wasDrawer && $.state.set(DRAWER_OPEN, isDrawer),
+  ])
 }
 
 async function open($: EngineInterface): Promise<void> {
@@ -114,24 +118,24 @@ async function selectTab($: EngineInterface, tab: TuiPanesTab): Promise<void> {
 }
 
 async function rememberPerson($: EngineInterface, action: 'open' | 'close'): Promise<void> {
-  await $.state.set(CLOSED, action === 'close')
-  await $.store.set(STORE_KEY, action)
+  await Promise.all([$.state.set(CLOSED, action === 'close'), $.store.set(STORE_KEY, action)])
 }
 
 export async function openByPerson($: EngineInterface, tab?: TuiPanesTab): Promise<void> {
-  const mine = await minePlaced($)
+  const [mine, { value: current = 'tasks' }] = await Promise.all([
+    minePlaced($),
+    $.state.get(TAB),
+  ])
   // a pane that waits for width is opened anew, as the person's own request.
   if (mine !== undefined && !mine.isPlaced) await $.ui.close({ id: PANE_ID })
+  // set first, so that the pane is not drawn once on the old tab.
+  if (tab !== undefined && tab !== current) await $.state.set(TAB, tab)
   await open($)
-  await rememberPerson($, 'open')
-  const { value: current = 'tasks' } = await $.state.get(TAB)
-  await selectTab($, tab ?? current)
-  await sync($)
+  await Promise.all([rememberPerson($, 'open'), shown($, tab ?? current), sync($)])
 }
 
 async function closeByPerson($: EngineInterface): Promise<void> {
-  await rememberPerson($, 'close')
-  await $.ui.close({ id: PANE_ID })
+  await Promise.all([rememberPerson($, 'close'), $.ui.close({ id: PANE_ID })])
   await sync($)
 }
 
@@ -223,18 +227,35 @@ export function registerPane(on: On): void {
     const width = e.props.bodyColumns
     const inner = width - PADDING_CELLS
     const isDrawer = e.props.placement === 'inline'
-    // drawn again whenever a time on it moves.
-    await $.state.get(TICK)
-    const now = await $.clock.now()
-    const { value: tab = 'tasks' } = await $.state.get(TAB)
-    const { value: tasks = [] } = await $.state.get(TASKS)
-    const { value: agents = [] } = await $.state.get(AGENTS)
-    const { value: changes = null } = await $.state.get(CHANGES)
+    // each call waits for the engine, so they go out together.
+    const [
+      now,
+      { value: tab = 'tasks' },
+      { value: tasks = [] },
+      { value: agents = [] },
+      { value: changes = null },
+      { value: offsets = {} },
+      { value: isShownDrawn = false },
+      { value: isShownDrawer = false },
+    ] = await Promise.all([
+      $.clock.now(),
+      $.state.get(TAB),
+      $.state.get(TASKS),
+      $.state.get(AGENTS),
+      $.state.get(CHANGES),
+      $.state.get(LIST_OFFSETS),
+      $.state.get(PANE_DRAWN),
+      $.state.get(DRAWER_OPEN),
+      // drawn again whenever a time on it moves.
+      $.state.get(TICK),
+    ])
 
     const listRows = async (): Promise<Row[]> => {
       if (tab === 'tasks') {
-        const { value: issue = null } = await $.state.get(ISSUE)
-        const { value: isEarlierOpen = false } = await $.state.get(EARLIER_OPEN)
+        const [{ value: issue = null }, { value: isEarlierOpen = false }] = await Promise.all([
+          $.state.get(ISSUE),
+          $.state.get(EARLIER_OPEN),
+        ])
         return tasksRows({ tasks, issue, isEarlierOpen, now, width: inner, isDrawer })
       }
       if (tab === 'changes') {
@@ -242,18 +263,27 @@ export function registerPane(on: On): void {
         return changesRows({ changes, pulls, width: inner, isDrawer })
       }
       if (tab === 'agents') return agentsRows({ agents, now, width: inner, isDrawer })
-      const { value: name = null } = await $.state.get(SESSION_NAME)
-      const { value: id = null } = await $.state.get(SESSION_ID)
-      const { value: usage = null } = await $.state.get(USAGE)
-      const { value: budget = null } = await $.state.get(BUDGET)
-      const { value: model = {} } = await $.state.get(MODEL)
-      const { value: branch = null } = await $.state.get(BRANCH)
-      const { value: compactions = 0 } = await $.state.get(COMPACTIONS)
+      const [
+        { value: name = null },
+        { value: id = null },
+        { value: usage = null },
+        { value: budget = null },
+        { value: model = {} },
+        { value: branch = null },
+        { value: compactions = 0 },
+      ] = await Promise.all([
+        $.state.get(SESSION_NAME),
+        $.state.get(SESSION_ID),
+        $.state.get(USAGE),
+        $.state.get(BUDGET),
+        $.state.get(MODEL),
+        $.state.get(BRANCH),
+        $.state.get(COMPACTIONS),
+      ])
       const view = { name, id, usage, budget, model, branch, compactions, now }
       return sessionRows({ ...view, width: inner, isDrawer })
     }
 
-    const { value: offsets = {} } = await $.state.get(LIST_OFFSETS)
     const { bodyRows } = e.props.scroll
     const windowRows = e.viewport?.rows
     // the drawer takes at most half the window, whatever room claude code offers.
@@ -263,8 +293,6 @@ export function registerPane(on: On): void {
     const list = listWindow(await listRows(), height, offsets[tab])
     drawn = { tab, offset: list.offset, maxOffset: list.maxOffset }
 
-    const { value: isShownDrawn = false } = await $.state.get(PANE_DRAWN)
-    const { value: isShownDrawer = false } = await $.state.get(DRAWER_OPEN)
     if (!isShownDrawn || isShownDrawer !== isDrawer) {
       const { placement } = e.props
       await $.clock.after(0, () => void sync($, placement))

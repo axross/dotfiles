@@ -28,12 +28,22 @@ export function registerStatus(on: On): void {
     })
     if (e.props.isManaged) return next(e)
 
-    await $.state.get(TICK)
-    const { value: usage = null } = await $.state.get(USAGE)
-    const { value: model = {} } = await $.state.get(MODEL)
-    const { value: branch = null } = await $.state.get(BRANCH)
-    const { value: issue = null } = await $.state.get(ISSUE)
-    const { value: budget = null } = await $.state.get(BUDGET)
+    const [
+      now,
+      { value: usage = null },
+      { value: model = {} },
+      { value: branch = null },
+      { value: issue = null },
+      { value: budget = null },
+    ] = await Promise.all([
+      $.clock.now(),
+      $.state.get(USAGE),
+      $.state.get(MODEL),
+      $.state.get(BRANCH),
+      $.state.get(ISSUE),
+      $.state.get(BUDGET),
+      $.state.get(TICK),
+    ])
     const limits = usage?.limits ?? []
     const bar = statusBar(
       {
@@ -42,7 +52,7 @@ export function registerStatus(on: On): void {
         branch,
         issue,
         budget,
-        cache: cacheView(usage?.cache, await $.clock.now()),
+        cache: cacheView(usage?.cache, now),
         context: usage?.context?.percent,
         fiveHour: limitOf(limits, FIVE_HOUR)?.percentUsed,
         weekly: limitOf(limits, WEEKLY)?.percentUsed,

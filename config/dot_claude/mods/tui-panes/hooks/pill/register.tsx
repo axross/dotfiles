@@ -15,13 +15,21 @@ const FALLBACK_COLUMNS = 80
 export function registerPill(on: On): void {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
-    const { value: isDrawn = false } = await $.state.get(PANE_DRAWN)
+    const [
+      { value: isDrawn = false },
+      { value: tasks = [] },
+      { value: agents = [] },
+      { value: clearedAt = 0 },
+      { value: mode },
+    ] = await Promise.all([
+      $.state.get(PANE_DRAWN),
+      $.state.get(TASKS),
+      $.state.get(AGENTS),
+      $.state.get(FAILURE_CLEARED_AT),
+      $.state.get(PERMISSION_MODE),
+    ])
     if (isDrawn) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
-    const { value: tasks = [] } = await $.state.get(TASKS)
-    const { value: agents = [] } = await $.state.get(AGENTS)
-    const { value: clearedAt = 0 } = await $.state.get(FAILURE_CLEARED_AT)
-    const { value: mode } = await $.state.get(PERMISSION_MODE)
     const room = hintRoom(e.viewport?.columns ?? FALLBACK_COLUMNS, mode)
     const line = fitHint(pillOf(tasks, agents, clearedAt), backgroundCount(e.props.hint), room)
     const { mark } = line.pill

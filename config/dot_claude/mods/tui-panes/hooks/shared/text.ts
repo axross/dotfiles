@@ -25,6 +25,7 @@ const SKIN_TONE = /^[\u{1F3FB}-\u{1F3FF}]$/u
 const JOINER = '\u200D'
 const EMOJI_PRESENTATION_SELECTOR = '\uFE0F'
 const ELLIPSIS = '…'
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/
 
 type Cluster = { text: string; cells: number }
 
@@ -53,6 +54,8 @@ function clusters(text: string): Cluster[] {
 }
 
 export function cellWidth(text: string): number {
+  // most text is plain, and a drawing measures hundreds of strings.
+  if (PRINTABLE_ASCII.test(text)) return text.length
   return clusters(text).reduce((sum, cluster) => sum + cluster.cells, 0)
 }
 

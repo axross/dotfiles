@@ -36,8 +36,10 @@ async function isDrawerOpen($: EngineInterface): Promise<boolean> {
 }
 
 async function taskRecords($: EngineInterface): Promise<(taskId: string) => TaskRecord | undefined> {
-  const { value: running = [] } = await $.state.get(RUNNING_TASK_IDS)
-  const { value: finished = {} } = await $.state.get(FINISHED_TASKS)
+  const [{ value: running = [] }, { value: finished = {} }] = await Promise.all([
+    $.state.get(RUNNING_TASK_IDS),
+    $.state.get(FINISHED_TASKS),
+  ])
   return taskId => finished[taskId] ?? (running.includes(taskId) ? { status: 'running' } : undefined)
 }
 
@@ -48,10 +50,14 @@ async function drawCall(
   toolUseId: string,
   width: number,
 ) {
-  const isDimmed = await isDrawerOpen($)
-  const card = toolCard(call, { cwd: await $.session.cwd(), taskRecord: await taskRecords($) })
   const diffOpen = { ...DIFF_OPEN, id: toolUseId }
-  const { value: isDiffOpen = false } = await $.state.get(diffOpen)
+  const [isDimmed, cwd, taskRecord, { value: isDiffOpen = false }] = await Promise.all([
+    isDrawerOpen($),
+    $.session.cwd(),
+    taskRecords($),
+    $.state.get(diffOpen),
+  ])
+  const card = toolCard(call, { cwd, taskRecord })
   return drawCard(elements, {
     card,
     toolUseId,
@@ -134,12 +140,13 @@ export function registerTranscript(on: On): void {
     if (isExpanded || hasEngineRow || !(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
-    const cards = []
-    for (const [index, call] of calls.entries()) {
-      if (treatmentOf(call.tool) !== 'card') continue
-      const id = call.tool_use_id ?? `${e.requestId}:${index}`
-      cards.push(await drawCall($, elements, call, id, rowWidth(e.viewport)))
-    }
+    const cards = await Promise.all(
+      calls.flatMap((call, index) => {
+        if (treatmentOf(call.tool) !== 'card') return []
+        const id = call.tool_use_id ?? `${e.requestId}:${index}`
+        return [drawCall($, elements, call, id, rowWidth(e.viewport))]
+      }),
+    )
     const hasFailure = calls.some(call => call.isErrored || call.isInterrupted)
     return (
       <Box flexDirection="column">
