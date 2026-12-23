@@ -128,6 +128,10 @@ braces, a line continuation, a quoted `-c` script, an option on a prefix such as
 are patterns, not a shell parser, so an unusual command can get a less specific
 action.
 
+A command that runs inside double quotes is removed with the quoted text, so it
+does not set the action: `url="$(gh pr create)"` is `shell.builtin`. The same
+command without the quotes is `github.pr.create`.
+
 ## Set up a machine
 
 Do these steps on `axmb` or `axpc`. An apply places the files and starts
