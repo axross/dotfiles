@@ -59,7 +59,7 @@ requires reads at the reviewed revision, by read-only retrieval or from a
 separate checkout of that revision, and not from the local tree. Claude CI
 counts the target checkout's copy as the reviewed content for a path that the
 supplied head diff does not list, or lists with a mode change alone. A path
-reached through a symbolic link is judged by the file it resolves to.
+reached through a symbolic link is judged by the file it resolves to at the head.
 
 The reason is that a merge keeps the target's content of such a path. That copy
 therefore holds what the merged tree will hold, also when the target has moved
@@ -69,9 +69,9 @@ removed.
 
 The exception has one known boundary that this reason does not cover. When the
 target renamed a file that the pull request edits, a merge applies the edit
-under the new name, and the checkout copy under that name lacks it. The reviewer
-reports a gap if a check depends on that copy. The exception covers no path whose
-content the head diff changes, and no other reviewer. The
+under the new name, and the checkout copy under that name lacks it. The
+exception covers no path whose content the head diff changes, and no other
+reviewer. The
 [reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
 applies it.
 

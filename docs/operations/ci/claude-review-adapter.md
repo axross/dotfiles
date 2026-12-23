@@ -302,8 +302,9 @@ change, so that copy is reviewed content under a
 - For a path that the head diff lists, the diff decides.
 - For a path that it does not list, or lists with a mode change alone, the
   target checkout's copy counts.
-- Judge a path reached through a symbolic link by the file it resolves to, such
-  as a skill under `.claude/skills/`.
+- Judge a path reached through a symbolic link, such as a skill under
+  `.claude/skills/`, by the file it resolves to at the head. When the head diff
+  lists the link, take its target from there.
 - When the target renamed a file that the pull request edits, a merge applies
   the edit under the new name. The head diff shows the edit under the old name,
   and the checkout copy under the new name does not contain it. Report a gap if
