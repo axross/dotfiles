@@ -51,7 +51,7 @@ async function runHook() {
   const subagent = { subagent: { thread_spawn: { parent_thread_id: session, agent_role: 'reviewer' } } }
   write(path.join(day, `rollout-a-${session}.jsonl`), sessionLog(session, session, 'exec', at))
   write(path.join(day, `rollout-b-${child}.jsonl`), sessionLog(session, child, subagent, at))
-  write(path.join(home, '.local/state/agent-usage/codex/installed'), '1')
+  write(path.join(home, '.local/state/agent-usage/codex/installed'), String(Date.UTC(2026, 0)))
   // the day folder is old, so the hook is given the logs by name.
   const payload = { hook_event_name: 'SubagentStop', session_id: session, transcript_path: path.join(day, `rollout-a-${session}.jsonl`), agent_transcript_path: path.join(day, `rollout-b-${child}.jsonl`) }
   await new Promise((resolve, reject) => {

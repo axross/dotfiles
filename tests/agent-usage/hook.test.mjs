@@ -40,7 +40,7 @@ function uuid(at = Date.now() - HOUR) {
 // ----------------------------------------------------------------- world ----
 
 /** one machine: a home with Codex, a repository, a receiver and the hook. */
-async function world(t, { installed = 1 } = {}) {
+async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
   const dir = fs.mkdtempSync(path.join(root, 'world-'))
   const home = path.join(dir, 'home')
   const repo = path.join(home, 'code', 'sample-repo')
@@ -702,6 +702,23 @@ describe('time', () => {
     assert.equal(w.requests()[0].phase, 'implementation')
   })
 
+  // a first run's time that the file does not hold.
+  const unusable = { empty: '', 'cut off': '17', 'not a number': 'yesterday', 'in the future': String(Date.now() + 365 * 24 * HOUR) }
+  for (const [how, text] of Object.entries(unusable)) {
+    test(`an installation time that is ${how} is noted again`, async t => {
+      const w = await world(t, { installed: null })
+      fs.mkdirSync(w.state, { recursive: true })
+      fs.writeFileSync(path.join(w.state, 'installed'), text)
+      const session = { id: uuid(Date.now() - HOUR) }
+      const main = log(w, { session: session.id, at: Date.now() - HOUR }).request('before')
+      const turn = Date.now() - MINUTE
+      main.since(turn).request('after')
+      await w.run('Stop', session, { turn_id: uuid(turn) })
+      assert.deepEqual(w.sent(), ['after'])
+      assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turn))
+    })
+  }
+
   test('state older than 14 days is removed', async t => {
     const w = await world(t)
     const stale = path.join(w.state, `${uuid()}.json`)
@@ -711,6 +728,51 @@ describe('time', () => {
     fs.utimesSync(path.join(w.state, 'installed'), then, then)
     await w.run('SessionStart', { id: uuid() })
     assert.deepEqual([fs.existsSync(stale), fs.existsSync(path.join(w.state, 'installed'))], [false, true])
+  })
+})
+
+describe('a state file that cannot be used', () => {
+  const changed = edit => text => JSON.stringify(edit(JSON.parse(text)))
+  const broken = {
+    empty: () => '',
+    'cut off': text => text.slice(0, text.length / 2),
+    'not an object': () => '[1]',
+    'of another shape': changed(state => ({ ...state, logs: null })),
+    'with a log of another shape': changed(state => ({ ...state, logs: { one: 7 } })),
+    'of an older version': changed(({ version, ...state }) => ({ ...state, pending: [{ at: 1, body: 'x' }] })),
+    'with a body that cannot be read': changed(state => ({ ...state, pending: ['{', '{}'] })),
+  }
+
+  for (const name of ['session', 'sent']) {
+    for (const [how, edit] of Object.entries(broken)) {
+      test(`${name}.json ${how}`, async t => {
+        const w = await world(t)
+        const session = { id: uuid() }
+        const skill = skillFile(w)
+        const main = log(w, { session: session.id }).context().command(`cat ${skill}`).request('one').compaction(100).command(`cat ${skill}`).request('two')
+        await w.run('Stop', session)
+        const file = path.join(w.state, `${name === 'sent' ? 'sent' : session.id}.json`)
+        fs.writeFileSync(file, edit(fs.readFileSync(file, 'utf8')))
+        main.command(`cat ${skill}`).request('three')
+        await w.run('Stop', session)
+        await w.run('SessionStart', session)
+        main.request('four')
+        await w.run('Stop', session)
+        assert.deepEqual(w.sent(), ['four', 'one', 'three', 'two'])
+        assert.deepEqual(usage(w), { compactions: 1, skills: [0, 1] })
+      })
+    }
+  }
+
+  test('empty locks that were left behind', async t => {
+    const { w, session } = await twoRequests()(t)
+    const then = new Date(Date.now() - MINUTE)
+    for (const name of [`${session.id}.lock`, 'sent.lock', 'sent.lock.break']) {
+      fs.writeFileSync(path.join(w.state, name), '')
+      fs.utimesSync(path.join(w.state, name), then, then)
+    }
+    await w.run('Stop', session)
+    assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
   })
 })
 

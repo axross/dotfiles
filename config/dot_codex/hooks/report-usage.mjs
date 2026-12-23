@@ -47,6 +47,10 @@ const GIT_TIMEOUT = 1000
 const ASK_TIMEOUT = 3000
 const BATCH_SIZE = 200
 const OPENED_KEPT = 1000
+// bumped whenever what a session's state file holds changes its meaning.
+const STATE_VERSION = 1
+// 2001 in milliseconds: a smaller number is a time that was cut off.
+const EARLIEST = 1_000_000_000_000
 
 const EVENTS = ['SessionStart', 'Stop', 'SubagentStop', 'Interrupt', 'SessionEnd']
 const WAITED = ['Interrupt', 'SessionEnd']
@@ -196,14 +200,13 @@ function setup(event) {
 /** when the hook first ran: usage from before it is never sent. */
 function installedAt(ctx, turnId) {
   const file = path.join(ctx.stateDir, 'installed')
-  try {
-    // the first run's own turn counts.
-    fs.writeFileSync(file, String(uuidTime(turnId) ?? ctx.started), { flag: 'wx', mode: 0o600 })
-  } catch {
-    // noted before.
-  }
-  const at = Number(readText(file))
-  return at > 0 ? at : ctx.started
+  const noted = Number(readText(file))
+  if (noted >= EARLIEST && noted <= Date.now()) return noted
+  // the first run's own turn counts. a file without a usable time is replaced,
+  // or no usage would ever count as new.
+  const at = uuidTime(turnId) ?? ctx.started
+  writeJson(file, at)
+  return at
 }
 
 /** a program's output, or null where it fails or does not answer in time. */
@@ -644,7 +647,15 @@ function post(ctx, body) {
 /** sends what waits in the state, dropping each batch only once accepted. */
 async function flush(ctx, state, file) {
   while (state.pending.length > 0) {
-    const body = retimed(state.pending[0])
+    let body
+    try {
+      body = retimed(state.pending[0])
+    } catch {
+      // not a body that the hook made; it would hold up all that follow it.
+      state.pending.shift()
+      writeJson(file, state)
+      continue
+    }
     if (body !== state.pending[0]) {
       state.pending[0] = body
       writeJson(file, state)
@@ -690,9 +701,28 @@ async function commit(ctx, state, file, records) {
 
 // ------------------------------------------------------------------- runs ----
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isState(saved) {
+  return (
+    saved?.version === STATE_VERSION &&
+    [saved.rules, saved.rules?.threads, saved.compactions, saved.logs].every(isRecord) &&
+    [saved.opened, saved.pending].every(Array.isArray) &&
+    Object.values(saved.logs).every(log => isRecord(log?.meta) && isRecord(log.calls) && Number.isFinite(log.offset))
+  )
+}
+
+/**
+ * a session's state. one that is empty, cut off, or of another shape or version
+ * counts as none: its logs are read again, and sent.json keeps what was sent
+ * from being sent twice.
+ */
 function loadState(file) {
-  const fresh = { rules: core.initialState(), compactions: {}, opened: [], logs: {}, pending: [] }
-  return { ...fresh, ...readJson(file) }
+  const saved = readJson(file)
+  if (isState(saved)) return saved
+  return { version: STATE_VERSION, rules: core.initialState(), compactions: {}, opened: [], logs: {}, pending: [] }
 }
 
 /** reads and sends one session, unless another run is at it. */
