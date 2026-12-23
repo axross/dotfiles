@@ -363,7 +363,9 @@ With the conditions as the guide words them:
 - The calling shell set `XDG_CONFIG_HOME` and `MISE_GLOBAL_CONFIG_FILE`, and
   mise started beside an invalid `.miserc.toml`. The check passed and the dry
   run named the scratch `config.toml`. With the ceiling naming only the real
-  home, the trust check failed on that `.miserc.toml`.
+  home, the trust check failed on that `.miserc.toml`. It also failed when mise
+  started in that directory spelled in upper case and the ceiling named it in
+  its real case, and passed when both had the same spelling.
 - With a scratch `XDG_CONFIG_HOME`, the trust check listed the real home without
   the ceiling and not with it.
 - With a scratch global configuration, `mise tasks ls` listed a task file under
