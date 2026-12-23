@@ -347,12 +347,13 @@ the uninstall are moot, because removing that state is the cleanup.
 ### Conditions of the scratch-state experiment
 
 The experiment needs no question because its trust records are removed with it.
-That is safe only if its mise also reads and writes no real configuration. The
-deployed installation guide owns the
+That exemption is safe only if its mise also reads and writes no real
+configuration. The deployed installation guide owns the
 [conditions](../../config/dot_agents/docs/installing-tools.md#qualify-a-scratch-state-experiment).
 Until 2026-12-23 they asked only for a scratch `HOME` and scratch mise data,
 state and cache directories, which did not isolate the configuration
 ([axross/dotfiles#123](https://github.com/axross/dotfiles/issues/123)).
+Each condition closes a gap:
 
 | Condition | Reason |
 | --- | --- |
