@@ -6,6 +6,27 @@ export type TuiPanesNotice = {
   tokens?: number
 }
 
+/** what a background launch of the main conversation leaves to name its notices with. */
+export type TuiPanesLaunch = {
+  /** the task's id: a notice's `toolUseId` can be missing or name a later call. */
+  id: string
+  kind: 'Run' | 'Agent'
+  target: string
+  /** true once a notice of the task joined the conversation. */
+  isNoticed?: true
+  /** true once `/clear` or a compaction may have taken the launch card away. */
+  isCardGone?: true
+}
+
+/** how one notice's row is drawn, decided as it joined the conversation. */
+export type TuiPanesNoticeRow = {
+  /** the row's uuid. */
+  row: string
+  /** a command that completed, which a folded row may stand for. */
+  isCommand?: true
+  isLeftOut?: true
+}
+
 export type TuiPanesTab = 'tasks' | 'changes' | 'agents' | 'session'
 
 export type TuiPanesTask = {
@@ -125,8 +146,12 @@ declare module 'claude-code' {
       isDiffOpen: StateFamily<boolean>
       /** background task ids launched by this process; never carried by a resume. */
       runningTaskIds: readonly string[]
-      /** by task id, from each task's notice; carried by a resume. */
+      /** by task id, from each task's notice or stop; carried by a resume. */
       finishedTasks: Readonly<Record<string, TuiPanesNotice>>
+      /** oldest first; carried by a resume. */
+      taskLaunches: readonly TuiPanesLaunch[]
+      /** in the order the rows joined; carried by a resume. */
+      noticeRows: readonly TuiPanesNoticeRow[]
       tasks: readonly TuiPanesTask[]
       agents: readonly TuiPanesAgent[]
       /** agent failures before this time no longer mark the pill. */

@@ -23,6 +23,11 @@ export type CardState =
   | 'denied'
   | 'interrupted'
   | 'stopped'
+  | 'waiting'
+  | 'event'
+
+/** the states of a call; a notice has the two others besides. */
+type CallState = Exclude<CardState, 'waiting' | 'event'>
 
 export type Target = { head: string; path: string }
 
@@ -215,7 +220,7 @@ function describe(call: ToolCall, cwd: string): Description {
   }
 }
 
-function stateOf(call: ToolCall, record: TaskRecord | undefined): CardState {
+function stateOf(call: ToolCall, record: TaskRecord | undefined): CallState {
   if (call.isRunning) return 'running'
   if (call.isInterrupted || fields(call.output).interrupted === true) return 'interrupted'
   if (call.isErrored) return isDenial(errorText(call.output)) ? 'denied' : 'failed'
@@ -240,7 +245,7 @@ const STATE_WORDS = {
 
 function outcomeOf(
   call: ToolCall,
-  state: CardState,
+  state: CallState,
   record: TaskRecord | undefined,
   described: Description,
 ): Outcome {
@@ -253,6 +258,12 @@ function outcomeOf(
   return call.tool === 'Agent'
     ? agentOutcome(fields(call.input), fields(call.output), record.tokens)
     : text('done')
+}
+
+/** what a launch card shows as its target, to keep for the task's notices. */
+export function launchTarget(tool: string, input: unknown): string {
+  const call = { tool, input, isRunning: true, isErrored: false, isInterrupted: false }
+  return describe(call, '').target.head
 }
 
 export function toolCard(call: ToolCall, context: CardContext): Card {
