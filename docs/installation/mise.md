@@ -362,9 +362,9 @@ state and cache directories, which did not isolate the configuration
 | Scratch `MISE_GLOBAL_CONFIG_ROOT` | With a global configuration, mise also loads task files such as `mise-tasks` from this directory, by default the home directory, and treats them as trusted. |
 | Scratch data, state and cache directories | Installs and trust records stay in the experiment. |
 | Inherited `MISE_*`, `__MISE_*` and `XDG_CONFIG_HOME` removed | They can point mise back at real files. mise's source reads them the same way on macOS. |
-| The ceiling names the real home | mise reads configuration in every parent of the working directory, and the Windows temporary directory lies under the home. |
+| `MISE_CEILING_PATHS` (the ceiling) names the real home | mise reads configuration in every parent of the working directory, and the Windows temporary directory lies under the home. |
 | The ceiling names the starting directory | mise reads `.miserc.toml` in the directory it is started in and above, before `-C` takes effect, and an agent usually starts in a project. |
-| Ceiling paths native and in the same letter case | mise compares them as text, so another spelling names no directory it passes. |
+| Ceiling paths native and in the same letter case | mise matches them case-sensitively against the directories it walks up from, so a `/c/…` path, or a walked directory spelled in another case, does not match. |
 | `-C` with no directory change | A shell `cd` can make mise activation run before the environment is set. |
 | The environment set in each shell call | A host's shell tool may not keep it between calls. |
 | `trust --show`, then `config ls --json` | It stops an experiment that still loads a real configuration file, before any trust. It sees nothing else. |

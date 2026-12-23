@@ -34,19 +34,19 @@ Check trust and stop conditions before running a tool command:
 
 ## Qualify a scratch-state experiment
 
-A scratch-state experiment qualifies only when all of these hold, on every
-platform. A scratch `HOME` alone does not isolate mise: on Windows it takes the
-home directory from the user profile API and ignores `HOME`.
+A scratch `HOME` alone does not isolate mise: on Windows, mise 2026.12.6 takes
+the home directory from the user profile API and ignores `HOME`. A scratch-state
+experiment qualifies only when all of these hold, on every platform:
 
 - `HOME`, `MISE_CONFIG_DIR`, `MISE_GLOBAL_CONFIG_ROOT`, `MISE_SYSTEM_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR` name scratch directories that the agent created and removes afterwards.
 - Every inherited `MISE_*` and `__MISE_*` variable, and `XDG_CONFIG_HOME`, is removed for the run. A variable that the experiment then sets names no real configuration.
-- `MISE_CEILING_PATHS` names both the real home directory and the directory the shell starts mise in, separated by the platform's path-list separator. Determine the real home without relying on the overridden `HOME`. Write both as native absolute paths, on Windows `C:\…` and never a shell's `/c/…` form, and in the letter case of the shell's current directory and of `-C`. mise can treat any other spelling as another directory, and the check below may not show it. mise's search through parent directories stops before a named directory, so it reads neither of them nor anything above them.
+- `MISE_CEILING_PATHS` names both the real home directory and the directory the shell starts mise in, separated by the platform's path-list separator. mise's search through parent directories stops before a named directory, so it reads neither of them nor anything above them. Determine the real home without relying on the overridden `HOME`. Write both as native absolute paths, on Windows `C:\…` and never a shell's `/c/…` form, and in the letter case of the shell's current directory and of `-C`. mise can treat any other spelling as another directory, and the check below may not show it.
 - Every mise command, the check below included, has `-C` a scratch directory, and the agent does not change into that directory.
 - Each shell call that runs mise sets this whole environment first, because a host's shell tool may not keep it between calls.
-- Before anything else, in that environment and with `-C` an empty scratch directory, `mise -C <dir> trust --show` exits 0 and lists nothing untrusted, and then `mise -C <dir> config ls --json` exits 0 and lists no file outside the scratch directories. Compare those paths as the agreement compares trust-check paths: expand `~`, resolve symlinks and, on Windows, ignore case and normalize separators.
+- Before anything else, in that environment and with `-C` an empty scratch directory, `mise -C <dir> trust --show` exits 0 and lists nothing untrusted, and then `mise -C <dir> config ls --json` exits 0 and lists no file outside the scratch directories. Compare those paths as the agreement compares trust-check paths.
 
-Otherwise the experiment does not qualify: MUST NOT grant trust in it, and stop
-the experiment. The check covers only the configuration files mise loads. It
+Otherwise the experiment does not qualify: stop it, and MUST NOT grant trust in
+it. The check covers only the configuration files mise loads. It
 does not show a wrong data, state or cache directory, an early settings file
 (`.miserc.toml`) or a task file, so passing it does not replace the other
 conditions.
