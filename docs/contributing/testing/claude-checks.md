@@ -1,14 +1,15 @@
 ---
 type: "Procedure"
 title: "Claude checks"
-description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes mod in isolated state."
+description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes and agent-usage mods in isolated state."
 ---
 
 # Claude checks
 
 Contributors use this guide to check rendered Claude settings, the session-start
-hook, the monthly budget script and the
-[tui-panes mod](../../claude-code-mod.md) in isolated state.
+hook, the monthly budget script, the
+[tui-panes mod](../../claude-code-mod.md) and the agent-usage mod of
+[agent usage telemetry](../../agent-usage-telemetry.md) in isolated state.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -175,22 +176,26 @@ orphaned children.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Run these against a rendered copy of the mod: the source folder's manifest folder
-is `dot_claude-plugin`, which Claude Code does not read. The mod's files are the
-same on every machine, so one rendered home is enough. In the shell that ran the
+Run these against a rendered copy of each mod that the change touches: the source
+folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
+and `agent-usage` also renders its core from a template. A mod's files are the
+same on every machine that receives it, so one rendered `axmb` home is enough;
+`pbmb` has no `agent-usage`. In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
-mod="$check_home/.claude/mods/tui-panes"
+mod="$check_home/.claude/mods/tui-panes" # or .../mods/agent-usage
 CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin validate "$mod"; echo "validate rc=$?"
 CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin test "$mod"; echo "test rc=$?"
 ```
 
 Both print `rc=0`, and the tests report `0 fail`. In Claude Code 2.1.354,
-validation passes with one warning, for the missing author. It also lists what
-the plugin directory would refuse (no README or license), which concerns
-publishing; this mod is not published. Report the `claude --version` that ran
-them.
+validation of either mod passes with one warning, for the missing author. It also
+lists what the plugin directory would refuse (no README or license), which
+concerns publishing; these mods are not published. Report the `claude --version`
+that ran them. A change to the rules that `agent-usage` shares with the Codex
+hook also takes the [agent usage telemetry](./tool-checks.md#agent-usage-telemetry)
+checks.
 
 `claude plugin validate` does not report type errors. A type check needs `tsc`
 (TypeScript 5.4 or later), which this repository does not declare; follow the
@@ -209,21 +214,21 @@ a folder passed with `--plugin-dir`, so use a copy:
    without sending a prompt:
 
    ```bash
-   claude --plugin-dir "$check_tmp/typed/tui-panes"
+   claude --plugin-dir "$check_tmp/typed/${mod##*/}"
    ```
 
 3. Confirm that the copy now has `tsconfig.json` and `.claude-plugin/types/`,
    then run:
 
    ```bash
-   tsc -p "$check_tmp/typed/tui-panes"; echo "tsc rc=$?"
+   tsc -p "$check_tmp/typed/${mod##*/}"; echo "tsc rc=$?"
    ```
 
    A clean run prints only `tsc rc=0`. If the files were not written, report type
    errors as unchecked.
 
-The tests answer for the engine from memory. What Claude Code itself draws, the
-keys and clicks, and the width rules in
+The tests answer for the engine from memory. For `tui-panes`, what Claude Code
+itself draws, the keys and clicks, and the width rules in
 [the mod's situation table](../../claude-code-mod.md#when-it-opens-by-itself)
 show only in a real session, started on a copy as in step 2 with
 `--settings '{"theme":"custom:tui-panes:dark","env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}'`. Report what was not tried there
