@@ -393,18 +393,25 @@ describe('each request is sent once', () => {
     assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
   })
 
-  // gh may take three seconds, more than these events have.
+  // gh may take three seconds, more than these events have. the shell stays, as
+  // a program's child may, holding the pipes after gh itself is killed.
+  const slow = '#!/bin/sh\nsleep 10\n'
   for (const event of ['Interrupt', 'SessionEnd']) {
-    test(`${event} ends within its budget while gh hangs`, { skip: process.platform === 'win32' }, async t => {
-      const w = await world(t)
-      fs.writeFileSync(path.join(w.bin, 'gh'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 })
-      const session = { id: uuid() }
-      log(w, { session: session.id }).message('do it').command('gh pr create --fill').request('made_ready').message('merged').request('after')
-      const result = await w.run(event, session)
-      assert.ok(result.ms < 2500, `${result.ms} ms`)
-      await w.run('Stop', session)
-      assert.deepEqual(w.sent(), ['after', 'made_ready'])
-    })
+    for (const [program, repository] of [
+      ['gh', 'sample-repo'],
+      ['git', ''],
+    ]) {
+      test(`${event} sends within its budget while ${program} hangs`, { skip: process.platform === 'win32' }, async t => {
+        const w = await world(t)
+        fs.writeFileSync(path.join(w.bin, program), slow, { mode: 0o755 })
+        const session = { id: uuid() }
+        log(w, { session: session.id }).message('do it').command('gh pr create --fill').request('made_ready').message('merged').request('after')
+        const result = await w.run(event, session)
+        assert.ok(result.ms < 2500, `${result.ms} ms`)
+        assert.deepEqual(w.sent(), ['after', 'made_ready'])
+        assert.equal(w.requests()[0].repository ?? '', repository)
+      })
+    }
   }
 
   test('a forked session with copied history', async t => {

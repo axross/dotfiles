@@ -37,8 +37,10 @@ const KEPT = 14 * DAY
 // Codex gives Interrupt and SessionEnd three seconds; the hook takes two.
 const SYNC_BUDGET = 1900
 const ASYNC_BUDGET = 2 * MINUTE
-// what a run that reads must leave for git and for sending.
+// what reading and gh must leave of the budget for git and for sending, and
+// what git must leave for sending.
 const READ_RESERVE = 700
+const SEND_RESERVE = 400
 const LOCK_WAIT = 500
 // a live hook is never this old, so an older lock's process ID was reused.
 const LOCK_LIMIT = 15 * MINUTE
@@ -209,16 +211,32 @@ function installedAt(ctx, turnId) {
   return at
 }
 
-/** a program's output, or null where it fails or does not answer in time. */
-function run(ctx, [program, ...args], { cwd, timeout }) {
-  const limit = Math.min(timeout, ctx.deadline - Date.now())
+/**
+ * a program's output, or null where it fails or does not answer in time: within
+ * `timeout`, and early enough to leave `reserve` of the run's budget.
+ */
+function run(ctx, [program, ...args], { cwd, timeout, reserve }) {
+  const limit = Math.min(timeout, ctx.deadline - reserve - Date.now())
   if (limit <= 0) return null
   return new Promise(resolve => {
-    const options = { cwd, timeout: limit, killSignal: 'SIGKILL', windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }
+    const options = { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }
+    let timer
+    const done = stdout => {
+      clearTimeout(timer)
+      resolve(stdout)
+    }
     try {
-      execFile(program, args, options, (error, stdout) => resolve(error ? null : stdout))
+      const child = execFile(program, args, options, (error, stdout) => done(error ? null : stdout))
+      // not execFile's own timeout, which still waits for a program's child that
+      // holds the pipes open.
+      timer = setTimeout(() => {
+        child.kill('SIGKILL')
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        done(null)
+      }, limit)
     } catch {
-      resolve(null)
+      done(null)
     }
   })
 }
@@ -237,7 +255,7 @@ function findGh({ home, windows }) {
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
-    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT })
+    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT, reserve: SEND_RESERVE })
     ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
   }
   return ctx.repositories.get(cwd)
@@ -546,7 +564,7 @@ async function answerQuestion(ctx, state, cwd, cutoff) {
   // nothing that is sent can depend on the answer about an old message.
   if (question.at >= cutoff) {
     const [, ...args] = core.pullArgv(question.pr)
-    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT })
+    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT, reserve: READ_RESERVE })
     if (stdout !== null) merged = core.mergedBefore(stdout, question.at)
   }
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })
