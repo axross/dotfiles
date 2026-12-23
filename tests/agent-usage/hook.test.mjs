@@ -56,7 +56,7 @@ async function world(t, { installed = 1 } = {}) {
     fs.writeFileSync(path.join(state, 'installed'), String(installed))
   }
 
-  // the receiver's answers: 'ok', 'fail', 'hang' or 'slow'.
+  // the receiver's answers: 'ok', 'fail', 'hang', 'slow' or, until release(), 'hold'.
   const posts = []
   const held = []
   const alloy = { answer: 'ok' }
@@ -65,9 +65,9 @@ async function world(t, { installed = 1 } = {}) {
     request.on('data', chunk => chunks.push(chunk))
     request.on('end', () => {
       const answer = alloy.answer
-      posts.push({ body: Buffer.concat(chunks).toString('utf8'), accepted: answer === 'ok' || answer === 'slow', path: request.url })
+      posts.push({ body: Buffer.concat(chunks).toString('utf8'), accepted: answer !== 'fail' && answer !== 'hang', path: request.url })
       const reply = () => response.writeHead(answer === 'fail' ? 500 : 200).end('{}')
-      if (answer === 'hang') held.push(response)
+      if (answer === 'hang' || answer === 'hold') held.push(response)
       else if (answer === 'slow') setTimeout(reply, 300)
       else reply()
     })
@@ -124,7 +124,9 @@ async function world(t, { installed = 1 } = {}) {
     assert.ok(posts.length > count, 'nothing was posted')
   }
 
-  return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost }
+  const release = () => held.splice(0).forEach(response => response.writeHead(200).end('{}'))
+
+  return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost, release }
 }
 
 // ------------------------------------------------------------------ logs ----
@@ -213,6 +215,14 @@ function log(world, { session, thread = session, origin = 'main', role, inherite
     })
   }
   return one
+}
+
+/** a skill of the home, which the hook reports when a command opens it. */
+function skillFile(world) {
+  const file = path.join(world.home, '.agents', 'skills', 'sample-skill', 'SKILL.md')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, 'a'.repeat(300))
+  return file
 }
 
 /** a session with two requests in its main thread. */
@@ -312,6 +322,33 @@ describe('each request is sent once', () => {
     assert.equal(new Set(w.sent()).size, 40)
   })
 
+  test('with two processes at once while the log grows', async t => {
+    const w = await world(t)
+    const [other, session] = [{ id: uuid(Date.now() - 2 * HOUR) }, { id: uuid() }]
+    const skill = skillFile(w)
+    log(w, { session: other.id }).request('of_another')
+    const main = log(w, { session: session.id }).context().command(`cat ${skill}`).request('one')
+    w.alloy.answer = 'fail'
+    await w.run('Stop', other)
+    await w.run('Stop', session)
+
+    // a catch-up lists the logs, then is held up sending for the other session.
+    // meanwhile the log grows and this session's own run reads it.
+    w.alloy.answer = 'hold'
+    const posted = w.waitForPost()
+    const catchUp = w.start({ hook_event_name: 'SessionStart', session_id: uuid() })
+    await posted
+    w.alloy.answer = 'ok'
+    main.request('two').compaction(100).command(`cat ${skill}`).request('three')
+    await w.run('Stop', session)
+    w.release()
+    await catchUp.done
+    await w.run('Stop', session)
+
+    assert.deepEqual(w.sent(), ['of_another', 'one', 'three', 'two'])
+    assert.deepEqual(usage(w), { compactions: 1, skills: [0, 1] })
+  })
+
   test('a resumed session', async t => {
     const { w, main, session } = await twoRequests()(t)
     await w.run('SessionEnd', session)
@@ -390,6 +427,52 @@ describe('each request is sent once', () => {
     await w.run('SessionEnd', session)
     assert.deepEqual(w.sent(), ['resp_1'])
   })
+})
+
+/** how often the compaction was sent, and the compaction counts of the skill records. */
+function usage(world) {
+  const named = name => world.records().filter(record => record['event.name'] === name)
+  return { compactions: named('agent_usage.compact').length, skills: named('agent_usage.skill_file').map(record => record.compaction_count) }
+}
+
+describe('a log that is not the one that was read', () => {
+  /** a session read to its end: two requests, a compaction and a skill on each side. */
+  const read = async t => {
+    const w = await world(t)
+    const session = { id: uuid() }
+    const skill = skillFile(w)
+    const main = log(w, { session: session.id }).context().command(`cat ${skill}`).request('one').compaction(100).command(`cat ${skill}`).request('two')
+    await w.run('Stop', session)
+    // nothing but the session's own state keeps it from sending again.
+    fs.rmSync(path.join(w.state, 'sent.json'))
+    return { w, session, skill, main }
+  }
+  const after = (main, skill) => main.command(`cat ${skill}`).request('three')
+  const lines = file => fs.readFileSync(file, 'utf8').split('\n').slice(0, -1)
+  const written = (file, some) => fs.writeFileSync(file, some.map(line => `${line}\n`).join(''))
+
+  const changes = {
+    'cut short': (main, skill) => {
+      written(main.file, lines(main.file).slice(0, 4))
+      after(main, skill)
+    },
+    // a little longer than it was, with what is new from before the old end.
+    'written anew, without one of its entries': main => {
+      const [meta, , ...rest] = lines(main.file)
+      written(main.file, [meta, ...rest])
+      main.request('three')
+    },
+  }
+  for (const [how, change] of Object.entries(changes)) {
+    test(how, async t => {
+      const { w, session, skill, main } = await read(t)
+      change(main, skill)
+      await w.run('Stop', session)
+      await w.run('Stop', session)
+      assert.deepEqual(w.sent(), ['one', 'three', 'two'])
+      assert.deepEqual(usage(w), { compactions: 1, skills: [0, 1] })
+    })
+  }
 })
 
 describe('the threads of a session', () => {

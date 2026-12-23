@@ -244,18 +244,25 @@ async function repository(ctx, cwd) {
 
 const LOG_NAME = /^rollout-.*\.jsonl$/
 
-/** the session logs under day folders that may hold one written since `since`. */
+function statOf(file) {
+  try {
+    return fs.statSync(file)
+  } catch {
+    // moved meanwhile.
+    return null
+  }
+}
+
+/**
+ * the session logs under day folders that may hold one written since `since`.
+ * no sizes: the list may be older than the lock under which a log is read.
+ */
 function listLogs(ctx, since, named = []) {
   const found = new Map()
   const add = file => {
     const name = path.basename(file)
     if (found.has(name) || !LOG_NAME.test(name)) return
-    try {
-      const { size, mtimeMs } = fs.statSync(file)
-      found.set(name, { name, file, size, mtimeMs })
-    } catch {
-      // moved meanwhile.
-    }
+    found.set(name, { name, file })
   }
   named.filter(Boolean).forEach(add)
   const sessions = path.join(ctx.codexHome, 'sessions')
@@ -315,22 +322,43 @@ function firstEntry(file) {
   return null
 }
 
+/** whether a line ends right before byte `offset`, as one did where reading stopped. */
+function endsLine(file, offset) {
+  const byte = Buffer.alloc(1)
+  const handle = fs.openSync(file, 'r')
+  try {
+    fs.readSync(handle, byte, 0, 1, offset - 1)
+  } finally {
+    fs.closeSync(handle)
+  }
+  return byte[0] === 10
+}
+
+/** whether a log was cut short, or written anew, since it was read. */
+function isRewritten(file, size, log) {
+  return log.offset > 0 && (size < log.offset || !endsLine(file, log.offset))
+}
+
 /** the session's logs that have grown, with the main thread's first. */
 function discover(ctx, state, sessionId, listing) {
   // an unknown log can be of this session only if it was written since the
   // last run, or since the session began.
   const since = Math.max(uuidTime(sessionId) ?? 0, state.scanned ?? 0) - MINUTE
   const grown = []
-  for (const { name, file, size, mtimeMs } of listing) {
+  for (const { name, file } of listing) {
+    const stat = statOf(file)
+    if (!stat) continue
     let log = state.logs[name]
     if (!log) {
-      if (mtimeMs < since) continue
+      if (stat.mtimeMs < since) continue
       const meta = firstEntry(file)
       if (meta?.sessionId !== sessionId) continue
       log = state.logs[name] = { meta, offset: 0, calls: {} }
     }
-    if (size < log.offset) Object.assign(log, { offset: 0, calls: {} })
-    if (size > log.offset) grown.push({ file, log })
+    // read again from its start, passing over what was read before: none of it
+    // is counted or sent a second time.
+    if (isRewritten(file, stat.size, log)) Object.assign(log, { offset: 0, calls: {}, after: log.until })
+    if (stat.size > log.offset) grown.push({ file, log })
   }
   const rank = ({ log }) => (log.meta.origin === 'main' ? 0 : 1)
   return grown.sort((one, other) => rank(one) - rank(other))
@@ -342,7 +370,9 @@ async function readEntry(ctx, state, reading, entry) {
   const payload = entry?.payload
   if (!payload || core.codexInherited(entry, log.meta)) return
   const at = Date.parse(entry.timestamp)
-  if (!Number.isFinite(at)) return
+  // a log's timestamps never go back.
+  if (!Number.isFinite(at) || at <= log.after) return
+  log.until = Math.max(log.until ?? 0, at)
   const cwd = log.cwd ?? log.meta.cwd
 
   if (entry.type === 'turn_context') {
@@ -700,11 +730,12 @@ async function catchUp(ctx, current, cutoff) {
     if (state.pending.length > 0) waiting.add(id)
     for (const [log, { offset }] of Object.entries(state.logs)) known.set(log, { id, offset })
   }
-  for (const { name, file, size, mtimeMs } of listing) {
-    if (mtimeMs < Date.now() - HISTORY) continue
+  for (const { name, file } of listing) {
+    const stat = statOf(file)
+    if (!stat || stat.mtimeMs < Date.now() - HISTORY) continue
     const read = known.get(name)
     if (read) {
-      if (size > read.offset) waiting.add(read.id)
+      if (stat.size > read.offset) waiting.add(read.id)
     } else waiting.add(firstEntry(file)?.sessionId)
   }
   waiting.delete(current)
