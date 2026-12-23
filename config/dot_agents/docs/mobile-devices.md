@@ -664,8 +664,8 @@ and both children: only `ENOENT` means missing; every other metadata error stops
 even when the main path exists. A symlinked parent or child is not followed.
 Check installed version/help through that executable with the explicit bootstrap
 config below against the
-[v0.22.5 command contract](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/commands.md)
-and [sessions](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/website/docs/docs/sessions.md).
+[v0.22.7 command contract](https://github.com/callstack/agent-device/blob/4c550c60ce7b0e85246c2bfa13a1cd566022ac19/website/docs/docs/commands.md)
+and [sessions](https://github.com/callstack/agent-device/blob/4c550c60ce7b0e85246c2bfa13a1cd566022ac19/website/docs/docs/sessions.md).
 If latest differs, recheck the installed contract before use; stop for a decision
 when this workflow no longer holds. First inspect the actual mise launcher and
 its bound Node: use the machine agreement's trust/install rules before mise or
@@ -747,7 +747,7 @@ ad() {
 
 Run `claims_snapshot` before native mutation, startup/restart and after close.
 Use the unpinned status config so target selection cannot hide other host claims.
-Read **both** results: in v0.22.5 stale `.data.claims` omits live records;
+Read **both** results: in v0.22.7 stale `.data.claims` omits live records;
 `.data.devices` carries availability/owners in both views. An empty stale claim
 array alone never proves release. Inspect live, stale, unrelated and reclaimable
 owners; acquirable is not permission to adopt. Use the unpinned status config with
@@ -1049,7 +1049,16 @@ android_capture() {
   android_live || return 1
   shot="$work/android-$SECONDS.png"
   test ! -e "$shot" || return 1
-  android_adb 10 exec-out screencap -p > "$shot" || return 1
+  local panel=''
+  # the Fold has two panels, so name the inner one, which is lit when it boots
+  if test "$kind" = android-fold; then
+    android_adb 10 shell dumpsys SurfaceFlinger --display-id > "$work/displays" || return 1
+    panel=$(tr -d '\r' < "$work/displays" | sed -n 's/^Display \([0-9][0-9]*\) (HWC display 0):.*/\1/p')
+    test -n "$panel" || return 1
+  fi
+  android_adb 30 exec-out screencap -p ${panel:+-d "$panel"} > "$shot" || return 1
+  # screencap can write a warning before the image and still succeed
+  test "$(head -c 8 "$shot" | xxd -p)" = 89504e470d0a1a0a || return 1
   limited 5 sips -g pixelWidth -g pixelHeight "$shot"
 }
 # the name people see in device lists; identity checks never read it
@@ -1395,6 +1404,7 @@ claims_snapshot
 
 Require the selected device ID, platform, model/OS, workspace, named session and
 live host claim to match the private record. A CLI success alone is insufficient.
+For an emulator, the CLI shows the AVD name with spaces, not the display name.
 On `DEVICE_IN_USE`, uncertain ownership, recovery warnings or ambiguity stop;
 retain evidence, never borrow the holder's session name. Keep the guard through all CLI calls, teardown and native restoration;
 `ad` deliberately refuses to run after its release.
@@ -1468,7 +1478,7 @@ log, reverse mapping, removal and shutdown. Its internal `android_live` identity
 probe necessarily calls the same absolute adb after server preflight. Host-wide
 version/inventory checks use that adb and server preflight without a device.
 
-Before CLI Android work, check its own resolver too: [v0.22.5 SDK setup](https://github.com/callstack/agent-device/blob/95b895ff1d16d12fc9f4f1dea54712abf99dda10/packages/platform-android/src/sdk.ts)
+Before CLI Android work, check its own resolver too: [v0.22.7 SDK setup](https://github.com/callstack/agent-device/blob/4c550c60ce7b0e85246c2bfa13a1cd566022ac19/packages/platform-android/src/sdk.ts)
 prepends detected SDK tool directories to the daemon's PATH. Confirm the
 installed contract and this fresh daemon's SDK environment resolve the same
 `$ANDROID_HOME/platform-tools/adb`; another root, cached daemon environment or
@@ -1526,28 +1536,32 @@ ad 60 screenshot "$work/pose-$SECONDS.png"
 ```
 
 - Take a new snapshot after every fold, even a failed one. Refs and coordinates
-  from before it are stale.
+  from before it are stale. A snapshot taken at once can be empty; take another.
 - Capture with `ad ... screenshot` after any fold, which picks the lit panel.
-  `sim_capture` is for the boot screen.
+  `sim_capture` and `android_capture` are for the boot screen: they name the
+  baseline panel, which is black in another pose.
 - `fold` reports a pose only after the device confirms it. Before close, run
   `ad 300 fold "$baseline_pose"`. An unconfirmed return is an unrestored
   setting, so stop as for any other.
 - In recovery, `$work/settings.before` shows that the pose changed. Restore the
-  baseline while the session is still open. If it is already closed and you
-  cannot confirm the baseline, stop for the human.
+  baseline while the session is still open. If it is already closed, a confirmed
+  shutdown is enough: both devices cold-boot in their baseline, even after a
+  shutdown in another pose.
 
 ## Test ordinary Japanese input
 
 Use the original settings and package baselines captured before helper use.
 Keep system language unchanged if adding a keyboard suffices. In the Settings
-search field on the iOS 27.3 iPhone and iPad, Japanese – Romaji (`日本語ローマ字`)
+search field on the three iOS 27.3 simulators, Japanese – Romaji (`日本語ローマ字`)
 was already available: long-press the globe with `ad 60 longpress <x> <y>` and
 choose it from the current UI. On the iPad, clearing that field also hides the
-keyboard, so focus the field again before you restore the layout. On the observed Pixel 10 Pro API 37 Google APIs image, open Gboard Settings →
-Languages → Add keyboard → Japanese → QWERTY, then select it with the globe.
-Neither route has been observed on the iPhone Duo or on the Pixel 10 Pro Fold,
-so confirm it in the current UI there. Save the original layout list; do not add
-Japanese again if already present.
+keyboard, so focus the field again before you restore the layout.
+
+On the API 37 Google APIs image, open Gboard Settings → Languages → Add keyboard
+→ Japanese (`日本語`), then select it with the globe. Choose the QWERTY layout
+and clear the preselected 12-key one: swipe the layout row to reach it. The CLI's
+`type` is refused in Gboard's own language search, so press its keys. Save the
+original layout list; do not add Japanese again if already present.
 
 Use `ad 60 snapshot --json` (without `-i`) to inspect keyboard key rectangles. Derive
 current viewport coordinates from that snapshot (no scale conversion from a

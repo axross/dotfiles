@@ -129,6 +129,9 @@ For the mobile-device guide, keep raw device evidence local and run this checkli
     profile. Run an Apple kind with no Android variables set.
   - Run the display-name step with the key absent, correct, different and
     duplicated.
+  - Capture an Android screen when `screencap` writes a warning before the image,
+    and on the Fold with its inner panel listed and missing. Require a named
+    panel on the Fold and a failure for anything that is not a PNG.
   - For `other`, cover the record, matching and mismatching cleanup, and
     recovery.
 - Check each host's waiting route with a fixture guard that a timer releases
