@@ -276,6 +276,18 @@
     ["pwsh -COMMAND \"never-tool\"", "other"],
     ["# never note\nacmectl never", "other"],
     ["acmectl never # neverword", "other"],
-    ["acmectl never#12 --ref=never#3", "other", "acmectl"]
+    ["acmectl never#12 --ref=never#3", "other", "acmectl"],
+    ["kubectl -n never delete pod never", "infra.apply"],
+    ["kubectl --context=never --kubeconfig never apply -f never.yaml", "infra.apply"],
+    ["npm run build && kubectl --context never apply -f never.yaml", "infra.apply"],
+    ["kubectl -n never get pods", "infra.inspect"],
+    ["terraform -chdir=never destroy -auto-approve", "infra.apply"],
+    ["terraform -chdir=never/never plan", "infra.inspect"],
+    ["git push>never.log", "git.push"],
+    ["npm publish>never.log", "package.publish"],
+    ["git status>never.log", "git.inspect"],
+    ["echo>never.txt", "file.write"],
+    ["cat>never.txt <<'EOF'\nneverword\nEOF", "file.write"],
+    ["cat<never.txt", "file.read"]
   ]
 }

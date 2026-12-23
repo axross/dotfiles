@@ -178,6 +178,13 @@
     ["$x = \"$(\n  git push never\n)\"", "git.push"],
     ["ls ' -X \"get' '; neverword; ' ' -X \"get'", "other"],
     ["ls # ; pwsh -COMMAND \"neverword\" ; other", "other"],
-    ["pwsh -COMMAND \"never-tool\"", "other"]
+    ["pwsh -COMMAND \"never-tool\"", "other"],
+    ["cmd /c rmdir /s /q never", "file.delete"],
+    ["cmd /c del /f /q never.txt", "file.delete"],
+    ["& cmd.exe /d /s /c del never.txt", "file.delete"],
+    ["C:\\Windows\\System32\\cmd.exe /C git push", "git.push"],
+    ["kubectl -n never delete pod never", "infra.apply"],
+    ["terraform -chdir=never destroy -auto-approve", "infra.apply"],
+    ["git push>never.log", "git.push"]
   ]
 }

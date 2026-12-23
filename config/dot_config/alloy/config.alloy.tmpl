@@ -72,7 +72,7 @@
 {{- /* Words that run another command, with the options that take a value. */ -}}
 {{- $assignment := `[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*` -}}
 {{- $env := printf `env(?:[ \t]+(?:(?:-[uCSP]|--unset|--chdir)[ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*` $assignment -}}
-{{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n]+|-[^ \t\n]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n]+|-[^ \t\n]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n]+|-[^ \t\n]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n]+|[ \t]+[^- \t\n][^ \t\n]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run)` $env $assignment -}}
+{{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n]+|-[^ \t\n]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n]+|-[^ \t\n]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n]+|-[^ \t\n]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n]+|[ \t]+[^- \t\n][^ \t\n]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run|\x02?(?i:cmd)(?:\.exe)?(?:[ \t]+/[A-Za-z](?::[^ \t\n]+)?)*?[ \t]+/[cCkK])` $env $assignment -}}
 
 {{- /*
   class: 1 publish or push, 2 commit, 3 delete or change, 4 test or build,
@@ -149,7 +149,7 @@
   (list "3" "file.chmod" `chmod|chown|chgrp|xattr|icacls`)
   (list "3" "file.edit" `sed[ \t]+(?:.*[ \t])?(?:-[A-Za-z]*i[^ \t]*|--in-place[^ \t]*)`)
   (list "3" "file.edit" `perl[ \t]+-[A-Za-z]*i[^ \t]*|patch|apply_patch|yq[ \t]+(?:.*[ \t])?-i`)
-  (list "3" "file.write" `tee|(?:cat|echo|printf)[ \t].*>.*|(?i:set-content|add-content|out-file|sc|ac)`)
+  (list "3" "file.write" `tee|(?:cat|echo|printf)(?:[ \t].*)?>.*|(?i:set-content|add-content|out-file|sc|ac)`)
 
   (list "6" "package.inspect" `brew[ \t]+(?:list|info|search|outdated|deps)|(?:npm|pnpm|yarn)[ \t]+(?:ls|list|view|info|outdated|why)|winget[ \t]+(?:list|show|search)|pip3?[ \t]+(?:list|show)`)
   (list "4" "lint.run" `winget[ \t]+configure[ \t]+validate`)
@@ -625,6 +625,9 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "(?m)^(make|mise)(?:[ \\t]+(?:-C|--directory)[ \\t]+[^ \\t\\n]+|[ \\t]+-j[0-9]*)+", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^docker[ \\t]+compose(?:[ \\t]+(?:-f|-p|--file|--project-name|--profile)[ \\t]+[^ \\t\\n]+)+", "docker compose") where log.cache["c"] != nil`,
 
+      `replace_pattern(log.cache["c"], "(?m)^kubectl(?:[ \\t]+(?:-n|--namespace|--context|--kubeconfig|--cluster|--user|-s|--server|--as)[ \\t]+[^ \\t\\n]+|[ \\t]+-[^ \\t\\n=]+=[^ \\t\\n]*)+", "kubectl") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "(?m)^terraform(?:[ \\t]+-chdir=[^ \\t\\n]+)+", "terraform") where log.cache["c"] != nil`,
+
       // The call operator, and PowerShell lines that are expressions.
       `replace_pattern(log.cache["c"], "(?m)^\\x02([^$ \\t\\n])", "${1}") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(?m)^\\[[A-Za-z0-9_.]+\\]::[^\\n]*$", "::call") where log.cache["ps"] == true`,
@@ -634,7 +637,7 @@ otelcol.processor.transform "normalize" {
 
       // Classify each line.
 {{- range $rules }}
-      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t<>][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
 {{- end }}
 
       // The highest class present names the call. Class 5 is a line that no rule
