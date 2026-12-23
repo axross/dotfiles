@@ -12,8 +12,8 @@
 {{- $_ := set . "path" $path -}}
 {{- end -}}
 
-{{- /* Events go to the local Alloy, which rebuilds them from an allowlist.
-      Other keys of the table stay as the machine has them. */ -}}
+{{- /* events go to the local Alloy, which rebuilds them from an allowlist.
+      other keys of the table stay as the machine has them. */ -}}
 {{- define "codex-otel" -}}
 {{- $otel := get .config "otel" | default dict -}}
 {{- $_ := set $otel "exporter" (dict "otlp-http" (dict "endpoint" "http://127.0.0.1:43180/v1/logs" "protocol" "binary")) -}}

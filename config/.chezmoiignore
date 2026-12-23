@@ -18,7 +18,7 @@ configuration.winget
 {{ if not (or (eq .machine "axmb") (eq .machine "pbmb")) }}
 .agents/docs/mobile-devices.md
 {{ end }}
-# Agent usage telemetry runs on the private machines only.
+# agent usage telemetry runs on the private machines only.
 {{ if not (or (eq .machine "axmb") (eq .machine "axpc")) }}
 .config/alloy
 .codex/hooks

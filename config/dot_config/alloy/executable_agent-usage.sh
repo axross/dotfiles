@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Owner commands for agent usage telemetry on macOS:
+# owner commands for agent usage telemetry on macOS:
 #
 #   agent-usage.sh register     start Alloy now and at every login
 #   agent-usage.sh start        start a registered Alloy again
@@ -30,7 +30,7 @@ fail() {
   exit 1
 }
 
-# Say why the credential file cannot be used, without printing anything in it.
+# say why the credential file cannot be used, without printing anything in it.
 credential_problem() {
   if [[ ! -f "$credential" ]]; then
     echo "$credential does not exist"
@@ -79,7 +79,7 @@ run() {
   local problem
   problem="$(credential_problem)"
   if [[ -n "$problem" ]]; then
-    # Exit 0 so that launchd does not restart it in a loop.
+    # exit 0 so that launchd does not restart it in a loop.
     printf 'agent-usage: not starting Alloy: %s\n' "$problem" >&2
     exit 0
   fi
@@ -102,7 +102,7 @@ status() {
   fi
 }
 
-# Rewrite hooks.json with the given jq program. Other entries stay as they are,
+# rewrite hooks.json with the given jq program. other entries stay as they are,
 # and the previous file is kept next to it.
 edit_hooks() {
   local program="$1" file="$2" command updated temporary mode=600
@@ -139,7 +139,7 @@ edit_hooks() {
   echo "updated $file"
 }
 
-# Both programs act only on handlers whose command is exactly ours. Appending
+# both programs act only on handlers whose command is exactly ours. appending
 # after existing entries keeps the positions that Codex's hook trust is keyed by.
 # shellcheck disable=SC2016
 add_program='

@@ -2,7 +2,7 @@
 
 <#
 .SYNOPSIS
-Owner commands for agent usage telemetry on Windows.
+owner commands for agent usage telemetry on Windows.
 
 .DESCRIPTION
 register     start Alloy now and at every logon, without elevation
@@ -15,9 +15,9 @@ unregister   stop it and remove the logon task
 hook-add     add the Codex hook to hooks.json
 hook-remove  remove that hook again
 run          what the logon task calls: check the credential, then run Alloy.
-             A refusal and what Alloy writes to stderr go to
+             a refusal and what Alloy writes to stderr go to
              %LOCALAPPDATA%\agent-usage-alloy\alloy.log, new at each start.
-             A refusal exits 0, so that the task does not start it again; an
+             a refusal exits 0, so that the task does not start it again; an
              Alloy that fails passes its exit code on
 
 hook-add and hook-remove take another hooks.json as an optional argument.
@@ -43,7 +43,7 @@ $events = 'SessionStart', 'SubagentStart'
 function Assert-Credential {
     if (-not (Test-Path -LiteralPath $credential -PathType Leaf)) { throw "$credential does not exist" }
     # ConvertFrom-Json takes comments, trailing commas, single quotes and a byte
-    # order mark, all of which Alloy refuses. These bytes are read as Alloy does.
+    # order mark, all of which Alloy refuses. these bytes are read as Alloy does.
     $content = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     try {
         $bytes = [System.IO.File]::ReadAllBytes($credential)
@@ -54,7 +54,7 @@ function Assert-Credential {
         }
     }
     catch {
-        # The parser's message can quote the file.
+        # the parser's message can quote the file.
         throw "$credential is not a JSON object in UTF-8 without a byte order mark"
     }
     foreach ($key in 'endpoint', 'instance_id', 'token') {
@@ -66,7 +66,7 @@ function Assert-Credential {
         throw "the endpoint in $credential does not start with https://"
     }
     $mine = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    # The current user, SYSTEM and Administrators.
+    # the current user, SYSTEM and Administrators.
     $allowed = $mine, 'S-1-5-18', 'S-1-5-32-544'
     $others = (Get-Acl -LiteralPath $credential).GetAccessRules(
         $true, $true, [System.Security.Principal.SecurityIdentifier]) |
@@ -82,7 +82,7 @@ function Get-AlloyPath {
     return $alloy
 }
 
-# Only the processes that run this configuration, never the package's service.
+# only the processes that run this configuration, never the package's service.
 function Get-OwnProcess {
     Get-CimInstance Win32_Process -Filter "Name = 'alloy-windows-amd64.exe'" |
         Where-Object { $_.CommandLine -and $_.CommandLine.Contains($config) }
@@ -94,7 +94,7 @@ function Stop-Alloy {
     }
     foreach ($process in @(Get-OwnProcess)) {
         $id = $process.ProcessId
-        # The task stopping can end the process before this reaches it.
+        # the task stopping can end the process before this reaches it.
         Stop-Process -Id $id -ErrorAction SilentlyContinue
         Wait-Process -Id $id -Timeout 10 -ErrorAction SilentlyContinue
         if (Get-Process -Id $id -ErrorAction SilentlyContinue) { throw "Alloy process $id did not stop" }
@@ -118,7 +118,7 @@ function Write-ServiceState {
     }
 }
 
-# The task has no window, so what goes wrong here is kept in a log.
+# the task has no window, so what goes wrong here is kept in a log.
 function Invoke-Alloy {
     $storage = Join-Path $env:LOCALAPPDATA $taskName
     $log = Get-LogPath
@@ -132,7 +132,7 @@ function Invoke-Alloy {
         $refusal = "not starting Alloy: $($_.Exception.Message)"
         Add-Content -LiteralPath $log -Value $refusal
         [Console]::Error.WriteLine("agent-usage: $refusal")
-        # Exit 0 so that the task is not started again and again.
+        # exit 0 so that the task is not started again and again.
         exit 0
     }
     # PowerShell 7.0 and 7.1 stop on a redirected stderr line under 'Stop'.
@@ -145,7 +145,7 @@ function Register-Alloy {
     Assert-Credential
     $null = Get-AlloyPath
     if (-not (Test-Path -LiteralPath $config)) { throw "$config is missing; apply the dotfiles first" }
-    # The task goes through "run", so the credential is checked at every start.
+    # the task goes through "run", so the credential is checked at every start.
     $pwsh = Join-Path $PSHOME 'pwsh.exe'
     $script = Join-Path $HOME '.config' 'alloy' 'agent-usage.ps1'
     $arguments = '--headless "{0}" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{1}" run' -f $pwsh, $script
@@ -170,7 +170,7 @@ function Register-Alloy {
 function Write-Status {
     $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
     if ($task) { "registered: yes (task $taskName, $($task.State))" } else { 'registered: no' }
-    # The task names the pwsh.exe that registered it, which an upgrade can move.
+    # the task names the pwsh.exe that registered it, which an upgrade can move.
     if ($task -and $task.Actions[0].Arguments -match '"([^"]+)"' -and -not (Test-Path -LiteralPath $Matches[1])) {
         "the task starts $($Matches[1]), which no longer exists; run register again"
     }
@@ -178,8 +178,8 @@ function Write-Status {
     Write-ServiceState
 }
 
-# Add our handler to hooks.json, or remove it. Other entries stay as they are,
-# and the previous file is kept next to it. Appending after existing entries
+# add our handler to hooks.json, or remove it. other entries stay as they are,
+# and the previous file is kept next to it. appending after existing entries
 # keeps the positions that Codex's hook trust is keyed by.
 function Edit-Hooks([switch] $Remove) {
     $file = if ($Path) { $Path } else {

@@ -1,4 +1,4 @@
-"""A loopback OTLP/HTTP logs receiver that records what reaches it."""
+"""a loopback OTLP/HTTP logs receiver that records what reaches it."""
 
 import gzip
 import http.server
