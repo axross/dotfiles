@@ -59,7 +59,8 @@
   "env": {
     "CLAUDE_CODE_ENABLE_TASKS": "0",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/tui-panes"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/tui-panes
+{{- if or (eq .machine "axmb") (eq .machine "axpc") }}{{ ternary ";" ":" (eq .chezmoi.os "windows") }}~/.claude/mods/agent-usage{{ end }}"
 {{- if or (eq .machine "axmb") (eq .machine "axpc") }},
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "OTEL_LOGS_EXPORTER": "otlp",
