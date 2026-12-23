@@ -114,6 +114,8 @@ This repository commits no `.worktreeinclude`.
 
 `~/.claude/settings.json` is a different file: the home-directory settings that
 `config/dot_claude/settings.json.tmpl` generates, unaffected by the project file.
+Among other things, they load [the tui-panes mod](../../claude-code-mod.md) and
+turn on the task tools for every model.
 
 ## Visual Deliverables
 
@@ -165,7 +167,7 @@ it.
     `describe_capabilities` and `read_asset`.
   - Deletion, `db_*`, capability declaration and comment replies still prompt,
     because the guide does not use them.
-  - [Claude checks](../testing/claude-checks.md#claude-settings-hooks-and-status-line)
+  - [Claude checks](../testing/claude-checks.md#claude-settings-hooks-and-budget-script)
     holds the query that lists the rendered entries.
 - **Accepted residual risk.** The allowlist is user-level, so a read-only role
   such as a reviewer or investigator subagent could publish without a prompt.

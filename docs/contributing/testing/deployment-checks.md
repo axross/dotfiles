@@ -15,11 +15,11 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Check the twenty-five common files plus five files on each Mac, or three
+Check the eighty-one common files plus six files on each Mac, or three
 additional files on Windows, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has thirty entries on each Mac and twenty-eight on `axpc`.
+list has eighty-seven entries on each Mac and eighty-four on `axpc`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
@@ -27,7 +27,8 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 30 for each Mac and 28 for `axpc`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 87 for each Mac and 84 for `axpc`.
+- On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
 For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
@@ -67,10 +68,11 @@ in [Check machine selection](./debugging-configuration.md#check-machine-selectio
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
-check that its directory is `0700` and that both Claude scripts are `0755`
+check that its directory is `0700` and that both Claude scripts,
+`session-start.sh` and `monthly-budget.sh`, are `0755`
 (`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
-`.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
-none of them appears in `managed`.
+`.claude/monthly-budget.sh`, `.config/karabiner`, `.zshenv`, `.zshrc`,
+`Brewfile` and `Repositories`, and none of them appears in `managed`.
 
 ## Attributes and modes
 

@@ -10,7 +10,7 @@ Render configuration in a scratch home for each affected machine. For review aut
 - [Windows checks](./windows-checks.md) — check Windows exclusions, PowerShell profiles and native Windows behavior.
 - [Tool checks](./tool-checks.md) — check rendered TOML, mise definitions, agent-device launchers and Git and SSH identity.
 - [Codex checks](./codex-checks.md) — check Codex preferences and local state using private synthetic scratch inputs.
-- [Claude checks](./claude-checks.md) — check rendered Claude settings, hooks and status-line behavior in isolated state.
+- [Claude checks](./claude-checks.md) — check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes mod in isolated state.
 - [Skill checks](./skill-checks.md) — check global and project skill inventories, links and generated lockfiles.
 - [Debugging a configuration change](./debugging-configuration.md) — reproduce a failure in a scratch home, inspect template data and rendered output, and tell substituted-OS renders from native Windows evidence.
 - [Compare two revisions](./debugging-configuration.md#compare-two-revisions) — render both sides of a change for each machine to see which machines it affects.

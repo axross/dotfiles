@@ -171,7 +171,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 30 axmb, 30 pbmb, 28 axpc
+chezmoi "${check_args[@]}" managed --include files                           # 87 axmb, 87 pbmb, 84 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -184,7 +184,7 @@ for `axpc`) printed them in this order:
 
 - `axmb`: `Documents`, `configuration.winget`.
 - `pbmb`: `Documents`, `configuration.winget`.
-- `axpc`: `.agents/docs/mobile-devices.md`, `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
+- `axpc`: `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`, `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
 
 A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
@@ -424,7 +424,7 @@ the modes back:
 
 ```bash
 stat -f '%Lp %N' "$check_home/.claude/hooks/session-start.sh" \
-  "$check_home/.claude/statusline.sh" "$check_home/.config/karabiner" \
+  "$check_home/.claude/monthly-budget.sh" "$check_home/.config/karabiner" \
   "$check_home/.config/karabiner/karabiner.json" "$check_home/.ssh" \
   "$check_home/.ssh/config" "$check_home/.codex/config.toml"
 ```
@@ -451,19 +451,20 @@ A template can render without error and still produce a broken file. Run the
 generated-file checks that [Verification commands](./verification-commands.md#checks-for-each-surface)
 gives for the changed surface against the scratch home: `jq empty` on rendered
 JSON, `cmp` of the lockfile ([Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes))
-and of the two agreements, `bash -n` and the status
-line fixture run ([Claude settings, hooks and status line](./claude-checks.md#claude-settings-hooks-and-status-line)),
+and of the two agreements, `bash -n` and the monthly
+budget fixture ([Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script)),
+the mod's validate and tests ([Claude mod](./claude-checks.md#claude-mod)),
 a TOML parser for `starship.toml` and `mise config ls --json` for the mise file ([TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions))
 and the private-machine text search ([Agreement text](./agreement-checks.md#check-shared-agreement-text)).
 When one fails, read it this way:
 
 - `jq empty` exits 0 on valid JSON and prints a parse error with a line and column otherwise.
 - A `cmp` difference on the lockfile means the template did not include the machine's lockfile as literal bytes. A difference between the two agreements means the shared template rendered different text for the two hosts.
-- `bash -n` parses a script without running it, so it cannot find a missing command. Run the status line with fixture JSON, including missing values such as `{}`, to see whether it degrades gracefully.
+- `bash -n` parses a script without running it, so it cannot find a missing command. Run the monthly budget fixture to see that the script prints nothing without a credential or a usable answer.
 - This repository names no TOML parser for `starship.toml`. macOS ships an older system Python without `tomllib`, so check that yours has it before relying on it. The mise file needs none: `mise config ls --json` parses it.
 
-Do not run a shell script that touches the real home as part of this check. Hook
-and status-line behavior that depends on the real environment (a new shell, a
+Do not run a shell script that touches the real home as part of this check. Hook,
+budget script and mod behavior that depends on the real environment (a new shell, a
 real `PATH`, a Claude session) needs its own isolated shell or harness session.
 
 For navigation or metadata failures under `~/.agents/docs/`, use the
@@ -479,11 +480,11 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints twenty-eight entries, which include both PowerShell profiles, and `ignored` prints the five macOS-only targets plus `.agents/docs/mobile-devices.md`. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints eighty-four entries, which include both PowerShell profiles and the mod, and `ignored` prints the six macOS-only targets plus `.agents/docs/mobile-devices.md`. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |
-| Hook and status line behavior | `bash -n` and a fixture run on the host's Bash. On macOS, a status line rendered for `axpc` prints `cygpath: command not found` and exits 0: expected, and not native evidence. | Git Bash path conversion, `cygpath`, mise command access, and the hook in a Claude session started from the configured environment. |
+| Hook and mod behavior | `bash -n` on the hook, and the mod's validate and tests on the host. | Git Bash path conversion, `cygpath`, mise command access, and the hook and the mod in a Claude session started from the configured environment. |
 | Shell startup | Not covered. | PowerShell 5.1 and 7 profile startup, mise activation and Starship; [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles) runs it. |
 | Claude skill links | Not covered. | Junctions or symbolic links in a real Windows checkout; see [Windows setup](../../setting-up-a-machine.md#windows). |
 

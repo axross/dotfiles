@@ -13,6 +13,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Setting up a machine](./setting-up-a-machine.md) — install chezmoi, select the machine, apply settings and install tools and skills.
 - [Machines and source layout](./profiles.md) — find a deployed file, understand templates and add a machine.
 - [Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md) — which renderer Claude Code starts, why, the Windows repaint variable and the risk for child sessions there.
+- [Claude Code's terminal UI comes from the tui-panes mod](./claude-code-mod.md) — the status bar, tool cards, side panel, drawer and pill, their keys, what the mod reads and runs, and what a failure looks like.
 - [Codex uses its fullscreen TUI on every machine](./codex-tui.md) — which TUI Codex starts, why the configuration manages neither TUI key, and how `/tui` and an apply interact.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
 
@@ -28,6 +29,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Find which files a machine receives](./profiles.md#deployed-files)
 - [Find out why Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md)
 - [Find out why Codex uses its fullscreen TUI on every machine](./codex-tui.md)
+- [Open the Claude Code side panel and switch its tabs](./claude-code-mod.md#keys-and-panel)
 - [Add a machine](./profiles.md#add-a-machine)
 - [Preview and apply a change from GitHub](../README.md#apply-dotfiles-to-a-machine)
 - [Verify a configuration change in a scratch home](./contributing/testing/verification-commands.md#render-a-machine-in-a-scratch-home)
