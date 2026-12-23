@@ -385,6 +385,16 @@ function discover(ctx, state, sessionId, listing) {
   return grown.sort((one, other) => rank(one) - rank(other))
 }
 
+/** a started subagent's type. its log may be newer than the list being read from. */
+function agentTypeOf(ctx, state, threadId) {
+  let meta = Object.values(state.logs).find(one => one.meta.threadId === threadId)?.meta
+  if (!meta) {
+    const found = listLogs(ctx, uuidTime(threadId) ?? 0).find(({ name }) => name.endsWith(`-${threadId}.jsonl`))
+    meta = found && firstEntry(found.file)
+  }
+  return meta?.agentType ?? null
+}
+
 /** one log entry into what the rules and the records need, each with its time. */
 async function readEntry(ctx, state, reading, entry) {
   const { log, items } = reading
@@ -417,7 +427,7 @@ async function readEntry(ctx, state, reading, entry) {
       calls: log.calls,
       env: ctx.env,
       exists: fs.existsSync,
-      agentTypeOf: id => Object.values(state.logs).find(one => one.meta.threadId === id)?.meta.agentType ?? null,
+      agentTypeOf: id => agentTypeOf(ctx, state, id),
     })
     for (const event of events) items.push({ kind: 'event', at, log, cwd, event })
   }

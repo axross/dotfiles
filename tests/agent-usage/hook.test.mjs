@@ -349,6 +349,30 @@ describe('each request is sent once', () => {
     assert.deepEqual(usage(w), { compactions: 1, skills: [0, 1] })
   })
 
+  test('a subagent whose log is newer than the list that a catch-up took', async t => {
+    const w = await world(t)
+    const at = Date.now() - HOUR
+    const [other, session, child] = [{ id: uuid(at - HOUR) }, { id: uuid(at) }, uuid(at + 1)]
+    log(w, { session: other.id }).request('of_another')
+    const main = log(w, { session: session.id }).context().request('one')
+    w.alloy.answer = 'fail'
+    await w.run('Stop', other)
+    await w.run('Stop', session)
+
+    // held up sending for the other session, with the logs already listed.
+    w.alloy.answer = 'hold'
+    const posted = w.waitForPost()
+    const catchUp = w.start({ hook_event_name: 'SessionStart', session_id: uuid() })
+    await posted
+    w.alloy.answer = 'ok'
+    main.spawned(child).request('two')
+    log(w, { session: session.id, thread: child, origin: 'subagent', role: 'implementer', at: main.at })
+    w.release()
+    await catchUp.done
+
+    assert.equal(w.requests().find(record => record.event_id === 'two').phase, 'implementation')
+  })
+
   test('a resumed session', async t => {
     const { w, main, session } = await twoRequests()(t)
     await w.run('SessionEnd', session)
