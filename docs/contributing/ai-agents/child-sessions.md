@@ -206,6 +206,8 @@ The one rule of ours that differed was the child guide's sibling directory.
   parent's: `.claude/worktrees/` in the main worktree for Claude Code, and
   `worktrees/<4 hex>/<repo name>` in the Codex home for Codex. A project's own
   worktree rule still wins.
+- These dotfiles do not manage `desktop.git-worktree-root`, and the guide
+  assumes it is unset.
 - The parent still creates the worktree itself, so that it knows the path and
   branch before launch. Letting `codex --worktree` create it was rejected.
 - Codex Desktop's automatic worktree cleanup is turned off with
@@ -227,19 +229,22 @@ The accepted costs and risks are these:
 - A Claude Code child's worktree now sits inside the main checkout, so it also
   reads that checkout's `CLAUDE.md` and mise configuration, possibly from
   another branch (inferred).
-- Claude Desktop can adopt a CLI session's worktree under `.claude/worktrees`
-  and later reuse or remove it. Running and pinned sessions are excluded and
-  dirty trees are normally kept (read from the app's code, not run).
+- Claude Desktop 18.35363.2 can adopt a CLI session's worktree under
+  `.claude/worktrees` and later reuse or remove it. Running and pinned sessions
+  are excluded and dirty trees are normally kept (read from that version's code,
+  not run).
 - Codex Desktop's separate archive clean-up is not covered by the setting. It
   removes a worktree only when the archived chat owns it. Whether Desktop takes
   ownership of a hand-made one when a CLI chat is opened in it was not traced.
 - Claude Code's periodic sweep removes subagent and background-session
   worktrees older than `cleanupPeriodDays`. Its
-  [documentation](https://code.claude.com/docs/en/worktrees), as read in plan
-  review, lists a `git worktree add` worktree outside `.claude/worktrees/`
-  among those it keeps, so the former sibling location had an exemption that the
-  new one does not. Whether a hand-made worktree inside is ever removed, for
-  example after the child session is backgrounded, is not established.
+  [documentation](https://code.claude.com/docs/en/worktrees), read on
+  2026-12-22, says the sweep also keeps a worktree with changed or untracked
+  files or unpushed commits, gitignored files not counting. It lists a
+  `git worktree add` worktree outside `.claude/worktrees/` among those it keeps
+  too, so the former sibling location had an exemption that the new one does
+  not. Whether a hand-made worktree inside is ever removed, for example after
+  the child session is backgrounded, is not established.
 
 ## The report channel
 
