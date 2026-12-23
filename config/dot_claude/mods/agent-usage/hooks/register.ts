@@ -15,13 +15,16 @@ const GIT_TIMEOUT_MS = 1000
 // the clocks of a record and of a request's start are read a moment apart.
 const START_SLACK_MS = 25
 const STEPS_KEPT = 8
+const CALLS_KEPT = 200
 const OPENED_KEPT = 1000
 
 type Saved = State & { compactions: Record<string, number>; opened: string[] }
 type Session = { id: string; saved: Saved }
 type Machine = Environment & { stateDir: string; port: string | undefined }
-/** one model request: when it started, its phase, and the question then open. */
-type Step = { at: number; phase: Phase; ask?: number }
+/** the phase at one moment, and the question then open. */
+type Noted = { phase: Phase; ask?: number }
+/** one model request: when it started, and what was noted then. */
+type Step = Noted & { at: number }
 type Opened = {
   path: string
   cwd: string
@@ -36,6 +39,8 @@ let session: { id: string; loaded: Promise<Session> } | undefined
 let written = Promise.resolve()
 let sending = Promise.resolve()
 const steps = new Map<string, Step[]>()
+/** what was noted when each tool call started, by its ID. */
+const calls = new Map<string, Noted>()
 const answers = new Map<number, Phase>()
 /** Skill tool calls in flight, to know whose skill is being loaded. */
 const loading: Array<{ skill: string; thread: string | undefined }> = []
@@ -105,6 +110,7 @@ async function current($: EngineInterface): Promise<Session> {
   if (session?.id !== id) {
     session = { id, loaded: load($, id) }
     steps.clear()
+    calls.clear()
     answers.clear()
   }
   return session.loaded
@@ -167,16 +173,32 @@ async function message($: EngineInterface): Promise<void> {
   await apply($, [{ type: 'message', at: await $.clock.now() }])
 }
 
+function note(saved: Saved, agentId: string | undefined): Noted {
+  return { phase: core.phaseOf(saved, agentId), ask: saved.asking?.id }
+}
+
+/** one noted while GitHub was being asked takes the answer. */
+function settled(noted: Noted): Phase {
+  if (noted.ask !== undefined && noted.phase === 'delivery') return answers.get(noted.ask) ?? noted.phase
+  return noted.phase
+}
+
 /** notes the phase that a request is sent in; its record comes later. */
 async function markSent($: EngineInterface, agentId: string | undefined): Promise<void> {
   const now = await current($)
   const thread = agentId ?? ''
-  const step: Step = {
-    at: await $.clock.now(),
-    phase: core.phaseOf(now.saved, agentId),
-    ask: now.saved.asking?.id,
-  }
+  const step: Step = { at: await $.clock.now(), ...note(now.saved, agentId) }
   steps.set(thread, [...(steps.get(thread) ?? []), step].slice(-STEPS_KEPT))
+}
+
+/**
+ * notes the phase before a call has any effect. its records may be logged
+ * before or after that effect, and take this phase either way.
+ */
+async function markCall($: EngineInterface, id: string, agentId: string | undefined): Promise<void> {
+  const now = await current($)
+  calls.set(id, note(now.saved, agentId))
+  if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!)
 }
 
 async function noteStep($: EngineInterface, agentId: string | undefined): Promise<void> {
@@ -196,16 +218,20 @@ async function recordPhase(
   const now = await current($)
   const agent = record.attributes.agent_id
   const thread = typeof agent === 'string' ? agent : undefined
+  const id = record.attributes.tool_use_id
+  const called = typeof id === 'string' ? calls.get(id) : undefined
+  if (called) {
+    // the result is the last record of a call.
+    if (record.event === 'tool_result') calls.delete(id as string)
+    return settled(called)
+  }
   const phase = core.phaseOf(now.saved, thread)
   if (record.event !== 'api_request') return phase
   // the request belongs to the phase it was sent in, though its own tool calls
   // may already have moved the state.
   const sentAt = Date.parse(record.loggedAt) - Number(record.attributes.duration_ms) + START_SLACK_MS
   const step = steps.get(thread ?? '')?.findLast(one => one.at <= sentAt)
-  if (!step) return phase
-  // one sent while GitHub was being asked takes the answer.
-  if (step.ask !== undefined && step.phase === 'delivery') return answers.get(step.ask) ?? step.phase
-  return step.phase
+  return step ? settled(step) : phase
 }
 
 /** queues a `skill_file` record where `path` is one, once per thread and compaction. */
@@ -408,7 +434,12 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
-    const call = e as unknown as { tool: string; agentId?: string; skill?: string }
+    const call = e as unknown as { tool: string; tool_use_id?: string; agentId?: string; skill?: string }
+    try {
+      if (call.tool_use_id) await markCall($, call.tool_use_id, call.agentId)
+    } catch {
+      // its records take the phase of when they are logged.
+    }
     let cwd: string | undefined
     try {
       // read first: a `cd` in the command moves it.

@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { answered, call, edit, HOME, record, request, say, shell, STATE, world } from './world'
+import { answered, call, edit, HOME, record, request, say, shell, REPO, STATE, world } from './world'
 
 describe('the phase of a record', () => {
   test('a request whose record comes after its tool calls keeps the phase it was sent in', async ($, on) => {
@@ -15,6 +15,23 @@ describe('the phase of a record', () => {
     await request($, self)
     expect(await answered($, self)).toBe('implementation')
   })
+
+  for (const [order, isEarly] of [['before', true], ['after', false]] as const) {
+    test(`a tool record logged ${order} its call ends carries the phase from before the call`, async ($, on) => {
+      const self = world(on)
+      const ids = { tool_use_id: 'toolu_1' }
+      const logged: unknown[] = []
+      if (isEarly) self.during = async () => logged.push(await record($, self, 'tool_result', ids))
+      await call($, 'Edit', { file_path: `${REPO}/src/a.ts`, old_string: 'a', new_string: 'b', ...ids })
+      if (!isEarly) {
+        logged.push(await record($, self, 'tool_decision', ids))
+        logged.push(await record($, self, 'tool_result', ids))
+      }
+      expect(logged).toEqual(isEarly ? ['planning_research'] : ['planning_research', 'planning_research'])
+      // the call's ID is forgotten with its result.
+      expect(await record($, self, 'tool_result', ids)).toBe('implementation')
+    })
+  }
 
   test('the next request has started before the record of the last one', async ($, on) => {
     const self = world(on)

@@ -214,7 +214,8 @@ These fields hold the same values for both tools, except where a tool is named:
 - **`phase`** is `planning_research`, shown as "planning and research",
   `implementation`, `review` or `delivery`, as the [phase rule](#phases) decides.
   On Claude Code's records Alloy takes it from the attribute that the mod adds,
-  `plugin_attr.phase`, and leaves out any other value.
+  `plugin_attr.phase`, and leaves out any other value. The records of a tool call
+  carry the phase from before the call had its effect.
 - **`request_at`** is when the request, compaction or opening happened, in UTC
   to the millisecond. A record of the usage hook can carry a
   [later timestamp](#the-codex-estimate-and-coverage).
