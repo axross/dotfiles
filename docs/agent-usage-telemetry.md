@@ -621,8 +621,9 @@ Windows.
   deny rule refuses. Codex reports decisions for shell and patch calls,
   including the ones that it allowed without asking, and not for every other
   tool, so allowed counts do not compare between the tools. Codex reports a
-  hook's decision as `policy`. To count prompts or reviews, filter on a
-  `decision_source` of `user` or `reviewer`.
+  hook's decision as `policy`. A `decision_source` of `user` is not a count of
+  prompts: Claude Code also reports it for a call that a rule allowed without
+  asking, as seen with `WebSearch`.
 - Codex tools other than the shell, such as `apply_patch`, report only a
   duration that includes the wait for an approval. A duration query leaves out
   the calls whose `event_id` has a `user` or `reviewer` decision.
@@ -642,12 +643,19 @@ Windows.
   stream event, Codex to the first output item.
 - Grafana Cloud's free plan keeps logs for 14 days.
 
-The following have not been verified on a live system: the records that each
-real tool version sends, compared with the fixtures; the upload to Grafana
-Cloud, its index labels and its handling of records that differ only in
-`event_id`; the queries above; the monthly log volume; the Windows logon task, including that it
-opens no console window and whether Task Scheduler restarts it when Alloy exits
-with an error; the hook when Codex runs it on Windows; and the desktop apps.
+Checked on macOS with Claude Code 2.1.354 and Codex 0.179.0, both
+non-interactive: their real records match the schema, and their token counts and
+Claude Code's cost add up to the source's. The records went to a local receiver,
+not to Grafana Cloud. Checked in Grafana Cloud with synthetic records: the
+upload, the two index labels, records that differ only in `event_id`, and the
+queries above.
+
+The following have not been verified on a live system: records of a model
+failure, a Codex cost, a compaction or a denied Codex call; the hook when Codex
+runs it; an upload of real records; the monthly log volume; the records of
+either tool on Windows, compared with the fixtures; the Windows logon task,
+including that it opens no console window and whether Task Scheduler restarts it
+when Alloy exits with an error; interactive use; and the desktop apps.
 
 ## Remove it
 
