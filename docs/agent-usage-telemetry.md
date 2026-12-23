@@ -117,8 +117,9 @@ A script or `make` target named `deploy`, `publish` or `release` counts as
 publishing by its name alone, because what it runs is not read. A script name
 that ends in `:check` or `:dry-run` does not count, a name such as `deploy-docs`
 does not match, and bare `pnpm deploy` is a pnpm command that publishes nothing.
-A deploy tool or package manager given `--dry-run` is not counted as publishing;
-`git push --dry-run` still is.
+A deploy tool's `deploy` or `publish`, and `publish` of `npm`, `pnpm`, `yarn` or
+`cargo`, are not counted as publishing with `--dry-run`; `git push --dry-run` and
+a script run with `--dry-run` still are.
 
 `unparsed` marks a shell call whose command could not be read at all, for
 example when a tool cut the JSON that holds it. When only the start of a command
