@@ -491,7 +491,8 @@ a request of a longer turn up to that turn's length too late.
 
 The hook writes each batch of records to its state before it sends it, and
 removes it after Alloy accepted it. A batch that was interrupted is sent again
-unchanged, and Loki keeps identical records once. A batch in which a timestamp
+unchanged, and Loki keeps identical records once. Records that would share a
+timestamp are stamped a nanosecond apart. A batch in which a timestamp
 is more than 55 minutes old gets new timestamps first, so that none is sent older
 than that. Such a batch can count twice if Alloy had accepted it just before the
 hook was stopped.

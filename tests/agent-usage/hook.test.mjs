@@ -521,6 +521,29 @@ describe('time', () => {
     assert.equal(second.at, Date.parse(second.request_at))
   })
 
+  test('records of one limited timestamp are a nanosecond apart, also when sent again', async t => {
+    const w = await world(t)
+    const at = Date.now() - 3 * HOUR
+    const session = { id: uuid(at) }
+    log(w, { session: session.id, at }).request('one').request('two').request('three')
+    const stamps = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => BigInt(record.timeUnixNano))
+    const apart = post => stamps(post).map(stamp => stamp - stamps(post)[0])
+    w.alloy.answer = 'fail'
+    await w.run('Stop', session)
+    assert.deepEqual(apart(w.posts[0]), [0n, 1n, 2n])
+    await w.run('Stop', session)
+    assert.equal(w.posts.at(-1).body, w.posts[0].body)
+
+    // and again where the batch is stamped anew.
+    const file = path.join(w.state, `${session.id}.json`)
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+    state.pending = state.pending.map(body => body.replace(/"timeUnixNano":"\d+"/g, `"timeUnixNano":"${Date.now() - 56 * MINUTE}000000"`))
+    fs.writeFileSync(file, JSON.stringify(state))
+    w.alloy.answer = 'ok'
+    await w.run('Stop', session)
+    assert.deepEqual(apart(w.posts.at(-1)), [0n, 1n, 2n])
+  })
+
   /** a batch that failed to send, its timestamp then moved to `minutes` ago. */
   const waited = async (t, minutes) => {
     const w = await world(t)

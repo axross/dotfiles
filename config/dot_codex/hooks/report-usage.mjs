@@ -552,16 +552,26 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
 
 // ---------------------------------------------------------------- sending ----
 
+/** puts records of one timestamp a nanosecond apart, as Loki may keep only one of two alike. */
+function separate(logRecords) {
+  const seen = new Map()
+  for (const record of logRecords) {
+    const nth = seen.get(record.timeUnixNano) ?? 0
+    seen.set(record.timeUnixNano, nth + 1)
+    record.timeUnixNano = String(BigInt(record.timeUnixNano) + BigInt(nth))
+  }
+}
+
 /** the records as request bodies. */
 function batches(records) {
   const now = Date.now()
+  const requests = records.map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - TIMESTAMP_LIMIT)))
+  const logRecords = requests.flatMap(one => one.resourceLogs[0].scopeLogs[0].logRecords)
+  separate(logRecords)
   const made = []
-  for (let from = 0; from < records.length; from += BATCH_SIZE) {
-    const requests = records
-      .slice(from, from + BATCH_SIZE)
-      .map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - TIMESTAMP_LIMIT)))
+  for (let from = 0; from < logRecords.length; from += BATCH_SIZE) {
     const [body] = requests
-    body.resourceLogs[0].scopeLogs[0].logRecords = requests.flatMap(one => one.resourceLogs[0].scopeLogs[0].logRecords)
+    body.resourceLogs[0].scopeLogs[0].logRecords = logRecords.slice(from, from + BATCH_SIZE)
     made.push(JSON.stringify(body))
   }
   return made
@@ -577,6 +587,7 @@ function retimed(body) {
     const at = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
     record.timeUnixNano = `${Math.max(at, now - TIMESTAMP_LIMIT)}000000`
   }
+  separate(records)
   return JSON.stringify(parsed)
 }
 
