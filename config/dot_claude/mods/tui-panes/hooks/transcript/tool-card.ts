@@ -99,8 +99,19 @@ function readOutcome(output: Fields): Outcome | undefined {
   if (output.type === 'pdf') return text('PDF')
   if (output.type === 'parts') return text(counted(number(file.count) ?? 0, 'page'))
   if (Array.isArray(file.cells)) return text(counted(file.cells.length, 'cell'))
-  const lines = number(file.numLines)
+  const lines = readLineCount(file)
   return lines === undefined ? undefined : text(counted(lines, 'line'))
+}
+
+// claude code counts the empty text after a file's last newline as a line.
+function readLineCount(file: Fields): number | undefined {
+  const lines = number(file.numLines)
+  const total = number(file.totalLines)
+  if (lines === undefined || total === undefined) return lines
+  const content = string(file.content)
+  const reachesEnd = (number(file.startLine) ?? 1) + lines - 1 >= total
+  const hasEmptyTail = content === '' || content.endsWith('\n')
+  return reachesEnd && hasEmptyTail ? Math.max(0, lines - 1) : lines
 }
 
 function changeDescription(output: Fields): Pick<Description, 'outcome' | 'diff'> {

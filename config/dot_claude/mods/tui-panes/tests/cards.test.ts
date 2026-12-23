@@ -401,3 +401,22 @@ describe('rows the mod leaves or hides', () => {
     for (const text of elements(tree, 'Text')) expect(text.props?.color).toBe('#6b6e78')
   })
 })
+
+// claude code counts the empty text after a file's last newline as a line.
+test('counts the lines of a read file without its last newline', async ($, on) => {
+  stubEngine(on)
+  const reads = [
+    { file: { content: 'a\n', numLines: 2, startLine: 1, totalLines: 2 }, words: '1 line' },
+    { file: { content: 'a\nb\n', numLines: 3, startLine: 1, totalLines: 3 }, words: '2 lines' },
+    { file: { content: 'a\nb', numLines: 2, startLine: 1, totalLines: 2 }, words: '2 lines' },
+    { file: { content: '', numLines: 1, startLine: 1, totalLines: 1 }, words: '0 lines' },
+    // a part of a file that ends in a blank line holds that line.
+    { file: { content: 'a\n', numLines: 2, startLine: 1, totalLines: 9 }, words: '2 lines' },
+  ]
+  for (const [index, { file, words }] of reads.entries()) {
+    const id = `toolu_${index}`
+    const call = { tool: 'Read', input: { file_path: '/repo/a' }, output: { type: 'text', file } }
+    const [card] = cards(await renderToolUse($, call, { id }))
+    expect(line(card)).toContain(words)
+  }
+})
