@@ -121,6 +121,9 @@
     {"name": "prompt", "event": "codex.user_prompt", "attributes": {"prompt": "never-prompt", "prompt_length": "12"}, "expect": null},
     {"name": "response", "event": "codex.agent_response", "attributes": {"response": "never-response"}, "expect": null},
     {"name": "conversation start", "event": "codex.conversation_starts", "attributes": {"mcp_servers": "never"}, "expect": null},
-    {"name": "unknown event", "event": "codex.future_event", "attributes": {"detail": "never-detail"}, "expect": null}
+    {"name": "unknown event", "event": "codex.future_event", "attributes": {"detail": "never-detail"}, "expect": null},
+    {"name": "a bash array is read as POSIX on every machine", "event": "codex.tool_result", "attributes": {"tool_name": "shell", "call_id": "call_bash", "arguments": "{\"command\": [\"bash\", \"-lc\", \"echo x \\\\\\nneverword\"]}", "output": "Exit code: 0\nWall time: 1 seconds\nOutput:\nnever"}, "expect": {"record_id": "call_bash", "tool_name": "shell", "success": "true", "action": "shell.builtin"}},
+    {"name": "a bash shell argument is read as POSIX on every machine", "event": "codex.tool_result", "attributes": {"tool_name": "exec_command", "call_id": "call_bash_arg", "arguments": "{\"cmd\": \"echo x \\\\\\nneverword\", \"shell\": \"C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe\"}", "output": "Exit code: 0\nWall time: 1 seconds\nOutput:\nnever"}, "expect": {"record_id": "call_bash_arg", "tool_name": "exec_command", "success": "true", "action": "shell.builtin"}},
+    {"name": "a pwsh array is read as PowerShell on every machine", "event": "codex.tool_result", "attributes": {"tool_name": "shell", "call_id": "call_pwsh", "arguments": "{\"command\": [\"pwsh\", \"-Command\", \"$env:TOKEN=never123; acmectl sync\"]}", "output": "Exit code: 0\nWall time: 1 seconds\nOutput:\nnever"}, "expect": {"record_id": "call_pwsh", "tool_name": "shell", "success": "true", "action": "other"}}
   ]
 }

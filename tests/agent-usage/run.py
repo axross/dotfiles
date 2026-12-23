@@ -233,11 +233,13 @@ class Batch:
             "version": "never-version",
             "attributes": attributes({"never": "never"}),
         }
+        url = "https://never.example.invalid/schema"
         return {
             "resourceLogs": [
                 {
                     "resource": {"attributes": attributes(json.loads(key))},
-                    "scopeLogs": [{"scope": scope, "logRecords": records}],
+                    "schemaUrl": url,
+                    "scopeLogs": [{"scope": scope, "schemaUrl": url, "logRecords": records}],
                 }
                 for key, records in self.groups.items()
             ]
@@ -433,8 +435,8 @@ def fixtures(machine):
         batch.add_commands("commands-powershell.json", "PowerShell")
     else:
         batch.add_commands("commands-posix.json", "Bash")
-        batch.add_events("claude-code", "events-claude-code.json")
-        batch.add_events("codex", "events-codex.json")
+    batch.add_events("claude-code", "events-claude-code.json")
+    batch.add_events("codex", "events-codex.json")
     return batch
 
 
@@ -481,16 +483,26 @@ def main():
             ))
             failures += found
 
-        # The check must be able to fail: send the whole command as the program.
-        broken = (
-            'set(log.attributes["program"], log.cache["program"])',
-            'set(log.attributes["program"], log.cache["cmd"])',
+        # The check must be able to fail: send the whole command as the program,
+        # and then drop the test that a command must pass to give a program.
+        mutations = (
+            ("broken transform", "axmb", "darwin", (
+                'set(log.attributes["program"], log.cache["program"])',
+                'set(log.attributes["program"], log.cache["cmd"])',
+            )),
+            ("no program gate, POSIX", "axmb", "darwin", (
+                'log.cache["plain"] == true and ', "",
+            )),
+            ("no program gate, PowerShell", "axpc", "windows", (
+                'log.cache["plain"] == true and ', "",
+            )),
         )
-        _, found = replay(binary, work, "axmb", "darwin", broken)
-        caught = [item for item in found if item.startswith("forbidden value in output")]
-        print("broken transform: %s" % ("caught" if caught else "NOT caught"))
-        if not caught:
-            failures.append("a forbidden value in the output does not fail the check")
+        for label, machine, system, mutation in mutations:
+            _, found = replay(binary, work, machine, system, mutation)
+            caught = [item for item in found if item.startswith("forbidden value in output")]
+            print("%s: %s" % (label, "caught" if caught else "NOT caught"))
+            if not caught:
+                failures.append(label + ": a forbidden value in the output does not fail the check")
 
         found = check_missing_credential(binary, work)
         print("missing credential: %d failures" % len(found))

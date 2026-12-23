@@ -8,13 +8,56 @@
     \x02  the PowerShell call operator
     \x06  the start of a command substitution
     \x07  the boundary between the command and its substitutions
-    \x0b  a line continuation
   Every one of them is removed from the command before it is read.
 */ -}}
 
-{{- /* Start of a command line: the separators that can precede a wrapper. */ -}}
-{{- $wrapper := `(^|[;&|({\n])[ \t]*(?:[^ \t\n;&|]*/)?(?:bash|sh|zsh|dash|pwsh|powershell)(?:\.exe)?(?:[ \t]+-[A-Za-z]+)*?[ \t]+(?:-[A-Za-z]*c|-[Cc]ommand)[ \t]+` -}}
-{{- $wrapperEnd := `[ \t]*($|[;&|)}\n]|[0-9]*[<>])` -}}
+{{- /*
+  A shell that runs a quoted script: its command line up to the quote, then
+  what may follow the closing quote, such as the script's own arguments.
+*/ -}}
+{{- $wrapper := `(^|[;&|({\n])[ \t]*(?:(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n;&|"']*|env|sudo|nohup|exec|time|timeout[ \t]+[0-9.]+[smhd]?)[ \t]+)*(?:[^ \t\n;&|"']*[/\\])?(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?(?:[ \t]+(?:-[-A-Za-z]+|/[A-Za-z])(?:[ \t]+[A-Za-z]+)?)*?[ \t]+(?:-[A-Za-z]*c|-(?i:command)|/[cCkK])[ \t]+` -}}
+{{- $wrapperEnd := `(?:[ \t]+(?:[^ \t\n;&|()<>"'0-9][^ \t\n;&|()<>"']*|"[^"\n]*"|'[^'\n]*'))*[ \t]*($|[;&|)}\n]|[0-9]*[<>])` -}}
+
+{{- /*
+  The only commands that may supply "program": every line is plain characters
+  and quoted strings that close on their line. Anything else, such as a
+  heredoc, a substitution, a continuation or an unusual quote, gives no name.
+  The test reads the command before anything rewrites it.
+*/ -}}
+{{- $plainPosix := `(?:[\t !#%*+,\-./0-9:;=?@A-Z^_a-z|~>]|&&|&>|&[ \t]|>&|\$[A-Za-z0-9_?#]|'[^'\n]*'|"(?:[^"\\\x60\n$]|\$+[^({"\\\x60\n$])*\$*")` -}}
+{{- $grammarPosix := printf `^%s*&?\r?(?:\n%s*&?\r?)*$` $plainPosix $plainPosix -}}
+{{- /* PowerShell also takes U+2018 to U+201F as quotes. */ -}}
+{{- $quotedPs := `'[^'\n\x{2018}-\x{201F}]*'|"(?:[^"\x60\n$\x{2018}-\x{201F}]|\$+[^({"\x60\n$\x{2018}-\x{201F}])*\$*"` -}}
+{{- $plainPs := printf `(?:[\t *+,\-./0-9:;=?A-Z\\^_a-z|~>]|&&|&>|&[ \t]|>&|\$[A-Za-z0-9_?]|%s)` $quotedPs -}}
+{{- /* A line before the last one must not end in a way that lets it go on. */ -}}
+{{- $grammarPs := printf `^(?:(?:%s*?(?:[A-Za-z0-9_\\;|]|&&|%s)[ \t]*|[ \t]*)\r?\n)*%s*&?$` $plainPs $quotedPs $plainPs -}}
+
+{{- /*
+  Commands that fit the grammar and still give no name: a quoted script, a
+  prefix with options, whose values would look like the command, and a value
+  that stripping an assignment would leave behind.
+*/ -}}
+{{- $unnamed := `-(?:[A-Za-z]*c|[Cc]ommand)[ \t]+["']|[ \t]/[cCkK][ \t]+["']|(?:^|[ \t\n;|&/])(?:env|sudo|xargs|nice|timeout|stdbuf|caffeinate|npx|time|exec|command|builtin|nohup)(?:\.exe)?[ \t]+-` -}}
+{{- $unnamedPosix := printf `%s|(?:^|[ \t\n;|&])[A-Za-z_][A-Za-z0-9_]*\+?=[ \t]+[^ \t\n;|&#]` $unnamed -}}
+{{- /* Any PowerShell assignment, and a line that ends in an operator. */ -}}
+{{- $unnamedPs := printf `%s|\$[A-Za-z0-9_:.?]+[ \t]*[-+*/%%?]*=|(?:^|[ \t\n'";|&])(?:\$[A-Za-z0-9_:.?]*|[0-9][A-Za-z0-9.]*)?-[A-Za-z]+[ \t]*\r?\n` $unnamed -}}
+
+{{- /*
+  One step of a left-to-right scan over shell text: a word, a quoted string, a
+  separator or a comment. A pattern that begins with these steps finds a
+  heredoc or a comment block only where it is not quoted or commented out.
+  A double-quoted string that holds a heredoc is entered, not skipped.
+*/ -}}
+{{- $dq := `"(?:\\[\s\S]|\$+\((?:[^()"'\\<]|<[^<()"'\\]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\((?:[^()"']|"(?:\\[\s\S]|[^"\\])*"|'[^']*')*\))*\)|\$+[^($"\\]|[^"\\$])*\$*"` -}}
+{{- $scanPosix := printf `^(?:#[^\n]*\n)?(?:(?:[^"'#<\\$ \t\n;&|()]|\$'(?:\\[\s\S]|[^'\\])*'|\$|%s|'[^']*'|\\[\s\S])#*|"(?:\\[\s\S]|[^"\\$]|\$+[^($"\\])*\$+\(|[ \t\n;&|()](?:#[^\n]*\n)?|<)*?` $dq -}}
+{{- $scanPs := `^(?:#[^\n]*\n)?(?:(?:[^"'#<@\x60 \t\n;&|(){}]|"(?:\x60[\s\S]|""|[^"\x60])*"|'(?:''|[^'])*'|\x60[\s\S])#*|[ \t\n;&|(){}](?:#[^\n]*\n)?|[<@])*?` -}}
+{{- $leftoverPosix := printf `(%s)<<` $scanPosix -}}
+{{- $leftoverPs := printf `(%s)(?:<#|@["']|--%%)` $scanPs -}}
+
+{{- /* Words that run another command, with the options that take a value. */ -}}
+{{- $assignment := `[A-Za-z_][A-Za-z0-9_]*=[^ \t\n]*` -}}
+{{- $env := printf `env(?:[ \t]+(?:(?:-[uCSP]|--unset|--chdir)[ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*` $assignment -}}
+{{- $prefix := printf `(?:%s|sudo(?:[ \t]+(?:-[ugCDhprRtTU][ \t]+[^ \t\n]+|-[^ \t\n]*|%s))*|xargs(?:[ \t]+(?:-[IJLnPsEda][ \t]+[^ \t\n]+|-[^ \t\n]*))*|nice(?:[ \t]+(?:-n[ \t]+[^ \t\n]+|-[^ \t\n]*))*|timeout(?:[ \t]+(?:-[ks][ \t]+[^ \t\n]+|-[^ \t\n]*))*[ \t]+[0-9.]+[smhd]?|command(?:[ \t]+-p)?|(?:builtin|exec|nohup|caffeinate|stdbuf|npx)(?:[ \t]+-[^ \t\n]*)*|mise(?:[ \t]+-C[ \t]+[^ \t\n]+)?[ \t]+(?:x|exec)(?:[ \t]+-C[ \t]+[^ \t\n]+|[ \t]+[^- \t\n][^ \t\n]*)*?[ \t]+--|bundle[ \t]+exec|pnpm[ \t]+exec|uv[ \t]+run)` $env $assignment -}}
 
 {{- /*
   class: 1 publish or push, 2 commit, 3 delete or change, 4 test or build,
@@ -25,12 +68,13 @@
   (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)`)
 
   (list "1" "git.push" `git[ \t]+push`)
-  (list "1" "github.pr.create" `gh[ \t]+pr[ \t]+create`)
+  (list "1" "github.pr.create" `gh[ \t]+pr[ \t]+(?:create|new)`)
   (list "1" "github.pr.merge" `gh[ \t]+pr[ \t]+merge`)
   (list "1" "github.pr.comment" `gh[ \t]+pr[ \t]+comment`)
   (list "1" "github.pr.review" `gh[ \t]+pr[ \t]+review`)
   (list "1" "github.pr.update" `gh[ \t]+pr[ \t]+(?:edit|close|reopen|ready|update-branch|lock|unlock)`)
-  (list "1" "github.issue.create" `gh[ \t]+issue[ \t]+create`)
+  (list "1" "github.issue.create" `gh[ \t]+issue[ \t]+(?:create|new)`)
+  (list "1" "github.gist.create" `gh[ \t]+gist[ \t]+(?:create|new)`)
   (list "1" "github.issue.comment" `gh[ \t]+issue[ \t]+comment`)
   (list "1" "github.issue.update" `gh[ \t]+issue[ \t]+(?:edit|close|reopen|delete|lock|unlock|pin|unpin|transfer|develop)`)
   (list "1" "github.release.publish" `gh[ \t]+release[ \t]+(?:create|edit|upload|delete)`)
@@ -38,12 +82,12 @@
   (list "1" "github.repo.update" `gh[ \t]+(?:repo[ \t]+(?:create|edit|delete|archive|rename|fork)|(?:secret|variable|label)[ \t]+(?:set|create|edit|delete))`)
   (list "3" "github.api.graphql" `gh[ \t]+api[ \t]+graphql`)
   (list "6" "github.api.read" `gh[ \t]+api[ \t](?:.*[ \t])?(?:-X|--method)[ \t=]*GET.*`)
-  (list "1" "github.api.write" `gh[ \t]+api(?:[ \t].*)?[ \t](?:(?:-X|--method)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-f|-F|--field|--raw-field|--input)(?:[ \t=$\x0b]|$)).*`)
+  (list "1" "github.api.write" `gh[ \t]+api(?:[ \t].*)?[ \t](?:(?:-X|--method)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[fF][^ \t\n]*|--field|--raw-field|--input)(?:[ \t=$]|$)).*`)
   (list "1" "package.publish" `(?:npm|pnpm|yarn|cargo)[ \t]+publish|gem[ \t]+push|twine[ \t]+upload`)
-  (list "1" "container.push" `docker[ \t]+(?:compose[ \t]+)?push`)
+  (list "1" "container.push" `docker[ \t]+(?:compose[ \t]+)?push|docker[ \t]+(?:(?:compose|buildx)[ \t]+)?(?:build|bake)[ \t](?:.*[ \t])?--push`)
   (list "1" "app.deploy" `(?:vercel|wrangler|firebase|flyctl|fly)[ \t]+(?:deploy|publish)|vercel[ \t]+.*--prod.*`)
-  (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[A-Za-z]*[dFT]|--data|--data-raw|--data-binary|--data-urlencode|--form|--form-string|--json|--upload-file)(?:[ \t=@$\x0b]|$)).*`)
-  (list "1" "http.write" `(?i:invoke-restmethod|invoke-webrequest|irm|iwr)[ \t].*(?i:-method)[ \t]+(?i:post|put|patch|delete).*`)
+  (list "1" "http.write" `curl(?:[ \t].*)?[ \t](?:(?:-[A-Za-z]*X|--request)[ \t=]*(?:POST|PUT|PATCH|DELETE)|(?:-[dFT][^ \t\n]+|-[A-Za-z]*[dFT]|--data|--data-raw|--data-binary|--data-urlencode|--form|--form-string|--json|--upload-file)(?:[ \t=@$]|$)).*`)
+  (list "1" "http.write" `(?i:invoke-restmethod|invoke-webrequest|irm|iwr)[ \t].*(?i:-me[a-z]*)(?:[ \t]+|:[ \t]*)(?i:post|put|patch|delete).*`)
 
   (list "2" "git.commit" `git[ \t]+commit`)
 
@@ -81,7 +125,7 @@
   (list "6" "github.api.read" `gh[ \t]+api`)
   (list "6" "github.inspect" `gh[ \t]+(?:repo|release|auth|secret|variable|label)[ \t]+(?:view|list|status)`)
 
-  (list "3" "file.delete" `find[ \t].*[ \t](?:-delete|-exec[ \t]+rm).*`)
+  (list "3" "file.delete" `find[ \t].*[ \t](?:-delete|-exec(?:dir)?[ \t]+(?:[^ \t\n]*/)?(?:git[ \t]+)?rm).*`)
   (list "3" "file.delete" `rm|rmdir|trash|unlink|shred|(?i:remove-item|ri|del|erase|rd)`)
   (list "3" "file.move" `mv|(?i:move-item|rename-item|mi|ren)`)
   (list "3" "file.copy" `cp|rsync|scp|ditto|(?i:copy-item|cpi)`)
@@ -132,7 +176,9 @@
   (list "6" "http.read" `curl|wget|(?i:invoke-restmethod|invoke-webrequest|irm|iwr)`)
   (list "6" "code.search" `rg|grep|egrep|fgrep|ag|fd|find|mdfind|findstr|(?i:select-string|sls)`)
   (list "6" "file.list" `ls|tree|eza|(?i:get-childitem|gci|dir|get-item|gi)`)
-  (list "6" "system.inspect" `which|command[ \t]+-[vV]|type|uname|sw_vers|date|whoami|id|printenv|env|df|du|stat|file|hostname|sysctl|where\.exe|(?i:get-command|gcm|get-service|get-scheduledtask|get-ciminstance|get-acl|get-date|get-module)`)
+  (list "6" "system.inspect" `which|command[ \t]+-[vV]|type|uname|sw_vers|date|whoami|id|printenv|df|du|stat|file|hostname|sysctl|where\.exe|(?i:get-command|gcm|get-service|get-scheduledtask|get-ciminstance|get-acl|get-date|get-module)`)
+
+  (list "6" "system.inspect" (printf `%s(?:[ \t]+[0-9]*>[^\n]*)?$` $env))
 
   (list "7" "file.read" `cat|head|tail|sed|awk|less|more|bat|wc|nl|xxd|od|jq|yq|treemd|cut|sort|uniq|tr|column|paste|readlink|realpath|basename|dirname|diff|cmp|comm|shasum|sha256sum|md5|strings|plutil|(?i:get-content|gc|get-itemproperty)`)
 
@@ -249,6 +295,7 @@ otelcol.processor.transform "normalize" {
       `set(log.span_id.string, "0000000000000000")`,
       `set(instrumentation_scope.name, "")`,
       `set(instrumentation_scope.version, "")`,
+      `set(instrumentation_scope.schema_url, "")`,
       `keep_keys(instrumentation_scope.attributes, [])`,
 
       // Name the event. Claude Code carries it in the body, Codex in event.name.
@@ -373,8 +420,16 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["shell"], {{ ternary "powershell" "posix" (eq .chezmoi.os "windows") | quote }}) where log.cache["event"] == "codex.tool_result" and log.cache["tool"] != nil and IsMatch(log.cache["tool"], "^(?:exec_command|shell|shell_command|local_shell)$")`,
       `set(log.cache["ti"], ParseJSON(log.cache["in"]["tool_input"])) where log.cache["shell"] != nil and log.cache["agent"] == "claude-code" and IsString(log.cache["in"]["tool_input"])`,
       `set(log.cache["args"], ParseJSON(log.cache["in"]["arguments"])) where log.cache["shell"] != nil and log.cache["agent"] == "codex" and IsString(log.cache["in"]["arguments"])`,
+      // A shell that Codex names decides the syntax, whatever the machine.
+      `set(log.cache["interpreter"], log.cache["args"]["command"][0]) where log.cache["args"]["command"] != nil and IsList(log.cache["args"]["command"])`,
+      `set(log.cache["interpreter"], log.cache["args"]["shell"]) where log.cache["args"]["shell"] != nil`,
+      `set(log.cache["shell"], "posix") where log.cache["interpreter"] != nil and IsString(log.cache["interpreter"]) and IsMatch(log.cache["interpreter"], "(?i)(?:^|[/\\\\])(?:bash|sh|zsh|dash)(?:\\.exe)?$")`,
+      `set(log.cache["shell"], "powershell") where log.cache["interpreter"] != nil and IsString(log.cache["interpreter"]) and IsMatch(log.cache["interpreter"], "(?i)(?:^|[/\\\\])(?:pwsh|powershell)(?:\\.exe)?$")`,
       `set(log.cache["cmd"], log.cache["ti"]["command"]) where log.cache["ti"]["command"] != nil`,
+      // Claude Code shortens a long value in tool_input, not in full_command.
+      `set(log.cache["short"], true) where log.cache["cmd"] != nil`,
       `set(log.cache["cmd"], log.cache["tp"]["full_command"]) where log.cache["shell"] != nil and log.cache["tool"] == "Bash" and log.cache["tp"]["full_command"] != nil`,
+      `delete_key(log.cache, "short") where log.cache["tool"] == "Bash" and log.cache["tp"]["full_command"] != nil`,
       `set(log.cache["cmd"], log.cache["args"]["cmd"]) where log.cache["args"]["cmd"] != nil`,
       `set(log.cache["cmd"], log.cache["args"]["command"]) where log.cache["args"]["command"] != nil and IsString(log.cache["args"]["command"])`,
       `set(log.cache["cmd"], log.cache["args"]["command"][2]) where log.cache["args"]["command"] != nil and IsList(log.cache["args"]["command"]) and IsMatch(log.cache["args"]["command"][1], "^(?:-l?c|-[Cc]ommand)$")`,
@@ -382,16 +437,41 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["c"], log.cache["cmd"]) where log.cache["shell"] != nil and log.cache["cmd"] != nil and IsString(log.cache["cmd"])`,
       `set(log.cache["posix"], true) where log.cache["c"] != nil and log.cache["shell"] == "posix"`,
       `set(log.cache["ps"], true) where log.cache["c"] != nil and log.cache["shell"] == "powershell"`,
-      `replace_pattern(log.cache["c"], "\\r", "") where log.cache["c"] != nil`,
+      // Whether the command may supply a program name. A statement that fails
+      // leaves this unset, so no name is sent.
+      `set(log.cache["plain"], true) where log.cache["posix"] == true and IsMatch(log.cache["cmd"], {{ $grammarPosix | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPosix | quote }})`,
+      `set(log.cache["plain"], true) where log.cache["ps"] == true and IsMatch(log.cache["cmd"], {{ $grammarPs | quote }}) and not IsMatch(log.cache["cmd"], {{ $unnamedPs | quote }})`,
+
+      // "cut" marks a command whose end is not read: it was shortened before it
+      // arrived, or a step below discards everything from a point on.
+      `set(log.cache["cut"], true) where log.cache["short"] == true and log.cache["c"] != nil and IsMatch(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$")`,
+      `replace_pattern(log.cache["c"], "\\x{2026}\\[[0-9]+ chars\\]$", " ") where log.cache["cut"] == true`,
+
+      // A lone carriage return ends a line in PowerShell, which also takes
+      // typographic quotes and dashes for the plain ones.
+      `replace_pattern(log.cache["c"], "\\r\\n", "\n") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "\\r", "\n") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{2018}-\\x{201B}]", "'") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{201C}-\\x{201E}]", "\"") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "[\\x{2013}-\\x{2015}]", "-") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "[\\x00-\\x08\\x0b-\\x1f]", " ") where log.cache["c"] != nil`,
+
+      // Line continuations. A comment does not continue, so its trailing
+      // escape goes first.
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;&|()])#[^\\n]*?)\\\\+$", "${1}") where log.cache["posix"] == true`,
+{{- range until 2 }}
+      `replace_pattern(log.cache["c"], "(^|[^\\\\])((?:\\\\\\\\)*)\\\\\\n", "${1}${2}") where log.cache["posix"] == true`,
+{{- end }}
+      `replace_pattern(log.cache["c"], "(?m)((?:^|[ \\t;|(){}])#[^\\n]*?)\\x60+$", "${1}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "(^|[^\\x60])((?:\\x60\\x60)*)\\x60\\n", "${1}${2} ") where log.cache["ps"] == true`,
 
       // Here-strings and arithmetic, which only look like heredocs.
       `replace_pattern(log.cache["c"], "<<<", " < ") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "\\$\\(\\([^()]*\\)\\)", "$$A") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(^|[;&|\\n])[ \\t]*\\(\\([^()\\n]*\\)\\)", "${1}:") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "\\(\\([^()\\n]*\\)\\)", ":") where log.cache["posix"] == true`,
 
-      // Open bash -c, sh -c, zsh -c and pwsh -Command wrappers. Escapes inside a
-      // double-quoted script make the command word uncertain.
+      // Open bash -c, sh -c, zsh -c, pwsh -Command and cmd /c wrappers. A script
+      // with escapes inside double quotes is not taken for a shell builtin.
       `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\\.|[^"\\])*\\.` $wrapper | quote }})`,
       `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], {{ printf `%s"(?:\x60.|[^"\x60])*\x60.` $wrapper | quote }})`,
 {{- range until 2 }}
@@ -400,33 +480,27 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], {{ printf `%s"((?:\x60.|[^"\x60])*)"%s` $wrapper $wrapperEnd | quote }}, "${1}\n${2}\n${3}") where log.cache["ps"] == true`,
 {{- end }}
 
-      // Heredoc bodies. A terminator must be alone on its line, as in the shell.
-      // RE2 has no backreferences, so each round builds a pattern for the next
-      // delimiter. A delimiter that is not read whole leaves its "<<" behind,
-      // which cuts the command there.
-{{- $opening := `[ \\t]*(?:\\\\?", log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n` }}
-{{- range until 4 }}
+      // Heredoc bodies, the first one left in each round. A terminator must be
+      // alone on its line, as in the shell. RE2 has no backreferences, so each
+      // round builds a pattern for the next delimiter. A delimiter that is not
+      // read whole leaves its "<<" behind, which cuts the command there.
+{{- range until 6 }}
       `delete_key(log.cache, "d") where log.cache["d"] != nil`,
-      `set(log.cache["d"], ExtractPatterns(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?(?P<d>[A-Za-z_][A-Za-z0-9_.-]*)")["d"]) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?[A-Za-z_]")`,
+      `set(log.cache["d"], ExtractPatterns(log.cache["c"], {{ printf `%s<<-?[ \t]*\\?["']?(?P<d>[A-Za-z_][A-Za-z0-9_.-]*)` $scanPosix | quote }})["d"]) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<-?[ \\t]*\\\\?[\"']?[A-Za-z_]")`,
       `replace_pattern(log.cache["d"], "\\.", "\\.") where log.cache["d"] != nil`,
-      `replace_pattern(log.cache["c"], Concat(["(?s)<<-{{ $opening }}(?:.*?\\n)??\\t*", log.cache["d"], "(\\n|\\)|$)"], ""), " ${1}\n${2}") where log.cache["posix"] == true and log.cache["d"] != nil`,
-      `replace_pattern(log.cache["c"], Concat(["(?s)<<{{ $opening }}(?:.*?\\n)??", log.cache["d"], "(\\n|\\)|$)"], ""), " ${1}\n${2}") where log.cache["posix"] == true and log.cache["d"] != nil`,
+      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<-[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?\\t*", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["posix"] == true and log.cache["d"] != nil`,
+      `replace_pattern(log.cache["c"], Concat([{{ printf `(%s)<<[ \t]*(?:\\?` $scanPosix | quote }}, log.cache["d"], "|'", log.cache["d"], "'|\"", log.cache["d"], "\")((?:[ \\t<>;&|()][^\\n]*)?)\\n(?:[^\\n]*\\n)*?", log.cache["d"], "(\\n|\\)|$)"], ""), "${1} ${2}\n${3}") where log.cache["posix"] == true and log.cache["d"] != nil`,
 {{- end }}
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<")`,
-      `replace_pattern(log.cache["c"], "(?s)<<.*$", " ") where log.cache["posix"] == true`,
+      `set(log.cache["cut"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<") and IsMatch(log.cache["c"], {{ $leftoverPosix | quote }})`,
+      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPosix | quote }}, "${1} ") where log.cache["posix"] == true and IsMatch(log.cache["c"], "<<")`,
 
-      // PowerShell here-strings and block comments.
-      `replace_pattern(log.cache["c"], "(?s)@'[ \\t]*\\n.*?\\n'@", "$$Q") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "(?s)@\"[ \\t]*\\n.*?\\n\"@", "$$Q") where log.cache["ps"] == true`,
-      `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "@[\"']")`,
-      `replace_pattern(log.cache["c"], "(?s)@[\"'].*$", " ") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "(?s)<#.*?#>", " ") where log.cache["ps"] == true`,
-      `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#|--%")`,
-      `replace_pattern(log.cache["c"], "(?s)(?:<#|--%).*$", " ") where log.cache["ps"] == true`,
-
-      // Line continuations.
-      `replace_pattern(log.cache["c"], "\\\\\\n", "\x0b") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "\\x60\\n", "\x0b") where log.cache["ps"] == true`,
+      // PowerShell block comments and here-strings, found the same way.
+{{- range until 4 }}
+      `replace_pattern(log.cache["c"], {{ printf `(%s)<#[\s\S]*?#>` $scanPs | quote }}, "${1} ") where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#")`,
+      `replace_pattern(log.cache["c"], {{ printf `(%s)(?:@'[ \t]*\n[\s\S]*?\n'@|@"[ \t]*\n[\s\S]*?\n"@)` $scanPs | quote }}, "${1}$$Q") where log.cache["ps"] == true and IsMatch(log.cache["c"], "@[\"']")`,
+{{- end }}
+      `set(log.cache["cut"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%") and IsMatch(log.cache["c"], {{ $leftoverPs | quote }})`,
+      `replace_pattern(log.cache["c"], {{ printf `%s[\s\S]*$` $leftoverPs | quote }}, "${1} ") where log.cache["ps"] == true and IsMatch(log.cache["c"], "<#|@[\"']|--%")`,
 
       // Constructs whose words are not commands, and substitutions that nest
       // quotes or parentheses, which the steps below cannot follow.
@@ -435,17 +509,15 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "(?:^|[;&|({\\n])[ \\t]*case[ \\t]|[@!+*?]\\([^)\\n]*\\|")`,
       `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "(?i)(?:^|[;|{(\\n])[ \\t]*(?:switch|class|enum)\\b")`,
 
-      // $'...' escapes its own quote, which the scan below does not follow.
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$'")`,
+      // A quoted or attached HTTP method still says what the request does.
+      `replace_pattern(log.cache["c"], "((?:[ \\t]-[A-Za-z]*X|--request|--method|[ \\t]-(?i:me[a-z]*))[ \\t=:]*)[\"']((?i:get|post|put|patch|delete))[\"']", "${1}${2}") where log.cache["c"] != nil`,
 
       // Quoted text and comments, scanned once from the left.
-      `replace_pattern(log.cache["c"], "(^|[\\s;&|()])(#)[^\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'|\\\\.", "${1}${2}$$Q") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `(^|[\s;&|()])(#)[^\n]*|\$'(?:\\[\s\S]|[^'\\])*'|%s|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\.` $dq | quote }}, "${1}${2}$$Q") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(^|[\\s;&|(){}])(#)[^\\n]*|\"(?:\\x60.|\"\"|[^\"\\x60])*\"|'(?:''|[^'])*'|\\x60.", "${1}${2}$$Q") where log.cache["ps"] == true`,
       `replace_pattern(log.cache["c"], "(^|[\\s;&|(){}])#\\$Q", "${1}") where log.cache["c"] != nil`,
-      `set(log.cache["uncertain"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[\"']")`,
+      `set(log.cache["cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[\"']")`,
       `replace_pattern(log.cache["c"], "(?s)[\"'].*$", " ") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)(^|[ \\t])\\x0b([ \\t]|$)", "${1}${2}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)(^|[ \\t])\\x0b([ \\t]|$)", "${1}${2}") where log.cache["c"] != nil`,
 
       // A PowerShell line that ends in a comma or an operator goes on, and a
       // member call after a parenthesis is not a command.
@@ -455,15 +527,16 @@ otelcol.processor.transform "normalize" {
       // Expansions, tests, arrays and hashtables, whose insides are not commands.
 {{- range until 2 }}
       `replace_pattern(log.cache["c"], "\\$\\{[^{}]*\\}", "$$V") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "@\\{[^{}]*\\}", "$$H") where log.cache["ps"] == true`,
-      `replace_pattern(log.cache["c"], "@\\([^()]*\\)", "$$A") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], "@\\{(?:[^{}]|\\{[^{}]*\\})*\\}", "$$H") where log.cache["ps"] == true`,
 {{- end }}
       `replace_pattern(log.cache["c"], "(?s)\\[\\[.*?\\]\\]", ":") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "([A-Za-z_][A-Za-z0-9_]*\\+?=)\\([^()]*\\)", "${1}$$A") where log.cache["posix"] == true`,
-      `set(log.cache["uncertain"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\{|\\[\\[|=\\(|\\(\\(")`,
+      `set(log.cache["cut"], true) where log.cache["posix"] == true and IsMatch(log.cache["c"], "\\$\\{|\\[\\[|=\\(|\\(\\(")`,
       `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|\\[\\[|=\\(|\\(\\().*$", " ") where log.cache["posix"] == true`,
-      `set(log.cache["uncertain"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\{|@\\{|@\\(")`,
-      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|@\\{|@\\().*$", " ") where log.cache["ps"] == true`,
+      `set(log.cache["cut"], true) where log.cache["ps"] == true and IsMatch(log.cache["c"], "\\$\\{|@\\{")`,
+      `replace_pattern(log.cache["c"], "(?s)(?:\\$\\{|@\\{).*$", " ") where log.cache["ps"] == true`,
+      // An array expression runs what it holds, as a substitution does.
+      `replace_pattern(log.cache["c"], "@\\(", "$$(") where log.cache["ps"] == true`,
 
       // Command substitutions run commands, so they can set the action, but
       // they never supply a program name.
@@ -476,13 +549,13 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], "[$<>]\\([^()]*\\)", "$$S") where log.cache["c"] != nil`,
 {{- end }}
       `replace_pattern(log.cache["c"], "\\x60[^\\x60]*\\x60", "$$S") where log.cache["posix"] == true`,
-      `set(log.cache["uncertain"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\(|\\x60")`,
+      `set(log.cache["cut"], true) where log.cache["c"] != nil and IsMatch(log.cache["c"], "[$<>]\\(|\\x60")`,
       `replace_pattern(log.cache["c"], "(?s)(?:[$<>]\\(|\\x60).*$", " ") where log.cache["c"] != nil`,
       `set(log.cache["c"], Concat([log.cache["c"], log.cache["s"]], "\n\x07\n")) where log.cache["c"] != nil`,
 
       // Split into one command per line.
       `replace_pattern(log.cache["c"], "[0-9]*>&[0-9-]+", " ") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "&>>?", " > ") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "&>>?|>&", " > ") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], ">\\|", "> ") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "[0-9]*>>?[ \\t]*(?:/dev/null|\\$(?i:null))", " ") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "<[ \\t]*/dev/null", " ") where log.cache["c"] != nil`,
@@ -492,24 +565,25 @@ otelcol.processor.transform "normalize" {
       `replace_pattern(log.cache["c"], ";;|;|\\||&", "\n") where log.cache["c"] != nil`,
 
       // Strip what precedes the command word: keywords, assignments, wrappers.
-      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|(?:if|then|elif|else|while|until|do|time|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n]*))*[ \\t]*", "") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(?:[ \\t]*(?:[(){}!]|time(?:[ \\t]+-p)?(?:[ \\t]+|$)|(?:if|then|elif|else|while|until|do|coproc)(?:[ \\t]+|$)|[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]\\n]*\\])?\\+?=[^ \\t\\n]*))*[ \\t]*", "") where log.cache["posix"] == true`,
       `replace_pattern(log.cache["c"], "(?im)^(?:[ \\t]*(?:\\$[A-Za-z0-9_:.\\[\\]]+[ \\t]*[-+*/]?=|[(!]|(?:if|elseif|else|while|until|do|try|finally|catch|return)(?:[ \\t]+|$)|(?:if|elseif|while)\\())*[ \\t]*", "") where log.cache["ps"] == true`,
-      // Prefixes stack, as in env A=1 timeout 30 xargs -0 rm.
+
+      // Reduce a path to the file name, then strip the words that run another
+      // command. Prefixes stack, as in env A=1 timeout 30 xargs -0 rm.
 {{- range until 3 }}
-      `replace_pattern(log.cache["c"], "(?m)^(?:env(?:[ \\t]+-i)?|timeout[ \\t]+[0-9]+[smhd]?|xargs(?:[ \\t]+(?:-0|-r|-t|-n[ \\t]*[0-9]+|-P[ \\t]*[0-9]+|-I[ \\t]*[^ \\t\\n]+))+|mise[ \\t]+(?:x|exec)(?:[ \\t]+-C[ \\t]+[^ \\t\\n]+)?[ \\t]+--|bundle[ \\t]+exec|pnpm[ \\t]+exec|uv[ \\t]+run)[ \\t]+([^- \\t\\n])", "${1}") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^(?:command|builtin|exec|nohup|nice|sudo|caffeinate|npx|xargs|env)[ \\t]+([^- \\t\\n])", "${1}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "(?m)^[^ \\t\\n\\x01\\x02\\x07<>=]*/([^ \\t\\n/<>]+)", "${1}") where log.cache["posix"] == true`,
+      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)(?:[^ \\t\\n\\x07$\\[@<>=][^ \\t\\n\\x07<>=]*)?[\\\\/]([^ \\t\\n\\\\/<>]+)", "${1}${2}") where log.cache["ps"] == true`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^%s[ \t]+([^- \t\n=<>][^ \t\n=<>]*(?:[ \t]|$))` $prefix | quote }}, "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\\+?=[^ \\t\\n]*(?:[ \\t]+|$))+", "") where log.cache["posix"] == true`,
 {{- end }}
       `replace_pattern(log.cache["c"], "(?m)(?:[ \\t]*[)}])+[ \\t]*$", "") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)[ \\t]+$", "") where log.cache["c"] != nil`,
 
-      // Reduce a path to the file name, and drop options ahead of subcommands.
-      `replace_pattern(log.cache["c"], "(?m)^[^ \\t\\n\\x01\\x02\\x07<>]*/([^ \\t\\n/<>]+)", "${1}") where log.cache["posix"] == true`,
-      `replace_pattern(log.cache["c"], "(?m)^(\\x02?)(?:[^ \\t\\n\\x07$\\[@<>][^ \\t\\n\\x07<>]*)?[\\\\/]([^ \\t\\n\\\\/<>]+)", "${1}${2}") where log.cache["ps"] == true`,
+      // Drop options ahead of subcommands.
       `replace_pattern(log.cache["c"], "(?m)^(\\x02?[A-Za-z0-9_.-]+)\\.(?i:exe|cmd|bat)([ \\t]|$)", "${1}${2}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^git(?:[ \\t]+(?:-C|-c|--git-dir|--work-tree|--namespace)[ \\t]+[^ \\t\\n]+|[ \\t]+(?:--git-dir|--work-tree)=[^ \\t\\n]+|[ \\t]+(?:--no-pager|--no-optional-locks|-P|--literal-pathspecs))+", "git") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^gh(?:[ \\t]+(?:-R|--repo)[ \\t]+[^ \\t\\n]+)+", "gh") where log.cache["c"] != nil`,
-      `replace_pattern(log.cache["c"], "(?m)^(npm|pnpm|yarn)(?:[ \\t]+(?:--prefix|--dir|-C|--filter|--workspace)(?:[ \\t]+|=)[^ \\t\\n]+|[ \\t]+(?:-s|--silent))+", "${1}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], "(?m)^(npm|pnpm|yarn)(?:[ \\t]+(?:--prefix|--dir|-C|--filter|--workspace)(?:[ \\t]+|=)[^ \\t\\n]+|[ \\t]+(?:-s|--silent|-r|--recursive))+", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^(make|mise)(?:[ \\t]+(?:-C|--directory)[ \\t]+[^ \\t\\n]+|[ \\t]+-j[0-9]*)+", "${1}") where log.cache["c"] != nil`,
       `replace_pattern(log.cache["c"], "(?m)^docker[ \\t]+compose(?:[ \\t]+(?:-f|-p|--file|--project-name|--profile)[ \\t]+[^ \\t\\n]+)+", "docker compose") where log.cache["c"] != nil`,
 
@@ -522,7 +596,7 @@ otelcol.processor.transform "normalize" {
 
       // Classify each line.
 {{- range $rules }}
-      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t\x0b][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
+      `replace_pattern(log.cache["c"], {{ printf `(?m)^(?:%s)(?:[ \t][^\n]*)?$` (index . 2) | quote }}, "\x01{{ index . 0 }}:{{ index . 1 }}") where log.cache["c"] != nil`,
 {{- end }}
 
       // The highest class present names the call. Class 5 is a line outside the
@@ -533,6 +607,8 @@ otelcol.processor.transform "normalize" {
 {{- range list "1" "2" "3" "4" }}
       `set(log.cache["action"], ExtractPatterns(log.cache["c"], "(?m)^\\x01{{ . }}:(?P<a>[a-z._-]+)$")["a"]) where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^\\x01{{ . }}:")`,
 {{- end }}
+      // What was cut off may do more than any class below.
+      `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and log.cache["cut"] == true`,
       `set(log.cache["action"], "other") where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
 {{- range list "6" "7" }}
       `set(log.cache["action"], ExtractPatterns(log.cache["c"], "(?m)^\\x01{{ . }}:(?P<a>[a-z._-]+)$")["a"]) where log.cache["c"] != nil and log.cache["action"] == nil and IsMatch(log.cache["c"], "(?m)^\\x01{{ . }}:")`,
@@ -542,8 +618,9 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["action"], "shell.builtin") where log.cache["c"] != nil and log.cache["action"] == nil`,
       `set(log.attributes["action"], log.cache["action"]) where log.cache["action"] != nil`,
 
-      // The program name of an unclassified command, only when certain.
-      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["action"] == "other" and log.cache["uncertain"] != true and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
+      // The program name of an unclassified command, only from a command that
+      // passed the test above and was read to its end.
+      `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["plain"] == true and log.cache["cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
       `set(log.attributes["program"], log.cache["program"]) where log.cache["program"] != nil and IsMatch(log.cache["program"], "^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$") and IsMatch(log.cache["program"], "[A-Za-z]")`,
     ]
   }
@@ -552,6 +629,7 @@ otelcol.processor.transform "normalize" {
     context = "resource"
     statements = [
       `keep_keys(resource.attributes, [])`,
+      `set(resource.schema_url, "")`,
       `set(resource.attributes["service.instance.id"], {{ .machine | quote }})`,
     ]
   }
