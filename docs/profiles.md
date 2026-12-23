@@ -122,14 +122,20 @@ The two private machines, `axmb` and `axpc`, also receive the files of
 
 - `~/.config/alloy/config.alloy`, the Grafana Alloy configuration.
 - The owner script, `~/.config/alloy/agent-usage.sh` or `agent-usage.ps1`.
-- The Codex hook, `~/.codex/hooks/report-repository.sh` or `.ps1`.
+- The Codex hook that reports the repository, `~/.codex/hooks/report-repository.sh` or `.ps1`.
 - On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
+- On `axmb`, the issue job, `~/.config/alloy/agent-usage-tasks.mjs`, and its
+  LaunchAgent definition, `~/.config/alloy/local.agent-usage-tasks.plist`.
+- On `axpc`, `~/.config/alloy/report-usage.cmd`, which Codex's hooks run to start
+  the usage hook.
 
-That makes ninety-one managed files on `axmb` and eighty-seven on `axpc`, while
-`pbmb` stays at eighty-seven. The credential file beside the configuration and
-`~/.codex/hooks.json` are not managed. On `axmb` the Brewfile also declares
-`grafana-alloy`, and `~/.claude/settings.json` and `~/.codex/config.toml` on both
-private machines send telemetry to the local Alloy.
+That makes ninety-three managed files on `axmb` and eighty-eight on `axpc`, while
+`pbmb` stays at eighty-seven. The credential file beside the configuration,
+`~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
+the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
+`~/.codex/config.toml` on both private machines send telemetry to the local
+Alloy. Their `~/.claude/settings.json` also loads a second mod, `agent-usage`,
+from `~/.claude/mods/agent-usage/`.
 
 Chezmoi deploys both profiles from one shared body,
 `config/.powershell/profile.ps1`; each profile source is a one-line template
@@ -290,7 +296,8 @@ lockfile. Record the CLI output without editing its JSON. Define any changed
 platform targets in `.chezmoiignore` and document the deployed paths here.
 Decide whether it sends [agent usage telemetry](./agent-usage-telemetry.md):
 `.chezmoiignore`, the Claude settings template, the Codex helper and the
-Brewfile name the machines that do.
+Brewfile name the machines that do, and the issue job and the Alloy rules name
+the machines whose sessions count toward a task.
 
 Several pages and templates spell the machine names out instead of reading the
 registry, so a new machine is not complete until each one lists it. Update the

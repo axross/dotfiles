@@ -40,11 +40,15 @@ jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DI
   "$check_home/.claude/settings.json"
 ```
 
-On every machine it prints:
+On `pbmb` it prints:
 
 ```text
 {"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
 ```
+
+On `axmb` and `axpc`, `CLAUDE_CODE_PLUGIN_DIRS` lists a second mod:
+`~/.claude/mods/tui-panes:~/.claude/mods/agent-usage` in a `darwin` render, and
+the same two paths joined by `;` in a `windows` render.
 
 On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
 variables, with the four content-logging ones at `0` and both endpoints on

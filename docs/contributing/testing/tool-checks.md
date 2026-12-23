@@ -222,16 +222,18 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Run the fixture check that [agent usage telemetry](../../agent-usage-telemetry.md#check-it)
 describes, with `--pwsh` when the PowerShell scripts changed. It takes about a
-minute or less and needs an Alloy binary; installing one follows the machine
-agreement's tool rules, and without one the check is reported unchecked.
+minute or less and needs an Alloy binary and Node; installing one follows the
+machine agreement's tool rules, and without them the check is reported
+unchecked.
 
-Then check the rendered files. `plutil -lint` accepts
-`.config/alloy/local.agent-usage-alloy.plist` on `axmb`, `bash -n` accepts
-`.config/alloy/agent-usage.sh` and `.codex/hooks/report-repository.sh`, and the
-two `.ps1` files on `axpc` parse under [the parser
-rules](./verification-commands.md#powershell-parser-availability). `pbmb` has no
-file under `.config/alloy` or `.codex/hooks`, and no `grafana-alloy` line in its
-`Brewfile`. The Scheduled Task, the LaunchAgent and the upload need a real
+Then check the rendered files. `plutil -lint` accepts both `.plist` files under
+`.config/alloy` on `axmb`, `bash -n` accepts `.config/alloy/agent-usage.sh` and
+`.codex/hooks/report-repository.sh`, `node --check` accepts
+`.config/alloy/agent-usage-tasks.mjs`, and the two `.ps1` files on `axpc` parse
+under [the parser rules](./verification-commands.md#powershell-parser-availability).
+`pbmb` has no file under `.config/alloy`, `.codex/hooks` or
+`.claude/mods/agent-usage`, and no `grafana-alloy` line in its `Brewfile`. The
+Scheduled Task, the LaunchAgents, `report-usage.cmd` and the upload need a real
 machine and are reported unverified.
 
 Back to [Testing](./index.md).
