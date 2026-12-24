@@ -57,8 +57,8 @@ pre-start check on both paths, including dangling links and legacy backups,
 for Android work too, before an agent starts agent-device outside Simlock. Stop
 for owner reconciliation and leave both untouched when hazardous or uncertain.
 Do not add either path to chezmoi as a symlink. Simlock starts agent-device's
-daemon at login without that check, so [setting up Simlock](./installation/simlock.md#set-up-a-mac)
-checks the folder once on each Mac.
+daemon at login without that check, so the owner checks the folder once on each
+Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-on-a-mac).
 
 ## Deployed files
 

@@ -30,7 +30,7 @@ Get these five only through Simlock. If the repository fixes one of them as its
 destination and the human names none, use it. Ask when the platform is unclear.
 
 **A device outside these five** (another model or OS version, a repository's own
-destination, a phone): ask the maintainer every time, and do nothing with that
+destination, a phone): ask the human every time, and do nothing with that
 device before the answer. Say in the question whether Simlock can lease it.
 `simlock catalog`, under [Simlock commands](#simlock-commands), lists what it can.
 After a yes, lease such a device as in [One use](#one-use), with its model and OS
@@ -184,14 +184,14 @@ Run only these:
   `simlock adb` or `simlock simctl` on the device you hold, naming its serial or
   UDID.
 
-Every other `simlock` command needs the maintainer's yes, even when a Simlock
+Every other `simlock` command needs the human's yes, even when a Simlock
 message suggests it, because it can end other sessions' leases, delete devices or
 replace the managed service file.
 
 ## Outside Simlock
 
 This covers a phone, agent-device's macOS and web targets, and a simulator or
-emulator that Simlock cannot lease. Nothing queues it, so ask the maintainer
+emulator that Simlock cannot lease. Nothing queues it, so ask the human
 first, every time.
 
 1. Before any command below, look at the Xcode test device folders:
@@ -200,7 +200,7 @@ first, every time.
    ls -ld ~/Library/Developer ~/Library/Developer/XCTestDevices ~/Library/Developer/XCTestDevices.agent-device-backup
    ```
 
-   Stop and ask the maintainer if any of them is a symbolic link, if
+   Stop and ask the human if any of them is a symbolic link, if
    `XCTestDevices` is missing while the backup exists, or if you cannot tell.
    Starting agent-device can unlink a linked `XCTestDevices` or restore the
    backup. Do not unlink, move, restore or repair these paths yourself.

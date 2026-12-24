@@ -42,7 +42,11 @@ service file with paths that hold versions, and `uninstall` deletes it.
 
 ## Before the first apply on a Mac
 
-Do these checks before the apply that first places Simlock's files:
+Do these checks before the apply that first places Simlock's files. **After that
+apply, the next login or restart of the Mac loads the service**, even if nobody
+loads it by hand. Until `npm:simlock` is installed the service fails to start,
+and launchd can start it again and again, so install the tool soon after the
+apply.
 
 1. Check that nothing, including a symbolic link, exists at the three paths that
    the apply will write. Each line must say `No such file or directory`. If
@@ -61,10 +65,25 @@ Do these checks before the apply that first places Simlock's files:
    lsof -nP -iTCP:4701 -sTCP:LISTEN
    ```
 
-3. Check the modes of `~/Library` and `~/Library/LaunchAgents` with
-   `stat -f '%Lp %N'`. The source declares both as `700`, so an apply changes a
-   folder that has another mode. An agent reports such a folder to the maintainer
-   before the apply.
+3. Check that `~/Library/Developer/XCTestDevices` is a real directory and not a
+   link, and that at least 40 GB of disk is free. Five prepared models used 19 GB
+   on `axmb`. Simlock starts agent-device's daemon at login without the check of
+   that folder that the device guide asks of agents.
+
+   ```sh
+   ls -ld ~/Library/Developer ~/Library/Developer/XCTestDevices ~/Library/Developer/XCTestDevices.agent-device-backup
+   df -h ~
+   ```
+
+   Stop if a link is listed, or if `XCTestDevices` is missing while the backup
+   exists.
+4. Check the modes of the two folders. The source declares both as `700`, so an
+   apply changes a folder that has another mode. An agent reports such a folder to
+   the maintainer before the apply.
+
+   ```sh
+   stat -f '%Lp %N' ~/Library ~/Library/LaunchAgents
+   ```
 
 ## Set up a Mac
 
@@ -72,18 +91,14 @@ Do this after the apply, at a time when no session uses a device. The Mac needs
 the Android SDK with its latest command-line tools under `cmdline-tools/latest`,
 which [Android SDK](./android-sdk.md) installs.
 
-1. Check that `~/Library/Developer/XCTestDevices` is a real directory and not a
-   link, and that at least 40 GB of disk is free. Five prepared models used 19 GB
-   on `axmb`. Simlock starts agent-device's daemon at login without the check of
-   that folder that the device guide asks of agents.
-2. [Install the mise tools](./mise.md).
-3. Load the service once, or log out and in again:
+1. [Install the mise tools](./mise.md).
+2. Load the service once, or log out and in again:
 
    ```sh
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
    ```
 
-4. Check it. `status` prints
+3. Check it. `status` prints
    `Service: installed (launchd, com.callstack.simlock.worker)`:
 
    ```sh
@@ -93,8 +108,8 @@ which [Android SDK](./android-sdk.md) installs.
    ```
 
    The daemon logs to `~/.simlock/daemon.log`.
-5. [Prepare the models](#prepare-the-models).
-6. Restart the running agent sessions, which still hold the old guide and have no
+4. [Prepare the models](#prepare-the-models).
+5. Restart the running agent sessions, which still hold the old guide and have no
    address set.
 
 ## Prepare the models
