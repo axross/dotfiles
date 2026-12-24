@@ -77,13 +77,17 @@ after repair to verify publication and the round's completion evidence.
 
 The review job sends each round's
 [usage records](./claude-review-adapter.md#usage-records) to the destination
-that these two settings name. The maintainer sets them up. No observation of
-either is recorded here.
+that these three settings name. The maintainer sets them up. No observation of
+any is recorded here.
 
 | Name | Kind | Holds | While absent |
 | ---- | ---- | ----- | ------------ |
 | `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | Variable | The `https` OTLP base URL, ending in `/otlp` | The review runs, and the log says that no destination is set |
-| `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | Secret | `name=value` pairs separated by commas, with percent-encoded values | The same |
+| `CLAUDE_OTEL_EXPORTER_OTLP_INSTANCE_ID` | Variable | The numeric instance ID of the Grafana Cloud stack's OTLP endpoint, which is the user name of its Basic authentication | The same |
+| `CLAUDE_OTEL_EXPORTER_OTLP_TOKEN` | Secret | The access policy token alone, without the instance ID, a header name or an encoding | The same |
+
+GitHub prints a step's variables, so the endpoint and the instance ID appear in
+the run logs of this public repository. Neither gives access without the token.
 
 The token in the secret MUST be able to write logs and nothing else, because a
 process that stayed from Claude's step could reach it, as the

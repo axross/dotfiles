@@ -12,17 +12,15 @@ App. A round counts only when its source and published result meet the
 [post-push review policy](../../governance/post-push-review.md#claude-ci-review).
 This page owns the workflow contract in this repository.
 
-Three files hold no value of this repository, so that another repository can
+Two files hold no value of this repository, so that another repository can
 copy them as they are:
 
-- The workflow
-- The [reviewer procedure](../../../.github/claude-review/reviewer-procedure.md),
-  which says what the reviewer does
-- The [regression check](../../../.github/claude-review/check.sh)
+- The workflow, with the system prompt that says how the reviewer works
+- The [regression check](../../../.github/scripts/test-claude-review.sh)
 
 Use [request checks](#workflow-request-and-identity-checks) to diagnose admission,
 [the prepared diffs](#prepared-diffs) for what the job prepares,
-[the reviewer procedure](#reviewer-procedure) for the assignment,
+[the system prompt](#what-the-reviewer-is-told) for the assignment,
 [usage records](#usage-records) for what a round reports, and
 [local checks](#checking-the-workflow) before changing the workflow. The
 credential and Action behavior below was read from source on 2026-12-16. The
@@ -76,7 +74,6 @@ commit, and these files must exist and hold text:
 
 - `AGENTS.md`, `CLAUDE.md` and `REVIEW.md`
 - The `code-review` and `software-development` skills under `.claude/skills/`
-- The reviewer procedure
 
 Before and after the Action, the PR response's `base.repo.default_branch` must
 match the event's default branch. A missing or changed value fails the job. It
@@ -271,8 +268,8 @@ that failure. Apply these cases when comparing logs and actual comments.
 
 The Action runs `/code-review:code-review <PR URL> --comment` from the official
 `code-review@claude-code-plugins` marketplace plugin. The fixed system prompt
-overrides conflicting plugin instructions with the
-[reviewer procedure](#reviewer-procedure). Review passes and publication finish
+overrides conflicting plugin instructions with
+[its own](#what-the-reviewer-is-told). Review passes and publication finish
 synchronously. The job sets no effort override.
 
 The intended shell set is `gh pr view`, `gh pr diff` and `gh pr comment`.
@@ -305,19 +302,17 @@ target. The workflow writes no extra review settings file. Changes that widen
 trusted settings or command permissions reopen the
 [credential arrangement](../../governance/skill-exceptions/claude-ci-credentials.md).
 
-## Reviewer procedure
+## What the reviewer is told
 
-The reviewer follows the
-[reviewer procedure](../../../.github/claude-review/reviewer-procedure.md),
-which the system prompt names. In this repository these rules add to it:
-
-- [`REVIEW.md`](../../../REVIEW.md) holds the review policy, with the rule for
-  the delivery driver's or manual author's hash evidence and the
-  [publication rules](../../../REVIEW.md#claude-ci-publication-failures).
-- Taking head content from the
-  [target checkout copy](../../../.github/claude-review/reviewer-procedure.md#when-the-target-checkout-copy-counts)
-  is a
-  [recorded exception](../../governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content).
+The system prompt in the workflow says how this reviewer works: which pull
+requests to review although the plugin would skip them, how to read the two
+diffs, where head content comes from, and how to post. It holds only what every
+repository with this workflow needs.
+[`REVIEW.md`](../../../REVIEW.md) says what to review and report, for every
+reviewer, with the rule for the delivery driver's or manual author's hash
+evidence and for [findings that could not be posted](../../../REVIEW.md#reporting).
+Taking head content from the target checkout's copy is a
+[recorded exception](../../governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content).
 
 ## Usage records
 
@@ -325,27 +320,28 @@ After the Claude step, `Send Usage Records` reads the execution file and posts
 one OTLP log request in the schema of
 [agent usage telemetry](../../agent-usage-telemetry.md), which says what each
 record holds. It runs whatever the review's outcome, once the Claude step
-started, and never fails the job. Its two settings are in
+started, and never fails the job. Its three settings are in
 [Secrets](./secrets.md):
 
 | Setting | Holds |
 | --- | --- |
 | Variable `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | The `https` base URL ending in `/otlp`. The step sends nothing to a plain `http` URL of another host. It adds `/v1/logs`. |
-| Secret `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | `name=value` pairs separated by commas, with percent-encoded values |
+| Variable `CLAUDE_OTEL_EXPORTER_OTLP_INSTANCE_ID` | The numeric instance ID, which is no credential |
+| Secret `CLAUDE_OTEL_EXPORTER_OTLP_TOKEN` | The token alone |
 
 The step alone receives the secret, and starts after Claude has ended. It runs
 `jq` and `curl` by absolute path, starts Bash with `-p`, gives both programs an
-empty environment, which keeps out their home files, and passes the headers to
-`curl` on standard input. It logs one line, which holds no content of the round:
+empty environment, which keeps out their home files. It builds the Basic
+authorization that Grafana Cloud expects from the instance ID and the token, and
+passes it to `curl` on standard input. It logs one line, which holds no content of the round:
 
 ```text
 Usage records: sent
 ```
 
-In place of `sent`, the line says why nothing was sent: no destination is set or
-it is not an `https` URL, the runner lacks a program, there is no execution file
-or it has another form, its token counts do not add up, the headers are
-malformed, there is nothing to send, or the upload failed.
+In place of `sent`, the line says why nothing was sent: the destination is not set up
+or is not an `https` URL, the instance ID or the token has another form, the runner lacks a program, there is no execution file
+or it has another form, its token counts do not add up, there is nothing to send, or the upload failed.
 The token counts do not add up when a response belongs to no model total, or
 when a model's responses hold more input tokens than its total.
 
@@ -442,13 +438,13 @@ Recheck also what the steps around the Action depend on:
 ## Checking the workflow
 
 From the repository root, on macOS or Linux, run
-`bash .github/claude-review/check.sh` with
+`bash .github/scripts/test-claude-review.sh` with
 Mike Farah's `yq`, `jq`, Git and Python 3 installed under the machine's tool
 rules, and `/usr/bin/curl` and `/usr/bin/jq` present. It parses the YAML and
 checks invocation, admission, target validation, permissions, isolation, the
 tool lists and the lockfile's entries. It exercises trusted and refused
 synthetic PR responses without contacting GitHub. An optional workflow path lets
-a mutation copy be checked. Run `bash -n .github/claude-review/check.sh`, and
+a mutation copy be checked. Run `bash -n .github/scripts/test-claude-review.sh`, and
 run ShellCheck and actionlint when available.
 
 A local server in the script stands in for GitHub's Git endpoint, which it

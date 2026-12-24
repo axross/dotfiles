@@ -49,7 +49,7 @@ distinguishes, so a session does not have to open the index for one of these.
 | Session startup, hooks or settings | [Agent sessions](./docs/contributing/ai-agents/sessions.md) |
 | Assigning or changing a subagent | [Project subagents](./docs/contributing/ai-agents/subagents.md) and actual host invocation |
 | Which post-push review counts for a pull request | [Post-push review](./docs/governance/post-push-review.md) |
-| The Claude CI review workflow, its lockfile, `.github/claude-review/`, or its secrets and variables | [Claude review adapter](./docs/operations/ci/claude-review-adapter.md). The workflow, the reviewer procedure and the check name no value of this repository. |
+| The Claude CI review workflow, its lockfile, its regression check, or its secrets and variables | [Claude review adapter](./docs/operations/ci/claude-review-adapter.md). The workflow and the check name no value of this repository. |
 | Adding, renaming, or correcting a document under `docs/` | [Documentation](./docs/contributing/documentation.md) |
 | The machine agreement's child-session and task-model rules, `~/.agents/docs/rex.md`, `~/.agents/docs/child-session-models.md` or `~/.agents/docs/task-models.md` | [Child sessions in Rex](./docs/contributing/ai-agents/child-sessions.md) |
 | The machine agreement's mise trust rules, or `~/.agents/docs/mise-disposable-directories.md` | [mise tools](./docs/installation/mise.md) |

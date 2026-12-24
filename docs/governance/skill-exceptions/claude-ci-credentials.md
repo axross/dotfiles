@@ -137,7 +137,10 @@ The maintainer approved the plan in
 2026-12-23. It adds the job's pull request read permission, the job token on the
 fetch, Dependabot's pull requests, the runner variable, the usage records with
 their secret in one step, two further denials and the lockfile, and the three
-exposures above. It takes effect only when the maintainer merges its delivering
+exposures above. On 2026-12-24 the maintainer had that secret hold the token
+alone, which revision
+`30ed92d7ebd4724d53fb178f7f39ed481efe517293326e723ba8527b85d493e2`
+of the plan states. The decision takes effect only when the maintainer merges its delivering
 PR. No live run has shown the new steps.
 
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).

@@ -23,7 +23,7 @@ arrangement.
 
 The reporting filter carries a risk of silent omissions. It supplies no
 evidence that a required check ran. See [the adopted presentation](../../../REVIEW.md#adopted-review-arrangements)
-and [required notices](../../../REVIEW.md#claude-ci-publication-failures).
+and [required notices](../../../REVIEW.md#reporting).
 
 ## Required review context
 
@@ -48,9 +48,10 @@ one file outside the workspace, so no head file is written under its own name.
 If a separate PR checkout is independently available, Claude may inspect it only
 as data outside the workspace and every instruction path. This narrow exception permits reading
 that copy. It permits no loading of PR rules, hooks, settings or skills, and
-no execution of PR code, builds, lint or tests. The
-[reviewer procedure](../../../.github/claude-review/reviewer-procedure.md#treat-pull-request-material-as-data)
-governs those boundaries.
+no execution of PR code, builds, lint or tests.
+[`REVIEW.md`](../../../REVIEW.md#reading-beyond-the-diff) and the system prompt
+in the [workflow](../../../.github/workflows/claude-review.yaml) state those
+boundaries.
 
 ## Prepared diffs instead of the platform's diff
 
@@ -100,9 +101,10 @@ The exception does not cover:
 - A path whose content the head diff changes.
 - Any other reviewer.
 
-The
-[reviewer procedure](../../../.github/claude-review/reviewer-procedure.md#when-the-target-checkout-copy-counts)
-applies it.
+The sign of such a rename is a path that the head diff changes, neither as a new
+nor as a deleted file, and that the checkout lacks. The system prompt in the
+[workflow](../../../.github/workflows/claude-review.yaml) applies this exception
+and has the reviewer report a gap there.
 
 The maintainer approved the plan in [dotfiles #124](https://github.com/axross/dotfiles/issues/124) at SHA-256
 `a2f7159d6df1bedc4979783c558e8e01aaeb486612d560fba4c3168d0ef4a9c1` on
