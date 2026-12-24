@@ -357,10 +357,10 @@ They supersede these earlier rules:
 
 The approved plan made these choices:
 
-- A separate task is any task that is not a continuation or correction of the
-  current or last one. A request is split only when at least two parts of
-  Moderate or higher each stand alone as a task and differ in tier or can run in
-  parallel.
+- A separate task is one that follows another task without continuing or
+  correcting it, so the task that a session was started for is never separate. A
+  request is split only when at least two parts of Moderate or higher each stand
+  alone as a task and differ in tier or can run in parallel.
 - A child keeps only a Low separate task, because its parent would close it
   mid-task.
 - A replacement session takes over the obligation of the one it replaces, and a
@@ -368,7 +368,8 @@ The approved plan made these choices:
 - The human's explicit instruction about where a task runs, or about model,
   effort or host, also prevails.
 - A child that the human tells not to report becomes independent, and a child
-  whose parent has ended releases itself once the human confirms that.
+  whose parent has ended releases itself once the human confirms that and that its
+  work is finished.
 - Nesting has no fixed depth. Each session manages only the children that it
   started.
 - An independent session's worktree stays outside the mise exception, as a
@@ -426,8 +427,9 @@ accepted and the document discloses.
 The parent creates the child's worktree, following the project's own rules where
 its agent file or a document it routes to has them. Otherwise the worktree lives
 where the child's own CLI puts worktrees, on a new `--no-track` branch from the
-default branch: `.claude/worktrees/<dir>` in the main worktree for Claude Code,
-and `worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
+default branch, or from the unmerged branch that the task builds on:
+`.claude/worktrees/<dir>` in the main worktree for Claude Code, and
+`worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
 `~/.codex`) for Codex
 ([why](#worktree-location-decision-of-2026-12-22)). The brief goes in a file in
 `.claude/worktrees` or the `<4 hex>` directory, so that no brief text passes
@@ -607,6 +609,7 @@ does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a
 command started by `rex run` or `rex split` does not load the profile, so stale
 text fragments in its fullscreen view are possible and unverified ([the Windows
 page](../../claude-code-tui.md#recorded-risk-a-claude-code-child-there-lacks-the-repaint-variable)).
+The same command starts an independent session, so it lacks the variable too.
 
 Observed on `axpc` on 2026-12-23 with rex 1.0.1, PowerShell 7.6.6 and git
 2.56.1, in a Rex session made for the test and ended after it, and in a scratch

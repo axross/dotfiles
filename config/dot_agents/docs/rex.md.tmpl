@@ -175,7 +175,7 @@ printf '%s is listed\n' "$model"
 1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in the location the child's own CLI uses: a Claude Code child's worktree is `<main worktree>/.claude/worktrees/<flat dir>`, and a Codex child's is `<codex home>/worktrees/<4 hex>/<repo name>`, where `<codex home>` is `CODEX_HOME`, or else `.codex` in the home directory, and `<4 hex>` is a new directory of four hex digits. The location follows the child's CLI, not the parent's, also when a fallback relaunches the child on the other CLI. The child's `root`, which holds its brief, is `<main worktree>/.claude/worktrees` for a Claude Code child and `<codex home>/worktrees/<4 hex>` for a Codex child. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. The blocks below only create a new branch. Where a project rule places the worktree elsewhere, the parent sets `wt` to that path by hand in the block, and `root` stays the child CLI's. To continue an existing branch instead, the parent runs `git worktree add <path> <branch>` by hand in place of their `git worktree add --no-track` command and keeps their other guards. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch. For a task that builds on work that is not merged, set `{{ if eq .chezmoi.os "windows" }}$baseBranch{{ else }}base_branch{{ end }}` to that work's branch, as [Task models](./task-models.md#launch) sets out.
 2. **Record whether `root` existed**, before the first write there (creating it, the brief file or `git worktree add`). A Codex child's `root` is always new. The launch block writes the answer into the brief as a `Root existed:` line. With no record at all, the directory stays in place and the session that releases it mentions it.
 3. **Check mise trust.** `claude` and `codex` run through mise shims, which install a declared tool from any config in a new directory, so the machine agreement's trust check runs first: `mise -C <worktree> trust --show`. If it lists anything untrusted, stop and ask the human.
-4. **Write the brief to a file**, `<root>/<flat dir>.brief.md`, in the child CLI's `root` whatever the worktree's own location, so it is beside a worktree in the default location and never inside the child's worktree. A Claude Code child's brief is therefore inside the main checkout, where the global Git ignore file keeps `.claude/worktrees/` untracked. A Codex child's brief cannot be derived from its worktree's directory name; it is the single `*.brief.md` in its `<4 hex>` directory. The brief names the task and the human's current reply language for the child to reply in. It states the rule of its kind: a child's brief gives the reporting rule (the "Report to the parent" section below), and an independent session's brief says that it reports to nobody and releases itself as [Release your own resources](#release-your-own-resources) sets out. It names the base branch when the task builds on unmerged work, and says so when the branch existed before the launch. After writing the brief, the launch block appends the lines `Kind:`, `Worktree:`, `Branch:` and `Root existed:`, because a Codex child's path is chosen inside that block; the brief text holds no `Kind:` line of its own. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and, before it reports or releases itself, to close any pane or worktree it created itself and to release the children it started. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
+4. **Write the brief to a file**, `<root>/<flat dir>.brief.md`, in the child CLI's `root` whatever the worktree's own location, so it is beside a worktree in the default location and never inside the child's worktree. A Claude Code child's brief is therefore inside the main checkout, where the global Git ignore file keeps `.claude/worktrees/` untracked. A Codex child's brief cannot be derived from its worktree's directory name; it is the single `*.brief.md` in its `<4 hex>` directory. The brief names the task and the human's current reply language for the child to reply in. It states the rule of its kind: a child's brief gives the reporting rule (the "Report to the parent" section below), and an independent session's brief says that it reports to nobody and releases itself as [Release your own resources](#release-your-own-resources) sets out. It names the base branch when the task builds on unmerged work, and says so when the branch existed before the launch. After writing the brief, the launch block appends the lines `Kind:`, `Worktree:`, `Branch:` and `Root existed:`, because a Codex child's path is chosen inside that block; the brief text holds no `Kind:` line of its own, which the block checks before it creates anything. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and, before it reports or releases itself, to close any pane or worktree it created itself and to release the children it started. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
 5. **Choose and record the placement.** Serialize launches. Give the first child and unrelated children a new tab in the verified parent Rex session. Share only with an existing closely related child when comparison helps the human, such as dependent work or complementary investigations. When uncertain, use a new tab. An independent session always gets a new tab of its own, because the human closes that tab.
 
    For a confirmed comparison, set `share_related=yes` / `$shareRelated = $true` and supply the full `target_window_id`, `anchor_id` / `$targetWindowId`, `$anchorId`. Record the reason and target IDs privately. The blocks check the anchor's membership and count every pane, including shells; only one to three panes with the anchor present qualify for splitting.
@@ -194,6 +194,10 @@ printf '%s is listed\n' "$model"
 # $agent ('codex' or 'claude'), and $agentArgs, an array of the launch arguments from the table above without the prompt.
 # Set $baseBranch only to build on an unmerged branch.
 & {
+  $briefText = @'
+<the brief>
+'@
+  if ($briefText -cmatch '(?m)^Kind:') { throw 'the brief text holds its own Kind: line' }
   if ($kind -ceq 'child') { $envBlock, $envPid = $parentBlock, $parentPid }
   elseif ($kind -ceq 'independent') { $envBlock, $envPid = '', '' }
   else { throw '$kind must be child or independent' }
@@ -239,11 +243,8 @@ printf '%s is listed\n' "$model"
   $trust = mise -C $wt trust --show
   Test-Exit 'mise trust --show'
   if (@($trust) -match ': untrusted$') { $trust; throw 'untrusted mise config: stop and ask the human' }
-  Set-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value @'
-<the brief>
-'@
+  Set-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value $briefText
   Add-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value '', "Kind: $kind", "Worktree: $wt", "Branch: $branch", "Root existed: $rootExisted"
-  if (@(@(Get-Content -LiteralPath $brief -ErrorAction Stop) -cmatch '^Kind:').Count -ne 1) { throw 'the brief text holds its own Kind: line' }
   $briefArg = $brief.Replace('\', '/')
   if ($briefArg -cnotmatch '^[A-Za-z0-9:/._-]+$') { throw 'brief path is not safe for a prompt: ask the human' }
   $prompt = "Read $briefArg and follow it."
@@ -303,6 +304,10 @@ On Windows a `rex run` or `rex split` command does not load the PowerShell profi
 # Set these first: kind (child or independent), branch, dir (no "/"), parent_pid (from the original private parent identity record), and cmd, an array holding the
 # host and its launch arguments from the table above without the prompt, e.g. cmd=(claude --model "$model" --effort "$effort").
 # The host name that starts cmd picks the worktree location. Set base_branch only to build on an unmerged branch.
+{ IFS= read -r -d '' brief_text <<'BRIEF' || true; } &&
+<the brief>
+BRIEF
+{ ! printf '%s\n' "$brief_text" | grep -q '^Kind:' || { echo 'the brief text holds its own Kind: line' >&2; false; }; } &&
 case $kind in
   child) env_block=$parent_block env_pid=$parent_pid ;;
   independent) env_block= env_pid= ;;
@@ -331,11 +336,8 @@ git fetch origin && base=${base_branch:-$(git symbolic-ref --short refs/remotes/
   { rc=$?; [ "$host" != codex ] || rmdir "$root"; (exit "$rc"); }; } &&      # a failed add releases the new Codex directory
 trust=$(mise -C "$wt" trust --show) &&
 case $trust in *': untrusted'*) printf '%s\n' "$trust"; echo 'untrusted mise config: stop and ask the human' >&2; false ;; esac &&
-cat > "$brief" <<'BRIEF' &&
-<the brief>
-BRIEF
+printf '%s' "$brief_text" > "$brief" &&
 printf '\nKind: %s\nWorktree: %s\nBranch: %s\nRoot existed: %s\n' "$kind" "$wt" "$branch" "$root_existed" >> "$brief" &&
-{ [ "$(grep -c '^Kind:' "$brief")" = 1 ] || { echo 'the brief text holds its own Kind: line' >&2; false; }; } &&
 { ( LC_ALL=C; case $brief in *[!A-Za-z0-9/._-]*) exit 1 ;; esac ) || { echo 'brief path is not safe for a prompt: ask the human' >&2; false; }; } &&
 prompt="Read $brief and follow it." &&
 [ -n "${session_id:-}" ] && [ -n "${REX_BLOCK:-}" ] && [ -n "${task_name:-}" ] && [ -n "${tab_name:-}" ] &&
@@ -485,7 +487,9 @@ A session manages only the children that it started itself, and does not end its
 
 ### Make a child independent
 
-The human says so in the child's pane, or asks the parent to send that. A child that the human tells not to report becomes independent in the same way. The child changes the `Kind:` line of its brief to `independent`, sends no report, asks the human to tell the parent and releases itself under [Release your own resources](#release-your-own-resources). A parent reads a child's brief again before it waits for or releases that child, and releases nothing of a child whose brief says independent.
+The human says so in the child's pane, or asks the parent to send that. A child that the human tells not to report becomes independent in the same way. The child changes the `Kind:` line of its brief to `independent`, sends no report, asks the human to tell the parent and, when its work is finished, releases itself under [Release your own resources](#release-your-own-resources). A parent reads a child's brief again before it waits for or releases that child, and releases nothing of a child whose brief says independent.
+
+When the human asks the parent to send that instruction, the parent verifies the child's block ID in its recorded session and window with `rex block inspect -s <session-id> -w <window-id> <id>`, then reads the pane with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`. While a permission or other prompt is shown, it sends nothing and tells the human, because the text or its Enter could answer the prompt. Otherwise it sends the instruction with `rex send -s <session-id> -w <window-id> -b <id>`, waits the same second and presses Enter with `rex send-key`, scoped the same way, as the [report block](#report-to-the-parent) does.
 
 ## Report to the parent
 
@@ -538,7 +542,7 @@ The child sends the line only if all of these hold:
 - `rex block inspect "{{ $pblk }}"` succeeds.
 - `rex block call -b "{{ $pblk }}" process` shows `.foreground.name` matching {{ if eq .chezmoi.os "windows" }}`^(claude|codex)(\.exe)?$` (the `.exe` form is expected until the native run){{ else }}`^(claude|codex)$`{{ end }} and `.foreground.pid` equal to `REX_PARENT_PID`, the parent's own process recorded at launch. So neither a shell nor a later session started in the parent's pane receives the report.
 
-If a guard fails, the child sends nothing, and the first guard to fail makes it tell the human in its own pane instead, listing its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run. A brief that says `independent` is not such a failure: that session releases itself. A child whose parent has ended releases itself too, as [Release your own resources](#release-your-own-resources) sets out.
+If a guard fails, the child sends nothing, and the first guard to fail makes it tell the human in its own pane instead. Where the parent may have ended, it asks the human whether it has. A child whose parent has ended gives the human no removal command: once the human confirms both that the parent is gone and that the work is finished, it releases itself under [Release your own resources](#release-your-own-resources). After any other failed guard it lists its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run. A brief that says `independent` is not such a failure: that session releases itself.
 
 It then sends the line, and only if that succeeds, presses Enter. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} It waits a second between the text and the Enter, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline: on macOS a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0, and submitted it on a later Enter. Two seconds after the Enter it reads the parent's last four non-blank lines; if the report is still there, or the Enter fails, it tells the human that the report may sit unsubmitted in the parent's input box. That check was observed only against a Codex parent's layout, and that parent's TUI mode was not recorded. Against a fullscreen Claude Code parent, its output was not recorded either (macOS, 2026-12-21, Claude Code 2.1.354). It may not see a Claude Code parent's input line, because a status line or an agent panel below the input line can push it out of the last four lines, so for a Claude Code parent a silent check is no evidence either way.
 
@@ -601,6 +605,8 @@ The process check above cannot see any of these four risks. They are accepted (2
 
 On a creation timeout, interrupted launch or failed rename, reconcile IDs and ownership using the location record above before retrying or closing anything. Repair naming on the existing verified result. Once a launch is confirmed failed, close only its verified child block, preserving every unrelated pane; remove the brief, worktree and branch only when their recorded identity and lack of commits or files to preserve are confirmed under the clean-up rules, and then `root` as [Clean up](#clean-up) step 5 does. Otherwise preserve them and ask the human. A failure does not establish that nothing was created. Every relaunch, on the same CLI or the other one, comes after that removal, computes `root` and `wt` again and takes a new `root existed` record.
 
+A launch block that stops after `git worktree add` and before its creation command, as on an untrusted mise config or a brief path that is not safe, has created no pane but leaves what it made. Before a relaunch, or when giving the launch up, the parent checks and removes that as steps 3 to 5 under [A child that cannot use its model](#a-child-that-cannot-use-its-model) set out, without step 4's fallback rules; `git worktree list` names the worktree. For an untrusted config it asks the human first, and removes nothing while that question is open.
+
 ### A child that cannot use its model
 
 A child that started but, as the [start check](#check-the-start) shows, cannot use its model is a failed launch. The parent handles it here, not under [Clean up](#clean-up): those steps start from a report that such a child never sends, and one row of the decision table keeps the branch, which would make the relaunch's `git worktree add -b` fail.
@@ -613,18 +619,20 @@ A child that started but, as the [start check](#check-the-start) shows, cannot u
 
 ## Clean up
 
-Each started session has one releaser:
+Each started session, and each replaced session, has one releaser:
 
 | Session | Released by | When |
 | --- | --- | --- |
 | Child | Its parent, as the steps below set out | After its report |
 | Independent session | Itself, except its tab | After a human message says that its work is finished |
-| Child made independent | Itself; its parent releases nothing | As an independent session |
-| Child whose parent has ended | Itself | As an independent session, once the human also confirms that the parent is gone |
+| Child made independent | Itself; its parent releases nothing | As an independent session, when its work is finished |
+| Child whose parent has ended | Itself | Once the human confirms both that the parent is gone and that the work is finished |
 | Replaced child | Its parent; it releases its replacement as any child | After its report |
-| Replaced session that is not a child | Itself | Once the human says so |
+| Replaced session that is not a child | Itself, only what a launch or it created | Once the human says so |
 
-A parent first reads the child's brief again, and releases nothing when it says `independent`. Otherwise, after a report, the parent, without asking the human first:
+A session releases only what a launch created for it or what it created itself. A failed launch, also of an independent session, is cleaned up by the session that started it, under [Launch failure](#launch-failure).
+
+A parent first reads the child's brief again. When it says `independent`, the parent releases nothing, and when the brief is missing, it releases nothing without asking the human. Otherwise, after a report, the parent, without asking the human first:
 
 1. Relays the report and the child's final summary, read with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`, to the human. That capture of a fullscreen child is its visible screen only, so the parent relays what it shows and tells the human when the summary is not on it.
 2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row asks about the state (row 3) or keeps the pane as well as the worktree and the branch (row 4), the parent stops there, with all three kept until the human answers. Row 1 closes the pane and keeps the worktree and the branch, so for it step 4 removes only the brief file. Otherwise it continues.
@@ -766,14 +774,14 @@ Whenever the parent has to ask about the state, the pane and every resource stay
 - Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`) keep per-project entries that outlive a removed worktree. Agents do not edit those files.
 - A kept branch keeps its committed work.
 - If a report never arrives, the human tells the parent, which reads the child's pane with `rex capture` (a fullscreen child's visible screen only) and cleans up the same way once the human confirms that the task has ended. The human's statement supplies the report word.
-- Before a parent declares its own work done, it inventories the children it started (the recorded session/window/block IDs and `git worktree list`), cleans up those whose tasks have ended, and reports to the human the session, tab and pane names and IDs, worktree and branch of every child still running. A child whose parent session has ended [releases itself](#release-your-own-resources).
+- A parent does not declare its own work done while a child it started runs. Before it does, it inventories the children it started (the recorded session/window/block IDs and `git worktree list`) and cleans up those whose tasks have ended. While one still runs, it reports to the human the session, tab and pane names and IDs, worktree and branch of each. When the human stops it, [Children of a child](#children-of-a-child) applies. A child whose parent session has ended [releases itself](#release-your-own-resources).
 
 ### Release your own resources
 
 A session releases its own worktree, branch and brief in the cases the table at the start of [Clean up](#clean-up) gives to itself. Its work ends only when a human message in its pane says that it is finished; it arms no listener, poll or check-in to learn of a merge, and until then it stays in its pane. A session that took a further task waits for that message about all of its work, not for the end of the first task. It releases the children it started first. Then it:
 
-1. Reads the worktree, the branch and whether `root` existed from its brief.
-2. Reads the state as [Reading the state](#reading-the-state) sets out and applies [the decision table](#the-decision-table) as its own parent, with its own outcome as the report word and the same deletion questions. It closes no pane: the human closes the tab.
+1. Reads the worktree, the branch and whether `root` existed from its brief. It releases only what a launch created for it or what it created itself: without a brief, as a session that the human started may be, it uses what it recorded creating, and otherwise releases nothing and says so.
+2. Reads the state as [Reading the state](#reading-the-state) sets out and applies [the decision table](#the-decision-table) as its own parent, with its own outcome as the report word and the same deletion questions. It closes no pane: the human closes its tab, or only its pane when the tab is shared.
 3. Removes the brief file and releases the worktree and the branch as the deciding row says. A row that keeps both and asks the human keeps the brief too. The branch that the launch created for it counts as created by it; a branch that existed before the launch does not. It runs git as `git -C <main worktree>`, the first entry of `git worktree list`.
 4. Removes `root` as step 5 above sets out.
 {{- if eq .chezmoi.os "windows" }}

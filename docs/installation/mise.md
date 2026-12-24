@@ -263,9 +263,10 @@ The exception stays narrow:
 - It does not cover the worktree of a `rex.md` child or independent session.
   Step 3 of [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still
   stops and asks on any untrusted directory there, and a session that another
-  session started (`REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` set) never applies
-  the exception to a linked worktree. Recording and
-  cleaning up installs in such a worktree waits for the follow-up issue
+  session started (`REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` set, or, after a
+  resume, its brief found) never applies the exception to a linked worktree.
+  Recording and cleaning up installs in such a worktree waits for the follow-up
+  issue
   axross/dotfiles#52, which also carries the reconciliation of `rex.md` and
   [Child sessions in Rex](../contributing/ai-agents/child-sessions.md) that #35
   assigned to whichever of the two merged second. The maintainer confirmed on

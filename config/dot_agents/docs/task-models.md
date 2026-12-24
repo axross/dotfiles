@@ -61,12 +61,13 @@ issue launches nothing and needs no
 
 ## Where a task runs
 
-A **separate task** is one that neither continues nor corrects the current or
-last task, also when it is related to it.
+A **separate task** is one that follows another task without continuing or
+correcting it, also when it is related to it. The task that a session was
+started for is never separate.
 
 | Kind | When | Reports | Cleans up |
 | --- | --- | --- | --- |
-| Current session | A Low task, a question that one reply answers, a continuation of the current task or, except in a child, a separate task that the session's model suits | No | Not applicable |
+| Current session | A session's first task, a Low task, a question that one reply answers, a continuation or correction of the current or last task or, except in a child, a separate task that the session's model suits | No | Not applicable |
 | Subagent | A step inside a task that needs no dialogue with the human, such as an investigation, an implementation or a review | To its caller | Not applicable |
 | Child session | A self-contained task whose result the current work needs, such as a part split from a request | To its parent | Its parent |
 | Independent session | A self-contained task whose result the current work does not need: a separate task of Moderate or higher that the model of a session that is not fresh does not suit, any separate task of Moderate or higher given to a child, or a separate task of Moderate or higher that the human asks to run in another session | No | Itself, except its tab |
@@ -127,8 +128,10 @@ started them.
 The session that splits a request coordinates it. It:
 
 1. Starts the parallel parts together, as child sessions.
-2. Starts a dependent part, or one that would edit the same files as a running
-   part, after the report it depends on.
+2. Starts a dependent part after the report it depends on, and a part that would
+   edit the same files as a running one after that part's report. When the
+   earlier work is not merged, [Launch](#launch) says which branch it starts
+   from.
 3. Handles Low parts itself or through a subagent, and implements no other part.
 4. Integrates the results and gives the final summary.
 
@@ -215,11 +218,9 @@ question named what that confirmation requires. Outside Rex, the human starts it
   parent.
 - A session with running children does not offer to start over: it continues and
   tells the human that the work needs a stronger model.
-- A replaced child stays a child: its parent releases it, and it releases its
-  replacement, as for any child.
-- A replaced session that is not a child names its worktree, branch and brief at
-  the handoff, and [releases them itself](./rex.md#release-your-own-resources)
-  once the human says so.
+- A replaced session that is not a child names at the handoff the worktree,
+  branch and brief that a launch or it created, if any.
+  [Clean up](./rex.md#clean-up) says who releases a replaced session and when.
 - When the replaced session already has a pull request open, ask the human
   whether the replacement continues that branch, before launching.
 
