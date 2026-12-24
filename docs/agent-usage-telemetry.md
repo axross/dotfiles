@@ -1077,15 +1077,21 @@ The usage hook was also run on macOS by a non-interactive Codex 0.179.0, set as
 a hook for that run on the command line, with a subagent, and with compactions:
 for each thread its token totals equal those of Codex's own telemetry.
 
+The mod was run on macOS by a live Claude Code 2.1.354 session at commit
+`471a57d`, against a local receiver: the phases came in the order
+`planning_research`, `implementation`, `review`, `implementation`, a reviewer
+ran during planning, and a skill's body and reference file were each sent once.
+
 The following have not been verified on a live system: records of a model
-failure or a denied Codex call; a Claude Code compaction; the mod in a real
-session; the issue job under `launchd`, including that `gh` finds its login
-there; the entries that `hook-add` writes for the usage hook, and on Windows the
-wrapper; the repository hook when Codex runs
-it; an upload of real records; the monthly log volume; the records of
-either tool on Windows, compared with the fixtures; the Windows logon task,
-including that it opens no console window and whether Task Scheduler restarts it
-when Alloy exits with an error; interactive use; and the desktop apps.
+failure or a denied Codex call; a Claude Code compaction; the mod's `delivery`
+phase, and the mod across a resume or `/clear`; the issue job under `launchd`,
+including that `gh` finds its login there; the entries that `hook-add` writes for
+the usage hook, and on Windows the wrapper; the repository hook when Codex runs
+it; an upload of real records through Alloy to Grafana Cloud; the monthly log
+volume; the mod on Windows, and the records of either tool there, compared with
+the fixtures; the Windows logon task, including that it opens no console window
+and whether Task Scheduler restarts it when Alloy exits with an error;
+interactive use; and the desktop apps.
 
 ## Remove it
 
