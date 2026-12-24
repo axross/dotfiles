@@ -168,7 +168,7 @@ printf 'conversation: %s\n' "$parent_conversation"
 ```
 
 {{ end -}}
-The launch blocks below call these functions again after preparing the worktree and brief, then require every recorded identity field to match. A stale or unverifiable parent is a stop, not permission to open work elsewhere. Keep the original identity values when the session context resets; if they cannot be recovered, ask the human instead of replacing them. The one exception is [a restart](#after-a-restart).
+The launch blocks below call these functions again after preparing the worktree and brief, then require every recorded identity field to match. A stale or unverifiable parent is a stop, not permission to open work elsewhere. Keep the current identity record when the session context resets; if it cannot be recovered, ask the human instead of replacing it. Only [After a restart](#after-a-restart) says when a session may replace the PID, the pane or the conversation id in it.
 
 ### After a restart
 
@@ -609,7 +609,7 @@ raw="[child-session report $REX_BLOCK] done, <what changed>, <what remains>"
   { [ "$(grep '^Kind:' "${REX_SESSION_BRIEF:-}" | tr -d '\r')" = 'Kind: child' ] || { echo 'the brief does not say child: nothing sent' >&2; false; }; } &&
   found=$(find_parent) &&
   printf 'report: %s\n' "$report" &&
-  printf '%s\n' "$found" | sed 's/^\([^ ]*\) [^ ]* \([^ ]*\) /host: \1|pane: \2|address: /' | tr '|' '\n'
+  printf '%s\n' "$found" | awk '{ print "host: " $1; print "pane: " $3; sub(/^[^ ]* [^ ]* [^ ]* /, ""); print "address: " $0 }'
 } || { echo 'the report, a guard or the lookup failed: nothing sent; tell the human in the pane' >&2; false; }
 ```
 
@@ -1000,7 +1000,8 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
   session=$(rex block inspect "$REX_PARENT_BLOCK" --json | jq -er '.session_id') || finish 'not-sent: cannot read the parent pane'
   found=$(find_parent) || finish 'not-sent: the parent was not found'
   host=${found%% *}
-  case $found in "$host "*' yes '*) ;; *) finish 'not-sent: the parent is not in its recorded pane' ;; esac
+  verdict=${found#* }; verdict=${verdict#* }
+  case $verdict in 'yes '*) ;; *) finish 'not-sent: the parent is not in its recorded pane' ;; esac
   case $host in claude) mark=$(printf '\342\235\257') ;; codex) mark=$(printf '\342\200\272') ;; esac
   sleep $(( $(od -An -N1 -tu1 /dev/urandom) % 4 ))
   check_focus
@@ -1667,8 +1668,8 @@ Restarted parents, observed on macOS on 2026-12-24 with rex 1.0.1, Claude Code 2
 
 Observed on Windows with rex 1.0.1, PowerShell 7.6.6 and git 2.56.1, on 2026-12-23, without a live agent: a pane that `rex run` started from another pane had none of that pane's `REX_PARENT_BLOCK`, `REX_PARENT_PID` and `REX_SESSION_BRIEF` unless `--env` passed them, and `--env NAME=` gave the new pane a variable that was set and empty. `git worktree remove`, run while a PowerShell process had its working directory in that worktree, removed the files and the registration, failed with `Permission denied` and status 255 and left an empty directory; `git branch -D` then succeeded.
 
-Unverified until a run shows otherwise: the Windows commands, the `SendMessage` address form on Windows, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate and the cursor position under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a parent that returns to its shell after exiting (the lookup then finds no process), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
+Unverified until a run shows otherwise: the Windows commands, the `SendMessage` address form on Windows, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate and the cursor position under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
 
-Also unverified: a live launch of a child's own child, the identity check from a child, a resumed session, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
+Also unverified: a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
 
 Untested cases: the other row 4 cases (an open pull request reported `done`, `merged` or `closed`, and a pull request closed unmerged reported `merged`), a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, and `git merge-base --is-ancestor` exiting 128.
