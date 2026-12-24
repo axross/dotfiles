@@ -5,7 +5,7 @@
 // an issue's title and text are never read.
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -50,11 +50,23 @@ function warn(message) {
   process.stderr.write(`${new Date().toISOString()} agent-usage tasks: ${message}\n`);
 }
 
-// mise's gh by its full path, which no shim or PATH decides.
+function isProgram(file) {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// mise's gh by its full path, which no shim or PATH decides, else one in an
+// absolute folder of PATH.
 function findGh() {
   const install = ghInstall({ home, isWindows: false });
-  const path = ghCandidates(install, readdirSync(install), false).find(existsSync);
-  if (!path) throw new Error(`no gh under ${install}`);
+  const names = existsSync(install) ? readdirSync(install) : [];
+  const search = { searchPath: process.env.PATH, workFolders: [process.cwd()], isWindows: false };
+  const path = ghCandidates(install, names, search).find(isProgram);
+  if (!path) throw new Error(`no gh under ${install} or on PATH`);
   return path;
 }
 

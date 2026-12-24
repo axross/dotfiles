@@ -37,13 +37,13 @@ export type World = {
   during: () => Promise<unknown>
 }
 
-export function world(on: On, { files = {} as { [path: string]: string } } = {}): World {
+export function world(on: On, { files = {} as { [path: string]: string }, path = '/usr/bin' } = {}): World {
   const clock = mock.clock(on, { now: STARTED_AT })
-  mock.env(on, { HOME })
+  mock.env(on, { HOME, PATH: path })
   const self: World = {
     clock,
     files: new Map(
-      Object.entries({ [`${REPO}/.git`]: '', ...files }).map(([path, text]) => [path, { text, mtimeMs: STARTED_AT }]),
+      Object.entries({ [`${REPO}/.git`]: '', '/usr/bin/git': '', '/usr/bin/gh': '', ...files }).map(([path, text]) => [path, { text, mtimeMs: STARTED_AT }]),
     ),
     sessionId: 'session-1',
     pull: 'fails',
@@ -103,7 +103,7 @@ export function world(on: On, { files = {} as { [path: string]: string } } = {})
     check()
     self.runs.push([...e.argv])
     const processDefaults = { stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
-    if (e.argv[0] === 'git') {
+    if (e.argv[0]!.endsWith('/git')) {
       return { value: { exitCode: 0, stdout: 'git@example.invalid:o/Repo.git\n', ...processDefaults } }
     }
     if (self.pullMs > 0) await clock.sleep(self.pullMs)

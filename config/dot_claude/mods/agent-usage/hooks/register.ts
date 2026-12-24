@@ -6,7 +6,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import * as core from './core.mjs'
-import type { Environment, Event, Phase, Question, State } from './core.mjs'
+import type { Environment, Event, Phase, Question, Search, State } from './core.mjs'
 
 const KEPT_MS = 14 * 24 * 60 * 60 * 1000
 const ASK_TIMEOUT_MS = 3000
@@ -153,24 +153,48 @@ async function apply($: EngineInterface, events: Event[]): Promise<void> {
   await save($, active)
 }
 
-/** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
-async function findGh($: EngineInterface): Promise<string> {
-  const { home, isWindows } = await onMachine($)
-  const install = core.ghInstall({ home, isWindows }, await $.env.get('LOCALAPPDATA'))
-  const found = await $.fs.list(install).catch(() => [])
-  for (const path of core.ghCandidates(install, found.map(entry => entry.name), isWindows)) {
-    if (await exists($, path)) return path
+async function isProgram($: EngineInterface, path: string): Promise<boolean> {
+  try {
+    return (await $.fs.stat(path)).kind === 'file'
+  } catch {
+    return false
   }
-  return 'gh'
+}
+
+async function firstProgram($: EngineInterface, candidates: string[]): Promise<string | undefined> {
+  for (const path of candidates) {
+    if (await isProgram($, path)) return path
+  }
+  return undefined
+}
+
+/** how to look on PATH for a program that runs in `cwd`. */
+async function searchFor($: EngineInterface, cwd: string): Promise<Search> {
+  const { isWindows } = await onMachine($)
+  // windows spells it `Path`, and the host may not fold the case.
+  const searchPath = (await $.env.get('PATH')) ?? (await $.env.get('Path'))
+  return { searchPath, workFolders: [cwd, await $.session.cwd()], isWindows }
+}
+
+// a program is only ever started by a full path: windows looks for a bare name
+// in the working folder first, which is the session's repository.
+async function findGit($: EngineInterface, cwd: string) {
+  return firstProgram($, core.pathCandidates('git', await searchFor($, cwd)))
+}
+
+async function findGh($: EngineInterface, cwd: string) {
+  const install = core.ghInstall(await onMachine($), await $.env.get('LOCALAPPDATA'))
+  const found = await $.fs.list(install).catch(() => [])
+  return firstProgram($, core.ghCandidates(install, found.map(entry => entry.name), await searchFor($, cwd)))
 }
 
 async function ask($: EngineInterface, question: Question): Promise<void> {
   let isMerged: boolean | null = null
   try {
     const cwd = question.pr.dir ?? (await $.session.cwd())
-    const [, ...args] = core.pullArgv(question.pr)
-    const result = await $.process.run([await findGh($), ...args], { cwd, timeoutMs: ASK_TIMEOUT_MS })
-    if (result.exitCode === 0) isMerged = core.isMergedBefore(result.stdout, question.sentAt)
+    const gh = await findGh($, cwd)
+    const result = gh ? await $.process.run([gh, ...core.pullViewArgs(question.pr)], { cwd, timeoutMs: ASK_TIMEOUT_MS }) : undefined
+    if (result?.exitCode === 0) isMerged = core.isMergedBefore(result.stdout, question.sentAt)
   } catch {
     // no gh, or no answer in time.
   }
@@ -303,7 +327,9 @@ async function repository($: EngineInterface, cwd: string): Promise<string> {
   if (known !== undefined) return known
   let name = ''
   try {
-    const result = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd, timeoutMs: GIT_TIMEOUT_MS })
+    const git = await findGit($, cwd)
+    if (!git) return ''
+    const result = await $.process.run([git, 'remote', 'get-url', 'origin'], { cwd, timeoutMs: GIT_TIMEOUT_MS })
     if (result.exitCode === 0) name = core.repositoryName(result.stdout)
   } catch {
     return ''

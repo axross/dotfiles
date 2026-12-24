@@ -384,6 +384,7 @@ def check_wrapper():
     found = [line for line in lines if not line.startswith("rem ")]
     wanted = [
         "@echo off",
+        'set "NoDefaultCurrentDirectoryInExePath=1"',
         '"%LOCALAPPDATA%\\mise\\installs\\node\\latest\\node.exe" "%USERPROFILE%\\.codex\\hooks\\report-usage.mjs" >nul 2>&1',
         "exit /b 0",
     ]

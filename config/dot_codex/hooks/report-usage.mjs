@@ -219,7 +219,7 @@ function installedAt(ctx, turnId) {
  */
 function run(ctx, [program, ...args], { cwd, timeoutMs, reserveMs }) {
   const limitMs = Math.min(timeoutMs, ctx.expiredAt - reserveMs - Date.now())
-  if (limitMs <= 0) return null
+  if (!program || limitMs <= 0) return null
   return new Promise(resolve => {
     const options = { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }
     let timer
@@ -243,17 +243,43 @@ function run(ctx, [program, ...args], { cwd, timeoutMs, reserveMs }) {
   })
 }
 
-/** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
-function findGh({ home, isWindows }) {
-  const install = core.ghInstall({ home, isWindows }, process.env.LOCALAPPDATA)
-  const paths = core.ghCandidates(install, list(install).map(entry => entry.name), isWindows)
-  return paths.find(one => fs.existsSync(one)) ?? 'gh'
+function isProgram(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK)
+    return fs.statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+function workingFolder() {
+  try {
+    return process.cwd()
+  } catch {
+    return undefined
+  }
+}
+
+/** how to look on PATH for a program that runs in `cwd`. */
+function searchFor(cwd, { isWindows }) {
+  return { searchPath: process.env.PATH, workFolders: [cwd, workingFolder()], isWindows }
+}
+
+// a program is only ever started by a full path: windows looks for a bare name
+// in the working folder first, which is the session's repository.
+function findGit(env, cwd) {
+  return core.pathCandidates('git', searchFor(cwd, env)).find(isProgram)
+}
+
+function findGh(env, cwd) {
+  const install = core.ghInstall(env, process.env.LOCALAPPDATA)
+  return core.ghCandidates(install, list(install).map(entry => entry.name), searchFor(cwd, env)).find(isProgram)
 }
 
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
-    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, reserveMs: SEND_RESERVE_MS })
+    const remote = await run(ctx, [findGit(ctx.env, cwd), '-C', cwd, 'remote', 'get-url', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, reserveMs: SEND_RESERVE_MS })
     ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
   }
   return ctx.repositories.get(cwd)
@@ -566,8 +592,8 @@ async function answerQuestion(ctx, state, cwd, countedSinceAt) {
   let isMerged = null
   // nothing that is sent can depend on the answer about an old message.
   if (question.sentAt >= countedSinceAt) {
-    const [, ...args] = core.pullArgv(question.pr)
-    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeoutMs: ASK_TIMEOUT_MS, reserveMs: READ_RESERVE_MS })
+    const folder = question.pr.dir ?? cwd
+    const stdout = await run(ctx, [findGh(ctx.env, folder), ...core.pullViewArgs(question.pr)], { cwd: folder, timeoutMs: ASK_TIMEOUT_MS, reserveMs: READ_RESERVE_MS })
     if (stdout !== null) isMerged = core.isMergedBefore(stdout, question.sentAt)
   }
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, isMerged })

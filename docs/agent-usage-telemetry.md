@@ -1014,17 +1014,21 @@ The records and the counts made from them have these limits:
 - A session that held an issue for less than 15 minutes can be missed, as is a
   pair while the job does not run. The job's searches give at most 1,000 open
   and 1,000 recently closed issues.
-- The job runs Node and `gh` from mise's `latest` installs. Without them, or
-  with `gh` logged out, no new pair is learned.
+- The job runs Node from mise's `latest` install, and `gh` from mise's install,
+  else from `PATH`. Without them, or with `gh` logged out, no new pair is learned.
 - Records from before the mod and the usage hook have no `phase`, no skill file
   and no attributed Codex usage. They age out after 14 days.
 - A person's merge is learned only from `gh`, as [Phases](#phases) says. On
   Codex the hook asks when it reads the log, after the message, and compares the
   time of the merge with the time of the message.
-- The mod and the usage hook run mise's `gh` from its `latest` install, else the
-  `gh` on PATH. With neither, or with `gh` logged out, the message after a merge
-  starts `planning_research`. They run `git` from PATH, and without it a skill
-  file record, and a record of the usage hook, has no `repository`.
+- The mod and the usage hook run mise's `gh` from its `latest` install, else a
+  `gh` from `PATH`. With neither, or with `gh` logged out, the message after a
+  merge starts `planning_research`. They run a `git` from `PATH`, and without one
+  a skill file record, and a record of the usage hook, has no `repository`.
+- The mod, the usage hook and the issue job start `git` and `gh` by their full
+  paths only. From `PATH` they take a folder that is named in full and lies
+  outside the working folder, so that a repository cannot supply the program that
+  runs in it.
 - A request that Claude Code makes on the side, outside a turn, takes the phase
   of the thread's last request.
 - A skill preloaded into a subagent is counted for the first subagent that then

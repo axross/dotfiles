@@ -52,6 +52,14 @@ describe('skill files', () => {
     })
   })
 
+  test('starts no git of the working folder, and then has no repository', async ($, on) => {
+    const self = world(on, { files: { ...FILES, '/home/u/code/repo/git': '' }, path: '.:/home/u/code/repo' })
+    await read($)
+    await self.clock.settle()
+    expect(self.runs).toEqual([])
+    expect(self.sentRecords[0]!.repository).toBe(undefined)
+  })
+
   test('a reference carries no totals', async ($, on) => {
     const self = world(on, { files: FILES })
     await read($, `${DIR}/references/one.md`)

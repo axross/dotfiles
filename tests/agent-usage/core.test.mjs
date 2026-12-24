@@ -799,8 +799,8 @@ describe('asking GitHub and sending', () => {
     assert.deepEqual(await of('gh pr ready 7'), { target: '7', dir: REPO })
     assert.deepEqual(await of('gh pr ready', '✓ Pull request o/r#7 is marked as "ready for review"'), { target: '7', repo: 'o/r' })
     assert.deepEqual(await of('gh pr create -t t -b b', 'https://github.com/o/r/pull/7\n'), { target: 'https://github.com/o/r/pull/7' })
-    assert.deepEqual(core.pullArgv({ target: '7', repo: 'o/r' }), ['gh', 'pr', 'view', '7', '--repo', 'o/r', '--json', 'state,mergedAt'])
-    assert.deepEqual(core.pullArgv({ target: '--web' }), ['gh', 'pr', 'view', '--json', 'state,mergedAt'])
+    assert.deepEqual(core.pullViewArgs({ target: '7', repo: 'o/r' }), ['pr', 'view', '7', '--repo', 'o/r', '--json', 'state,mergedAt'])
+    assert.deepEqual(core.pullViewArgs({ target: '--web' }), ['pr', 'view', '--json', 'state,mergedAt'])
   })
 
   describe('a command that the script goes on from', () => {
@@ -853,8 +853,32 @@ describe('asking GitHub and sending', () => {
     assert.equal(core.ghInstall({ home: '/h', isWindows: false }), '/h/.local/share/mise/installs/gh/latest')
     assert.equal(core.ghInstall({ home: 'C:/u', isWindows: true }, 'C:/data'), 'C:/data/mise/installs/gh/latest')
     assert.equal(core.ghInstall({ home: 'C:/u', isWindows: true }), 'C:/u/AppData/Local/mise/installs/gh/latest')
-    assert.deepEqual(core.ghCandidates('/i', ['gh_1'], false), ['/i/bin/gh', '/i/gh_1/bin/gh'])
-    assert.deepEqual(core.ghCandidates('/i', [], true), ['/i/bin/gh.exe'])
+    assert.deepEqual(core.ghCandidates('/i', ['gh_1'], { searchPath: '/usr/bin', workFolders: ['/r'], isWindows: false }), ['/i/bin/gh', '/i/gh_1/bin/gh', '/usr/bin/gh'])
+    assert.deepEqual(core.ghCandidates('/i', [], { searchPath: 'C:\\gh', workFolders: ['C:/r'], isWindows: true }), ['/i/bin/gh.exe', 'C:\\gh/gh.exe'])
+  })
+
+  const onPath = (searchPath, workFolders, isWindows = false) => core.pathCandidates('git', { searchPath, workFolders, isWindows })
+
+  test('a program is looked for in absolute folders outside the working folder', () => {
+    const searchPath = ['', '.', 'bin', './bin', '/r', '/r/', '/r/bin', '/r/x/../bin', '/x/../r/bin', '/rest', '/usr/bin/', ''].join(':')
+    assert.deepEqual(onPath(searchPath, ['/r', undefined]), ['/rest/git', '/usr/bin/git'])
+    assert.deepEqual(onPath(undefined, ['/r']), [])
+  })
+
+  test('on Windows too, by drive letter or share, whatever the case', () => {
+    const searchPath = ['', '.', 'tools', '\\tools', 'C:tools', '%TOOLS%', 'c:\\repo', 'C:\\Repo\\bin', '"C:\\Program Files\\Git\\cmd\\"', '\\\\server\\share\\bin'].join(';')
+    assert.deepEqual(onPath(searchPath, ['C:\\Repo'], true), ['C:\\Program Files\\Git\\cmd/git.exe', '\\\\server\\share\\bin/git.exe'])
+  })
+
+  test("git is still found on launchd's PATH and a login shell's", () => {
+    const launchd = '/usr/bin:/bin:/usr/sbin:/sbin'
+    assert.equal(onPath(launchd, ['/'])[0], '/usr/bin/git')
+    assert.equal(onPath(`/h/.local/share/mise/shims:/opt/homebrew/bin:${launchd}`, ['/h/code/repo']).includes('/usr/bin/git'), true)
+  })
+
+  test('a root as the working folder holds only itself', () => {
+    assert.deepEqual(onPath('/:/usr/bin', ['/']), ['/usr/bin/git'])
+    assert.deepEqual(onPath('C:\\;C:\\Git', ['C:\\'], true), ['C:\\Git/git.exe'])
   })
 
   test('merged before the message', () => {

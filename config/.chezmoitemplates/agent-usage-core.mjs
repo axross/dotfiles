@@ -873,11 +873,11 @@ function pullRef(pr, output) {
   return pr ?? {}
 }
 
-/** the argv that asks GitHub about `pr`; run it in `pr.dir` where that is set. */
-export function pullArgv(pr = {}) {
+/** gh's arguments that ask GitHub about `pr`; run it in `pr.dir` where that is set. */
+export function pullViewArgs(pr = {}) {
   const target = pr.target && !String(pr.target).startsWith('-') ? [String(pr.target)] : []
   const repo = pr.repo && !String(pr.repo).startsWith('-') ? ['--repo', String(pr.repo)] : []
-  return ['gh', 'pr', 'view', ...target, ...repo, '--json', 'state,mergedAt']
+  return ['pr', 'view', ...target, ...repo, '--json', 'state,mergedAt']
 }
 
 /** where mise keeps the gh that it installed. */
@@ -886,12 +886,37 @@ export function ghInstall({ home, isWindows }, localAppData) {
   return `${data}/mise/installs/gh/latest`
 }
 
+// a filesystem root holds every folder, so only itself counts there: launchd
+// starts a job in `/`.
+function isInWorkFolder(folder, work, isWindows) {
+  return isWithin(folder, work, isWindows) && (folder.length === work.length || !/^(?:[A-Za-z]:)?\/$/.test(work))
+}
+
 /**
- * where gh's program may be in `install`, given the names in that folder:
- * macOS's release archive keeps a folder of its own inside it.
+ * where `program` may be on `searchPath`, in its order. only an absolute entry
+ * outside the working folders counts, so that a repository cannot supply the
+ * program that reads it.
  */
-export function ghCandidates(install, names, isWindows) {
-  return ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/gh${isWindows ? '.exe' : ''}`)
+export function pathCandidates(program, { searchPath = '', workFolders, isWindows }) {
+  const absolute = isWindows ? /^(?:[A-Za-z]:[\\/]|\\\\)/ : /^\//
+  const works = workFolders.filter(Boolean).map(folder => normalizePath(folder, isWindows))
+  const isOutside = entry => !works.some(work => isInWorkFolder(normalizePath(entry, isWindows), work, isWindows))
+  return String(searchPath)
+    .split(isWindows ? ';' : ':')
+    .map(entry => (isWindows ? entry.replaceAll('"', '') : entry))
+    .filter(entry => absolute.test(entry) && isOutside(entry))
+    .map(entry => `${entry.replace(isWindows ? /[\\/]+$/ : /\/+$/, '')}/${program}${isWindows ? '.exe' : ''}`)
+}
+
+/**
+ * where gh's program may be: in mise's `install`, given the names in that
+ * folder, then on PATH as `search` gives it. macOS's release archive keeps a
+ * folder of its own inside the install.
+ */
+export function ghCandidates(install, names, search) {
+  const program = search.isWindows ? 'gh.exe' : 'gh'
+  const installed = ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/${program}`)
+  return [...installed, ...pathCandidates('gh', search)]
 }
 
 /** from gh's answer: whether merged before `sentAt` (milliseconds); null where it says nothing. */

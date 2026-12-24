@@ -27,6 +27,8 @@ export type Environment = {
 
 export type SkillFile = { skillName: string; fileKind: 'body' | 'reference'; fileName: string; skillDir: string }
 
+export type Search = { searchPath?: string; workFolders: Array<string | undefined>; isWindows: boolean }
+
 export type FolderEntry = { name: string; kind: 'file' | 'dir'; size: number }
 
 export type FileContext = { env: Environment; exists: (path: string) => Promise<boolean> }
@@ -58,9 +60,10 @@ export function referenceTotals(
   context: { list: (dir: string) => Promise<FolderEntry[]> },
 ): Promise<{ count: number; bytes: number }>
 export function skillKey(of: { session: string; thread: string; file: string; compactions?: number }): string
-export function pullArgv(pr?: PullRef): string[]
+export function pullViewArgs(pr?: PullRef): string[]
 export function ghInstall(machine: { home: string; isWindows: boolean }, localAppData?: string): string
-export function ghCandidates(install: string, names: string[], isWindows: boolean): string[]
+export function pathCandidates(program: string, search: Search): string[]
+export function ghCandidates(install: string, names: string[], search: Search): string[]
 export function isMergedBefore(stdout: string, sentAt: number): boolean | null
 export function repositoryName(remote: string): string
 export function logRequest(event: string, fields: Record<string, string | number | undefined>, loggedAt: number): unknown

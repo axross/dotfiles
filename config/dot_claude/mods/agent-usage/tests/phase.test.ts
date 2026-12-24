@@ -119,7 +119,7 @@ describe('the message after a delivery', () => {
     await deliver($, self)
     self.pull = { exitCode: 0, stdout: '{"state":"MERGED","mergedAt":"2020-01-01T00:00:00Z"}' }
     await say($, self)
-    expect(self.runs).toEqual([['gh', 'pr', 'view', '7', '--json', 'state,mergedAt']])
+    expect(self.runs).toEqual([['/usr/bin/gh', 'pr', 'view', '7', '--json', 'state,mergedAt']])
     expect(await record($, self, 'user_prompt')).toBe('delivery')
     await say($, self)
     expect(await record($, self, 'user_prompt')).toBe('planning_research')
@@ -131,6 +131,21 @@ describe('the message after a delivery', () => {
     await deliver($, self)
     await say($, self)
     expect(self.runs.map(argv => argv[0])).toEqual([gh])
+  })
+
+  test("starts no gh of the working folder, whatever PATH says", async ($, on) => {
+    const self = world(on, { files: { [`${REPO}/gh`]: '', [`${REPO}/bin/gh`]: '' }, path: `:.:bin:${REPO}:${REPO}/bin:/usr/bin` })
+    await deliver($, self)
+    await say($, self)
+    expect(self.runs.map(argv => argv[0])).toEqual(['/usr/bin/gh'])
+  })
+
+  test('starts nothing where no folder of PATH counts', async ($, on) => {
+    const self = world(on, { files: { [`${REPO}/gh`]: '' }, path: '.' })
+    await deliver($, self)
+    await say($, self)
+    expect(self.runs).toEqual([])
+    expect(await record($, self, 'user_prompt')).toBe('planning_research')
   })
 
   test('does not wait for gh, and a request sent meanwhile takes the answer', async ($, on) => {

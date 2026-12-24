@@ -88,8 +88,8 @@ async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
     GIT_CONFIG_NOSYSTEM: '1',
   }
 
-  const start = payload => {
-    const child = spawn(process.execPath, [hook], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const start = (payload, folder) => {
+    const child = spawn(process.execPath, [hook], { env, cwd: folder, stdio: ['pipe', 'pipe', 'pipe'] })
     let output = ''
     child.stdout.on('data', chunk => (output += chunk))
     child.stderr.on('data', chunk => (output += chunk))
@@ -100,8 +100,8 @@ async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
   }
 
   /** runs the hook for one event; it always succeeds and prints nothing. */
-  const run = async (event, session, more = {}) => {
-    const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }).exit
+  const run = async (event, session, more = {}, folder) => {
+    const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }, folder).exit
     assert.deepEqual([result.code, result.output], [0, ''], `${event} is not quiet`)
     return result
   }
@@ -593,6 +593,30 @@ describe('the threads of a session', () => {
     main.request('two')
     await w.run('Stop', session)
     assert.deepEqual(w.requests().map(record => record.phase), ['planning_research', 'implementation'])
+  })
+})
+
+describe('the programs that it starts', () => {
+  test("are not the session folder's, whatever PATH says", { skip: process.platform === 'win32' }, async t => {
+    const w = await world(t)
+    const ranFile = path.join(w.dir, 'ran')
+    const inside = path.join(w.repo, 'bin')
+    fs.mkdirSync(inside)
+    for (const folder of [w.repo, inside]) {
+      for (const program of ['git', 'gh']) fs.writeFileSync(path.join(folder, program), `#!/bin/sh\necho "$0" >>'${ranFile}'\n`, { mode: 0o755 })
+    }
+    const mergedAt = new Date(Date.now() - HOUR).toISOString()
+    fs.writeFileSync(path.join(w.bin, 'gh'), `#!/bin/sh\nprintf '{"state":"MERGED","mergedAt":"${mergedAt}"}'\n`, { mode: 0o755 })
+    // an empty entry and `.` mean the working folder, `bin` one inside it.
+    w.env.PATH = ['', '.', 'bin', inside, w.env.PATH].join(path.delimiter)
+    const session = { id: uuid() }
+    log(w, { session: session.id }).message('do it').command('gh pr create --fill').request('made_ready').message('merged').request('after')
+    await w.run('Stop', session, {}, w.repo)
+    assert.equal(fs.existsSync(ranFile), false)
+    assert.deepEqual(w.requests().map(record => [record.repository, record.phase]), [
+      ['sample-repo', 'delivery'],
+      ['sample-repo', 'delivery'],
+    ])
   })
 })
 
