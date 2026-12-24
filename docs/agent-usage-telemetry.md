@@ -182,9 +182,10 @@ These fields hold the same values for both tools, except where a tool is named:
 
 - **Tokens and cost.** The three input fields never overlap, so total input is
   their sum. `tokens_output_reasoning` is part of `tokens_output`. `cost_usd`
-  is the tool's own estimate; each cost is on one event only, so a sum over all
-  events counts nothing twice. When Codex reports no cost, only token counts are
-  available.
+  is the tool's own estimate on `model.request` and `usage.cost`, and the usage
+  hook's estimate from list prices on `usage.attributed`. Do not add Codex's
+  `usage.cost` to its `usage.attributed`: both are Codex's cost. A Codex request
+  whose model has no listed price has token counts only.
 - **`outcome` of `model.request`.** Claude Code's `request_status` of `failed`
   is `failure`, `cancelled` is `cancelled`, any other value is `unknown`, and
   without one it is `success`. A Codex completed response with token counts is
@@ -703,10 +704,12 @@ one looked up by `thread_id` over a fixed 14 days, then `unattributed`, so no
 token or call is dropped. The usage hook's `usage.attributed` carries all three
 itself; these queries read the tools' own records.
 
-Each sums `tokens_output`. For another token field, or for cost, replace it in
-both `keep` and `unwrap`, on each of the two lines that hold them. Cost is
-`cost_usd`, which the event filter already covers. A thread that reported several repositories belongs to the
-latest one.
+Each sums `tokens_output`. For another token field, or for the tools' own cost
+in `cost_usd`, replace it in both `keep` and `unwrap`, on each of the two lines
+that hold them. That cost leaves out the usage hook's estimate for Codex, which
+only `usage.attributed` carries; [Cost by repository and
+phase](#cost-by-repository-and-phase) reads it. A thread that reported several repositories belongs
+to the latest one.
 
 By repository:
 
