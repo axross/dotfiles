@@ -82,7 +82,7 @@ guide itself is under test, read it first, then follow the candidate rendered in
 a scratch home, as above. Then restore and compare in the following order:
 
 1. Close every session this run opened.
-2. For a target outside Simlock, restore each setting the run changed, and shut
+2. Restore each setting the run changed on a target outside Simlock, and shut
    down only what the run started.
 3. Compare the local simulator and Android virtual device inventory with the one
    recorded first. Report a difference; do not repair it by erasing or deleting.

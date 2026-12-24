@@ -134,7 +134,7 @@ managed separately through explicit CLI commands.
    It includes adding the Codex hooks and trusting them when Codex next starts,
    once on each of these machines. Until then nothing is collected, and neither
    tool reports that.
-9. On `axmb` or `pbmb`, [set up Simlock](./installation/simlock.md#set-up-a-mac).
+9. [Set up Simlock](./installation/simlock.md#set-up-a-mac) on `axmb` or `pbmb`.
    Until then an agent session cannot use a simulator or emulator, because its
    agent-device commands go to Simlock.
 10. Start an agent session, then [check the result](#check-the-result).

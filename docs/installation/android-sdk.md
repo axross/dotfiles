@@ -285,9 +285,9 @@ Replace `<home>` with the home directory:
 
 The tool paths hold no version. The Java path holds the version that
 `config/dot_config/mise/config.toml.tmpl` pins. When that pin changes, change the
-version in this table and in
-[Simlock's service file](./simlock.md#what-the-configuration-provides), which
-sets these variables. Do not use the `java/latest` link instead: it can point at
+version in this table, in the script under [Check the values](#check-the-values)
+and in `config/private_Library/private_LaunchAgents/com.callstack.simlock.worker.plist.tmpl`,
+the source of Simlock's service file. Do not use the `java/latest` link instead: it can point at
 another installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
 own. `sdkmanager` 24.0 and `android` need no Java.
 

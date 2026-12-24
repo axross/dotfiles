@@ -178,7 +178,7 @@ lease active. Do the following in order:
 
 A revert of this repository is not enough, because an apply leaves removed files
 and merged Codex keys on the Mac. An agent does these steps only with the
-owner's yes. When no session uses a device, do the following:
+owner's yes, and leaves step 3 to the owner. When no session uses a device, do the following:
 
 1. Delete Simlock's own devices, then unload the service. The first command asks
    for confirmation; without a terminal it needs `--yes`:
@@ -196,5 +196,8 @@ owner's yes. When no session uses a device, do the following:
    ```
 
 3. Remove `AGENT_DEVICE_DAEMON_BASE_URL` under `[shell_environment_policy.set]`
-   from `~/.codex/config.toml`, keeping the other keys.
+   from `~/.codex/config.toml`, keeping the other keys. The owner does this step
+   by hand, because the file holds private values that an agent's tools would
+   record. First
+   [stop Codex and back up the file](./install-command.md#pause-writers-and-back-up).
 4. Apply the reverted configuration, and restart the running agent sessions.

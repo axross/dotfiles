@@ -201,7 +201,7 @@ This section covers a phone, agent-device's macOS and web targets, and a simulat
 or emulator that Simlock cannot lease. Nothing queues these targets, so ask the
 human first, every time. After a yes, do the following:
 
-1. Before any command below, look at the Xcode test device folders:
+1. Look at the Xcode test device folders before you run any command below:
 
    ```bash
    ls -ld ~/Library/Developer ~/Library/Developer/XCTestDevices ~/Library/Developer/XCTestDevices.agent-device-backup
