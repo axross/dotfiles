@@ -32,9 +32,9 @@ on 2026-12-24, ran to the end on a GitHub-hosted Ubuntu runner with the locked
 action versions. It prepared the diffs, read from the normal diff, posted its
 result, logged the read counts and sent its usage records, which
 [arrived in Grafana Cloud](https://github.com/axross/dotfiles/issues/153#issuecomment-8048114505).
-It did not try to read the whole-file diff. Only a
-[round of the earlier workflow](https://github.com/axross/dotfiles/actions/runs/51519489495)
-has shown that read.
+It made no `Read` call on the whole-file diff. Only rounds of the earlier
+workflow, such as [one on the same day](https://github.com/axross/dotfiles/actions/runs/51519489495),
+have shown that read.
 
 ## Workflow request and identity checks
 
@@ -285,8 +285,8 @@ The system prompt names the [two diffs](#prepared-diffs), outside the
 workspace. Claude Code's permission documentation says that a
 [bare tool name](https://code.claude.com/docs/en/permissions#allow-a-file-tool-outside-the-working-directories)
 in an allow rule covers paths outside the working directories, as of
-2026-12-23. A [round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51676759030)
-read from the normal diff there. `gh pr diff` stays allowed for a diff file that
+2026-12-23. A [round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51676759030),
+with Claude Code 2.1.345, read from the normal diff there. `gh pr diff` stays allowed for a diff file that
 cannot be read.
 Explicit denials cover Git, delegation, file editing, web tools, the plugin's
 extra `gh` commands, reads of `.git` and `/proc`, comment file bodies or
