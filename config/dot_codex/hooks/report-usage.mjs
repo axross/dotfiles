@@ -517,7 +517,7 @@ function compactionRecord(sessionId, state, item) {
   }
 }
 
-function folder(dir) {
+function listWithSizes(dir) {
   return list(dir).map(entry => {
     let found = entry
     let size = 0
@@ -542,7 +542,7 @@ async function skillRecord(ctx, sessionId, state, item) {
   const key = core.skillKey({ session: sessionId, thread, file: realPath, compactions })
   if (state.opened.includes(key)) return null
   state.opened = [...state.opened, key].slice(-core.OPENED_KEPT)
-  const totals = skill.fileKind === 'body' ? await core.referenceTotals(skill.skillDir, { list: folder }) : null
+  const totals = skill.fileKind === 'body' ? await core.referenceTotals(skill.skillDir, { list: listWithSizes }) : null
   return {
     key,
     writtenAt: item.writtenAt,
