@@ -313,7 +313,8 @@ machine at a time, under the machine's Codex case:
 4. Apply the other files as the machine's Codex case says, naming every listed
    target except `.agents/.skill-lock.json`. Leave
    [its verification](#apply-and-verify-the-other-files) for step 6 below, because
-   the lockfile stays open until then.
+   the lockfile stays open until then. In the changed case, [write and verify the
+   Codex config](#write-the-codex-config) here too, before step 5.
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
@@ -322,8 +323,9 @@ machine at a time, under the machine's Codex case:
    ask the maintainer to run it. A question about the Codex config's settings
    comes after this step.
 
-Record in run state each step of the switch as it finishes. When step 2 fails
-before any file of the change was applied, [go
+Record in run state each step of the switch as it finishes. When step 2 stops only
+on a 64-character folder hash, retry it as the install guide says instead of going
+back. When step 2 otherwise fails before any file of the change was applied, [go
 back](./ai-agents/install-skills.md#go-back) under the same confirmation, with
 `MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
 full apply had already brought the new files, do not go back: stop, keep what was

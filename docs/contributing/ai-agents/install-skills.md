@@ -750,7 +750,9 @@ when every entry in it matches that skill's entry, in name, source, commit and
 folder hash, in the lockfile being applied or in an earlier committed version of
 this machine's lockfile. The history in the managed checkout supplies those
 versions, so no run state is needed, and this also covers a step 2 or 4 that was
-cut off partway. Any other difference stops as drift. Set `skill_ref` or
+cut off partway. Any other difference stops as drift. That includes the
+64-character folder hash that [step 2](#run-the-switch) describes: a resumed run
+reports it, and the maintainer decides whether to run step 2 again. Set `skill_ref` or
 `$skillRef` to the commit being applied before judging it ahead of the update.
 
 ### Go back

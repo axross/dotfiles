@@ -40,16 +40,17 @@ change, under [post-merge application](../contributing/post-merge-application.md
 preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
 then [Compare immediately before apply](#compare-immediately-before-apply).
+
+Except on first setup, next run the comparison in [Switch a machine's global
+skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
+even if there is nothing to pull. When it finds a skill to install or remove, a
+single apply is not enough: the steps of the switch take the place of `chezmoi
+apply` below.
+
 Run `chezmoi apply` once in the private terminal, then follow
 [Verify before resuming writers](#verify-before-resuming-writers).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
 instead; its pre-pull check never applies configuration.
-
-Except on first setup, a single apply is not enough when the machine's installed
-skills differ from those recorded at the commit being applied, even if there is
-nothing to pull. [Switch the global
-skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills)
-with the apply then: its steps take the place of `chezmoi apply`.
 
 `managed` lists target paths. Confirm that only the [machine's deployment
 list](../profiles.md#deployed-files) appears, especially when adopting a source
