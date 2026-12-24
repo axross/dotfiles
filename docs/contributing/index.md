@@ -29,6 +29,6 @@ Browse the owning guides for the selected task:
 - [Testing and verification](./testing/index.md) — choose the checks a change owes, render each machine in a scratch home and debug a failing render.
 - [Agreement checks](./testing/agreement-checks.md), [mobile-device checks](./testing/mobile-device-checks.md) and [deployed guide checks](./testing/deployed-guide-checks.md) — combine the applicable routes selected for changed agreements or machine guides.
 - [Development agents](./ai-agents/index.md) — configure a coding agent, install the skill sets, check delegation and resume a run.
-- [Child sessions in Rex](./ai-agents/child-sessions.md) — name Rex sessions, tabs and panes (including shells), place children in separate tabs by default, and follow reporting and cleanup.
+- [Child sessions in Rex](./ai-agents/child-sessions.md) — name Rex sessions, tabs and panes (including shells), place children in separate tabs by default, follow reporting and cleanup, and find why a session compares its model with its task.
 - [Place and maintain documentation](./documentation.md#choose-the-owner) — choose a subject, a concept type and the owning page, and run the documentation check.
 - [Check an exception to an installed skill](../governance/skill-exceptions/index.md) — find a recorded departure from an installed rule.

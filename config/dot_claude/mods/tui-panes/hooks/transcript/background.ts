@@ -4,6 +4,7 @@ export type TaskRecord = TuiPanesNotice | { status: 'running'; tokens?: undefine
 
 const TASK_ID = /<task-id>([^<]+)<\/task-id>/
 const STATUS = /<status>([^<]+)<\/status>/
+const SUMMARY = /<summary>([\s\S]*?)<\/summary>/
 const AGENT_TOKENS = /<subagent_tokens>(\d+)<\/subagent_tokens>/
 
 export function backgroundTaskId(tool: string, output: unknown): string | undefined {
@@ -20,15 +21,34 @@ function noticeStatus(status: string): TuiPanesNoticeStatus {
   return status === 'killed' || status === 'stopped' ? 'stopped' : 'done'
 }
 
-/** a notification without a status, such as a monitor's event, ends no task. */
-export function taskNotice(text: string): (TuiPanesNotice & { taskId: string }) | undefined {
+// the engine escapes these three, and a later version may escape the quotes.
+function unescaped(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+/** what a notification's text says of its task. */
+export type TaskReport = {
+  taskId: string
+  /** absent on a notification that ends no task, such as a monitor's event. */
+  status?: TuiPanesNoticeStatus
+  tokens?: number
+  summary: string
+}
+
+export function taskReport(text: string): TaskReport | undefined {
   const taskId = TASK_ID.exec(text)?.[1]
+  if (taskId === undefined) return undefined
   const status = STATUS.exec(text)?.[1]
-  if (taskId === undefined || status === undefined) return undefined
   const tokens = AGENT_TOKENS.exec(text)?.[1]
   return {
     taskId,
-    status: noticeStatus(status),
+    ...(status !== undefined && { status: noticeStatus(status) }),
     ...(tokens !== undefined && { tokens: Number(tokens) }),
+    summary: unescaped(SUMMARY.exec(text)?.[1] ?? ''),
   }
 }

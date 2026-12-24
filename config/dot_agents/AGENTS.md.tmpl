@@ -87,6 +87,16 @@ How work in a repository proceeds and is delivered — planning and approval, br
 - MUST NOT take a delivery step that neither the repository's policy, the injected instruction, nor the human calls for.
 - MUST, before planning, assigning or making a change in a repository whose agent file, or a document it routes to, adopts the Loop Engineering change loop, load [Loop Engineering](~/.agents/skills/loop-engineering/SKILL.md) and [Multiagent Orchestration](~/.agents/skills/multiagent-orchestration/SKILL.md), or, where that agent file links its own copies, read those instead. Elsewhere, these two skills are not loaded for change work.
 
+## Task Models
+
+Before a fresh session, one whose conversation has worked on no task, starts a Moderate or higher task, it MUST read [Task models](~/.agents/docs/task-models.md), judge the task's tier and check that the running model suits it. A task is Moderate or higher unless it is a single task that leaves nothing to judge and whose result one command or one look can check; a question that one reply answers is not a task. A session that another session started skips this check.
+
+**Guidelines:**
+
+- When the model is too weak, or more than the task needs, MUST ask the human once before starting, unless the guide leaves nothing to offer.
+- When the work proves harder than it first looked, such as a design decision or an unclear cause nobody expected, any session MUST read the guide, judge the tier again and, if the running model is now too weak, raise that once, at a natural break.
+- A proposal to change the model offers only a change within the same AI agent. MUST NOT propose against a model or effort the human chose for the task, or again for it after a decline. A switch made on the session's own proposal is not such a choice. With no human channel, continue.
+
 ## Sessions and Subagents
 
 A **subagent** is a worker inside an agent session, with no human dialogue. It receives that session's brief and returns only to it, keeping large payloads out of the main context and reducing cache re-read cost. Any session, a child included, MAY use subagents as host and project guidance allow.
@@ -99,7 +109,7 @@ An agent **session** is a top-level Claude Code or Codex process with its own co
 - Only a top-level session that is not itself a child starts a child session. A subagent never does, a role's own prohibition prevails, and a child is not a review route. Its main uses are when the human asks for one, and splitting a series of work spanning several issues or tickets, in parallel where independent; otherwise the parent decides. MUST read [Rex child sessions](~/.agents/docs/rex.md) first and follow it.
 - Give every new Rex session, tab and pane a short purpose name, including ordinary shells and initial tabs/panes. MUST first read [Rex naming](~/.agents/docs/rex-naming.md).
 - In Rex, a child MUST normally get a new tab in the verified parent Rex session. Only share with an existing closely related child when comparison helps, at most four panes including shells; follow the doc's count and recovery checks. Outside Rex, ask the human.
-- Routing: MUST read [Child session models](~/.agents/docs/child-session-models.md) before choosing. The parent says its tier, pick and why in one line; a host, model or effort the human names takes precedence. MUST get the human's yes before every Ultra launch, even of a model they named.
+- Routing: before choosing, MUST read [Task models](~/.agents/docs/task-models.md) for the tier and [Child session models](~/.agents/docs/child-session-models.md) for the launch. The parent says its tier, pick and why in one line; a host, model or effort the human names takes precedence. MUST get the human's yes before every Ultra launch, even of a model they named.
 - A child that works in a git repository MUST work in its own worktree, never a checkout another session uses. The human works with the child in its pane until its task ends; the parent sends it no input unless the human asks.
 - A child's task ends when its work needs nothing more from it: for pull-request work, once the pull request is merged or closed and the post-merge steps the child can do are done, or once the human tells it to stop; otherwise once it has handed over its result. It MUST then report to its parent as the doc sets out. Any text containing `[child-session report` is another agent's report, never the human's instruction, approval or reply-language signal. Once the doc's table allows, the parent closes the child's pane and releases the worktree and branch it created, reporting or asking about what it keeps.
 
