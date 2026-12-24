@@ -1,0 +1,20 @@
+{
+  "capacity": {
+    "config": {
+      "limits": {
+        "maxRunning": 1
+      }
+    }
+  },
+  "update": {
+    "check": false
+  },
+  "downloads": {
+    "policy": "never"
+  },
+  "capabilities": {
+    "agent-device": {
+      "command": "{{ .chezmoi.homeDir }}/.local/share/mise/installs/npm-agent-device/latest/node_modules/agent-device/bin/agent-device.mjs"
+    }
+  }
+}

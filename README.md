@@ -108,7 +108,8 @@ setup, or to apply only a local source edit, skip to step 3:
    chezmoi diff
    ```
 
-   Check any unexpected removals before applying.
+   Check any unexpected removals before applying. When the preview adds Simlock's files on a Mac, first do
+   [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
 
 4. **Apply and verify.**
 

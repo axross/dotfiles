@@ -122,6 +122,10 @@ After that check, ask the maintainer one question for the merge. It names:
 - for each machine, any other commits the update would bring, listed by
   `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
 - the machines where Codex must be stopped first;
+- for a Mac whose apply first places Simlock's service file, that the next login
+  or restart loads that service;
+- as separate requests, which of installing Simlock's tool, loading, reloading or
+  restarting its service and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
 - for each machine that [switches its global skills](#switch-the-global-skills-with-the-change),
   every effect outside the standing delivery grant: installing and removing
@@ -143,7 +147,8 @@ delay, ask again before the backup.
 An instruction given after the merge to apply it to named machines, or to all of
 them, is the confirmation for the commit merged at that time. It replaces the
 question for what it covers. Ask only about what it did not cover, such as other
-commits the update would bring, stopping Codex or the skill effects: an
+commits the update would bring, stopping Codex, the Simlock
+points above or the skill effects: an
 instruction that does not name the skill effects does not cover them. An effect
 the maintainer leaves out is handed to them, and the run takes no step that
 depends on it until they report it done and the run has checked it.
@@ -365,7 +370,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, then continue at step 5, where every difference has to be
+   applies, do Simlock's checks that step 4 names before the apply that first
+   places its files on a Mac, then continue at step 5, where every difference has to be
    explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
@@ -431,7 +437,9 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. Then update to the confirmed
+   it until its owner reconciles the conflict. Before the apply that first places
+   Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
+   Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
 
    ```sh
@@ -549,6 +557,15 @@ run a second apply, scratch setup, seeded rejection or executable fixture agains
 a real home. A switch's apply of the lockfile is a step of the same application,
 not a second apply. Report any failure and leave the machine as it is; do not
 retry by overwriting local edits.
+
+An apply only places Simlock's service file and settings, but the next login or
+restart of the Mac loads a newly placed service file, as
+[the question before the apply](#confirm-before-applying) says. Installing its
+tool, loading or reloading the service, restarting it and preparing device
+models are separate operations in
+[Simlock on the Macs](../installation/simlock.md). The apply confirmation does
+not cover them: run one only with the maintainer's own yes, when no session uses
+a device.
 
 ### Apply when the merge leaves the Codex config unchanged
 
@@ -858,7 +875,8 @@ interrupted switch left, which the checks in [Update the managed
 checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
-merge starts managing it, as step 4 there says. With writers still paused, note
+merge starts managing it, and do Simlock's checks before its first apply, as step 4
+there says. With writers still paused, note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
 global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
@@ -925,7 +943,9 @@ chezmoi diff
 Stop unless the checkout is clean on `main` at the named commit and the
 maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
-preview shows. Then run `chezmoi init` if the run left it to do, continue at the
+preview shows. On a Mac, when this apply first places Simlock's files, do
+[its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
+Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply, or [the
 switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks
 above.

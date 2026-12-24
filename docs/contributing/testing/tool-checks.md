@@ -1,13 +1,14 @@
 ---
 type: "Procedure"
 title: "Tool checks"
-description: "Check rendered TOML, mise definitions, agent-device launchers and Git and SSH identity."
+description: "Check rendered TOML, mise definitions, agent-device launchers, the telemetry configuration, the Simlock configuration and Git and SSH identity."
 ---
 
 # Tool checks
 
 Contributors use this guide to check rendered TOML, mise definitions, agent-device
-launchers and Git and SSH identity.
+launchers, the telemetry configuration, the Simlock configuration and Git and SSH
+identity.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -69,8 +70,8 @@ and `rc` is mise's exit status when it failed and `jq`'s otherwise. On macOS and
 Linux the block prints a `Scratch directory:` line and then one configuration,
 the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine, `npm:agent-device` and `android-cli` for both Macs, and the two Windows
-tools, PowerShell and Python, only for `axpc`, then
+machine, `npm:agent-device`, `npm:simlock` and `android-cli` for both Macs, and the
+two Windows tools, PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
 configuration and `rc` is not 0. In Git Bash and other MINGW, MSYS or Cygwin
 shells the block does not run `config ls`: it names the PowerShell form and
@@ -187,9 +188,53 @@ rendered Node and CLI declarations with a bare install. Save resolved versions
 and inspect the actual executable launcher. Under a competing project Node
 require that the launcher runs the resolved latest Node and the project retains
 its own Node. Check installed CLI help against its versioned upstream contract.
-Keep this exact installation through device verification, then remove scratch
-resources. Do not apply candidate configuration or install into the real tool
+Remove scratch resources after the last check that uses them;
+[device exercises](./mobile-device-checks.md#exercise-the-guide) run through the
+Mac's installed Simlock and agent-device. Do not apply candidate configuration or install into the real tool
 store.
+
+## Simlock configuration
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+In each Mac's scratch home, check the service file, the settings and the start
+script. These commands start no daemon and no service:
+
+```bash
+plutil -lint "$check_home/Library/LaunchAgents/com.callstack.simlock.worker.plist"
+plutil -convert json -o - "$check_home/Library/LaunchAgents/com.callstack.simlock.worker.plist" | jq .
+jq . "$check_home/.simlock/config.json"
+node --check "$check_home/.config/simlock/daemon.mjs"
+```
+
+Read the printed paths. Each path under a home starts with the real home
+directory, because the templates use chezmoi's `homeDir`. A tool path goes
+through mise's `latest` link, except `JAVA_HOME`, which holds the Java version
+that the mise configuration pins. Neither file holds a token or an
+`AGENT_DEVICE_*` variable.
+
+Run the start script against a stand-in through a symlinked folder:
+
+```bash
+stand="$check_tmp/start-script"
+mkdir -p "$stand/real"
+printf '%s\n' 'import { pathToFileURL } from "node:url";' \
+  'console.log(import.meta.url === pathToFileURL(process.argv[1]).href, process.argv.length);' \
+  > "$stand/real/main.mjs"
+ln -s real "$stand/latest"
+node "$stand/latest/main.mjs"
+node "$check_home/.config/simlock/daemon.mjs" "$stand/latest/main.mjs"
+```
+
+The first `node` command prints `false 2`, which shows that the stand-in notices a
+symlinked path as Simlock's daemon does. The second `node` command prints `true 2`: the program
+runs by its real path and sees no extra argument.
+
+Simlock reads and validates both files, so after a change to either, compare the
+keys with the current Simlock package: the service keys with `plistFor` in
+`dist/ports/service/service-manager.js`, and the settings with the validators in
+`dist/core/config/`. An unknown settings key only logs a warning. These checks do
+not load the service or lease a device.
 
 ## Git and SSH identity
 

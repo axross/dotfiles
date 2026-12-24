@@ -18,6 +18,10 @@ configuration.winget
 {{ end }}
 {{ if not (or (eq .machine "axmb") (eq .machine "pbmb")) }}
 .agents/docs/mobile-devices.md
+# Simlock shares the simulators and emulators of the Macs.
+.config/simlock
+.simlock
+Library
 {{ end }}
 # agent usage telemetry runs on the private machines only.
 {{ if not (or (eq .machine "axmb") (eq .machine "axpc")) }}
