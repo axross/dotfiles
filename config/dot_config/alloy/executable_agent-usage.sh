@@ -17,14 +17,13 @@
 set -euo pipefail
 
 label=local.agent-usage-alloy
-# the issue job, which sends which sessions worked on which issue.
 tasks_label=local.agent-usage-tasks
 config="$HOME/.config/alloy/config.alloy"
 credential="$HOME/.config/alloy/grafana-cloud.json"
 tasks_script="$HOME/.config/alloy/agent-usage-tasks.mjs"
 agents="$HOME/Library/LaunchAgents"
 state="$HOME/.local/state/alloy"
-# mise's Node by its full path. "latest" stays the same path at every update.
+# mise's "latest" stays the same path at every update.
 node="$HOME/.local/share/mise/installs/node/latest/bin/node"
 alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy
 jq=/usr/bin/jq
@@ -56,7 +55,6 @@ require_ready() {
   [[ -f "$config" ]] || fail "$config is missing; apply the dotfiles first"
 }
 
-# each of the following takes a job's label.
 is_loaded() {
   launchctl print "$domain/$1" >/dev/null 2>&1
 }
@@ -81,7 +79,6 @@ unload() {
   fail "$1 is still loaded 10 seconds after launchctl bootout"
 }
 
-# everything is checked before the first job is touched.
 register() {
   require_ready
   local name jobs=("$label" "$tasks_label")
@@ -148,7 +145,6 @@ status() {
   fi
 }
 
-# the handlers that hook-add appends, in order, each with its event.
 hook_entries() {
   local repository usage
   repository="/bin/bash '$HOME/.codex/hooks/report-repository.sh'"

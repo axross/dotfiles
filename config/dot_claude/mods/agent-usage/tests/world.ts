@@ -1,5 +1,3 @@
-// the machine beneath the mod, answered from memory.
-
 import { mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
@@ -17,23 +15,17 @@ export type World = {
   clock: ReturnType<typeof mock.clock>
   files: Map<string, { text: string; mtimeMs: number }>
   sessionId: string
-  /** what `gh pr view` answers, and how long it takes. */
   pull: ProcessResult | 'fails'
   pullMs: number
-  /** how the next tool calls end. */
   outcome: Outcome
   runs: string[][]
-  /** every record that was posted, by its attributes. */
   sentRecords: Record[]
   urls: string[]
-  /** the attributes of the collector records that reached Claude Code. */
   loggedRecords: Array<{ [key: string]: unknown }>
   isAlloyDown: boolean
   isBroken: boolean
   agents: number
-  /** the subagents that are listed, with the folder each works in. */
   listedAgents: Array<{ id: string; cwd: string }>
-  /** what happens while a tool call runs. */
   during: () => Promise<unknown>
 }
 
@@ -150,16 +142,12 @@ export function world(on: On, { files = {} as { [path: string]: string }, path =
   return self
 }
 
-/** one model request starts. */
 export async function request($: Engine, self: World, agentId?: string): Promise<void> {
   const stream = $.turn.step({ turnId: 't', index: 0, model: 'haiku', messageCount: 1, agentId } as never)
-  for await (const _ of stream) {
-    // no chunks.
-  }
+  for await (const _ of stream) {}
   await self.clock.advance(1000)
 }
 
-/** logs the record of a request that took `ms` and was answered just now; its phase. */
 export async function answerRequest($: Engine, self: World, ms = 1000, agentId?: string): Promise<unknown> {
   return record($, self, 'api_request', {
     duration_ms: ms,
@@ -182,7 +170,6 @@ export async function record(
   return self.loggedRecords.at(-1)?.['plugin_attr.phase']
 }
 
-/** a tool call that succeeds, unless the world's outcome says otherwise. */
 export async function call($: Engine, tool: string, input: { [key: string]: unknown }) {
   return $.tool.call({ tool, ...input } as never)
 }

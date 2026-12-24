@@ -1,5 +1,4 @@
-// the mod's own part of the phase rule: what it watches and when. the rule
-// itself is tested in the repository's tests/agent-usage/core.test.mjs.
+// the phase rule itself is tested in the repository's tests/agent-usage/core.test.mjs.
 
 import { describe, expect, test } from 'claude-code/testing'
 
@@ -153,7 +152,6 @@ describe('the message after a delivery', () => {
     await deliver($, self)
     self.pullMs = 2000
     self.pull = { exitCode: 0, stdout: '{"state":"OPEN","mergedAt":null}' }
-    // the submit resolves although gh has not answered.
     await say($, self)
     await request($, self)
     expect(await record($, self, 'user_prompt')).toBe('delivery')

@@ -1,10 +1,5 @@
-// Codex usage hook: reads what a session's logs gained since the last run and
-// sends the local Alloy one record per model request, compaction and opened
-// skill file. Codex runs it on Stop, SubagentStop and SessionStart without
-// waiting, and on Interrupt and SessionEnd within three seconds.
-// docs/agent-usage-telemetry.md owns what it sends.
-//
-// a hook must not disturb the session: it prints nothing and always exits 0.
+// Codex's usage hook. a hook must not disturb the session, so it prints nothing
+// and always exits 0. docs/agent-usage-telemetry.md says what it sends.
 
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
@@ -81,7 +76,7 @@ function readJson(file) {
   }
 }
 
-/** whole or not at all: a stopped run never leaves half a file. */
+// renamed into place, so that a stopped run never leaves half a file.
 function writeJson(file, value) {
   const temporary = `${file}.${process.pid}.tmp`
   fs.writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 })
@@ -123,7 +118,6 @@ function isAlive(pid) {
   }
 }
 
-/** a lock whose process is gone is void at once. */
 function isStale(file) {
   const pid = Number(readText(file))
   if (!(pid > 0)) return ageMs(file) > BRIEF_LOCK_LIMIT_MS
@@ -170,7 +164,7 @@ function unlock(file) {
 
 process.on('exit', () => [...heldLocks].forEach(unlock))
 
-/** the time that a UUIDv7, such as a session or turn ID, was made at. */
+// Codex's session and turn IDs are UUIDv7, which start with their time in milliseconds.
 function uuidCreatedAt(id) {
   const match = /^([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(id ?? '')
   return match ? Number.parseInt(match[1] + match[2], 16) : null
@@ -193,7 +187,6 @@ function setup(event) {
   return {
     env,
     startedAt,
-    // when the run's budget is spent.
     expiredAt: startedAt + (WAITED_EVENTS.includes(event) ? SYNC_BUDGET_MS : ASYNC_BUDGET_MS),
     codexHome: process.env.CODEX_HOME || path.join(home, '.codex'),
     stateDir: path.join(stateRoot, 'agent-usage', 'codex'),
@@ -201,7 +194,6 @@ function setup(event) {
   }
 }
 
-/** when the hook first ran: usage from before it is never sent. */
 function installedAt(ctx, turnId) {
   const file = path.join(ctx.stateDir, 'installed')
   const notedAt = Number(readText(file))
@@ -213,10 +205,6 @@ function installedAt(ctx, turnId) {
   return firstRunAt
 }
 
-/**
- * a program's output, or null where it fails or does not answer in time: within
- * `timeoutMs`, and early enough to leave `reserveMs` of the run's budget.
- */
 function run(ctx, [program, ...args], { cwd, timeoutMs, reserveMs }) {
   const limitMs = Math.min(timeoutMs, ctx.expiredAt - reserveMs - Date.now())
   if (!program || limitMs <= 0) return null
@@ -260,7 +248,6 @@ function workingFolder() {
   }
 }
 
-/** how to look on PATH for a program that runs in `cwd`. */
 function searchFor(cwd, { isWindows }) {
   return { searchPath: process.env.PATH, workFolders: [cwd, workingFolder()], isWindows }
 }
@@ -296,11 +283,7 @@ function statOf(file) {
   }
 }
 
-/**
- * the session logs under day folders that may hold one written since
- * `writtenSinceAt`. no sizes: the list may be older than the lock under which a
- * log is read.
- */
+// no sizes: the list may be older than the lock under which a log is read.
 function listLogs(ctx, writtenSinceAt, namedPaths = []) {
   const found = new Map()
   const add = file => {
@@ -326,7 +309,6 @@ function listLogs(ctx, writtenSinceAt, namedPaths = []) {
   return [...found.values()]
 }
 
-/** the complete lines from byte `from`, each with the offset after it. */
 function* completeLines(file, from, step = CHUNK_BYTES) {
   const handle = fs.openSync(file, 'r')
   try {
@@ -353,7 +335,6 @@ function* completeLines(file, from, step = CHUNK_BYTES) {
   }
 }
 
-/** a log's thread, from its first line alone. */
 function firstEntry(file) {
   try {
     for (const [line] of completeLines(file, 0, FIRST_LINE_CHUNK_BYTES)) {
@@ -366,7 +347,6 @@ function firstEntry(file) {
   return null
 }
 
-/** whether a line ends right before byte `offset`, as one did where reading stopped. */
 function isLineEnd(file, offset) {
   const byte = Buffer.alloc(1)
   const handle = fs.openSync(file, 'r')
@@ -382,7 +362,6 @@ function isRewritten(file, size, log) {
   return log.offset > 0 && (size < log.offset || !isLineEnd(file, log.offset))
 }
 
-/** the session's logs that have grown, with the main thread's first. */
 function discover(state, sessionId, listing) {
   // an unknown log can be of this session only if it was written since the
   // last run, or since the session began.
@@ -407,17 +386,16 @@ function discover(state, sessionId, listing) {
   return grown.sort((one, other) => rank(one) - rank(other))
 }
 
-/** a started subagent's type. its log may be newer than the list being read from. */
 function agentTypeOf(ctx, state, threadId) {
   let meta = Object.values(state.logs).find(one => one.meta.threadId === threadId)?.meta
   if (!meta) {
+    // its log may be newer than the list being read from.
     const found = listLogs(ctx, uuidCreatedAt(threadId) ?? 0).find(({ name }) => name.endsWith(`-${threadId}.jsonl`))
     meta = found && firstEntry(found.file)
   }
   return meta?.agentType ?? null
 }
 
-/** one log entry into what the rules and the records need, each with its time. */
 async function readEntry(ctx, state, reading, entry) {
   const { log, items } = reading
   const payload = entry?.payload
@@ -538,7 +516,6 @@ function compactionRecord(sessionId, state, item) {
   }
 }
 
-/** a skill folder's entries, links followed. */
 function folder(dir) {
   return list(dir).map(entry => {
     let found = entry
@@ -553,7 +530,6 @@ function folder(dir) {
   })
 }
 
-/** a record of an opened skill file, once per thread and compaction. */
 async function skillRecord(ctx, sessionId, state, item) {
   const { meta } = item.log
   const thread = threadOf(meta) ?? ''
@@ -585,7 +561,6 @@ async function skillRecord(ctx, sessionId, state, item) {
   }
 }
 
-/** asks GitHub where the rules need it, before anything later is applied. */
 async function answerQuestion(ctx, state, cwd, countedSinceAt) {
   const question = core.pendingQuestion(state.rules)
   if (!question) return
@@ -642,12 +617,11 @@ function batches(records) {
   return bodies
 }
 
-/** the body to send now: as it was, unless a timestamp in it has grown too old. */
 function withFreshTimes(body) {
   const now = Date.now()
   const parsed = JSON.parse(body)
   const records = parsed.resourceLogs[0].scopeLogs[0].logRecords
-  if (records.every(record => now - core.stampedAt(record) <= SEND_AGE_LIMIT_MS)) return body
+  if (records.every(record => now - core.stampedAtMs(record) <= SEND_AGE_LIMIT_MS)) return body
   core.stampLogRecords(records, record => {
     const requestedAt = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
     return Math.max(requestedAt, now - STAMP_AGE_LIMIT_MS)
@@ -655,13 +629,13 @@ function withFreshTimes(body) {
   return JSON.stringify(parsed)
 }
 
-/** whether Alloy accepted the body. loopback, so no proxy. */
 function post(ctx, body) {
   const timeoutMs = Math.min(SEND_TIMEOUT_MS, ctx.expiredAt - Date.now())
   if (timeoutMs <= 0) return false
   return new Promise(resolve => {
     const options = {
       method: 'POST',
+      // to loopback, so through no proxy.
       agent: false,
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
       signal: AbortSignal.timeout(timeoutMs),
@@ -675,7 +649,6 @@ function post(ctx, body) {
   })
 }
 
-/** sends what waits in the state, dropping each batch only once accepted. */
 async function flush(ctx, state, file) {
   while (state.pending.length > 0) {
     let body
@@ -697,11 +670,6 @@ async function flush(ctx, state, file) {
   }
 }
 
-/**
- * saves what was read, with its records as batches, before any is sent. the
- * list of sent IDs keeps a fork's copy of another session's history out. false
- * where nothing was saved, so that the next run reads the same again.
- */
 async function commit(ctx, state, file, records) {
   state.scannedAt = ctx.startedAt
   if (records.length === 0) {
@@ -712,6 +680,7 @@ async function commit(ctx, state, file, records) {
   // what was read would be lost to this run, so it waits as long as it can.
   if (!(await lock(guard, ctx.expiredAt - SEND_RESERVE_MS - Date.now()))) return false
   try {
+    // the IDs sent before keep a fork's copy of another session's history out.
     const sentFile = path.join(ctx.stateDir, 'sent.json')
     const now = Date.now()
     const sentAtByKey = Object.fromEntries(Object.entries(readJson(sentFile) ?? {}).filter(([, sentAt]) => now - sentAt < KEPT_MS))
@@ -744,11 +713,8 @@ function isState(saved) {
   )
 }
 
-/**
- * a session's state. one that is empty, cut off, or of another shape or version
- * counts as none: its logs are read again, and sent.json keeps what was sent
- * from being sent twice.
- */
+// a state that cannot be used counts as none: its logs are read again, and
+// sent.json keeps what was sent from being sent twice.
 function loadState(file) {
   const saved = readJson(file)
   if (isState(saved)) return saved
@@ -775,7 +741,7 @@ function isSessionId(id) {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id)
 }
 
-/** other sessions that a killed or failed run left with something to send. */
+// other sessions that a killed or failed run left with something to send.
 async function catchUp(ctx, current, countedSinceAt) {
   const listing = listLogs(ctx, 0)
   const waitingIds = new Set()
@@ -824,7 +790,6 @@ async function main() {
   setTimeout(() => process.exit(0), Math.max(0, ctx.expiredAt - Date.now())).unref()
   fs.mkdirSync(ctx.stateDir, { recursive: true, mode: 0o700 })
   fs.chmodSync(ctx.stateDir, 0o700)
-  // usage from before this is never sent.
   const countedSinceAt = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY_MS)
 
   const session = payload.session_id

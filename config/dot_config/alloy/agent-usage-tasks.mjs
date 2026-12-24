@@ -1,8 +1,6 @@
-// the issue job of agent usage telemetry, which a LaunchAgent runs every 15
-// minutes on axmb. it reads with gh which session each of the account's issues
-// names, and sends the local Alloy every pair of issue and session that it has
-// seen in the last 14 days, so that an overwritten session is not forgotten.
-// an issue's title and text are never read.
+// the issue job of agent usage telemetry. an issue's session field is
+// overwritten when another session takes over, so the job keeps every pair of
+// issue and session that it has seen. it never reads an issue's title or text.
 
 import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -59,8 +57,7 @@ function isProgram(file) {
   }
 }
 
-// mise's gh by its full path, which no shim or PATH decides, else one in an
-// absolute folder of PATH.
+// mise's own gh comes first, so that no shim or PATH decides which one runs.
 function findGh() {
   const install = ghInstall({ home, isWindows: false });
   const names = existsSync(install) ? readdirSync(install) : [];
@@ -122,7 +119,7 @@ function writePairs(pairs) {
   renameSync(temporary, stateFile);
 }
 
-// one record for each pair, under the fields that Alloy accepts.
+// under the field names that config.alloy accepts.
 function payload(pairs, now) {
   const tasks = new Map();
   for (const pair of pairs) {

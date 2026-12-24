@@ -1,7 +1,4 @@
-"""check the Codex hook script, the owner scripts' commands and the issue job.
-
-the PowerShell versions run only when a PowerShell 7 path is given.
-"""
+"""the PowerShell versions run only when a PowerShell 7 path is given."""
 
 import datetime
 import json
@@ -21,8 +18,6 @@ HOOKS = os.path.join(REPO, "config/dot_codex/hooks")
 OWNER = os.path.join(REPO, "config/dot_config/alloy")
 ALLOY_JOB, TASKS_JOB = "local.agent-usage-alloy", "local.agent-usage-tasks"
 
-# the handlers that hook-add appends to each event, in order: the script each
-# runs, and everything about it but its command.
 REPOSITORY = ("report-repository", {"type": "command", "timeout": 5})
 BACKGROUND = ("report-usage", {"type": "command", "async": True})
 WAITED = ("report-usage", {"type": "command", "timeout": 3})
@@ -240,7 +235,6 @@ def check_hook_commands(work, label, command):
     original = read(path)
 
     def is_appended(groups, name):
-        """whether the groups are ours for the event, each with one handler."""
         if len(groups) != len(HANDLERS[name]):
             return False
         for group, (script, rest) in zip(groups, HANDLERS[name]):
@@ -357,7 +351,6 @@ def write(path, content, mode=0o644):
 
 
 def check_usage_command(command, home):
-    """run hooks.json's command as Codex does, with and without Node."""
     failures = []
     env = environment(home, 0)
     stdin = hook_input("Stop", "usage", "/never")
@@ -391,7 +384,6 @@ def check_wrapper():
     return [] if found == wanted else found
 
 
-# a stand-in for launchctl that keeps which jobs are loaded.
 LAUNCHCTL = """#!/bin/bash
 echo "$*" >>"$HOME/launchctl.calls"
 case "$1" in
@@ -405,7 +397,6 @@ esac
 
 
 def check_registration(work):
-    """"register" and its counterparts, without the real launchd."""
     failures = []
     if not os.access("/opt/homebrew/opt/grafana-alloy/bin/alloy", os.X_OK):
         return ["registration: needs Homebrew's grafana-alloy, which the owner script names"]
@@ -467,7 +458,6 @@ def check_registration(work):
     return failures
 
 
-# a stand-in for gh that answers the two searches from a file, a page at a time.
 GH = """#!/usr/bin/python3
 import json, os, sys
 home = os.environ["HOME"]
@@ -541,7 +531,6 @@ def check_issue_job(binary, work):
             failures.append("issue job: " + message)
 
     def run(answers, port=None):
-        """run the job once and return what it posted, or None."""
         write(os.path.join(home, "gh.json"), json.dumps(answers))
         before = len(receiver.snapshot())
         result = subprocess.run(
@@ -557,7 +546,6 @@ def check_issue_job(binary, work):
         return posted[0] if posted else None
 
     def records(post):
-        """the posted records, after a check of everything around them."""
         if post is None:
             return []
         path, _, body = post

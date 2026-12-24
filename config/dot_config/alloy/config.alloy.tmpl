@@ -299,9 +299,7 @@
 -}}
 
 {{- /*
-  tools of a GitHub connector, by the action of the gh command with the same
-  effect: pull requests and issues created, changed, commented, reviewed, made
-  ready or merged. any other tool stays mcp.call.
+  a GitHub connector's tool counts as the gh command with the same effect.
 */ -}}
 {{- $connector := list
   (list "github.pr.create" `create_pull_request`)
@@ -326,11 +324,6 @@
 {{- $model := `^[A-Za-z0-9._:\[\]-]{1,100}$` -}}
 {{- $phase := `^(?:planning_research|implementation|review|delivery)$` -}}
 
-{{- /*
-  the senders' events: the source event and the schema event. then the fields
-  that each event carries, under the schema's own names: name, pattern for text,
-  and the events that carry it. "timed" is every event but the issue job's.
-*/ -}}
 {{- $senderEvents := list
   (list "agent_usage.request" "usage.attributed")
   (list "agent_usage.compact" "context.compact")
@@ -997,9 +990,7 @@ otelcol.processor.transform "normalize" {
       `set(log.cache["program"], ExtractPatterns(log.cache["main"], "(?m)^[ \\t]*(?P<p>[^\\x01 \\t\\n]+)")["p"]) where log.cache["is_plain"] == true and log.cache["is_unchanged"] == true and log.cache["is_cut"] != true and log.cache["action"] == "other" and IsMatch(log.cache["main"], "(?m)^[ \\t]*[^\\x01 \\t\\n]")`,
       `set(log.attributes["program"], log.cache["program"]) where log.cache["program"] != nil and IsMatch(log.cache["program"], "^[A-Za-z0-9._][A-Za-z0-9._-]{0,31}$") and IsMatch(log.cache["program"], "[A-Za-z]")`,
 
-      // the senders' own events. each names the fields as the schema does, and
-      // only those listed for its event are read. the request and compaction
-      // events are Codex's; the others name their tool.
+      // the request and compaction events are Codex's; the others name their tool.
       `set(log.cache["sender_event"], log.cache["in"]["event.name"]) where log.cache["is_sender"] == true and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], "^agent_usage\\.(?:request|compact|skill_file|task)$")`,
       `set(log.cache["sender_agent"], log.cache["in"]["agent"]) where log.cache["sender_event"] != nil and (log.cache["in"]["agent"] == "codex" or log.cache["in"]["agent"] == "claude-code")`,
       `delete_key(log.cache, "sender_agent") where (log.cache["sender_event"] == "agent_usage.request" or log.cache["sender_event"] == "agent_usage.compact") and log.cache["sender_agent"] != "codex"`,

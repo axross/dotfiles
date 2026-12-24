@@ -1,5 +1,4 @@
-// makes the Codex hook and the Claude Code mod post their own records, from
-// synthetic input, for run.py to pass through Alloy:
+// run as:
 //   node senders.mjs <rendered hook folder> <rendered mod hooks folder> <empty folder>
 // HOME and AGENT_USAGE_PORT come from the caller.
 
@@ -21,7 +20,6 @@ function write(file, text) {
 write(path.join(skill, 'SKILL.md'), 'the body')
 write(path.join(skill, 'references/detail.md'), 'a reference')
 
-/** one thread's log: a command that opens the skill, requests and a compaction. */
 function sessionLog(id, thread, source, startedAt) {
   let clockAt = startedAt
   const line = (type, payload) => JSON.stringify({ timestamp: new Date((clockAt += 1000)).toISOString(), ordinal: clockAt - startedAt, type, payload })
@@ -60,7 +58,6 @@ async function runHook() {
   })
 }
 
-/** as much of the engine as a skill file's record needs, over the real disk. */
 function engine() {
   const stat = async file => {
     const found = fs.statSync(file)

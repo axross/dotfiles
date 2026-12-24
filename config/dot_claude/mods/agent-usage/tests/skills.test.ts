@@ -106,7 +106,6 @@ describe('skill files', () => {
 
   test("a preload counts for the subagent's first request", async ($, on) => {
     const self = world(on, { files: FILES })
-    // the main conversation has made a request before.
     await request($, self)
     await $.agent.spawn({ subagentType: 'implementer', prompt: 'p', description: 'd' } as never)
     await prompt($, 'a', `${DIR}/SKILL.md`)

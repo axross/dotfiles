@@ -38,7 +38,6 @@ Set-StrictMode -Version Latest
 $taskName = 'agent-usage-alloy'
 $config = Join-Path $HOME '.config' 'alloy' 'config.alloy'
 $credential = Join-Path $HOME '.config' 'alloy' 'grafana-cloud.json'
-# what Codex runs for usage; it runs mise's Node.
 $usageHook = Join-Path $HOME '.config' 'alloy' 'report-usage.cmd'
 
 function Assert-Credential {
@@ -179,7 +178,6 @@ function Write-Status {
     Write-ServiceState
 }
 
-# the handlers that hook-add appends, in order, each with its event.
 function Get-HookEntry {
     $script = Join-Path $HOME '.codex' 'hooks' 'report-repository.ps1'
     $systemRoot = $env:SystemRoot ?? 'C:\Windows'
@@ -196,9 +194,8 @@ function Get-HookEntry {
     }
 }
 
-# add our handlers to hooks.json, or remove them. other entries stay as they are,
-# and the previous file is kept next to it. appending after existing entries
-# keeps the positions that Codex's hook trust is keyed by.
+# appending after existing entries keeps the positions that Codex's hook trust is
+# keyed by.
 function Edit-Hooks([switch] $Remove) {
     $file = if ($Path) { $Path } else {
         Join-Path ($env:CODEX_HOME ?? (Join-Path $HOME '.codex')) 'hooks.json'

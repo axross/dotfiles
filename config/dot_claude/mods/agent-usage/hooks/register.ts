@@ -1,7 +1,5 @@
-// adds the phase of the work to each collector record and reports the skill
-// files that are opened. the rules are core.mjs's; this file only watches and
-// sends. nothing here may stop, delay or change what Claude Code does, so each
-// part keeps its own errors.
+// nothing here may stop, delay or change what Claude Code does, so each part
+// keeps its own errors.
 
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -23,9 +21,7 @@ const STATE_VERSION = 2
 type Saved = State & { version: number; compactions: Record<string, number>; opened: string[] }
 type Session = { id: string; saved: Saved }
 type Machine = Environment & { stateDir: string; port: string | undefined }
-/** the phase at one moment, and the question then open. */
 type Noted = { phase: Phase; questionId?: number }
-/** one model request: when it started, and what was noted then. */
 type Step = Noted & { sentAt: number }
 type Opened = {
   path: string
@@ -41,14 +37,11 @@ let session: { id: string; promise: Promise<Session> } | undefined
 let writeQueue = Promise.resolve()
 let sendQueue = Promise.resolve()
 const steps = new Map<string, Step[]>()
-/** what was noted when each tool call started, by its ID. */
 const calls = new Map<string, Noted>()
 const answers = new Map<number, Phase>()
 /** Skill tool calls in flight, to know whose skill is being loaded. */
 const loadingSkills: Array<{ skill: string; thread: string | undefined }> = []
-/** skill files loaded before their subagent made its first request. */
 const preloadedPaths: string[] = []
-/** the slash command that a person just sent. */
 let typedCommand: string | undefined
 const outbox: Opened[] = []
 const repositories = new Map<string, string>()
@@ -71,7 +64,6 @@ async function readMachine($: EngineInterface): Promise<Machine> {
 }
 
 function onMachine($: EngineInterface): Promise<Machine> {
-  // a failed read is tried again the next time.
   machine ??= readMachine($).catch(error => {
     machine = undefined
     throw error
@@ -95,7 +87,6 @@ function isRecord(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** a state file's text as the state it holds; it throws where it holds none. */
 function restoreState(text: string): Saved {
   const parsed = JSON.parse(text) as Partial<Saved>
   const saved: Saved = { ...freshState(), ...parsed }
@@ -120,7 +111,7 @@ async function load($: EngineInterface, id: string): Promise<Session> {
   }
 }
 
-/** the session in progress; `/clear` and a resume go on under another ID. */
+// `/clear` and a resume go on under another session ID.
 async function current($: EngineInterface): Promise<Session> {
   const id = await $.session.id()
   if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('unexpected session id')
@@ -168,7 +159,6 @@ async function firstProgram($: EngineInterface, candidates: string[]): Promise<s
   return undefined
 }
 
-/** how to look on PATH for a program that runs in `cwd`. */
 async function searchFor($: EngineInterface, cwd: string): Promise<Search> {
   const { isWindows } = await onMachine($)
   // windows spells it `Path`, and the host may not fold the case.
@@ -270,7 +260,6 @@ async function recordPhase(
   return step ? settledPhase(step) : phase
 }
 
-/** queues a `skill_file` record where `path` is one, once per thread and compaction. */
 async function open($: EngineInterface, path: string, thread: string | undefined): Promise<void> {
   const env = await onMachine($)
   const file = core.normalizePath(path, env.isWindows)
@@ -315,7 +304,6 @@ async function folder($: EngineInterface, dir: string): Promise<core.FolderEntry
   const entries = await $.fs.list(dir)
   return Promise.all(
     entries.map(async entry => {
-      // a link is what it leads to.
       const target = entry.isLink ? await $.fs.stat(`${dir}/${entry.name}`).catch(() => entry) : entry
       return { name: entry.name, kind: target.kind === 'dir' ? ('dir' as const) : ('file' as const), size: target.size }
     }),
@@ -338,7 +326,6 @@ async function repository($: EngineInterface, cwd: string): Promise<string> {
   return name
 }
 
-/** sends what waits. a record that Alloy does not take is lost. */
 async function drain($: EngineInterface): Promise<void> {
   for (let next = outbox.shift(); next; next = outbox.shift()) {
     try {
@@ -386,7 +373,7 @@ function isSameSkill(one: string, other: string): boolean {
   return one === other || one.endsWith(`:${other}`) || other.endsWith(`:${one}`)
 }
 
-/** where a call runs: a subagent may work in a folder of its own. */
+// a subagent may work in a folder of its own.
 async function folderOf($: EngineInterface, agentId: string | undefined): Promise<string> {
   if (agentId !== undefined) {
     const agents = await $.agent.list().catch(() => [])
@@ -398,7 +385,6 @@ async function folderOf($: EngineInterface, agentId: string | undefined): Promis
 
 type Answer = { deny?: string; isError?: boolean; result?: unknown; text?: string }
 
-/** what a finished tool call means for the phase and the skills. */
 async function observe(
   $: EngineInterface,
   call: { tool: string; agentId?: string },

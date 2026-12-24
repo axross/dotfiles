@@ -1,7 +1,6 @@
-// the rules of the agent usage records, shared by the Claude Code mod and the
-// Codex hook: no imports and no I/O, so whatever looks at a disk is passed in.
-// chezmoi reads this file as a template, so it never holds two opening braces
-// in a row.
+// no imports and no I/O: the mod's host and Node both run this file, so
+// whatever looks at a disk is passed in. chezmoi reads it as a template, so it
+// never holds two opening braces in a row.
 
 export const PHASES = ['planning_research', 'implementation', 'review', 'delivery']
 
@@ -12,7 +11,6 @@ export function initialState() {
   return { phase: PLANNING, delivery: null, question: null, questionCount: 0, threads: {} }
 }
 
-/** the phase a thread's requests belong to; no thread is the main conversation. */
 export function phaseOf(state, thread) {
   if (thread && Object.hasOwn(state.threads, thread)) return state.threads[thread]
   return state.phase
@@ -24,12 +22,6 @@ export function pendingQuestion(state) {
   return question ? { id: question.id, sentAt: question.sentAt, pr: question.pr } : null
 }
 
-/**
- * the next state. events: change, subagent_task {thread, agentType},
- * pr_create {isDraft, pr}, pr_ready {pr}, pr_merge {pr}, pr_read, message {occurredAt},
- * merge_answer {id, isMerged: true | false | null}, clear. `thread` names a
- * subagent. any other event leaves the state as it is.
- */
 export function step(state, event) {
   if (event.type === 'clear') return initialState()
   if (event.type === 'message') return afterMessage(state, event)
@@ -42,13 +34,11 @@ export function step(state, event) {
 }
 
 function afterMessage(state, event) {
-  // the message after the one that is still being asked about.
   if (state.question) return { ...state, phase: PLANNING, delivery: null, question: null }
   if (!state.delivery) return state
   if (!state.delivery.shouldAsk) return { ...state, phase: PLANNING, delivery: null }
   const id = state.questionCount + 1
   const question = { id, sentAt: event.occurredAt, pr: state.delivery.pr, threads: state.threads, laterEvents: [] }
-  // delivery goes on until GitHub has answered.
   return { ...state, phase: 'delivery', delivery: null, questionCount: id, question }
 }
 
@@ -63,7 +53,6 @@ function afterAnswer(state, event) {
     question: null,
     threads: question.threads,
   }
-  // what happened while GitHub was asked counts from the answer's phase.
   return question.laterEvents.reduce(advance, base)
 }
 
@@ -113,7 +102,6 @@ const MACHINE_MARKERS = [
 
 const PERSON_ORIGINS = ['composer', 'bridge', 'sdk', 'auto-continuation', 'slack-ping', 'unclassified']
 
-/** whether a submitted message is a person's. the text is only compared. */
 export function isPersonMessage({ text = '', origin, isMeta } = {}) {
   if (isMeta) return false
   if (origin) {
@@ -145,7 +133,6 @@ function isAbsolute(path) {
   return /^(?:[A-Za-z]:)?\//.test(path)
 }
 
-/** `path` seen from `dir`, or null where the text cannot settle it. */
 function resolvePath(dir, path, isWindows = false) {
   const text = normalizePath(path, isWindows)
   if (isAbsolute(text)) return text
@@ -158,10 +145,6 @@ function isWithin(path, dir, isWindows) {
   return fold(path) === fold(dir) || fold(path).startsWith(`${fold(dir).replace(/\/$/, '')}/`)
 }
 
-/**
- * what the rules need to know of the machine. `temporary` takes the values of
- * TMPDIR or TEMP; `claudeHome` and `codexHome` override the usual folders.
- */
 export function environment({ home = '', isWindows = false, temporary = [], claudeHome, codexHome } = {}) {
   const clean = path => normalizePath(path, isWindows)
   const base = home ? clean(home) : ''
@@ -196,10 +179,6 @@ function parentsOf(path) {
   return found
 }
 
-/**
- * whether an edit of `path` is a change: inside a Git work tree, outside
- * temporary and agent-memory folders. `exists` may answer with a promise.
- */
 async function isWorkFile(path, { exists, env, isDir = false }) {
   if (!path || !isAbsolute(path)) return false
   if (env.temporary.some(dir => isWithin(path, dir, env.isWindows))) return false
@@ -212,10 +191,6 @@ async function isWorkFile(path, { exists, env, isDir = false }) {
 
 const OPERATORS = ['&>>', '<<<', '<<-', '&&', '||', ';;', '|&', '&>', '>>', '>|', '>&', '<<', '<&', '<>', ';', '&', '|', '(', ')', '<', '>']
 
-/**
- * words and operators of `source` from `from`. `isNested` stops at the `)` that
- * closes a substitution.
- */
 function tokenize(source, from, isPowershell, home, isNested = false) {
   const tokens = []
   const heredocs = []
@@ -251,7 +226,6 @@ function tokenize(source, from, isPowershell, home, isNested = false) {
     // `$(` runs commands, unlike `<(` as read here and the arithmetic `$((`.
     if (source[start - 2] === '$' && source[start] !== '(') (word.commands ??= []).push(inner.tokens)
   }
-  // a variable after `$`: only the home directory is known.
   const variable = () => {
     const rest = source.slice(at + 1)
     const homeVariable = isPowershell
@@ -435,7 +409,6 @@ const SEPARATORS = [';', '\n', '&', ';;']
 const JOINS = ['&&', '||', '|', '|&']
 const REDIRECTS = ['>', '>>', '>|', '&>', '&>>', '<>', '>&', '<', '<<', '<<-', '<<<', '<&']
 
-/** the simple commands of a script, with the groups around them. */
 function commandsOf(tokens) {
   const items = []
   let command = null
@@ -448,7 +421,6 @@ function commandsOf(tokens) {
   for (let at = 0; at < tokens.length; at += 1) {
     const token = tokens[at]
     if (token.type === 'word') {
-      // the braces of a POSIX group are words to the tokenizer.
       if (!command && !token.isQuoted && (token.value === '{' || token.value === '}')) {
         items.push({ group: token.value, join })
         join = null
@@ -496,8 +468,7 @@ function judge(items, isPowershell) {
     if (list.at(-1)?.next === '&') list.forEach(command => (command.isDoubtful = true))
     list = []
   }
-  // the groups that are open, each with whether its commands may not run.
-  const openGroups = []
+  const groupSkips = []
   let control = 0
   for (const [at, item] of items.entries()) {
     if (item.group === '(' || item.group === '{') {
@@ -510,8 +481,8 @@ function judge(items, isPowershell) {
       // `if`, a loop or a pipeline; `if ($?)` is its `&&`.
       const isFunction = item.group === '{' && items[at - 1]?.group === ')' && items[at - 2]?.group === '('
       const isBlock = isPowershell && item.group === '{' && !isSuccessBlock(items, at)
-      openGroups.push(item.join === '||' || isFunction || isBlock)
-    } else if (item.group) openGroups.pop()
+      groupSkips.push(item.join === '||' || isFunction || isBlock)
+    } else if (item.group) groupSkips.pop()
     if (item.group) continue
 
     if (!['&&', '||', '|', '|&'].includes(item.join)) close()
@@ -525,13 +496,12 @@ function judge(items, isPowershell) {
       if (control > 0) item.isSkipped = true
       if (['fi', 'done', 'esac'].includes(head)) control -= 1
     }
-    if (head === '!' || head === 'function' || openGroups.includes(true)) item.isSkipped = true
+    if (head === '!' || head === 'function' || groupSkips.includes(true)) item.isSkipped = true
     list.push(item)
   }
   close()
 }
 
-/** whether the group that opens at `from` ends the script. */
 function isExitGroup(items, from) {
   let depth = 0
   for (const item of items.slice(from)) {
@@ -544,7 +514,6 @@ function isExitGroup(items, from) {
   return false
 }
 
-/** whether `if ($?) {` comes right before `at`. */
 function isSuccessBlock(items, at) {
   const [test, open, value, close] = items.slice(at - 4, at)
   return at >= 4 && test.words?.[0]?.value.toLowerCase() === 'if' && open.group === '(' && value.words?.[0]?.value === '$?' && close.group === ')'
@@ -556,7 +525,6 @@ function commandName(value, isPowershell) {
   return name.toLowerCase().replace(/\.(?:exe|cmd|ps1)$/, '')
 }
 
-/** the words without what only wraps the command: assignments, `env`, `timeout`. */
 function unwrap(words, isPowershell) {
   let rest = words
   let dir
@@ -601,7 +569,6 @@ function unwrap(words, isPowershell) {
   }
 }
 
-/** splits arguments into operands and flags; `valued` flags take the next word. */
 function parseArguments(args, valued = [], isPowershell = false) {
   const operands = []
   const flags = new Map()
@@ -620,7 +587,6 @@ function parseArguments(args, valued = [], isPowershell = false) {
         flags.set(key, args[at + 1] ?? null)
         at += 1
       } else if (!isPowershell && /^-[A-Za-z]{2,}$/.test(value)) {
-        // a cluster of short flags; the last may take the next word.
         for (const letter of value.slice(1)) flags.set(`-${letter}`, null)
         const last = `-${value.at(-1)}`
         if (valued.includes(last)) {
@@ -655,9 +621,9 @@ const READERS = {
 const POWERSHELL_ALIASES = { gc: 'get-content', cat: 'get-content', type: 'get-content', sc: 'set-content', ac: 'add-content', tee: 'tee-object', sl: 'set-location', cd: 'set-location', chdir: 'set-location', pushd: 'push-location', popd: 'pop-location' }
 const WRITERS = ['set-content', 'add-content', 'out-file', 'tee-object']
 
-/** the operands of a `sed`, with BSD's separate empty suffix left out. */
 function sedOperands(args) {
   const isInPlace = args.some(word => /^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
+  // BSD's `sed -i ''` passes the empty suffix as a word of its own.
   const at = args.findIndex(word => /^-[A-Za-z]*i$/.test(word.value))
   const joined = at >= 0 && args[at + 1]?.value === '' ? args.toSpliced(at + 1, 1) : args
   // `-i.bak` and `-ni` hold no other value, so they go whole.
@@ -716,7 +682,6 @@ function prune(object) {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined))
 }
 
-/** git's subcommand, with the directory that its global options move it to. */
 function gitCommand(args, dir, isWindows) {
   let at = 0
   let here = dir
@@ -732,12 +697,8 @@ function gitCommand(args, dir, isWindows) {
 }
 
 /**
- * what a script does that the rules need, in order:
- * `{ op: 'commit' }`, `{ op: 'write', path, isDir }`, `{ op: 'open', path }`,
- * `{ op: 'pr_create', isDraft, pr }` and `pr_ready`, `pr_merge`, `pr_read`.
- * changes and pull requests are those that the script's success proves, and
- * `isUnproven` marks one that needs the output to show it too; files opened are
- * those of commands that certainly ran. the rest is left out.
+ * apart from files opened, an action holds only where the script succeeded, and
+ * an `isUnproven` one only where the output shows it too.
  */
 export function shellActions(script, { shell = 'posix', cwd, env = environment() } = {}) {
   const isPowershell = shell === 'powershell'
@@ -745,10 +706,6 @@ export function shellActions(script, { shell = 'posix', cwd, env = environment()
   return tokenActions(tokens, cwd ? normalizePath(cwd, env.isWindows) : null, { isPowershell, env })
 }
 
-/**
- * `shellActions` of a script's tokens, run in `from`. `isProven` is that the
- * success of these commands is the whole script's.
- */
 function tokenActions(tokens, from, { isPowershell, env, isProven = true }) {
   const isWindows = env.isWindows
   const items = commandsOf(tokens)
@@ -868,7 +825,6 @@ function tokenActions(tokens, from, { isPowershell, env, isProven = true }) {
 
 const PULL_URL = /https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/\d+/
 
-/** the pull request that a command or a call named, preferring its URL. */
 function pullRef(pr, output) {
   const text = String(output ?? '')
   const named = /(?:^|[\s(])([\w.-]+\/[\w.-]+)#(\d+)(?![\w#])/.exec(text)
@@ -878,14 +834,12 @@ function pullRef(pr, output) {
   return pr ?? {}
 }
 
-/** gh's arguments that ask GitHub about `pr`; run it in `pr.dir` where that is set. */
 export function pullViewArgs(pr = {}) {
   const target = pr.target && !String(pr.target).startsWith('-') ? [String(pr.target)] : []
   const repo = pr.repo && !String(pr.repo).startsWith('-') ? ['--repo', String(pr.repo)] : []
   return ['pr', 'view', ...target, ...repo, '--json', 'state,mergedAt']
 }
 
-/** where mise keeps the gh that it installed. */
 export function ghInstall({ home, isWindows }, localAppData) {
   const data = isWindows ? localAppData || `${home}/AppData/Local` : `${home}/.local/share`
   return `${data}/mise/installs/gh/latest`
@@ -897,11 +851,7 @@ function isInWorkFolder(folder, work, isWindows) {
   return isWithin(folder, work, isWindows) && (folder.length === work.length || !/^(?:[A-Za-z]:)?\/$/.test(work))
 }
 
-/**
- * where `program` may be on `searchPath`, in its order. only an absolute entry
- * outside the working folders counts, so that a repository cannot supply the
- * program that reads it.
- */
+// a relative entry, or one in a working folder, could be the repository's own.
 export function pathCandidates(program, { searchPath = '', workFolders, isWindows }) {
   const absolute = isWindows ? /^(?:[A-Za-z]:[\\/]|\\\\)/ : /^\//
   const works = workFolders.filter(Boolean).map(folder => normalizePath(folder, isWindows))
@@ -913,18 +863,13 @@ export function pathCandidates(program, { searchPath = '', workFolders, isWindow
     .map(entry => `${entry.replace(isWindows ? /[\\/]+$/ : /\/+$/, '')}/${program}${isWindows ? '.exe' : ''}`)
 }
 
-/**
- * where gh's program may be: in mise's `install`, given the names in that
- * folder, then on PATH as `search` gives it. macOS's release archive keeps a
- * folder of its own inside the install.
- */
 export function ghCandidates(install, names, search) {
   const program = search.isWindows ? 'gh.exe' : 'gh'
+  // macOS's release archive keeps a folder of its own inside the install.
   const installed = ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/${program}`)
   return [...installed, ...pathCandidates('gh', search)]
 }
 
-/** from gh's answer: whether merged before `sentAt` (milliseconds); null where it says nothing. */
 export function isMergedBefore(stdout, sentAt) {
   try {
     const { state, mergedAt } = JSON.parse(stdout)
@@ -946,14 +891,12 @@ export const CONNECTOR_WRITES = {
 const CONNECTOR_DIFFS = ['get_pr_diff', 'fetch_pr_patch', 'get_pull_request_diff', 'get_pull_request_files']
 const CONNECTOR_MAY_DIFF = ['fetch_pr', 'get_pr_info']
 
-/** the GitHub tool of a connector call, or null for any other server's. */
 function githubTool(server, tool) {
   const [prefix, ...rest] = String(tool).split('.')
   if (prefix === 'github' && rest.length > 0) return rest.join('.')
   return /github/i.test(server) ? String(tool) : null
 }
 
-/** the events of a connector call that succeeded; `output` is what it answered. */
 function connectorEvents({ server, tool, args = {}, output = '', isOk = true }) {
   const name = githubTool(server, tool)
   if (!isOk || !name) return []
@@ -983,24 +926,19 @@ function connectorEvents({ server, tool, args = {}, output = '', isOk = true }) 
   return []
 }
 
-/** whether the output shows that a command, whose status the script hides, succeeded. */
-function isShown(op, output) {
+function isSuccessShown(op, output) {
   // gh prints nothing for a merge outside a terminal.
   const signs = { commit: /^\[[^\]\n]* [0-9a-f]{7,40}\] /m, pr_create: PULL_URL, pr_ready: /is marked as "ready for review"/ }
   return signs[op]?.test(output) ?? false
 }
 
-/**
- * the events of a shell script. `isOk` is that it succeeded and `hasRun` that
- * it ran at all; `output` is what it printed. `skill_open {path}` names a file
- * that a reader opened, a skill's or not.
- */
 export async function shellEvents(script, { shell, cwd, env, exists, isOk = true, hasRun = isOk, output = '' }) {
   const events = []
   for (const action of shellActions(script, { shell, cwd, env })) {
     if (action.op === 'open') {
+      // any file that a reader opened, a skill's or not.
       if (hasRun) events.push({ type: 'skill_open', path: action.path })
-    } else if (!isOk || (action.isUnproven && !isShown(action.op, output))) continue
+    } else if (!isOk || (action.isUnproven && !isSuccessShown(action.op, output))) continue
     else if (action.op === 'commit') events.push({ type: 'change' })
     else if (action.op === 'write') {
       if (await isWorkFile(action.path, { exists, env, isDir: action.isDir })) events.push({ type: 'change' })
@@ -1014,11 +952,6 @@ export async function shellEvents(script, { shell, cwd, env, exists, isOk = true
 
 const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
-/**
- * Claude Code's adapter: a finished tool call to events. `call` is
- * `{ tool, input, isOk, hasRun, output, agentId }`. subagents and messages are not
- * tool calls; their events are made where the mod sees them.
- */
 export async function claudeToolEvents(call, { cwd, env, exists }) {
   const { tool, input = {}, isOk = true, hasRun = isOk, output = '' } = call
   let events = []
@@ -1039,7 +972,6 @@ export async function claudeToolEvents(call, { cwd, env, exists }) {
   return call.agentId ? events.map(event => ({ ...event, thread: call.agentId })) : events
 }
 
-/** a Codex log's thread, from the payload of its first `session_meta` entry. */
 export function codexThreadMeta(payload = {}) {
   const subagent = payload.source?.subagent
   let origin = 'main'
@@ -1081,7 +1013,7 @@ function textOf(content) {
   return (content ?? []).map(part => part?.text ?? '').join('')
 }
 
-/** a folder or file as a log names it: a path, or a `file://` URL, as a command's folder is. */
+// Codex's log names a command's folder as a `file://` URL.
 export function codexPath(value) {
   if (!String(value ?? '').startsWith('file://')) return value
   const url = new URL(value)
@@ -1090,10 +1022,8 @@ export function codexPath(value) {
 }
 
 /**
- * Codex's adapter: one log entry to events, each with `occurredAt` in milliseconds and,
- * outside the main thread, `thread`. merge the entries of a session's logs by
- * time before applying them. `calls` is a plain object that the caller keeps
- * per log, and `agentTypeOf` gives a subagent's type from its own log.
+ * `calls` is a plain object that the caller keeps per log. the events of a
+ * session's logs are merged by `occurredAt` before they are applied.
  */
 export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf }) {
   if (isCodexInherited(entry, meta)) return []
@@ -1168,10 +1098,6 @@ async function isSkillRoot(parts, at, { exists, env }) {
   return (await exists(`${holder}/.claude-plugin/plugin.json`)) || (await exists(`${holder}/.codex-plugin/plugin.json`))
 }
 
-/**
- * `{ skillName, fileKind, fileName, skillDir }` for an absolute path of a
- * skill's Markdown file that exists, else null.
- */
 export async function classifySkillFile(path, { exists, env }) {
   if (!path || !isAbsolute(path) || !/\.md$/i.test(path)) return null
   const parts = path.split('/')
@@ -1194,10 +1120,7 @@ export async function classifySkillFile(path, { exists, env }) {
 
 const REFERENCE_DEPTH = 5
 
-/**
- * the skill's reference files in total. `list` gives a folder's entries as
- * `{ name, kind: 'file' | 'dir', size }`, links followed.
- */
+/** `list` follows links. */
 export async function referenceTotals(skillDir, { list }) {
   let count = 0
   let bytes = 0
@@ -1217,7 +1140,7 @@ export async function referenceTotals(skillDir, { list }) {
   return { count, bytes }
 }
 
-/** a short, stable ID for what the parts name; no path leaves through it. */
+// hashed, so that no path leaves the machine in an ID.
 function hashId(...parts) {
   const text = JSON.stringify(parts)
   // the seeds and multipliers are the public cyrb53 string hash's; the hash only
@@ -1234,12 +1157,10 @@ function hashId(...parts) {
   return [second, first].map(half => (half >>> 0).toString(16).padStart(8, '0')).join('')
 }
 
-/** one thread, one file, between two compactions: counted once. */
 export function skillKey({ session, thread, file, compactions = 0 }) {
   return `skill:${hashId(session, thread, file, compactions)}`
 }
 
-/** the lowercased last segment of a remote URL without ".git"; "" for a local path. */
 export function repositoryName(remote) {
   const url = String(remote ?? '').trim().replace(/\/+$/, '')
   if (url === '' || /^(?:[/.~]|file:)/.test(url)) return ''
@@ -1250,27 +1171,21 @@ export function repositoryName(remote) {
 
 const NANOS_PER_MS = 1_000_000n
 
-/**
- * stamps each OTLP log record with `loggedAtOf(record, index)` in milliseconds,
- * those of one millisecond a nanosecond apart, as Loki may keep only one of two
- * alike.
- */
 export function stampLogRecords(logRecords, loggedAtOf) {
   const counts = new Map()
   for (const [index, record] of logRecords.entries()) {
     const loggedAt = Math.trunc(loggedAtOf(record, index))
+    // Loki may keep only one of two records that are alike.
     const nth = counts.get(loggedAt) ?? 0
     counts.set(loggedAt, nth + 1)
     record.timeUnixNano = String(BigInt(loggedAt) * NANOS_PER_MS + BigInt(nth))
   }
 }
 
-/** the time that an OTLP log record is stamped with, in milliseconds. */
-export function stampedAt(record) {
+export function stampedAtMs(record) {
   return Number(record.timeUnixNano) / Number(NANOS_PER_MS)
 }
 
-/** an OTLP attribute of each field that has a value. */
 function attributesOf(fields) {
   return Object.entries(fields)
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
@@ -1280,10 +1195,6 @@ function attributesOf(fields) {
     }))
 }
 
-/**
- * an OTLP/JSON log request of `records`, each `{ event, fields, loggedAt }`;
- * empty values are left out.
- */
 export function batchLogRequest(records) {
   const logRecords = records.map(({ event, fields }) => ({ timeUnixNano: '', attributes: attributesOf({ 'event.name': event, ...fields }) }))
   stampLogRecords(logRecords, (_, index) => records[index].loggedAt)
@@ -1291,15 +1202,12 @@ export function batchLogRequest(records) {
   return { resourceLogs: [{ resource, scopeLogs: [{ logRecords }] }] }
 }
 
-/** `batchLogRequest` of one record. */
 export function logRequest(event, fields, loggedAt) {
   return batchLogRequest([{ event, fields, loggedAt }])
 }
 
-// where Alloy listens for records.
 const ALLOY_PORT = '43180'
 
-/** the loopback address that records go to; the override is digits only. */
 export function logsUrl(port) {
   return `http://127.0.0.1:${/^\d{1,5}$/.test(port ?? '') ? port : ALLOY_PORT}/v1/logs`
 }

@@ -3,10 +3,8 @@
 
 renders the real Alloy configuration with a test port and a loopback
 destination, replays the fixtures through a real Alloy, and asserts the exact
-records that come out, each against log schema version 1. it also passes
-through Alloy what the Codex usage hook and the Claude Code mod themselves post.
-it then checks the Codex hook script, the commands of the owner scripts and the
-issue job. independent parts run at the same time.
+records that come out, each against log schema version 1.
+independent parts run at the same time.
 
     python3 tests/agent-usage/run.py /path/to/alloy [--pwsh /path/to/pwsh]
 """
@@ -207,7 +205,6 @@ class Batch:
         self.expected.append(output)
 
     def add_sender(self, case):
-        """a record as the mod, the Codex hook or the issue job posts it."""
         self.sequence += 1
         record = {
             "timeUnixNano": str(1700000000000000000 + self.sequence * 1000000),
@@ -551,7 +548,6 @@ def check_missing_credential(binary, work):
 
 
 def check_senders(binary, work, impacts):
-    """whether the records that the hook and the mod post come out as sent."""
     import scripts
 
     root = tempfile.mkdtemp(prefix="senders-", dir=work)
@@ -647,8 +643,6 @@ def starts(pwsh, home):
 
 
 # the check must be able to fail: each mutation must give a failure of its kind.
-# the first four let a command's text through, and the fifth a sender's; the
-# last two break the schema.
 FORBIDDEN_FOUND, SCHEMA_BROKEN = "forbidden value in output", "schema: "
 MUTATIONS = (
     ("broken transform", "axmb", "darwin", FORBIDDEN_FOUND, (

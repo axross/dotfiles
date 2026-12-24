@@ -1,5 +1,4 @@
-// the Codex usage hook run as Codex runs it, against a local receiver, with
-// synthetic session logs in the form of codex-cli 0.179.0 and invented values:
+// the session logs are synthetic, in the form of codex-cli 0.179.0. run:
 //   node --test tests/agent-usage/hook.test.mjs
 
 import assert from 'node:assert/strict'
@@ -30,14 +29,13 @@ before(() => {
 
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 
-/** a UUIDv7 made at `madeAt`, as Codex names sessions, threads and turns. */
+// Codex names sessions, threads and turns with a UUIDv7.
 function uuid(madeAt = Date.now() - HOUR) {
   const hex = madeAt.toString(16).padStart(12, '0')
   const random = randomBytes(10).toString('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
 }
 
-/** one machine: a home with Codex, a repository, a receiver and the hook. */
 async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
   const dir = fs.mkdtempSync(path.join(root, 'world-'))
   const home = path.join(dir, 'home')
@@ -54,7 +52,6 @@ async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
     fs.writeFileSync(path.join(state, 'installed'), String(installedAt))
   }
 
-  // the receiver's answers: 'ok', 'fail', 'hang', 'slow' or, until release(), 'hold'.
   const posts = []
   const heldResponses = []
   const alloy = { answer: 'ok' }
@@ -99,7 +96,6 @@ async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
     return { child, exit }
   }
 
-  /** runs the hook for one event; it always succeeds and prints nothing. */
   const run = async (event, session, more = {}, folder) => {
     const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }, folder).exit
     assert.deepEqual([result.code, result.output], [0, ''], `${event} is not quiet`)
@@ -127,7 +123,6 @@ async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
   return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost, release }
 }
 
-/** a session log as Codex writes it: one thread, entry by entry. */
 function log(world, { session, thread = session, origin = 'main', role, historyStartOrdinal, startedAt = Date.now() - 10 * MINUTE, folder = 'sessions', extra = {} } = {}) {
   const made = new Date(startedAt)
   const two = number => String(number).padStart(2, '0')
@@ -151,7 +146,6 @@ function log(world, { session, thread = session, origin = 'main', role, historyS
     get writtenAt() {
       return clockAt
     },
-    /** the next entries are written from this time on. */
     since(time) {
       clockAt = time
       return one
@@ -176,7 +170,6 @@ function log(world, { session, thread = session, origin = 'main', role, historyS
     command(script, { exit = 0, cwd = world.repo } = {}) {
       return one.item({ type: 'CommandExecution', id: 'exec-1', command: ['/bin/zsh', '-lc', script], cwd: pathToFileURL(cwd).href, status: exit === 0 ? 'completed' : 'failed', aggregated_output: '', exit_code: exit })
     },
-    /** a response's entry for a call that it makes. */
     call(name = 'exec') {
       return one.entry('response_item', { type: 'custom_tool_call', status: 'completed', name, call_id: 'call-1', input: '' })
     },
@@ -185,7 +178,7 @@ function log(world, { session, thread = session, origin = 'main', role, historyS
       one.last = { thread_id: thread, turn_id: 'turn-1', session_id: session, response_id: id, model, usage }
       return one.entry('token_usage_record', one.last)
     },
-    /** as Codex writes a compaction, after the request that made the summary. */
+    // Codex writes a compaction after the request that made the summary.
     compaction(after) {
       one.entry('compacted', { message: '', compaction_response_id: one.last.response_id, latest_token_usage_record: one.last, window_number: 1, replacement_history: [] })
       if (after !== undefined) one.entry('event_msg', { type: 'token_count', info: { last_token_usage: { input_tokens: 0, output_tokens: 0, total_tokens: after } } })
@@ -213,7 +206,6 @@ function log(world, { session, thread = session, origin = 'main', role, historyS
   return one
 }
 
-/** a skill of the home, which the hook reports when a command opens it. */
 function skillFile(world) {
   const file = path.join(world.home, '.agents', 'skills', 'sample-skill', 'SKILL.md')
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -473,14 +465,12 @@ describe('each request is sent once', () => {
   })
 })
 
-/** how often the compaction was sent, and the compaction counts of the skill records. */
 function usage(world) {
   const eventsNamed = name => world.records().filter(record => record['event.name'] === name)
   return { compactions: eventsNamed('agent_usage.compact').length, skills: eventsNamed('agent_usage.skill_file').map(record => record.compaction_count) }
 }
 
 describe('a log that is not the one that was read', () => {
-  /** a session read to its end: two requests, a compaction and a skill on each side. */
   const read = async t => {
     const w = await world(t)
     const session = { id: uuid() }
@@ -534,7 +524,6 @@ describe('the threads of a session', () => {
     log(w, { session: session.id, thread: plain, origin: 'subagent', startedAt: main.writtenAt }).request('child_plain')
     log(w, { session: session.id, thread: guardian, origin: 'approval_review', startedAt: child.writtenAt }).command('git commit -m z').request('guard_1', { model: 'codex-auto-review' })
     main.since(child.writtenAt + 5000).request('main_waits')
-    // another session's log in the same folder.
     log(w, { session: uuid(), startedAt: sessionStartedAt }).request('not_ours')
 
     await w.run('SubagentStop', session, { agent_id: reviewer, agent_transcript_path: child.file, transcript_path: main.file })
@@ -695,7 +684,6 @@ describe('time', () => {
     await w.run('Stop', session)
     assert.equal(w.posts.at(-1).body, w.posts[0].body)
 
-    // and again where the batch is stamped anew.
     const file = path.join(w.state, `${session.id}.json`)
     const state = JSON.parse(fs.readFileSync(file, 'utf8'))
     state.pending = state.pending.map(body => body.replace(/"timeUnixNano":"\d+"/g, `"timeUnixNano":"${Date.now() - 56 * MINUTE}000000"`))
@@ -705,7 +693,6 @@ describe('time', () => {
     assert.deepEqual(offsets(w.posts.at(-1)), [0n, 1n, 2n])
   })
 
-  /** a batch that failed to send, its timestamp then moved to `minutes` ago. */
   const sendLate = async (t, minutes) => {
     const w = await world(t)
     const sessionStartedAt = Date.now() - 3 * HOUR

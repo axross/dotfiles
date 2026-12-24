@@ -1,4 +1,4 @@
-// the phase rule, both adapters and the skill rules, with synthetic data only:
+// synthetic data only. run:
 //   node --test tests/agent-usage/core.test.mjs
 
 import assert from 'node:assert/strict'
@@ -19,7 +19,6 @@ const FILES = new Set([
 const env = core.environment({ home: HOME, temporary: ['/var/folders/x/T/'] })
 const exists = async path => FILES.has(path)
 
-/** each tool's own form of what a session does, turned into events by its adapter. */
 function claude() {
   const ctx = { cwd: REPO, env, exists }
   const call = (tool, input, { thread, isOk = true, output = '' } = {}) =>
@@ -173,7 +172,6 @@ function codex() {
   }
 }
 
-/** one session: events go through the rule as they come. */
 function session(tool) {
   let state = core.initialState()
   const apply = async events => {
@@ -937,7 +935,7 @@ describe('asking GitHub and sending', () => {
     const records = [1000, 1000.5, 2000, 1000].map(loggedAt => ({ event: 'agent_usage.task', fields: {}, loggedAt }))
     const { logRecords } = core.batchLogRequest(records).resourceLogs[0].scopeLogs[0]
     assert.deepEqual(logRecords.map(record => record.timeUnixNano), ['1000000000', '1000000001', '2000000000', '1000000002'])
-    assert.equal(core.stampedAt(logRecords[2]), 2000)
+    assert.equal(core.stampedAtMs(logRecords[2]), 2000)
   })
 
   test('records go to loopback only', () => {

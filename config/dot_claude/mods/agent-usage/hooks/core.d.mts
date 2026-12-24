@@ -1,5 +1,4 @@
-// the types of what the mod takes from `core.mjs`, which chezmoi writes from
-// .chezmoitemplates/agent-usage-core.mjs.
+// chezmoi writes `core.mjs` from .chezmoitemplates/agent-usage-core.mjs.
 
 export type Phase = 'planning_research' | 'implementation' | 'review' | 'delivery'
 
