@@ -16,7 +16,7 @@ section. Do not open the tracking issue to find them. An absent criteria
 section is itself a finding. Posted reviews other than Claude CI label it Important.
 A pull request by Dependabot is the exception: it carries no such section, its
 absence is no finding, and the reviewer judges it by the update that it
-describes.
+describes, as [the register records](./docs/governance/skill-exceptions/dependabot-acceptance-criteria.md).
 
 For reviewers other than Claude CI, this remains a strict review that reports
 every finding within the required scope.

@@ -222,6 +222,9 @@ These records differ from a machine's in these ways:
   context size or for the number of requests is right only without it.
 - A round that ends in an error does not show that a request failed, so no record
   is a `model.error` or has `outcome` `failure` for `model.request`.
+- A refused call that Claude Code leaves out of its `permission_denials` list, as
+  reported for file calls in some versions, is recognized by the text of its
+  error result. That text is not sent.
 - No record has `effort`, `duration_ms`, `ttft_ms`, `subagent_type` or `program`.
 
 ### Values

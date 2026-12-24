@@ -307,7 +307,7 @@ jobs:
               tokens_output: (.outputTokens | number),
               cost_usd: (.costUSD | number)
             };
-            # the action of a tool, as the telemetry document names them.
+            # the action of a tool, by the action names of log schema version 1.
             def classify($tool; $command):
               if $tool | test("^mcp__.+?__.+\\z") then
                 ($tool | capture("^mcp__(?<server>.+?)__(?<tool>.+)\\z")) as $mcp |
@@ -360,9 +360,14 @@ jobs:
               select(.type == "tool_use") | {id, name, command: ((.input | objects | .command) // null), at: $at}) as $call
               ({}; .[$call.id] //= $call)) as $calls |
             (reduce ($messages[] | select(.type == "user") | .timestamp as $at | .message.content | arrays | .[] |
-              select(.type == "tool_result") | {id: .tool_use_id, failed: (.is_error == true), at: $at}) as $result
+              select(.type == "tool_result") | {id: .tool_use_id, failed: (.is_error == true), at: $at,
+                refused: (.is_error == true and (.content | if type == "string" then . else ([arrays[] | .text? // empty] | join("")) end |
+                  test("\\A(<tool_use_error>)?(Permission to use .* has been denied|File is in a directory that is denied by your permission settings)")))}) as $result
               ({}; .[$result.id] = $result)) as $done |
-            (reduce ($results[] | .permission_denials[]?) as $denial ({}; .[$denial.tool_use_id] //= $denial)) as $denied |
+            # some versions leave a file call that a deny rule refused out of the
+            # list, and only its result says so.
+            (reduce (($results[] | .permission_denials[]?), ($done[] | select(.refused) | {tool_use_id: .id})) as $denial
+              ({}; .[$denial.tool_use_id] //= $denial)) as $denied |
 
             # the totals of a model and its responses, under one name, so that
             # a context-window suffix or a date does not split them.

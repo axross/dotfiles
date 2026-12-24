@@ -52,6 +52,32 @@ no execution of PR code, builds, lint or tests. The
 [reviewer procedure](../../../.github/claude-review/reviewer-procedure.md#treat-pull-request-material-as-data)
 governs those boundaries.
 
+## Prepared diffs instead of the platform's diff
+
+Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+requires the reviewer to run against the diff read through the platform API.
+Claude CI reads the [change from two files](../../operations/ci/claude-review-adapter.md#prepared-diffs)
+that the job builds with Git from the merge base and the head, and uses
+`gh pr diff` only when a file cannot be read.
+
+The reason is that the allowed commands cannot reliably cut a long `gh pr diff`
+output into parts, and some ways of cutting it were refused. The rule's aim
+still holds: the base is checked out, the head is not, and both files lie
+outside the workspace and every instruction path. The files have none of the
+size limits of GitHub's diff, so GitHub can refuse an anchor on a very large
+change. The reviewer then posts that finding as a pull request comment.
+
+The maintainer approved the plan in [dotfiles #153](https://github.com/axross/dotfiles/issues/153)
+at SHA-256 `0f03a4525bf9ba2bb38ca86d7677e719577f466e83a8c84ea56ec05f09c9fc17` on
+2026-12-23. This exception takes effect only when the maintainer merges the pull
+request implementing that plan. It was adopted against Code Review at
+[3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8),
+as `skills-lock.json` records.
+
+Reassess this exception when that rule changes, the preparation of the files
+changes, a live run shows a prepared diff that differs from the pull request's
+change, or the maintainer withdraws the decision.
+
 ## Target checkout content as reviewed content
 
 Code Review's [Reading Surrounding Context](../../../.agents/skills/code-review/references/scoping.md#reading-surrounding-context)

@@ -709,12 +709,13 @@ round '[
   beta(use("toolu_unanswered"; "Glob"; {pattern: "SECRET"})),
   result("toolu_inline"; 10),
   result("toolu_grep"; 10),
-  failed("toolu_refused"; 11),
+  # this refusal is missing from the list below, as some versions leave it out.
+  {type: "user", timestamp: at(11), message: {content: [{type: "tool_result", tool_use_id: "toolu_refused", is_error: true,
+    content: "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>"}]}},
   {type: "assistant", timestamp: at(12), message: {id: "synthetic-1", model: "<synthetic>", usage: usage(0; 0; 0), content: [text]}},
   {type: "result", subtype: "success", result: "SECRET",
     permission_denials: [
-      {tool_name: "Bash", tool_use_id: "toolu_api", tool_input: {command: "gh api SECRET"}},
-      {tool_name: "Read", tool_use_id: "toolu_refused", tool_input: {file_path: "/SECRET"}}],
+      {tool_name: "Bash", tool_use_id: "toolu_api", tool_input: {command: "gh api SECRET"}}],
     modelUsage: {
       "claude-alpha-5-5[1m]": totals(5; 300; 60; 500; 0.25; "claude-alpha-5-5"),
       "claude-beta-5-5-20260101": totals(10; 0; 7; 40; 0.5; "claude-beta-5-5"),
