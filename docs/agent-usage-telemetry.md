@@ -467,13 +467,31 @@ the request's usage appears in the log, which Codex writes before the results of
 the calls that the response made. A compaction counts toward the phase in which
 it happens.
 
+A shell command writes a file where it redirects into it, edits it with `sed -i`
+or `perl -i`, writes it with `tee`, `patch` or `git apply`, or copies or moves
+something to it with `cp` or `mv`. Only the target counts, so moving a file out
+of a work tree does not. In PowerShell, redirections, `Set-Content`,
+`Add-Content`, `Out-File` and `Tee-Object` count.
+
 A command whose effect cannot be read from its text, such as a script that writes
 files, is missed until the next of these events. So are the following commands:
 
 - a `gh api` call that writes, such as one that merges;
 - a command inside `$(...)` or backticks, except in `name=$(...)`;
 - a command that a script passes as a string to another shell, such as with
-  `bash -c` or `zsh -lc`.
+  `bash -c` or `zsh -lc`;
+- `Copy-Item` and `Move-Item`, also as PowerShell's `cp` and `mv`.
+
+A command that may not have run, or may have failed although its script
+succeeded, is not counted either, whether it writes a file, commits or runs `gh`.
+These commands are the following:
+
+- a command inside `if`, a loop, `case` or a function body;
+- a command behind `!`;
+- a command after `||`, or before it unless what follows only leaves, as in
+  `cd dir || exit`;
+- a command that `&` sends to the background;
+- a command in a PowerShell block other than the one after `if ($?)`.
 
 A script succeeds where its last command does. A `gh pr create`, `ready` or
 `merge` that anything but `&&` follows therefore counts only where the output

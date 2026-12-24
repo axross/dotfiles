@@ -255,6 +255,11 @@ for (const make of [claude, codex]) {
       'out="$(git commit -m x 2>&1)"',
       'out=$(cd src && git commit -m x); echo "$out"',
       'sha=$(git rev-parse HEAD) out=$(printf x | tee src/a.ts)',
+      'cp /tmp/x src/a.ts',
+      'mv -f a.ts src/b.ts',
+      'cp -r /tmp/d .',
+      'cp -t src /tmp/x /tmp/y',
+      'mv --target-directory=src /tmp/x',
     ]) {
       test(`a shell change: ${command.split('\n')[0]}`, async () => {
         const s = start()
@@ -285,6 +290,14 @@ for (const make of [claude, codex]) {
         'body="$(cat <<\'EOF\'\ngit commit -m x\n$(git commit -m x)\nEOF\n)"',
         "out=$(echo '$(git commit -m x)')",
         'n=$((n > 3))',
+        // only the target counts.
+        'cp src/a.ts /tmp/a.ts',
+        'mv src/a.ts /tmp/',
+        'cp -t /tmp src/a.ts',
+        'cp --help',
+        'cp src/a.ts',
+        'cp /tmp/x "$dest"',
+        'if true; then cp /tmp/x src/a.ts; fi',
       ]) {
         await s.shell(command)
         assert.equal(s.phase, PLAN, command)

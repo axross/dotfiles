@@ -824,6 +824,11 @@ function tokenActions(tokens, from, { isPowershell, env, isProven = true }) {
       if (action && isSure) actions.push(item.isProven || action.op === 'pr_read' ? action : { ...action, isUnproven: true })
     } else if (name === 'tee') {
       for (const word of parseArguments(args).operands) write(word)
+    } else if ((name === 'cp' || name === 'mv') && !isPowershell) {
+      const flags = parseArguments(args, ['-t', '-S', '--target-directory', '--suffix'])
+      const target = flags.flags.get('-t') ?? flags.flags.get('--target-directory') ?? (flags.operands.length > 1 ? flags.operands.at(-1) : undefined)
+      // the target may be a folder, the work tree's own root included.
+      if (!flags.has('--help', '--version')) write(target, true)
     } else if (name === 'patch' && !isPowershell) {
       const flags = parseArguments(args, ['-d', '-i', '-p', '--directory', '--input'])
       if (!flags.has('--dry-run', '--help')) {
