@@ -50,7 +50,8 @@ apply.
 
 1. Check that nothing, including a symbolic link, exists at the three paths that
    the apply will write. Each line must say `No such file or directory`. If
-   something exists, stop until its owner decides:
+   something exists, stop until its owner decides. After an earlier removal,
+   other files can remain in `~/.simlock`; they do no harm.
 
    ```sh
    ls -ld ~/.simlock/config.json ~/.config/simlock/daemon.mjs \
@@ -58,8 +59,6 @@ apply.
    ```
 
 2. Check that nothing listens on Simlock's port. No output is the good result.
-   After an earlier removal, other files can remain in `~/.simlock`; they do no
-   harm.
 
    ```sh
    lsof -nP -iTCP:4701 -sTCP:LISTEN

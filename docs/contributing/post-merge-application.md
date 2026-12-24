@@ -304,7 +304,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, then continue at step 5, where every difference has to be
+   applies, do Simlock's checks that step 4 names before the apply that first
+   places its files on a Mac, then continue at step 5, where every difference has to be
    explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
@@ -852,7 +853,9 @@ chezmoi diff
 Stop unless the checkout is clean on `main` at the named commit and the
 maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
-preview shows. Then run `chezmoi init` if the run left it to do, continue at the
+preview shows. On a Mac, when this apply first places Simlock's files, do
+[its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
+Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply and the
 checks above.
 
