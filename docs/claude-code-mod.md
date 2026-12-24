@@ -88,7 +88,8 @@ is paired too early, and tag lines then show. The tags are undocumented, so a
 Claude Code update can change them, and they then show.
 
 A tool call is one card with one line: a state mark, the kind, the target and
-the outcome. Calls are not grouped, so three reads give three cards.
+the outcome. Calls are not grouped, so three reads give three cards. An
+[expanded card](#expanded-cards) holds the whole call.
 
 | Tool | Kind | Target | Outcome |
 | --- | --- | --- | --- |
@@ -127,10 +128,65 @@ the outcome. Calls are not grouped, so three reads give three cards.
   the `Ran 1 shell command · 1 failed` line, and so without the hook timings,
   recalled memory or other rows that Claude Code keeps in such a group. A group
   without one keeps the line when it holds something the cards do not show.
-- `Ctrl+O` shows Claude Code's own tool rows with everything in them, and its own
-  drawing of notices and answers. Your prompts keep the mod's frame there. The mod
-  changes only the drawing; the stored transcript is whole.
+- `Ctrl+O` shows the [expanded cards](#expanded-cards) of calls and
+  [notices](#task-notices), and Claude Code's own drawing of answers. Your
+  prompts keep the mod's frame there. The mod changes only the drawing; the
+  stored transcript is whole.
 - With a screen reader, the transcript keeps Claude Code's own rows.
+
+### Expanded cards
+
+In the fullscreen renderer, a click on a folded group, where Bash, Read and
+search cards come from, opens each of its calls expanded, and a second click
+collapses them. `Ctrl+O` and `--verbose` show every call that has a card
+expanded. An expanded call is one card as wide as the collapsed one: the
+collapsed card's header, without the diff toggle and the inline diff, then a
+rule and the whole call, with no second row under it. The frame keeps the
+collapsed card's color. As observed on `axmb` on 2026-12-23 with Claude Code
+2.1.354, `/export` writes collapsed tool cards but expanded task notices, and a
+click on a standalone `Write` or `Edit` card does nothing, so its diff is opened
+by the toggle or with `Ctrl+O`.
+
+| Tool | Under the rule |
+| --- | --- |
+| Bash, PowerShell | the whole command after `$ `, then stdout and stderr |
+| Read of text | the lines that were read, numbered and syntax colored |
+| Read of an image, a PDF or a page set | `[image, N KB]`, `PDF` or `N pages` |
+| Read of a notebook | the source of each cell |
+| Write of a new file | the content, numbered and syntax colored |
+| Edit, Write of an existing file | the whole diff, syntax colored; where the result has none, the new content or the input |
+| Grep, Glob | the input as JSON, then the matching lines or the file names |
+| Agent | the prompt, then the report; a background launch shows the prompt alone |
+| Any other tool | the input as JSON, then the result: a string as it is, the text of its text blocks or of `result`, else JSON |
+
+- A running call shows its input alone, and a failed, denied or interrupted one
+  its input and the error text. A call sent to the background or stopped shows
+  its input and whatever its launch result holds.
+- Where an agent's report carries auto mode's warning, a security warning or a
+  note that the review could not run, the card shows it in red above the report.
+  A cut never takes it.
+- Image and binary blocks, and command output that Claude Code marks as an image,
+  show as `[image, N KB]`. So do `data:` URIs and unbroken runs of 1,024 or more
+  base64 characters in JSON, an error, an agent's report or the text of a result
+  that the table's last row draws, whatever they hold. Shorter values there, and
+  any text of a command, a prompt, a file, a diff, search matches or a command's
+  other output, are shown as they are.
+- Where Claude Code saved a long output to a file, the card says that it shows
+  part of it and names the file.
+- A card holds at most 100,000 characters, which is all that Claude Code draws
+  of one. A longer one is cut at a line end and says how many lines are left
+  out. Outside a diff, a line is cut within where no line of its part would
+  otherwise show. A line longer than the whole card can hold is cut within, in a
+  diff too. `Ctrl+O` shows the same cut card.
+- What Claude Code's own rows held beyond the input and the result, a permission
+  note or a subagent's turn-limit note for one, is not shown.
+- `AskUserQuestion`, `ExitPlanMode`, `TaskCreate`, `TaskUpdate` and `TodoWrite`
+  keep Claude Code's rows when expanded, as does a call whose card cannot be
+  drawn.
+- Under the pointer, the cards of a folded group turn their frames blue, all of
+  one group together, and an expanded card turns its own blue. A card of a call
+  that Claude Code does not fold into a group, such as a standalone `Write` or
+  `Edit` card, a notice, a prompt and an answers card keep their color.
 
 ### Pages
 
@@ -205,6 +261,10 @@ left out. So do the notices of workflows, skills, remote and MCP tasks.
 | Monitor event | none | `• Watch` | `event` |
 | Monitor stream ended | none | `• Watch` | `ended` |
 | Monitor script failed | red | `✗ Watch` | `exit N` |
+
+Expanded, a notice that the mod reads is a framed card with its whole summary
+under a rule, also a success that is left out. A notice whose collapsed row is
+Claude Code's keeps that row.
 
 A command's notice shows the first line of the command, and an agent's its
 description, as the launch card does. A monitor's notice, and that of a task
@@ -355,7 +415,8 @@ The drawer has no frames of its own, because one rounded frame inside another
 looked wrong: a vertical line joins agents, and another joins pull requests.
 While it is open, the mod dims Claude's replies and draws its own cards, notices
 and prompts darker. The prompt and the rows Claude Code draws, such as slash
-command output, stay bright.
+command output, stay bright. So do the source and diff text of an expanded card,
+which Claude Code colors.
 
 ## The task tools and Claude Code's own lists
 
@@ -427,11 +488,19 @@ instruction would go with it.
 ## Colors
 
 There is one dark palette, drawn on the terminal's own background. Claude Code
-pins a prompt that has scrolled out of view as a filled header row, which no mod
-can draw, so the mod's theme takes Claude Code's `dark-ansi` and changes only
-that fill (`userMessageBackground`) to the terminal's background, `#17181c`.
+fills some rows itself, which no mod can draw, so the mod's theme takes Claude
+Code's `dark-ansi` and changes only two fills to the terminal's background,
+`#17181c`:
+
+- `userMessageBackground`, behind a prompt that has scrolled out of view and is
+  pinned as a header row.
+- `userMessageBackgroundHover`, behind a row under the pointer and behind an
+  expanded row, over the mod's own drawing too. With it, no row shows a
+  background there, and a row without a card that turns blue shows nothing in
+  its place.
+
 Claude Code takes no transparent value there: a changed terminal background
-needs a changed value in `themes/dark.json`.
+needs changed values in `themes/dark.json`.
 
 The selected tab, the pill and the pull request labels have rounded ends made
 of Powerline glyphs. On a terminal that cannot draw them, setting
@@ -509,6 +578,13 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 - **The drawer is framed above the prompt.** A full-width drawer floating over
   the transcript was chosen first, but Claude Code cuts such a box at 40 columns
   by 8 rows.
+- **An expanded call is one card that the mod draws,** not Claude Code's own
+  rows inside a frame. Framing them would keep what only those rows hold, but
+  would put two frames around every call in `Ctrl+O` and around a standalone
+  call. The maintainer chose the card.
+- **No row has a background under the pointer,** because Claude Code paints a
+  hovered row and an expanded one with one color: keeping it would keep the grey
+  behind the expanded card.
 - **The pill is on the hint line.** A pill floating above the prompt could not
   open the drawer on a narrow screen, and one on its own row takes a row.
 
@@ -518,8 +594,9 @@ No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, what `copy_file`
 returns to a [`Page` card](#pages), the task list hook on
 native Windows, the task list in the docked panel and its counts in the pill, whether
-Claude keeps one after a resume, a fork or a compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
-the answers and whether Claude keeps a task list. Four rows are
+Claude keeps one after a resume, a fork or a compaction, whether PowerShell
+calls fold into a group as Bash calls do, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
+the answers, the expanded cards and whether Claude keeps a task list. Four rows are
 covered by tests alone: the notices of a failed agent, of a failed monitor and of
 a command stopped and reported after a resume, and an answer with a note.
 When one is checked, record the result here with the machine, date and Claude

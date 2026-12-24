@@ -119,10 +119,19 @@ describe('the result below a standalone row', () => {
     expect((await renderToolResult($, { tool: 'TaskCreate', isErrored: true })).type).toBe('Box')
   })
 
-  test('is claude code drawing when expanded, and for questions and plans', async ($, on) => {
+  test('is not drawn when expanded, since the card holds it', async ($, on) => {
     stubEngine(on)
+    const result = await renderToolResult($, { tool: 'Bash', isExpanded: true })
 
-    expect((await renderToolResult($, { tool: 'Bash', isExpanded: true })).type).toBe('engine')
+    expect(result.type).toBe('Box')
+    expect(textOf(result)).toBe('')
+  })
+
+  test('is claude code drawing for questions and plans', async ($, on) => {
+    stubEngine(on)
+    const expanded = await renderToolResult($, { tool: 'ExitPlanMode', isExpanded: true })
+
+    expect(expanded.type).toBe('engine')
     expect((await renderToolResult($, { tool: 'AskUserQuestion' })).type).toBe('engine')
     expect((await renderToolResult($, { tool: 'ExitPlanMode' })).type).toBe('engine')
   })

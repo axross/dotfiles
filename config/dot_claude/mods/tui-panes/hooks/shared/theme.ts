@@ -1,5 +1,6 @@
-// the mod draws on the terminal's own background. the pinned header's fill
-// lives in themes/dark.json, which cannot import from here.
+// the mod draws on the terminal's own background. the fills of the pinned header
+// and of hovered and expanded rows live in themes/dark.json, which cannot import
+// from here.
 
 export const PALETTE = {
   text: '#dfe1e6',

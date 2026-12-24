@@ -18,13 +18,22 @@ export function openDrawer(on: On): void {
   }))
 }
 
-type Node = { type?: string; props?: Record<string, any>; children?: unknown[] } | string
+type Node =
+  | {
+      type?: string
+      props?: Record<string, any>
+      /** a Box's hover styles, which a drawing keeps beside its props. */
+      hover?: Record<string, unknown>
+      children?: unknown[]
+    }
+  | string
 
 export function textOf(node: unknown): string {
   if (typeof node === 'string') return node
   const element = node as Exclude<Node, string>
   if (element?.type === 'Markdown') return String(element.props?.text ?? '')
   if (element?.type === 'Link') return String(element.props?.label ?? '')
+  if (element?.type === 'Code') return String(element.props?.source ?? '')
   return (element?.children ?? []).map(textOf).join('')
 }
 

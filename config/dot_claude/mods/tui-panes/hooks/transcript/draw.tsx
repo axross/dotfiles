@@ -4,6 +4,7 @@ import { clean } from '../shared/clean'
 import { FRAME_CELLS, GAP_CELLS } from '../shared/segments'
 import { PALETTE, STATE_MARKS, type Colors } from '../shared/theme'
 import { cellWidth, cut, padEnd } from '../shared/text'
+import type { Body } from './body'
 import { DIFF_LINE_LIMIT, type DiffRow } from './diff'
 import { cardLayout, KIND_CELLS } from './layout'
 import type { Card, CardState } from './tool-card'
@@ -55,6 +56,33 @@ function diffLines(
   return lines
 }
 
+function bodyRows(
+  { Box, Text, Code }: Pick<Terminal, 'Box' | 'Text' | 'Code'>,
+  { parts, notes }: Body,
+  inner: number,
+  colors: Colors,
+  errorColor: string,
+): RenderElement[] {
+  if (parts.length === 0 && notes.length === 0) return []
+  const tones = { error: errorColor, warning: colors.error }
+  const drawn = parts.map((part, index) => (
+    <Box marginTop={index === 0 ? 0 : 1} flexDirection="column">
+      {part.type === 'text' && (
+        <Text color={part.tone ? tones[part.tone] : colors.text}>{part.text}</Text>
+      )}
+      {part.type === 'source' && (
+        <Code source={part.text} path={part.path} startLine={part.startLine} />
+      )}
+      {part.type === 'diff' && <Code source={part.text} path={part.path} format="diff" />}
+    </Box>
+  ))
+  return [
+    <Text color={colors.line}>{'─'.repeat(inner)}</Text>,
+    ...drawn,
+    ...notes.map(note => <Text color={colors.muted}>{note}</Text>),
+  ]
+}
+
 export type DiffToggle = { key: string; isOpen: boolean; onPress: () => unknown }
 
 export type CardDrawing = {
@@ -68,16 +96,33 @@ export type CardDrawing = {
   diffToggle?: DiffToggle
   /** for a card that may run or be in background, whose mark then turns. */
   spinnerKey?: string
+  /** the whole of an expanded card, under a rule in place of the diff and its toggle. */
+  body?: Body
+  /** turns the frame blue under the pointer, together with every card of the scope. */
+  hoverScope?: string
 }
 
 export function drawCard(
-  elements: Pick<Terminal, 'Box' | 'Text' | 'Button' | 'Link' | 'Client'>,
-  { card, width, colors, isDimmed, isFramed = true, diffToggle, spinnerKey }: CardDrawing,
+  elements: Pick<Terminal, 'Box' | 'Text' | 'Button' | 'Link' | 'Client' | 'Code'>,
+  drawing: CardDrawing,
 ): RenderElement {
+  const {
+    card,
+    width,
+    colors,
+    isDimmed,
+    isFramed = true,
+    diffToggle,
+    spinnerKey,
+    body,
+    hoverScope,
+  } = drawing
   const { Box, Text, Button, Link, Client } = elements
   const inner = width - FRAME_CELLS
   const isDiffOpen = diffToggle?.isOpen ?? false
-  const { target, targetHref, outcome, toggle, secondLine } = cardLayout(card, inner, isDiffOpen)
+  // without its diff, the header of an expanded card keeps no room for a toggle.
+  const header = body === undefined ? card : { ...card, diff: [] }
+  const { target, targetHref, outcome, toggle, secondLine } = cardLayout(header, inner, isDiffOpen)
   const outcomeColor = card.state === 'failed' ? colors.error : colors.muted
   const isUnfinished = card.state === 'running' || card.state === 'background'
   const turning = isUnfinished ? spinnerKey : undefined
@@ -93,6 +138,9 @@ export function drawCard(
             borderStyle: 'round' as const,
             borderColor: frameColor(card.state, colors, isDimmed),
             paddingX: 1,
+            ...(hoverScope !== undefined && {
+              hover: { scope: hoverScope, borderColor: colors.accent },
+            }),
           }
         : { paddingX: FRAME_CELLS / 2 })}
     >
@@ -135,6 +183,7 @@ export function drawCard(
         </Text>
       )}
       {isDiffOpen && card.diff.length > 0 && diffLines(elements, card.diff, inner, colors)}
+      {body !== undefined && bodyRows(elements, body, inner, colors, outcomeColor)}
     </Box>
   )
 }

@@ -2,7 +2,7 @@ import type { TuiPanesArtifactPage } from '../../types'
 import { cleanLine, clean } from '../shared/clean'
 import { compactNumber, counted } from '../shared/format'
 import { relativePath } from '../shared/path'
-import { fields, optional, string, type Fields } from '../shared/values'
+import { fields, number, optional, string, type Fields } from '../shared/values'
 import { pageTitle, resultPage, writingTool } from './artifact-pages'
 import { backgroundTaskId, type TaskRecord } from './background'
 import { changeCounts, diffRows, type DiffRow } from './diff'
@@ -80,10 +80,6 @@ export function treatmentOf(tool: string): Treatment {
   return ENGINE_TOOLS.includes(tool) ? 'engine' : 'card'
 }
 
-function number(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
 function lineCount(text: string): number {
   const body = text.replace(/\n+$/, '')
   return body === '' ? 0 : body.split('\n').length
@@ -109,18 +105,25 @@ type Description = {
   link?: CardLink
 }
 
+/** what stands for a read result that holds pages, not lines. */
+export function documentLabel(output: Fields): string | undefined {
+  if (output.type === 'pdf') return 'PDF'
+  if (output.type !== 'parts') return undefined
+  return counted(number(fields(output.file).count) ?? 0, 'page')
+}
+
 function readOutcome(output: Fields): Outcome | undefined {
   const file = fields(output.file)
   if (output.type === 'image') return text('image')
-  if (output.type === 'pdf') return text('PDF')
-  if (output.type === 'parts') return text(counted(number(file.count) ?? 0, 'page'))
+  const label = documentLabel(output)
+  if (label !== undefined) return text(label)
   if (Array.isArray(file.cells)) return text(counted(file.cells.length, 'cell'))
   const lines = readLineCount(file)
   return lines === undefined ? undefined : text(counted(lines, 'line'))
 }
 
 // Claude Code counts the empty text after a file's last newline as a line.
-function readLineCount(file: Fields): number | undefined {
+export function readLineCount(file: Fields): number | undefined {
   const lines = number(file.numLines)
   const total = number(file.totalLines)
   if (lines === undefined || total === undefined) return lines

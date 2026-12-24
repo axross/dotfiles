@@ -8,6 +8,7 @@ import { isModDrawn } from '../shared/surface'
 import { fields } from '../shared/values'
 import { answersOf, declinedCard, dialogOf, type Dialog } from './answers'
 import { isPageCall, knownPages, notePage } from './artifact-pages'
+import { callBody, noticeBody } from './body'
 import { drawAnswers } from './draw-answers'
 import { drawCard, drawDimmedReply, drawPrompt } from './draw'
 import { isFramedNotice, noticeCard, parseNotice } from './notice'
@@ -29,6 +30,8 @@ const DRAWER_OPEN = { plugin: 'tui-panes', key: 'isDrawerOpen' } as const
 /** the cells the transcript keeps beside a row. */
 const ROW_MARGIN_CELLS = 2
 const NARROWEST_ROW_CELLS = 20
+/** the longest hover scope that Claude Code takes. */
+const SCOPE_CHARACTERS = 64
 
 function rowWidth(viewport: RenderViewport | undefined): number {
   const columns = viewport?.columns ?? UNSEEN_WINDOW.columns
@@ -46,12 +49,18 @@ async function isDrawerOpen($: EngineInterface): Promise<boolean> {
   return value
 }
 
+/** the cards that light together: a folded group's, or one expanded call's. */
+function hoverScope(kind: 'group' | 'call', id: string): string {
+  return `${kind}:${id}`.slice(0, SCOPE_CHARACTERS)
+}
+
 async function drawCall(
   $: EngineInterface,
   elements: Parameters<typeof drawCard>[0],
   call: ToolCall,
   toolUseId: string,
   width: number,
+  { scope, isExpanded = false }: { scope?: string; isExpanded?: boolean } = {},
 ) {
   const diffOpen = { ...DIFF_OPEN, id: toolUseId }
   const [isDimmed, cwd, taskRecord, { value: isDiffOpen = false }, known] = await Promise.all([
@@ -70,11 +79,16 @@ async function drawCall(
     isDimmed,
     colors: colorsFor(isDimmed),
     spinnerKey: `spinner:${toolUseId}`,
-    diffToggle: {
-      key: `diff:${toolUseId}`,
-      isOpen: isDiffOpen,
-      onPress: () => update($, diffOpen, isOpen => !isOpen),
-    },
+    hoverScope: scope,
+    ...(isExpanded
+      ? { body: callBody(call, width) }
+      : {
+          diffToggle: {
+            key: `diff:${toolUseId}`,
+            isOpen: isDiffOpen,
+            onPress: () => update($, diffOpen, isOpen => !isOpen),
+          },
+        }),
   })
 }
 
@@ -100,7 +114,10 @@ async function drawNotice(
   const notice = parseNotice(e.props.text, e.props.task?.status)
   if (notice === undefined) return undefined
   const { Box } = elements
-  if (notice.isOmissible && (await isNoticeLeftOut($, e.requestId, notice.folded))) return <Box />
+  // expanded, a notice is a card also where its collapsed row is left out.
+  const { isExpanded } = e.props
+  const isOmissible = !isExpanded && notice.isOmissible === true
+  if (isOmissible && (await isNoticeLeftOut($, e.requestId, notice.folded))) return <Box />
 
   const taskId = notice.kind === 'Watch' ? undefined : e.props.task?.id
   const launch = taskId === undefined ? undefined : await launchOf($, taskId)
@@ -109,12 +126,14 @@ async function drawNotice(
     notice.folded === undefined ? launch?.target || notice.title : `${notice.folded} commands`
   if (!target) return undefined
   const isDimmed = await isDrawerOpen($)
+  const width = rowWidth(e.viewport)
   return drawCard(elements, {
     card: noticeCard(notice, target, e.props.task?.durationMs),
-    width: rowWidth(e.viewport),
+    width,
     isDimmed,
-    isFramed: isFramedNotice(notice),
+    isFramed: isExpanded || isFramedNotice(notice),
     colors: colorsFor(isDimmed),
+    ...(isExpanded && { body: noticeBody(e.props.text, width) }),
   })
 }
 
@@ -169,7 +188,7 @@ export function registerTranscript(on: On): void {
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
     if (e.props.origin.kind === 'task-notification') {
-      if (e.props.isExpanded || !(await isModDrawn($, e))) return next(e)
+      if (!(await isModDrawn($, e))) return next(e)
       return (await drawNotice($, $.ui.resolve(e), e)) ?? next(e)
     }
     if (!isTypedPrompt(e.props) || !(await isModDrawn($, e))) return next(e)
@@ -186,7 +205,10 @@ export function registerTranscript(on: On): void {
     const treatment = treatmentOf(e.props.tool)
     const dialog = e.props.tool === DIALOG_TOOL ? dialogOf(e.props) : undefined
     const isEngines = treatment === 'engine' && dialog === undefined
-    if (e.surface !== 'terminal' || e.props.isExpanded || isEngines) return next(e)
+    const isExpanded = e.props.isExpanded === true
+    // expanded, only a card's call is the mod's to draw.
+    const isLeft = isEngines || (isExpanded && treatment !== 'card')
+    if (e.surface !== 'terminal' || isLeft) return next(e)
     if (!(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
@@ -194,7 +216,10 @@ export function registerTranscript(on: On): void {
     const id = e.props.tool_use_id
     const width = rowWidth(e.viewport)
     let card
-    if (dialog === undefined) card = await drawCall($, elements, e.props, id, width)
+    if (dialog === undefined) {
+      const expanded = isExpanded ? { isExpanded, scope: hoverScope('call', id) } : undefined
+      card = await drawCall($, elements, e.props, id, width, expanded)
+    }
     // an answered dialog's card is its result row.
     else if (dialog.type === 'answered') card = <Box />
     else card = await drawDialog($, elements, dialog, width)
@@ -215,7 +240,9 @@ export function registerTranscript(on: On): void {
 
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     const { tool, tool_use_id: id, isExpanded, isErrored } = e.props
-    if (e.surface !== 'terminal' || isExpanded || failedCards.has(id)) return next(e)
+    if (e.surface !== 'terminal' || failedCards.has(id)) return next(e)
+    // expanded, only a card holds its own result.
+    if (isExpanded && treatmentOf(tool) !== 'card') return next(e)
     if (!(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
@@ -242,12 +269,13 @@ export function registerTranscript(on: On): void {
     const elements = $.ui.resolve(e)
     const { Box } = elements
     const width = rowWidth(e.viewport)
+    const scope = hoverScope('group', e.requestId)
     const cards = await Promise.all(
       grouped.flatMap(({ call, dialog }, index) => {
         if (dialog !== undefined) return [drawDialog($, elements, dialog, width)]
         if (treatmentOf(call.tool) !== 'card') return []
         const id = call.tool_use_id ?? `${e.requestId}:${index}`
-        return [drawCall($, elements, call, id, width)]
+        return [drawCall($, elements, call, id, width, { scope })]
       }),
     )
     // the line of a failed group says only what its cards already do.
