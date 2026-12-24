@@ -179,8 +179,9 @@ the reviewer read.
 
 ## Runner and subprocess isolation
 
-The repository variable `CLAUDE_REVIEW_RUNNER` names the runner. Without it the
-job uses `ubuntu-latest`, and this repository does not set it.
+The repository variable `CLAUDE_REVIEW_RUNNER` names the runner, which must run
+Linux. Without it the job uses `ubuntu-latest`, and this repository does not set
+it.
 
 On a GitHub-hosted runner the job installs `bubblewrap` and `socat` and sets
 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1` for the Claude step. On any other
@@ -333,9 +334,9 @@ started, and never fails the job. Its two settings are in
 | Secret `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | `name=value` pairs separated by commas, with percent-encoded values |
 
 The step alone receives the secret, and starts after Claude has ended. It runs
-`jq` and `curl` by absolute path, starts Bash with `-p` and makes `curl` skip
-its configuration file, and passes the headers to `curl` on standard input. It
-logs one line, which holds no content of the round:
+`jq` and `curl` by absolute path, starts Bash with `-p`, gives both programs an
+empty environment, which keeps out their home files, and passes the headers to
+`curl` on standard input. It logs one line, which holds no content of the round:
 
 ```text
 Usage records: sent
@@ -349,7 +350,8 @@ The token counts do not add up when a response belongs to no model total, or
 when a model's responses hold more input tokens than its total.
 
 The Action writes the execution file when Claude ends. A round that is cancelled
-or reaches the job's time limit therefore reports nothing.
+or reaches the job's time limit therefore reports nothing. Neither does one whose
+file holds no result, as after a crash of Claude Code.
 
 ## Job permissions and the tokens the reviewer can reach
 

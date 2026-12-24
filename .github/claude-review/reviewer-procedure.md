@@ -70,7 +70,8 @@ Read the head diff by these rules:
   line, which holds none.
 - Anchor an inline comment only to a line that the pull request diff shows. Post
   a finding on any other line in a pull request comment, as a finding without an
-  anchor.
+  anchor. GitHub also refuses some lines of a very large change. Post such a
+  finding the same way.
 
 The header lines show these kinds of change:
 

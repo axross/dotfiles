@@ -93,8 +93,9 @@ records. Do not reuse a token that can also write metrics.
 ## Runner of the review job
 
 `CLAUDE_REVIEW_RUNNER` is an optional **Variable** that names the runner of the
-review job. Without it the job uses `ubuntu-latest`. This repository does not set
-it, because a runner that GitHub does not host runs the reviewer
+review job, which must run Linux. Without it the job uses `ubuntu-latest`. This
+repository does not set it, because a runner that GitHub does not host runs the
+reviewer
 [without subprocess isolation](./claude-review-adapter.md#runner-and-subprocess-isolation).
 
 ## Protection of the default branch

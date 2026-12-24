@@ -197,9 +197,10 @@ session's.
 
 ### Records of the Claude CI review
 
-The CI review's records have `agent` `claude-code`, `phase` `review`, the session
-ID of the round as both `session_id` and `thread_id`, and `agent_version` when the
-execution file gives it. Each event comes from a part of that file:
+The CI review's records have `agent` `claude-code`, the session ID of the round as
+both `session_id` and `thread_id`, and `agent_version` when the execution file
+gives it. `phase` is `review` on `model.request` and `tool.call`, and absent from
+`tool.approval`, as on a machine. Each event comes from a part of that file:
 
 | `event` | `source_event` | One record for | Added fields |
 | --- | --- | --- | --- |
@@ -1043,8 +1044,9 @@ Windows.
 The records and the counts made from them have these limits:
 
 - The CI review's records are written when Claude ends. A round that is cancelled
-  or reaches the job's time limit reports nothing, and a failed upload is not
-  tried again.
+  or reaches the job's time limit reports nothing, and neither does one whose
+  execution file holds no result, as after a crash of Claude Code. A failed upload
+  is not tried again.
 - Alloy keeps unsent records in memory only and retries for the exporter's
   default time, a few minutes. Records are lost when the machine stays offline
   longer, when Alloy or the machine stops with records unsent, and while Alloy
