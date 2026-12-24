@@ -711,7 +711,12 @@ Run one command at a time, and stop on a failure or unexplained output.
    ones, so the old files still resolve. The check MUST print that the recorded
    skills are installed: each lockfile entry matches the recorded commit and
    folder hash, and each `SKILL.md` can be read in `~/.agents/skills/` and
-   through Claude Code's link. If this step fails, see [Go back](#go-back).
+   through Claude Code's link. A 64-character folder hash in the home lockfile
+   means that the CLI could not ask GitHub for the folder's hash, for example
+   because the limit for requests without a login was spent. The check then
+   reports a difference although the folder is right: check `gh auth status`,
+   then run this step again. If this step fails otherwise, see
+   [Go back](#go-back).
 3. **Apply every changed target except the lockfile,** by name. An agent follows
    the Codex case of post-merge application. Every skill that the new files name
    is now installed. An apply by name skips the changes that
