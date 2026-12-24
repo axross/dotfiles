@@ -167,7 +167,7 @@ Neither phase applies configuration. Work through these steps:
    | A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
    | A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
    | Codex preferences or local state | Edit the shared modifier templates for public preferences; keep integrations and approvals local. Never add or re-add the live TOML. Follow [the Codex editing guide](./docs/installation/install-command.md#edit-codex-configuration). |
-   | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
+   | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file, then commit it on a working branch before the next step, which compares the installed skills with the committed record. |
 
    If both versions contain edits you want, use `chezmoi edit` to combine them in the source, then preview again.
 

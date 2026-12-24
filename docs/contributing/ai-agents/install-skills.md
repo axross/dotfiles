@@ -293,7 +293,7 @@ the checkout already holds the commit: after a merge, in a handoff and for an
 apply by hand. It also finds and repairs a machine where a full apply brought the
 new files and lockfile without the skills. When the skills match and only the
 lockfile's bytes differ, run step 5 alone. A machine whose own CLI change was
-recorded shows no difference and applies as usual. First setup of a new machine
+recorded and committed shows no difference and applies as usual. First setup of a new machine
 is not part of this: it applies first and then
 [restores the skills](#restore-global-skills).
 
@@ -329,7 +329,9 @@ installed folders. When the switch ends or stops,
 [remove each one](../testing/verification-commands.md#remove-a-scratch-directory)
 by the path it printed. `skill_ref` or `$skillRef` names the commit whose
 recorded lockfile is the goal, the managed checkout's `HEAD` unless a step sets
-another.
+another. The commands compare with committed lockfiles, so they stop while the
+checkout's own lockfile for this machine has uncommitted changes. Commit a
+recorded CLI change first; otherwise the switch would undo it.
 
 On `axmb` and `pbmb`, in Bash or Zsh, with `jq`:
 
@@ -343,8 +345,10 @@ skill_tmp=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-skills.XXXXXXXX") &&
   printf 'Scratch directory: %s\n' "$skill_tmp"
 [ -z "${XDG_STATE_HOME:-}" ] || echo 'XDG_STATE_HOME is set: stop'
 
-require_home_lockfile() {
+require_lockfiles() {
   [ -z "${XDG_STATE_HOME:-}" ] || { echo 'XDG_STATE_HOME is set: stop' >&2; return 1; }
+  chezmoi git -- diff --quiet HEAD -- "config/.skill-locks/${skill_machine}.json" </dev/null 2>/dev/null ||
+    { echo 'the recorded lockfile has uncommitted changes or cannot be read: stop' >&2; return 1; }
 }
 lock_entries() {
   jq -r '.skills | to_entries[] | [.key, .value.source, .value.commit, .value.skillFolderHash] | @tsv'
@@ -367,7 +371,7 @@ folder_hash() {
 }
 skills_to_install() {
   local want have name repo commit tree found
-  require_home_lockfile || return 1
+  require_lockfiles || return 1
   want=$(recorded_entries "$skill_ref") && [ -n "$want" ] || return 1
   have=$([ ! -f "$skill_lock" ] || lock_entries <"$skill_lock") || return 1
   while IFS=$'\t' read -r name repo commit tree; do
@@ -381,7 +385,7 @@ skills_to_install() {
 }
 skills_to_remove() {
   local want earlier name
-  require_home_lockfile || return 1
+  require_lockfiles || return 1
   want=$(recorded_entries "$skill_ref") && [ -n "$want" ] || return 1
   earlier=$(history_entries) || return 1
   while IFS= read -r name; do
@@ -447,7 +451,7 @@ remove_retired_skills() {
 }
 restore_recorded_lockfile() {
   local want have
-  require_home_lockfile || return 1
+  require_lockfiles || return 1
   want=$(recorded_entries "$skill_ref") && [ -n "$want" ] && have=$(lock_entries <"$skill_lock") || return 1
   { [ "$(sort <<<"$want")" = "$(sort <<<"$have")" ] &&
     jq -e 'all(.skills[]; .ref == null or .ref == .commit)' "$skill_lock" >/dev/null; } ||
@@ -458,7 +462,7 @@ restore_recorded_lockfile() {
 }
 unexpected_lock_entries() {
   local known have entry bad=
-  require_home_lockfile || return 1
+  require_lockfiles || return 1
   known=$(history_entries) && [ -n "$known" ] && have=$(lock_entries <"$skill_lock") && [ -n "$have" ] ||
     { echo 'check failed: stop'; return 1; }
   while IFS= read -r entry; do
@@ -468,7 +472,7 @@ unexpected_lock_entries() {
 }
 go_back_to() {
   local skill_ref goal="$skill_tmp/goal.json" file="config/.skill-locks/${skill_machine}.json" old now left
-  require_home_lockfile || return 1
+  require_lockfiles || return 1
   skill_ref=$(chezmoi git -- rev-parse --verify --quiet "$1^{commit}" </dev/null) ||
     { echo "not a commit: $1: stop"; return 1; }
   old=$(chezmoi git -- rev-parse "${skill_ref}:${file}" </dev/null) &&
@@ -498,8 +502,10 @@ git init -q --bare $skillTmp
 if ($LASTEXITCODE -eq 0) { "Scratch directory: $skillTmp" } else { 'git init failed: stop' }
 if ($env:XDG_STATE_HOME) { 'XDG_STATE_HOME is set: stop' }
 
-function Assert-HomeLockfile {
+function Assert-Lockfile {
     if ($env:XDG_STATE_HOME) { throw 'XDG_STATE_HOME is set: stop' }
+    chezmoi git -- diff --quiet HEAD -- "config/.skill-locks/$skillMachine.json" 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'the recorded lockfile has uncommitted changes or cannot be read: stop' }
 }
 function Get-LockEntry([string]$Json) {
     foreach ($skill in (ConvertFrom-Json -InputObject $Json).skills.PSObject.Properties) {
@@ -541,7 +547,7 @@ function Test-SkillFolder([string]$Name, [string]$Tree) {
     $false
 }
 function Get-SkillToInstall {
-    Assert-HomeLockfile
+    Assert-Lockfile
     $want = @(Get-RecordedEntry $skillRef)
     $have = @(Get-HomeEntry)
     foreach ($entry in $want) {
@@ -552,7 +558,7 @@ function Get-SkillToInstall {
     }
 }
 function Get-SkillToRemove {
-    Assert-HomeLockfile
+    Assert-Lockfile
     $keep = @(Get-RecordedEntry $skillRef | ForEach-Object { ($_ -split "`t")[0] })
     $earlier = @(Get-HistoryEntry | ForEach-Object { ($_ -split "`t")[0] } | Sort-Object -Unique)
     $locked = @(Get-HomeEntry | ForEach-Object { ($_ -split "`t")[0] })
@@ -625,7 +631,7 @@ function Remove-RetiredSkill {
 }
 function Restore-RecordedLockfile {
     $ErrorActionPreference = 'Stop'
-    Assert-HomeLockfile
+    Assert-Lockfile
     $want = @(Get-RecordedEntry $skillRef | Sort-Object)
     $have = @(Get-HomeEntry | Sort-Object)
     $moved = @((Get-Content -Raw -LiteralPath $skillLock | ConvertFrom-Json).skills.PSObject.Properties.Value |
@@ -642,7 +648,7 @@ function Restore-RecordedLockfile {
 }
 function Test-HomeLockfile {
     $ErrorActionPreference = 'Stop'
-    Assert-HomeLockfile
+    Assert-Lockfile
     $known = @(Get-HistoryEntry)
     $have = @(Get-HomeEntry)
     if (-not $have.Count) { throw 'check failed: stop' }
@@ -652,7 +658,7 @@ function Test-HomeLockfile {
 }
 function Undo-SkillSwitch([string]$Commit) {
     $ErrorActionPreference = 'Stop'
-    Assert-HomeLockfile
+    Assert-Lockfile
     $skillRef = chezmoi git -- rev-parse --verify --quiet "$Commit^{commit}"
     if ($LASTEXITCODE -ne 0 -or -not $skillRef) { throw "not a commit: ${Commit}: stop" }
     $path = "config/.skill-locks/$skillMachine.json"
@@ -965,7 +971,9 @@ again so they collect the file actually written in the current environment.
 If the environment changed since the CLI run, use the path recorded for that
 run and compare both locations before copying. Preserve competing output and
 source changes before resolving them. Leave JSON generation to the CLI. `chezmoi re-add` does not overwrite the
-lockfile template. Keep changes for another machine on that machine, except for the collection procedure below.
+lockfile template. Commit the recorded file before
+[comparing or switching](#switch-a-machines-global-skills) the global skills on
+this machine. Keep changes for another machine on that machine, except for the collection procedure below.
 
 ### Collect another machine's CLI output
 
