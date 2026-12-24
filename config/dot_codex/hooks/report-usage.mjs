@@ -16,9 +16,9 @@ import * as core from './agent-usage-core.mjs'
 
 // USD per million tokens at the API list prices of 2026-12-23,
 // https://developers.openai.com/api/docs/pricing, in the order input, cached
-// input, cache write, output. a request with more than LONG_CONTEXT input
+// input, cache write, output. a request with more than LONG_CONTEXT_TOKENS input
 // tokens takes the long price. a model that is not listed gets no cost.
-const LONG_CONTEXT = 272_000
+const LONG_CONTEXT_TOKENS = 272_000
 const SOL = { short: [2, 0.1, 2.5, 10], long: [4, 0.2, 5, 15] }
 const PRICES = {
   'gpt-6.3-astra': { short: [8, 0.4, 10, 40], long: [16, 0.8, 20, 60] },
@@ -357,7 +357,7 @@ function isRewritten(file, size, log) {
 }
 
 /** the session's logs that have grown, with the main thread's first. */
-function discover(ctx, state, sessionId, listing) {
+function discover(state, sessionId, listing) {
   // an unknown log can be of this session only if it was written since the
   // last run, or since the session began.
   const writtenSinceAt = Math.max(uuidCreatedAt(sessionId) ?? 0, state.scannedAt ?? 0) - MINUTE
@@ -457,7 +457,7 @@ function tokens(usage) {
 
 function cost(model, usage) {
   if (!Object.hasOwn(PRICES, model)) return {}
-  const price = PRICES[model][usage.input_tokens > LONG_CONTEXT ? 'long' : 'short']
+  const price = PRICES[model][usage.input_tokens > LONG_CONTEXT_TOKENS ? 'long' : 'short']
   const counts = tokens(usage)
   const spent = [counts.tokens_input_uncached, counts.tokens_input_cache_read, counts.tokens_input_cache_write, counts.tokens_output ?? 0]
   const usd = spent.reduce((sum, count, at) => sum + count * price[at], 0) / TOKENS_PER_PRICE
@@ -737,7 +737,7 @@ async function runSession(ctx, sessionId, countedSinceAt, listing, waitMs) {
     const state = loadState(file)
     await flush(ctx, state, file)
     const items = []
-    for (const grown of discover(ctx, state, sessionId, listing)) await readLog(ctx, state, grown, items)
+    for (const grown of discover(state, sessionId, listing)) await readLog(ctx, state, grown, items)
     const records = await applyItems(ctx, sessionId, state, items, countedSinceAt)
     if (await commit(ctx, state, file, records)) await flush(ctx, state, file)
   } finally {

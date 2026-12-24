@@ -7,9 +7,9 @@ import type { On } from 'claude-code'
 export const HOME = '/home/u'
 export const REPO = '/home/u/code/repo'
 export const STATE = '/home/u/.local/state/agent-usage/claude-code'
-export const STARTED_AT = 1_800_000_000_000
+const STARTED_AT = 1_800_000_000_000
 
-export type Record = { [key: string]: string | number }
+type Record = { [key: string]: string | number }
 type ProcessResult = { exitCode: number; stdout: string }
 type Outcome = { result?: unknown; text?: string; isError?: boolean; deny?: string }
 

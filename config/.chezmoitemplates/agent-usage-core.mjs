@@ -146,7 +146,7 @@ function isAbsolute(path) {
 }
 
 /** `path` seen from `dir`, or null where the text cannot settle it. */
-export function resolvePath(dir, path, isWindows = false) {
+function resolvePath(dir, path, isWindows = false) {
   const text = normalizePath(path, isWindows)
   if (isAbsolute(text)) return text
   if (!dir) return null
@@ -200,7 +200,7 @@ function parentsOf(path) {
  * whether an edit of `path` is a change: inside a Git work tree, outside
  * temporary and agent-memory folders. `exists` may answer with a promise.
  */
-export async function isWorkFile(path, { exists, env, isDir = false }) {
+async function isWorkFile(path, { exists, env, isDir = false }) {
   if (!path || !isAbsolute(path)) return false
   if (env.temporary.some(dir => isWithin(path, dir, env.isWindows))) return false
   if (/\/\.git(?:\/|$)/.test(path) || isAgentMemory(path, env)) return false
@@ -544,7 +544,7 @@ function isExitGroup(items, from) {
   return false
 }
 
-/** `if ($?) {` at `at`. */
+/** whether `if ($?) {` comes right before `at`. */
 function isSuccessBlock(items, at) {
   const [test, open, value, close] = items.slice(at - 4, at)
   return at >= 4 && test.words?.[0]?.value.toLowerCase() === 'if' && open.group === '(' && value.words?.[0]?.value === '$?' && close.group === ')'
@@ -924,7 +924,7 @@ function githubTool(server, tool) {
 }
 
 /** the events of a connector call that succeeded; `output` is what it answered. */
-export function connectorEvents({ server, tool, args = {}, output = '', isOk = true }) {
+function connectorEvents({ server, tool, args = {}, output = '', isOk = true }) {
   const name = githubTool(server, tool)
   if (!isOk || !name) return []
   const number = args.pr_number ?? args.pullNumber ?? args.pull_number
@@ -1188,7 +1188,7 @@ export async function referenceTotals(skillDir, { list }) {
 }
 
 /** a short, stable ID for what the parts name; no path leaves through it. */
-export function hashId(...parts) {
+function hashId(...parts) {
   const text = JSON.stringify(parts)
   // the seeds and multipliers are the public cyrb53 string hash's; the hash only
   // has to keep IDs apart, not to resist anyone.
