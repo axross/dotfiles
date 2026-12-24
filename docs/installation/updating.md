@@ -36,6 +36,8 @@ mise -C "$HOME" ls --current
 
 On the Macs, these commands upgrade only the launcher of the `android` command,
 not the Android SDK packages. Update those with [Android SDK](./android-sdk.md).
+After an upgrade of Node, Simlock or agent-device there,
+[restart Simlock](./simlock.md#after-an-update).
 
 The configured version ranges govern upgrades. Review any changed home
 configuration and copy intended changes into its source before applying

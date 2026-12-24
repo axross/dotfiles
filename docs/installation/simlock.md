@@ -40,28 +40,50 @@ drives local devices with agent-device.
 Do not run `simlock daemon install` or `uninstall`. `install` replaces the managed
 service file with paths that hold versions, and `uninstall` deletes it.
 
+## Before the first apply on a Mac
+
+Do these checks before the apply that first places Simlock's files:
+
+1. Check that nothing, including a symbolic link, exists at the three paths that
+   the apply will write. Each line must say `No such file or directory`. If
+   something exists, stop until its owner decides:
+
+   ```sh
+   ls -ld ~/.simlock/config.json ~/.config/simlock/daemon.mjs \
+     ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
+   ```
+
+2. Check that nothing listens on Simlock's port. No output is the good result.
+   After an earlier removal, other files can remain in `~/.simlock`; they do no
+   harm.
+
+   ```sh
+   lsof -nP -iTCP:4701 -sTCP:LISTEN
+   ```
+
+3. Check the modes of `~/Library` and `~/Library/LaunchAgents` with
+   `stat -f '%Lp %N'`. The source declares both as `700`, so an apply changes a
+   folder that has another mode. An agent reports such a folder to the maintainer
+   before the apply.
+
 ## Set up a Mac
 
-Do this at a time when no session uses a device. The Mac needs the Android SDK
-with its latest command-line tools under `cmdline-tools/latest`, which
-[Android SDK](./android-sdk.md) installs.
+Do this after the apply, at a time when no session uses a device. The Mac needs
+the Android SDK with its latest command-line tools under `cmdline-tools/latest`,
+which [Android SDK](./android-sdk.md) installs.
 
-1. Check that `~/.simlock` does not exist yet, that
-   `~/Library/Developer/XCTestDevices` is a real directory and not a link, and
-   that at least 40 GB of disk is free. Five prepared models used 19 GB on
-   `axmb`. Simlock starts agent-device's daemon at login without the check of
+1. Check that `~/Library/Developer/XCTestDevices` is a real directory and not a
+   link, and that at least 40 GB of disk is free. Five prepared models used 19 GB
+   on `axmb`. Simlock starts agent-device's daemon at login without the check of
    that folder that the device guide asks of agents.
-2. Before applying, check the modes of `~/Library` and `~/Library/LaunchAgents`
-   with `stat -f '%Lp %N'`. The source declares both as `700`, so an apply changes
-   a folder that has another mode.
-3. Apply the configuration, then [install the mise tools](./mise.md).
-4. Load the service once, or log out and in again:
+2. [Install the mise tools](./mise.md).
+3. Load the service once, or log out and in again:
 
    ```sh
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
    ```
 
-5. Check it. `status` prints
+4. Check it. `status` prints
    `Service: installed (launchd, com.callstack.simlock.worker)`:
 
    ```sh
@@ -71,8 +93,8 @@ with its latest command-line tools under `cmdline-tools/latest`, which
    ```
 
    The daemon logs to `~/.simlock/daemon.log`.
-6. [Prepare the models](#prepare-the-models).
-7. Restart the running agent sessions, which still hold the old guide and have no
+5. [Prepare the models](#prepare-the-models).
+6. Restart the running agent sessions, which still hold the old guide and have no
    address set.
 
 ## Prepare the models
@@ -105,7 +127,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.wo
 
 ## After an update
 
-After `mise upgrade` changes Node, Simlock or agent-device, restart the daemon
+After `mise upgrade` changes Node, Simlock or agent-device, or an apply changes
+`~/.simlock/config.json` or `~/.config/simlock/daemon.mjs`, restart the daemon
 when no session uses a device:
 
 ```sh
@@ -137,11 +160,12 @@ A revert of this repository is not enough, because an apply leaves removed files
 and merged Codex keys on the Mac. An agent does these steps only with the
 maintainer's yes. When no session uses a device:
 
-1. Delete Simlock's own devices and unload the service:
+1. Delete Simlock's own devices, then unload the service. The first command asks
+   for confirmation; without a terminal it needs `--yes`:
 
    ```sh
-   simlock nuke --delete-devices
-   launchctl bootout gui/$(id -u)/com.callstack.simlock.worker
+   simlock nuke --delete-devices &&
+     launchctl bootout gui/$(id -u)/com.callstack.simlock.worker
    ```
 
 2. Remove the service file, the settings and the start script:

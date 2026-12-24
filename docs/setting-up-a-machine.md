@@ -96,6 +96,9 @@ Inspect `managed` before applying. Compare its file list with the
 [deployment inventory](./profiles.md#deployed-files). If the source directory
 already contains a Git checkout, check its origin and revision.
 
+On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
+before applying.
+
 Check `diff` for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.
 If the selected machine is wrong, run `chezmoi init --prompt`, inspect the new

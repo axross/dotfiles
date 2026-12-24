@@ -362,7 +362,9 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. Then update to the confirmed
+   it until its owner reconciles the conflict. Before the apply that first places
+   Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
+   Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
 
    ```sh
@@ -785,7 +787,8 @@ private preview and the merged lockfile, which the check in [Update the managed
 checkout](#update-the-managed-checkout) establishes after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
-merge starts managing it, as step 4 there says. With writers still paused, pull, then
+merge starts managing it, and do Simlock's checks before its first apply, as step 4
+there says. With writers still paused, pull, then
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
 again. In Bash:
 

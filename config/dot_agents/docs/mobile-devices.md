@@ -33,6 +33,8 @@ destination and the human names none, use it. Ask when the platform is unclear.
 destination, a phone): ask the maintainer every time, and do nothing with that
 device before the answer. Say in the question whether Simlock can lease it.
 `simlock catalog`, under [Simlock commands](#simlock-commands), lists what it can.
+After a yes, lease such a device as in [One use](#one-use), with its model and OS
+from the catalog. For any other, follow [Outside Simlock](#outside-simlock).
 
 ## Name your session
 
@@ -144,12 +146,13 @@ on iOS, if you still hold the device, run `agent-device open APP_ID` again.
 
 ### When the service is down
 
-Never start the daemon. The service starts at login and restarts after a crash,
-so a stopped daemon was mostly stopped on purpose, for example for an update.
+Never start a daemon that you find stopped during device work. The service starts
+at login and restarts after a crash, so a stopped daemon was mostly stopped on
+purpose, for example for an update.
 Run `simlock daemon status` before any other `simlock` command, because the
 others start a stopped daemon. In Codex, first make sure that it ran
-[outside the sandbox](#codex-runs-these-commands-outside-its-sandbox). If it does not show a running daemon, stop,
-report it and point to `~/.simlock/daemon.log`.
+[outside the sandbox](#codex-runs-these-commands-outside-its-sandbox). If it does
+not show a running daemon, stop, report it and point to `~/.simlock/daemon.log`.
 
 ## App work
 
