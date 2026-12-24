@@ -402,5 +402,8 @@ test('times and model names', () => {
 })
 
 test('a title wraps into two lines at most', () => {
+  expect(wrapLines('aa bb  cccccc 日本語です', 6, Infinity)).toEqual(['aa bb', 'cccccc', '日本語', 'です'])
+  const long = '日本語 and words '.repeat(700)
+  expect(wrapLines(long, 70, Infinity).join(' ').replace(/ /g, '')).toBe(long.replace(/ /g, ''))
   expect(wrapLines('Default to Sonnet for light tiers and try Claude first', 24, 2)).toEqual(['Default to Sonnet for', 'light tiers and try Cla…'])
 })

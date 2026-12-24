@@ -3,6 +3,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 import { isActiveAgent } from '../pane/agents-view'
 import { MINUTE_SECONDS, SECOND_MS } from '../shared/format'
+import { noteStep } from '../shared/step'
 import { fields, optional, string } from '../shared/values'
 import { cacheView } from '../status/cache'
 import { toolCard, treatmentOf } from '../transcript/tool-card'
@@ -255,6 +256,7 @@ export function registerData(on: On): void {
   }).catch(($, e, next) => next(e))
 
   on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) noteStep(e)
     if (isCollecting && e.agentId === undefined) {
       // absent for a model that takes none.
       await requested($, e.model, e.effort === undefined ? undefined : String(e.effort))

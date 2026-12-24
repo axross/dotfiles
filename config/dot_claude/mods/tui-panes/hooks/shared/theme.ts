@@ -64,6 +64,7 @@ export const STATE_MARKS = {
   pending: '○',
   waiting: '◆',
   idle: '◇',
+  event: '•',
 } as const
 
 /** false gives the selected tab and the pill square ends, where the terminal lacks Powerline glyphs. */
