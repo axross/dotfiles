@@ -1,6 +1,12 @@
 {
   "description": "Synthetic PowerShell commands as [command, action, program]. Every value that must not leave the machine contains 'never'. 'exit1' is [command, outcome, action, program] for a Codex command that exits with code 1.",
   "commands": [
+    ["gh pr create --help", "system.inspect"],
+    ["gh issue create --help", "system.inspect"],
+    ["wrangler pages deploy --help", "system.inspect"],
+    ["gh pr create --fill", "github.pr.create"],
+    ["gh pr --version", "system.inspect"],
+    ["gh pr create --version", "github.pr.create"],
     ["git status", "git.inspect"],
     ["git add .; git commit -m 'never-message'; git push origin never-branch", "git.push"],
     ["Set-Location C:\\Users\\never-user\\never-repo; git diff", "git.inspect"],

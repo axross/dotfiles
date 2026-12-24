@@ -142,8 +142,10 @@ def check_delivery(binary, work, label, command):
             session = "%s-%s" % (label, name)
             path = make_repository(root, name, origin)
             calls.append(hook_input("SessionStart", session, path))
+            record = base(session)
             if repository:
-                expected.append({**base(session), "repository": repository})
+                record["repository"] = repository
+            expected.append(record)
         for name, repository in (("https", "dotfiles"), ("none", None)):
             thread = "%s-agent-%s" % (label, name)
             calls.append(
@@ -164,6 +166,10 @@ def check_delivery(binary, work, label, command):
         calls.append(hook_input("SessionStart", "%s-non-ascii" % label, path))
         expected.append({**base("%s-non-ascii" % label), "repository": ORIGINS[0][2]})
         calls.append(hook_input("SessionStart", "%s-nodir" % label, "/never/missing"))
+        expected.append(base("%s-nodir" % label))
+        # a missing thread ID cannot identify a record.
+        calls.append(hook_input("SessionStart", "", os.path.join(root, "https")))
+        calls.append(hook_input("SubagentStart", "parent", os.path.join(root, "https"), agent_id=""))
         # another hook event sends nothing.
         calls.append(hook_input("Stop", "%s-stop" % label, os.path.join(root, "https")))
         calls.append("never, not JSON")
@@ -662,6 +668,7 @@ def check_refusals(work, label, command):
     good = {"endpoint": "https://example.invalid/otlp", "instance_id": "000000", "token": "never-token"}
     cases = [("missing", None, 0o600, "does not exist")]
     cases += [
+        ("byte order mark", "\ufeff" + json.dumps(good), 0o600, "byte order mark"),
         ("malformed", "{never json", 0o600, "not "),
         ("trailing comma", json.dumps(good)[:-1] + ",}", 0o600, "not "),
         ("comment", json.dumps(good) + " // never", 0o600, "not "),
@@ -672,8 +679,14 @@ def check_refusals(work, label, command):
     # Windows keeps access rules instead of a mode, which no other system has.
     if label == "bash":
         cases.append(("group-readable", json.dumps(good), 0o640, "readable by others"))
-    else:
-        cases.append(("byte order mark", "\ufeff" + json.dumps(good), 0o600, "not "))
+        stub = os.path.join(work, "alloy-refusal-stub")
+        write(stub, '#!/bin/sh\ntouch "$HOME/alloy-invoked"\n', 0o755)
+        script = os.path.join(work, "agent-usage-refusal.sh")
+        original = read(command[-1]).decode("utf-8")
+        if original.count("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy") != 1:
+            return ["bash refusal fixture: cannot substitute Alloy"]
+        write(script, original.replace("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy", 'alloy="%s"' % stub))
+        command = command[:-1] + [script]
     for name, content, mode, reason in cases:
         home = tempfile.mkdtemp(dir=work)
         if content is not None:
@@ -687,6 +700,8 @@ def check_refusals(work, label, command):
         log = os.path.join(env["LOCALAPPDATA"], "agent-usage-alloy", "alloy.log")
         result = subprocess.run(command + ["run"], env=env, capture_output=True, text=True, timeout=60)
         said = result.stdout + result.stderr
+        if os.path.exists(os.path.join(home, "alloy-invoked")):
+            failures.append("%s run, %s credential: started Alloy" % (label, name))
         # the Windows task has no window, so the refusal must be in its log.
         if label == "pwsh":
             kept = read(log).decode("utf-8", "replace") if os.path.exists(log) else ""
