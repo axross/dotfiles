@@ -69,8 +69,8 @@ and `rc` is mise's exit status when it failed and `jq`'s otherwise. On macOS and
 Linux the block prints a `Scratch directory:` line and then one configuration,
 the rendered
 `.config/mise/config.toml`, with the machine's tools: the shared tools for every
-machine, `npm:agent-device` for both Macs, and the two Windows tools,
-PowerShell and Python, only for `axpc`, then
+machine, `npm:agent-device` and `android-cli` for both Macs, and the two Windows
+tools, PowerShell and Python, only for `axpc`, then
 `rc=0`. A parse error makes mise exit non-zero, so the block prints no
 configuration and `rc` is not 0. In Git Bash and other MINGW, MSYS or Cygwin
 shells the block does not run `config ls`: it names the PowerShell form and

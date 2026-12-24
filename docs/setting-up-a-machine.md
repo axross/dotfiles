@@ -111,7 +111,11 @@ managed separately through explicit CLI commands.
 2. Inspect and install the [mise tools](./installation/mise.md). A machine that
    applied an earlier version also
    [retires the old `~/mise.toml`](./installation/mise.md#retire-the-old-misetoml).
-3. Sign in with `gh auth login`, then grant GitHub CLI the `project` scope
+3. On macOS, open a new terminal, then install the
+   [Android SDK](./installation/android-sdk.md) command-line tools, platform
+   tools and emulator. The install command accepts the Android SDK License, so
+   read that page's prerequisites first.
+4. Sign in with `gh auth login`, then grant GitHub CLI the `project` scope
    once, with `gh auth refresh -h github.com -s project`. In a shell that does
    not have `gh` yet, run each through mise, as in
    `mise -C "$HOME" exec -- gh auth login`. The skill restore in the next step
@@ -120,14 +124,14 @@ managed separately through explicit CLI commands.
    and move an issue's Project status
    ([issue metadata](./contributing/ai-agents/issue-metadata.md)). A machine
    set up earlier needs the scope too.
-4. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
-5. Record any CLI-generated lockfile changes in its machine's source.
-6. Start a new shell.
-7. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
+5. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
+6. Record any CLI-generated lockfile changes in its machine's source.
+7. Start a new shell.
+8. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
    It includes adding the Codex hooks and trusting them when Codex next starts,
    once on each of these machines. Until then nothing is collected, and neither
    tool reports that.
-8. Start an agent session, then [check the result](#check-the-result).
+9. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
 before starting the new shell. Claude's hook needs mise, and on macOS the
