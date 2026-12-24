@@ -298,7 +298,7 @@ it. The affected machines are the union over all the changed paths:
 | The diff touches | Machines affected |
 | --- | --- |
 | Nothing under `config/` and not `.chezmoiroot` or `.gitattributes` | None. Record "no machine affected". |
-| [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh` and `.chezmoiroot`. `axpc` needs a native check of its checkout's line endings. |
+| [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh`, `.chezmoiroot` and the [subagent definitions](./ai-agents/subagents.md#differences-between-the-two-definitions). `axpc` needs a native check of its checkout's line endings. |
 | `config/.skill-locks/<machine>.json` | Only that machine. |
 | `config/dot_agents/docs/mobile-devices.md` alone | Both Macs, `axmb` and `pbmb`. Their agreement links are conditional and the guide is ignored on Windows. A change to the shared ignore template still affects all three under the row below. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `config/dot_claude/mods/agent-usage/`, which [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on `pbmb`, or `config/.chezmoitemplates/agent-usage-core.mjs`, which only those three folders include and `tests/agent-usage/` tests | `axmb` and `axpc`; a `.sh` or `.plist` file there, `agent-usage-tasks.mjs` and `config/dot_config/alloy/agent-usage-core.mjs.tmpl` affect `axmb` alone, and a `.ps1` or `.cmd` file `axpc` alone. |
