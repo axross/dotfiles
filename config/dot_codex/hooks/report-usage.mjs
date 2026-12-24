@@ -14,11 +14,17 @@ import * as core from './agent-usage-core.mjs'
 // input, cache write, output. a request with more than LONG_CONTEXT_TOKENS input
 // tokens takes the long price. a model that is not listed gets no cost.
 const LONG_CONTEXT_TOKENS = 272_000
+const ASTRA = { short: [8, 0.4, 10, 40], long: [16, 0.8, 20, 60] }
 const SOL = { short: [2, 0.1, 2.5, 10], long: [4, 0.2, 5, 15] }
 const PRICES = {
-  'gpt-6.3-astra': { short: [8, 0.4, 10, 40], long: [16, 0.8, 20, 60] },
+  'gpt-6.3-astra': ASTRA,
+  'gpt-6.2-astra': ASTRA,
+  'gpt-6-astra': { short: [10, 1, 12.5, 50], long: [20, 2, 25, 75] },
   'gpt-6.1-sol': SOL,
   'gpt-6.2-sol': SOL,
+  'gpt-6-sol': { short: [2, 0.2, 2.5, 10], long: [4, 0.4, 5, 15] },
+  'gpt-6.1-terra': { short: [1, 0.05, 1.25, 5], long: [2, 0.1, 2.5, 7.5] },
+  'gpt-6-luna': { short: [0.1, 0.01, 0.125, 0.5], long: [0.2, 0.02, 0.25, 0.75] },
 }
 
 const MINUTE = 60_000

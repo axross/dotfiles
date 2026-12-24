@@ -901,6 +901,19 @@ describe('records', () => {
     assert.deepEqual(['cost_usd' in rows.unlisted, 'cost_basis' in rows.unlisted], [false, false])
   })
 
+  test('every model that the machine guides name has a price', async t => {
+    const guides = ['task-models.md', 'child-session-models.md'].map(name => fs.readFileSync(path.join(CONFIG, 'dot_agents/docs', name), 'utf8'))
+    const models = [...new Set(guides.join('\n').match(/\bgpt-\d[a-z0-9.-]*[a-z0-9]/g))]
+    assert.ok(models.length > 0)
+    const w = await world(t)
+    const session = { id: uuid() }
+    const main = log(w, { session: session.id })
+    for (const model of models) main.request(model, { model })
+    await w.run('Stop', session)
+    const priced = w.requests().filter(record => 'cost_usd' in record).map(record => record.model)
+    assert.deepEqual(priced.toSorted(), models.toSorted())
+  })
+
   test('a compaction, with the size before and after', async t => {
     const w = await world(t)
     const session = { id: uuid() }
