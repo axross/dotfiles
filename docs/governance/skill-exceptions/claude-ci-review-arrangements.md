@@ -69,9 +69,9 @@ removed.
 
 The exception has one known boundary that this reason does not cover. When the
 target renamed a file that the pull request edits, a merge applies the edit
-under the new name, and the checkout copy under that name lacks it. The
-exception covers no path whose content the head diff changes, and no other
-reviewer. The
+under the new name, and the checkout copy under that name lacks it, so the
+exception does not cover that copy. It also covers no path whose content the head
+diff changes, and no other reviewer. The
 [reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
 applies it.
 
