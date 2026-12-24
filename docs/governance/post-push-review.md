@@ -145,7 +145,7 @@ Claude each reported unchecked item, treating unobserved input as unknown.
 
 The default route runs Anthropic's official code-review plugin synchronously
 with comments enabled through [`claude-review.yaml`](../../.github/workflows/claude-review.yaml).
-The reviewer follows [the adapter's reviewer procedure](../operations/ci/claude-review-adapter.md#reviewer-procedure)
+The reviewer follows its [reviewer procedure](../../.github/claude-review/reviewer-procedure.md)
 and the verified target's review rules. Only the default branch currently
 qualifies as a trusted merge target. The checkout and the Action's restored
 configuration must agree with that target. Missing policy, changed source
@@ -156,13 +156,13 @@ for the reviewer's tools and [the credential register](./skill-exceptions/claude
 for residual access and enforcement limits.
 
 The job reviews only a pull request whose head is in this repository and whose
-author is an owner, member or collaborator, and a request on any other pull
-request fails at the job's first step and posts no review. A pull request from
-a fork therefore gets no Claude CI review, and how to review it is the
-maintainer's decision.
+author is an owner, member or collaborator, or Dependabot. A request on any
+other pull request fails at the job's first step and posts no review. A pull
+request from a fork therefore gets no Claude CI review, and how to review it is
+the maintainer's decision.
 
-The release-tag and marketplace dependencies can change independently. Local
-checks establish the configuration's properties. Only a real run establishes
+The lockfile fixes the actions' commits, and the marketplace plugin can change
+independently. Local checks establish the configuration's properties. Only a real run establishes
 execution and publication. The [secrets page](../operations/ci/secrets.md#claude-review-route)
 owns installation evidence. The
 [adapter](../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)

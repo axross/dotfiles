@@ -1,18 +1,18 @@
 ---
 type: "Specification"
 title: "Secrets"
-description: "The repository secret the Claude CI review reads, what is verified about its setup and what to check when no review appears."
+description: "The repository secrets and variables the Claude CI review reads, what is verified about their setup and what to check when no review appears."
 ---
 
 # Secrets
 
 Every secret and variable this repository's automation reads, by exact name, in
-one place. The repository has one workflow, so the inventory has one entry.
-This document owns the inventory; it does not own how the Claude account behind
-the entry is created.
+one place. The repository has one workflow, and every entry is one of its
+settings. This document owns the inventory; it does not own how the accounts
+behind the entries are created.
 
 Configured under the repository's Settings → Secrets and variables → Actions,
-as a **Secret**.
+as the **Secret** or **Variable** that each entry names.
 
 ## Claude review route
 
@@ -72,6 +72,30 @@ and secrets remain the maintainer's to change.
 
 Return to [the adapter](./claude-review-adapter.md#action-admission-and-missing-results)
 after repair to verify publication and the round's completion evidence.
+
+## Usage records of a review round
+
+The review job sends each round's
+[usage records](./claude-review-adapter.md#usage-records) to the destination
+that these two settings name. The maintainer sets them up. No observation of
+either is recorded here.
+
+| Name | Kind | Holds | While absent |
+| ---- | ---- | ----- | ------------ |
+| `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | Variable | The OTLP base URL, ending in `/otlp` | The review runs, and the log says that no destination is set |
+| `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | Secret | `name=value` pairs separated by commas, with percent-encoded values | The same |
+
+The token in the secret MUST be able to write logs and nothing else, because a
+process that stayed from Claude's step could reach it, as the
+[register entry](../../governance/skill-exceptions/claude-ci-credentials.md#residual-exposure-and-controls)
+records. Do not reuse a token that can also write metrics.
+
+## Runner of the review job
+
+`CLAUDE_REVIEW_RUNNER` is an optional **Variable** that names the runner of the
+review job. Without it the job uses `ubuntu-latest`. This repository does not set
+it, because a runner that GitHub does not host runs the reviewer
+[without subprocess isolation](./claude-review-adapter.md#runner-and-subprocess-isolation).
 
 ## Protection of the default branch
 

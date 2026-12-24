@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Agent usage telemetry"
-description: "What Claude Code and Codex usage the private machines send to Grafana Cloud, how Alloy reduces it first, how to count it, and how to set up, check and remove it."
+description: "What Claude Code and Codex usage the private machines and the Claude CI review send to Grafana Cloud, how it is reduced first, how to count it, and how to set up, check and remove it."
 ---
 
 # Agent usage telemetry
@@ -12,9 +12,13 @@ phase of the work and what the agents do. `pbmb`, the work Mac, receives no
 telemetry setting, no Alloy configuration, no mod, hook or issue job of this
 telemetry and no Alloy package.
 
+The [Claude CI review](./operations/ci/claude-review-adapter.md) runs on a
+GitHub runner and sends records of its own rounds
+[without Alloy](#the-claude-ci-review).
+
 ## Data flow
 
-A record takes these steps from a tool to Loki:
+A record takes these steps from a tool on a machine to Loki:
 
 1. Claude Code and Codex send OTLP logs over HTTP to `127.0.0.1:43180`. Claude
    Code's settings and Codex's `[otel]` table set that address, and both tools'
@@ -55,10 +59,19 @@ Only two values become Loki index labels:
 | Label | Value |
 | --- | --- |
 | `service_name` | `agent-usage-claude-code`, `agent-usage-codex`, or `agent-usage-tasks` for the issue job's records |
-| `service_instance_id` | The machine name |
+| `service_instance_id` | The machine name, or `github-actions` for the Claude CI review |
 
 The log line is the event name, and every other field is attached to it as
 structured metadata.
+
+### The Claude CI review
+
+The collector does not run in CI. After Claude ends, a step of the review job
+reads the Action's execution file, builds records in
+[log schema version 1](#log-schema-version-1) and posts them to the OTLP
+endpoint of the repository's settings. It keeps nothing. The
+[adapter](./operations/ci/claude-review-adapter.md#usage-records) owns the step
+and its settings.
 
 ### What the senders keep
 
@@ -92,7 +105,12 @@ noted again, so usage from before then is not sent.
 
 ## What leaves the machine
 
-Alloy sends only the fields of [the log schema](#log-schema-version-1), and only
+The Claude CI review runs on no machine of yours. It sends the fields of
+[its records](#records-of-the-claude-ci-review), which include the repository
+name, MCP server and tool names, and session and call IDs, and no prompt,
+response, tool output, command text or file path.
+
+From a machine, Alloy sends only the fields of [the log schema](#log-schema-version-1), and only
 for the events that it lists. Every other source event is dropped, and so is an
 attribute that the schema does not list, including one that a later tool version
 adds.
@@ -139,11 +157,11 @@ These fields come before the ones that an event adds:
 | `schema_version` | always | `1` |
 | `event` | always | the event name, which is also the log line |
 | `agent` | always | `claude-code` or `codex`; on `task.session`, the tool of the session |
-| `machine` | always | the chezmoi machine name, stamped by Alloy |
-| `source_event` | always | the tool's own event name, or the `agent_usage.*` name that a sender posted, for tracing a record back |
+| `machine` | always | the chezmoi machine name, stamped by Alloy; `github-actions` on the CI review's records |
+| `source_event` | always | the tool's own event name, the `agent_usage.*` name that a sender posted, or on the CI review's records `assistant`, `tool_result` or `permission_denials`, for tracing a record back |
 | `thread_id` | when known | one line of work: a main conversation or one subagent. Claude Code's `agent_id`, else its session ID; Codex's thread ID |
 | `session_id` | Claude Code; on Codex only in records from the two hooks and on `task.session` | the main conversation that a thread belongs to. For a Codex main thread it equals `thread_id` |
-| `event_id` | when known | keeps parallel records apart. On `tool.*` events it is the call ID, which an approval and its call share, and on `usage.attributed` the response ID. On other events it is not a join key |
+| `event_id` | when known | keeps parallel records apart. On `tool.*` events it is the call ID, which an approval and its call share, and on `usage.attributed` and the CI review's `model.request` the response ID. On other events it is not a join key |
 | `agent_version` | when known | the tool's version |
 | `repository` | when known | see [Repository name](#repository-name) |
 | `outcome` | on `model.request`, `tool.call`, `tool.wrapper`, `context.compact` and `hook.run` | `success`, `failure`, `cancelled`, `running` or `unknown` |
@@ -170,11 +188,39 @@ Each event comes from these source events and adds these fields:
 | `hook.run` | the hooks of one hook event finished | `hook_execution_complete` | none | `outcome`, `hook_event`, `blocking_count`, `failure_count` |
 | `task.session` | a session worked on a GitHub issue | the issue job's `agent_usage.task` | the issue job's `agent_usage.task` | `task_repository`, `task_number`, `complexity`, `task_machine`, `session_tasks`, with `session_id` |
 
-A record from a sender carries only the fields listed for it and the envelope's
+A record from the mod, the usage hook or the issue job carries only the fields
+listed for it and the envelope's
 `schema_version`, `event`, `agent`, `machine` and `source_event`, with no
 `agent_version` or `duration_ms`. `task.session` has no `thread_id`, `event_id`
 or `repository`, and its `machine` is `axmb`, the machine that sends it, not the
 session's.
+
+### Records of the Claude CI review
+
+The CI review's records have `agent` `claude-code`, `phase` `review`, the session
+ID of the round as both `session_id` and `thread_id`, and `agent_version` when the
+execution file gives it. Each event comes from a part of that file:
+
+| `event` | `source_event` | One record for | Added fields |
+| --- | --- | --- | --- |
+| `model.request` | `assistant` | each distinct response | `event_id`, `outcome` `success`, `model`, `tokens_input_uncached`, `tokens_input_cache_read`, `tokens_input_cache_write`, `request_origin` `main`, `phase`; on the model's last response also `tokens_output` and `cost_usd` |
+| `tool.call` | `tool_result` | each call with a result that was not refused | `event_id`, `outcome` `success` or `failure`, `tool_name`, `tool_kind`, `action`, `action_area`, `action_impact`, `phase`, and `mcp_server` and `mcp_tool` for an MCP tool |
+| `tool.approval` | `permission_denials` | each refused call | `event_id`, `tool_name`, `decision` `denied`, `decision_source` `policy`, `tool_kind`, `action`, `action_area`, `action_impact`, and `mcp_server` and `mcp_tool` for an MCP tool |
+
+These records differ from a machine's in these ways:
+
+- The input counts of one record are those of one request, so figures for context
+  size and for the number of requests stay right.
+- The execution file gives output tokens and cost only as totals for each model.
+  The model's last response carries both, so their sums are right for a round
+  and the values of one record are not.
+- When a model's responses hold fewer input tokens than its totals, or it has
+  totals and no response, one more record carries the rest. It has `outcome`
+  `unknown` and no `event_id`. Without a response, it also carries
+  `tokens_output` and `cost_usd`.
+- A round that ends in an error does not show that a request failed, so no record
+  is a `model.error` or has `outcome` `failure` for `model.request`.
+- No record has `effort`, `duration_ms`, `ttft_ms`, `subagent_type` or `program`.
 
 ### Values
 
@@ -252,7 +298,8 @@ These fields hold the same values for both tools, except where a tool is named:
 ### Repository name
 
 The lowercased last segment of the `origin` URL, without `.git`, for both
-tools. A missing `origin`, or one that is a local path, gives no repository. Two
+tools. A missing `origin`, or one that is a local path, gives no repository. The
+CI review takes the name of its repository from GitHub, in lower case. Two
 repositories with the same name under different owners count as one. A
 `repository` attribute that a project sets for itself is ignored.
 
@@ -294,7 +341,9 @@ Every `tool.call`, and every Claude Code `tool.approval`, has one `action`,
 named `area.verb`. `action_area` is the part before the dot, left out for
 `other` and `unparsed`. Tools other than the shell are named from one table for
 both agents, for example `Read` is `file.read`. MCP tools are recognized first,
-so their names never match the table.
+so their names never match the table. The CI review's records use the same
+names. Among shell commands they name only one that starts with `gh pr view`,
+`gh pr diff` or `gh pr comment`, and any other is `other` without a `program`.
 
 The table names the other tools by what they do:
 
@@ -992,6 +1041,9 @@ Windows.
 
 The records and the counts made from them have these limits:
 
+- The CI review's records are written when Claude ends. A round that is cancelled
+  or reaches the job's time limit reports nothing, and a failed upload is not
+  tried again.
 - Alloy keeps unsent records in memory only and retries for the exporter's
   default time, a few minutes. Records are lost when the machine stays offline
   longer, when Alloy or the machine stops with records unsent, and while Alloy
@@ -1090,16 +1142,21 @@ The mod was run on macOS by a live Claude Code 2.1.354 session at commit
 `planning_research`, `implementation`, `review`, `implementation`, a reviewer
 ran during planning, and a skill's body and reference file were each sent once.
 
-The following have not been verified on a live system: records of a model
-failure or a denied Codex call; a Claude Code compaction; the mod's `delivery`
-phase, and the mod across a resume or `/clear`; the issue job under `launchd`,
-including that `gh` finds its login there; the entries that `hook-add` writes for
-the usage hook, and on Windows the wrapper; the repository hook when Codex runs
-it; an upload of real records through Alloy to Grafana Cloud; the monthly log
-volume; the mod on Windows, and the records of either tool there, compared with
-the fixtures; the Windows logon task, including that it opens no console window
-and whether Task Scheduler restarts it when Alloy exits with an error;
-interactive use; and the desktop apps.
+The CI review's records are checked only with the workflow's
+[regression check](./operations/ci/claude-review-adapter.md#checking-the-workflow),
+against synthetic rounds and a local receiver. The collector's checker does not
+read them.
+
+The following have not been verified on a live system: a CI review round's
+records; records of a model failure or a denied Codex call; a Claude Code
+compaction; the mod's `delivery` phase, and the mod across a resume or `/clear`;
+the issue job under `launchd`, including that `gh` finds its login there; the
+entries that `hook-add` writes for the usage hook, and on Windows the wrapper;
+the repository hook when Codex runs it; an upload of real records through Alloy
+to Grafana Cloud; the monthly log volume; the mod on Windows, and the records of
+either tool there, compared with the fixtures; the Windows logon task, including
+that it opens no console window and whether Task Scheduler restarts it when
+Alloy exits with an error; interactive use; and the desktop apps.
 
 ## Remove it
 
@@ -1123,6 +1180,9 @@ listen once Alloy is gone. To stop that:
 2. Close Codex on each machine, then delete the `[otel]` table, with its
    subtables, from `~/.codex/config.toml`. An apply keeps every Codex key that
    the repository does not set, so the exporter stays there until you delete it.
+
+To stop the CI review's records, delete the repository's
+[secret](./operations/ci/secrets.md#usage-records-of-a-review-round).
 
 To revoke access, delete the machine's token or access policy in the Grafana
 Cloud portal. A Grafana service account token made for checking the data is a

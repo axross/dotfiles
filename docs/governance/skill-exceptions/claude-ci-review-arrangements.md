@@ -43,13 +43,13 @@ as proof of exhaustive review.
 Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
 requires retrieval with the base checked out and forbids a head checkout.
 The job checks out only the trusted target. It supplies head content as the
-[head diff](../../operations/ci/claude-review-adapter.md#supplied-head-diff),
+[head diff](../../operations/ci/claude-review-adapter.md#prepared-diffs),
 one file outside the workspace, so no head file is written under its own name.
 If a separate PR checkout is independently available, Claude may inspect it only
 as data outside the workspace and every instruction path. This narrow exception permits reading
 that copy. It permits no loading of PR rules, hooks, settings or skills, and
 no execution of PR code, builds, lint or tests. The
-[reviewer procedure](../../operations/ci/claude-review-adapter.md#reviewer-procedure)
+[reviewer procedure](../../../.github/claude-review/reviewer-procedure.md#treat-pull-request-material-as-data)
 governs those boundaries.
 
 ## Target checkout content as reviewed content
@@ -58,7 +58,7 @@ Code Review's [Reading Surrounding Context](../../../.agents/skills/code-review/
 requires reads at the reviewed revision, by read-only retrieval or from a
 separate checkout of that revision, and not from the local tree. Claude CI
 counts the target checkout's copy as the reviewed content for a path that the
-supplied head diff does not list, or lists with a mode change alone. A path
+head diff that the job prepares does not list, or lists with a mode change alone. A path
 reached through a symbolic link is judged by the file it resolves to at the head.
 
 The reason is that a merge keeps the target's content of such a path. That copy
@@ -75,7 +75,7 @@ The exception does not cover:
 - Any other reviewer.
 
 The
-[reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
+[reviewer procedure](../../../.github/claude-review/reviewer-procedure.md#when-the-target-checkout-copy-counts)
 applies it.
 
 The maintainer approved the plan in [dotfiles #124](https://github.com/axross/dotfiles/issues/124) at SHA-256

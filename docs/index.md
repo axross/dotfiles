@@ -16,13 +16,13 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Claude Code's terminal UI comes from the tui-panes mod](./claude-code-mod.md) — the status bar, tool cards, side panel, drawer and pill, their keys, what the mod reads and runs, and what a failure looks like.
 - [Codex uses its fullscreen TUI on every machine](./codex-tui.md) — which TUI Codex starts, why the configuration manages neither TUI key, and how `/tui` and an apply interact.
 - [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md), mise and the [Android SDK](./installation/android-sdk.md), or update packages.
-- [Agent usage telemetry](./agent-usage-telemetry.md) — what the private machines send to Grafana Cloud about Claude Code and Codex, and how to set it up, check it and remove it.
+- [Agent usage telemetry](./agent-usage-telemetry.md) — what the private machines and the Claude CI review send to Grafana Cloud about Claude Code and Codex, and how to set it up, check it and remove it.
 
 ## Changing the repository
 
 - [Contributing](./contributing/index.md) — make, verify and deliver a change, configure a coding agent and place a documentation change.
 - [Governance](./governance/index.md) — determine who may authorize an action, when to stop and what requires fresh approval.
-- [Operations](./operations/index.md) — run, verify or recover the pull request review workflow and its secrets.
+- [Operations](./operations/index.md) — run, verify or recover the pull request review workflow, its secrets and its variables.
 
 ## Common questions
 
