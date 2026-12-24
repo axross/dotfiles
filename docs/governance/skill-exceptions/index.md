@@ -9,7 +9,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 | Waiting for a required interactive Codex reply | [Codex human waits](./codex-human-waits.md) |
 | Waiting for the mobile device guard | [Device guard waits](./device-guard-waits.md) |
 | Credentials in the Claude CI review job | [Claude CI credentials](./claude-ci-credentials.md) |
-| Claude CI reporting, required context or subagent hash verification | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
+| Claude CI reporting, required context, target checkout content or subagent hash verification | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
 | Writing an issue's type, fields or Project status through `gh` | [Issue metadata writes](./github-issue-metadata-writes.md) |
 | Linking a pull request that affects a machine to its tracking issue | [Machine-affecting pull request links](./machine-change-issue-links.md) |
 | Committing or installing skills, or recording a skill set's lockfile | [Global skill bodies](./global-skill-bodies.md) |

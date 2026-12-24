@@ -42,13 +42,59 @@ as proof of exhaustive review.
 
 Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
 requires retrieval with the base checked out and forbids a head checkout.
-The job supplies only the trusted target checkout. If a separate PR checkout
-is independently available, Claude may inspect it only as data outside the
-workspace and every instruction path. This narrow exception permits reading
+The job checks out only the trusted target. It supplies head content as the
+[head diff](../../operations/ci/claude-review-adapter.md#supplied-head-diff),
+one file outside the workspace, so no head file is written under its own name.
+If a separate PR checkout is independently available, Claude may inspect it only
+as data outside the workspace and every instruction path. This narrow exception permits reading
 that copy. It permits no loading of PR rules, hooks, settings or skills, and
 no execution of PR code, builds, lint or tests. The
 [reviewer procedure](../../operations/ci/claude-review-adapter.md#reviewer-procedure)
 governs those boundaries.
+
+## Target checkout content as reviewed content
+
+Code Review's [Reading Surrounding Context](../../../.agents/skills/code-review/references/scoping.md#reading-surrounding-context)
+requires reads at the reviewed revision, by read-only retrieval or from a
+separate checkout of that revision, and not from the local tree. Claude CI
+counts the target checkout's copy as the reviewed content for a path that the
+supplied head diff does not list, or lists with a mode change alone. A path
+reached through a symbolic link is judged by the file it resolves to at the head.
+
+The reason is that a merge keeps the target's content of such a path. That copy
+therefore holds what the merged tree will hold, also when the target has moved
+past the merge base. Reading any head file instead would need a head checkout or
+the reader command that [dotfiles #55](https://github.com/axross/dotfiles/issues/55)
+removed.
+
+The exception does not cover:
+
+- A file that the target renamed and the pull request edits. A merge applies the
+  edit under the new name, and the checkout copy under that name lacks it.
+- A path whose content the head diff changes.
+- Any other reviewer.
+
+The
+[reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
+applies it.
+
+The maintainer approved the plan in [dotfiles #124](https://github.com/axross/dotfiles/issues/124) at SHA-256
+`a2f7159d6df1bedc4979783c558e8e01aaeb486612d560fba4c3168d0ef4a9c1` on
+2026-12-23. This exception takes effect only when the maintainer merges the pull
+request implementing that plan. Until then, the default branch's policy governs
+review. It was adopted against Code Review at
+[3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8),
+as `skills-lock.json` records.
+
+Reassess this exception when any of the following happens:
+
+- That Code Review rule changes.
+- The head diff stops listing every changed path, or stops holding every line of
+  each text file whose content changes.
+- The target verification or the merge base lookup changes.
+- A live run shows the reviewer relying on a copy that differs from the merged
+  content.
+- The maintainer withdraws the decision.
 
 ## Subagent hash verification
 
