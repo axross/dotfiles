@@ -228,8 +228,8 @@ subdirectory. A directory trusted once can therefore run a changed config
 unprompted wherever the path is shared. So the agent asks the human to trust a
 directory or to run the install, with three exceptions: the query-tool exception
 below, which never asks and never grants trust; the scratch-state experiment,
-whose `HOME` and `MISE_*` directories are all scratch; and, since 2026-12-15, a
-disposable directory.
+under [its conditions](#conditions-of-the-scratch-state-experiment); and, since
+2026-12-15, a disposable directory.
 
 A **disposable directory** is a directory that exists only for the work at hand:
 a linked git worktree of a trusted checkout, a clone of one that the agent made
@@ -321,9 +321,9 @@ records the departure from Loop Engineering's Release a Finished Change that
 this needs. [Release the mise trust and versions a run recorded](../contributing/mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
 sets out the steps.
 
-**How it composes with the scratch-state experiment.** In an experiment whose
-`HOME` and `MISE_*` directories are all scratch and removed afterwards, the
-record and the uninstall are moot, because removing that state is the cleanup.
+**How it composes with the scratch-state experiment.** In a scratch-state
+experiment, whose mise state is scratch and removed afterwards, the record and
+the uninstall are moot, because removing that state is the cleanup.
 
 ### Decisions
 
@@ -346,6 +346,93 @@ record and the uninstall are moot, because removing that state is the cleanup.
   not date each): the split into an agreement core of at most 1,536 bytes and a
   deployed procedure, and that the ask rule names the scratch-state experiment
   as well as the new exception.
+
+### Conditions of the scratch-state experiment
+
+The experiment needs no question because its trust records are removed with it.
+That exemption is safe only if its mise also reads and writes no real
+configuration. The deployed installation guide owns the
+[conditions](../../config/dot_agents/docs/installing-tools.md#qualify-a-scratch-state-experiment).
+Until 2026-12-23 they asked only for a scratch `HOME` and scratch mise data,
+state and cache directories, which did not isolate the configuration
+([axross/dotfiles#123](https://github.com/axross/dotfiles/issues/123)).
+Each condition closes a gap:
+
+| Condition | Reason |
+| --- | --- |
+| Scratch `HOME` | On macOS mise takes its home from `HOME` (from mise's source, not observed), and other tools read it on every machine. |
+| Scratch `MISE_CONFIG_DIR` | On Windows mise takes its home from the profile API and ignores `HOME`, so a scratch `HOME` leaves the real configuration in use. |
+| Scratch `MISE_SYSTEM_CONFIG_DIR` | A system `miserc.toml` or config would otherwise be read (from mise's source, not observed). |
+| Scratch `MISE_GLOBAL_CONFIG_ROOT` | With a global configuration, mise also loads task files such as `mise-tasks` from this directory, by default the home directory, and treats them as trusted. |
+| Scratch data, state and cache directories | Installs and trust records stay in the experiment. |
+| Inherited `MISE_*`, `__MISE_*` and `XDG_CONFIG_HOME` removed | They can point mise back at real files. mise's source reads them the same way on macOS. |
+| `MISE_CEILING_PATHS` (the ceiling) names the real home | mise reads configuration in every parent of the working directory, and the Windows temporary directory lies under the home. |
+| The ceiling names the starting directory | mise reads `.miserc.toml` in the directory it is started in and above, before `-C` takes effect, and an agent usually starts in a project. |
+| Ceiling paths native and in the same letter case | mise matches them case-sensitively against the directories it walks up from, so a `/c/…` path, or a walked directory spelled in another case, does not match. |
+| `-C` with no directory change | A shell `cd` can make mise activation run before the environment is set. |
+| The environment set in each shell call | A host's shell tool may not keep it between calls. |
+| `trust --show`, then `config ls --json` | It stops an experiment that still loads a real configuration file, before any trust. It sees nothing else. |
+
+Observed with mise 2026.12.6 on `axpc` on 2026-12-23, offline, without writing
+the real configuration. While planning, with `trust --show`, `config ls` and
+`use -g --dry-run`, which names the file it would write and writes none:
+
+- Under the old conditions mise read the real configuration and named it as the
+  file to write. With a scratch `MISE_CONFIG_DIR` added, it listed no
+  configuration and named a scratch file.
+- With that addition, an inherited `XDG_CONFIG_HOME` made mise list the real
+  home as untrusted until the ceiling named it, an inherited
+  `MISE_GLOBAL_CONFIG_FILE` made it read and target that file, and a `mise.toml`
+  in a parent of the working directory was listed as untrusted until the ceiling
+  named that parent.
+
+With the conditions as the guide words them, and with variations that break one:
+
+- The calling shell set `XDG_CONFIG_HOME` and `MISE_GLOBAL_CONFIG_FILE`, and
+  mise started beside an invalid `.miserc.toml`. The check passed and the dry
+  run named the scratch `config.toml`. With the ceiling naming only the real
+  home, the trust check failed on that `.miserc.toml`. It also failed when mise
+  started in that directory spelled in upper case and the ceiling named it in
+  its real case, and passed when both had the same spelling.
+- In Git Bash, a ceiling of two `/c/…` paths joined with `;` had no effect, and
+  the trust check failed on that `.miserc.toml`. The same two directories as
+  `C:\…` paths worked. Without an invalid file there, nothing would have shown
+  the difference.
+- With a scratch `XDG_CONFIG_HOME`, the trust check listed the real home without
+  the ceiling and not with it.
+- With a scratch global configuration, `mise tasks ls` listed a task file under
+  `MISE_GLOBAL_CONFIG_ROOT`, and none when that directory was empty. The check
+  passed both times, so it does not show a task file.
+- Trust granted inside the experiment took effect there. The real configuration
+  directory and list of trusted configs were unchanged, and no real state entry
+  referred to the experiment.
+- An environment meeting only the old conditions failed the check, which listed
+  the real configuration.
+
+No command ran natively on macOS, and no `mise use -g` wrote a file. That a task
+file in the real home would load on Windows follows from mise's source and the
+scratch probe; no file was put there.
+
+The conditions do not isolate everything that mise or a tool derives from the
+home directory. On Windows, mise's Rust support takes `~/.cargo` from
+the same profile-API home (from mise's source, not observed), which neither
+`HOME` nor `USERPROFILE` redirects. An agent still runs no command that writes a
+configuration.
+
+Rejected in the plan the maintainer approved on 2026-12-23:
+
+- Starting mise in a scratch directory instead of naming the starting directory.
+  It needs a directory change, which can make shell activation run mise before
+  the environment is set, and which `AGENTS.md` rules out.
+- Adding only `MISE_CONFIG_DIR`, which leaves the other leaks.
+- A Windows-only rule. The inherited variables leak on macOS too, and one rule
+  is easier to follow than two.
+- `MISE_GLOBAL_CONFIG_FILE` instead of `MISE_CONFIG_DIR`. It redirects one file
+  and leaves the rest of the real configuration directory, such as
+  `miserc.toml`, in use.
+- Requiring a working directory outside the real home instead of the ceiling.
+  On Windows the temporary directory is inside it, so the agent would have to
+  create directories at the drive root.
 
 ### The query-tool exception (2026-12-14)
 

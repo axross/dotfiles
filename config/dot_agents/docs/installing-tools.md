@@ -26,11 +26,36 @@ Check trust and stop conditions before running a tool command:
 - MUST show the human the untrusted directories and their mise config files, and ask, when the trust check lists any untrusted directory, except in the scratch-state experiment and a disposable directory permitted by the agreement core; asking means the human trusts the directory or runs the install themselves.
 - MUST NOT proceed with the mise work in an untrusted directory until a fresh trust check lists it as trusted.
 - MUST NOT read a human's "go ahead and install" as permission to run a command that trusts implicitly.
-- MUST NOT grant mise trust in the machine's default mise state, neither with `mise trust` nor through a command that trusts implicitly, except in an experiment whose `HOME`, `MISE_DATA_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR` are all scratch directories the agent removes afterwards, or in a disposable directory, as the agreement core permits; any other use of `MISE_STATE_DIR` is not that exception.
+- MUST NOT grant mise trust in the machine's default mise state, neither with `mise trust` nor through a command that trusts implicitly, except in a [scratch-state experiment](#qualify-a-scratch-state-experiment) that meets every condition below, or in a disposable directory, as the agreement core permits; any other use of `MISE_STATE_DIR` is not the scratch-state exception.
 - MUST NOT run a mise command that writes a config or lock file, or installs, links or updates a tool, plugin or mise itself, such as `mise use`, `mise upgrade` (only the human runs it), `mise settings set`, `mise install <tool>@<version>`, or `mise exec`, `mise x` or `mise run` with a tool argument, aliases included, except a bare `mise install`: `mise -C <dir> install` with no tool argument, no option other than `--dry-run` (`-n`) and `--dry-run-code`, and no other global flag.
 - MUST run the trust check, with `-C` the directory the command runs in, before running a tool through a shim for the first time in a directory, or a command not yet known to be installed, because shims and the shell's command-not-found handler install a declared tool from any config mise loads, including an untrusted tools-only one.
 - MUST ask the human when the work needs a tool marked `lazy = true`, or runs a task (`mise run`, the `mise <task>` shorthand, `mise watch` or `mise daemons`) while any task that `mise tasks ls --json` lists has a non-empty `tools` entry, since a bare `mise install` skips lazy tools and tools that tasks require, and a task's `depends` can reach another task's tools.
 - MUST NOT pass `--include-lazy` or `--include-task-tools` to mise.
+
+## Qualify a scratch-state experiment
+
+A scratch `HOME` alone does not isolate mise: on Windows, mise 2026.12.6 takes
+the home directory from the user profile API and ignores `HOME`. A scratch-state
+experiment qualifies only when all of these hold, on every platform:
+
+- `HOME`, `MISE_CONFIG_DIR`, `MISE_GLOBAL_CONFIG_ROOT`, `MISE_SYSTEM_CONFIG_DIR`, `MISE_DATA_DIR`, `MISE_STATE_DIR` and `MISE_CACHE_DIR` name scratch directories that the agent created and removes afterwards.
+- Every inherited `MISE_*` and `__MISE_*` variable, and `XDG_CONFIG_HOME`, is removed for the run. A variable that the experiment then sets names no real configuration.
+- `MISE_CEILING_PATHS` names both the real home directory and the directory the shell starts mise in, separated by the platform's path-list separator. mise's search through parent directories stops before a named directory, so it reads neither of them nor anything above them. Determine the real home without relying on the overridden `HOME`. Write both as native absolute paths, on Windows `C:\…` and never a shell's `/c/…` form, and spelled as the shell's current directory and `-C` spell them, letter case included. mise can treat any other spelling as another directory, and the check below may not show it.
+- Every mise command, the check below included, has `-C` a scratch directory, and the agent does not change into that directory.
+- Each shell call that runs mise sets this whole environment first, because a host's shell tool may not keep it between calls.
+- Before anything else, in that environment and with `-C` an empty scratch directory, `mise -C <dir> trust --show` exits 0 and lists nothing untrusted, and then `mise -C <dir> config ls --json` exits 0 and lists no file outside the scratch directories. Compare those paths as the agreement compares trust-check paths.
+
+Otherwise the experiment does not qualify: stop it, and MUST NOT grant trust in
+it. The check covers only the configuration files mise loads. It
+does not show a wrong data, state or cache directory, an early settings file
+(`.miserc.toml`) or a task file, so passing it does not replace the other
+conditions.
+
+The ban above on mise commands that write a config or lock file, or install,
+link or update a tool, plugin or mise, applies inside an experiment too, with
+the same exception for a bare `mise install`. A qualified experiment does not
+isolate everything under the real home. On Windows, for example, mise's Rust
+support still uses the real `~/.cargo`.
 
 ## Classify and record a tool
 
