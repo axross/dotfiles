@@ -50,6 +50,20 @@ On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetr
 variables, with the four content-logging ones at `0` and both endpoints on
 `127.0.0.1`. On `pbmb`, `env` has the mod's three variables only.
 
+Check the `SessionStart` hooks. The third one gives Claude the
+[task list instruction](../../claude-code-mod.md#why-a-hook-asks-for-the-list):
+
+```bash
+jq -c '.hooks.SessionStart | {hooks: length, matchers: map(has("matcher")) | any, shell: .[2].hooks[0].shell}' \
+  "$check_home/.claude/settings.json"
+bash -c "$(jq -r '.hooks.SessionStart[2].hooks[0].command' "$check_home/.claude/settings.json")"; echo "task hook rc=$?"
+```
+
+The first line is `{"hooks":3,"matchers":false,"shell":null}` in a `darwin`
+render and has `"shell":"bash"` in a `windows` one. Then come the instruction, as
+the mod's page quotes it, and `task hook rc=0`. Whether Claude follows it shows
+only in a real session.
+
 Verify a shell or hook change in a new shell or harness session with isolated
 state: a syntax check does not show that a hook finds mise or `jq` on the `PATH`
 Claude exports. Before executing the rendered monthly budget script, MUST prepare

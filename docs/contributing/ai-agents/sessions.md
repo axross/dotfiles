@@ -115,7 +115,8 @@ This repository commits no `.worktreeinclude`.
 `~/.claude/settings.json` is a different file: the home-directory settings that
 `config/dot_claude/settings.json.tmpl` generates, unaffected by the project file.
 Among other things, they load [the tui-panes mod](../../claude-code-mod.md) and
-turn on the task tools for every model.
+turn on the task tools for every model, and a `SessionStart` hook
+[tells Claude to use them](../../claude-code-mod.md#why-a-hook-asks-for-the-list).
 
 On `axmb` and `axpc` their `env` block also turns on Claude Code's OpenTelemetry
 logs and sends them to a local Alloy; `pbmb` gets no telemetry variables. [Agent usage
