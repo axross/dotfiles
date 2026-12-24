@@ -440,7 +440,7 @@ The main conversation starts in `planning_research` and moves as follows:
 
 | To | When |
 | --- | --- |
-| `implementation` | from any phase, at a change: an edit of a file inside a Git work tree, outside temporary and agent-memory folders; a shell command that writes such a file; a `git commit` that succeeds, wherever it is made; or the start of an `implementer` |
+| `implementation` | from any phase, at a change: an edit of a file inside a Git work tree, outside temporary and agent-memory folders; a shell command that writes such a file; a `git commit` that succeeds, wherever it is made, and one before `;` or a newline even if it failed; or the start of an `implementer` |
 | `review` | from `implementation`, when a `reviewer` starts or a pull request is created as a draft; from `planning_research`, when the session reads a pull request's diff, checks it out or posts a review on it |
 | `delivery` | from any phase, when a pull request is created ready, marked ready or merged |
 | `planning_research` | after a `delivery`, at the next message that a person sends, even if a later fix moved the phase to `implementation` meanwhile; and at `/clear` |
@@ -465,10 +465,15 @@ the phase in force when it was sent, so the request that makes the first edit
 still counts as planning. For Codex, the usage hook takes the phase in force when
 the request's usage appears in the log, which Codex writes before the results of
 the calls that the response made. A compaction counts toward the phase in which
-it happens. A command whose effect cannot be read from its text, such as a script
-that writes files, is missed until the next of these events. So are a `gh api`
-call that writes, such as one that merges, and a command inside `$(...)` or
-backticks, except in `name=$(...)`.
+it happens.
+
+A command whose effect cannot be read from its text, such as a script that writes
+files, is missed until the next of these events. So are the following commands:
+
+- a `gh api` call that writes, such as one that merges;
+- a command inside `$(...)` or backticks, except in `name=$(...)`;
+- a command that a script passes as a string to another shell, such as with
+  `bash -c` or `zsh -lc`.
 
 A script succeeds where its last command does. A `gh pr create`, `ready` or
 `merge` that anything but `&&` follows therefore counts only where the output
