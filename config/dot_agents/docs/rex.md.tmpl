@@ -48,7 +48,7 @@ A session can be both: a child may start sessions of its own, with no fixed dept
 - A session's conversation id survives a restart that resumes the conversation, while its PID and its messaging socket change. `{{ if eq .chezmoi.os "windows" }}Get-OwnConversation{{ else }}own_conversation{{ end }}` below reads it for the nearest `claude` or `codex` program among the shell's own ancestors: from Claude Code's own file for that process, or from `CODEX_THREAD_ID` in Codex. It never goes by which id variable is set, because one host can inherit the other's variables. `/clear`, `/new`, a fork and an in-session resume give the same process another id, so it is read again at every launch.
 - Codex can run commands through a shared background daemon (inferred from `codex --help`'s `--no-daemon` and `codex features list`'s `daemon_auto_start`), whose environment could carry another pane's `REX_BLOCK`. A started Codex session is therefore always launched with `--no-daemon`. A Codex parent that passes the ancestry check below with its own `REX_BLOCK` needs nothing more; one that does not has to be started with `--no-daemon` by the human. Whether a plain Codex parent passes is unverified.
 
-Define the check functions in the same shell invocation as every block that calls them. Initially run the full block below and keep its recorded block, window, Rex session, foreground PID and conversation id in private session state. At launch, restore those original values and define the functions again without re-running the initial recording lines: replacing the record with live values would hide a moved parent.
+Define the check functions in the same shell invocation as every block that calls them. Initially run the full block below and keep its recorded block, window, Rex session, foreground PID and conversation id in private session state. At launch, restore the values of that current record (the initial ones, or as replaced [after a restart](#after-a-restart)) and define the functions again without re-running the initial recording lines: replacing the record with live values would hide a moved parent.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -227,9 +227,9 @@ printf '%s is listed\n' "$model"
 
    For a confirmed comparison, set `share_related=yes` / `$shareRelated = $true` and supply the full `target_window_id`, `anchor_id` / `$targetWindowId`, `$anchorId`. Record the reason and target IDs privately. The blocks check the anchor's membership and count every pane, including shells; only one to three panes with the anchor present qualify for splitting.
 
-   If the target IDs, inspection, name, membership, listing or count cannot be verified, or the count is zero or four or more, use a new tab with the original tab purpose. The blocks first recheck the original parent identity and refresh a valid session-level snapshot containing the parent. A stale parent or invalid/unavailable session snapshot stops all creation.
+   If the target IDs, inspection, name, membership, listing or count cannot be verified, or the count is zero or four or more, use a new tab with the original tab purpose. The blocks first recheck the recorded parent identity and refresh a valid session-level snapshot containing the parent. A stale parent or invalid/unavailable session snapshot stops all creation.
 
-6. **Launch once.** Set `task_name` / `$taskName` to a pane purpose such as `Trace retries`, and `tab_name` / `$tabName` to a tab purpose such as `Payment failures`. Both names carry any issue or ticket prefix that [Rex naming](./rex-naming.md#name-sessions-tabs-and-panes) requires. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid` from the initial private record. Define the functions above in the same invocation as the launch{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}, and set the block's remaining inputs, among them the kind that [Task models](./task-models.md#where-a-task-runs) gives.
+6. **Launch once.** Set `task_name` / `$taskName` to a pane purpose such as `Trace retries`, and `tab_name` / `$tabName` to a tab purpose such as `Payment failures`. Both names carry any issue or ticket prefix that [Rex naming](./rex-naming.md#name-sessions-tabs-and-panes) requires. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid` from the current private parent identity record. Define the functions above in the same invocation as the launch{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}, and set the block's remaining inputs, among them the kind that [Task models](./task-models.md#where-a-task-runs) gives.
 
    For a child, the blocks also pass the launching session's own `CLAUDE_CODE_MESSAGING_SOCKET` as `REX_PARENT_SOCKET`, beside `REX_PARENT_PID`; an independent session gets it empty, like the others. A Claude Code parent has the variable, and the [report](#report-to-the-parent) uses it to reach the parent without typing into its pane. A parent without it, such as a Codex parent, passes an empty value, and the child starts normally (observed with an empty `--env` value on macOS).
 
@@ -241,7 +241,7 @@ printf '%s is listed\n' "$model"
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set these first: $kind ('child' or 'independent'), $branch, $dir (no "/"), $parentPid (from the original private parent identity record),
+# Set these first: $kind ('child' or 'independent'), $branch, $dir (no "/"), $parentPid (from the current private parent identity record),
 # $agent ('codex' or 'claude'), and $agentArgs, an array of the launch arguments from the table above without the prompt.
 # Set $baseBranch only to build on an unmerged branch.
 & {
@@ -346,13 +346,13 @@ printf '%s is listed\n' "$model"
 }
 ```
 
-`$parentPid` is the foreground PID from the original private parent identity record.
+`$parentPid` is the foreground PID from the current private parent identity record.
 
 On Windows a `rex run` or `rex split` command does not load the PowerShell profile, so a Claude Code child there does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, which repaints every cell on every frame. Stale text fragments in its fullscreen view are therefore possible (unverified). `--env PATH` is a precaution, because a `rex run` command there lacks the profile's mise activation. Whether `--env PATH` is needed is unverified, as are the Windows commands.
 
 {{ else -}}
 ```sh
-# Set these first: kind (child or independent), branch, dir (no "/"), parent_pid (from the original private parent identity record), and cmd, an array holding the
+# Set these first: kind (child or independent), branch, dir (no "/"), parent_pid (from the current private parent identity record), and cmd, an array holding the
 # host and its launch arguments from the table above without the prompt, e.g. cmd=(claude --model "$model" --effort "$effort").
 # The host name that starts cmd picks the worktree location. Set base_branch only to build on an unmerged branch.
 { IFS= read -r -d '' brief_text <<'BRIEF' || true; } &&
@@ -622,9 +622,9 @@ The lookup proves that a running process is the parent, also after the parent ha
 1. **The recorded process.** The recorded pane's foreground program is `claude` or `codex` and its PID is `REX_PARENT_PID`. The address is `REX_PARENT_SOCKET`. A process that stayed the same is accepted whatever conversation it now shows.
 2. **A Claude Code conversation.** `REX_PARENT_CONVERSATION` is `claude:<id>`. Claude Code keeps one file per running process, `sessions/<pid>.json` in its configuration directory (`CLAUDE_CONFIG_DIR`, or else `.claude` in the home directory), and rewrites its conversation id when the process switches conversation. Files whose process is gone, is not a `claude` program or started {{ if eq .chezmoi.os "windows" }}later than the file says{{ else }}at another time than the file says{{ end }} are dropped, because a killed process leaves its file behind. Exactly one file with the id must remain, and the address is that file's socket. The pane plays no part, so this also finds a parent that was resumed in another pane, whose pane is closed, or that runs below another program. `/background` moves the conversation to a new id, so such a parent is refused until the recorded conversation is resumed.
 3. **A Codex conversation{{ if ne .chezmoi.os "windows" }} (macOS only){{ end }}.** {{ if eq .chezmoi.os "windows" }}Not covered on Windows, where the lookup does not read another process's open files: a restarted Codex parent is refused.{{ else }}`REX_PARENT_CONVERSATION` is `codex:<id>` and the recorded pane's foreground program is `codex`. A Codex process holds the record files of its conversations open for writing. The recorded one must be among them, and the first record of any other must say that its source is a subagent and that its `session_id` is the recorded id. A `forked_from_id` proves nothing, because subagents, forks and side chats can all carry it. Only a Codex parent that was started and resumed with `--no-daemon` can be found, because one on the shared daemon holds no record file. So resume a Codex parent that has children with `codex resume --no-daemon`.{{ end }}
-4. **Anything else** is refused. That covers a shell, another conversation, two processes with the recorded id, a query of the operating system that fails, a file of a running process that stays unreadable, and an empty `REX_PARENT_CONVERSATION` once the recorded process is gone.
+4. **Anything else** is refused. That covers a shell, another conversation, two processes with the recorded id, a query of the operating system that fails, a file of a running process that stays unreadable, and an empty `REX_PARENT_CONVERSATION` once the recorded pane no longer shows the recorded process.
 
-An unknown or closed pane, or a failed call to it, ends only rules 1 and 3. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ else }}. Nothing on Windows ties it to the found process, and its form there was not observed{{ end }}; otherwise it is `none`.
+An unknown or closed pane, or a failed call to it, ends only rules 1 and 3, and prints a note. In a Codex child such a note can also mean that the sandbox blocked the Rex socket, which says nothing about the parent. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ else }}. Nothing on Windows ties it to the found process, and its form there was not observed{{ end }}; otherwise it is `none`.
 
 The function reads only the `.json` files, never the key files beside them,{{ if ne .chezmoi.os "windows" }} and only the first line of the record files that the process holds open,{{ end }} and prints nothing about other sessions. Do not print those files yourself, and keep conversation ids out of public text. {{ if eq .chezmoi.os "windows" }}It returns the host, the PID, the pane verdict and the address, and throws when it refuses.{{ else }}It prints one line, `<host> <pid> <yes|no> <address>`, and returns non-zero when it refuses. A Codex child's sandbox blocks `ps`, so the whole call needs an approval in the child's pane, as for the Rex socket: the human's, or that of the reviewer the human configured in Codex.{{ end }}
 
@@ -635,25 +635,28 @@ function Find-Parent {
   if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block' }
   function Get-Address($socket) { if ("$socket" -cmatch '^(?:[A-Za-z]:[\\/]|[\\/]{2}|/)[^\x00-\x1f\x7f]*\z') { "uds:$socket" } else { 'none' } }
   function Get-Owner([int]$processId) {
-    if (-not (Get-Process -Id $PID -ErrorAction Stop).StartTime) { throw 'the process query failed' }
-    $owner = Get-Process -Id $processId -ErrorAction SilentlyContinue
-    if (-not $owner) { return $null }
-    if (-not $owner.StartTime) { throw 'the process query failed' }
+    # Only the error for an unknown PID means that the process is gone; any other failure refuses.
+    try { $owner = Get-Process -Id $processId -ErrorAction Stop } catch {
+      if ($_.FullyQualifiedErrorId -like 'NoProcessFoundForGivenId*') { return $null }
+      throw 'the process query failed'
+    }
     $owner
   }
-  $fgName = ''; $fgPid = ''
+  $fgName = ''; $fgPid = ''; $paneRead = $false
   $null = rex block inspect $env:REX_PARENT_BLOCK 2>$null
   if ($LASTEXITCODE -eq 0) {
     $proc = rex block call -b $env:REX_PARENT_BLOCK process 2>$null
     if ($LASTEXITCODE -eq 0) {
+      $paneRead = $true
       try { $foreground = (($proc -join "`n") | ConvertFrom-Json -ErrorAction Stop).foreground } catch { $foreground = $null }
       if ("$($foreground.name)" -cmatch '^(claude|codex)(\.exe)?\z') { $fgName = $Matches[1]; $fgPid = "$($foreground.pid)" }
     }
   }
+  if (-not $paneRead) { [Console]::Error.WriteLine('note: the recorded pane is closed or could not be read') }
   if ($fgPid -and $fgPid -ceq $env:REX_PARENT_PID) {
     return [pscustomobject]@{ Host = $fgName; ProcessId = $fgPid; Pane = 'yes'; Address = (Get-Address $env:REX_PARENT_SOCKET) }
   }
-  if ($env:REX_PARENT_CONVERSATION -cnotmatch '^claude:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\z') { throw 'the recorded parent process is gone and its conversation cannot be found' }
+  if ($env:REX_PARENT_CONVERSATION -cnotmatch '^claude:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\z') { throw 'the recorded pane does not show the recorded process, and the conversation cannot be looked up' }
   $wanted = $Matches[1]
   $configDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
   $found = @()
@@ -673,6 +676,7 @@ function Find-Parent {
     if ($file.sessionId -cne $wanted) { continue }
     $owner = Get-Owner $processId
     if (-not $owner -or $owner.ProcessName -cne 'claude') { continue }
+    if (-not $owner.StartTime) { throw 'the process query failed' }
     # A process that reused the PID started after the one that wrote the file.
     if (([DateTimeOffset]$owner.StartTime).ToUnixTimeMilliseconds() -gt [long]$file.startedAt + 1000) { continue }
     $found += [pscustomobject]@{ Host = 'claude'; ProcessId = "$processId"; Pane = $(if ($fgName -ceq 'claude' -and $fgPid -ceq "$processId") { 'yes' } else { 'no' }); Address = (Get-Address $file.messagingSocketPath) }
@@ -690,10 +694,12 @@ find_parent() (
   refuse() { printf '%s\n' "$1" >&2; exit 1; }
   [ -n "${REX_PARENT_BLOCK:-}" ] || refuse 'no parent block'
   address_of() { case $1 in *[[:cntrl:]]*) echo none ;; /*/"$2".sock) printf 'uds:%s\n' "$1" ;; *) echo none ;; esac; }
-  # Prints the start time of a running process and nothing for one that is gone; a query that does not work refuses.
-  started() {
-    [ "$(ps -o pid= -p "$$" | tr -d ' ')" = "$$" ] || refuse 'the process query failed'
-    LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'
+  # Prints "<start time>|<program>" of a running process and nothing for one that is gone. One query also asks for this shell, so
+  # that a query that does not work refuses instead of reading as a process that is gone.
+  owner() {
+    LC_ALL=C TZ=UTC ps -o pid=,lstart=,ucomm= -p "$$,$1" 2>/dev/null |
+      awk -v me="$$" -v pid="$1" '$1 == me { ok = 1 } $1 == pid { row = $2 " " $3 " " $4 " " $5 " " $6 "|" $7 } END { if (!ok) exit 1; print row }' ||
+      refuse 'the process query failed'
   }
   read_file() { jq -er --argjson p "$2" 'select(.pid == $p and (.sessionId | type == "string") and (.procStart | type == "string")) | .sessionId + "|" + (.procStart | gsub(" +"; " ")) + "|" + (.messagingSocketPath // "" | tostring | if test("[[:cntrl:]]") then "" else . end)' "$1" 2>/dev/null; }
   # Reads the process files' paths and prints one line for every running process that has the conversation.
@@ -702,8 +708,8 @@ find_parent() (
       pid=${file##*/}; pid=${pid%.json}
       case $pid in ''|*[!0-9]*) continue ;; esac
       if ! row=$(read_file "$file" "$pid"); then
-        start=$(started "$pid") || exit 1
-        [ -n "$start" ] || continue
+        running=$(owner "$pid") || exit 1
+        [ -n "$running" ] || continue
         sleep 1
         if ! row=$(read_file "$file" "$pid"); then
           [ -e "$file" ] || continue
@@ -712,9 +718,8 @@ find_parent() (
       fi
       id=${row%%|*}; row=${row#*|}; said=${row%%|*}; socket=${row#*|}
       [ "$id" = "$wanted" ] || continue
-      start=$(started "$pid") || exit 1
-      [ -n "$start" ] && [ "$start" = "$said" ] || continue
-      [ "$(ps -o ucomm= -p "$pid" | tr -d ' ')" = claude ] || continue
+      running=$(owner "$pid") || exit 1
+      [ "$running" = "$said|claude" ] || continue
       pane=no; [ "$fg_name $fg_pid" != "claude $pid" ] || pane=yes
       printf 'claude %s %s %s\n' "$pid" "$pane" "$(address_of "$socket" "$pid")"
     done
@@ -723,13 +728,15 @@ find_parent() (
   if rex block inspect "$REX_PARENT_BLOCK" >/dev/null 2>&1 && proc=$(rex block call -b "$REX_PARENT_BLOCK" process 2>/dev/null); then
     fg_name=$(printf '%s' "$proc" | jq -r '.foreground.name // "" | select(test("^(claude|codex)$"))')
     fg_pid=$(printf '%s' "$proc" | jq -r '.foreground.pid // ""')
+  else
+    echo 'note: the recorded pane is closed or could not be read' >&2
   fi
   if [ -n "$fg_name" ] && [ -n "$fg_pid" ] && [ "$fg_pid" = "${REX_PARENT_PID:-}" ]; then
     printf '%s %s yes %s\n' "$fg_name" "$fg_pid" "$(address_of "${REX_PARENT_SOCKET:-}" "$fg_pid")"
     exit 0
   fi
   wanted=${REX_PARENT_CONVERSATION#*:}
-  printf '%s\n' "$wanted" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || refuse 'the recorded parent process is gone and its conversation is unknown'
+  printf '%s\n' "$wanted" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || refuse 'the recorded pane does not show the recorded process, and the conversation is unknown'
   case $REX_PARENT_CONVERSATION in
     claude:"$wanted")
       files=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/" -maxdepth 1 -type f -name '[0-9]*.json') || refuse 'the process files cannot be listed'
@@ -1432,7 +1439,10 @@ New with [the lookup](#find-the-parent), which finds a parent that has restarted
 - {{ if eq .chezmoi.os "windows" }}The lookup is written from macOS observations and was not run on Windows, the launch and report blocks that changed with it included.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
 - A restarted Codex parent that shows one of its subagents is accepted, so the report could be typed into that subagent's view. A parent that has not restarted has this risk too. Whether that view takes typing is unverified.
 - After `/fork`, `/side` or an in-session `/resume`, a restarted Codex parent is refused while its process still holds the other record file. In one run it let go of the files once it was back in the recorded conversation and the side chat was archived.{{ end }}
-- The recorded conversation can be resumed later, in another process, for another purpose. A child whose recorded process is gone reports there.
+- The recorded conversation can be resumed later, in another process, for another purpose. A child reports there once the recorded pane no longer shows the recorded process.
+- A Claude Code child's message reaches the conversation although the recorded pane shows a shell or an editor, or the parent is suspended. A suspended parent reads it when it continues.
+- When a parent has used `/clear` and then restarted, the children it launched before the `/clear` are refused, because their conversation runs nowhere.
+- The child transcribes the lookup from this guide on every report, as it does the finder.
 - The lookup relies on files that the hosts do not document. An update that changes their form stops reports after a restart. An update that keeps the form, but no longer keeps the id or the open file in step with the conversation, could send a report to another conversation of the same process. Observed with Claude Code 2.1.354{{ if ne .chezmoi.os "windows" }} and Codex 0.179.0{{ end }}.
 
 ## Launch failure

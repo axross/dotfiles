@@ -118,8 +118,8 @@ report from a shell or a stranger's session. Under
 [the approved plan](https://github.com/axross/dotfiles/issues/159):
 
 - The launch also passes the id of the parent's conversation, as
-  `REX_PARENT_CONVERSATION`. When the recorded process is gone, the child looks
-  for the running process that has that conversation open. Without proof it
+  `REX_PARENT_CONVERSATION`. When the recorded pane no longer shows the recorded
+  process, the child looks for the running process that has that conversation open. Without proof it
   sends nothing and tells the human.
 - A Claude Code child reaches a Claude Code parent wherever that conversation
   runs, not only in the recorded pane. The Rex route still types only into the
@@ -143,6 +143,20 @@ report from a shell or a stranger's session. Under
 | Claude Code | Codex | Rex route, in the recorded pane | Same, not run |
 | Codex, `--no-daemon` | Either | Rex route, in the recorded pane | Refused, the human is told |
 | Codex, shared daemon | Either | Refused, the human is told | Refused, the human is told |
+
+Alternatives considered:
+
+- The parent writes its address to a file at each start. That needs a hook on both
+  hosts or the parent's memory after a restart, and a stale file needs the same
+  proof of identity.
+- Find the parent by name with `ListAgents`. Names repeat and change, and Codex has
+  no such tool.
+- Accept any `claude` or `codex` in the pane. That drops the protection against a
+  different session there.
+- Leave out restarted Codex parents. This was recommended because of the gap. The
+  maintainer chose to cover them.
+- Require the recorded pane for Claude Code too. The maintainer chose to reach the
+  conversation wherever it runs.
 
 The deployed guide's residual risks list what is new. A child launched before
 this change has no conversation id and behaves as before.
@@ -470,7 +484,7 @@ because the parent created the branch and worktree and knows them, and at most
 backslashes and every non-ASCII character, then checks the final string. It
 reports only to the process the parent recorded at launch (`REX_PARENT_PID`,
 checked against the pane's `.foreground.pid` and `.foreground.name`) or, when
-that process is gone, to the one running process that has the parent's
+the pane no longer shows that process, to the one running process that has the parent's
 conversation open (`REX_PARENT_CONVERSATION`), so neither a shell nor a later
 session in that pane receives it. The
 [2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24) name the
