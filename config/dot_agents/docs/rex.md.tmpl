@@ -658,7 +658,7 @@ function Find-Parent {
     if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
     # The shim is the pane's first process, or that process started it and is not Claude Code, whose own children are not the parent.
     $first = "$($pane.child.pid)"
-    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or "$($pane.child.name)" -cmatch '^claude(\.exe)?\z')) { return $false }
+    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -cmatch '^claude(\.exe)?\z')) { return $false }
     if (-not $shim.ExecutablePath) { throw 'the process query failed' }
     # Without this, a session started without a shim that runs mise.exe itself would pass.
     $shim.ExecutablePath -match '[\\/]shims[\\/]claude\.exe\z'
@@ -1459,7 +1459,7 @@ New with the routes:
 
 New with [the lookup](#find-the-parent), which finds a parent that has restarted. Every other case that it cannot settle sends nothing and tells the human:
 
-- {{ if eq .chezmoi.os "windows" }}The lookup trusts Rex to name the program that the pane shows. When the pane's shell has started two of them, for example one in the background, and Rex names the wrong one, a report could be typed into the other session. How Rex chooses is not documented. A changed mise that starts programs in another way makes the lookup say `pane: no`, so nothing is typed.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
+- {{ if eq .chezmoi.os "windows" }}The lookup trusts Rex to name the program that the pane shows. A report could be typed into another session if Rex named the wrong one of two Claude Code programs that the pane's shell started, for example with one in the background, or if it named a Claude Code program that runs below the session the pane shows. Neither was seen. How Rex chooses is not documented. A changed mise that starts programs in another way makes the lookup say `pane: no`, so nothing is typed.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
 - A restarted Codex parent that shows one of its subagents is accepted, so the report could be typed into that subagent's view. A parent that has not restarted has this risk too. Whether that view takes typing is unverified.
 - After `/fork`, `/side` or an in-session `/resume`, a restarted Codex parent is refused while its process still holds the other record file. In one run it let go of the files once it was back in the recorded conversation and the side chat was archived.{{ end }}
 - The recorded conversation can be resumed later, in another process, for another purpose. A child reports there once the recorded pane no longer shows the recorded process.
@@ -1693,7 +1693,8 @@ Observed on Windows with rex 1.0.1, PowerShell 7.6.6 and git 2.56.1, on 2026-12-
 
 Observed on Windows on 2026-12-24 with rex 1.0.1, PowerShell 7.6.6, mise 2026.12.6, Claude Code 2.1.357 and codex-cli 0.180.0, in throwaway panes:
 
-- A Claude Code parent launched a Claude Code child and a Codex child with this guide's blocks, the Codex model check included. After a restart it updated its record and cleaned up the Claude Code child, whose report arrived through `SendMessage`.
+- A Claude Code parent launched a Claude Code child with this guide's blocks. The child's report arrived through `SendMessage`, and after a restart the parent updated its record and cleaned the child up.
+- In a separate run, a Claude Code parent launched a Codex child with this guide's blocks, the Codex model check included.
 - For a typed `claude`, Rex named the shim, with its path, as the pane's program and the shell as the pane's first process. For a `claude` started with `rex run`, or by the installed program's path, it named the process that Claude Code's file names. For a typed `mise exec -- claude` it named `mise.exe`. With the parent's conversation running below another session, it named the outer session's program.
 - Through the Rex route, a report reached a Claude Code parent that had not restarted, one that restarted through the shim and one that restarted by the program's path, each in its recorded pane, and ended with `outcome: submitted`. The input box read as empty before each.
 - With the conversation running elsewhere, the lookup said `pane: no` and nothing was typed when the recorded pane showed a shell, another conversation started through the shim or without it, or either kind of session with the conversation running below it.

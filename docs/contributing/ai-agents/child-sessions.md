@@ -182,8 +182,10 @@ Windows also accepts that exact chain:
 - A failed or partial query refuses the report. A broken chain only gives
   `pane: no`, so `SendMessage` still works.
 
-One dependency on Rex remains: which of two programs that the pane's own shell
-started it names. The deployed guide lists it as a residual risk.
+The lookup still depends on which program Rex names as the pane's. It could be the
+wrong one of two that the pane's own shell started, or a Claude Code program that
+runs below the session the pane shows, which passes as an equal id without a check of
+the chain. Neither was seen. The deployed guide lists both as residual risks.
 
 Alternatives considered:
 

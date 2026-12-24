@@ -163,8 +163,8 @@ these names, so this page does not use `/tui default` or `/tui classic`.
   `axpc`. The maintainer checked it on `axmb` on 2026-12-21; the other machines
   receive the same configuration.
 - Session Restore resuming Claude Code in fullscreen.
-- A Claude Code child on Windows, and the stale text fragments that its missing
-  repaint variable may cause.
+- The stale text fragments that a Windows Claude Code child's missing repaint
+  variable may cause. Children have run there, but nobody looked for them.
 - Any terminal outside Rex: the configuration is the same there, but no check ran.
 
 When one of these is checked, record the result here, naming the machine, the date,
