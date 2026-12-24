@@ -552,7 +552,7 @@ async function skillRecord(ctx, sessionId, state, item) {
       ...core.skillFields({
         agent: 'codex',
         key,
-        at: item.writtenAt,
+        openedAt: item.writtenAt,
         sessionId,
         threadId: meta.threadId,
         phase: core.phaseOf(state.rules, threadOf(meta)),

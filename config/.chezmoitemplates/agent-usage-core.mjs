@@ -1163,12 +1163,11 @@ export function skillKey({ session, thread, file, compactions = 0 }) {
 
 export const SKILL_FILE_EVENT = 'agent_usage.skill_file'
 
-/** `at` is milliseconds. */
-export function skillFields({ agent, key, at, sessionId, threadId, phase, skill, bytes, compactions }) {
+export function skillFields({ agent, key, openedAt, sessionId, threadId, phase, skill, bytes, compactions }) {
   return {
     agent,
     event_id: key,
-    request_at: new Date(at).toISOString(),
+    request_at: new Date(openedAt).toISOString(),
     session_id: sessionId,
     thread_id: threadId,
     phase,
@@ -1182,7 +1181,6 @@ export function skillFields({ agent, key, at, sessionId, threadId, phase, skill,
 
 // how long Grafana keeps a record, and so how long what was sent is remembered.
 export const KEPT_MS = 14 * 24 * 60 * 60 * 1000
-// the opened skill files that a session remembers, to count each once.
 export const OPENED_KEPT = 1000
 // for the senders that a session waits for.
 export const ASK_TIMEOUT_MS = 3000

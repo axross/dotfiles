@@ -280,7 +280,7 @@ async function open($: EngineInterface, path: string, thread: string | undefined
     fields: core.skillFields({
       agent: 'claude-code',
       key,
-      at: openedAt,
+      openedAt,
       sessionId: active.id,
       threadId: thread ?? active.id,
       phase: core.phaseOf(active.saved, thread),

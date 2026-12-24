@@ -63,7 +63,7 @@ export const SKILL_FILE_EVENT: string
 export function skillFields(of: {
   agent: 'claude-code' | 'codex'
   key: string
-  at: number
+  openedAt: number
   sessionId: string
   threadId: string
   phase: Phase
