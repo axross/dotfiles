@@ -140,7 +140,7 @@ report from a shell or a stranger's session. Under
 
 | Parent | Child | After a restart, macOS | After a restart, Windows |
 | --- | --- | --- | --- |
-| Claude Code | Claude Code | `SendMessage`, in any pane; the Rex route only in the recorded pane | Same |
+| Claude Code | Claude Code | `SendMessage`, in any pane; the Rex route only in the recorded pane | Same; a send to another pane was not run |
 | Claude Code | Codex | Rex route, in the recorded pane | Same |
 | Codex, `--no-daemon` | Either | Rex route, in the recorded pane | Refused, the human is told |
 | Codex, shared daemon | Either | Refused, the human is told | Refused, the human is told |
@@ -166,8 +166,8 @@ this change has no conversation id and behaves as before.
 
 On Windows a typed `claude` runs mise's shim, which starts `mise.exe`, which starts
 Claude Code. Rex names the shim as the pane's program and Claude Code's file names
-the last process, so the lookup never placed a restarted parent in its pane and the
-Rex route typed nothing. Under
+the last process, so the lookup never placed such a restarted parent in its pane and
+the Rex route typed nothing. Under
 [the approved plan](https://github.com/axross/dotfiles/issues/161), the lookup on
 Windows also accepts that exact chain:
 
@@ -176,8 +176,8 @@ Windows also accepts that exact chain:
 - The pane's program runs from a directory named `shims`. Without this, a session
   started without a shim that runs `mise.exe` itself would pass.
 - The shim is the pane's first process, or that process started it and is not Claude
-  Code. A session below the pane's shell therefore cannot pass, even if Rex named
-  its shim.
+  Code. A shim that a session below the pane's shell started has another parent, so
+  it cannot pass, even if Rex named it.
 - No process started later than its child, because Windows reuses process ids.
 - A failed or partial query refuses the report. A broken chain only gives
   `pane: no`, so `SendMessage` still works.
@@ -191,10 +191,13 @@ Alternatives considered:
   below it, and the report would be typed into the outer one.
 - Rely on Rex alone to name the outer program. The pane's first process lets the
   lookup check it.
+- Compare only the program's name, without the chain. A conversation that runs below
+  another session would pass.
+- Ask Claude Code's files which session the pane shows. They name no pane.
 - Record the shim's process id at launch. A restart starts a new shim.
 
-A parent started some other way, such as a typed `mise exec -- claude`, still gets
-`pane: no`. macOS needs no such rule: there the pane's program and Claude Code's
+A parent started through another wrapper, such as a typed `mise exec -- claude`, or
+through the shim from a second shell inside the pane's shell, still gets `pane: no`. macOS needs no such rule: there the pane's program and Claude Code's
 file named the same process in every session checked.
 
 ### Routing decisions of 2026-12-21
@@ -888,16 +891,21 @@ throwaway panes. The evidence is in
 [#159](https://github.com/axross/dotfiles/issues/159#issuecomment-8042905919) and in
 [#161](https://github.com/axross/dotfiles/issues/161) and its pull request:
 
+- A parent launched a Claude Code child with the guide's blocks, the child's report
+  arrived, and the parent, after a restart in the same pane, updated its record and
+  cleaned up the child.
 - The messaging socket was a named pipe, `\\.\pipe\LOCAL\cc-msg-` and 32
   hexadecimal digits, which does not name the process. `SendMessage` delivered to a
-  restarted parent.
+  parent that restarted in the same pane.
 - The Rex route delivered to a Claude Code parent that restarted through the shim
   and to one that restarted by the program's path. It typed nothing when the
   conversation ran in another pane or below another session.
-- A Codex child's sandbox blocked the Rex socket, so its first lookup read the
-  parent's pane as closed. With the calls approved by the configured `auto_review`,
-  its report reached the restarted parent. `mise` was not found in that child's
-  shell, so a trust check there fails; why was not examined.
+- A Codex child's report reached the restarted parent, but not unaided. `mise` was
+  not found in its shell, so it stopped at the machine agreement's trust check until
+  it was told that the launch block had made that check. Why `mise` was missing was
+  not examined. Its sandbox then blocked the Rex socket, so the lookup read the
+  parent's pane as closed, until it was told to request approval, which the
+  configured `auto_review` gave. The guide now says that these calls need it.
 - A new Codex child stopped at Codex's folder trust prompt in a repository that
   Codex did not know.
 
