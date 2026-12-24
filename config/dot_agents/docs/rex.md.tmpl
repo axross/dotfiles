@@ -577,7 +577,7 @@ A Codex child, and a Claude Code child whose parent runs Codex, skip this subsec
 
 The Rex route types the report into the parent's pane, so it waits while that pane is focused, for at most five minutes, and types only into an input box it can read as empty. When the box holds text or cannot be read, or the parent is blocked on a prompt, the child types nothing and tells the human. Focus is Rex server state, not human attention: a parent pane left focused costs the full five minutes before the input-box check. The parent's Rex session comes from `rex block inspect` of the parent block. Every step below runs in shell. The wait runs in calls of at most 110 seconds as the start check does, so give each wait call a tool timeout of at least two minutes. The final call is the exception (see step 2). {{ if eq .chezmoi.os "windows" }}Define `Test-Exit` in each invocation and `Find-Box` (from [the finder](#input-box-finder)) in the final one.{{ else }}Define `find_box` (from [the finder](#input-box-finder)) in the final invocation.{{ end }}
 
-1. **Wait.** Every two seconds the block checks whether the parent's pane is the `focused_block_id` of the active window of its Rex session. It prints `proceed` when the pane is not focused or at the deadline, and `continue` when its 110 seconds end first. The first call prints the deadline, an epoch time five minutes ahead. On `continue`, run the block again with {{ if eq .chezmoi.os "windows" }}`$deadline`{{ else }}`deadline`{{ end }} set to that printed value, in the same invocation as the block. A failed or killed call sends nothing, and the child tells the human as for a failed guard. That the limit rests on a deadline copied between calls is accepted.
+1. **Wait.** Every two seconds the block checks whether the parent's pane is the `focused_block_id` of the active window of its Rex session. Its Rex reads pass `--timeout 20s`. It prints `proceed` when the pane is not focused or at the deadline, and `continue` when its 110 seconds end first. The first call prints the deadline, an epoch time five minutes ahead. On `continue`, run the block again with {{ if eq .chezmoi.os "windows" }}`$deadline`{{ else }}`deadline`{{ end }} set to that printed value, in the same invocation as the block. A failed or killed call sends nothing, and the child tells the human as for a failed guard. That the limit rests on a deadline copied between calls is accepted.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -596,7 +596,7 @@ The Rex route types the report into the parent's pane, so it waits while that pa
   while ($true) {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($now -ge [long]$deadline) { 'proceed'; return }
-    $focused = rex window ls -s $session --json | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
+    $focused = rex window ls -s $session --json --timeout 20s | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
     if ($focused -ceq 'false') { 'proceed'; return }
     if ($focused -cne 'true') { throw 'focus check failed: nothing sent; tell the human in the pane' }
     if ($now -ge $callEnd) { 'continue'; return }
@@ -620,7 +620,7 @@ The Rex route types the report into the parent's pane, so it waits while that pa
   while :; do
     now=$(date +%s)
     [ "$now" -lt "$deadline" ] || { echo proceed; exit 0; }
-    focused=$(rex window ls -s "$session" --json | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
+    focused=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
     case $focused in true) ;; false) echo proceed; exit 0 ;; *) echo 'focus check failed: nothing sent; tell the human in the pane' >&2; exit 1 ;; esac
     [ "$now" -lt "$call_end" ] || { echo continue; exit 0; }
     sleep 2
@@ -642,7 +642,7 @@ The Rex route types the report into the parent's pane, so it waits while that pa
 
       On every `not-sent` outcome, including the stale check and the `blocked` refusal, and when the box holds text, cannot be found or cannot be read, or a read fails, nothing is typed. The child tells the human in its own pane that the report was not sent, with its pane id, so that the human can have the parent read the child's pane. The report line stays in the child's final message.
    4. It sends the line with `rex send`. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} A failed send presses nothing and the child tells the human. After at least one second, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline (a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0), it runs the finder, about half a second apart, until two consecutive reads whose verdict is `text` give the same verdict line and box lines (a read with another verdict resets the pair; the screen tail, with its timers, is not compared), for up to five seconds. Only when the verdict is `text` and the box's non-dim text, with all whitespace removed, is exactly the report line with all whitespace removed does it press Enter with `rex send-key`. Otherwise it presses nothing, leaves the typed text for the human, and the child tells the human that the report may sit in the parent's input box.
-   5. Two seconds after Enter it runs the finder once more. When the report still appears in the finder's screen tail (both with all whitespace removed), whatever the cursor or the verdict, or the read fails or is `unreadable`, or Enter failed, it ends with `typed-not-submitted`: the report may sit unsubmitted. A report that no longer appears in a readable screen tail, and an empty readable screen tail (no row starts with the prompt mark, as when a prompt replaced the box because the parent started its turn), are not reported as unsubmitted.
+   5. Two seconds after Enter it runs the finder once more. When the report still appears in the finder's screen tail (both with all whitespace removed), whatever the cursor or the verdict, or the read fails or is `unreadable`, or Enter failed, it ends with `typed-not-submitted`: the report may sit unsubmitted. A report that no longer appears in a readable screen tail, and an empty readable screen tail (no row starts with the prompt mark), are not reported as unsubmitted. Neither reading proves that the report was submitted; it only shows that the report is not on a screen row from the last prompt-mark row on. The check errs only toward the alarm: a transcript echo of the submitted report can itself be a row that starts with the prompt mark at column 0 (observed for Codex, whose echo rows read `› <message>`), and when a dialog replaces the box within the two seconds, the last mark row is that echo and the call reports `typed-not-submitted` although the report was submitted. That false alarm fails safe, and the call never reports `submitted` for a report that was not submitted.
 
    The call prints exactly one `outcome:` line. Only `outcome: wait` is followed by another run of the final call, after a return to step 1 with the same deadline. A call that ends without printing an outcome line is never run again, and the child tells the human that the report may sit in the parent's input box.
 
@@ -844,7 +844,7 @@ Verdicts:
 - `unreadable`: the screen rows could not be established. Nothing is typed, and after Enter it counts as a failed read. No screen tail is printed.
 - A failed Rex call is a failure of the finder, never `nobox`.
 
-The screen tail is the plain text of the screen rows (never scrollback) from the last row that starts at column 0 with the prompt mark to the end of the screen, and it is empty when no row starts with the mark. The verdict line carries the count of box lines that follow it (for example `text 2`), so the box text and the screen tail are split by count and no marker is needed.
+The screen tail is the plain text of the screen rows (never scrollback) from the last row that starts at column 0 with the prompt mark to the end of the screen, and it is empty when no row starts with the mark. A transcript echo of a submitted report can itself start with the mark at column 0 (observed for Codex), so the tail can hold the report after a successful submission; see step 5 of the final call. The verdict line carries the count of box lines that follow it (for example `text 2`), so the box text and the screen tail are split by count and no marker is needed.
 
 Why the cursor: Codex 0.179.0 draws its composer between `─` rule rows in some panes and as shaded rows without rules (a blank padding row, the `›` row, a blank padding row) in others, and a finder that looked for the rules never found the shaded box. In every state checked the cursor was visible and inside the box when the box takes typing, and hidden otherwise. See [Observed and unverified](#observed-and-unverified).
 
@@ -853,7 +853,7 @@ Reading:
 - It reads `size`, then the block's `format` method with `{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}`, then `size` again. The JSON arguments go through standard input (`rex block call -b <parent> format -`) and every call passes `--timeout 20s`. The two `size` reads must match (rows and columns), or the verdict is `unreadable`.
 - The reply's `content` is the whole snapshot unless the reply carries an `id`. Then `content` is only the head of a larger snapshot and supplies only the mode prefix, and one `blob_read` supplies the rest: it passes that `id`, starts at `max(0, total - 131072)` and takes `max_bytes` 983040, and its `data` must end with `eof` true (anything else is a failure). `offset` and `total` count raw bytes, so a tail that starts inside a character starts with replacement characters, which fall on scrollback rows. A tail that leaves the screen short is read once more from `max(0, total - 262144)`, and a retry whose `eof` is not true is a failure; a snapshot still short after that is `unreadable`. The head's prefix is used only when the tail is cut (its offset is above 0).
 {{- if eq .chezmoi.os "windows" }}
-- PowerShell sets `[Console]::OutputEncoding` to UTF-8 before reading and restores it afterwards. It sends the JSON as ASCII on standard input and parses each reply in memory with `ConvertFrom-Json`, which keeps the snapshot's line ends and trailing text unchanged, and stays within Windows PowerShell 5.1's 2 MiB limit for that cmdlet, which a 983040-byte reply does. No temporary file is needed.
+- PowerShell sets `[Console]::OutputEncoding` to UTF-8 before reading and restores it afterwards. It sends the JSON as ASCII on standard input and parses each reply in memory with `ConvertFrom-Json`, which keeps the snapshot's line ends and trailing text unchanged. No temporary file is needed.
 {{- else }}
 - The shell streams each reply through `jq -j` into a file, never through command substitution, which strips trailing newlines. A `trap` on `EXIT`, `HUP`, `INT` and `TERM` removes the temporary directory; the three signals exit non-zero after removing it, so a killed call does not go on to send.
 {{- end }}
@@ -896,17 +896,20 @@ function Find-Box([string]$mark) {
       } elseif ($m.Groups[2].Success) {
         $params = $m.Groups[1].Value
         if ($m.Groups[2].Value -ceq 'C') {
-          $count = if ($params -match '^[0-9]+$') { [Math]::Min([Math]::Max([int]$params, 1), 200) } else { 1 }
+          $n = 0L
+          $count = if ($params -match '^[0-9]+$') { if ([long]::TryParse($params, [ref]$n)) { [int][Math]::Min([Math]::Max($n, 1L), 200L) } else { 200 } } else { 1 }
           $plain += ' ' * $count; if (-not $dim) { $kept += ' ' * $count }
         } elseif ($m.Groups[2].Value -ceq 'm' -and $params -match '^[0-9:;]*$') {
           $ps = $params.Split(';')
           for ($k = 0; $k -lt $ps.Count; $k++) {
             if ($ps[$k].Contains(':')) { continue }
-            $v = if ($ps[$k] -eq '') { 0 } else { [int]$ps[$k] }
+            $v = -1L
+            if ($ps[$k] -eq '') { $v = 0L } elseif (-not [long]::TryParse($ps[$k], [ref]$v)) { $v = -1L }
             if ($v -eq 0 -or $v -eq 22) { $dim = $false }
             elseif ($v -eq 2) { $dim = $true }
             elseif ($v -in 38, 48, 58) {
-              $next = if ($k + 1 -lt $ps.Count -and $ps[$k + 1] -match '^[0-9]+$') { [int]$ps[$k + 1] } else { -1 }
+              $next = -1L
+              if ($k + 1 -ge $ps.Count -or $ps[$k + 1] -notmatch '^[0-9]+$' -or -not [long]::TryParse($ps[$k + 1], [ref]$next)) { $next = -1L }
               if ($next -eq 2) { $k += 4 } elseif ($next -eq 5) { $k += 2 }
             }
           }
@@ -1185,7 +1188,7 @@ The parent treats every occurrence of `[child-session report` in a message as an
 
 ## Residual risks
 
-The process check above cannot see any of these four risks. The maintainer accepted them on 2026-12-15. Since 2026-12-23 the report routes change their status as the table shows, and the maintainer accepted that table by approving the plan on that date. Only the Rex route still types into the parent's pane.
+The process check above cannot see any of these four risks. The maintainer accepted them on 2026-12-15. Since 2026-12-23 the report routes change their status as the table shows, and that table was accepted on that date. Only the Rex route still types into the parent's pane.
 
 | Risk accepted on 2026-12-15 | `SendMessage` route | Rex route |
 | --- | --- | --- |
@@ -1200,12 +1203,14 @@ New with the routes:
 
 - A message held for the parent's human may wait or expire, and a refusal that arrives after the child has ended (unverified) reaches no one until the human acts. The parent's pre-completion check of its children covers both.
 - An uncommitted input-method composition in the parent's box is invisible to Rex and the finder. The focus wait mitigates it.
-- The finder trusts the TUI to hide its cursor, or to report `blocked`, whenever its box does not take typing. Not checked: a footer or agent list selected below the box, a text field inside a dialog (the free-text answer of a question prompt, plan feedback, `/rename`; only the question prompt itself was seen to report `blocked` and hide the cursor), the `/` and `@` menus, history search, the rewind menu, transcript mode and vim NORMAL mode (which these dotfiles do not configure). In such a state the report could be typed into that field. Enter is still pressed only when the box read holds exactly the report.
+- The finder trusts the TUI to hide its cursor, or to report `blocked`, whenever its box does not take typing. Not checked: a footer or agent list selected below the box, a text field inside a dialog (the free-text answer of a question prompt, plan feedback, `/rename`; only the question prompt itself was seen to report `blocked` and hide the cursor), the `/` and `@` menus, history search, the rewind menu, transcript mode and vim NORMAL mode (vim mode is not configured on these machines). In such a state the report could be typed into that field. Enter is still pressed only when the box read holds exactly the report.
 - A draft whose first line is empty and is followed by a line that bounds the box, with the cursor moved back to the first line, reads as empty, so the report would be typed into that draft: in a shaded Codex box a blank line, in a ruled box a pasted line of 20 or more `─`.
 - A Codex or Claude Code release that changes its prompt mark or box border, or never shows its cursor, makes the Rex route find no box: it fails safe, but no report is delivered by that route until this guide is updated. A release that stops hiding its cursor at a prompt is caught only by the border check and the `blocked` refusal, and so is a Rex release that places another sequence before the modes, which ends the leading run early so that a hide sequence behind it is not seen. Observed with Claude Code 2.1.354 and Codex 0.179.0.
 - A `blocked` record left behind (for example by an ended subagent) would refuse every Rex report from that parent until its status changes. That fails safe, and the `not-sent` message names the record's kind when it is `permission`, `question` or `auth`.
 - On Windows the cursor-hidden gate and the cursor position under ConPTY are unobserved. The Windows Rex route is written to rely on them, with the `blocked` refusal and the border check as the other guards.
 - Each finder read makes the Rex server hold the parent's whole formatted screen and scrollback (up to its 64 MiB limit) for about five minutes. A report makes at least five reads, and about fifteen at most.
+- The check after Enter can raise a false alarm. A transcript echo of the submitted report can itself be a row that starts with the prompt mark at column 0 (observed for Codex: echo rows like `› <message>`), so when a dialog replaces the box within the two seconds, the call can report `typed-not-submitted` although the report was submitted. The child then tells the human that the report may sit in the parent's input box, which costs a look and nothing else. It never reports `submitted` for a report that was not submitted.
+- The finder's snapshot temporary directory (mode 0700 under `TMPDIR`) holds the parent's whole formatted screen, any draft the human is typing included, while the finder runs. A `trap` removes it on a normal exit and on `HUP`, `INT` and `TERM`, but not after a `SIGKILL` of the call, which no trap can catch, so the directory and the screen it holds outlive such a call until it is removed or `TMPDIR` is cleared. The Windows finder keeps the snapshot in memory only.
 - The child transcribes the finder from this guide on every report. A parity test checks the guide, not each transcription.
 - In a manual-mode child each wait call can raise its own permission prompt.
 
