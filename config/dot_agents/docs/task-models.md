@@ -20,8 +20,8 @@ release steps.
 | --- | --- | --- | --- |
 | Ultra | High work that also meets two or more of the [Ultra conditions](#ultra-conditions). **Ask the human before every launch.** | Codex, `gpt-6.3-astra`, `medium` | None: ask the human |
 | High | Work with design decisions, several interacting parts or an unclear cause. | Claude Code, `claude-opus-5-6`, `medium` | None: ask the human |
-| Moderate | Work of several steps whose approach is clear. | Claude Code, `claude-sonnet-5-6`, `high` | Codex, `gpt-6.2-sol`, `high` |
-| Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Claude Code, `claude-haiku-5-5`, `xhigh` | Codex, `gpt-6.1-terra`, `high` |
+| Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
+| Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
 Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
 and an Ultra task runs at the effort in the row's cell unless the human names
