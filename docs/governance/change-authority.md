@@ -214,19 +214,24 @@ authoring host. A request for it is a dedicated top-level comment that starts
 the `claude-review.yaml` job, which can:
 
 - start Claude only for a pull request from this repository by an owner,
-  member or collaborator targeting the verified default branch, as
+  member, collaborator or Dependabot, targeting the verified default branch, as
   [the adapter](../operations/ci/claude-review-adapter.md#pull-request-source-guard)
   describes
-- run on a fresh GitHub-hosted `ubuntu-latest` virtual machine, install
-  subprocess isolation dependencies and run Anthropic's release-tagged
-  Action with its official marketplace code-review plugin
-- before Claude starts, fetch the merge base and head commits without
-  credentials and write their diff with whole-file context outside the checkout,
-  as [the adapter](../operations/ci/claude-review-adapter.md#supplied-head-diff)
+- run on a fresh GitHub-hosted `ubuntu-latest` virtual machine, or on the runner
+  that the repository variable `CLAUDE_REVIEW_RUNNER` names, which this
+  repository does not set, install subprocess isolation dependencies on a
+  GitHub-hosted runner, and run Anthropic's Action, at the commit that the
+  workflow's lockfile fixes, with its official marketplace code-review plugin
+- before Claude starts, fetch the merge base and head commits with the job's
+  token and write their diff and their whole-file diff outside the checkout, as
+  [the adapter](../operations/ci/claude-review-adapter.md#prepared-diffs)
   describes
-- after Claude, read the Action's execution file and log only how many reads of
-  that diff succeeded and failed
-- let Claude inspect the diff, that head diff and necessary context with
+- after Claude, read the Action's execution file, log only how many reads of
+  those diffs succeeded and failed, and send the round's
+  [usage records](../operations/ci/claude-review-adapter.md#usage-records),
+  without content of the round, to the destination that the repository's
+  variable and secret name, passing that secret to that one step
+- let Claude inspect both diffs and necessary context with
   `Read`, `Grep`, `Glob`, `gh pr view` and `gh pr diff`. The only permitted
   writes are advisory output through `gh pr comment` with a literal body and
   inline findings through the inline comment tool on the requested pull request
@@ -237,6 +242,7 @@ the `claude-review.yaml` job, which can:
   `pull_requests: write` and `issues: write`
 - give the job's own token these permissions:
   - `contents: read`
+  - `pull-requests: read`
   - `id-token: write`
 - expose credentials and wider App access despite the command restrictions
   and subprocess isolation. The [credential exception](./skill-exceptions/claude-ci-credentials.md#credentials-in-the-claude-ci-review-job)

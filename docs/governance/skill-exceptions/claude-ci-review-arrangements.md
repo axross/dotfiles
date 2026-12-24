@@ -23,7 +23,7 @@ arrangement.
 
 The reporting filter carries a risk of silent omissions. It supplies no
 evidence that a required check ran. See [the adopted presentation](../../../REVIEW.md#adopted-review-arrangements)
-and [required notices](../../../REVIEW.md#claude-ci-publication-failures).
+and [required notices](../../../REVIEW.md#reporting).
 
 ## Required review context
 
@@ -43,14 +43,41 @@ as proof of exhaustive review.
 Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
 requires retrieval with the base checked out and forbids a head checkout.
 The job checks out only the trusted target. It supplies head content as the
-[head diff](../../operations/ci/claude-review-adapter.md#supplied-head-diff),
+[head diff](../../operations/ci/claude-review-adapter.md#prepared-diffs),
 one file outside the workspace, so no head file is written under its own name.
 If a separate PR checkout is independently available, Claude may inspect it only
 as data outside the workspace and every instruction path. This narrow exception permits reading
 that copy. It permits no loading of PR rules, hooks, settings or skills, and
-no execution of PR code, builds, lint or tests. The
-[reviewer procedure](../../operations/ci/claude-review-adapter.md#reviewer-procedure)
-governs those boundaries.
+no execution of PR code, builds, lint or tests.
+[`REVIEW.md`](../../../REVIEW.md#reading-beyond-the-diff) and the system prompt
+in the [workflow](../../../.github/workflows/claude-review.yaml) state those
+boundaries.
+
+## Prepared diffs instead of the platform's diff
+
+Code Review's [Running a Reviewer Safely in CI](../../../.agents/skills/code-review/references/posted-review-policy.md#running-a-reviewer-safely-in-ci)
+requires the reviewer to run against the diff read through the platform API.
+Claude CI reads the [change from two files](../../operations/ci/claude-review-adapter.md#prepared-diffs)
+that the job builds with Git from the merge base and the head, and uses
+`gh pr diff` only when a file cannot be read.
+
+The reason is that the allowed commands cannot reliably cut a long `gh pr diff`
+output into parts, and some ways of cutting it were refused. The rule's aim
+still holds: the base is checked out, the head is not, and both files lie
+outside the workspace and every instruction path. The files have none of the
+size limits of GitHub's diff, so GitHub can refuse an anchor on a very large
+change. The reviewer then posts that finding as a pull request comment.
+
+The maintainer approved the plan in [dotfiles #153](https://github.com/axross/dotfiles/issues/153)
+at SHA-256 `0f03a4525bf9ba2bb38ca86d7677e719577f466e83a8c84ea56ec05f09c9fc17` on
+2026-12-23. This exception takes effect only when the maintainer merges the pull
+request implementing that plan. It was adopted against Code Review at
+[3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8),
+as `skills-lock.json` records.
+
+Reassess this exception when that rule changes, the preparation of the files
+changes, a live run shows a prepared diff that differs from the pull request's
+change, or the maintainer withdraws the decision.
 
 ## Target checkout content as reviewed content
 
@@ -58,7 +85,7 @@ Code Review's [Reading Surrounding Context](../../../.agents/skills/code-review/
 requires reads at the reviewed revision, by read-only retrieval or from a
 separate checkout of that revision, and not from the local tree. Claude CI
 counts the target checkout's copy as the reviewed content for a path that the
-supplied head diff does not list, or lists with a mode change alone. A path
+head diff that the job prepares does not list, or lists with a mode change alone. A path
 reached through a symbolic link is judged by the file it resolves to at the head.
 
 The reason is that a merge keeps the target's content of such a path. That copy
@@ -74,9 +101,10 @@ The exception does not cover:
 - A path whose content the head diff changes.
 - Any other reviewer.
 
-The
-[reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
-applies it.
+The sign of such a rename is a path that the head diff changes, neither as a new
+nor as a deleted file, and that the checkout lacks. The system prompt in the
+[workflow](../../../.github/workflows/claude-review.yaml) applies this exception
+and has the reviewer report a gap there.
 
 The maintainer approved the plan in [dotfiles #124](https://github.com/axross/dotfiles/issues/124) at SHA-256
 `a2f7159d6df1bedc4979783c558e8e01aaeb486612d560fba4c3168d0ef4a9c1` on

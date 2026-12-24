@@ -18,11 +18,12 @@ owns the token source, placement, revocation and limits of each control.
 ## Residual exposure and controls
 
 The job handles pull request material outside Claude too. Before Claude starts,
-it fetches the merge base and head commits and writes their diff with
-whole-file context for the reviewer. After Claude, it reads the Action's
-execution file, which holds tool results. The
-[adapter](../../operations/ci/claude-review-adapter.md#supplied-head-diff) owns
-both steps.
+it fetches the merge base and head commits with the job token and writes their
+diff and whole-file diff for the reviewer. After Claude, it reads the Action's
+execution file, which holds tool results, and sends usage records with the
+credential of the usage destination. The adapter owns the
+[preparation](../../operations/ci/claude-review-adapter.md#prepared-diffs) and
+the [usage records](../../operations/ci/claude-review-adapter.md#usage-records).
 
 The Claude GitHub App supplies the `claude[bot]` publication identity.
 The job uses OpenID Connect token issuance and no `github_token` override.
@@ -38,22 +39,46 @@ workflow's inputs, the Git origin URL. Its best-effort revocation can fail.
 The job does not revoke the OAuth credential. A prompt injection that reaches
 a credential could publish or use it outside the intended review.
 
+The job has three further exposures.
+
+- A Dependabot pull request carries release notes that third parties wrote into
+  a job that holds the usage credential beside the others. They are untrusted
+  data for the reviewer, like all pull request text.
+- Giving the usage credential to one later step keeps it out of Claude's
+  environment. It does not protect against something that ran during Claude's
+  step and stayed, such as a background process or a changed `PATH`. The step
+  uses absolute program paths and ignores curl's own configuration, which narrows
+  this and does not remove it. The token can only write logs, which is a
+  requirement of [its setup](../../operations/ci/secrets.md#usage-records-of-a-review-round).
+- `CLAUDE_REVIEW_RUNNER` is a repository setting, so it can move the job to a
+  runner without subprocess isolation with no reviewed change. This repository
+  does not set it.
+
 The workflow reduces this exposure through the following controls.
 
-- It runs on a fresh GitHub-hosted `ubuntu-latest` runner.
-- It admits requests and PR authors only with owner, member or collaborator
-  association, and rejects PR heads outside this repository.
+- It runs on a fresh GitHub-hosted `ubuntu-latest` runner while
+  `CLAUDE_REVIEW_RUNNER` is unset.
+- It admits requests only from an owner, member or collaborator, admits PR
+  authors with one of those associations and Dependabot, and rejects PR heads
+  outside this repository.
 - It verifies the default-branch target and policy checkout before Claude and
   audits the Action's restored source and PR revision after it runs.
-- It disables checkout credential persistence, retains only contents read and
-  OIDC issuance for the job, and requests narrowed App access.
-- It enables subprocess environment scrubbing and installs its isolation
-  dependencies before the Action.
-- It gives the job token to `gh` for the compare lookup, and fetches and
-  compares the pull request's commits without credentials.
-- It logs nothing from the execution file but two counts.
+- It disables checkout credential persistence, has only contents read, pull
+  request read and OIDC issuance for the job, and requests narrowed App access.
+  The Action could already reach the job token during a round, so pull request
+  read adds that read access to it.
+- On a GitHub-hosted runner it enables subprocess environment scrubbing and
+  installs its isolation dependencies before the Action.
+- It gives the job token to `gh` for the compare lookup and to one fetch,
+  through standard input and the environment of that `git` process, masked and
+  never as an argument. That fetch runs in a temporary repository that is removed
+  before Claude starts.
+- It logs nothing from the execution file but the read counts. The usage records
+  that it sends hold no content of the round.
+- It gives the usage credential to one step, which starts after Claude has ended.
 - It explicitly denies sensitive reads, file-editing tools, Git, delegation,
-  additional plugin commands, comment file bodies and attachments.
+  additional plugin commands, comment file bodies and attachments, comment edits
+  and deletions, and `gh pr` with `--web`.
 - It instructs the reviewer to write only advisory output and inline findings
   on the assigned PR and forbids every other write.
 
@@ -93,11 +118,11 @@ exposure described here. It supplies no operation grant and covers no other
 review route.
 
 The Action behavior was read on 2026-12-16 at
-`bbf0250c9672175517039bce8e01e0ec1dfc7b23`, then selected by release tag
-`v1.0.298`. The tag is mutable and the marketplace plugin can update
-independently. Dependency locking is deferred. The installed Application
+`bbf0250c9672175517039bce8e01e0ec1dfc7b23`, the commit that the workflow's
+lockfile fixes for `anthropics/claude-code-action@v1`. The tag is mutable and the
+marketplace plugin can update independently. The installed Application
 Security [CI identity rule](../../../.agents/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure)
-permits trusted-publisher release tags, so that choice needs no SHA exception.
+permits trusted-publisher version tags, so that choice needs no SHA exception.
 
 The maintainer approved adding the head content step and the read count in
 [dotfiles #124](https://github.com/axross/dotfiles/issues/124), at SHA-256
@@ -105,6 +130,18 @@ The maintainer approved adding the head content step and the read count in
 2026-12-23. The addition takes effect only when the maintainer merges its
 delivering PR. It changes no token, job permission or tool list. No run has
 shown either step working.
+
+The maintainer approved the plan in
+[dotfiles #153](https://github.com/axross/dotfiles/issues/153), at SHA-256
+`0f03a4525bf9ba2bb38ca86d7677e719577f466e83a8c84ea56ec05f09c9fc17`, on
+2026-12-23. It adds the job's pull request read permission, the job token on the
+fetch, Dependabot's pull requests, the runner variable, the usage records with
+their secret in one step, two further denials and the lockfile, and the three
+exposures above. On 2026-12-24 the maintainer had that secret hold the token
+alone, which revision
+`30ed92d7ebd4724d53fb178f7f39ed481efe517293326e723ba8527b85d493e2`
+of the plan states. The decision takes effect only when the maintainer merges its delivering
+PR. No live run has shown the new steps.
 
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).
 Source inspection and synthetic tests establish no live App scope or plugin
@@ -114,23 +151,26 @@ publication evidence for the revised workflow.
 
 Reassess this arrangement when any of the following changes.
 
-- The installed CI credential rule, the Action reference or its installed
-  Claude Code version, or the marketplace plugin and its command permissions.
+- The installed CI credential rule, the Action reference, the commit that the
+  lockfile fixes for it or its installed Claude Code version, or the marketplace
+  plugin and its command permissions.
 - The App installation, permission request, token exchange, placement,
   revocation or Git fetch authentication.
-- The OIDC grant, input credentials, trigger, admitted associations, source
-  guard, target checks or trusted configuration source.
-- The runner, subprocess isolation or the trusted settings, hooks, skills and
-  commands that affect reviewer permissions.
-- The head content step's fetch or output, or what the read count reads from the
-  execution file and logs.
+- The OIDC grant, job permissions, input credentials, trigger, admitted
+  associations and authors, source guard, target checks or trusted configuration
+  source.
+- The runner or `CLAUDE_REVIEW_RUNNER`, subprocess isolation or the trusted
+  settings, hooks, skills and commands that affect reviewer permissions.
+- The preparation step's fetch or output, what the read counts and the usage
+  step read from the execution file, log or send, or what the usage credential
+  can do.
 - The ruleset, its App bypasses or the interaction limit and its expiry.
 - A live run reveals a new exposure, fails to post with the requested access
-  or is refused during the public PR lookup.
+  or is refused during the PR lookup.
 - The maintainer withdraws this decision.
 
 Read Action changes with
-[the adapter's update procedure](../../operations/ci/claude-review-adapter.md#reading-an-action-pin-bump).
+[the adapter's update procedure](../../operations/ci/claude-review-adapter.md#reading-an-action-update).
 A Git fetch or posting failure requires diagnosis before changing permissions
 or credential persistence. Replacing the App token with the job token would
 change publication identity and requires a maintainer decision with updates
