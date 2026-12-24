@@ -118,7 +118,6 @@ export function drawCard(
   )
 }
 
-/** without the tag lines around each paste; an unpaired tag and all between a pair stay. */
 function withoutPasteTags(text: string): string {
   const lines = text.split('\n')
   const dropped = new Set<number>()
@@ -127,7 +126,7 @@ function withoutPasteTags(text: string): string {
     const end = id === undefined ? -1 : lines.indexOf(`</pasted_content id="${id}">`, at + 1)
     if (end === -1) continue
     // Claude Code starts a prompt that begins with a paste with blank lines.
-    const isAtStart = dropped.size === 0 && lines.slice(0, at).every(line => line.trim() === '')
+    const isAtStart = lines.slice(0, at).every(line => line.trim() === '')
     if (isAtStart) for (let above = 0; above < at; above += 1) dropped.add(above)
     dropped.add(at).add(end)
     at = end

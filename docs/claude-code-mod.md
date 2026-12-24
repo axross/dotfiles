@@ -75,9 +75,10 @@ Claude Code can put pasted text between a `<pasted_content id="…">` line and i
 closing line. The mod leaves those two lines out of the drawn prompt, so a paste
 reads like typed text. A prompt that starts with a paste starts beside its `>`,
 and the blank line between typed text and a paste stays. Only a pair with the
-same `id` goes: an unpaired tag, a tag inside a line and everything between the
-two lines, such as the tags in a pasted transcript, stay. The tags are
-undocumented, so a Claude Code update can change them, and they then show.
+same `id` goes: an unpaired tag, a tag inside a line and tags with another `id`
+inside a paste stay. A paste that itself holds a closing line with its own `id`
+is paired too early, and tag lines then show. The tags are undocumented, so a
+Claude Code update can change them, and they then show.
 
 A tool call is one card with one line: a state mark, the kind, the target and
 the outcome. Calls are not grouped, so three reads give three cards.
