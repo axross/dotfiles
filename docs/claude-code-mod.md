@@ -138,13 +138,13 @@ the outcome. Calls are not grouped, so three reads give three cards. An
 
 In the fullscreen renderer, a click on a folded group, where Bash, Read and
 search cards come from, opens each of its calls expanded, and a second click
-collapses them. `Ctrl+O`, `--verbose` and `/export` show every call expanded. An
-expanded call is one card as wide as the collapsed one: the collapsed card's
-header, without the diff toggle and the inline diff, then a rule and the whole
-call, with no second row under it. The frame keeps the collapsed card's color.
-As observed on `axmb` on 2026-12-23 with Claude Code 2.1.354, a click on a
-standalone `Write` or `Edit` card does nothing, so its diff is opened by the
-toggle or with `Ctrl+O`.
+collapses them. `Ctrl+O` and `--verbose` show every call expanded. An expanded
+call is one card as wide as the collapsed one: the collapsed card's header,
+without the diff toggle and the inline diff, then a rule and the whole call, with
+no second row under it. The frame keeps the collapsed card's color. As observed
+on `axmb` on 2026-12-23 with Claude Code 2.1.354, `/export` writes the collapsed
+cards, and a click on a standalone `Write` or `Edit` card does nothing, so its
+diff is opened by the toggle or with `Ctrl+O`.
 
 | Tool | Under the rule |
 | --- | --- |
@@ -161,6 +161,9 @@ toggle or with `Ctrl+O`.
 - A running call shows its input alone, and a failed, denied or interrupted one
   its input and the error text. A call sent to the background or stopped shows
   its input and whatever its launch result holds.
+- Where an agent's report carries auto mode's warning, a security warning or a
+  note that the review could not run, the card shows it in red above the report.
+  A cut never takes it.
 - No base64 data is drawn from an image or binary block, from command output
   that Claude Code marks as an image, or from JSON: each shows as
   `[image, N KB]`. Base64 that is plain text in a file or a command's output is

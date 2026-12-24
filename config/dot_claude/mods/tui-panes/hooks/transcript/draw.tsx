@@ -64,10 +64,11 @@ function bodyRows(
   errorColor: string,
 ): RenderElement[] {
   if (parts.length === 0 && notes.length === 0) return []
+  const tones = { error: errorColor, warning: colors.error }
   const drawn = parts.map((part, index) => (
     <Box marginTop={index === 0 ? 0 : 1} flexDirection="column">
       {part.type === 'text' && (
-        <Text color={part.isError ? errorColor : colors.text}>{part.text}</Text>
+        <Text color={part.tone ? tones[part.tone] : colors.text}>{part.text}</Text>
       )}
       {part.type === 'source' && (
         <Code source={part.text} path={part.path} startLine={part.startLine} />

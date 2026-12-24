@@ -16,7 +16,8 @@ const BYTES_PER_KB = 1024
 // in JSON, a run this long with no space or punctuation is taken for encoded data.
 const ENCODED_RUN = /(?:data:[\w.+/-]*(?:;[\w.+=-]*)*;base64,[A-Za-z0-9+/]*|[A-Za-z0-9+/]{1024,})={0,2}/g
 
-type TextPart = { type: 'text'; text: string; isError?: true }
+/** an error takes the colour of the call's outcome, a warning is red on any call. */
+type TextPart = { type: 'text'; text: string; tone?: 'error' | 'warning' }
 type SourcePart = { type: 'source'; text: string; path: string; startLine: number }
 type Part = TextPart | SourcePart | { type: 'diff'; hunks: readonly CleanHunk[]; path: string }
 
@@ -29,9 +30,9 @@ function plain(text: string): string {
   return clean(text.replace(/\r\n/g, '\n')).replace(/\n+$/, '')
 }
 
-function textPart(text: string): TextPart[] {
+function textPart(text: string, tone?: TextPart['tone']): TextPart[] {
   const shown = plain(text)
-  return shown === '' ? [] : [{ type: 'text', text: shown }]
+  return shown === '' ? [] : [{ type: 'text', text: shown, ...(tone && { tone }) }]
 }
 
 function sourcePart(source: string, path: unknown, startLine: number): Part[] {
@@ -152,11 +153,17 @@ function searchParts(output: Fields): Part[] | undefined {
   return Array.isArray(output.filenames) ? textPart(output.filenames.join('\n')) : undefined
 }
 
-function agentParts(call: ToolCall, output: Fields): Part[] | undefined {
+function reportText(output: Fields): string | undefined {
   const handedBack = fields(output.handbackReport).text
-  if (typeof handedBack === 'string') return [...inputParts(call), ...textPart(handedBack)]
-  if (!isBlocks(output.content)) return undefined
-  return [...inputParts(call), ...textPart(output.content.map(blockText).join('\n'))]
+  if (typeof handedBack === 'string') return handedBack
+  return isBlocks(output.content) ? output.content.map(blockText).join('\n') : undefined
+}
+
+function agentParts(call: ToolCall, output: Fields): Part[] | undefined {
+  const report = reportText(output)
+  const warning = textPart(string(fields(output.handbackReport).warning), 'warning')
+  if (report === undefined && warning.length === 0) return undefined
+  return [...inputParts(call), ...warning, ...textPart(report ?? resultText(output))]
 }
 
 /** undefined for a shape the tool's own reader does not know. */
@@ -184,8 +191,7 @@ function toolParts(call: ToolCall): Part[] | undefined {
 function callParts(call: ToolCall): Part[] {
   if (call.isRunning || call.output === undefined) return inputParts(call)
   if (call.isErrored || call.isInterrupted) {
-    const error = textPart(errorText(call.output)).map(part => ({ ...part, isError: true as const }))
-    return [...inputParts(call), ...error]
+    return [...inputParts(call), ...textPart(errorText(call.output), 'error')]
   }
   // an agent's launch result only names the launch.
   if (call.tool === 'Agent' && backgroundTaskId(call.tool, call.output) !== undefined) {
@@ -207,9 +213,16 @@ function cutNotes(lines: number, isLineCut: boolean): string[] {
   return leftOut === '' ? [] : [`cut: ${leftOut} left out`]
 }
 
+function isWarning(part: Part): part is TextPart {
+  return part.type === 'text' && part.tone === 'warning'
+}
+
 /** keeps whole lines while they fit, and counts the ones that do not. */
 function fitted(parts: readonly Part[], limit: number): Body {
-  let room = limit
+  // a warning's room is taken first, so it is never what a cut leaves out.
+  const warned = parts.filter(isWarning).reduce((sum, part) => sum + part.text.length + 1, 0)
+  const budget = limit - warned
+  let room = budget
   let leftOut = 0
   let isFull = false
   let isLineCut = false
@@ -223,7 +236,7 @@ function fitted(parts: readonly Part[], limit: number): Body {
         continue
       }
       // only a line that no card could hold is cut within.
-      if (!isFull && line.length > limit && room > 0) {
+      if (!isFull && line.length > budget && room > 0) {
         kept.push(cutWithin(line, room))
         isLineCut = true
       } else leftOut += 1
@@ -234,6 +247,10 @@ function fitted(parts: readonly Part[], limit: number): Body {
 
   const drawn: BodyPart[] = []
   for (const part of parts) {
+    if (isWarning(part)) {
+      drawn.push(part)
+      continue
+    }
     if (part.type !== 'diff') {
       const text = keep(part.text.split('\n')).join('\n')
       if (text !== '') drawn.push({ ...part, text })

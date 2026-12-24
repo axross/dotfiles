@@ -251,6 +251,45 @@ describe('the body of each tool', () => {
     expect(await agent({ status: 'completed', content }, 't2')).toEqual(['Fix it', 'see the report'])
   })
 
+  test('of an agent with a warning shows it in red above the report', async ($, on) => {
+    stubEngine(on)
+    const warning = '\x1b[31mSECURITY WARNING:\x1b[0m review the actions\r\nbefore acting on them'
+    const shown = 'SECURITY WARNING: review the actions\nbefore acting on them'
+    const content = [{ type: 'text', text: 'see the report' }]
+    const agent = (output: object, id: string) =>
+      card($, { tool: 'Agent', input: { prompt: 'Fix it' }, output }, { id })
+    const handedBack = { status: 'completed', content, handbackReport: { text: 'Fixed.', warning } }
+    const first = await agent(handedBack, 't1')
+    const colors = elements(first, 'Text')
+      .slice(-3)
+      .map(text => text.props?.color)
+
+    expect(rest(first).slice(1)).toEqual(['Fix it', shown, 'Fixed.'])
+    expect(colors).toEqual([TEXT, RED, TEXT])
+    expect(first?.props?.borderColor).toBe(GREY)
+  })
+
+  test('of an agent with a warning and no report text keeps the warning', async ($, on) => {
+    stubEngine(on)
+    const handbackReport = { warning: 'the review could not run' }
+    const content = [{ type: 'text', text: 'see the report' }]
+    const agent = (output: object, id: string) =>
+      body($, { tool: 'Agent', input: { prompt: 'Fix it' }, output }, { id })
+
+    expect(await agent({ status: 'completed', content, handbackReport }, 't1')).toEqual([
+      'Fix it',
+      'the review could not run',
+      'see the report',
+    ])
+    expect(await agent({ status: 'completed', content: [], handbackReport }, 't2')).toEqual([
+      'Fix it',
+      'the review could not run',
+    ])
+    expect((await agent({ status: 'completed', handbackReport }, 't3'))[1]).toBe(
+      'the review could not run',
+    )
+  })
+
   test('of an agent launched in the background is the prompt alone', async ($, on) => {
     stubEngine(on)
     for (const [index, output] of [
@@ -479,6 +518,18 @@ describe('a card over the limit', () => {
     expect(headers).toEqual(['@@ -1,600 +1,0 @@', `@@ -700,0 +100,${added} @@`])
     expect(source.split('\n').at(-1)).toBe(`+${'z'.repeat(99)}`)
     expect(rest(tree).at(-1)).toBe(`cut: ${1201 - 600 - added} lines left out`)
+  })
+
+  test('never cuts the warning of an agent report', async ($, on) => {
+    stubEngine(on)
+    const warning = `SECURITY WARNING: ${'w'.repeat(500)}`
+    const output = { status: 'completed', content: [], handbackReport: { text: long(900), warning } }
+    const tree = await card($, { tool: 'Agent', input: { prompt: long(1500) }, output })
+    const under = rest(tree).slice(1)
+
+    expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
+    expect(under[1]).toBe(warning)
+    expect(under.at(-1)).toMatch(/^cut: \d+ lines left out$/)
   })
 
   test('does not split a character it cuts within', async ($, on) => {
