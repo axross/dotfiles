@@ -128,8 +128,10 @@ The maintainer approved adding the head content step and the read count in
 [dotfiles #124](https://github.com/axross/dotfiles/issues/124), at SHA-256
 `a2f7159d6df1bedc4979783c558e8e01aaeb486612d560fba4c3168d0ef4a9c1`, on
 2026-12-23. The addition takes effect only when the maintainer merges its
-delivering PR. It changes no token, job permission or tool list. No run has
-shown either step working.
+delivering PR. It changes no token, job permission or tool list. A
+[round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51519489495),
+before the change of #153, prepared the head content and logged two successful
+reads of it.
 
 The maintainer approved the plan in
 [dotfiles #153](https://github.com/axross/dotfiles/issues/153), at SHA-256
@@ -141,7 +143,10 @@ exposures above. On 2026-12-24 the maintainer had that secret hold the token
 alone, which revision
 `30ed92d7ebd4724d53fb178f7f39ed481efe517293326e723ba8527b85d493e2`
 of the plan states. The decision takes effect only when the maintainer merges its delivering
-PR. No live run has shown the new steps.
+PR. The [first round after that merge](https://github.com/axross/dotfiles/actions/runs/51676759030),
+on 2026-12-24, fetched the revisions with the job token, used the lockfile and
+sent its usage records. No round has shown a Dependabot pull request, the
+runner variable or a refused comment edit or deletion.
 
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).
 Source inspection and synthetic tests establish no live App scope or plugin

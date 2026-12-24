@@ -347,8 +347,9 @@ named `area.verb`. `action_area` is the part before the dot, left out for
 `other` and `unparsed`. Tools other than the shell are named from one table for
 both agents, for example `Read` is `file.read`. MCP tools are recognized first,
 so their names never match the table. The CI review's records use the same
-names. Among shell commands they name only one that starts with `gh pr view`,
-`gh pr diff` or `gh pr comment`, and any other is `other` without a `program`.
+names, except for the connector calls below. Among shell commands they name only
+one that starts with `gh pr view`, `gh pr diff` or `gh pr comment`, and any other
+is `other` without a `program`.
 
 The table names the other tools by what they do:
 
@@ -368,6 +369,14 @@ The table names the other tools by what they do:
 | manage a worktree | `git.worktree` | `control` | `change` |
 | use a skill, keep tasks, plan, ask the user, request permission or look up tools | `skill.use`, `task.update`, `plan.update`, `user.ask`, `permission.request`, `tool.search` | `control` | `none` |
 | are not in the table | `other` | `other` | `unknown` |
+
+The names of the tools other than the shell are listed in two places:
+[`config.alloy.tmpl`](../config/dot_config/alloy/config.alloy.tmpl), for both
+agents, and the usage step of
+[`claude-review.yaml`](../.github/workflows/claude-review.yaml), for Claude
+Code's tools only. A change to a Claude Code tool's entry goes into both. The
+connector tools below are listed in Alloy only, so the CI review records such a
+call as `mcp.call`.
 
 A GitHub connector's call that creates, changes, comments on, makes ready or
 merges a pull request or an issue has the `action` of the `gh` command with the
@@ -1145,10 +1154,11 @@ Claude Code 2.1.354 and Codex 0.179.0. Both tools' token totals matched their
 sources, as did Claude Code's cost. Synthetic records in Grafana Cloud also
 exercised the two index labels and records that differ only in `event_id`.
 
-The CI review's records are checked only with the workflow's
+The content of the CI review's records is checked only with the workflow's
 [regression check](./operations/ci/claude-review-adapter.md#checking-the-workflow),
 against synthetic rounds and a local receiver. The collector's checker does not
-read them.
+read them, and [the live check](#live-checks) shows only that a real round's
+records arrive.
 
 ### Live checks
 
@@ -1166,10 +1176,12 @@ read them.
 - The guide's queries ran against real records at their stated starting ranges
   and fixed lookbacks. Independent calculations matched the attribution buckets
   and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
+- The CI review sent the records of a real round on 2026-12-24, and the
+  maintainer found CI records of this repository in Grafana Cloud. See the
+  [CI record](https://github.com/axross/dotfiles/issues/153#issuecomment-8048114505).
 
 ### Unverified live scenarios
 
-- The CI review's records from a real round, and their upload.
 - The `delivery` phase, a resumed session and a phase change caused by
   `git commit` for the mod and the usage hook. The mod across `/clear`.
 - Alloy and the issue job after a new login.
