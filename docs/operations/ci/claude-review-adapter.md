@@ -330,10 +330,11 @@ started, and never fails the job. Its three settings are in
 | Secret `CLAUDE_OTEL_EXPORTER_OTLP_TOKEN` | The token alone |
 
 The step alone receives the secret, and starts after Claude has ended. It runs
-`jq` and `curl` by absolute path, starts Bash with `-p`, gives both programs an
+`jq` and `curl` by absolute path, starts Bash with `-p` and gives both programs an
 empty environment, which keeps out their home files. It builds the Basic
 authorization that Grafana Cloud expects from the instance ID and the token, and
-passes it to `curl` on standard input. It logs one line, which holds no content of the round:
+passes it to `curl` on standard input. It logs one line, which holds no content
+of the round:
 
 ```text
 Usage records: sent

@@ -244,8 +244,8 @@ even if no inline finding succeeds:
   insufficient confirmation.
 
 Check existing publication before retrying. Do not duplicate a published or
-pending finding. Any failed or unconfirmed inline submission leaves the round
-incomplete, even when other posts succeeded.
+pending finding. For Claude CI, any failed or unconfirmed inline submission
+leaves the round incomplete, even when other posts succeeded.
 
 An identifiable completed post-push review treats unflagged items as
 satisfied for the review gate, without positive per-check assertions. This
