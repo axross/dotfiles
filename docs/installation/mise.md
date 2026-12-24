@@ -98,7 +98,6 @@ device. A new agent-device can be incompatible with Simlock. The last tested
 pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`
 ([axross/dotfiles#128](https://github.com/axross/dotfiles/issues/128)).
 
-
 The shared `node` declaration remains `latest`. mise's embedded npm installer
 binds the CLI executable to an absolute mise-managed Node path at installation;
 it leaves PATH and the project's selected Node unchanged. Other npm installers

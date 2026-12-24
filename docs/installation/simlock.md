@@ -60,7 +60,7 @@ with its latest command-line tools under `cmdline-tools/latest`.
    ```
 
 5. Check it. `status` prints
-   `Service: installed com.callstack.simlock.worker (launchd)`:
+   `Service: installed (launchd, com.callstack.simlock.worker)`:
 
    ```sh
    simlock daemon status
@@ -116,7 +116,8 @@ A new agent-device can be incompatible with Simlock. After an update, check that
 
 ## Android SDK and Xcode updates
 
-Do this only with no lease active.
+The machine owner does this, or an agent with the owner's yes, and only with no
+lease active.
 
 1. Check that `simlock list --leases` shows none.
 2. Shut down Simlock's devices with `simlock nuke`. Without `--delete-devices` it

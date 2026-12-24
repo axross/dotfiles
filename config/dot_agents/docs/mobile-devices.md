@@ -64,13 +64,16 @@ minutes, so finish builds and other preparation before step 4.
    ```
 
 4. Lease a device with a row of the table. `open` waits in the queue; see
-   [Waiting for a device](#waiting-for-a-device).
+   [Waiting for a device](#waiting-for-a-device). Name all three options every
+   time you ask for a device: without `--device`, Simlock can pick a model
+   outside the table.
 
    ```bash
    agent-device open --platform ios --device "iPhone 18 Pro" --os 27.3
    ```
 
-5. Install and launch the app, then run one focused check:
+5. Install and launch the app, then run one focused check. Run `open APP_ID`
+   only while you hold the device; otherwise it can ask for another one:
 
    ```bash
    agent-device install APP_ID APP_OR_APK_PATH
@@ -119,14 +122,15 @@ workers and human replies.
 it. Only [Outside Simlock](#outside-simlock) unsets the address.
 
 After a lost device, for example `lease ended by simlock` or a device taken back
-while idle, connect again with `--force`, then `open`:
+while idle, connect again with `--force`, then repeat the whole `open` of step 4
+with the same `--platform`, `--device` and `--os`:
 
 ```bash
 agent-device connect --force --remote-config ~/.simlock/agent-device-profile.json
 ```
 
 A new device is fresh, so install the app again. After a restart of the service
-on iOS, run `agent-device open APP_ID` again.
+on iOS, if you still hold the device, run `agent-device open APP_ID` again.
 
 ### When the service is down
 
