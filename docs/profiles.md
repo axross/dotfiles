@@ -59,7 +59,7 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive eighty-one files:
+All three machines receive ninety files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
@@ -70,15 +70,16 @@ All three machines receive eighty-one files:
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
 - `~/.agents/docs/github-issues.md`, the procedure for an issue's type, fields and Project status. It is a template that renders each machine's name into the session identifier, with PowerShell 7 commands on Windows.
 - `~/.agents/docs/rex-naming.md`, ordinary Rex naming, platform prerequisites and partial-creation recovery.
-- `~/.agents/docs/rex.md`, the protocol for child sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
+- `~/.agents/docs/rex.md`, the protocol for child and independent sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
-- `~/.agents/docs/child-session-models.md`, the complexity tiers that decide a child session's host, model, effort and fallback.
+- `~/.agents/docs/task-models.md`, the complexity tiers with each tier's host, model, effort and fallback, and the procedure for comparing them with the running session's model, choosing where a task runs and splitting a request. It is not a template and renders the same on every machine. The agreement's "Task Models" section makes reading it mandatory.
+- `~/.agents/docs/child-session-models.md`, what only a started session's launch adds to the tiers: the Ultra confirmation, a partly named choice and the fallback.
 - `~/.agents/docs/visual-deliverables.md`, the host-neutral core of the procedure for publishing a visual deliverable (a design option, an interactive report, a diagram or a chart) as a private artifact page: when it applies, what may go on a page, which route guide each host reads, how to give the URL in a plain message and the local-file fallback. The agreement's "Showing Visual Deliverables" section makes reading it mandatory. It is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
 - `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses, and the settings load the mod below.
-- `~/.claude/mods/tui-panes/`, the fifty-seven files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
+- `~/.claude/mods/tui-panes/`, the sixty-five files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source
@@ -88,8 +89,8 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
-Both Macs also receive `~/.agents/docs/mobile-devices.md`, making eighty-seven
-common and macOS files and twelve procedures on each. That shared guide owns simulator and emulator use on a
+Both Macs also receive `~/.agents/docs/mobile-devices.md`, making ninety-six
+common and macOS files and thirteen procedures on each. That shared guide owns simulator and emulator use on a
 Mac: the dedicated devices, the limit of one guarded device at a time and the use
 of other named devices. It is linked from both Macs’ indexes and agreements. Each
 Mac keeps its own local device records. Windows ignores the guide, preserving any unrelated file
@@ -105,8 +106,8 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the eighty-one common payloads, making eighty-four common
-and Windows files and eleven procedures. Its
+PowerShell 5.1), to the ninety common payloads, making ninety-three common
+and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
 WinGet file, not from the mise configuration,
@@ -125,8 +126,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
 - The Codex hook, `~/.codex/hooks/report-repository.sh` or `.ps1`.
 - On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
 
-That makes ninety-one managed files on `axmb` and eighty-seven on `axpc`, while
-`pbmb` stays at eighty-seven. The credential file beside the configuration and
+That makes one hundred managed files on `axmb` and ninety-six on `axpc`, while
+`pbmb` stays at ninety-six. The credential file beside the configuration and
 `~/.codex/hooks.json` are not managed. On `axmb` the Brewfile also declares
 `grafana-alloy`, and `~/.claude/settings.json` and `~/.codex/config.toml` on both
 private machines send telemetry to the local Alloy.

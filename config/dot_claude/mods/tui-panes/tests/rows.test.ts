@@ -56,21 +56,37 @@ describe('a folded group', () => {
     expect(passed((tree as { children: unknown[] }).children.at(-1))).toBe(true)
   })
 
-  test('with a failed call, keeps a card for each call and the summary line', async ($, on) => {
+  test('with a failed call, shows the cards alone', async ($, on) => {
     stubEngine(on)
     const failed = { ...read('b.ts', 't2'), isErrored: true, output: 'File does not exist. error' }
     const tree = await $.ui.render(group([reads[0], failed, reads[2]], { isCallsOnly: false }))
 
     expect(cards(tree).map(card => line(card)[0])).toEqual(['✓ ', '✗ ', '✓ '])
-    expect(passed(tree)).toBe(true)
+    expect(passed(tree)).toBe(false)
   })
 
-  test('with an interrupted call, keeps the summary line', async ($, on) => {
+  test('with an interrupted call, shows the cards alone', async ($, on) => {
     stubEngine(on)
     const stopped = { ...read('b.ts', 't2'), isErrored: true, isInterrupted: true, output: '' }
-    const tree = await $.ui.render(group([reads[0], stopped]))
+    const tree = await $.ui.render(group([reads[0], stopped], { isCallsOnly: false }))
 
-    expect(passed(tree)).toBe(true)
+    expect(cards(tree).length).toBe(2)
+    expect(passed(tree)).toBe(false)
+  })
+
+  test('that does not say what it holds, shows the cards alone', async ($, on) => {
+    stubEngine(on)
+    const tree = await $.ui.render(group(reads, { isCallsOnly: undefined }))
+
+    expect(passed(tree)).toBe(false)
+  })
+
+  test('holding a failed call whose card cannot be drawn, keeps claude code line', async ($, on) => {
+    on('session.info', () => ({ value: { transcriptPath: '' } }))
+    on('session.cwd', () => ({ deny: 'broken' }))
+    const failed = { ...read('b.ts', 't2'), isErrored: true, output: 'error' }
+
+    expect((await $.ui.render(group([failed], { isCallsOnly: false }))).type).toBe('engine')
   })
 
   test('draws no card for the task tools', async ($, on) => {

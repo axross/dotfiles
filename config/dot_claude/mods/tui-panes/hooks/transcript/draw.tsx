@@ -16,14 +16,15 @@ const REPLY_MARK = '● '
 function markColor(state: CardState, colors: Colors): string {
   if (state === 'done') return colors.ok
   if (state === 'failed') return colors.error
-  if (state === 'running' || state === 'background') return colors.warning
+  if (state === 'running' || state === 'background' || state === 'waiting') return colors.warning
+  if (state === 'event') return colors.accent
   return colors.muted
 }
 
 function frameColor(state: CardState, colors: Colors, isDimmed: boolean): string {
   if (isDimmed) return colors.line
   if (state === 'failed') return colors.error
-  if (state === 'running' || state === 'background') return colors.warning
+  if (state === 'running' || state === 'background' || state === 'waiting') return colors.warning
   return colors.line
 }
 
@@ -52,22 +53,26 @@ function diffLines(
   return lines
 }
 
+export type DiffToggle = { key: string; isOpen: boolean; onPress: () => unknown }
+
 export type CardDrawing = {
   card: Card
-  toolUseId: string
   width: number
   colors: Colors
   isDimmed: boolean
-  isDiffOpen: boolean
-  onToggleDiff: () => unknown
+  /** false draws the row without a frame, its words where a framed card has them. */
+  isFramed?: boolean
+  /** for a card with a diff. */
+  diffToggle?: DiffToggle
 }
 
 export function drawCard(
   elements: Pick<Terminal, 'Box' | 'Text' | 'Button'>,
-  { card, toolUseId, width, colors, isDimmed, isDiffOpen, onToggleDiff }: CardDrawing,
+  { card, width, colors, isDimmed, isFramed = true, diffToggle }: CardDrawing,
 ): RenderElement {
   const { Box, Text, Button } = elements
   const inner = width - FRAME_CELLS
+  const isDiffOpen = diffToggle?.isOpen ?? false
   const { target, outcome, toggle, secondLine } = cardLayout(card, inner, isDiffOpen)
   const outcomeColor = card.state === 'failed' ? colors.error : colors.muted
   return (
@@ -75,9 +80,13 @@ export function drawCard(
       marginTop={1}
       width={width}
       flexDirection="column"
-      borderStyle="round"
-      borderColor={frameColor(card.state, colors, isDimmed)}
-      paddingX={1}
+      {...(isFramed
+        ? {
+            borderStyle: 'round' as const,
+            borderColor: frameColor(card.state, colors, isDimmed),
+            paddingX: 1,
+          }
+        : { paddingX: FRAME_CELLS / 2 })}
     >
       <Box width={inner}>
         <Text color={markColor(card.state, colors)}>{`${STATE_MARKS[card.state]} `}</Text>
@@ -93,9 +102,9 @@ export function drawCard(
             <Text color={colors.error}>{`-${outcome.removed}`}</Text>
           </Text>
         )}
-        {toggle !== null && (
+        {toggle !== null && diffToggle !== undefined && (
           <Box marginLeft={GAP_CELLS}>
-            <Button key={`diff:${toolUseId}`} plain onPress={onToggleDiff}>
+            <Button key={diffToggle.key} plain onPress={diffToggle.onPress}>
               <Text color={colors.accent}>{toggle}</Text>
             </Button>
           </Box>

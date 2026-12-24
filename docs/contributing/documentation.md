@@ -25,7 +25,7 @@ Put a claim where the person who needs it would look:
 - **`CLAUDE.md`** imports `AGENTS.md`, retains early host triggers and links to [Claude Code change gates](./ai-agents/claude-code.md) for its task-specific mechanics.
 - **`REVIEW.md`** holds the rules a posted review applies.
 - **`docs/`** owns how the repository and its tools behave, the procedures for operating them, and the reasons for its design.
-- **`config/dot_agents/docs/`** holds deployed machine documents that the machine agreement links, such as `~/.agents/docs/rex.md`. Unlike the checkout-only `docs/`, they are deployed to the selected machines' homes, so they name no project, issue or machine, and link no page under `docs/`. `github-issues.md` is the one exception, for two values: the account `axross`, whose repositories its rules cover, and the receiving machine's own name, which is part of the session identifier it writes. It names no other machine, project or issue, as [Agreement checks](./testing/agreement-checks.md#check-shared-agreement-text) test. Its `index.md.tmpl` renders an OKF 0.3 root index with entries for exactly the managed guides. Each guide is a Procedure that owns actions, prerequisites and recovery. The agreement owns mandatory reading. Keep their existing paths and headings usable. Use relative links within this collection. For separately installed agreements or skill references, state the exact literal home path and section to open as a runtime prerequisite. These resources are outside the bundle. A selectively deployed guide has matching index and agreement-link conditions and an ignore rule. `mobile-devices.md` is deployed to both Macs (`axmb` and `pbmb`), with twelve procedures on each; Windows receives eleven.
+- **`config/dot_agents/docs/`** holds deployed machine documents that the machine agreement links, such as `~/.agents/docs/rex.md`. Unlike the checkout-only `docs/`, they are deployed to the selected machines' homes, so they name no project, issue or machine, and link no page under `docs/`. `github-issues.md` is the one exception, for two values: the account `axross`, whose repositories its rules cover, and the receiving machine's own name, which is part of the session identifier it writes. It names no other machine, project or issue, as [Agreement checks](./testing/agreement-checks.md#check-shared-agreement-text) test. Its `index.md.tmpl` renders an OKF 0.3 root index with entries for exactly the managed guides. Each guide is a Procedure that owns actions, prerequisites and recovery. The agreement owns mandatory reading. Keep their existing paths and headings usable. Use relative links within this collection. For separately installed agreements or skill references, state the exact literal home path and section to open as a runtime prerequisite. These resources are outside the bundle. A selectively deployed guide has matching index and agreement-link conditions and an ignore rule. `mobile-devices.md` is deployed to both Macs (`axmb` and `pbmb`), with thirteen procedures on each; Windows receives twelve.
   Host-specific deployed guidance lives in a per-host route guide that the other host never has to read, while shared guides and the agreement keep only pointers to it. A host that had to read the other host's tools, plugins and failure modes would spend context on text it cannot act on and could follow it by mistake. The visual-deliverables guide is the example: a host-neutral core plus a Claude Code route guide and a Codex route guide, whose separation [Agreement checks](./testing/agreement-checks.md#check-shared-agreement-text) tests.
 
 Keep a decision's reason beside the decision. A claim that was observed
@@ -152,22 +152,35 @@ tmp_parent=$(cd "${TMPDIR:-/tmp}" && pwd -P) &&
   cp -R "$skill_dir/scripts" "$validator_tmp/" &&
   npm ci --prefix "$validator_tmp/scripts" --ignore-scripts &&
   python3 -m venv "$validator_tmp/venv" &&
-  "$validator_tmp/venv/bin/pip" install PyYAML==6.0.3 &&
+  venv_bin="$validator_tmp/venv/bin" &&
+  { [ -d "$venv_bin" ] || { venv_bin="$validator_tmp/venv/Scripts" && cp "$venv_bin/python.exe" "$venv_bin/python3.exe"; }; } &&
+  "$venv_bin/python3" -m pip install PyYAML==6.0.3 &&
   curl -fsSL https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/527e81aff55992be21507e97004286789126f88c/skills/okf-generate/scripts/validate.py -o "$validator_tmp/venv/validate-okf-v0.3.py" &&
-  { PATH="$validator_tmp/venv/bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" --source-root . docs; check_rc=$?; }
+  { PATH="$venv_bin:$PATH" node "$validator_tmp/scripts/check-docs.mjs" --validator "$validator_tmp/venv/validate-okf-v0.3.py" --source-root . docs; check_rc=$?; }
 (exit "$check_rc")
 ```
 
-The block works in bash and zsh, also when run again in the same shell, and
-ends with the check's own exit status: 0 when it passes, 1 for findings to
-fix, and 2 when the check could not run. A failed setup step also ends with 2.
+The block works in bash and zsh, and in Git Bash on Windows, also when run
+again in the same shell, and ends with the check's own exit status: 0 when it
+passes, 1 for findings to fix, and 2 when the check could not run. A failed
+setup step also ends with 2.
 
-Before cleanup, retain the validator scratch directory printed above for all
-dependent checks. For delivery or verification-procedure moves, complete
+A Windows virtual environment keeps its executables in `Scripts/`, not `bin/`,
+and holds `python.exe` but no `python3.exe`. `check-docs.mjs` starts `python3`,
+so without that name the check runs a Python outside the environment, which
+lacks the PyYAML installed above. The block therefore takes `bin/` when it
+exists, and otherwise takes `Scripts/` and copies `python.exe` to `python3.exe`
+there. A shell script named `python3` does not serve, because Node.js cannot
+start it on Windows without a shell. Observed on `axpc` on 2026-12-23 with
+Python 3.13.18 and Node.js 26.15.1.
+
+Before cleanup, retain the validator scratch directory printed above and
+`venv_bin` for all dependent checks. For delivery or verification-procedure
+moves, complete
 [Documentation migration checks](./testing/verification-commands.md#documentation),
 including all relocated examples and the shared [PowerShell parser availability](./testing/verification-commands.md#powershell-parser-availability) rule.
-When changing deployed guides, retain the same validator directory through
-[Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
+When changing deployed guides, retain the same validator directory and
+`venv_bin` through [Deployed guide collection](./testing/deployed-guide-checks.md#deployed-guide-collection)
 for each clean rendered collection. Check the delivered files without a checkout
 source root; checking source templates does not verify their selected links.
 

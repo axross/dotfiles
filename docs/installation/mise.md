@@ -260,16 +260,19 @@ The exception stays narrow:
 - It never covers third-party content, a read-only role (a reviewer or an
   investigator), a plain file copy of a checkout, the maintainer's own checkouts,
   home, or any directory outside a disposable directory.
-- It does not cover a `rex.md` child session's worktree. Step 3 of
-  [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still stops and
-  asks on any untrusted directory there, and a session whose `REX_PARENT_BLOCK`
-  is set never applies the exception to a linked worktree. Recording and
-  cleaning up installs in such a worktree waits for the follow-up issue
+- It does not cover the worktree of a `rex.md` child or independent session.
+  Step 3 of [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still
+  stops and asks on any untrusted directory there, and a session that another
+  session started (`REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` set, or, after a
+  resume, its brief found) never applies the exception to a linked worktree.
+  Recording and cleaning up installs in such a worktree waits for the follow-up
+  issue
   axross/dotfiles#52, which also carries the reconciliation of `rex.md` and
   [Child sessions in Rex](../contributing/ai-agents/child-sessions.md) that #35
   assigned to whichever of the two merged second. The maintainer confirmed on
   2026-12-16 that until then an install in a child's worktree stays unrecorded
-  and uncleaned, as it was.
+  and uncleaned, as it was. The plan approved on 2026-12-23 treats an
+  independent session's worktree the same way.
 
 **Why the procedure is a separate deployed file.** Every session on every
 machine loads the machine agreement, and the full rules for this exception are
@@ -544,9 +547,10 @@ outside that cleanup stay unrestricted.
 
 ### Known limits of the record
 
-- Until the follow-up issue axross/dotfiles#52 lands, an install in a `rex.md`
-  child session's worktree is not recorded or cleaned up, as today (confirmed by
-  the maintainer on 2026-12-16).
+- Until the follow-up issue axross/dotfiles#52 lands, an install in the
+  worktree of a `rex.md` child or independent session is not recorded or cleaned
+  up (confirmed by the maintainer on 2026-12-16 for a child, and extended to an
+  independent session by the plan approved on 2026-12-23).
 - A versioned tool whose version entry fails the strict form, such as a `ubi:`
   name with brackets, is kept and reported.
 - A directory whose relative path has a character outside `[A-Za-z0-9._/-]` (a

@@ -1,19 +1,24 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child session in a named Rex tab by default and its own worktree, how the child reports and is cleaned up, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child or an independent session in a named Rex tab and its own worktree, how a child reports and each is cleaned up, why a session compares its model with its task, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
 
 The machine agreement's `Sessions and Subagents` section
 ([`config/dot_agents/AGENTS.md.tmpl`](../../../config/dot_agents/AGENTS.md.tmpl))
-owns the rules for a child session. The deployed guide
-`~/.agents/docs/child-session-models.md`
+owns the rules for a session that another session starts. The deployed guide
+`~/.agents/docs/task-models.md`
+([`config/dot_agents/docs/task-models.md`](../../../config/dot_agents/docs/task-models.md))
+owns the complexity tiers, each tier's host, model, effort and fallback, how
+a session compares them with its running model, where a task runs and when a
+request splits. Its Ultra conditions also rate a
+GitHub issue, without a launch, as [Issue metadata](./issue-metadata.md)
+records. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns the routing: the complexity tiers and each tier's host, model, effort and
-fallback. Its Ultra conditions also rate a GitHub issue, without a launch, as
-[Issue metadata](./issue-metadata.md) records. The deployed protocol,
+owns what only a launch needs: the Ultra confirmation, a partly named choice and
+the fallback. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
@@ -30,17 +35,20 @@ its own conversation, context and permission prompts, which the human talks to
 directly. A **subagent** is a worker the host runs inside a session: it has no
 dialogue of its own with the human, gets only the brief its session writes and
 returns its result only to that session. A **Rex session** is Rex's group of tabs
-and panes. A **child session** is an agent session that a parent session starts;
-it is not the parent's subagent, and it is not a review child in Multiagent
-Orchestration's sense, so it is not a review route.
+and panes. A session that another session starts is a **child session** when the
+work of the starting session, its parent, needs the result, and an
+**independent session** otherwise. A child reports to its parent; an independent
+session reports to nobody and releases its own worktree and branch. Neither is
+the starting session's subagent, and neither is a review child in Multiagent
+Orchestration's sense, so neither is a review route.
 
 The maintainer confirmed the subagent's purpose in session on 2026-12-15: it
 exists so that context the main agent need not keep for long, such as a fetched
 page's whole HTML or the full text of a file being edited, stays out of the main
 agent's context. That keeps the main context from swelling, lets the main agent
 focus on the knowledge and understanding that matter, and holds down the cost of
-re-reading the cache. A child session serves another purpose: a self-contained
-unit of work that needs its own dialogue with the human.
+re-reading the cache. A started session serves another purpose: a self-contained
+task that needs its own dialogue with the human.
 
 A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed naming guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
 
@@ -54,7 +62,7 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 - Serialize launches and record session/window/block IDs separately from names and worktree identifiers. Reconcile partial creation and naming failures before retrying. Duplicate names never authorize a second launch, input or deletion. Report each child's names and IDs so the human can find it after an interruption.
 
 - Run the child with Codex or Claude Code in that same Rex session. Outside Rex the parent asks the human.
-- Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
+- Superseded on 2026-12-23 by the [session kind decisions](#session-kind-decisions-of-2026-12-23): Its main uses are the human's explicit request and splitting a series of work spanning several issues or tickets, in parallel where independent. The parent may start one in other cases by its own judgment.
 - Superseded as a whole on 2026-12-21 by the [routing decisions](#routing-decisions-of-2026-12-21): The parent judges the task's complexity and picks the host, model and effort: high is Codex with the latest GPT Astra at medium effort, moderate is Claude Code with the latest Opus at medium, and low is Codex with the latest GPT Sol at high or Claude Code with the latest Sonnet at high. A host, model or effort the human names takes precedence. Models are "latest", found by a lookup, and not pinned.
 - The human works with the child in its pane until its task ends. The child then reports to the parent by typing a prefixed line into the parent's pane, and the parent closes the pane. Superseded in part on 2026-12-23 by the [report route decisions](#report-route-decisions-of-2026-12-23): between two Claude Code sessions the report is a `SendMessage` and nothing is typed, and the typed line is now the Rex route with its waits and checks. The parent still closes the pane.
 - Every child in a git repository gets its own worktree, following the project's rules.
@@ -74,7 +82,7 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 On 2026-12-22 and 2026-12-23 on `axmb`, a parent session with ten Claude Code children saw reports and notes typed with `rex send` land inside messages the maintainer was typing and be submitted half-written, at least three times (reported by that parent session). After those children switched to `SendMessage`, their notes arrived whole, also while the parent was mid-turn. The maintainer decided, under [the approved plan](https://github.com/axross/dotfiles/issues/117):
 
 - A Claude Code child reports to a Claude Code parent with `SendMessage`, which never touches the parent's input box. Every other pair (a Codex parent or child, mixed hosts) uses the Rex route, as does a `SendMessage` that fails or is refused. Windows uses the same procedure, and a send that fails there falls back to Rex.
-- The child learns the parent's address from the parent's `CLAUDE_CODE_MESSAGING_SOCKET`, which the parent passes at launch as `REX_PARENT_SOCKET` beside `REX_PARENT_PID`. The address is used only when it is an absolute single-line path and, on macOS, ends in `/<REX_PARENT_PID>.sock`, which ties it to the process the guards verified.
+- The child learns the parent's address from the parent's `CLAUDE_CODE_MESSAGING_SOCKET`, which the parent passes at launch as `REX_PARENT_SOCKET` beside `REX_PARENT_PID` (empty for an independent session, like `REX_PARENT_BLOCK`). The address is used only when it is an absolute single-line path and, on macOS, ends in `/<REX_PARENT_PID>.sock`, which ties it to the process the guards verified.
 - The Rex route waits while the parent's pane is focused, for at most five minutes, and then types only into an input box it reads as empty and only while the parent's `program_status` reports no `blocked` record. A box that holds text is never typed into. A box that cannot be read is treated as holding text. If the box holds more than the report after typing, Enter is not pressed and the human is told.
 - A refusal falls back to the Rex route. A hold for the parent's human does nothing more. A notice that is neither a refusal nor a hold types nothing and tells the human. A `SendMessage` the human denies at a permission prompt sends nothing and tells the human. The plan extended the last rule to a denial by a permission rule or by the auto-mode classifier, which the maintainer's answer did not name; approving the plan accepted it.
 - A parent never replies to a report with `SendMessage`, and a duplicate report is ignored. The rule that a parent sends a child no input unless the human asks stays.
@@ -103,9 +111,11 @@ Alternatives considered:
 
 ### Routing decisions of 2026-12-21
 
-[Child session models](../../../config/dot_agents/docs/child-session-models.md),
-deployed as `~/.agents/docs/child-session-models.md`, owns the tiers and their
-current values; the values below record the choice as it was made. This entry
+[Task models](../../../config/dot_agents/docs/task-models.md), deployed as
+`~/.agents/docs/task-models.md`, owns the tiers and their current values; the
+values below record the choice as it was made. The child session model guide
+owned them until the [task model decisions of
+2026-12-23](#task-model-decisions-of-2026-12-23). This entry
 calls the top tier Highest, its name until it was renamed Ultra on 2026-12-22.
 Two parts of the superseded bullet still hold: the parent judges the task's
 complexity, and a host, model or effort the human names takes precedence. The
@@ -176,8 +186,8 @@ complexity, and for that tier to be called Ultra instead of Highest. So the tier
 was renamed and its first choice became Codex, `gpt-6.3-astra`, `medium`, under
 [the approved plan](https://github.com/axross/dotfiles/issues/91). This records
 both choices as they were made;
-[Child session models](../../../config/dot_agents/docs/child-session-models.md)
-owns the current values.
+[Task models](../../../config/dot_agents/docs/task-models.md) owns the current
+values.
 
 - The guide says that Ultra sets no effort, because codex-cli 0.179.0 lists
   `ultra` among the efforts of `gpt-6.3-astra`. Without that sentence, a parent
@@ -279,6 +289,138 @@ The accepted costs and risks are these:
   not. Whether a hand-made worktree inside is ever removed, for example after
   the child session is backgrounded, is not established.
 
+### Task model decisions of 2026-12-23
+
+The maintainer decided these, under
+[the approved plan](https://github.com/axross/dotfiles/issues/119):
+
+- A session's model is matched to its task in both directions: a model that is
+  too weak and one that is more than the task needs both count. Low tasks are
+  excepted and stay in the current session.
+- When work turns out to need a stronger model midway, the session proposes a
+  switch once, at a natural break.
+- A proposal to change the model offers only what a model change within the same
+  AI agent (Claude Code or Codex) can do. The guide states that as a general
+  rule, not as a list of tiers, so that it holds when a row changes. When that
+  agent has no model for the tier and the running one is too weak, the session
+  proposes starting over in a session on the recommended agent.
+
+The approved plan made these choices:
+
+- When that agent has no model for the tier and the running one is stronger than
+  the task needs, the session keeps the task without asking. So a Codex session
+  on the managed default, `gpt-6.3-astra`, keeps a High task.
+- No launch exists yet for a session that starts over, so the human starts it. A
+  child does not offer it: it continues and tells the human. This interim choice
+  is superseded by the [session kind decisions](#session-kind-decisions-of-2026-12-23).
+
+[Task models](../../../config/dot_agents/docs/task-models.md) holds the
+procedure. It was split off from the child session model guide because that guide
+is read only before launching a child, so a session the human started never
+compared its model with its task: High work could start unnoticed on the managed
+Claude Code default, Sonnet, and Moderate work started on more than it needs on
+the managed Codex default, `gpt-6.3-astra`. The old guide keeps its path and
+headings, each moved heading linking to the new one, because the description of
+the GitHub issue field Complexity names that path and an apply does not remove an
+old file. Renaming it was rejected for the same reason. These decisions
+supersede the earlier statements that Child session models owns the tiers; the
+tiers' values do not change.
+
+These facts shaped the procedure:
+
+- Claude Code's [model configuration](https://code.claude.com/docs/en/model-config),
+  read on 2026-12-23, describes no way for the agent to change its own session's
+  model. `/model <name>` also saves the choice as the default in the user
+  settings, which these dotfiles manage. Pressing `s` in the `/model` picker
+  changes the current session only.
+- Codex CLI 0.180.0 behaves alike: in its `/model` picker, Enter on another
+  model saves the default and `s` applies the choice to the session
+  ([source](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/chatwidget/session_model_selection.rs)).
+  Its `model` setting is managed here too.
+- Claude Code states the running model in the session's context, and stated the
+  new one after a change (observed on 2026-12-23).
+- Observed on `axpc` on 2026-12-23: each of 27 Codex session records under
+  `sessions/`, written by versions 0.174.0 to 0.180.0, was named
+  `rollout-<time>-<id>.jsonl` with the session's own id, and held `turn_context`
+  records naming the model. In the `rust-v0.180.0` source,
+  [`CODEX_THREAD_ID` is that id](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/unified_exec/process_manager.rs),
+  and a reverted thread gets a further
+  [file whose name also holds it](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/rollout/src/recorder.rs).
+  No live Codex session's variable was compared with its file name.
+- After a model switch, the next request reads the whole conversation with no
+  cache hits ([prompt caching](https://code.claude.com/docs/en/prompt-caching)).
+
+### Session kind decisions of 2026-12-23
+
+The maintainer decided these, under
+[the approved plan](https://github.com/axross/dotfiles/issues/119):
+
+- A separate task that needs another model, requested while another task is in
+  progress or after one has finished, runs in a session that does not report to
+  the one that started it. That session cleans up after itself.
+- Splitting a request needs no confirmation before launch. An Ultra launch is
+  still always confirmed.
+- A started session is a child when the work of the session that started it needs
+  its result, and independent when it does not. A human's explicit instruction
+  about reporting prevails.
+- A child may start children of its own. A grandchild's report is not escalated.
+  A child contacts its parent only about something in the parent's scope.
+- A child may start an independent session for a separate task.
+- An independent session cleans up its worktree and branch. The human closes its
+  tab.
+- Whether a separate task leaves the session is decided against the tier's row on
+  either agent.
+- A report from a child during its task, such as a `note`, waits for the safer
+  delivery of [#117](https://github.com/axross/dotfiles/issues/117). Until then
+  the child tells the human in its own pane.
+  [#134](https://github.com/axross/dotfiles/issues/134) holds that report.
+
+They supersede these earlier rules:
+
+- Only a top-level session that is not itself a child starts a child session, and
+  `REX_PARENT_BLOCK` alone says that a session is a child. A child now starts
+  sessions of its own, and the brief records the kind.
+- A parent may start a child by its own judgment, also to split a series of
+  same-tier issues that must run in sequence
+  ([2026-12-15](#decisions)). Without being asked, a session now launches another
+  only for a part of a split request or for a separate task.
+- A child does not offer to start over, and the human starts the new session
+  ([the task model decisions](#task-model-decisions-of-2026-12-23)).
+
+The approved plan made these choices:
+
+- A separate task is one that follows another task without continuing or
+  correcting it, so the task that a session was started for is never separate. A
+  request is split only when at least two parts of Moderate or higher each stand
+  alone as a task and differ in tier or can run in parallel.
+- A child keeps only a Low separate task, because its parent would close it
+  mid-task.
+- A replacement session takes over the obligation of the one it replaces, and a
+  session with running children does not start over.
+- The human's explicit instruction about where a task runs, or about model,
+  effort or host, also prevails.
+- A child that the human tells not to report becomes independent, and a child
+  whose parent has ended releases itself once the human confirms that and that its
+  work is finished.
+- Nesting has no fixed depth. Each session manages only the children that it
+  started.
+- An independent session's worktree stays outside the mise exception, as a
+  child's does, so the gap that
+  [#52](https://github.com/axross/dotfiles/issues/52) describes covers it too.
+- The launch blocks take the kind as an input and write it into the brief, and
+  two variables, `REX_SESSION_BRIEF` and `REX_PARENT_BLOCK`, let a session find
+  its role again. Self-release reuses the parent's state checks and decision
+  table.
+
+The rejected alternatives were these:
+
+- Forbidding grandchildren, as before: the maintainer rejected it.
+- Recording the kind only in the launch variables: they are lost on resume and
+  cannot change when a child becomes independent.
+
+A child launched before this change has no `REX_SESSION_BRIEF` and no `Kind:`
+line in its brief, so the report checks fail and it tells the human instead.
+
 ## The report channel
 
 A child reports when its task ends, with one line that starts with
@@ -291,7 +433,8 @@ backslashes and every non-ASCII character, then checks the final string. It
 reports only if the parent's pane still runs the process the parent recorded at
 launch (`REX_PARENT_PID`, checked against `.foreground.pid` and
 `.foreground.name`), so neither a shell nor a later session in that pane
-receives it. The deployed document has the commands.
+receives it. It also sends only if its brief says `child`, so an independent
+session, or a child made independent, sends nothing. The deployed document has the commands.
 
 How the line travels depends on the pair, since the
 [2026-12-23 decision](#report-route-decisions-of-2026-12-23):
@@ -368,14 +511,21 @@ call in a manual-mode child.
 The parent creates the child's worktree, following the project's own rules where
 its agent file or a document it routes to has them. Otherwise the worktree lives
 where the child's own CLI puts worktrees, on a new `--no-track` branch from the
-default branch: `.claude/worktrees/<dir>` in the main worktree for Claude Code,
-and `worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
+default branch, or from the unmerged branch that the task builds on:
+`.claude/worktrees/<dir>` in the main worktree for Claude Code, and
+`worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
 `~/.codex`) for Codex
 ([why](#worktree-location-decision-of-2026-12-22)). The brief goes in a file in
 `.claude/worktrees` or the `<4 hex>` directory, so that no brief text passes
 through the pane's login shell. The parent never passes a CLI's own
 `--worktree` flag, because it would create the worktree where the parent does
 not know it.
+
+An independent session releases its own worktree, branch and brief, after a
+human message says that its work is finished, under the same state checks,
+decision table and deletion questions; it closes no pane, because the human
+closes its tab. On Windows an empty worktree directory can remain, because a
+session cannot delete its own working directory.
 
 After a report the parent reads the state itself and applies the document's
 decision table, which stands alone in every repository, and the report is only a
@@ -419,7 +569,9 @@ pane says that the pull request merged or closed, and it arms no listener, poll
 or check-in. The parent treats the report only as a prompt and re-derives the
 merged or closed state and the final head from the hosting service before it
 releases anything under that section's conditions. So release is entered on a
-human message, as the section requires, without any subscription or polling. The
+human message, as the section requires, without any subscription or polling. An
+independent session likewise releases only after a human message in its pane, and
+arms nothing to observe one. The
 merged row and the dependent-change row of the decision table are Release's
 own rows. The maintainer judged on 2026-12-15 that this is not a departure from
 Loop Engineering, so no register entry is added.
@@ -467,7 +619,9 @@ checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner))
 
 Codex documents a 32 KiB combined `project_doc_max_bytes` default and stops adding
 files once it is reached. If the global file counts toward it (an inference), this
-repository's own `AGENTS.md` could be cut. Historical measurements from the
+repository's own `AGENTS.md` could be cut. In Codex 0.180.0 it does not count: the
+[source](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/agents_md_manager.rs)
+says that the limit applies only to project files (read on 2026-12-23). Historical measurements from the
 2026-12-15 introduction were as follows: before that change
 `~/.codex/AGENTS.md` was 20,677 bytes on `axmb` and `AGENTS.md` 22,199. After it,
 `~/.agents/AGENTS.md` (identical to `~/.codex/AGENTS.md`) was 23,661 bytes on
@@ -478,8 +632,10 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the required read of the model guide, the Ultra
-confirmation and the worktree rule stay in the section.
+never-the-human rule, the required reads of the model guides, the Ultra
+confirmation and the worktree rule stay in the section. The separate
+`Task Models` section, which applies to every session, is held to at most 1,536
+bytes.
 
 ## Observations
 
@@ -538,6 +694,19 @@ does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, because a
 command started by `rex run` or `rex split` does not load the profile, so stale
 text fragments in its fullscreen view are possible and unverified ([the Windows
 page](../../claude-code-tui.md#recorded-risk-a-claude-code-child-there-lacks-the-repaint-variable)).
+The same command starts an independent session, so it lacks the variable too.
+
+Observed on `axpc` on 2026-12-23 with rex 1.0.1, PowerShell 7.6.6 and git
+2.56.1, in a Rex session made for the test and ended after it, and in a scratch
+repository:
+
+- A pane that `rex run` started from a pane holding `REX_PARENT_BLOCK`,
+  `REX_PARENT_PID` and `REX_SESSION_BRIEF` had none of them unless `--env` passed
+  them, and `--env NAME=` gave the new pane a variable that was set and empty.
+- `git worktree remove`, run while a PowerShell process had its working directory
+  in that worktree, exited 255 with `Permission denied` after it had removed the
+  files and the registration. An empty directory remained, and `git branch -D`
+  then succeeded.
 
 Report routes, observed on `axmb` on 2026-12-23 with rex 1.0.1, Claude Code
 2.1.354 and codex-cli 0.179.0, while planning
