@@ -243,12 +243,8 @@ function run(ctx, [program, ...args], { cwd, timeout, reserve }) {
 
 /** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
 function findGh({ home, windows }) {
-  const data = windows ? process.env.LOCALAPPDATA || `${home}/AppData/Local` : `${home}/.local/share`
-  const install = `${data}/mise/installs/gh/latest`
-  // macOS's release archive keeps a folder of its own inside the install.
-  const paths = ['.', ...list(install).map(entry => entry.name)].map(folder =>
-    path.join(install, folder, 'bin', windows ? 'gh.exe' : 'gh'),
-  )
+  const install = core.ghInstall({ home, windows }, process.env.LOCALAPPDATA)
+  const paths = core.ghCandidates(install, list(install).map(entry => entry.name), windows)
   return paths.find(one => fs.existsSync(one)) ?? 'gh'
 }
 

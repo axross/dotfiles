@@ -124,7 +124,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
 - The owner script, `~/.config/alloy/agent-usage.sh` or `agent-usage.ps1`.
 - The Codex hook that reports the repository, `~/.codex/hooks/report-repository.sh` or `.ps1`.
 - On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
-- On `axmb`, the issue job, `~/.config/alloy/agent-usage-tasks.mjs`, and its
+- On `axmb`, the issue job, `~/.config/alloy/agent-usage-tasks.mjs`, the shared
+  rules that it imports, `~/.config/alloy/agent-usage-core.mjs`, and its
   LaunchAgent definition, `~/.config/alloy/local.agent-usage-tasks.plist`.
 - On `axpc`, `~/.config/alloy/report-usage.cmd`, which Codex's hooks run to start
   the usage hook.

@@ -890,6 +890,20 @@ export function pullArgv(pr = {}) {
   return ['gh', 'pr', 'view', ...target, ...repo, '--json', 'state,mergedAt']
 }
 
+/** where mise keeps the gh that it installed. */
+export function ghInstall({ home, windows }, localAppData) {
+  const data = windows ? localAppData || `${home}/AppData/Local` : `${home}/.local/share`
+  return `${data}/mise/installs/gh/latest`
+}
+
+/**
+ * where gh's program may be in `install`, given the names in that folder:
+ * macOS's release archive keeps a folder of its own inside it.
+ */
+export function ghCandidates(install, names, windows) {
+  return ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/gh${windows ? '.exe' : ''}`)
+}
+
 /** from gh's answer: merged before `at` (milliseconds); null where it says nothing. */
 export function mergedBefore(stdout, at) {
   try {

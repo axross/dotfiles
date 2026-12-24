@@ -527,6 +527,11 @@ def check_issue_job(binary, work):
     home = tempfile.mkdtemp(dir=work)
     gh = os.path.join(home, ".local/share/mise/installs/gh/latest/gh_0.0.0_test/bin/gh")
     write(gh, GH, 0o755)
+    # the job beside the core that it imports, as chezmoi puts them.
+    job = tempfile.mkdtemp(dir=work)
+    shutil.copy(os.path.join(OWNER, "agent-usage-tasks.mjs"), job)
+    template = os.path.join(OWNER, "agent-usage-core.mjs.tmpl")
+    write(os.path.join(job, "agent-usage-core.mjs"), render(job, home, "axmb", "darwin", template))
     state = os.path.join(home, ".local/state/alloy/task-sessions.json")
     receiver = Receiver()
 
@@ -539,7 +544,7 @@ def check_issue_job(binary, work):
         write(os.path.join(home, "gh.json"), json.dumps(answers))
         before = len(receiver.snapshot())
         result = subprocess.run(
-            [node, os.path.join(OWNER, "agent-usage-tasks.mjs")],
+            [node, os.path.join(job, "agent-usage-tasks.mjs")],
             env=environment(home, port or receiver.port),
             capture_output=True,
             text=True,

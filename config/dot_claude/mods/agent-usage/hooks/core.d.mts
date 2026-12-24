@@ -57,6 +57,8 @@ export function referenceTotals(
 ): Promise<{ count: number; bytes: number }>
 export function skillKey(of: { session: string; thread: string; file: string; compactions?: number }): string
 export function pullArgv(pr?: PullRef): string[]
+export function ghInstall(machine: { home: string; windows: boolean }, localAppData?: string): string
+export function ghCandidates(install: string, names: string[], windows: boolean): string[]
 export function mergedBefore(stdout: string, at: number): boolean | null
 export function repositoryName(remote: string): string
 export function logRequest(event: string, fields: Record<string, string | number | undefined>, at: number): unknown

@@ -11,6 +11,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
+import { ghCandidates, ghInstall, logRequest, logsUrl } from "./agent-usage-core.mjs";
+
 const OWNER = "axross";
 // Grafana keeps the records this long.
 const KEPT = 14 * 24 * 60 * 60 * 1000;
@@ -45,11 +47,10 @@ function warn(message) {
   process.stderr.write(`${new Date().toISOString()} agent-usage tasks: ${message}\n`);
 }
 
-// mise's gh by its full path, which no shim or PATH decides. the release archive
-// for macOS keeps a folder of its own inside the install.
+// mise's gh by its full path, which no shim or PATH decides.
 function findGh() {
-  const install = join(home, ".local/share/mise/installs/gh/latest");
-  const path = ["", ...readdirSync(install)].map((folder) => join(install, folder, "bin/gh")).find(existsSync);
+  const install = ghInstall({ home, windows: false });
+  const path = ghCandidates(install, readdirSync(install), false).find(existsSync);
   if (!path) throw new Error(`no gh under ${install}`);
   return path;
 }
@@ -113,47 +114,42 @@ function payload(pairs, now) {
     const key = `${pair.agent}:${pair.session}`;
     tasks.set(key, (tasks.get(key) ?? new Set()).add(`${pair.repository}#${pair.number}`));
   }
-  const text = (key, value) => (value ? [{ key, value: { stringValue: value } }] : []);
-  const count = (key, value) => [{ key, value: { intValue: String(value) } }];
-  const logRecords = pairs.map((pair, index) => ({
-    // a nanosecond apart, so that no two records of one send look the same.
-    timeUnixNano: String(BigInt(now) * 1000000n + BigInt(index)),
-    attributes: [
-      ...text("event.name", "agent_usage.task"),
-      ...text("agent", pair.agent),
-      ...text("task_repository", pair.repository),
-      ...count("task_number", pair.number),
-      ...text("complexity", pair.complexity),
-      ...text("session_id", pair.session),
-      ...text("task_machine", pair.machine),
-      ...count("session_tasks", tasks.get(`${pair.agent}:${pair.session}`).size),
-    ],
-  }));
-  const resource = { attributes: text("service.name", "agent-usage-sender") };
-  return JSON.stringify({ resourceLogs: [{ resource, scopeLogs: [{ logRecords }] }] });
+  const requests = pairs.map((pair) =>
+    logRequest(
+      "agent_usage.task",
+      {
+        agent: pair.agent,
+        task_repository: pair.repository,
+        task_number: pair.number,
+        complexity: pair.complexity,
+        session_id: pair.session,
+        task_machine: pair.machine,
+        session_tasks: tasks.get(`${pair.agent}:${pair.session}`).size,
+      },
+      now,
+    ),
+  );
+  const logRecords = requests.flatMap((one) => one.resourceLogs[0].scopeLogs[0].logRecords);
+  // a nanosecond apart, so that no two records of one send look the same.
+  logRecords.forEach((record, index) => (record.timeUnixNano = String(BigInt(record.timeUnixNano) + BigInt(index))));
+  requests[0].resourceLogs[0].scopeLogs[0].logRecords = logRecords;
+  return JSON.stringify(requests[0]);
 }
 
 // to loopback only, and past any proxy that the environment names. the port
 // override exists for tests.
 function send(body) {
-  const override = process.env.AGENT_USAGE_PORT ?? "";
-  const port = /^\d{1,5}$/.test(override) ? Number(override) : 43180;
   return new Promise((resolve, reject) => {
-    const request = http.request(
-      {
-        host: "127.0.0.1",
-        port,
-        path: "/v1/logs",
-        method: "POST",
-        agent: false,
-        timeout: 10000,
-        headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
-      },
-      (response) => {
-        response.resume();
-        response.on("end", () => (response.statusCode < 300 ? resolve() : reject(new Error(`HTTP ${response.statusCode}`))));
-      },
-    );
+    const options = {
+      method: "POST",
+      agent: false,
+      timeout: 10000,
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
+    };
+    const request = http.request(logsUrl(process.env.AGENT_USAGE_PORT), options, (response) => {
+      response.resume();
+      response.on("end", () => (response.statusCode < 300 ? resolve() : reject(new Error(`HTTP ${response.statusCode}`))));
+    });
     request.on("timeout", () => request.destroy(new Error("no answer")));
     request.on("error", reject);
     request.end(body);

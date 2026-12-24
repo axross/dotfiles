@@ -16,11 +16,11 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the eighty-one common files plus six files on each Mac, or three
-additional files on Windows, and the telemetry files (sixteen on `axmb`,
+additional files on Windows, and the telemetry files (seventeen on `axmb`,
 fourteen on `axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has one hundred and three entries on `axmb`, ninety-eight on `axpc` and
+list has one hundred and four entries on `axmb`, ninety-eight on `axpc` and
 eighty-seven on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
@@ -29,7 +29,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 103 for `axmb`, 98 for `axpc` and 87 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 104 for `axmb`, 98 for `axpc` and 87 for `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
@@ -75,7 +75,8 @@ check that its directory is `0700` and that both Claude scripts,
 (`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
 `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
 `.codex/hooks/report-repository.sh`,
-`.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage.sh`,
+`.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
+`.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.zshenv`, `.zshrc`, `Brewfile` and `Repositories`, and
 none of them appears in `managed`.

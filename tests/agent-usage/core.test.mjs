@@ -817,6 +817,14 @@ describe('asking GitHub and sending', () => {
     assert.deepEqual(events, [{ type: 'pr_create', draft: true, pr: { dir: REPO } }])
   })
 
+  test("where mise's gh may be", () => {
+    assert.equal(core.ghInstall({ home: '/h', windows: false }), '/h/.local/share/mise/installs/gh/latest')
+    assert.equal(core.ghInstall({ home: 'C:/u', windows: true }, 'C:/data'), 'C:/data/mise/installs/gh/latest')
+    assert.equal(core.ghInstall({ home: 'C:/u', windows: true }), 'C:/u/AppData/Local/mise/installs/gh/latest')
+    assert.deepEqual(core.ghCandidates('/i', ['gh_1'], false), ['/i/bin/gh', '/i/gh_1/bin/gh'])
+    assert.deepEqual(core.ghCandidates('/i', [], true), ['/i/bin/gh.exe'])
+  })
+
   test('merged before the message', () => {
     const answer = (state, mergedAt) => JSON.stringify({ state, mergedAt })
     assert.equal(core.mergedBefore(answer('MERGED', '2026-01-02T03:04:00Z'), AT), true)

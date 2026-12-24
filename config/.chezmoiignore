@@ -28,6 +28,7 @@ configuration.winget
 # the issue job runs on axmb alone, the only private Mac.
 {{ if ne .chezmoi.os "darwin" }}
 .config/alloy/agent-usage.sh
+.config/alloy/agent-usage-core.mjs
 .config/alloy/agent-usage-tasks.mjs
 .config/alloy/local.agent-usage-alloy.plist
 .config/alloy/local.agent-usage-tasks.plist

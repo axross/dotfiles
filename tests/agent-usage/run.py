@@ -44,7 +44,6 @@ PORT_USES = {
     "config/.chezmoitemplates/codex-config": 1,
     "config/dot_codex/hooks/executable_report-repository.sh": 1,
     "config/dot_codex/hooks/report-repository.ps1": 1,
-    "config/dot_config/alloy/agent-usage-tasks.mjs": 1,
 }
 
 # every value that must not leave the machine contains this word.

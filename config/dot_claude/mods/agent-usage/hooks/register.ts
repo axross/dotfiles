@@ -153,12 +153,9 @@ async function apply($: EngineInterface, events: Event[]): Promise<void> {
 /** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
 async function findGh($: EngineInterface): Promise<string> {
   const { home, windows } = await onMachine($)
-  const data = windows ? (await $.env.get('LOCALAPPDATA')) || `${home}/AppData/Local` : `${home}/.local/share`
-  const install = `${data}/mise/installs/gh/latest`
+  const install = core.ghInstall({ home, windows }, await $.env.get('LOCALAPPDATA'))
   const found = await $.fs.list(install).catch(() => [])
-  // macOS's release archive keeps a folder of its own inside the install.
-  for (const folder of ['', ...found.map(entry => `${entry.name}/`)]) {
-    const path = `${install}/${folder}bin/gh${windows ? '.exe' : ''}`
+  for (const path of core.ghCandidates(install, found.map(entry => entry.name), windows)) {
     if (await exists($, path)) return path
   }
   return 'gh'
