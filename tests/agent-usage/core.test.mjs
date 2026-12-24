@@ -771,6 +771,47 @@ describe('asking GitHub and sending', () => {
     assert.deepEqual(core.pullArgv({ target: '--web' }), ['gh', 'pr', 'view', '--json', 'state,mergedAt'])
   })
 
+  describe('a command that the script goes on from', () => {
+    const URL = 'https://github.com/o/r/pull/7\n'
+    const READY = '✓ Pull request o/r#7 is marked as "ready for review"\n'
+    const COMMIT = '[topic 1a2b3c4] m\n 1 file changed, 1 insertion(+)\n'
+    const types = async (command, output = '', shell = 'posix') =>
+      (await core.shellEvents(command, { shell, cwd: REPO, env, exists, output })).map(event => event.type)
+
+    for (const [command, output, counted] of [
+      ['gh pr create --fill; echo done', URL, 'pr_create'],
+      ['gh pr create --fill\necho done', URL, 'pr_create'],
+      ['gh pr create --fill 2>&1 | tail -1', URL, 'pr_create'],
+      ['url=$(gh pr create --fill); echo "$url"', URL, 'pr_create'],
+      ['gh pr ready 7; echo done', READY, 'pr_ready'],
+      ['git commit -m m 2>&1 | tail -3', COMMIT, 'change'],
+    ]) {
+      test(`counts with its output: ${command.split('\n').join(' / ')}`, async () => {
+        assert.deepEqual(await types(command, output), [counted])
+        assert.deepEqual(await types(command, 'done\n'), [])
+      })
+    }
+
+    test('a merge, which prints nothing, counts only where its success is the script\'s', async () => {
+      for (const command of ['gh pr merge 7; echo done', 'gh pr merge 7 | cat', 'gh pr merge 7\ngit status', 'gh pr merge 7 && true; echo done']) {
+        assert.deepEqual(await types(command, 'done\n'), [], command)
+      }
+      for (const command of ['gh pr merge 7', 'cd src && gh pr merge 7 --squash && git status', 'gh pr merge 7;\n', '{ gh pr merge 7; }']) {
+        assert.deepEqual(await types(command), ['pr_merge'], command)
+      }
+    })
+
+    test('a commit or a review that needs no output', async () => {
+      assert.deepEqual(await types('git commit -m m; git push'), ['change'])
+      assert.deepEqual(await types('git log --oneline | git commit -F -'), ['change'])
+      assert.deepEqual(await types('gh pr diff 7 | head'), ['pr_read'])
+    })
+
+    test('in PowerShell too', async () => {
+      assert.deepEqual(await types('gh pr merge 7; Write-Output done', '', 'powershell'), [])
+    })
+  })
+
   test('a pull request created into a variable', async () => {
     const events = await core.shellEvents('url=$(gh pr create --draft --fill)', { cwd: REPO, env, exists, output: '' })
     assert.deepEqual(events, [{ type: 'pr_create', draft: true, pr: { dir: REPO } }])

@@ -743,8 +743,9 @@ function gitCommand(args, dir, windows) {
  * what a script does that the rules need, in order:
  * `{ op: 'commit' }`, `{ op: 'write', path, isDir }`, `{ op: 'open', path }`,
  * `{ op: 'pr_create', draft, pr }` and `pr_ready`, `pr_merge`, `pr_read`.
- * changes and pull requests are those that the script's success proves; files
- * opened are those of commands that certainly ran. the rest is left out.
+ * changes and pull requests are those that the script's success proves, and
+ * `unproven` marks one that needs the output to show it too; files opened are
+ * those of commands that certainly ran. the rest is left out.
  */
 export function shellActions(script, { shell = 'posix', cwd, env = environment() } = {}) {
   const powershell = shell === 'powershell'
@@ -752,11 +753,20 @@ export function shellActions(script, { shell = 'posix', cwd, env = environment()
   return tokenActions(tokens, cwd ? normalizePath(cwd, env.windows) : null, { powershell, env })
 }
 
-/** `shellActions` of a script's tokens, run in `from`. */
-function tokenActions(tokens, from, { powershell, env }) {
+/**
+ * `shellActions` of a script's tokens, run in `from`. `proven` is that the
+ * success of these commands is the whole script's.
+ */
+function tokenActions(tokens, from, { powershell, env, proven = true }) {
   const windows = env.windows
   const items = commandsOf(tokens)
   judge(items, powershell)
+  // only `&&` carries a command's failure on to what follows it.
+  let carried = proven
+  for (const item of items.filter(one => one.words).reverse()) {
+    item.proven = carried
+    carried &&= item.join === '&&'
+  }
   const actions = []
   const stack = []
   let dir = from
@@ -786,7 +796,7 @@ function tokenActions(tokens, from, { powershell, env }) {
     // `name=$(commands)` succeeds or fails as the last substitution's commands do.
     if (!powershell && sure && item.words.every(word => /^[A-Za-z_]\w*\+?=/.test(word.value))) {
       const inner = item.words.flatMap(word => word.commands ?? []).at(-1)
-      if (inner) actions.push(...tokenActions(inner, dir, { powershell, env }))
+      if (inner) actions.push(...tokenActions(inner, dir, { powershell, env, proven: item.proven }))
     }
 
     const unwrapped = unwrap(item.words, powershell)
@@ -811,14 +821,15 @@ function tokenActions(tokens, from, { powershell, env }) {
       const git = gitCommand(args, dir, windows)
       const flags = parseArguments(git.args, ['-m', '-F', '-C', '-c', '--message', '--file', '--author', '--date', '--directory'])
       if (git.sub === 'commit' && sure && !flags.has('--dry-run', '--help', '-h', '--short', '--porcelain')) {
-        actions.push({ op: 'commit' })
+        // a pipeline succeeds where its last command does.
+        actions.push(['|', '|&'].includes(item.next) ? { op: 'commit', unproven: true } : { op: 'commit' })
       }
       if (git.sub === 'apply' && sure && git.dir && !flags.has('--check', '--stat', '--numstat', '--summary', '--cached', '--help')) {
         actions.push({ op: 'write', path: git.dir, isDir: true })
       }
     } else if (name === 'gh') {
       const action = ghAction(args, dir)
-      if (action && sure) actions.push(action)
+      if (action && sure) actions.push(item.proven || action.op === 'pr_read' ? action : { ...action, unproven: true })
     } else if (name === 'tee') {
       for (const word of parseArguments(args).operands) write(word)
     } else if (name === 'patch' && !powershell) {
@@ -930,6 +941,13 @@ export function connectorEvents({ server, tool, args = {}, output = '', ok = tru
 
 // -------------------------------------------------------------- adapters ----
 
+/** whether the output shows that a command, whose status the script hides, succeeded. */
+function isShown(op, output) {
+  // gh prints nothing for a merge outside a terminal.
+  const signs = { commit: /^\[[^\]\n]* [0-9a-f]{7,40}\] /m, pr_create: PULL_URL, pr_ready: /is marked as "ready for review"/ }
+  return signs[op]?.test(output) ?? false
+}
+
 /**
  * the events of a shell script. `ok` is that it succeeded and `ran` that it
  * ran at all; `output` is what it printed. `skill_open {path}` names a file
@@ -940,7 +958,7 @@ export async function shellEvents(script, { shell, cwd, env, exists, ok = true, 
   for (const action of shellActions(script, { shell, cwd, env })) {
     if (action.op === 'open') {
       if (ran) events.push({ type: 'skill_open', path: action.path })
-    } else if (!ok) continue
+    } else if (!ok || (action.unproven && !isShown(action.op, output))) continue
     else if (action.op === 'commit') events.push({ type: 'change' })
     else if (action.op === 'write') {
       if (await isWorkFile(action.path, { exists, env, isDir: action.isDir })) events.push({ type: 'change' })

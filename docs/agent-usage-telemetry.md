@@ -469,6 +469,13 @@ that writes files, is missed until the next of these events. So are a `gh api`
 call that writes, such as one that merges, and a command inside `$(...)` or
 backticks, except in `name=$(...)`.
 
+A script succeeds where its last command does. A `gh pr create`, `ready` or
+`merge` that anything but `&&` follows therefore counts only where the output
+shows that it worked: the pull request's URL for a new one, and `gh`'s message
+for one marked ready. `gh` prints nothing for a merge there, so such a merge is
+not counted. A `git commit` in a pipeline counts only where the output holds its
+commit line.
+
 ### Skills
 
 A skill is a folder that holds a `SKILL.md` under a known root: the user's and
