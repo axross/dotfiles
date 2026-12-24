@@ -198,10 +198,9 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Run these against a rendered copy of each mod that the change touches: the source
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
 and `agent-usage` also renders its core from a template. A mod's files are the
-same on every machine that receives it, so one rendered `axmb` home is enough,
-apart from the [native Windows test run](#native-windows-tests-of-tui-panes)
-that some `tui-panes` changes need; `pbmb` has no `agent-usage`. In the shell
-that ran the
+same on every machine that receives it, so one rendered `axmb` home is enough;
+`pbmb` has no `agent-usage`. Some `tui-panes` changes also need the
+[native Windows test run](#native-windows-tests-of-tui-panes). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
@@ -266,15 +265,22 @@ backslashes, so a test that passes on a Mac can fail there. Without access to
 `axpc`, report the Windows tests as unchecked.
 
 The run uses a temporary copy and applies nothing to a real home. `NAME` below is
-a directory name that does not yet exist in the temporary directory on `axpc`.
-Run steps 5 and 6 after a failure too.
+a name of your choice. Run steps 5 and 6 after a failure too.
 
 1. Render and apply `axpc`
    [in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home),
    with `machine=axpc` and `target_os=windows`.
 2. Open a session on `axpc` with `rex -S axpc new SESSION_NAME --json`, and name
    it as [Rex naming](../../../config/dot_agents/docs/rex-naming.md.tmpl) sets
-   out (deployed as `~/.agents/docs/rex-naming.md`).
+   out (deployed as `~/.agents/docs/rex-naming.md`). In that session, check that
+   the name is free, because a copy into an existing directory lands inside it
+   and the old copy is tested too:
+
+   ```powershell
+   Test-Path "$HOME\AppData\Local\Temp\NAME", "$HOME\AppData\Local\Temp\NAME-config"
+   ```
+
+   Expect `False` twice. Otherwise choose another name.
 3. In the shell that ran the render, copy the mod to `axpc`:
 
    ```bash
