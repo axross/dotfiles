@@ -225,8 +225,8 @@ node "$stand/latest/main.mjs"
 node "$check_home/.config/simlock/daemon.mjs" "$stand/latest/main.mjs"
 ```
 
-The first command prints `false 2`, which shows that the stand-in notices a
-symlinked path as Simlock's daemon does. The second prints `true 2`: the program
+The first `node` command prints `false 2`, which shows that the stand-in notices a
+symlinked path as Simlock's daemon does. The second `node` command prints `true 2`: the program
 runs by its real path and sees no extra argument.
 
 Simlock reads and validates both files, so after a change to either, compare the

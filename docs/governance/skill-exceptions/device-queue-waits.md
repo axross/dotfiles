@@ -40,9 +40,9 @@ The configured Codex `background_terminal_max_timeout` stays for this wait.
 
 The exception leaves the following rules unchanged:
 
-- Never change a target that another session holds, and never break its lease.
+- The ban on changing a target that another session holds, or breaking its lease.
 - Every other waiting rule, including those on waiting for CI, reviews, delegated workers and human replies.
-- Every other approval, grant and stop condition. The exception grants no watch or scheduling authority.
+- Every other approval, grant and stop condition, so the exception grants no watch or scheduling authority.
 
 ## Reason and decision
 

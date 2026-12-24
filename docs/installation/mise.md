@@ -92,9 +92,9 @@ node = "latest"
 ```
 
 Simlock runs as a login service, which [Simlock on the Macs](./simlock.md) sets
-up. After `mise upgrade` changes Node, Simlock or agent-device, run
-`simlock daemon stop` and then `simlock daemon start`, when no session uses a
-device. A new agent-device can be incompatible with Simlock. The last tested
+up. After `mise upgrade` changes Node, Simlock or agent-device,
+[restart and check Simlock](./simlock.md#after-an-update), because a new
+agent-device can be incompatible with it. The last tested
 pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`
 ([axross/dotfiles#128](https://github.com/axross/dotfiles/issues/128)).
 

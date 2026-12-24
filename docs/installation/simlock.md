@@ -6,11 +6,11 @@ description: "Set up, load, reload, prepare, update and remove Simlock, the devi
 
 # Simlock on the Macs
 
-The machine owner uses this page for Simlock on `axmb` and `pbmb`. Simlock gives
+The machine owner, called the owner below, uses this page for Simlock on `axmb` and `pbmb`. Simlock gives
 agent sessions one queue for simulators and emulators, and runs at most one of
 its devices at a time on a Mac. Agents follow the deployed
 [device guide](../../config/dot_agents/docs/mobile-devices.md), which lets them
-run only the few `simlock` commands it lists. The maintainer chose this in
+run only the few `simlock` commands it lists. The owner chose Simlock in
 [axross/dotfiles#146](https://github.com/axross/dotfiles/issues/146). `axpc`
 receives none of it.
 
@@ -54,7 +54,7 @@ Stop before the apply if any of the following checks fails:
 
 1. Check that nothing, including a symbolic link, exists at the three paths that
    the apply will write. Each line must say `No such file or directory`. If
-   something exists, stop until its owner decides. After an earlier removal,
+   something exists, stop until the owner decides. After an earlier removal,
    other files can remain in `~/.simlock`; they do no harm.
 
    ```sh
@@ -81,7 +81,8 @@ Stop before the apply if any of the following checks fails:
 
 4. Check the modes of the two folders. The source declares both as `700`, so an
    apply changes a folder that has another mode. The owner decides whether that
-   is fine; an agent reports such a folder and waits for the answer.
+   is fine; an agent reports such a folder and waits for the answer. A missing
+   folder is fine, because the apply creates it with that mode.
 
    ```sh
    stat -f '%Lp %N' ~/Library ~/Library/LaunchAgents
@@ -160,7 +161,7 @@ A new agent-device can be incompatible with Simlock. After an update, check that
 
 ## Android SDK and Xcode updates
 
-The machine owner does this, or an agent with the owner's yes, and only with no
+The owner does this update, or an agent with the owner's yes, and only with no
 lease active. Do the following in order:
 
 1. Check that `simlock list --leases` shows none.
@@ -177,7 +178,7 @@ lease active. Do the following in order:
 
 A revert of this repository is not enough, because an apply leaves removed files
 and merged Codex keys on the Mac. An agent does these steps only with the
-maintainer's yes. When no session uses a device:
+owner's yes. When no session uses a device, do the following:
 
 1. Delete Simlock's own devices, then unload the service. The first command asks
    for confirmation; without a terminal it needs `--yes`:

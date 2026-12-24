@@ -100,12 +100,13 @@ emulators between agent sessions:
 - `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
 - `~/.config/simlock/daemon.mjs`, the start script that the service runs.
 
-These make one hundred and three common and macOS files and thirteen procedures on
-each Mac. The shared guide owns simulator, emulator, phone and agent-device use
-on a Mac: the five devices reached through Simlock, waiting for one and the rules
-for a target outside Simlock. It is linked from both Macs’ indexes and
-agreements. Each Mac keeps its own Simlock state and devices. Windows ignores the
-guide and the three files, preserving any unrelated file already at those paths. Before first deployment on a Mac, follow the
+With these four files, each Mac has one hundred and three common and macOS files
+and thirteen procedures. The shared guide owns simulator, emulator, phone and
+agent-device use on a Mac: the five devices reached through Simlock, waiting for
+one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
+link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
+the guide and the three files, preserving any unrelated file already at those
+paths. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses

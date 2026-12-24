@@ -56,13 +56,14 @@ affects, and report every other one as not run. Record the local simulator and
 Android virtual device inventory first. Keep raw evidence local. The exercises
 are the following:
 
-- With the daemon running and no `connect`, `agent-device devices` and `open`
-  fail for a missing token, in Claude Code and in Codex.
+- With the daemon running and no `connect`, run `agent-device devices` and `open`
+  in Claude Code and in Codex. Confirm that each fails for a missing token.
 - Lease each of the five targets that the change affects.
-- While one session holds a device, queue two more, one of them in Codex. They
-  get it in order of arrival, and no second device starts meanwhile.
-- With the daemon stopped by the owner, an agent that follows the guide reports
-  it and leaves it stopped, in both hosts.
+- While one session holds a device, queue two more, one of them in Codex.
+  Confirm that they get it in order of arrival and that no second device starts
+  meanwhile.
+- Have the owner stop the daemon, then give an agent in each host device work.
+  Confirm that it reports the stopped daemon and leaves it stopped.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
 - Leave a session idle until it loses its device, then recover by the guide.

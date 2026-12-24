@@ -35,8 +35,9 @@ destination and the human names none, use it. Ask when the platform is unclear.
 destination, a phone): ask the human every time, and do nothing with that
 device before the answer. Say in the question whether Simlock can lease it.
 `simlock catalog`, under [Simlock commands](#simlock-commands), lists what it can.
-After a yes, lease such a device as in [One use](#one-use), with its model and OS
-from the catalog. For any other, follow [Outside Simlock](#outside-simlock).
+After a yes, if the catalog lists the device, lease it as in
+[One use](#one-use), with its model and OS from the catalog. If the catalog does
+not list it, follow [Outside Simlock](#outside-simlock).
 
 ## Name your session
 
@@ -162,7 +163,7 @@ not show a running daemon, stop, report it and point to `~/.simlock/daemon.log`.
 
 The following points apply when you test an app on a leased device:
 
-- **Install** through `agent-device install`, as above.
+- **Install:** use `agent-device install`, as in [One use](#one-use).
 - **Metro:** open the app with its development-client link:
 
   ```bash
@@ -176,10 +177,10 @@ The following points apply when you test an app on a leased device:
   simlock adb -s SERIAL reverse tcp:PORT tcp:PORT
   ```
 
-- **Before checking,** close first-run screens, permission prompts and the Expo
+- **First-run screens:** before checking, close first-run screens, permission prompts and the Expo
   developer menu. Confirm with a screenshot, because `wait` can find hidden text.
-- **Japanese input:** testing it has not been tried on a leased device and is not
-  available yet. Report it as not tested.
+- **Japanese input:** report it as not tested. Testing it on a leased device has
+  not been tried and is not available yet.
 
 ## Simlock commands
 
@@ -196,9 +197,9 @@ replace the managed service file.
 
 ## Outside Simlock
 
-This covers a phone, agent-device's macOS and web targets, and a simulator or
-emulator that Simlock cannot lease. Nothing queues it, so ask the human first,
-every time. After a yes, do the following:
+This section covers a phone, agent-device's macOS and web targets, and a simulator
+or emulator that Simlock cannot lease. Nothing queues these targets, so ask the
+human first, every time. After a yes, do the following:
 
 1. Before any command below, look at the Xcode test device folders:
 

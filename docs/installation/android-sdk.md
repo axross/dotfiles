@@ -284,10 +284,11 @@ Replace `<home>` with the home directory:
 | `PATH` | `<home>/Library/Android/sdk/cmdline-tools/latest/bin:<home>/Library/Android/sdk/platform-tools:<home>/Library/Android/sdk/emulator:/usr/bin:/bin:/usr/sbin:/sbin` |
 
 The tool paths hold no version. The Java path holds the version that
-`config/dot_config/mise/config.toml.tmpl` pins, so change it when that pin
-changes, there and in [Simlock's service file](./simlock.md#what-the-configuration-provides),
-which sets these variables. Do not use the `java/latest` link instead: it can point at another
-installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
+`config/dot_config/mise/config.toml.tmpl` pins. When that pin changes, change the
+version in this table and in
+[Simlock's service file](./simlock.md#what-the-configuration-provides), which
+sets these variables. Do not use the `java/latest` link instead: it can point at
+another installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
 own. `sdkmanager` 24.0 and `android` need no Java.
 
 With this `PATH`, `android` is the copy inside the command-line tools, not
