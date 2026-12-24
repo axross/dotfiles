@@ -320,7 +320,7 @@ same effect, with `tool_kind` `mcp`, `action_area` `github` and `action_impact`
 `publish`. Alloy knows these connectors by their server name: GitHub's MCP
 server as `github`, as `claude.ai GitHub` or as a plugin's, and the GitHub tools
 of Codex's `codex_apps` server. Every other call of a connector stays
-`mcp.call`, reads included.
+`mcp.call`, reads included. The connectors' tools take these actions:
 
 | `action` | Connector tools |
 | --- | --- |
@@ -416,7 +416,8 @@ of Codex's events counts its requests twice. Skill loads are counted from
 
 ### Tasks
 
-A task is one GitHub issue of the `axross` account, with its Complexity.
+A task is one GitHub issue of the `axross` account, with its Complexity. Tasks
+are counted as follows:
 
 - The issue job reads the issues that are open or were closed in the last 14
   days, not those lately updated, because setting a field did not change an
@@ -481,7 +482,7 @@ commit line.
 A skill is a folder that holds a `SKILL.md` under a known root: the user's and
 the work tree's `.agents/skills`, `.claude/skills` and `.codex/skills`, and
 plugin folders. Its body is `SKILL.md`, and its references are its other
-Markdown files.
+Markdown files. Opened skill files are counted as follows:
 
 - A file counts as opened when the Skill or Read tool opens it, or a shell
   command names it as an operand of `cat`, `sed`, `head`, `tail`, `less`, `bat`,
