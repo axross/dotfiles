@@ -230,7 +230,6 @@ set -euo pipefail
 [[ ${COMPARE_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' "$COMPARE_RESPONSE" | jq -r "$4" | tr -d '\r'
 SH
-# records what the fetch could use, and fails a chosen git subcommand.
 {
   printf '#!/usr/bin/env bash\nreal_git=%q\nprobe=%q\n' "$real_git" "$scratch/probe"
   cat <<'SH'
@@ -338,7 +337,6 @@ new file mode 120000
 OUTLINE
 diff -u "$scratch/expected-outline" "$scratch/outline" >&2 || { echo "The head diff does not describe the fixture" >&2; exit 1; }
 
-# the head content of one path is the context and added lines of its sections.
 head_content() {
   awk -v BINMODE=3 -v header="diff --git a/$1 b/$1" '
     /^diff --git / { wanted = ($0 == header); body = 0; next }
