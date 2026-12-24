@@ -209,15 +209,16 @@ execution file gives it. Each event comes from a part of that file:
 
 These records differ from a machine's in these ways:
 
-- The input counts of one record are those of one request, so figures for context
-  size and for the number of requests stay right.
+- The input counts of a record with an `event_id` are those of one request, as on
+  a machine.
 - The execution file gives output tokens and cost only as totals for each model.
   The model's last response carries both, so their sums are right for a round
   and the values of one record are not.
 - When a model's responses hold fewer input tokens than its totals, or it has
   totals and no response, one more record carries the rest. It has `outcome`
   `unknown` and no `event_id`. Without a response, it also carries
-  `tokens_output` and `cost_usd`.
+  `tokens_output` and `cost_usd`. It can cover several requests, so a figure for
+  context size or for the number of requests is right only without it.
 - A round that ends in an error does not show that a request failed, so no record
   is a `model.error` or has `outcome` `failure` for `model.request`.
 - No record has `effort`, `duration_ms`, `ttft_ms`, `subagent_type` or `program`.

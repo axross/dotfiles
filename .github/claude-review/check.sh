@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # regression check of the shared Claude review workflow and reviewer procedure.
 # usage: check.sh [workflow], where the path lets a changed copy be checked.
-# it needs bash, mikefarah yq, jq, git, python3, /usr/bin/curl and /usr/bin/jq.
+# it runs on macOS and Linux, and needs bash, mikefarah yq, jq, git, python3,
+# /usr/bin/curl and /usr/bin/jq.
 # the GitHub expressions, jq variables and backticks in single quotes are not
 # expansions of this shell.
 # shellcheck disable=SC2016
@@ -59,7 +60,7 @@ jq -e '
       .env == {USAGE_ENDPOINT: "${{ vars.CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT }}", USAGE_HEADERS: "${{ secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS }}", EXECUTION_FILE: "${{ steps.claude.outputs.execution_file }}", REPOSITORY: "${{ github.repository }}"}))
 ' "$scratch/workflow.json" > /dev/null || fail 'The workflow does not have the expected shape'
 # each secret is named in one place, so the usage credential reaches no other step.
-jq -e '[.. | strings | scan("secrets\\.[A-Za-z0-9_]+")] | sort == ["secrets.CLAUDE_CODE_OAUTH_TOKEN", "secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS"]' \
+jq -e '[.. | strings | scan("\\$\\{\\{.*?\\}\\}"; "gs") | select(test("\\bsecrets\\b"; "i"))] | sort == ["${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", "${{ secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS }}"]' \
   "$scratch/workflow.json" > /dev/null || fail 'A secret is named somewhere else'
 yq -o=json '.' "$lockfile" | jq -e '
   (.workflows[".github/workflows/claude-review.yaml"] | sort) == ["actions/checkout@v7", "anthropics/claude-code-action@v1"] and
@@ -101,6 +102,10 @@ for step in guard target diffs reads audit; do
   bash -n "$scratch/$step.sh"
 done
 /bin/bash -n "$scratch/usage.sh"
+# no case below fails without these two lines.
+for required in 'export -n USAGE_HEADERS' "--proto '=http,https'"; do
+  grep -qF -- "$required" "$scratch/usage.sh" || fail "Missing credential safeguard: $required"
+done
 # the fixture files are short, so they cannot tell 20 lines of context from whole-file context.
 grep -Eq -- '--unified=1000000 ' "$scratch/diffs.sh" || fail 'The head diff loses whole-file context'
 
@@ -762,7 +767,7 @@ done
 chmod +x "$scratch"/usage-bin/*
 printf 'header = "X-From-Curlrc: yes"\n' > "$scratch/curl-home/.curlrc"
 printf 'echo SECRET\n' > "$scratch/bash-env"
-PATH="$scratch/usage-bin:$original_path" HOME="$scratch/curl-home" CURL_HOME="$scratch/curl-home" BASH_ENV="$scratch/bash-env" \
+http_proxy='http://127.0.0.1:1' no_proxy='' NO_PROXY='' PATH="$scratch/usage-bin:$original_path" HOME="$scratch/curl-home" CURL_HOME="$scratch/curl-home" BASH_ENV="$scratch/bash-env" \
   run_usage sent 1 'planted programs and settings'
 jq -e '.headers | has("x-from-curlrc") | not' "$scratch/server/request-0.json" > /dev/null || fail 'curl read its configuration'
 
@@ -794,6 +799,14 @@ for shape in '[init, alpha(1; text), {type: "result", modelUsage: {"claude-alpha
   round "$shape"
   run_usage 'not sent, the token counts of the execution file do not add up' 0 "totals $shape"
 done
+# the rest of a model takes the name of its responses, else the key without its suffix.
+round '[init, alpha(1; text), {type: "result", modelUsage: {
+  "claude-alpha-5-5[1m]": totals(9; 100; 50; 5; 0.5; "claude-alpha-5-5"),
+  "claude-gamma-5-5[1m]": totals(1; 0; 0; 5; 0.5; "claude-gamma-5-5")}}]'
+run_usage sent 1 'rest of a model with a suffixed key'
+jq -e '[.. | .logRecords? // empty | .[].attributes | map({key, value: .value.stringValue}) | from_entries | "\(.model) \(.outcome)"] | sort ==
+  ["claude-alpha-5-5 success", "claude-alpha-5-5 unknown", "claude-gamma-5-5 unknown"]' <(jq -r '.body' "$scratch/server/request-0.json") > /dev/null ||
+  fail 'The rest of a model has another model name'
 round '[init, {type: "result", modelUsage: {}}]'
 run_usage 'not sent, there is nothing to send' 0 'empty round'
 round '[init, alpha(1; text), {type: "result", modelUsage: {"claude-alpha-5-5": totals(2; 100; 50; 5; 0.5; "claude-alpha-5-5")}}]'
@@ -806,5 +819,7 @@ printf '500' > "$scratch/server/status"
 run_usage 'not sent, the upload failed with HTTP status 500' 1 'failed upload'
 rm -f -- "${scratch:?}/server/status"
 USAGE_ENDPOINT='http://127.0.0.1:1/otlp' run_usage 'not sent, the upload failed' 0 'no receiver'
-USAGE_ENDPOINT="file://$scratch" run_usage 'not sent, the upload failed' 0 'a URL that is not HTTP'
+for endpoint in "file://$scratch" 'http://example.invalid/otlp' 'http://127.0.0.1.example.invalid/otlp' 'http://127.0.0.1:1@example.invalid/otlp'; do
+  USAGE_ENDPOINT="$endpoint" run_usage 'not sent, the destination is not an https URL' 0 "endpoint $endpoint"
+done
 printf 'Claude review workflow checks passed (%s cases).\n' "$case_count"

@@ -329,7 +329,7 @@ started, and never fails the job. Its two settings are in
 
 | Setting | Holds |
 | --- | --- |
-| Variable `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | The base URL ending in `/otlp`. The step adds `/v1/logs`. |
+| Variable `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | The `https` base URL ending in `/otlp`. The step sends nothing to a plain `http` URL of another host. It adds `/v1/logs`. |
 | Secret `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | `name=value` pairs separated by commas, with percent-encoded values |
 
 The step alone receives the secret, and starts after Claude has ended. It runs
@@ -436,7 +436,8 @@ Recheck also what the steps around the Action depend on:
 
 ## Checking the workflow
 
-From the repository root, run `bash .github/claude-review/check.sh` with
+From the repository root, on macOS or Linux, run
+`bash .github/claude-review/check.sh` with
 Mike Farah's `yq`, `jq`, Git and Python 3 installed under the machine's tool
 rules, and `/usr/bin/curl` and `/usr/bin/jq` present. It parses the YAML and
 checks invocation, admission, target validation, permissions, isolation, the

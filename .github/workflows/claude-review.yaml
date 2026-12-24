@@ -226,7 +226,8 @@ jobs:
 
       # only this step receives the credential of the usage destination, and it
       # starts after Claude has ended. absolute program paths, bash -p and curl -q
-      # keep out a PATH, BASH_ENV or curl configuration that was left behind.
+      # keep out a PATH, BASH_ENV or curl configuration that was left behind, and
+      # the empty environment of curl keeps out a proxy or certificate setting.
       - name: Send Usage Records
         id: usage
         if: ${{ always() && steps.claude.outcome != 'skipped' }}
@@ -247,6 +248,9 @@ jobs:
             exit 0
           }
           [[ -n ${USAGE_ENDPOINT:-} && -n ${USAGE_HEADERS:-} ]] || finish 'not sent, no destination is set'
+          # plain http, which shows the credential to the network, is for this host only.
+          [[ $USAGE_ENDPOINT == https://* || $USAGE_ENDPOINT =~ ^http://127\.0\.0\.1(:[0-9]+)?/ ]] ||
+            finish 'not sent, the destination is not an https URL'
           [[ -f ${EXECUTION_FILE:-} ]] || finish 'not sent, there is no execution file'
 
           # name=value pairs separated by commas, with percent-encoded values, as
@@ -373,7 +377,7 @@ jobs:
               (reduce $mine[].totals as $totals ({}; reduce ($totals | to_entries[]) as $field (.; .[$field.key] += $field.value))) as $total |
               (reduce input_fields[] as $field ({};
                 .[$field] = $total[$field] - ([$answers[] | .usage | response_inputs | .[$field] // 0] | add // 0))) as $rest |
-              {group: $group, model: $mine[0].model, rest: $rest, last: ($answers | last | .id),
+              {group: $group, model: ($answers | last | .model // ($mine[0].model | sub("\\[[^\\]]*\\]\\z"; ""))), rest: $rest, last: ($answers | last | .id),
                 spent: {tokens_output: $total.tokens_output, cost_usd: $total.cost_usd}}
             ] as $sums |
             # a response without totals, or more tokens than the totals hold.
@@ -429,7 +433,7 @@ jobs:
 
           # the credential goes to curl on standard input, so no argument holds it.
           code="$(printf '%s' "$headers" |
-            /usr/bin/curl -q -sS --proto '=http,https' --max-time 30 -o /dev/null -w '%{http_code}' \
+            /usr/bin/env -i /usr/bin/curl -q -sS --proto '=http,https' --max-time 30 -o /dev/null -w '%{http_code}' \
               -H @- -H 'Content-Type: application/json' --data-binary @<(printf '%s' "$body") \
               "${USAGE_ENDPOINT%/}/v1/logs")" || finish 'not sent, the upload failed'
           [[ $code == 2[0-9][0-9] ]] || finish "not sent, the upload failed with HTTP status $code"

@@ -82,7 +82,7 @@ either is recorded here.
 
 | Name | Kind | Holds | While absent |
 | ---- | ---- | ----- | ------------ |
-| `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | Variable | The OTLP base URL, ending in `/otlp` | The review runs, and the log says that no destination is set |
+| `CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT` | Variable | The `https` OTLP base URL, ending in `/otlp` | The review runs, and the log says that no destination is set |
 | `CLAUDE_OTEL_EXPORTER_OTLP_HEADERS` | Secret | `name=value` pairs separated by commas, with percent-encoded values | The same |
 
 The token in the secret MUST be able to write logs and nothing else, because a
