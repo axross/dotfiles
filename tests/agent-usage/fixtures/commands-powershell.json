@@ -5,6 +5,8 @@
     ["gh issue create --help", "system.inspect"],
     ["wrangler pages deploy --help", "system.inspect"],
     ["gh pr create --fill", "github.pr.create"],
+    ["pnpm run publish --help", "package.publish"],
+    ["Write-Output ready for deploy --help > never.txt", "file.write"],
     ["gh pr --version", "system.inspect"],
     ["gh pr create --version", "github.pr.create"],
     ["git status", "git.inspect"],

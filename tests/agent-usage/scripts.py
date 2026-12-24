@@ -4,6 +4,7 @@ import datetime
 import json
 import os
 import plistlib
+import shlex
 import shutil
 import socket
 import subprocess
@@ -685,7 +686,7 @@ def check_refusals(work, label, command):
         original = read(command[-1]).decode("utf-8")
         if original.count("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy") != 1:
             return ["bash refusal fixture: cannot substitute Alloy"]
-        write(script, original.replace("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy", 'alloy="%s"' % stub))
+        write(script, original.replace("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy", "alloy=" + shlex.quote(stub)))
         command = command[:-1] + [script]
     for name, content, mode, reason in cases:
         home = tempfile.mkdtemp(dir=work)

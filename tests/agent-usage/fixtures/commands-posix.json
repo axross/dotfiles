@@ -412,6 +412,8 @@
     ["wrangler pages deploy --help", "system.inspect"],
     ["gh pr create --help 2>&1 | head -50", "system.inspect"],
     ["gh pr create --fill", "github.pr.create"],
+    ["pnpm run publish --help", "package.publish"],
+    ["echo ready for deploy --help > never.txt", "file.write"],
     ["gh pr --version", "system.inspect"],
     ["gh pr create --version", "github.pr.create"],
     ["node --version && npm --version ; git --version | cat", "system.inspect"],

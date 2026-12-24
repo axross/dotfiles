@@ -778,7 +778,7 @@ sum by (subagent_type) (
 )
 ```
 
-Tool calls by subagent type. Start with six hours:
+Tool calls by subagent type. Start with a six-hour range.
 
 ```logql
 sum by (subagent_type) (
@@ -1086,7 +1086,7 @@ Claude Code 2.1.354 and Codex 0.179.0. Both tools' token totals matched their
 sources, as did Claude Code's cost. Synthetic records in Grafana Cloud also
 exercised the two index labels and records that differ only in `event_id`.
 
-Live checks recorded these results:
+### Live checks
 
 - Alloy uploaded both tools' records to Grafana Cloud from macOS and Windows.
   Codex ran the repository hook on both, and a Claude Code compaction arrived.
@@ -1099,8 +1099,11 @@ Live checks recorded these results:
   and the [usage hook record](https://github.com/axross/dotfiles/issues/116#issuecomment-8019387728).
 - The issue job under `launchd` found its `gh` login and recorded new issue
   and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
+- The guide's queries ran against real records at their stated starting ranges
+  and fixed lookbacks. Independent calculations matched the attribution buckets
+  and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022266378).
 
-These live scenarios remain unverified:
+### Unverified live scenarios
 
 - The `delivery` phase, a resumed session and a phase change caused by
   `git commit` for the mod and the usage hook. The mod across `/clear`.
