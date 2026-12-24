@@ -11,13 +11,15 @@ installs mise. On Windows, the [WinGet Configuration file](./winget.md)
 installs mise and Starship before these commands.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`
-with the common tools, agent-device on both Macs, and PowerShell and Python
-only on `axpc`. That is mise's
-global configuration, which applies in every directory. It needs no trust step
-and has no home-only scope. With mise 2026.12.6 and only this file present,
-mise used it from inside and outside home without a warning, and
-`mise trust --show` reported `No trusted config files found.` The source keeps
-its `.tmpl` suffix because a copy named `config.toml` under
+with the common tools, agent-device and `android-cli` on both Macs, and
+PowerShell and Python only on `axpc`. [Android SDK](./android-sdk.md) covers
+`android-cli`, the `android` command that manages the SDK.
+
+The generated file is mise's global configuration, which applies in every
+directory. It needs no trust step and has no home-only scope. With mise 2026.12.6
+and only this file present, mise used it from inside and outside home without a
+warning, and `mise trust --show` reported `No trusted config files found.` The
+source keeps its `.tmpl` suffix because a copy named `config.toml` under
 `config/dot_config/mise/` was discovered through mise's `mise/config.toml`
 pattern (mise 2026.12.6), and mise would then read the source as checkout
 configuration.

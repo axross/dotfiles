@@ -15,7 +15,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Claude Code uses its fullscreen renderer on every machine](./claude-code-tui.md) — which renderer Claude Code starts, why, the Windows repaint variable and the risk for child sessions there.
 - [Claude Code's terminal UI comes from the tui-panes mod](./claude-code-mod.md) — the status bar, tool cards, side panel, drawer and pill, their keys, what the mod reads and runs, and what a failure looks like.
 - [Codex uses its fullscreen TUI on every machine](./codex-tui.md) — which TUI Codex starts, why the configuration manages neither TUI key, and how `/tui` and an apply interact.
-- [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md) and mise, or update packages.
+- [Installation](./installation/index.md) — apply configuration, manage Homebrew, [WinGet](./installation/winget.md), mise and the [Android SDK](./installation/android-sdk.md), or update packages.
 - [Agent usage telemetry](./agent-usage-telemetry.md) — what the private machines send to Grafana Cloud about Claude Code and Codex, and how to set it up, check it and remove it.
 
 ## Changing the repository

@@ -72,8 +72,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 On macOS, parse the Karabiner JSON with `jq empty "$check_home/.config/karabiner/karabiner.json"`,
 check that its directory is `0700` and that both Claude scripts,
 `session-start.sh` and `monthly-budget.sh`, are `0755`
-(`stat -f '%Lp %N' <path>`). For `axpc`, `chezmoi ... ignored` lists
-`.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
+(`stat -f '%Lp %N' <path>`). Parse `.zshenv` and `.zshrc` with `zsh -n`, and
+check that `.zshenv` appends the Android SDK directories to `PATH` after the
+mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
+`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
 `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage.sh`,

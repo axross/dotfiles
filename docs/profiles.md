@@ -98,7 +98,10 @@ already at that path. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
-the Apple silicon Homebrew path `/opt/homebrew`. It sets no Claude Code
+the Apple silicon Homebrew path `/opt/homebrew`. It sets `ANDROID_HOME` to
+`~/Library/Android/sdk` and appends the SDK's `emulator`, `platform-tools` and
+`cmdline-tools/latest/bin` directories to `PATH`, after mise's directories
+([Android SDK](./installation/android-sdk.md)). It sets no Claude Code
 variable: Claude Code starts in its fullscreen TUI inside Rex too
 ([why](./claude-code-tui.md)).
 
@@ -176,7 +179,9 @@ mise's global configuration. Both `axmb` and `pbmb` add `npm:agent-device` with
 `version = "latest"` and `node = "latest"`; the latter binds the CLI launcher to
 mise's Node separately from an application's Node. The tool workflow is in the
 deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-macs)
-owns installation and launcher verification. The `.tmpl` suffix is what keeps mise from loading
+owns installation and launcher verification. Both Macs also add `android-cli` at
+`latest`, which the [Android SDK guide](./installation/android-sdk.md) uses to
+manage the SDK. The `.tmpl` suffix is what keeps mise from loading
 the deployment source while the owner edits inside `config/`: a copy named
 `config.toml` there was discovered through mise's `mise/config.toml` pattern
 (mise 2026.12.6). [mise tools](./installation/mise.md) covers installing from it.
