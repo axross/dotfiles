@@ -176,7 +176,7 @@ try {
   warn(`gh failed: ${String(error.stderr || error.message).split('\n')[0]}`)
 }
 
-// a pair without a time, as an earlier form of the state file had it, goes too.
+// negated, so that a pair without a numeric time goes too.
 for (const [key, pair] of Object.entries(pairs)) {
   if (!(now - pair.seenAt <= KEPT_MS)) delete pairs[key]
 }
