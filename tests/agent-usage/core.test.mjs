@@ -639,6 +639,12 @@ describe("Codex's log", () => {
     assert.deepEqual(await read(item(other)), [])
   })
 
+  test("a connector's tool named with an underscore counts like one with a dot", async () => {
+    const [dotted, underscored] = await Promise.all(['github.', 'github_'].map(prefix => read(item(connectorItem(`${prefix}merge_pull_request`, {})))))
+    assert.equal(dotted.length, 1)
+    assert.deepEqual(underscored, dotted)
+  })
+
   test('a skill that Codex inserts or that the person mentions', async () => {
     const path = `${HOME}/.agents/skills/a/SKILL.md`
     const inserted = {

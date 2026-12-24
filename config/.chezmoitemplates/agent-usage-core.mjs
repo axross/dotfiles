@@ -892,8 +892,8 @@ const CONNECTOR_DIFFS = ['get_pr_diff', 'fetch_pr_patch', 'get_pull_request_diff
 const CONNECTOR_MAY_DIFF = ['fetch_pr', 'get_pr_info']
 
 function githubTool(server, tool) {
-  const [prefix, ...rest] = String(tool).split('.')
-  if (prefix === 'github' && rest.length > 0) return rest.join('.')
+  const named = /^github[._](.+)$/.exec(String(tool))
+  if (named) return named[1]
   return /github/i.test(server) ? String(tool) : null
 }
 
