@@ -23,13 +23,19 @@ configuration.winget
 {{ if not (or (eq .machine "axmb") (eq .machine "axpc")) }}
 .config/alloy
 .codex/hooks
+.claude/mods/agent-usage
 {{ end }}
+# the issue job runs on axmb alone, the only private Mac.
 {{ if ne .chezmoi.os "darwin" }}
 .config/alloy/agent-usage.sh
+.config/alloy/agent-usage-core.mjs
+.config/alloy/agent-usage-tasks.mjs
 .config/alloy/local.agent-usage-alloy.plist
+.config/alloy/local.agent-usage-tasks.plist
 .codex/hooks/report-repository.sh
 {{ end }}
 {{ if ne .chezmoi.os "windows" }}
 .config/alloy/agent-usage.ps1
+.config/alloy/report-usage.cmd
 .codex/hooks/report-repository.ps1
 {{ end }}

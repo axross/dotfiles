@@ -119,7 +119,8 @@ turn on the task tools for every model, and a `SessionStart` hook
 [tells Claude to use them](../../claude-code-mod.md#why-a-hook-asks-for-the-list).
 
 On `axmb` and `axpc` their `env` block also turns on Claude Code's OpenTelemetry
-logs and sends them to a local Alloy; `pbmb` gets no telemetry variables. [Agent usage
+logs, sends them to a local Alloy and loads the `agent-usage` mod; `pbmb` gets no
+telemetry variables and no such mod. [Agent usage
 telemetry](../../agent-usage-telemetry.md) records what leaves the machine.
 
 ## Visual Deliverables

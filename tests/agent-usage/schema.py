@@ -14,6 +14,7 @@ CLAUDE, CODEX = "claude-code", "codex"
 # the source events of each event, by tool.
 SOURCES = {
     "model.request": {CLAUDE: ("api_request",), CODEX: ("codex.sse_event",)},
+    "usage.attributed": {CODEX: ("agent_usage.request",)},
     "model.error": {CLAUDE: ("api_error",), CODEX: ("codex.api_request", "codex.websocket_connect", "codex.sse_event")},
     "usage.cost": {CODEX: ("codex.turn_cost",)},
     "tool.call": {CLAUDE: ("tool_result",), CODEX: ("codex.tool_result",)},
@@ -22,26 +23,40 @@ SOURCES = {
     "skill.use": {CLAUDE: ("skill_activated",), CODEX: ("codex.skill_invocation",)},
     "subagent.run": {CLAUDE: ("subagent_completed",), CODEX: ("SubagentStart",)},
     "session.context": {CODEX: ("SessionStart",)},
-    "context.compact": {CLAUDE: ("compaction",)},
+    "context.compact": {CLAUDE: ("compaction",), CODEX: ("agent_usage.compact",)},
     "hook.run": {CLAUDE: ("hook_execution_complete",)},
+    "skill.file": {CLAUDE: ("agent_usage.skill_file",), CODEX: ("agent_usage.skill_file",)},
+    "task.session": {CLAUDE: ("agent_usage.task",), CODEX: ("agent_usage.task",)},
 }
 
 TOOL_FIELDS = "tool_kind action action_area action_impact program mcp_server mcp_tool"
 TOKEN_FIELDS = "tokens_input_uncached tokens_input_cache_read tokens_input_cache_write tokens_output"
 
+# the events that the mod, the Codex usage hook and the issue job post carry
+# exactly these fields beyond the ones that every record has.
+SENDER_PREFIX = "agent_usage."
+SENDER_FIELDS = {
+    "usage.attributed": "event_id request_origin request_at session_id thread_id repository subagent_type phase model effort "
+    "tokens_output_reasoning cost_usd cost_basis " + TOKEN_FIELDS,
+    "context.compact": "event_id request_at session_id thread_id repository phase trigger tokens_before tokens_after outcome",
+    "skill.file": "event_id request_at session_id thread_id repository phase skill_name file_kind file_name file_bytes "
+    "compaction_count reference_count reference_bytes",
+    "task.session": "task_repository task_number complexity session_id task_machine session_tasks",
+}
+
 # fields beyond the common ones: (both tools, Claude Code only, Codex only).
 FIELDS = {
-    "model.request": ("outcome duration_ms model effort ttft_ms " + TOKEN_FIELDS, "cost_usd request_origin subagent_type", "tokens_output_reasoning"),
+    "model.request": ("outcome duration_ms model effort ttft_ms " + TOKEN_FIELDS, "cost_usd request_origin subagent_type phase", "tokens_output_reasoning"),
     "model.error": ("duration_ms model effort error_scope status_code", "attempts request_origin subagent_type", "error_phase"),
     "usage.cost": ("duration_ms model effort cost_usd", "", ""),
-    "tool.call": ("outcome duration_ms tool_name " + TOOL_FIELDS, "", "process_id"),
+    "tool.call": ("outcome duration_ms tool_name " + TOOL_FIELDS, "phase", "process_id"),
     "tool.wrapper": ("outcome duration_ms tool_name", "", ""),
     # a decision is not work, so it has no duration.
     "tool.approval": ("tool_name decision decision_source", TOOL_FIELDS, ""),
-    "skill.use": ("duration_ms skill_name", "", ""),
-    "subagent.run": ("duration_ms subagent_type", "", ""),
+    "skill.use": ("duration_ms skill_name", "phase", ""),
+    "subagent.run": ("duration_ms subagent_type", "phase", ""),
     "session.context": ("", "", ""),
-    "context.compact": ("outcome duration_ms trigger tokens_before tokens_after", "", ""),
+    "context.compact": ("outcome duration_ms trigger tokens_before tokens_after", "phase", ""),
     "hook.run": ("outcome duration_ms hook_event blocking_count failure_count", "", ""),
 }
 
@@ -49,7 +64,12 @@ VALUES = {
     "outcome": {"success", "failure", "cancelled", "running", "unknown"},
     "decision": {"allowed", "denied", "cancelled", "other"},
     "decision_source": {"policy", "hook", "user", "reviewer", "other"},
-    "request_origin": {"compact", "internal", "subagent", "main", "other"},
+    "request_origin": {"compact", "internal", "subagent", "main", "other", "approval_review"},
+    "phase": {"planning_research", "implementation", "review", "delivery"},
+    "file_kind": {"body", "reference"},
+    "cost_basis": {"list_price"},
+    "complexity": {"Low", "Moderate", "High", "Ultra"},
+    "task_machine": {"axmb", "axpc"},
     "error_scope": {"request", "attempt"},
     "error_phase": {"connect", "request", "stream"},
     "tool_kind": {"file", "search", "web", "agent", "control", "shell", "mcp", "other"},
@@ -78,6 +98,12 @@ NON_SHELL = {
     for name in names.split()
 }
 
+# the actions that a GitHub connector's call can take, always publishing.
+CONNECTOR = set(
+    "github.pr.create github.pr.update github.pr.merge github.pr.comment github.pr.review "
+    "github.issue.create github.issue.update github.issue.comment".split()
+)
+
 # what each tool can produce, so that every value has a fixture from it.
 PRODUCED = {
     CLAUDE: {
@@ -89,12 +115,21 @@ PRODUCED = {
         "decision": "allowed denied cancelled other",
         "decision_source": "policy hook user reviewer other",
         "request_origin": "compact internal subagent main other",
+        "phase": "planning_research implementation review delivery",
+        "skill.file file_kind": "body",
+        "task.session complexity": "Low Moderate High Ultra",
+        "task.session task_machine": "axmb axpc",
         "error_scope": "request",
         "tool_kind": "file search web agent control shell mcp other",
         "action_impact": "publish commit change verify inspect none unknown",
     },
     CODEX: {
         "model.request outcome": "success",
+        "usage.attributed request_origin": "main subagent compact approval_review",
+        "usage.attributed phase": "planning_research implementation review delivery",
+        "context.compact outcome": "success",
+        "context.compact trigger": "auto manual",
+        "skill.file file_kind": "reference",
         "tool.call outcome": "success failure running unknown",
         "tool.wrapper outcome": "success failure",
         "decision": "allowed denied cancelled other",
@@ -108,7 +143,8 @@ PRODUCED = {
 
 NUMBERS = set(
     "schema_version duration_ms ttft_ms status_code attempts tokens_before tokens_after blocking_count "
-    "failure_count tokens_output_reasoning".split()
+    "failure_count tokens_output_reasoning file_bytes compaction_count reference_count reference_bytes "
+    "task_number session_tasks".split()
 ) | set(TOKEN_FIELDS.split())
 
 ID = r"[A-Za-z0-9_.:|-]{1,128}"
@@ -118,6 +154,13 @@ PATTERNS = {
     "event_id": ID,
     "process_id": r"[0-9]{1,10}",
     "repository": r"[a-z0-9_.-]{1,100}",
+    "task_repository": r"[a-z0-9_.-]{1,100}",
+    "model": r"[A-Za-z0-9._:\[\]-]{1,100}",
+    "effort": r"[a-z]{1,16}",
+    "subagent_type": r"[A-Za-z0-9_.:-]{1,128}",
+    "skill_name": r"[A-Za-z0-9_.:-]{1,128}",
+    "file_name": r"[A-Za-z0-9_.-]{1,125}\.(?i:md)",
+    "request_at": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     "program": r"[A-Za-z0-9._][A-Za-z0-9._-]{0,31}",
 }
 
@@ -144,17 +187,22 @@ def check(record, shell):
     if agent not in SOURCES.get(event, {}):
         return problems + ["no such event for the tool"]
     source = record.get("source_event", "")
-    if agent == CLAUDE:
+    is_sender = source.startswith(SENDER_PREFIX)
+    if agent == CLAUDE and not is_sender:
         source = source[len("claude_code.") :] if source.startswith("claude_code.") else None
     if source not in SOURCES[event][agent]:
         problems.append("source_event is not a source of the event")
 
-    both, claude, codex = FIELDS[event]
-    allowed = COMMON | set(both.split()) | set((claude if agent == CLAUDE else codex).split())
-    if agent == CODEX:
-        # only the hook's records say which session a thread belongs to.
-        if record.get("source_event") not in ("SessionStart", "SubagentStart"):
-            allowed.discard("session_id")
+    if is_sender:
+        allowed = set(ENVELOPE) | set(SENDER_FIELDS.get(event, "").split())
+    else:
+        both, claude, codex = FIELDS[event]
+        allowed = COMMON | set(both.split()) | set((claude if agent == CLAUDE else codex).split())
+        if agent == CODEX:
+            # among a tool's own records, only the hook's say which session a
+            # thread belongs to.
+            if record.get("source_event") not in ("SessionStart", "SubagentStart"):
+                allowed.discard("session_id")
     problems += ["field not listed for the event: " + field for field in sorted(set(record) - allowed)]
 
     if record.get("schema_version") != 1:
@@ -173,7 +221,8 @@ def check(record, shell):
         elif field in PATTERNS and not re.fullmatch(PATTERNS[field], value):
             problems.append(field + " has an unexpected form")
 
-    if "outcome" in allowed and "outcome" not in record:
+    # a sender's field that does not match its pattern is left out.
+    if "outcome" in allowed and "outcome" not in record and not is_sender:
         problems.append("outcome is missing")
     is_classified = event == "tool.call" or (event == "tool.approval" and agent == CLAUDE)
     if is_classified:
@@ -181,6 +230,8 @@ def check(record, shell):
         known = [NON_SHELL[action]] if action in NON_SHELL else []
         if action in shell:
             known.append(("shell", shell[action]))
+        if action in CONNECTOR:
+            known.append(("mcp", "publish"))
         if (kind, impact) not in known:
             problems.append("action is not known with this tool kind and impact")
         area = action.split(".")[0] if action and "." in action else None

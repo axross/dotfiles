@@ -2,25 +2,29 @@
 #
 # owner commands for agent usage telemetry on macOS:
 #
-#   agent-usage.sh register     start Alloy now and at every login
-#   agent-usage.sh start        start a registered Alloy again
-#   agent-usage.sh stop         stop it until the next start or login
-#   agent-usage.sh status       say whether it is registered and running
-#   agent-usage.sh unregister   stop it and remove the login item
-#   agent-usage.sh hook-add     add the Codex hook to hooks.json
-#   agent-usage.sh hook-remove  remove that hook again
+#   agent-usage.sh register     start Alloy and the issue job, now and at
+#                               every login
+#   agent-usage.sh start        start the registered jobs again
+#   agent-usage.sh stop         stop them until the next start or login
+#   agent-usage.sh status       say whether they are registered and running
+#   agent-usage.sh unregister   stop them and remove the login items
+#   agent-usage.sh hook-add     add the Codex hooks to hooks.json
+#   agent-usage.sh hook-remove  remove those hooks again
 #
 # hook-add and hook-remove take another hooks.json as an optional argument.
-# "run" is what the LaunchAgent calls.
+# "run" is what Alloy's LaunchAgent calls.
 
 set -euo pipefail
 
 label=local.agent-usage-alloy
+tasks_label=local.agent-usage-tasks
 config="$HOME/.config/alloy/config.alloy"
 credential="$HOME/.config/alloy/grafana-cloud.json"
-definition="$HOME/.config/alloy/$label.plist"
-installed="$HOME/Library/LaunchAgents/$label.plist"
+tasks_script="$HOME/.config/alloy/agent-usage-tasks.mjs"
+agents="$HOME/Library/LaunchAgents"
 state="$HOME/.local/state/alloy"
+# mise's "latest" stays the same path at every update.
+node="$HOME/.local/share/mise/installs/node/latest/bin/node"
 alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy
 jq=/usr/bin/jq
 domain="gui/$(id -u)"
@@ -51,28 +55,60 @@ require_ready() {
   [[ -f "$config" ]] || fail "$config is missing; apply the dotfiles first"
 }
 
-loaded() {
-  launchctl print "$domain/$label" >/dev/null 2>&1
+is_loaded() {
+  launchctl print "$domain/$1" >/dev/null 2>&1
 }
 
 load() {
-  if loaded; then
-    launchctl kickstart "$domain/$label"
+  if is_loaded "$1"; then
+    launchctl kickstart "$domain/$1"
   else
-    launchctl bootstrap "$domain" "$installed"
+    launchctl bootstrap "$domain" "$agents/$1.plist"
   fi
 }
 
 # bootout can return before the job is gone, and a load would then race it.
 unload() {
-  loaded || return 0
-  launchctl bootout "$domain/$label" || true
+  is_loaded "$1" || return 0
+  launchctl bootout "$domain/$1" || true
   local attempt
   for ((attempt = 0; attempt < 50; attempt++)); do
-    loaded || return 0
+    is_loaded "$1" || return 0
     sleep 0.2
   done
-  fail "$label is still loaded 10 seconds after launchctl bootout"
+  fail "$1 is still loaded 10 seconds after launchctl bootout"
+}
+
+register() {
+  require_ready
+  local name jobs=("$label" "$tasks_label")
+  for name in "${jobs[@]}"; do
+    [[ -f "$HOME/.config/alloy/$name.plist" ]] ||
+      fail "$HOME/.config/alloy/$name.plist is missing; apply the dotfiles first"
+  done
+  [[ -f "$tasks_script" ]] || fail "$tasks_script is missing; apply the dotfiles first"
+  # only the issue job needs Node, so Alloy is registered without it.
+  if [[ ! -x "$node" ]]; then
+    printf 'agent-usage: not registering the issue job: %s is missing; install Node with mise, then register again\n' "$node" >&2
+    jobs=("$label")
+  fi
+  mkdir -p "$state" "$agents"
+  for name in "${jobs[@]}"; do
+    unload "$name"
+    cp "$HOME/.config/alloy/$name.plist" "$agents/$name.plist"
+    load "$name"
+  done
+}
+
+start() {
+  require_ready
+  [[ -f "$agents/$label.plist" ]] || fail "not registered; run agent-usage.sh register"
+  load "$label"
+  if [[ -f "$agents/$tasks_label.plist" ]]; then
+    load "$tasks_label"
+  else
+    echo "the issue job is not registered; run agent-usage.sh register"
+  fi
 }
 
 run() {
@@ -90,8 +126,8 @@ run() {
 }
 
 status() {
-  if [[ -f "$installed" ]]; then
-    echo "registered: yes ($installed)"
+  if [[ -f "$agents/$label.plist" ]]; then
+    echo "registered: yes ($agents/$label.plist)"
   else
     echo "registered: no"
   fi
@@ -100,19 +136,42 @@ status() {
   else
     echo "running: no (log: $state/alloy.log)"
   fi
+  if [[ ! -f "$agents/$tasks_label.plist" ]]; then
+    echo "issue job: not registered"
+  elif is_loaded "$tasks_label"; then
+    echo "issue job: loaded, every 15 minutes (log: $state/tasks.log)"
+  else
+    echo "issue job: registered, stopped"
+  fi
+}
+
+hook_entries() {
+  local repository usage
+  repository="/bin/bash '$HOME/.codex/hooks/report-repository.sh'"
+  # Codex's trust holds as long as this text does. a missing Node or script must
+  # neither fail the hook nor print anything into the session.
+  usage="'$node' '$HOME/.codex/hooks/report-usage.mjs' >/dev/null 2>&1 || true"
+  # shellcheck disable=SC2016 # the $names in the program are jq variables.
+  "$jq" -n --arg repository "$repository" --arg usage "$usage" '
+    def entry($event; $handler): {event: $event, handler: ({type: "command"} + $handler)};
+    [
+      (("SessionStart", "SubagentStart") as $event | entry($event; {command: $repository, timeout: 5})),
+      (("Stop", "SubagentStop", "SessionStart") as $event | entry($event; {command: $usage, async: true})),
+      (("Interrupt", "SessionEnd") as $event | entry($event; {command: $usage, timeout: 3}))
+    ]'
 }
 
 # rewrite hooks.json with the given jq program. other entries stay as they are,
 # and the previous file is kept next to it.
 edit_hooks() {
-  local program="$1" file="$2" command updated temporary mode=600
-  command="/bin/bash '$HOME/.codex/hooks/report-repository.sh'"
+  local program="$1" file="$2" entries updated temporary mode=600
+  entries="$(hook_entries)"
 
   [[ ! -L "$file" ]] || fail "$file is a symbolic link; not editing it"
   if [[ -e "$file" ]]; then
     "$jq" -e -s 'length == 1 and (.[0] | type == "object")' "$file" >/dev/null 2>&1 ||
       fail "$file is not a JSON object; not editing it"
-    updated="$("$jq" --arg command "$command" "$program" "$file")" ||
+    updated="$("$jq" --argjson entries "$entries" "$program" "$file")" ||
       fail "$file does not have the expected shape; not editing it"
     # shellcheck disable=SC2016 # $updated is a jq variable.
     if "$jq" -e --argjson updated "$updated" '. == $updated' "$file" >/dev/null; then
@@ -122,7 +181,7 @@ edit_hooks() {
     mode="$(stat -f %Lp "$file")"
     cp -p "$file" "$file.agent-usage.bak"
   else
-    updated="$("$jq" -n --arg command "$command" "{} | $program")"
+    updated="$("$jq" -n --argjson entries "$entries" "{} | $program")"
     if [[ "$("$jq" -c . <<<"$updated")" == "{}" ]]; then
       echo "$file does not exist"
       return
@@ -143,52 +202,49 @@ edit_hooks() {
 # after existing entries keeps the positions that Codex's hook trust is keyed by.
 # shellcheck disable=SC2016
 add_program='
-  def mine: .type == "command" and .command == $command;
+  def is_mine($command): .type == "command" and .command == $command;
   if has("hooks") and (.hooks | type) != "object" then error("hooks") else . end
-  | reduce ("SessionStart", "SubagentStart") as $event (.;
-      if (.hooks[$event] // [] | type) != "array" then error($event)
-      elif any(.hooks[$event][]?.hooks[]?; mine) then .
-      else .hooks[$event] += [{hooks: [{type: "command", command: $command, timeout: 5}]}]
-      end)'
+  | reduce $entries[] as $entry (.;
+      $entry.event as $event
+      | if (.hooks[$event] // [] | type) != "array" then error($event)
+        elif any(.hooks[$event][]?.hooks[]?; is_mine($entry.handler.command)) then .
+        else .hooks[$event] += [{hooks: [$entry.handler]}]
+        end)'
 
 # shellcheck disable=SC2016
 remove_program='
-  def mine: .type == "command" and .command == $command;
-  reduce ("SessionStart", "SubagentStart") as $event (.;
-    if any(.hooks[$event]?[]?.hooks[]?; mine) then
-      .hooks[$event] |= [.[]
-        | if any(.hooks[]?; mine)
-          then (.hooks |= map(select(mine | not))) | select(.hooks | length > 0)
-          else . end]
-      | if (.hooks[$event] | length) == 0 then del(.hooks[$event]) else . end
-    else . end)'
+  def is_mine($command): .type == "command" and .command == $command;
+  reduce $entries[] as $entry (.;
+    $entry.event as $event
+    | $entry.handler.command as $command
+    | if any(.hooks[$event]?[]?.hooks[]?; is_mine($command)) then
+        .hooks[$event] |= [.[]
+          | if any(.hooks[]?; is_mine($command))
+            then (.hooks |= map(select(is_mine($command) | not))) | select(.hooks | length > 0)
+            else . end]
+        | if (.hooks[$event] | length) == 0 then del(.hooks[$event]) else . end
+      else . end)'
 
 default_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
 
 case "${1:-}" in
-  register)
-    require_ready
-    [[ -f "$definition" ]] || fail "$definition is missing; apply the dotfiles first"
-    mkdir -p "$state" "$(dirname "$installed")"
-    unload
-    cp "$definition" "$installed"
-    load
+  register) register ;;
+  start) start ;;
+  stop)
+    unload "$label"
+    unload "$tasks_label"
     ;;
-  start)
-    require_ready
-    [[ -f "$installed" ]] || fail "not registered; run agent-usage.sh register"
-    load
-    ;;
-  stop) unload ;;
   status) status ;;
   unregister)
-    unload
-    rm -f "$installed"
+    for name in "$label" "$tasks_label"; do
+      unload "$name"
+      rm -f "$agents/$name.plist"
+    done
     ;;
   run) run ;;
   hook-add)
     edit_hooks "$add_program" "${2:-$default_hooks}"
-    echo "Codex asks you to trust the new hook the next time it starts."
+    echo "Codex asks you to trust the new hooks the next time it starts."
     ;;
   hook-remove) edit_hooks "$remove_program" "${2:-$default_hooks}" ;;
   *)

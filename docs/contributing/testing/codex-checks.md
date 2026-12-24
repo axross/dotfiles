@@ -31,12 +31,13 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has one hundred files on `axmb`, and ninety-six on
-     `pbmb` and on `axpc`.
+   - The managed list has one hundred and thirteen files on `axmb`, one hundred and seven
+     on `axpc` and ninety-six on `pbmb`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
-     files in the list, apart from the hook script
-     `.codex/hooks/report-repository.sh` on `axmb` and `.ps1` on `axpc`.
+     files in the list, apart from the three hook files on `axmb` and `axpc`:
+     `.codex/hooks/report-repository.sh` (`.ps1` on `axpc`),
+     `.codex/hooks/report-usage.mjs` and `.codex/hooks/agent-usage-core.mjs`.
    - On `axmb` and `axpc`, `[otel]` matches
      [the configuration contract](../../profiles.md#codex-preferences-and-local-state);
      on `pbmb` there is no `[otel]` table.

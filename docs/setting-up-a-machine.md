@@ -124,7 +124,9 @@ managed separately through explicit CLI commands.
 5. Record any CLI-generated lockfile changes in its machine's source.
 6. Start a new shell.
 7. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
-   Until then nothing is collected, and neither tool reports that.
+   It includes adding the Codex hooks and trusting them when Codex next starts,
+   once on each of these machines. Until then nothing is collected, and neither
+   tool reports that.
 8. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
