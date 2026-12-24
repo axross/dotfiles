@@ -551,8 +551,8 @@ hook was stopped.
 
 ## Queries
 
-These LogQL queries read both tools without naming either, unless the question
-is about one tool. [Limits](#limits) says how they were checked. Run them as
+These LogQL queries read records from Claude Code and Codex.
+[Limits](#limits) says how they were checked. Run them as
 instant queries in Grafana, which fills in `$__range`. Start with the last 24
 hours unless the example gives a shorter range. If Loki hits the series limit,
 shorten the selected range. A fixed lookback in the query needs its own edit.
@@ -720,12 +720,13 @@ on its calls. If Loki hits the series limit after you shorten the selected
 range, shorten the fixed lookup in the query too. Missing values and context
 outside the lookup appear as `unattributed`.
 
-Each sums `tokens_output`. For another token field, or for the tools' own cost
-in `cost_usd`, replace it in both `keep` and `unwrap`, on each of the two lines
-that hold them. That cost leaves out the usage hook's estimate for Codex, which
-only `usage.attributed` carries; [Cost by repository and
-phase](#cost-by-repository-and-phase) reads it. For Codex, the repository query
-uses the latest repository the thread reported within the lookback.
+The three usage attribution queries sum `tokens_output`. For another token
+field, or for the tools' own cost in `cost_usd`, replace it in both `keep` and
+`unwrap` on each of the two lines that hold them. That cost excludes the usage
+hook's Codex estimate. [Cost by repository and phase](#cost-by-repository-and-phase)
+reads the estimate from `usage.attributed`. For Codex, the repository query
+uses the latest repository the thread reported within the lookback, including
+context from the usage hook.
 
 By repository:
 
@@ -741,7 +742,7 @@ sum by (repository) (
   * on (agent, thread_id) group_left (repository)
   (
     topk by (agent, thread_id) (1,
-      max_over_time({service_name="agent-usage-codex"} | event=~"session.context|subagent.run" | thread_id!="" | repository!="" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep agent, thread_id, repository, at | unwrap at [14d]) by (agent, thread_id, repository)
+      max_over_time({service_name="agent-usage-codex"} | thread_id!="" | repository!="" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep agent, thread_id, repository, at | unwrap at [14d]) by (agent, thread_id, repository)
       or
       label_replace(
         sum by (agent, thread_id) (count_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id [$__range])) * 0,
@@ -1101,7 +1102,7 @@ exercised the two index labels and records that differ only in `event_id`.
   and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
 - The guide's queries ran against real records at their stated starting ranges
   and fixed lookbacks. Independent calculations matched the attribution buckets
-  and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022266378).
+  and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
 
 ### Unverified live scenarios
 
