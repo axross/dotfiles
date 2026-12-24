@@ -364,6 +364,7 @@ run_head fail fetch "$target_commit" "$head_commit" "$(compare_reply "$merge_bas
 : > "$scratch/probe/fail-diff"
 run_head fail diff "$target_commit" "$head_commit" "$(compare_reply "$merge_base")" "$remote_url"
 grep -qx diff "$scratch/probe/commands" || { echo "The diff failure did not run" >&2; exit 1; }
+! grep -q 'The head diff is empty' "$scratch/result" || { echo "A failed diff reached the empty check" >&2; exit 1; }
 rm -f -- "${scratch:?}/probe/fail-diff"
 run_head fail 'empty diff' "$target_commit" "$merge_base" "$(compare_reply "$merge_base")" "$remote_url"
 grep -q 'The head diff is empty' "$scratch/result" || { echo "Unexpected empty diff failure" >&2; exit 1; }
