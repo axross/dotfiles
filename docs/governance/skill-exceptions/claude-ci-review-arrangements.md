@@ -89,7 +89,8 @@ as `skills-lock.json` records.
 Reassess this exception when any of the following happens:
 
 - That Code Review rule changes.
-- The head diff stops listing every changed path with its whole content.
+- The head diff stops listing every changed path, or stops holding every line of
+  each text file whose content changes.
 - The target verification or the merge base lookup changes.
 - A live run shows the reviewer relying on a copy that differs from the merged
   content.

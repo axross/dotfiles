@@ -60,7 +60,7 @@ jq -e '.jobs.review.steps[-1].if == "${{ always() && steps.target.outcome == '\'
 for step in guard target head reads audit; do
   bash -n "$scratch/$step.sh"
 done
-# the fixture files are short, so they cannot show a smaller context.
+# the fixture files are short, so they cannot tell 20 lines of context from whole-file context.
 grep -Eq -- '--unified=1000000 ' "$scratch/head.sh" || { echo "The head diff loses whole-file context" >&2; exit 1; }
 # the fixture fetch uses a file URL, so it cannot show a token sent only over https.
 if grep -Eq 'GH_TOKEN|GITHUB_TOKEN|github\.token' "$scratch/head.sh"; then echo "The head step names a token" >&2; exit 1; fi
