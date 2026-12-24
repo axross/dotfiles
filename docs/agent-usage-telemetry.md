@@ -667,20 +667,23 @@ or `topk`, and 14 days hold more sessions and threads than that. A figure with
 one series per session or thread is therefore asked in sixteen parts, one for
 each last character of the ID, and the parts are merged outside Loki, for
 example by a Grafana SQL expression. IDs are hexadecimal at the end, so the
-parts are `session_id=~".*0"` to `session_id=~".*e"`, and a sixteenth,
-`session_id!~".*[0-9a-e]"`, which holds `f` and everything else, so that no ID
-is left out. A part that comes close to the limit needs a finer split. One
-series per call cannot be split far enough.
+parts are `session_id=~".*0$"` to `session_id=~".*e$"`, and a sixteenth,
+`session_id!~".*[0-9a-e]$"`, which holds `f` and everything else, so that no ID
+is left out. The `$` matters: in a filter on a field, Loki reads `.*` followed
+by literal text, such as `.*c`, as "contains c", which puts most sessions into
+several parts, as seen in Grafana Cloud on 2026-12-23. A part that comes close
+to the limit needs a finer split. One series per call cannot be split far
+enough.
 
 The first part of the cost of each session:
 
 ```logql
 sum by (agent, session_id) (
-  sum_over_time({service_name="agent-usage-claude-code"} | event="model.request" | session_id=~".*0" | keep agent, session_id, cost_usd | unwrap cost_usd [$__range])
+  sum_over_time({service_name="agent-usage-claude-code"} | event="model.request" | session_id=~".*0$" | keep agent, session_id, cost_usd | unwrap cost_usd [$__range])
 )
 or
 sum by (agent, session_id) (
-  sum_over_time({service_name="agent-usage-codex"} | event="usage.attributed" | session_id=~".*0" | keep agent, session_id, cost_usd | unwrap cost_usd [$__range])
+  sum_over_time({service_name="agent-usage-codex"} | event="usage.attributed" | session_id=~".*0$" | keep agent, session_id, cost_usd | unwrap cost_usd [$__range])
 )
 ```
 
@@ -690,11 +693,13 @@ figure by `session_tasks` to give each of its tasks its share:
 
 ```logql
 topk by (session_id, task_repository, task_number) (1,
-  max_over_time({service_name="agent-usage-tasks"} | event="task.session" | session_id=~".*0" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep session_id, task_repository, task_number, complexity, session_tasks, at | unwrap at [14d]) by (session_id, task_repository, task_number, complexity, session_tasks)
+  max_over_time({service_name="agent-usage-tasks"} | event="task.session" | session_id=~".*0$" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep session_id, task_repository, task_number, complexity, session_tasks, at | unwrap at [14d]) by (session_id, task_repository, task_number, complexity, session_tasks)
 )
 ```
 
-These queries, and the two above, have not run in Grafana Cloud.
+These two queries ran in Grafana Cloud with real records on 2026-12-23, as did
+those under [Cost by repository and phase](#cost-by-repository-and-phase) and
+[Hook coverage](#hook-coverage).
 
 ### Repository, subagent type and session
 
