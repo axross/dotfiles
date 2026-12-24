@@ -29,9 +29,13 @@ the Macs: commit `1d021a20a58eed1762129cac9a7909d430c1d83b`, skill folder hash
 `505b27d815a10ccff36069b1d7244f43c03c5504`. It still conflicts with the wait, and
 the exception covers these sentences too:
 
-- Its execution reference, under "Shared devices, apps and ports", says of a
-  target another actor holds: "Never watch for availability or break even an
-  apparently abandoned claim on your own."
+- Its execution reference, under "Shared devices, apps and ports", says: "If
+  another actor holds it, leave it untouched and report the block or ask the
+  human." The exception covers only queueing in place of reporting the block.
+  Leaving the held device untouched stays in force.
+- The same section says: "Never watch for availability or break even an apparently
+  abandoned claim on your own." The exception covers only the watching. The ban on
+  breaking a claim stays in force.
 - Its skill body, under "Which results can you wait for?", says: "Never poll or
   schedule substitutes."
 - Its waiting reference, under "Which event can arrive?", says: "Use an authorized

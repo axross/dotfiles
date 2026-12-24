@@ -41,13 +41,15 @@ preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
-Then follow [Compare immediately before apply](#compare-immediately-before-apply).
 
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
 even if there is nothing to pull. When it finds a skill to install or remove, a
 single apply is not enough: the steps of the switch take the place of `chezmoi
 apply` below.
+
+Then follow [Compare immediately before apply](#compare-immediately-before-apply).
+In a switch, do so immediately before the apply in its step 3.
 
 Run `chezmoi apply` once in the private terminal, then follow
 [Verify before resuming writers](#verify-before-resuming-writers).
