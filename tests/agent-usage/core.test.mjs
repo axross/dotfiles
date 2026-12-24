@@ -896,6 +896,13 @@ describe('asking GitHub and sending', () => {
     assert.equal(body.resourceLogs[0].resource.attributes[0].value.stringValue, 'agent-usage-sender')
   })
 
+  test('records of one millisecond are stamped a nanosecond apart', () => {
+    const records = [1000, 1000.5, 2000, 1000].map(loggedAt => ({ event: 'agent_usage.task', fields: {}, loggedAt }))
+    const { logRecords } = core.batchLogRequest(records).resourceLogs[0].scopeLogs[0]
+    assert.deepEqual(logRecords.map(record => record.timeUnixNano), ['1000000000', '1000000001', '2000000000', '1000000002'])
+    assert.equal(core.stampedTime(logRecords[2]), 2000)
+  })
+
   test('records go to loopback only', () => {
     assert.equal(core.logsUrl(undefined), 'http://127.0.0.1:43180/v1/logs')
     assert.equal(core.logsUrl('4000'), 'http://127.0.0.1:4000/v1/logs')

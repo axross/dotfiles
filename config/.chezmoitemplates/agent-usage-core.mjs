@@ -1218,17 +1218,52 @@ export function repositoryName(remote) {
   return /^[a-z0-9_.-]{1,100}$/.test(name) && /[a-z0-9]/.test(name) ? name : ''
 }
 
-/** an OTLP/JSON log request of one record; empty values are left out. */
-export function logRequest(event, fields, at) {
-  const attributes = Object.entries({ 'event.name': event, ...fields })
+const NANOS_PER_MS = 1_000_000n
+
+/**
+ * stamps each OTLP log record with `timeOf(record, index)` in milliseconds,
+ * those of one millisecond a nanosecond apart, as Loki may keep only one of two
+ * alike.
+ */
+export function stampLogRecords(logRecords, timeOf) {
+  const counts = new Map()
+  for (const [index, record] of logRecords.entries()) {
+    const millisecond = Math.trunc(timeOf(record, index))
+    const nth = counts.get(millisecond) ?? 0
+    counts.set(millisecond, nth + 1)
+    record.timeUnixNano = String(BigInt(millisecond) * NANOS_PER_MS + BigInt(nth))
+  }
+}
+
+/** the time that an OTLP log record is stamped with, in milliseconds. */
+export function stampedTime(record) {
+  return Number(record.timeUnixNano) / Number(NANOS_PER_MS)
+}
+
+/** an OTLP attribute of each field that has a value. */
+function attributesOf(fields) {
+  return Object.entries(fields)
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .map(([key, value]) => ({
       key,
       value: Number.isInteger(value) ? { intValue: String(value) } : typeof value === 'number' ? { doubleValue: value } : { stringValue: String(value) },
     }))
-  const record = { timeUnixNano: `${Math.trunc(at)}000000`, attributes }
+}
+
+/**
+ * an OTLP/JSON log request of `records`, each `{ event, fields, loggedAt }`;
+ * empty values are left out.
+ */
+export function batchLogRequest(records) {
+  const logRecords = records.map(({ event, fields }) => ({ timeUnixNano: '', attributes: attributesOf({ 'event.name': event, ...fields }) }))
+  stampLogRecords(logRecords, (_, index) => records[index].loggedAt)
   const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'agent-usage-sender' } }] }
-  return { resourceLogs: [{ resource, scopeLogs: [{ logRecords: [record] }] }] }
+  return { resourceLogs: [{ resource, scopeLogs: [{ logRecords }] }] }
+}
+
+/** `batchLogRequest` of one record. */
+export function logRequest(event, fields, loggedAt) {
+  return batchLogRequest([{ event, fields, loggedAt }])
 }
 
 // where Alloy listens for records.

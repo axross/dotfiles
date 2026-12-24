@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { ghCandidates, ghInstall, logRequest, logsUrl } from "./agent-usage-core.mjs";
+import { batchLogRequest, ghCandidates, ghInstall, logsUrl } from "./agent-usage-core.mjs";
 
 const OWNER = "axross";
 // Grafana keeps the records this long.
@@ -117,26 +117,20 @@ function payload(pairs, now) {
     const key = `${pair.agent}:${pair.session}`;
     tasks.set(key, (tasks.get(key) ?? new Set()).add(`${pair.repository}#${pair.number}`));
   }
-  const requests = pairs.map((pair) =>
-    logRequest(
-      "agent_usage.task",
-      {
-        agent: pair.agent,
-        task_repository: pair.repository,
-        task_number: pair.number,
-        complexity: pair.complexity,
-        session_id: pair.session,
-        task_machine: pair.machine,
-        session_tasks: tasks.get(`${pair.agent}:${pair.session}`).size,
-      },
-      now,
-    ),
-  );
-  const logRecords = requests.flatMap((one) => one.resourceLogs[0].scopeLogs[0].logRecords);
-  // a nanosecond apart, so that no two records of one send look the same.
-  logRecords.forEach((record, index) => (record.timeUnixNano = String(BigInt(record.timeUnixNano) + BigInt(index))));
-  requests[0].resourceLogs[0].scopeLogs[0].logRecords = logRecords;
-  return JSON.stringify(requests[0]);
+  const records = pairs.map((pair) => ({
+    event: "agent_usage.task",
+    fields: {
+      agent: pair.agent,
+      task_repository: pair.repository,
+      task_number: pair.number,
+      complexity: pair.complexity,
+      session_id: pair.session,
+      task_machine: pair.machine,
+      session_tasks: tasks.get(`${pair.agent}:${pair.session}`).size,
+    },
+    loggedAt: now,
+  }));
+  return JSON.stringify(batchLogRequest(records));
 }
 
 // to loopback only, and past any proxy that the environment names. the port

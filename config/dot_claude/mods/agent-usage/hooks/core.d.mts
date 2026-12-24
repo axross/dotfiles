@@ -61,5 +61,5 @@ export function ghInstall(machine: { home: string; windows: boolean }, localAppD
 export function ghCandidates(install: string, names: string[], windows: boolean): string[]
 export function mergedBefore(stdout: string, at: number): boolean | null
 export function repositoryName(remote: string): string
-export function logRequest(event: string, fields: Record<string, string | number | undefined>, at: number): unknown
+export function logRequest(event: string, fields: Record<string, string | number | undefined>, loggedAt: number): unknown
 export function logsUrl(port?: string): string
