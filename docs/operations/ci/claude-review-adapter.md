@@ -442,12 +442,12 @@ Recheck also what the head diff's procedures depend on:
 
 ## Checking the workflow
 
-From the repository root, run `bash .github/scripts/test-claude-review.sh` with
+From the repository root, run `bash .github/claude-review/check.sh` with
 Mike Farah's `yq` and `jq` installed under the machine's tool rules. It parses
 the YAML and checks invocation, admission, target validation, permissions and
 isolation. It exercises trusted and refused synthetic PR responses without
 contacting GitHub. An optional workflow path lets a mutation copy be checked.
-Run `bash -n .github/scripts/test-claude-review.sh`, and run ShellCheck and
+Run `bash -n .github/claude-review/check.sh`, and run ShellCheck and
 actionlint when available.
 
 The same script needs Git for the head content step. It runs that step against a
