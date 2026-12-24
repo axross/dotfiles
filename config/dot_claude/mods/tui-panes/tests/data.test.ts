@@ -74,6 +74,12 @@ describe('git', () => {
     expect(overflows(await renderPane($, { columns: 40 }))).toEqual([])
   })
 
+  test('lists an untracked file it cannot read as new, without line counts', async ($, on) => {
+    const self = host(on, { commands: REPOSITORY })
+    await start($, self)
+    expect(await changesTab($, self)).toMatch(/A メモ\.txt *new$/m)
+  })
+
   test('says so outside a repository', async ($, on) => {
     const self = host(on, { commands: { 'git rev-parse --show-toplevel': { exitCode: 128 } } })
     await start($, self)
