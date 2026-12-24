@@ -286,6 +286,7 @@ Run steps 5 and 6 after a failure too.
 
    ```powershell
    $env:CLAUDE_CONFIG_DIR = "$HOME\AppData\Local\Temp\NAME-config"
+   New-Item -ItemType Directory $env:CLAUDE_CONFIG_DIR | Out-Null
    claude --version
    claude plugin test "$HOME\AppData\Local\Temp\NAME"; "test rc=$LASTEXITCODE"
    ```
