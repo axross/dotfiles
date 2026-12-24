@@ -82,7 +82,7 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 On 2026-12-22 and 2026-12-23 on `axmb`, a parent session with ten Claude Code children saw reports and notes typed with `rex send` land inside messages the maintainer was typing and be submitted half-written, at least three times (reported by that parent session). After those children switched to `SendMessage`, their notes arrived whole, also while the parent was mid-turn. The maintainer decided, under [the approved plan](https://github.com/axross/dotfiles/issues/117):
 
 - A Claude Code child reports to a Claude Code parent with `SendMessage`, which never touches the parent's input box. Every other pair (a Codex parent or child, mixed hosts) uses the Rex route, as does a `SendMessage` that fails or is refused. Windows uses the same procedure, and a send that fails there falls back to Rex.
-- The child learns the parent's address from the parent's `CLAUDE_CODE_MESSAGING_SOCKET`, which the parent passes at launch as `REX_PARENT_SOCKET` beside `REX_PARENT_PID` (empty for an independent session, like `REX_PARENT_BLOCK`). The address is used only when it is an absolute single-line path and, on macOS, ends in `/<REX_PARENT_PID>.sock`, which ties it to the process the guards verified.
+- The child learns the parent's address from the parent's `CLAUDE_CODE_MESSAGING_SOCKET`, which the parent passes at launch as `REX_PARENT_SOCKET` beside `REX_PARENT_PID` (empty for an independent session, like `REX_PARENT_BLOCK`). The address is used only when it is an absolute single-line path and, on macOS, ends in `/<REX_PARENT_PID>.sock`, which ties it to the process the guards verified. Superseded in part by the [2026-12-24 decision](#restarted-parent-decisions-of-2026-12-24): after a restart, the address and its PID come from the running process that the child found.
 - The Rex route waits while the parent's pane is focused, for at most five minutes, and then types only into an input box it reads as empty and only while the parent's `program_status` reports no `blocked` record. A box that holds text is never typed into. A box that cannot be read is treated as holding text. If the box holds more than the report after typing, Enter is not pressed and the human is told.
 - A refusal falls back to the Rex route. A hold for the parent's human does nothing more. A notice that is neither a refusal nor a hold types nothing and tells the human. A `SendMessage` the human denies at a permission prompt sends nothing and tells the human. The plan extended the last rule to a denial by a permission rule or by the auto-mode classifier, which the maintainer's answer did not name; approving the plan accepted it.
 - A parent never replies to a report with `SendMessage`, and a duplicate report is ignored. The rule that a parent sends a child no input unless the human asks stays.
@@ -108,6 +108,44 @@ Alternatives considered:
 - A receiving-side check that the sender's pid matches the child's pane: dropped. It was not among the maintainer's decisions, and the `from` form on Windows is unknown.
 - Finding the parent by session name with `ListAgents`: dropped, because names change and repeat, and the socket variable is exact.
 - The parent sending its address to the child first: dropped, because it needs parent input into the child.
+
+### Restarted parent decisions of 2026-12-24
+
+A restart gives a resumed session a new PID and a new messaging socket, so the
+check of the recorded process refused every report to a restarted parent, and
+the maintainer had to carry the line. The PID check stays, because it keeps a
+report from a shell or a stranger's session. Under
+[the approved plan](https://github.com/axross/dotfiles/issues/159):
+
+- The launch also passes the id of the parent's conversation, as
+  `REX_PARENT_CONVERSATION`. When the recorded process is gone, the child looks
+  for the running process that has that conversation open. Without proof it
+  sends nothing and tells the human.
+- A Claude Code child reaches a Claude Code parent wherever that conversation
+  runs, not only in the recorded pane. The Rex route still types only into the
+  recorded pane. [Issue 142](https://github.com/axross/dotfiles/issues/142)
+  stays open for the other pairs below another program.
+- A restarted Codex parent is covered on macOS, although a report can reach a new
+  conversation between `/new` or `/clear` and its first turn. The maintainer
+  accepted that gap. Only `--no-daemon` parents are covered, because a process on
+  the shared daemon holds no record file.
+- A restarted parent replaces its recorded PID by itself only when its
+  conversation id, pane, tab and Rex session are all unchanged. In another pane
+  it asks the human first.
+- Clean-up takes the parent's place from its current record and the child's from
+  that child's launch record.
+- Windows has the Claude Code part, written from macOS observations and not run
+  there. A restarted Codex parent on Windows is refused.
+
+| Parent | Child | After a restart, macOS | After a restart, Windows |
+| --- | --- | --- | --- |
+| Claude Code | Claude Code | `SendMessage`, in any pane; the Rex route only in the recorded pane | Same, not run |
+| Claude Code | Codex | Rex route, in the recorded pane | Same, not run |
+| Codex, `--no-daemon` | Either | Rex route, in the recorded pane | Refused, the human is told |
+| Codex, shared daemon | Either | Refused, the human is told | Refused, the human is told |
+
+The deployed guide's residual risks list what is new. A child launched before
+this change has no conversation id and behaves as before.
 
 ### Routing decisions of 2026-12-21
 
@@ -430,10 +468,13 @@ because the parent created the branch and worktree and knows them, and at most
 300 characters. The child keeps only ASCII letters, digits, space and
 `. , : - _ # [ ] ( ) =`, which removes control bytes, escape sequences, newlines,
 backslashes and every non-ASCII character, then checks the final string. It
-reports only if the parent's pane still runs the process the parent recorded at
-launch (`REX_PARENT_PID`, checked against `.foreground.pid` and
-`.foreground.name`), so neither a shell nor a later session in that pane
-receives it. It also sends only if its brief says `child`, so an independent
+reports only to the process the parent recorded at launch (`REX_PARENT_PID`,
+checked against the pane's `.foreground.pid` and `.foreground.name`) or, when
+that process is gone, to the one running process that has the parent's
+conversation open (`REX_PARENT_CONVERSATION`), so neither a shell nor a later
+session in that pane receives it. The
+[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24) name the
+exceptions. It also sends only if its brief says `child`, so an independent
 session, or a child made independent, sends nothing. The deployed document has the commands.
 
 How the line travels depends on the pair, since the
@@ -771,5 +812,24 @@ the same day, on the planning branch, showed that it could not work for Codex:
 - Typing with `rex send`, `rex send-key` or a paste event did not move Rex focus
   in a re-check. A focus change seen earlier had a cause that was not
   identified.
+
+Restarted parents, observed on `axmb` on 2026-12-24 with Claude Code 2.1.354 and
+codex-cli 0.179.0, in throwaway sessions:
+
+- Claude Code's file for a process, `~/.claude/sessions/<pid>.json`, named the
+  conversation in use after a fresh start, `--resume`, `/clear`, an in-session
+  `/resume` and `/branch`. `/exit` removed the file and the socket. After
+  `kill -9` the file stayed until a later start. Its `procStart` equalled `ps`'s
+  start time in UTC.
+- A Codex process started with `--no-daemon` held its conversation's record file
+  open for writing, also after a resume. After `/new` or `/clear` it held only the
+  old file until the first turn. `/fork`, `/side` and an in-session `/resume`
+  opened a second file at once. A process on the shared daemon held none.
+- Codex's sandbox refused `ps`, and ran `lsof`.
+- Claude Code asked for permission for a first form of the lookup, also in auto
+  mode, because it could not parse its here-documents, and would have refused it
+  after about two minutes without an answer. The lookup therefore has none.
+
+The deployed guide's observations list the live cases.
 
 Back to [Development agents](./index.md).
