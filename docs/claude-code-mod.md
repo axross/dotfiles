@@ -154,7 +154,7 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
 | Read of a notebook | the source of each cell |
 | Write of a new file | the content, numbered and syntax colored |
 | Edit, Write of an existing file | the whole diff, syntax colored; where the result has none, the new content or the input |
-| Grep, Glob | the matching lines or the file names |
+| Grep, Glob | the input as JSON, then the matching lines or the file names |
 | Agent | the prompt, then the report; a background launch shows the prompt alone |
 | Any other tool | the input as JSON, then the result: a string as it is, the text of its text blocks or of `result`, else JSON |
 
@@ -174,7 +174,8 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
 - A card holds at most 100,000 characters, which is all that Claude Code draws
   of one. A longer one is cut at a line end and says how many lines are left
   out. Outside a diff, a line is cut within where no line of its part would
-  otherwise show. `Ctrl+O` shows the same cut card.
+  otherwise show. A line longer than the whole card can hold is cut within, in a
+  diff too. `Ctrl+O` shows the same cut card.
 - What Claude Code's own rows held beyond the input and the result, a permission
   note or a subagent's turn-limit note for one, is not shown.
 - `AskUserQuestion` and `ExitPlanMode` keep Claude Code's rows, as does a call

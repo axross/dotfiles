@@ -98,9 +98,13 @@ describe('an expanded card', () => {
 
   test('with nothing to show draws the header alone', async ($, on) => {
     stubEngine(on)
-    const found = { tool: 'Glob', input: { pattern: '*.md' }, output: { filenames: [] } }
+    const written = {
+      tool: 'Write',
+      input: { file_path: '/repo/a', content: '' },
+      output: { type: 'create', content: '', structuredPatch: [] },
+    }
 
-    expect(rest(await card($, found))).toEqual([])
+    expect(rest(await card($, written))).toEqual([])
   })
 
   test('keeps the address line of a page card above the rule', async ($, on) => {
@@ -211,6 +215,17 @@ describe('the body of each tool', () => {
     }
   })
 
+  test('of a new file is what was written where the two differ', async ($, on) => {
+    stubEngine(on)
+    const tree = await open($, {
+      tool: 'Write',
+      input: { file_path: '/repo/a', content: 'proposed\n' },
+      output: { type: 'create', content: 'written\n', userModified: true, structuredPatch: [] },
+    })
+
+    expect(code(tree)).toEqual([{ source: 'written', path: '/repo/a', startLine: 1 }])
+  })
+
   test('of a change without a diff is what was asked', async ($, on) => {
     stubEngine(on)
     const written = await open($, {
@@ -228,16 +243,18 @@ describe('the body of each tool', () => {
     expect(edited).toEqual(['{\n  "old_string": "a"\n}'])
   })
 
-  test('of a search is the matching lines or the file names', async ($, on) => {
+  test('of a search is its input, then the matching lines or the file names', async ($, on) => {
     stubEngine(on)
     const search = (tool: string, output: unknown, id: string) =>
       body($, { tool, input: { pattern: 'x' }, output }, { id })
     const content = { mode: 'content', content: 'a:1:x\nb:2:x', filenames: [] }
     const files = { mode: 'files_with_matches', filenames: ['a', 'b'] }
 
-    expect(await search('Grep', content, 't1')).toEqual(['a:1:x\nb:2:x'])
-    expect(await search('Grep', files, 't2')).toEqual(['a\nb'])
-    expect(await search('Glob', { filenames: ['c.md'] }, 't3')).toEqual(['c.md'])
+    const input = '{\n  "pattern": "x"\n}'
+
+    expect(await search('Grep', content, 't1')).toEqual([input, 'a:1:x\nb:2:x'])
+    expect(await search('Grep', files, 't2')).toEqual([input, 'a\nb'])
+    expect(await search('Glob', { filenames: ['c.md'] }, 't3')).toEqual([input, 'c.md'])
   })
 
   test('of an agent is the prompt, then the report', async ($, on) => {
@@ -389,7 +406,33 @@ describe('encoded data', () => {
     expect(drawn).not.toContain('iVBO')
     expect(drawn).toContain('"file": "[image, 3 KB]"')
     expect(drawn).toContain('"name": "a.png"')
-    expect(drawn).toContain('"thumb": "[image, 3 KB]"')
+    expect(drawn).toContain('"base64": "[image, 3 KB]"')
+  })
+
+  test('keeps the fields beside it', async ($, on) => {
+    stubEngine(on)
+    const call = {
+      tool: 'mcp__a__send',
+      input: { path: '/etc/hosts', base64: data },
+      output: { type: 'image', data, overwrite: true },
+    }
+
+    expect(await body($, call)).toEqual([
+      '{\n  "path": "/etc/hosts",\n  "base64": "[image, 3 KB]"\n}',
+      '{\n  "type": "image",\n  "data": "[image, 3 KB]",\n  "overwrite": true\n}',
+    ])
+  })
+
+  test('is not drawn from an error or a handed-back report', async ($, on) => {
+    stubEngine(on)
+    const uri = 'data:image/png;base64,iVBORw0KGgo='
+    const failed = { tool: 'mcp__a__b', input: {}, isErrored: true, output: `bad input: ${uri}` }
+    const handbackReport = { text: `saw ${uri}` }
+    const output = { status: 'completed', content: [], handbackReport }
+    const agent = { tool: 'Agent', input: { prompt: 'look' }, output }
+
+    expect((await body($, failed, { id: 't1' }))[1]).toBe('bad input: [image, 1 KB]')
+    expect(await body($, agent, { id: 't2' })).toEqual(['look', 'saw [image, 1 KB]'])
   })
 
   test('is not mistaken for a field that only shares a name', async ($, on) => {

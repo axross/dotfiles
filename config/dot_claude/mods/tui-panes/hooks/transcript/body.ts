@@ -50,13 +50,18 @@ function imageMark(bytes: number): string {
   return `[image, ${Math.max(1, Math.round(bytes / BYTES_PER_KB))} KB]`
 }
 
-/** the base64 that an image or binary block holds in itself. */
-function encodedData(block: Fields): string | undefined {
-  if (typeof block.base64 === 'string') return block.base64
+/** the field in which an image or binary block holds its base64. */
+function encodedKey(block: Fields): 'base64' | 'blob' | 'data' | undefined {
+  if (typeof block.base64 === 'string') return 'base64'
   // an MCP resource names its uri beside its blob; other fields named blob are not data.
-  if (typeof block.blob === 'string' && typeof block.uri === 'string') return block.blob
+  if (typeof block.blob === 'string' && typeof block.uri === 'string') return 'blob'
   const isEncoded = block.type === 'base64' || block.type === 'image' || block.type === 'audio'
-  return isEncoded && typeof block.data === 'string' ? block.data : undefined
+  return isEncoded && typeof block.data === 'string' ? 'data' : undefined
+}
+
+function encodedData(block: Fields): string | undefined {
+  const key = encodedKey(block)
+  return key === undefined ? undefined : string(block[key])
 }
 
 function masked(text: string): string {
@@ -68,8 +73,12 @@ function json(value: unknown): string {
     value,
     (_, field: unknown) => {
       if (typeof field === 'string') return masked(field)
-      const data = encodedData(fields(field))
-      return data === undefined ? field : imageMark(decodedBytes(data))
+      // only the data gives way: the fields beside it say what the call did.
+      const block = fields(field)
+      const key = encodedKey(block)
+      return key === undefined
+        ? field
+        : { ...block, [key]: imageMark(decodedBytes(string(block[key]))) }
     },
     2,
   )
@@ -133,7 +142,12 @@ function readParts(output: Fields, path: unknown): Part[] | undefined {
 
 // a result with no line to show, as when the diff timed out, leaves what was asked.
 function changeParts(call: ToolCall, output: Fields): Part[] | undefined {
-  if (call.tool === 'Write' && output.type === 'create') return inputParts(call)
+  // the person may have changed the content before allowing it.
+  if (call.tool === 'Write' && output.type === 'create') {
+    const { content } = output
+    if (typeof content !== 'string') return inputParts(call)
+    return writtenPart(content, fields(call.input).file_path)
+  }
   if (!Array.isArray(output.structuredPatch)) return undefined
   const hunks = patchHunks(output.structuredPatch)
   if (hunks.length === 0) return inputParts(call)
@@ -148,16 +162,22 @@ function commandParts(call: ToolCall, output: Fields): Part[] | undefined {
   return [...inputParts(call), ...textPart(streams.join('\n'))]
 }
 
-function searchParts(output: Fields): Part[] | undefined {
+function matches(output: Fields): string | undefined {
   if (output.mode === 'content' || output.mode === 'count') {
-    return typeof output.content === 'string' ? textPart(output.content) : undefined
+    return typeof output.content === 'string' ? output.content : undefined
   }
-  return Array.isArray(output.filenames) ? textPart(output.filenames.join('\n')) : undefined
+  return Array.isArray(output.filenames) ? output.filenames.join('\n') : undefined
+}
+
+// the header may cut a long pattern and never names the other options.
+function searchParts(call: ToolCall, output: Fields): Part[] | undefined {
+  const found = matches(output)
+  return found === undefined ? undefined : [...inputParts(call), ...textPart(found)]
 }
 
 function reportText(output: Fields): string | undefined {
   const handedBack = fields(output.handbackReport).text
-  if (typeof handedBack === 'string') return handedBack
+  if (typeof handedBack === 'string') return masked(handedBack)
   return isBlocks(output.content) ? output.content.map(blockText).join('\n') : undefined
 }
 
@@ -182,7 +202,7 @@ function toolParts(call: ToolCall): Part[] | undefined {
       return changeParts(call, output)
     case 'Grep':
     case 'Glob':
-      return searchParts(output)
+      return searchParts(call, output)
     case 'Agent':
       return agentParts(call, output)
     default:
@@ -193,7 +213,7 @@ function toolParts(call: ToolCall): Part[] | undefined {
 function callParts(call: ToolCall): Part[] {
   if (call.isRunning || call.output === undefined) return inputParts(call)
   if (call.isErrored || call.isInterrupted) {
-    return [...inputParts(call), ...textPart(errorText(call.output), 'error')]
+    return [...inputParts(call), ...textPart(masked(errorText(call.output)), 'error')]
   }
   // an agent's launch result only names the launch.
   if (call.tool === 'Agent' && backgroundTaskId(call.tool, call.output) !== undefined) {
@@ -215,7 +235,7 @@ function cutNotes(lines: number, isLineCut: boolean): string[] {
   return leftOut === '' ? [] : [`cut: ${leftOut} left out`]
 }
 
-function isWarning(part: Part): part is TextPart {
+function isWarning(part: Part): part is TextPart & { tone: 'warning' } {
   return part.type === 'text' && part.tone === 'warning'
 }
 
