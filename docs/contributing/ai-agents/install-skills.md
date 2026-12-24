@@ -326,7 +326,7 @@ Define these in the shell that runs them. A shell tool that keeps no state
 between calls defines them again at the top of each call. Each definition prints
 a new scratch directory, which holds only a throwaway repository for hashing
 installed folders. When the switch ends or stops,
-[remove each one](../testing/verification-commands.md#remove-a-scratch-directory)
+[remove each one](#remove-the-scratch-directories)
 by the path it printed. `skill_ref` or `$skillRef` names the commit whose
 recorded lockfile is the goal, the managed checkout's `HEAD` unless a step sets
 another. The commands compare with committed lockfiles, so they stop while the
@@ -688,8 +688,14 @@ The PowerShell folder check differs in two ways. Git for Windows can check skill
 out with CRLF line ends, so it converts them back before hashing. Windows keeps
 no executable bit, so it tries both file modes for each file that starts with
 `#!`; a match with the recorded folder hash still means identical contents.
-These functions have not run on native Windows, and neither have the CLI's
-installation, removal and junctions there.
+A switch on `axpc` ran `Compare-SkillSet`, `Install-RecordedSkill`,
+`Test-RecordedSkill`, `Test-HomeLockfile`, `Remove-RetiredSkill` and
+`Restore-RecordedLockfile` natively in PowerShell 7.6.6 on 2026-12-24, and the
+CLI's junctions worked. `Undo-SkillSwitch`, `Invoke-ApplyExceptLockfile`, the
+deletion of a leftover link and the Windows blocks under
+[When Hermes Agent holds a retired skill](#when-hermes-agent-holds-a-retired-skill)
+and [Remove the scratch directories](#remove-the-scratch-directories) have not
+run on native Windows.
 
 ### Run the switch
 
@@ -753,6 +759,10 @@ Run one command at a time, and stop on a failure or unexplained output.
    (Get-Item -LiteralPath (Join-Path $claudeSkills 'NAME') -Force).Delete()
    ```
 
+   A listed name whose folder is still there is another case. Delete any leftover
+   link and run this step again first, then see
+   [When Hermes Agent holds a retired skill](#when-hermes-agent-holds-a-retired-skill).
+
 5. **Record the lockfile.** The command checks that the CLI's lockfile names the
    same skills as the recorded one, each with the same source, commit and folder
    hash, then copies the recorded file over it and applies that one file, so
@@ -765,6 +775,154 @@ Run one command at a time, and stop on a failure or unexplained output.
    directory without skill copies and check that it loads the skills that the
    machine agreement loads first. The maintainer does this unless the
    confirmation names it for the agent.
+
+### When Hermes Agent holds a retired skill
+
+Skills CLI 1.12.2 keeps a skill's shared folder and lockfile entry when another
+agent's skill folder holds the same name, and prints `kept canonical copy (still
+used by Hermes Agent)`. Go on only when such a line names Hermes Agent, and no
+other agent, for every folder that stayed. Anything else stops the switch.
+
+The CLI finds Hermes through `HERMES_HOME`, so one removal with that variable at
+an empty directory takes the shared folder and leaves Hermes' copy. It also
+switches off the CLI's protection of a Hermes that really uses the shared folder,
+so check first.
+
+1. **Check.** In the shell of the switch, put the names that `still there:` listed
+   in place of the two names, and run the check, which only reads. Go on only when
+   it prints `Hermes holds independent copies`. It stops on a named profile,
+   because the CLI looks at one Hermes folder only.
+
+   ```sh
+   (
+     set -- NAME1 NAME2
+     [ "$#" -gt 0 ] || { echo 'no name given: stop'; exit 1; }
+     hermes=${HERMES_HOME:-}
+     if [[ ! $hermes =~ [^[:space:]] ]]; then
+       [ -z "${HERMES_DATA_DIR_SUFFIX:-}" ] ||
+         { echo 'HERMES_DATA_DIR_SUFFIX is set without HERMES_HOME: stop'; exit 1; }
+       hermes=$HOME/.hermes
+     fi
+     case $hermes in /*) ;; *) hermes=$HOME/$hermes ;; esac
+     real=$(cd "$hermes" && /bin/pwd -P) || { echo "cannot open $hermes: stop"; exit 1; }
+     shared=$(cd "$HOME/.agents/skills" && /bin/pwd -P) || { echo 'cannot open the shared skills: stop'; exit 1; }
+     case "$(dirname -- "$hermes")/ $(dirname -- "$real")/" in
+       */profiles/*) echo "$hermes is inside a profiles folder: stop"; exit 1 ;;
+     esac
+     if [ -d "$hermes/profiles" ]; then
+       found=$(find "$hermes/profiles/" -mindepth 1 -maxdepth 1 ! -name '.*' \( -type d -o -type l \)) &&
+         [ -z "$found" ] || { echo 'a named profile, or profiles cannot be read: stop'; exit 1; }
+     fi
+     for name in "$@"; do
+       copy=$hermes/skills/$name
+       [ -d "$copy" ] || { echo "no folder $copy: stop"; exit 1; }
+       found=$(find "$copy" -type l) && [ -z "$found" ] ||
+         { echo "$copy is or holds a link, or cannot be read: stop"; exit 1; }
+       [ -f "$copy/SKILL.md" ] && [ -r "$copy/SKILL.md" ] ||
+         { echo "no readable SKILL.md in $copy: stop"; exit 1; }
+       target=$(cd "$copy" && /bin/pwd -P) || { echo "cannot open $copy: stop"; exit 1; }
+       case $target/ in "$shared"/*) echo "$copy is inside the shared skills: stop"; exit 1 ;; esac
+     done
+     echo 'Hermes holds independent copies'
+   )
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   & {
+       $ErrorActionPreference = 'Stop'
+       $names = @('NAME1', 'NAME2')
+       if (-not $names.Count) { throw 'no name given: stop' }
+       $hermes = $env:HERMES_HOME
+       if ([string]::IsNullOrWhiteSpace($hermes)) {
+           if ($env:HERMES_DATA_DIR_SUFFIX) { throw 'HERMES_DATA_DIR_SUFFIX is set without HERMES_HOME: stop' }
+           $hermes = Join-Path $env:LOCALAPPDATA 'hermes'
+       }
+       $hermes = [IO.Path]::GetFullPath($hermes, $HOME)
+       $shared = [IO.Path]::GetFullPath((Join-Path $HOME '.agents/skills'))
+       if ($hermes -match '[\\/]profiles[\\/]+[^\\/]') { throw "$hermes is inside a profiles folder: stop" }
+       $profileDir = Join-Path $hermes 'profiles'
+       if ((Test-Path -LiteralPath $profileDir -PathType Container) -and
+           (Get-ChildItem -LiteralPath $profileDir -Directory -Force | Where-Object Name -NotLike '.*')) {
+           throw 'Hermes has a named profile: stop'
+       }
+       foreach ($name in $names) {
+           $copy = [IO.Path]::GetFullPath((Join-Path $hermes "skills/$name"))
+           if (-not (Test-Path -LiteralPath $copy -PathType Container)) { throw "no folder ${copy}: stop" }
+           foreach ($start in $copy, $shared) {
+               for ($dir = $start; $dir; $dir = [IO.Path]::GetDirectoryName($dir)) {
+                   if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                       throw "$dir is a link or junction: stop"
+                   }
+               }
+           }
+           if (Get-ChildItem -LiteralPath $copy -Recurse -Force -Attributes ReparsePoint) { throw "$copy holds a link: stop" }
+           try { $null = Get-Content -LiteralPath (Join-Path $copy 'SKILL.md') -TotalCount 1 }
+           catch { throw "no readable SKILL.md in ${copy}: stop" }
+           if ($copy.StartsWith($shared + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+               throw "$copy is inside the shared skills: stop"
+           }
+       }
+       'Hermes holds independent copies'
+   }
+   ```
+
+2. **Get agreement.** The maintainer agrees to the removal before an agent runs
+   it.
+3. **Remove.** Run the removal once, with `HERMES_HOME` changed for it alone:
+
+   ```sh
+   mkdir -p "${skill_tmp:?}/no-hermes" &&
+     (export HERMES_HOME="$skill_tmp/no-hermes" && remove_retired_skills)
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   & {
+       $ErrorActionPreference = 'Stop'
+       $empty = Join-Path $skillTmp 'no-hermes'
+       $null = New-Item -ItemType Directory -Force -Path $empty
+       $before = $env:HERMES_HOME
+       try {
+           $env:HERMES_HOME = $empty
+           Remove-RetiredSkill
+       }
+       finally { $env:HERMES_HOME = $before }
+   }
+   ```
+
+   It MUST print `removed`. Then run the check again: it MUST still pass, which
+   shows that Hermes' copies are still there. Go on with step 5 of the switch.
+
+### Remove the scratch directories
+
+Remove each directory that a definition of the commands printed. On `axmb` and
+`pbmb`, follow
+[Remove a scratch directory](../testing/verification-commands.md#remove-a-scratch-directory).
+On `axpc`, take these steps with the printed path in place of `PRINTED_PATH`.
+
+1. Check the path. It MUST print `True`:
+
+   ```powershell
+   $printed = 'PRINTED_PATH'
+   (Split-Path -Parent $printed) -eq [IO.Path]::GetTempPath().TrimEnd('\', '/') -and
+       (Split-Path -Leaf $printed) -match '^dotfiles-skills\.[0-9a-f]{32}$'
+   ```
+
+2. Remove it, as a command of its own with the path written literally. The
+   directory holds read-only Git objects, so both switches are needed:
+
+   ```powershell
+   Remove-Item -Recurse -Force -LiteralPath 'PRINTED_PATH'
+   ```
+
+3. Check that it is gone. It MUST print `False`:
+
+   ```powershell
+   Test-Path -LiteralPath 'PRINTED_PATH'
+   ```
 
 ### Resume an interrupted switch
 
@@ -808,6 +966,13 @@ repository's history.
   ```powershell
   Undo-SkillSwitch 'MACHINE_COMMIT'
   ```
+
+  The command removes skills too, so run it as above first. Only when it stops
+  with `still there:` because
+  [Hermes Agent holds the same name](#when-hermes-agent-holds-a-retired-skill),
+  follow that section with the names it listed. In its third step, put this
+  command in place of `remove_retired_skills` or `Remove-RetiredSkill`. No step
+  5 follows.
 
 - **Step 2 failed in a repair,** after a full apply had already brought the new
   files. Do not go back, because the applied files name the new skills. Stop,
