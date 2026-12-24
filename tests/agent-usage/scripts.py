@@ -4,7 +4,6 @@ import datetime
 import json
 import os
 import plistlib
-import shlex
 import shutil
 import socket
 import subprocess
@@ -680,14 +679,9 @@ def check_refusals(work, label, command):
     # Windows keeps access rules instead of a mode, which no other system has.
     if label == "bash":
         cases.append(("group-readable", json.dumps(good), 0o640, "readable by others"))
-        stub = os.path.join(work, "alloy-refusal-stub")
-        write(stub, '#!/bin/sh\ntouch "$HOME/alloy-invoked"\n', 0o755)
-        script = os.path.join(work, "agent-usage-refusal.sh")
-        original = read(command[-1]).decode("utf-8")
-        if original.count("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy") != 1:
-            return ["bash refusal fixture: cannot substitute Alloy"]
-        write(script, original.replace("alloy=/opt/homebrew/opt/grafana-alloy/bin/alloy", "alloy=" + shlex.quote(stub)))
-        command = command[:-1] + [script]
+        cases.append(("valid", json.dumps(good), 0o600, None))
+        spy = os.path.join(work, "alloy-refusal-spy.sh")
+        write(spy, 'exec() { touch "$HOME/alloy-invoked"; }\n')
     for name, content, mode, reason in cases:
         home = tempfile.mkdtemp(dir=work)
         if content is not None:
@@ -697,11 +691,19 @@ def check_refusals(work, label, command):
                 handle.write(content)
             os.chmod(path, mode)
         env = environment(home, 0)
+        if label == "bash":
+            env["BASH_ENV"] = "$ALLOY_REFUSAL_SPY"
+            env["ALLOY_REFUSAL_SPY"] = spy
         env["LOCALAPPDATA"] = os.path.join(home, "local")
         log = os.path.join(env["LOCALAPPDATA"], "agent-usage-alloy", "alloy.log")
         result = subprocess.run(command + ["run"], env=env, capture_output=True, text=True, timeout=60)
         said = result.stdout + result.stderr
-        if os.path.exists(os.path.join(home, "alloy-invoked")):
+        invoked = os.path.exists(os.path.join(home, "alloy-invoked"))
+        if reason is None:
+            if not invoked or result.returncode != 0:
+                failures.append("%s run, valid credential: launch was not intercepted" % label)
+            continue
+        if invoked:
             failures.append("%s run, %s credential: started Alloy" % (label, name))
         # the Windows task has no window, so the refusal must be in its log.
         if label == "pwsh":

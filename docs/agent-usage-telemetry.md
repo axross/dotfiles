@@ -669,12 +669,12 @@ a turn can give a share a little above or below the true one.
 
 ### Splitting by session
 
-Loki refuses a query when any part of it passes 500 series, also inside `count`
-or `topk`, and 14 days hold more sessions and threads than that. A figure with
-one series per session or thread is therefore asked in sixteen parts, one for
-each last character of the ID, and the parts are merged outside Loki, for
-example by a Grafana SQL expression. IDs are hexadecimal at the end, so the
-parts are `session_id=~".*0$"` to `session_id=~".*e$"`, and a sixteenth,
+Fourteen days can contain more sessions and threads than [Loki's series
+limit](#limits) allows. Ask for a figure with one series per session or thread
+in sixteen parts, one for each last character of the ID. Merge the parts
+outside Loki, for example with a Grafana SQL expression. IDs end in
+hexadecimal characters. Use `session_id=~".*0$"` to `session_id=~".*e$"` and a
+sixteenth part,
 `session_id!~".*[0-9a-e]$"`, which holds `f` and everything else, so that no ID
 is left out. In a filter on a field, Loki reads `.*` followed
 by literal text, such as `.*c`, as "contains c", which puts most sessions into
