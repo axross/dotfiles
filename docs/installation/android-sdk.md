@@ -31,11 +31,11 @@ On a Mac that already has the SDK, install, update and restore only at a safe
 moment:
 
 - Android Studio is closed and no emulator is running.
-- A person runs the steps while no agent session is doing device work.
-- An agent holds the device guard that `~/.agents/docs/mobile-devices.md` describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server).
+- The owner runs the steps, or an agent with the owner's yes, while no other agent session is doing device work.
+- Simlock has no lease active, its devices are shut down and its service is stopped, as [Android SDK and Xcode updates](./simlock.md#android-sdk-and-xcode-updates) describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server).
 
-A Mac with no SDK yet has no devices, so it needs neither the device guard nor a
-pause in other work.
+A Mac with no SDK yet has no devices, so it needs neither the Simlock steps nor
+a pause in other work.
 
 ## Check that Android Studio uses the same folder
 
@@ -211,7 +211,9 @@ adb kill-server
 ```
 
 Agents do not run this command. An agent that ran the update asks the owner to run
-it before the agent releases the device guard. The next `adb` command starts the new server.
+it before the agent starts Simlock again. The next `adb` command starts the new
+server. Simlock runs a separate adb server, which stops with its service once its
+devices are shut down.
 
 ## Go back to the earlier versions
 
@@ -261,7 +263,7 @@ in `sdk`, `sdk-before-update` and `sdk-updated`, and finish the moves by hand.
 
 Keep the copy until a virtual device has booted with the new emulator and the
 owner says the copy can go. On a Mac with no virtual device, the owner decides.
-An agent boots a device only under `~/.agents/docs/mobile-devices.md`. Then
+An agent gets a device only as `~/.agents/docs/mobile-devices.md` describes. Then
 remove the copy:
 
 ```sh
@@ -282,9 +284,11 @@ Replace `<home>` with the home directory:
 | `PATH` | `<home>/Library/Android/sdk/cmdline-tools/latest/bin:<home>/Library/Android/sdk/platform-tools:<home>/Library/Android/sdk/emulator:/usr/bin:/bin:/usr/sbin:/sbin` |
 
 The tool paths hold no version. The Java path holds the version that
-`config/dot_config/mise/config.toml.tmpl` pins, so change it when that pin
-changes. Do not use the `java/latest` link instead: it can point at another
-installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
+`config/dot_config/mise/config.toml.tmpl` pins. When that pin changes, change the
+version in this table, in the script under [Check the values](#check-the-values)
+and in `config/private_Library/private_LaunchAgents/com.callstack.simlock.worker.plist.tmpl`,
+the source of Simlock's service file. Do not use the `java/latest` link instead: it can point at
+another installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
 own. `sdkmanager` 24.0 and `android` need no Java.
 
 With this `PATH`, `android` is the copy inside the command-line tools, not
@@ -334,10 +338,8 @@ terminal and Android Studio cannot diverge. mise's directories come first on
 `PATH`, so `android` is mise's copy although the command-line tools contain one
 too. `ANDROID_SDK_ROOT` stays unset, because Google
 [deprecated it](https://developer.android.com/tools/variables).
-This procedure neither installs nor removes `cmdline-tools/24.0`. Keep it where it
-is installed, because the mobile device guide currently names it. A Mac set up
-from nothing does not have it, so it does not yet meet that guide's
-prerequisites.
+This procedure neither installs nor removes `cmdline-tools/24.0`. The mobile
+device guide no longer names it, and Simlock uses `cmdline-tools/latest`.
 
 Updates are run by hand, like Homebrew and mise updates, because applying
 configuration never installs packages.

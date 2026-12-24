@@ -54,8 +54,11 @@ startup on macOS removes even an owner-created link; Xcode first-launch cleanup
 can delete the linked device set. With the main path absent, startup can restore
 `XCTestDevices.agent-device-backup`. The deployed mobile-device guide requires a
 pre-start check on both paths, including dangling links and legacy backups,
-for Android work too. Stop for owner reconciliation and leave both untouched
-when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
+for Android work too, before an agent starts agent-device outside Simlock. Stop
+for owner reconciliation and leave both untouched when hazardous or uncertain.
+Do not add either path to chezmoi as a symlink. Simlock starts agent-device's
+daemon at login without that check, so the owner checks the folder once on each
+Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-on-a-mac).
 
 ## Deployed files
 
@@ -89,12 +92,21 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
-Both Macs also receive `~/.agents/docs/mobile-devices.md`, making one hundred
-common and macOS files and thirteen procedures on each. That shared guide owns simulator and emulator use on a
-Mac: the dedicated devices, the limit of one guarded device at a time and the use
-of other named devices. It is linked from both Macs’ indexes and agreements. Each
-Mac keeps its own local device records. Windows ignores the guide, preserving any unrelated file
-already at that path. Before first deployment on a Mac, follow the
+Both Macs also receive `~/.agents/docs/mobile-devices.md` and three files of
+[Simlock](./installation/simlock.md), the queue that shares simulators and
+emulators between agent sessions:
+
+- `~/.simlock/config.json`, its settings, in a private folder.
+- `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
+- `~/.config/simlock/daemon.mjs`, the start script that the service runs.
+
+With these four files, each Mac has one hundred and three common and macOS files
+and thirteen procedures. The shared guide owns simulator, emulator, phone and
+agent-device use on a Mac: the five devices reached through Simlock, waiting for
+one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
+link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
+the guide and the three files, preserving any unrelated file already at those
+paths. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses
@@ -139,8 +151,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-With these files, `axmb` has one hundred and seventeen managed files and `axpc`
-has one hundred and eleven, while `pbmb` stays at one hundred. The credential file beside the configuration,
+With these files, `axmb` has one hundred and twenty managed files and `axpc`
+has one hundred and eleven, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
@@ -175,11 +187,12 @@ the edit. [Windows setup](./setting-up-a-machine.md#windows) covers shell
 activation.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`,
-mise's global configuration. Both `axmb` and `pbmb` add `npm:agent-device` with
-`version = "latest"` and `node = "latest"`; the latter binds the CLI launcher to
-mise's Node separately from an application's Node. The tool workflow is in the
-deployed mobile-device guide; [mise tools](./installation/mise.md#agent-device-on-the-macs)
-owns installation and launcher verification. Both Macs also add `android-cli` at
+mise's global configuration. Both `axmb` and `pbmb` add `npm:agent-device` and
+`npm:simlock`, each with `version = "latest"` and `node = "latest"`; the latter
+binds the CLI launcher to mise's Node separately from an application's Node. The
+tool workflow is in the deployed mobile-device guide;
+[mise tools](./installation/mise.md#agent-device-and-simlock-on-the-macs) owns
+installation and launcher verification. Both Macs also add `android-cli` at
 `latest`, which the [Android SDK guide](./installation/android-sdk.md) uses to
 manage the SDK. The `.tmpl` suffix is what keeps mise from loading
 the deployment source while the owner edits inside `config/`: a copy named
@@ -234,7 +247,8 @@ The modifier manages these common preferences:
 | --- | --- |
 | Model and memory | `gpt-6.3-astra`, high reasoning and memories enabled. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
-| Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect a [mobile-device guard wait](../config/dot_agents/docs/mobile-devices.md#wait-for-the-device-guard). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
+| Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
+| agent-device address | `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL = "http://127.0.0.1:4701/v1/agent-device"`, only on Macs, which sends agent-device to [Simlock](./installation/simlock.md). Other keys of the table and of `set` stay local. Claude Code gets the same value from `env` in `~/.claude/settings.json`. It is not set in the zsh files, so the owner's terminal keeps driving local devices. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |

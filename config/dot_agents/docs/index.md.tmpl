@@ -90,15 +90,15 @@ Follow the route for live controls or recover only unanswered decisions:
 - [Check when waiting applies](./codex-questions.md#when-to-wait) and [keep a live question pending](./codex-questions.md#wait-in-the-current-turn).
 - [Recover lost controls or hand off unanswered decisions](./codex-questions.md#interruptions-and-handoff), retaining partial answers.
 {{ if or (eq .machine "axmb") (eq .machine "pbmb") }}
-## Dedicated mobile devices
+## Shared mobile devices
 
-Check prerequisites and ownership before acting, including during recovery:
+Read the guide before using `agent-device` or a mobile device:
 
-- [Check device prerequisites](./mobile-devices.md#discover-prerequisites).
-- [Guard native work](./mobile-devices.md#guard-native-work).
-- [Wait for the device guard](./mobile-devices.md#wait-for-the-device-guard).
-- [Check every daemon startup](./mobile-devices.md#check-every-daemon-startup).
-- [Claim and operate a device](./mobile-devices.md#claim-launch-and-operate-with-the-cli) from current UI evidence.
-- [Recover after an interruption](./mobile-devices.md#recover-after-an-interruption) with retained ownership evidence. Stop when ownership is uncertain.
-- [Clean up an active session](./mobile-devices.md#recover-and-clean-up).
+- [Pick a target](./mobile-devices.md#targets) and [name the session](./mobile-devices.md#name-your-session).
+- [Lease, check and give back a device](./mobile-devices.md#one-use).
+- [Wait for a device](./mobile-devices.md#waiting-for-a-device) in the queue.
+- [Recover from errors](./mobile-devices.md#errors-and-recovery), including [a stopped service](./mobile-devices.md#when-the-service-is-down).
+- [Set up an app](./mobile-devices.md#app-work).
+- [Use only the allowed Simlock commands](./mobile-devices.md#simlock-commands).
+- [Use a phone or another target outside Simlock](./mobile-devices.md#outside-simlock).
 {{ end -}}

@@ -59,6 +59,9 @@
   "env": {
     "CLAUDE_CODE_ENABLE_TASKS": "0",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
+{{- if or (eq .machine "axmb") (eq .machine "pbmb") }}
+    "AGENT_DEVICE_DAEMON_BASE_URL": "http://127.0.0.1:4701/v1/agent-device",
+{{- end }}
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/tui-panes
 {{- if or (eq .machine "axmb") (eq .machine "axpc") }}{{ ternary ";" ":" (eq .chezmoi.os "windows") }}~/.claude/mods/agent-usage{{ end }}"
 {{- if or (eq .machine "axmb") (eq .machine "axpc") }},

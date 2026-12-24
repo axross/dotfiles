@@ -38,8 +38,10 @@ change, under [post-merge application](../contributing/post-merge-application.md
 
 [Start the private Codex procedure through the backup step](#privately-preview-codex-configuration) before any real
 preview. After initialization, run `chezmoi managed` and compare its paths with
-the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
-then [Compare immediately before apply](#compare-immediately-before-apply).
+the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
+On a Mac, when the preview adds Simlock's files, do
+[the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
+Then follow [Compare immediately before apply](#compare-immediately-before-apply).
 Run `chezmoi apply` once in the private terminal, then follow
 [Verify before resuming writers](#verify-before-resuming-writers).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
@@ -262,6 +264,7 @@ codex="$HOME/.codex/config.toml"
 public='
 model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
+shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line
@@ -336,6 +339,7 @@ On `axpc`, in PowerShell 7.5 or later, with the same list:
     $public = -split @'
 model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
+shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
 tui.theme tui.status_line_use_colors tui.status_line
