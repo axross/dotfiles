@@ -30,8 +30,9 @@ versions.
 
 The service starts at login and restarts after a crash, not after a normal stop.
 It reaches mise's tools through their `latest` links, so an update needs no edit
-to these files. An apply only places them: it installs, downloads and starts
-nothing. No file here holds the Simlock token.
+to these files. The one exception is the Java version that mise pins, which the
+service file also names. An apply only places the files: it installs, downloads
+and starts nothing. No file here holds the Simlock token.
 
 The address is in the agents' own settings only, so the owner's terminal still
 drives local devices with agent-device.
@@ -42,7 +43,8 @@ service file with paths that hold versions, and `uninstall` deletes it.
 ## Set up a Mac
 
 Do this at a time when no session uses a device. The Mac needs the Android SDK
-with its latest command-line tools under `cmdline-tools/latest`.
+with its latest command-line tools under `cmdline-tools/latest`, which
+[Android SDK](./android-sdk.md) installs.
 
 1. Check that `~/.simlock` does not exist yet, that
    `~/Library/Developer/XCTestDevices` is a real directory and not a link, and
@@ -123,8 +125,11 @@ lease active.
 2. Shut down Simlock's devices with `simlock nuke`. Without `--delete-devices` it
    releases leases and shuts running devices down, and deletes nothing. It asks
    for confirmation; `--yes` answers without a terminal.
-3. Run `simlock daemon stop`, update, then `simlock daemon start`.
-4. [Prepare the models](#prepare-the-models) again.
+3. Run `simlock daemon stop`.
+4. Update. For the Android SDK, follow [Android SDK](./android-sdk.md) through its
+   last check and the restart of the adb server.
+5. Run `simlock daemon start`.
+6. [Prepare the models](#prepare-the-models) again.
 
 ## Remove Simlock
 

@@ -46,6 +46,14 @@ not keep the variable. In the commands below, replace each word in capitals:
 export AGENT_DEVICE_SESSION=YOUR_NAME
 ```
 
+## Codex runs these commands outside its sandbox
+
+In Codex, run every `simlock` and `agent-device` command with escalated
+permissions from the first call. The sandbox blocks the connection to the local
+service, and `simlock daemon status` then prints `Daemon stopped` although the
+service runs. Only a result from outside the sandbox counts. If the escalation is
+refused, stop and report that.
+
 ## One use
 
 Keep one use short: at most 15 minutes from when `open` returns. Split longer
@@ -57,7 +65,9 @@ minutes, so finish builds and other preparation before step 4.
    `expo run:ios`.
 2. Check the service: `simlock daemon status`. See
    [When the service is down](#when-the-service-is-down).
-3. Connect to Simlock. The profile holds a token; do not print or copy it.
+3. Connect to Simlock. The profile holds a token; do not print or copy it. Add
+   `--force` if this session's last use was on the other platform, because the
+   old connection stays bound to it.
 
    ```bash
    agent-device connect --remote-config ~/.simlock/agent-device-profile.json
@@ -137,7 +147,8 @@ on iOS, if you still hold the device, run `agent-device open APP_ID` again.
 Never start the daemon. The service starts at login and restarts after a crash,
 so a stopped daemon was mostly stopped on purpose, for example for an update.
 Run `simlock daemon status` before any other `simlock` command, because the
-others start a stopped daemon. If it does not show a running daemon, stop,
+others start a stopped daemon. In Codex, first make sure that it ran
+[outside the sandbox](#codex-runs-these-commands-outside-its-sandbox). If it does not show a running daemon, stop,
 report it and point to `~/.simlock/daemon.log`.
 
 ## App work
@@ -199,7 +210,9 @@ first, every time.
 
 3. Ask before using a device that is already running.
 4. Record a setting before you change it, and restore it.
-5. Shut down only what this run started.
+5. Run `agent-device close` in the same form as step 2, also after a failure. It
+   restores the keyboard that agent-device changes on an Android emulator.
+6. Shut down only what this run started.
 
 ## Always
 
