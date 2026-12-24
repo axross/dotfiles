@@ -315,10 +315,8 @@ The header lines show these kinds of change:
 
 ### When the target checkout copy counts
 
-A merge keeps the target's content of a file that the pull request does not
-change, so that copy is reviewed content under a
-[recorded exception](../../governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content).
-Choose the source by path:
+Choose the source by path, under the
+[recorded exception](../../governance/skill-exceptions/claude-ci-review-arrangements.md#target-checkout-content-as-reviewed-content):
 
 - For a path that the head diff lists, other than with a mode change alone, use
   the diff.
@@ -329,11 +327,10 @@ Choose the source by path:
   the head diff lists the link, take its target from there.
 
 The copy does not count when the target renamed a file that the pull request
-edits. A merge applies the edit under the new name. The head diff shows the edit
-under the old name, and the checkout copy under the new name does not contain
-it. The sign is a path that the head diff changes, with neither `new file mode`
-nor `deleted file mode`, and that the checkout lacks: the target renamed or
-deleted it. Report a gap if a check depends on the copy under a new name.
+edits. The sign is a path that the head diff changes, with neither
+`new file mode` nor `deleted file mode`, and that the checkout lacks: the target
+renamed or deleted it. Report a gap if a check depends on the copy under a new
+name.
 
 The Action's `.claude-pr/` directory is a copy of this checkout's configuration
 paths. It holds target content, not head content, although the Action's log

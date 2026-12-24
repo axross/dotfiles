@@ -156,7 +156,6 @@ run_case audit pass '.'
 RESTORED_SHA=3333333333333333333333333333333333333333
 run_case audit fail '.'
 
-# the head step runs against a local fixture whose target moved past the merge base.
 remote="$scratch/remote/axross/dotfiles.git"
 remote_url="file://$scratch/remote"
 # native git on Windows needs a drive path in a file URL.
@@ -217,7 +216,6 @@ printf 'target checkout\n' > "$scratch/workspace/edit.txt"
 snapshot() { (cd "$scratch/workspace" && find . | sort && find . -type f -exec cksum {} + | sort); }
 snapshot > "$scratch/workspace.before"
 
-# credential sources a fetch could read, each carrying the same marker.
 printf '[credential]\n\thelper = "!f() { echo username=fixture; echo password=seeded-credential; }; f"\n' > "$scratch/user-home/.gitconfig"
 cp "$scratch/user-home/.gitconfig" "$scratch/user-home/git/config"
 printf 'machine github.com login fixture password seeded-credential\n' > "$scratch/user-home/.netrc"
