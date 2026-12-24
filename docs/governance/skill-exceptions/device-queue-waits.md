@@ -1,7 +1,7 @@
 ---
 type: "Policy"
 title: "Waiting in the Simlock device queue"
-description: "The temporary exception that lets a session queue for a held mobile device, and in two cases wait inside the turn, the two Loop Engineering rules it departs from, its limits and when to remove it."
+description: "The temporary exception that lets a session queue for a held mobile device, and in two cases wait inside the turn, the change-loop rules it departs from, its limits and when to remove it."
 ---
 
 # Waiting in the Simlock device queue
@@ -12,7 +12,7 @@ The guide states the same limits for every other repository that uses it, becaus
 
 ## Rules departed from
 
-Both belong to Loop Engineering. The following table quotes them from the project copy:
+Both rules in the following table belong to Loop Engineering. It quotes them from the project copy:
 
 | Rule | What it says | What the exception covers |
 | --- | --- | --- |
@@ -21,11 +21,27 @@ Both belong to Loop Engineering. The following table quotes them from the projec
 
 The project lockfile records Loop Engineering from `axross/skills` at
 `864b6e64850530246ef8f2338df34abc8a9094bc`, computed hash
-`d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`. The global
-set, as [`config/.skill-locks/`](../../../config/.skill-locks/axmb.json) records
-it for the Macs, holds commit `94f93a49fccd6c70dbaa663401031c0f05017b4f`, skill
-folder hash `20d473837a709f582fac8b0282f45242f0f538d1`. Both revisions state the
-two rules.
+`d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`.
+
+The global set holds Loop Engineering's successor, `goal-driven-development`, as
+[`config/.skill-locks/`](../../../config/.skill-locks/axmb.json) records it for
+the Macs: commit `1d021a20a58eed1762129cac9a7909d430c1d83b`, skill folder hash
+`505b27d815a10ccff36069b1d7244f43c03c5504`. It still conflicts with the wait, and
+the exception covers these sentences too:
+
+- Its execution reference, under "Shared devices, apps and ports", says: "If
+  another actor holds it, leave it untouched and report the block or ask the
+  human." The exception covers only queueing in place of reporting the block.
+  Leaving the held device untouched stays in force.
+- The same section says: "Never watch for availability or break even an apparently
+  abandoned claim on your own." The exception covers only the watching. The ban on
+  breaking a claim stays in force.
+- Its skill body, under "Which results can you wait for?", says: "Never poll or
+  schedule substitutes."
+- Its waiting reference, under "Which event can arrive?", says: "Use an authorized
+  subscription covering the result. Without one, report pending work and how to
+  resume." The exception covers this sentence only for Codex and for a subagent's
+  one attempt.
 
 ## What is allowed instead
 

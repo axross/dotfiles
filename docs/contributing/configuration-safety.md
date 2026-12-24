@@ -82,7 +82,9 @@ sets](../../docs/contributing/ai-agents/skill-sets.md) owns both sets.
   application-specific skills, so it overlaps the global set; read the project copy by path as [Response
   Approach](../../AGENTS.md#response-approach) requires.
 - MUST record the current machine's CLI-written global lockfile as a whole generated file after a global add, update or
-  remove, and deliver it in the run's pull request. Preserve competing changes before selecting output. For a lockfile
+  remove that changes what it records, and deliver it in the run's pull request. A restore or a
+  [switch](./ai-agents/install-skills.md#switch-a-machines-global-skills) reproduces the committed record and is not
+  recorded again. Preserve competing changes before selecting output. For a lockfile
   from another machine, follow [Collect another machine's CLI output](./ai-agents/install-skills.md#collect-another-machines-cli-output), including
   its remote-collection limits and separate authorization requirement.
 - MUST deliver project bodies, links and `skills-lock.json` together in one change.

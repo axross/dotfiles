@@ -41,7 +41,16 @@ preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
+
+Except on first setup, next run the comparison in [Switch a machine's global
+skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
+even if there is nothing to pull. When it finds a skill to install or remove, a
+single apply is not enough: the steps of the switch take the place of `chezmoi
+apply` below.
+
 Then follow [Compare immediately before apply](#compare-immediately-before-apply).
+In a switch, do so immediately before the apply in its step 3.
+
 Run `chezmoi apply` once in the private terminal, then follow
 [Verify before resuming writers](#verify-before-resuming-writers).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
@@ -201,10 +210,14 @@ On changed presence or content, investigate the writer and repeat
 [Snapshot and preview](#snapshot-and-preview). With unchanged input, return
 to the caller's apply command and execute it exactly once, with writers paused.
 Do not restart the calling procedure or run another apply from this section.
+In a [switch of the global
+skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
+that command is the apply of step 3, and step 5's apply of the lockfile alone
+belongs to the switch.
 
 ### Verify before resuming writers
 
-After the caller's single apply, keep writers paused and run these checks in
+After the caller's single apply, or its switch, keep writers paused and run these checks in
 the same private local terminal, one command at a time:
 
 1. Run `chezmoi verify`, then `chezmoi diff`, keeping errors local. Expect

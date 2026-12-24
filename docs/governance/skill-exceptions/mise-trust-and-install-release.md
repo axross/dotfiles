@@ -26,7 +26,7 @@ The release carve-out sits in the last guideline of Scoped Operation Grants:
 
 > Nor is releasing created resources the run state records as this run's, under Release a Finished Change's conditions, which are their own warrant; that carve-out does not reach merge, remote-branch deletion, artifact release or deployment, an unrecorded or unverified resource, or discarding changes.
 
-The project copy at the revision below and the personal copy that Claude Code prefers, at `94f93a4` in the machine lockfiles under [`config/.skill-locks/`](../../../config/.skill-locks/axmb.json), carry the same text for each quotation above. Their Scoped Operation Grants sections differ elsewhere.
+The quotations are from the project copy at the revision below. The global set holds no copy of Loop Engineering: the [machine agreement](../../../config/dot_agents/AGENTS.md.tmpl) has a session here follow this repository's linked copy instead of the global `goal-driven-development`, never beside it.
 
 **Departure.** A run that works in a disposable directory records the mise trust it granted and the tool versions its installs newly added, as [Record and release mise resources](../../contributing/mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded) sets out, and releases them at its Release entry:
 

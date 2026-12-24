@@ -10,4 +10,4 @@ with explicit commands after inspecting the applied files.
 - [Android SDK](./android-sdk.md) — install, update or restore the command-line tools, platform tools and emulator that the Macs share with Android Studio, and give a background service its values.
 - [Simlock on the Macs](./simlock.md) — check a Mac before the first apply, then set up, load, reload, prepare, update and remove the device queue that agent sessions share.
 - [Updating packages](./updating.md) — update packages or tools after setup.
-- [Restoring global skills](../contributing/ai-agents/install-skills.md#restore-global-skills) — install the selected machine's skill set and record CLI output.
+- [Restoring global skills](../contributing/ai-agents/install-skills.md#restore-global-skills) — install the skills that the machine's lockfile records, at their recorded commits.

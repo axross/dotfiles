@@ -157,14 +157,19 @@ maintainer. It stops at least:
   `origin/main`
 - before the update, on drift, apart from that machine's global lockfile when it
   is byte-identical to the merged source, and from the Codex config as that
-  procedure allows
+  procedure allows. There is one further exception: in a run whose confirmation
+  names the skill effects, a home global lockfile that the [interrupted-switch
+  rule](../contributing/ai-agents/install-skills.md#resume-an-interrupted-switch)
+  expects does not stop it
 - before the apply, on a change that the confirmed commits do not explain
 
 A cloud session, including a Codex cloud session, cannot reach the
 machines. It, like a session in a second clone, applies nothing and hands every
 affected machine to the maintainer. The effect covers only the configuration
-application that page describes; package installation and skill installation stay
-explicit commands outside it.
+application that page describes; package installation stays an explicit command
+outside it. Installing or removing a skill, replacing the global lockfile and
+starting an agent session on a machine to check loading need a confirmation that
+names them for that machine; without it they are outside this grant.
 
 The grant is standing: it holds across runs, sessions, and executors until the
 maintainer amends or removes this section, and no run's own end expires it.

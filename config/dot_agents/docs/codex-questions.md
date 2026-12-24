@@ -10,9 +10,9 @@ Ending a turn can close the question controls before the human answers.
 Keep the turn open when the project and host allow it. A client may still
 close its controls.
 
-Professional Behavior at `~/.agents/skills/professional-behavior/SKILL.md`,
+Adaptive Communication at `~/.agents/skills/adaptive-communication/SKILL.md`,
 section "Asking the Human", owns how to ask and deliver questions. Its installed
-reference is `~/.agents/skills/professional-behavior/references/asking-the-human.md`.
+reference is `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
 If the project requires ending the turn for a human wait, hand off unless it
 explicitly permits an exception.
 

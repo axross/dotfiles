@@ -20,7 +20,7 @@ use the selected machine's scratch render.
 Check skill-set overlap with the selected generated global lockfile and the
 project lockfile, `skills-lock.json`. For checkout-only checks, use the applicable
 recorded global lockfiles under `config/.skill-locks/` without rendering.
-Nine skills are in both sets by design;
+Four skills are in both sets by design;
 see [Skill sets](../ai-agents/skill-sets.md). Inspect installed global skills
 only after explicit CLI installation. Verify `SKILL.md` and Claude's links or
 junctions, honoring `CLAUDE_CONFIG_DIR` and the actual CLI lockfile path. Check

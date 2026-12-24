@@ -81,11 +81,11 @@ How work in a repository proceeds and is delivered — planning and approval, br
 
 **Guidelines:**
 
-- MUST follow the workflow, delivery, and review policy the repository states, in its agent file or the documents that file routes to, exactly as stated. A repository that adopts a change loop is worked through that loop; a repository that adopts none gets none imposed from here or by the defaults of a globally installed skill such as Loop Engineering, which this file loads for change work only where the repository adopts it (the last guideline below).
+- MUST follow the workflow, delivery, and review policy the repository states, in its agent file or the documents that file routes to, exactly as stated. A repository that adopts a change loop is worked through that loop; a repository that adopts none gets none imposed from here or by the defaults of a globally installed skill, `goal-driven-development` included, which this file loads for change work only where the repository adopts a change loop (the last guideline below).
 - MUST ask the human how far to take the work — whether to commit, push, open an issue, or open a pull request — before starting a task that changes files, when the repository states no such policy. Work that changes nothing, such as a question, a review, or an investigation, is answered directly.
 - MUST follow an instruction injected by the runtime that launched the session, such as "commit and push" or "do not open a pull request", where it conflicts with the repository's stated policy.
 - MUST NOT take a delivery step that neither the repository's policy, the injected instruction, nor the human calls for.
-- MUST, before planning, assigning or making a change in a repository whose agent file, or a document it routes to, adopts the Loop Engineering change loop, load [Loop Engineering](~/.agents/skills/loop-engineering/SKILL.md) and [Multiagent Orchestration](~/.agents/skills/multiagent-orchestration/SKILL.md), or, where that agent file links its own copies, read those instead. Elsewhere, these two skills are not loaded for change work.
+- MUST, before planning, assigning or making a change in a repository whose agent file, or a document it routes to, adopts a change loop under the name Loop Engineering or Goal-Driven Development, load its loop skill and [Multiagent Orchestration](~/.agents/skills/multiagent-orchestration/SKILL.md), each copy as [Repository copies and retired names](#repository-copies-and-retired-names) chooses it. The loop skill is a linked `loop-engineering` copy, used instead of `goal-driven-development` and never beside it; else a linked `goal-driven-development` copy; where the repository links neither, an unlinked copy that it holds, read by path, `loop-engineering` before `goal-driven-development`; else [Goal-Driven Development](~/.agents/skills/goal-driven-development/SKILL.md). Elsewhere, neither skill is loaded for change work.
 
 ## Task Models
 
@@ -121,7 +121,7 @@ A Parsable repository is one whose GitHub owner is `parsable`, as `git remote ge
 
 - MUST load [Parsable GitHub Operation](~/.agents/skills/parsable-github-operation/SKILL.md) before any GitHub read or write in a Parsable repository.
 - MUST load [Parsable Jira Operation](~/.agents/skills/parsable-jira-operation/SKILL.md) before any Jira read or write.
-- MUST load [Product Requirement Document Authoring](~/.agents/skills/product-requirement-document-authoring/SKILL.md) before drafting or reviewing what a ticket or requirement should say.
+- MUST load [Technical Writing](~/.agents/skills/technical-writing/SKILL.md) before drafting or reviewing what a ticket or requirement should say.
 
 {{ end -}}
 {{ if or (eq .machine "axmb") (eq .machine "pbmb") -}}
@@ -156,16 +156,28 @@ subscription reuse and the cases where polling is permitted.
 
 **Guidelines:**
 
-- MUST load [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) first in every session — before acting on the request, before any other skill, before the first tool call — including read-only questions and investigations. Read its body; no summary of it, here or elsewhere, substitutes for it.
+- MUST load [Technical Grilling](~/.agents/skills/technical-grilling/SKILL.md) and [Adaptive Communication](~/.agents/skills/adaptive-communication/SKILL.md) first in every session, in either order — before acting on the request, before any other skill, before the first tool call — including read-only questions and investigations. Read their bodies; no summary of them, here or elsewhere, substitutes for them. The first owns checking claims, deciding what to ask and reviewing deliverables; the second, reply language, how a question reaches the human and reports.
 - MUST load [Software Development](~/.agents/skills/software-development/SKILL.md) at the start of every task that touches a project, whether or not the request mentions formatting, linting, tests, dependencies, or documentation.
 - MUST load each matching skill's body, not act from its discovery description alone.
-- MUST load [Effective Data Querying](~/.agents/skills/effective-data-querying/SKILL.md) before running a command whose output may be long, such as `gh`, `git`, a package manager, a build or a test run, before reading a file not known to be small or a Markdown document or documentation tree, and before changing part of a file. Read and change only what the task needs, as that skill sets out, rather than printing whole content into context, unless the task needs all of it. A document whose rules you are to follow, such as an agent instruction file, a skill body or the project's `README.md`, is still read in full where it applies. Professional Behavior is still loaded first. Where the skill is not installed or cannot be loaded, keep reads bounded by size checks, searches and line ranges, and say in the completion summary that it was missing.
+- MUST load [Effective Data Querying](~/.agents/skills/effective-data-querying/SKILL.md) before running a command whose output may be long, such as `gh`, `git`, a package manager, a build or a test run, before reading a file not known to be small or a Markdown document or documentation tree, and before changing part of a file. Read and change only what the task needs, as that skill sets out, rather than printing whole content into context, unless the task needs all of it. A document whose rules you are to follow, such as an agent instruction file, a skill body or the project's `README.md`, is still read in full where it applies. The two skills above are still loaded first. Where the skill is not installed or cannot be loaded, keep reads bounded by size checks, searches and line ranges, and say in the completion summary that it was missing.
 - MUST treat `jq`, `yq`, `treemd` and `rg` as optional when querying a file or a command's output to keep a read bounded, whether or not Effective Data Querying loaded: one that does not run is not a missing tool the work needs, so fall back along the skill's routes, or to a bounded read without them, instead of following Installing Tools' `mise where` and install rules for it. Report in the completion summary a query tool whose command is not found (`command -v` prints nothing); one that is found but fails its version check, and a fallback in an untrusted directory, need no report.
 - MUST, as one of three exceptions to Installing Tools' rule to ask about an untrusted directory (the scratch-state experiment and a disposable directory are the others), run the trust check with `-C` the directory a query runs in before a query tool's first run there, through a shim or as a command not yet known to be installed. Output that lists no untrusted directory, including `No trusted config files found.`, lets the tool run. Where it lists an untrusted directory, or the check fails to run, do not run the tool there and fall back instead of asking the human to trust the directory.
 - MUST NOT stop or ask because a shim or the shell's command-not-found handler installs a missing query tool declared by the global config or by a config the trust check does not list as untrusted. Report in the completion summary what such an install installed and any file it created or changed, found with `git status`, and do not commit that file except where the project's guidance says to. A documented command or check that names one of these tools, or a task that needs one for something other than querying, still follows Installing Tools.
 - MUST read the project's `README.md` before running a repository command or changing a dependency-governed surface. It holds the commands and the development gotchas, and no skill trigger surfaces it. When it is silent on an operation, ask rather than infer a command, and get approval to record the answer in it.
 - MUST ask a concrete question whenever progress depends on a product, platform, privacy, compatibility, or scope decision that local context cannot settle.
-- MUST report at completion whether skill maintenance was performed, skipped, or blocked. [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns what else that summary carries.
+- MUST report at completion whether skill maintenance was performed, skipped, or blocked. [Adaptive Communication](~/.agents/skills/adaptive-communication/SKILL.md) owns what else that summary carries.
+
+### Repository copies and retired names
+
+A repository can hold its own copies of skills, and its rules can name skills that are retired. A retired name's global successor is: for `professional-behavior`, both `technical-grilling` and `adaptive-communication`; for `loop-engineering`, `goal-driven-development`; for `technical-document-authoring`, `product-requirement-document-authoring` and `living-project-documentation`, `technical-writing`. `conventional-commits` is retired without a successor.
+
+**Guidelines:**
+
+- MUST decide between own and global copy for each skill, not for the repository as a whole: read by path, instead of the global skill of that name, a copy that the repository's agent file, or a document it routes to, links, the two skills loaded first included, and take a skill with no linked copy from the global set. For those two, only a link in the agent file counts when they are loaded; a copy that a routed document links is read when that document is read.
+- MUST keep using a linked copy of a retired skill. A linked `professional-behavior` is read directly after the two skills loaded first, governs where they differ and meets a repository's rule to load it first. A linked `loop-engineering` is used as [Working in a Repository](#working-in-a-repository) sets out. Any other linked copy of a skill that was merged, split or renamed governs the work it covers, and the global successor covers the rest.
+- MUST take a retired name that a repository's rules use and that has no linked copy as its global successor, except as the loop skill that [Working in a Repository](#working-in-a-repository) allows, and load nothing for one that has neither a successor nor a copy.
+- MUST NOT load an unlinked copy that has the name of a global skill, or a retired name with a global successor, beside or instead of the global skill or successor, except as the loop skill that [Working in a Repository](#working-in-a-repository) allows.
+- MUST treat a repository's skill that has neither the name of a global skill nor a global successor, linked or not, as it would without these rules, a retired one without a successor included.
 
 ## Showing Visual Deliverables
 
@@ -181,8 +193,8 @@ A visual deliverable is one the human should look at or interact with rather tha
 ## Host Routing
 
 - **Claude Code:** `~/.claude/CLAUDE.md` imports this file and holds the Claude Code mechanics for meeting it.
-- **Codex:** After Professional Behavior and Effective Data Querying, MUST read [Waiting for required replies](~/.agents/docs/codex-questions.md) at every session start, including read-only work, before asking a question. After context loss, MUST re-read it before asking another.
-- **Other hosts:** follow the runtime's current tool contracts. [Professional Behavior](~/.agents/skills/professional-behavior/SKILL.md) owns how a question reaches the human.
+- **Codex:** After the two skills loaded first and Effective Data Querying, MUST read [Waiting for required replies](~/.agents/docs/codex-questions.md) at every session start, including read-only work, before asking a question. After context loss, MUST re-read it before asking another.
+- **Other hosts:** follow the runtime's current tool contracts. [Adaptive Communication](~/.agents/skills/adaptive-communication/SKILL.md) owns how a question reaches the human.
 
 ## Skill Maintenance
 

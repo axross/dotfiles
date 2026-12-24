@@ -72,7 +72,7 @@ setup, or to apply only a local source edit, skip to step 3:
 
    On a working branch, the diff mixes that branch's unmerged edits with edits made at home, and you cannot tell them apart. If you want to keep edits made at home, [bring them into the checkout](#bring-machine-changes-back-into-dotfiles) and commit them before pulling.
 
-   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ. In its commands, use `origin/main` in place of the commit, after `chezmoi git -- fetch`.
+   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote, including one that an interrupted [switch of the global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills) left; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ. In its commands, use `origin/main` in place of the commit, after `chezmoi git -- fetch`.
 
    If `XDG_STATE_HOME` is set and you changed global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile). Changes to that file do not appear in `chezmoi diff`.
 
@@ -90,9 +90,10 @@ setup, or to apply only a local source edit, skip to step 3:
    chezmoi git -- switch main
    ```
 
-   Pull the changes:
+   Note the commit that the first command prints, because [going back from a failed switch of the global skills](./docs/contributing/ai-agents/install-skills.md#go-back) needs it. Then pull the changes:
 
    ```sh
+   chezmoi git -- rev-parse HEAD
    chezmoi git -- pull --ff-only
    ```
 
@@ -111,6 +112,16 @@ setup, or to apply only a local source edit, skip to step 3:
    [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
 
 4. **Apply and verify.**
+
+   Except on first setup, first compare the installed skills with those recorded
+   at the commit you are applying, also when there was nothing to pull. Follow
+   [Switch a machine's global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills):
+   define its commands and run the comparison. When it lists a skill to install
+   or remove, use its steps 2 to 6 in place of the apply below, comparing the
+   destination immediately before the apply in its step 3. When it reports only
+   that the lockfile's bytes differ, run its step 5 before the apply below.
+   Installing or removing skills does not reach sessions that are already
+   running, so restart them afterwards.
 
    Once the preview matches what you want,
    [compare the destination immediately before apply](./docs/installation/install-command.md#compare-immediately-before-apply).
@@ -156,7 +167,7 @@ Neither phase applies configuration. Work through these steps:
    | A new file you want to manage | After checking that its contents belong in this public repository, run `chezmoi add` with its path, and limit a machine-specific file's targets in `config/.chezmoiignore`. Update the deployment inventory and every place that quotes the managed-file counts, as [Placing a documentation change](./docs/contributing/documentation.md#a-document-is-corrected-by-the-change-that-made-it-wrong) lists them. |
    | A PowerShell profile on Windows | Make the change in `config/.powershell/profile.ps1`, which both profiles include. `chezmoi edit` of a profile opens only its one-line include template, and `re-add` skips templates. Check the result with `chezmoi diff`. |
    | Codex preferences or local state | Edit the shared modifier templates for public preferences; keep integrations and approvals local. Never add or re-add the live TOML. Follow [the Codex editing guide](./docs/installation/install-command.md#edit-codex-configuration). |
-   | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file. |
+   | The global skill lockfile | Follow [Record a global lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile) to copy the CLI-generated JSON into the current machine's source file, then commit it on a working branch before the next step, which compares the installed skills with the committed record. |
 
    If both versions contain edits you want, use `chezmoi edit` to combine them in the source, then preview again.
 

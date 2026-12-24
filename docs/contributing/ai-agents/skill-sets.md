@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Skill sets"
-description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the nine skills in both and which copy a host selects."
+description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects."
 ---
 
 # Skill sets
@@ -69,28 +69,36 @@ hook, monthly budget and provisioning scripts here.
 | `axross/secret-skills` | Private | All machines |
 | `axross/parsable-skills` | Private | `pbmb` |
 
-The recorded global sets currently contain eleven skills on `axmb`, eleven on
-`axpc` and thirteen on `pbmb`. `effective-data-querying` was added on `axmb` on
-2026-12-14 and on `pbmb` and `axpc` on 2026-12-15. The lockfiles hold the
-authoritative names. Installing from upstream without a revision selector takes
-its current content, so the CLI can update the generated lockfile during
-restoration. The project set's bodies and lockfile are already included in a
+The recorded global sets currently contain ten skills on `axmb`, ten on `axpc`
+and twelve on `pbmb`. Every machine holds these nine from `axross/skills`:
+
+- `adaptive-communication`, `technical-grilling`, `technical-writing`
+- `agent-skill-authoring`, `agent-skill-management`
+- `effective-data-querying`, `goal-driven-development`
+- `multiagent-orchestration`, `software-development`
+
+The maintainer chose them on 2026-12-23, in
+[axross/dotfiles#115](https://github.com/axross/dotfiles/issues/115). The
+lockfiles hold the authoritative names, and each entry records the commit it was
+installed from, one release commit for these nine. Restoring installs that
+commit again, and [a later refresh](./install-skills.md#update-skills) installs a
+newly named one. The project set's bodies and lockfile are already included in a
 normal clone.
 
-As of 2026-12-15, `loop-engineering` and `multiagent-orchestration` are global
-so the machine agreement can route a repository that adopts the Loop
-Engineering change loop to them. They are not loaded for change work in a
-repository that adopts no such loop, and a globally installed skill's defaults
-impose no loop there. The global copies come from upstream HEAD and can differ
-from the project copies `AGENTS.md` links.
+`goal-driven-development` and `multiagent-orchestration` are global so the
+machine agreement can route a repository that adopts a change loop to them where
+it links no copy of its own. They are not loaded for change work in a repository
+that adopts no such loop, and a globally installed skill's defaults impose no
+loop there.
 
 ## Skills in both sets
 
-Nine skills are in both the global set and the project set:
-`agent-skill-authoring`, `agent-skill-management`, `conventional-commits`,
-`loop-engineering`, `multiagent-orchestration`,
-`product-requirement-document-authoring`, `professional-behavior`,
-`software-development` and `technical-document-authoring`.
+Four skills are in both the global set and the project set:
+`agent-skill-authoring`, `agent-skill-management`, `multiagent-orchestration` and
+`software-development`. The other project skills that the global set once held
+have a successor there under another name, or none. The machine agreement's
+[repository copies and retired names](../../../config/dot_agents/AGENTS.md.tmpl)
+rules say which of the two a session reads.
 
 **Guidelines:**
 
