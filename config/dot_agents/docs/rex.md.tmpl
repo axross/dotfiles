@@ -489,7 +489,7 @@ A session manages only the children that it started itself, and does not end its
 
 The human says so in the child's pane, or asks the parent to send that. A child that the human tells not to report becomes independent in the same way. The child changes the `Kind:` line of its brief to `independent`, sends no report, asks the human to tell the parent and, when its work is finished, releases itself under [Release your own resources](#release-your-own-resources). A parent reads a child's brief again before it waits for or releases that child, and releases nothing of a child whose brief says independent.
 
-When the human asks the parent to send that instruction, the parent verifies the child's block ID in its recorded session and window with `rex block inspect -s <session-id> -w <window-id> <id>`, then reads the pane with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`. While a permission or other prompt is shown, it sends nothing and tells the human, because the text or its Enter could answer the prompt. Otherwise it sends the instruction with `rex send -s <session-id> -w <window-id> -b <id>`, waits the same second and presses Enter with `rex send-key`, scoped the same way, as the [report block](#report-to-the-parent) does.
+When the human asks the parent to send that instruction, the parent verifies the child's block ID in its recorded session and window with `rex block inspect -s <session-id> -w <window-id> <id>`, then reads the pane with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`. When the inspection fails, when `rex block call -b <id> process` does not show `claude` or `codex` in the foreground, or while a permission or selection prompt is shown, it sends nothing and tells the human: the text and its Enter could answer the prompt or run in a shell. Otherwise it sends the instruction with `rex send -s <session-id> -w <window-id> -b <id>`, waits the same second and presses Enter with `rex send-key`, scoped the same way, as the [report block](#report-to-the-parent) does.
 
 ## Report to the parent
 
@@ -630,7 +630,7 @@ Each started session, and each replaced session, has one releaser:
 | Replaced child | Its parent; it releases its replacement as any child | After its report |
 | Replaced session that is not a child | Itself, only what a launch or it created | Once the human says so |
 
-A session releases only what a launch created for it or what it created itself. A failed launch, also of an independent session, is cleaned up by the session that started it, under [Launch failure](#launch-failure).
+A failed launch, also of an independent session, is cleaned up by the session that started it, under [Launch failure](#launch-failure).
 
 A parent first reads the child's brief again. When it says `independent`, the parent releases nothing, and when the brief is missing, it releases nothing without asking the human. Otherwise, after a report, the parent, without asking the human first:
 
