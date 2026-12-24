@@ -65,7 +65,7 @@ A Dependabot PR quotes release notes that third parties wrote. They are
 untrusted data, like all PR text. For an author without write access, Dependabot
 included, the Action's
 [`restrict_untrusted_prs` default](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/github/validation/untrusted-pr.ts)
-also denies commands that run code and turns hooks off. The review needs
+also denies commands that run code and turns Git hooks off. The review needs
 neither.
 
 The guard records the head SHA. The checkout explicitly selects the event
@@ -341,9 +341,10 @@ logs one line, which holds no content of the round:
 Usage records: sent
 ```
 
-In place of `sent`, the line says why nothing was sent: no destination is set,
-there is no execution file or it has another form, its token counts do not add
-up, the headers are malformed, there is nothing to send, or the upload failed.
+In place of `sent`, the line says why nothing was sent: no destination is set or
+it is not an `https` URL, the runner lacks a program, there is no execution file
+or it has another form, its token counts do not add up, the headers are
+malformed, there is nothing to send, or the upload failed.
 The token counts do not add up when a response belongs to no model total, or
 when a model's responses hold more input tokens than its total.
 

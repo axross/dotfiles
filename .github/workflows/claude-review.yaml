@@ -248,6 +248,7 @@ jobs:
             exit 0
           }
           [[ -n ${USAGE_ENDPOINT:-} && -n ${USAGE_HEADERS:-} ]] || finish 'not sent, no destination is set'
+          [[ -x /usr/bin/jq && -x /usr/bin/curl ]] || finish 'not sent, the runner lacks jq or curl in /usr/bin'
           # plain http, which shows the credential to the network, is for this host only.
           [[ $USAGE_ENDPOINT == https://* || $USAGE_ENDPOINT =~ ^http://127\.0\.0\.1(:[0-9]+)?/ ]] ||
             finish 'not sent, the destination is not an https URL'
