@@ -122,7 +122,18 @@ After that check, ask the maintainer one question for the merge. It names:
 - for each machine, any other commits the update would bring, listed by
   `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
 - the machines where Codex must be stopped first;
-- any machine the run will hand over, and why.
+- any machine the run will hand over, and why;
+- for each machine that [switches its global skills](#switch-the-global-skills-with-the-change),
+  every effect outside the standing delivery grant: installing and removing
+  skills, replacing the lockfile, and starting an agent session there to check
+  loading. Say that sessions already running there keep the old agreement and
+  must be restarted.
+
+Name those effects for each machine whose recorded lockfile differs between
+`MACHINE_COMMIT` and the commit, `MACHINE_COMMIT` being defined below, unless
+the change records that machine's own CLI run. When the comparison later finds a
+skill to install or remove on a machine whose effects were not named, ask before
+installing or removing anything.
 
 The maintainer chooses all the machines, some or none. For a machine where Codex
 must be stopped, choosing it also states that Codex is stopped there. That
@@ -132,7 +143,10 @@ delay, ask again before the backup.
 An instruction given after the merge to apply it to named machines, or to all of
 them, is the confirmation for the commit merged at that time. It replaces the
 question for what it covers. Ask only about what it did not cover, such as other
-commits the update would bring, or stopping Codex.
+commits the update would bring, stopping Codex or the skill effects: an
+instruction that does not name the skill effects does not cover them. An effect
+the maintainer leaves out is handed to them, and the run takes no step that
+depends on it until they report it done and the run has checked it.
 
 Before the answer, there is no pull, backup or home change on any machine.
 Without an answer the machines stay `pending`. Plan approval and a plan-gate
@@ -174,6 +188,11 @@ machine's Codex case, decided in [Confirm before applying](#confirm-before-apply
 - Changed: start at [the changed case](#apply-when-the-merge-changes-the-codex-config).
   It backs up and checks the Codex config before the update, and calls the update
   steps in its own order.
+
+In either case, when the machine's installed skills differ from those recorded at
+the commit being applied, follow [Switch the global skills with the
+change](#switch-the-global-skills-with-the-change), even when the checkout already
+holds that commit.
 
 On a machine other than the run's own, also follow
 [Apply on another machine through Rex](#apply-on-another-machine-through-rex).
@@ -271,6 +290,41 @@ read-only check and for the confirmed apply.
 5. Close the session the run opened, also after a stop:
    `rex -S HOST_LABEL session kill SESSION_ID`. Close no other session.
 
+### Switch the global skills with the change
+
+A change of the recorded global skills reaches a machine through the sequence in
+[Switch a machine's global skills](./ai-agents/install-skills.md#switch-a-machines-global-skills),
+which owns its commands, its interruption rule and the way back. It runs one
+machine at a time, under the machine's Codex case:
+
+1. Work through the case's backup, drift checks, update and preview as usual.
+2. On the machine, [define the switch's
+   commands](./ai-agents/install-skills.md#define-the-commands), which MUST NOT
+   report that `XDG_STATE_HOME` is set, and run the comparison. It runs when the
+   checkout already holds the commit too, because a full apply can bring the new
+   files and lockfile without the skills. When it prints `skills match` alone,
+   apply as the Codex case says. When it adds `lockfile bytes differ`, apply the
+   other files as the case says, then run step 5 of the switch and only then the
+   verification.
+3. Otherwise, run step 2 of the switch, which installs the missing and changed
+   skills and checks them.
+4. Apply the other files as the machine's Codex case says, naming every listed
+   target except `.agents/.skill-lock.json`. Leave
+   [its verification](#apply-and-verify-the-other-files) for step 6 below, because
+   the lockfile stays open until then.
+5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
+   lockfile.
+6. Run the verification that the Codex case left out, on every target including
+   the lockfile, with its rendered-file checks. Then start the loading check's
+   fresh agent session if the confirmation names it for the agent, and otherwise
+   ask the maintainer to run it. A question about the Codex config's settings
+   comes after this step.
+
+Record in run state each step of the switch as it finishes. When step 2 fails,
+[go back](./ai-agents/install-skills.md#go-back) under the same confirmation,
+with `MACHINE_COMMIT` as the commit to return to. When a later step fails, stop on
+that machine and report.
+
 ### Update the managed checkout
 
 Put the confirmed commit's full SHA in place of `FULL_COMMIT_SHA` below. The
@@ -329,7 +383,7 @@ checkout.
    dotfiles](../../README.md#bring-machine-changes-back-into-dotfiles) describes.
    The Codex config has its own rules in the two Codex cases.
 
-   One lockfile difference is allowed. The global skills CLI writes
+   Two lockfile differences are allowed. First, the global skills CLI writes
    `~/.agents/.skill-lock.json` directly, so when the merged pull request
    recorded this machine's lockfile, as
    [The agent skill set](configuration-safety.md#the-agent-skill-set) requires,
@@ -353,9 +407,17 @@ checkout.
 
    Both Git commands MUST succeed and print the same nonempty object ID.
    `hash-object --no-filters` hashes the file's raw bytes the way the stored blob
-   was hashed, so the comparison needs no byte pipe. Any other lockfile
-   difference may be another machine's lockfile or a CLI run nobody recorded:
-   stop, and decide with
+   was hashed, so the comparison needs no byte pipe.
+
+   Second, a [switch of the global
+   skills](#switch-the-global-skills-with-the-change) that stopped partway leaves
+   a lockfile that the CLI rewrote. In a run whose confirmation names the skill
+   effects, that file is allowed when it passes the check in [Resume an interrupted
+   switch](./ai-agents/install-skills.md#resume-an-interrupted-switch) against
+   the confirmed commit, even when chezmoi's own record of it is older.
+
+   Any other lockfile difference may be another machine's lockfile or a CLI run
+   nobody recorded: stop, and decide with
    [Record a global lockfile](./ai-agents/install-skills.md#record-a-global-lockfile).
 
 4. Record in run state the commit before the update, and that the drift check
@@ -401,7 +463,7 @@ checkout.
 
    - the confirmed commits do not explain a listed target;
    - a listed target also has a letter in the first column, which means that it
-     was edited at home;
+     was edited at home, unless it is a lockfile that step 3's checks allow;
    - a target the update newly manages shows anything but ` A`, which means that an
      unmanaged file already exists there and an apply would replace it without
      asking.
@@ -417,8 +479,8 @@ checkout.
    Every change MUST be explained by the confirmed commits: the merged change
    and the other commits the question listed for this machine. Stop, without
    applying, if the diff shows anything else, such as a lockfile difference those
-   commits do not make, or a removal, a mode or type change or a file they do not
-   mention.
+   commits do not make and step 3's checks do not allow, or a removal, a mode or
+   type change or a file they do not mention.
 
 Apply nothing yet: return to the machine's Codex case.
 
@@ -427,8 +489,9 @@ Apply nothing yet: return to the machine's Codex case.
 Both Codex cases use these steps for every changed target except the Codex
 config. The [unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged)
 runs the apply inside its own before-and-after comparison. Name every target
-`status` listed, including new directories, so that the apply creates them. For
-example:
+`status` listed, including new directories, so that the apply creates them; a
+[switch of the global skills](#switch-the-global-skills-with-the-change) leaves
+the lockfile out here and verifies later. For example:
 
 ```sh
 chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
@@ -476,8 +539,9 @@ with `Get-Acl` and `ssh.exe -G <host>`, or a new Claude session for hook changes
 because a render on another OS does not establish them. See
 [Windows evidence](./testing/debugging-configuration.md#windows-evidence). Do not
 run a second apply, scratch setup, seeded rejection or executable fixture against
-a real home. Report any failure and leave the machine as it is; do not retry by
-overwriting local edits.
+a real home. A switch's apply of the lockfile is a step of the same application,
+not a second apply. Report any failure and leave the machine as it is; do not
+retry by overwriting local edits.
 
 ### Apply when the merge leaves the Codex config unchanged
 
@@ -701,6 +765,10 @@ A machine that waits for the maintainer continues only after they decide. When a
 apply, its verification or its access check failed, never apply again without
 their decision.
 
+A switch of the global skills also follows [Resume an interrupted
+switch](./ai-agents/install-skills.md#resume-an-interrupted-switch). A lockfile
+that its check accepts does not stop step 4 below.
+
 Run state holds the commit before the update, which is `MACHINE_COMMIT` when
 deciding the Codex case, and that the drift check passed. Then:
 
@@ -742,7 +810,8 @@ must act:
   [apply by path skips](#apply-and-verify-the-other-files);
 - a Codex-hosted run would have to stop itself;
 - the run's session is in a second clone or is a cloud session, which hands over
-  every affected machine.
+  every affected machine;
+- the confirmation left out a skill effect that the machine needs.
 
 An unreachable machine, or an unanswered question, stays `pending` instead. For
 each machine handed over, give the maintainer, as a manual step in the completion
@@ -758,7 +827,10 @@ Include the [mandatory entry checks](#mandatory-entry-checks) and the
 with every handoff, covering backup, paused writers, full private preview,
 immediate presence/content comparison, recovery and sanitized reporting. A person
 applying by hand reads the whole diff, including the Codex config, in a private
-terminal outside agent logs.
+terminal outside agent logs. When the machine's lockfile is among the changes, or
+the machine may hold the new files without the skills, also give the [switch of
+the global skills](#hand-off-a-switch-of-the-global-skills), and name the skill
+effects it has: installing and removing skills and replacing the lockfile.
 
 Require the maintainer to run one command at a time and check its output and
 immediate exit status after each: `$?` in Bash, `$LASTEXITCODE` for native
@@ -774,8 +846,9 @@ chezmoi diff
 
 Stop unless the checkout is clean on `main` tracking `origin/main` and the diff
 is empty, apart from a Codex config difference that the maintainer accepts in this
-private preview and the merged lockfile, which the check in [Update the managed
-checkout](#update-the-managed-checkout) establishes after `chezmoi git -- fetch`
+private preview and the lockfile, either the merged one or one that an
+interrupted switch left, which the checks in [Update the managed
+checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, as step 4 there says. With writers still paused, pull, then
@@ -806,7 +879,8 @@ config difference already accepted. If the merge
 changed `config/.chezmoi.toml.tmpl`, run `chezmoi init` first, answering a new
 prompt, and re-check the diff. Then
 [compare the destination immediately before apply](../installation/install-command.md#compare-immediately-before-apply)
-and run the single apply:
+and run the single apply, or [the switch](#hand-off-a-switch-of-the-global-skills)
+in its place:
 
 ```sh
 chezmoi apply
@@ -841,8 +915,20 @@ Stop unless the checkout is clean on `main` at the named commit and the
 maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. Then run `chezmoi init` if the run left it to do, continue at the
-comparison immediately before apply, and finish with the single apply and the
-checks above.
+comparison immediately before apply, and finish with the single apply, or [the
+switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks
+above.
+
+#### Hand off a switch of the global skills
+
+After the preview, the maintainer [defines the switch's
+commands](./ai-agents/install-skills.md#define-the-commands) in the same shell and
+runs the comparison. When it lists a skill to install or remove, they replace the
+single apply with [steps 2 to 6 of the
+switch](./ai-agents/install-skills.md#run-the-switch), keeping writers paused as
+the handoff requires and comparing the destination immediately before the apply in
+step 3. When only the lockfile's bytes differ, they run step 5 and then the
+single apply. When the skills match, they run the single apply.
 
 ### Record each machine's status
 
@@ -867,8 +953,9 @@ tracking issue, using one of these four statuses:
 
 For a confirmed apply, the comment also records the commit, the confirmation's
 evidence, and per updated machine the commit before the update and that the
-drift check passed. It carries no private Codex value, key name, connector ID or
-path.
+drift check passed. For a switch of the global skills, it records the finished
+steps and the loading check's result, or that the check is the maintainer's. It
+carries no private Codex value, key name, connector ID or path.
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it

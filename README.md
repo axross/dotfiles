@@ -72,7 +72,7 @@ setup, or to apply only a local source edit, skip to step 3:
 
    On a working branch, the diff mixes that branch's unmerged edits with edits made at home, and you cannot tell them apart. If you want to keep edits made at home, [bring them into the checkout](#bring-machine-changes-back-into-dotfiles) and commit them before pulling.
 
-   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ. In its commands, use `origin/main` in place of the commit, after `chezmoi git -- fetch`.
+   The diff should print nothing before you pull, so that the diff in step 3 comes from the pull alone. The one exception is the lockfile the global skills CLI already wrote, including one that an interrupted [switch of the global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills) left; [Update the managed checkout](./docs/contributing/post-merge-application.md#update-the-managed-checkout) says when `.agents/.skill-lock.json` may differ. In its commands, use `origin/main` in place of the commit, after `chezmoi git -- fetch`.
 
    If `XDG_STATE_HOME` is set and you changed global skills, also [compare and record the CLI's active lockfile](./docs/contributing/ai-agents/install-skills.md#record-a-global-lockfile). Changes to that file do not appear in `chezmoi diff`.
 
@@ -110,6 +110,16 @@ setup, or to apply only a local source edit, skip to step 3:
    Check any unexpected removals before applying.
 
 4. **Apply and verify.**
+
+   Except on first setup, first compare the installed skills with those recorded
+   at the commit you are applying, also when there was nothing to pull. Follow
+   [Switch a machine's global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills):
+   define its commands and run the comparison. When it lists a skill to install
+   or remove, use its steps 2 to 6 in place of the apply below, comparing the
+   destination immediately before the apply in its step 3. When it reports only
+   that the lockfile's bytes differ, run its step 5 before the apply below.
+   Installing or removing skills does not reach sessions that are already
+   running, so restart them afterwards.
 
    Once the preview matches what you want,
    [compare the destination immediately before apply](./docs/installation/install-command.md#compare-immediately-before-apply).

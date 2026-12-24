@@ -41,6 +41,9 @@ The configured version ranges govern upgrades. Review any changed home
 configuration and copy intended changes into its source before applying
 again. Global skill updates use `npx skills update --global --yes`, or
 `mise -C "$HOME" exec -- npx.cmd skills update --global --yes` on Windows.
+That leaves a skill installed from a named commit, such as the public
+`axross/skills` set, where it is; a refresh of those
+[installs a newly named commit](../contributing/ai-agents/install-skills.md#update-skills).
 Then [record the generated lockfile](../contributing/ai-agents/install-skills.md#record-a-global-lockfile).
 Project skills are updated [separately](../contributing/ai-agents/install-skills.md#update-skills).
 

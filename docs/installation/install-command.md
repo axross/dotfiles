@@ -45,6 +45,12 @@ Run `chezmoi apply` once in the private terminal, then follow
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
 instead; its pre-pull check never applies configuration.
 
+Except on first setup, a single apply is not enough when the machine's installed
+skills differ from those recorded at the commit being applied, even if there is
+nothing to pull. [Switch the global
+skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills)
+with the apply then: its steps take the place of `chezmoi apply`.
+
 `managed` lists target paths. Confirm that only the [machine's deployment
 list](../profiles.md#deployed-files) appears, especially when adopting a source
 directory that already exists. `diff` includes content, type and POSIX mode
@@ -199,10 +205,14 @@ On changed presence or content, investigate the writer and repeat
 [Snapshot and preview](#snapshot-and-preview). With unchanged input, return
 to the caller's apply command and execute it exactly once, with writers paused.
 Do not restart the calling procedure or run another apply from this section.
+In a [switch of the global
+skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
+that command is the apply of step 3, and step 5's apply of the lockfile alone
+belongs to the switch.
 
 ### Verify before resuming writers
 
-After the caller's single apply, keep writers paused and run these checks in
+After the caller's single apply, or its switch, keep writers paused and run these checks in
 the same private local terminal, one command at a time:
 
 1. Run `chezmoi verify`, then `chezmoi diff`, keeping errors local. Expect

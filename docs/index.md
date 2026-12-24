@@ -43,7 +43,7 @@ Choose the question you need to answer. Each subject index links to its current 
 - [Write a checkpoint](./contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
 - [Resume an interrupted run](./contributing/ai-agents/resume-run.md#retrieve-state-on-resume)
 - [Find who may merge, push or change settings](./governance/change-authority.md#authorizing-delivery-operations)
-- [Restore or record global agent skills](./contributing/ai-agents/install-skills.md)
+- [Switch, restore or record global agent skills](./contributing/ai-agents/install-skills.md)
 - [Choose a home and OKF type for new documentation](./contributing/documentation.md#choose-the-owner)
 - [Look up a project term](./glossary.md)
 

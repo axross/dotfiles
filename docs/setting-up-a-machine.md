@@ -124,8 +124,11 @@ managed separately through explicit CLI commands.
    and move an issue's Project status
    ([issue metadata](./contributing/ai-agents/issue-metadata.md)). A machine
    set up earlier needs the scope too.
-5. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills).
-6. Record any CLI-generated lockfile changes in its machine's source.
+5. Restore the selected [global skill set](./contributing/ai-agents/install-skills.md#restore-global-skills)
+   from the commits its lockfile records, before any agent session starts.
+6. Check that the restore left the recorded lockfile in place. It reproduces the
+   committed record, so there is nothing to record; record any other change the
+   CLI made in its machine's source.
 7. Start a new shell.
 8. On `axmb` or `axpc`, [set up agent usage telemetry](./agent-usage-telemetry.md#set-up-a-machine).
    It includes adding the Codex hooks and trusting them when Codex next starts,
@@ -277,7 +280,9 @@ A failed template or machine check requires correcting selection or source
 before retrying. A destination conflict requires comparing and preserving the
 local change before replacement. A tool or skill command may fail after files
 were already applied, so fix its reported cause and rerun that explicit
-command. Check and record a lockfile even after a partially failed skill run.
+command. Check the lockfile even after a partially failed skill run: a restore
+or a [switch](./contributing/ai-agents/install-skills.md#switch-a-machines-global-skills)
+is finished by running it again, and any other change is recorded.
 
 If a hook fails, check its command, Bash, mise and Git Bash utilities in the
 same shell Claude uses. If the status bar is missing, see
