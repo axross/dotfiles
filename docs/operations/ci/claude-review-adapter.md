@@ -417,8 +417,10 @@ to a commit, with the actions that those use:
 
 The lockfile changes by hand, with the
 [`gh actions-lock` extension](https://github.com/github/gh-actions-lock):
-`gh actions-lock --no-narrow` keeps the major tags, and
-`gh actions-lock --no-fix` checks the result. Application Security's
+`gh actions-lock --relock --no-narrow` moves the locked commits to where the tags
+point now, `gh actions-lock --no-narrow` locks a newly added action, and
+`gh actions-lock --no-fix` checks the result. `--no-narrow` keeps the major tags.
+Application Security's
 [CI Action identity rules](../../../.agents/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure)
 cover the choice of tags. The marketplace separately locates
 `anthropics/claude-plugins-official`, `plugins/code-review`, on `main`, so plugin

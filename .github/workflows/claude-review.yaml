@@ -18,7 +18,6 @@ jobs:
     concurrency:
       group: claude-review-${{ github.event.issue.number }}
       cancel-in-progress: true
-    # a repository variable can name another runner.
     runs-on: ${{ vars.CLAUDE_REVIEW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
