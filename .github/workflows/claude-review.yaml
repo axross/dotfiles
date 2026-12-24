@@ -223,3 +223,214 @@ jobs:
               .base.sha == $checkout and .head.sha == $head
             '
           printf 'Review source verified: PR %s, target %s, base %s, head %s\n' "$PR_NUMBER" "$REVIEW_BRANCH" "$CHECKOUT_SHA" "$EXPECTED_HEAD"
+
+      # only this step receives the credential of the usage destination, and it
+      # starts after Claude has ended. absolute program paths, bash -p and curl -q
+      # keep out a PATH, BASH_ENV or curl configuration that was left behind.
+      - name: Send Usage Records
+        id: usage
+        if: ${{ always() && steps.claude.outcome != 'skipped' }}
+        continue-on-error: true
+        shell: /bin/bash -p {0}
+        env:
+          USAGE_ENDPOINT: ${{ vars.CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT }}
+          USAGE_HEADERS: ${{ secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          # an error message can quote the execution file or a header, so none is logged.
+          exec 2> /dev/null
+          export -n USAGE_HEADERS
+          finish() {
+            printf 'Usage records: %s\n' "$1"
+            exit 0
+          }
+          [[ -n ${USAGE_ENDPOINT:-} && -n ${USAGE_HEADERS:-} ]] || finish 'not sent, no destination is set'
+          [[ -f ${EXECUTION_FILE:-} ]] || finish 'not sent, there is no execution file'
+
+          # name=value pairs separated by commas, with percent-encoded values, as
+          # the exporter of Claude Code reads them.
+          headers=""
+          rest="$USAGE_HEADERS,"
+          encoded='^([^%]|%[0-9A-Fa-f]{2})*$'
+          bad_headers='not sent, the headers are not name=value pairs'
+          while [[ -n $rest ]]; do
+            pair="${rest%%,*}"
+            rest="${rest#*,}"
+            [[ $pair =~ [^[:space:]] ]] || continue
+            [[ $pair == *=* ]] || finish "$bad_headers"
+            name="${pair%%=*}"
+            value="${pair#*=}"
+            name="${name#"${name%%[![:space:]]*}"}"
+            name="${name%"${name##*[![:space:]]}"}"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            [[ $name =~ ^[A-Za-z0-9_-]+$ && $value =~ $encoded ]] || finish "$bad_headers"
+            value="${value//\\/\\\\}"
+            printf -v value '%b' "${value//%/\\x}"
+            [[ $value != *$'\n'* && $value != *$'\r'* ]] || finish "$bad_headers"
+            headers+="$name: $value"$'\n'
+          done
+          [[ -n $headers ]] || finish "$bad_headers"
+
+          # one OTLP log request of log schema version 1. only listed fields leave,
+          # each in the form of its field, so no text of the round does.
+          status=0
+          body="$(/usr/bin/jq -cs --arg repository "${REPOSITORY:-}" '
+            def shape: error("unexpected shape");
+            def form($re): if type == "string" and test($re) then . else null end;
+            def id: form("^[A-Za-z0-9_-]{1,128}\\z");
+            def name: form("^[A-Za-z0-9_.:-]{1,128}\\z");
+            def model_name: form("^[A-Za-z0-9._:\\[\\]-]{1,100}\\z");
+            def number: if type == "number" then . else shape end;
+            def family: sub("\\[[^\\]]*\\]\\z"; "") | sub("-[0-9]{8}\\z"; "");
+            def moment:
+              if type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z\\z")
+              then {seconds: (.[0:19] + "Z" | fromdateiso8601), millis: ((.[20:-1] + "000")[0:3])}
+              else null end;
+            def input_fields: ["tokens_input_uncached", "tokens_input_cache_read", "tokens_input_cache_write"];
+            def response_inputs: {
+              tokens_input_uncached: .input_tokens,
+              tokens_input_cache_read: .cache_read_input_tokens,
+              tokens_input_cache_write: .cache_creation_input_tokens
+            };
+            def total_fields: {
+              tokens_input_uncached: (.inputTokens | number),
+              tokens_input_cache_read: (.cacheReadInputTokens | number),
+              tokens_input_cache_write: (.cacheCreationInputTokens | number),
+              tokens_output: (.outputTokens | number),
+              cost_usd: (.costUSD | number)
+            };
+            # the action of a tool, as the telemetry document names them.
+            def classify($tool; $command):
+              if $tool | test("^mcp__.+?__.+\\z") then
+                ($tool | capture("^mcp__(?<server>.+?)__(?<tool>.+)\\z")) as $mcp |
+                {action: "mcp.call", tool_kind: "mcp", action_area: "mcp", action_impact: "unknown",
+                  mcp_server: ($mcp.server | form("^[A-Za-z0-9_.: -]{1,128}\\z")), mcp_tool: ($mcp.tool | name)}
+              elif $tool == "Bash" then
+                (($command | strings | capture("^\\s*gh\\s+pr\\s+(?<verb>view|diff|comment)(\\s|\\z)") | .verb) // null) as $verb |
+                if $verb == null then {action: "other", tool_kind: "shell", action_impact: "unknown"}
+                else {action: "github.pr.\($verb)", tool_kind: "shell", action_area: "github",
+                  action_impact: (if $verb == "comment" then "publish" else "inspect" end)} end
+              else
+                ({
+                  Read: "file.read file inspect", NotebookRead: "file.read file inspect",
+                  Glob: "file.list file inspect", LS: "file.list file inspect",
+                  Grep: "code.search search inspect",
+                  Write: "file.write file change", Edit: "file.edit file change",
+                  MultiEdit: "file.edit file change", NotebookEdit: "file.edit file change",
+                  WebFetch: "web.fetch web inspect", WebSearch: "web.search web inspect",
+                  Task: "agent.spawn agent none", Agent: "agent.spawn agent none", Workflow: "agent.spawn agent none",
+                  SendMessage: "agent.message agent none", SubagentHandback: "agent.message agent none",
+                  Skill: "skill.use control none", ToolSearch: "tool.search control none",
+                  TodoWrite: "task.update control none", TaskCreate: "task.update control none",
+                  TaskUpdate: "task.update control none", TaskList: "task.update control none",
+                  TaskGet: "task.update control none",
+                  EnterPlanMode: "plan.update control none", ExitPlanMode: "plan.update control none",
+                  AskUserQuestion: "user.ask control none",
+                  BashOutput: "process.inspect shell inspect", TaskOutput: "process.inspect shell inspect",
+                  Monitor: "process.watch shell inspect", KillBash: "process.kill shell change",
+                  KillShell: "process.kill shell change", TaskStop: "process.kill shell change",
+                  ListMcpResourcesTool: "mcp.read mcp inspect", ReadMcpResourceTool: "mcp.read mcp inspect",
+                  EnterWorktree: "git.worktree control change", ExitWorktree: "git.worktree control change"
+                }[$tool] // "other other unknown") | split(" ") as [$action, $kind, $impact] |
+                {action: $action, tool_kind: $kind, action_impact: $impact,
+                  action_area: (if $action == "other" then null else $action | split(".")[0] end)}
+              end;
+
+            if length == 1 and (.[0] | type == "array") then .[0] else shape end |
+            . as $messages |
+            (first($messages[] | select(.type == "system" and .subtype == "init")) // shape) as $init |
+            [$messages[] | select(.type == "result")] as $results |
+            ($results | last | .modelUsage | if type == "object" then . else shape end) as $usage |
+            ([$messages[] | .timestamp | moment | values] | last // {seconds: (now | floor), millis: "000"}) as $end |
+
+            # each response once, with the time of its last part. a synthetic
+            # message is Claude Code speaking, not a response.
+            (reduce ($messages[] | select(.type == "assistant" and .message.model != "<synthetic>")) as $part
+              ({}; .[$part.message.id] = {id: $part.message.id, model: $part.message.model,
+                usage: ($part.message.usage // {}), at: $part.timestamp}) | [.[]]) as $responses |
+            (reduce ($messages[] | select(.type == "assistant") | .timestamp as $at | .message.content[] |
+              select(.type == "tool_use") | {id, name, command: ((.input | objects | .command) // null), at: $at}) as $call
+              ({}; .[$call.id] //= $call)) as $calls |
+            (reduce ($messages[] | select(.type == "user") | .timestamp as $at | .message.content | arrays | .[] |
+              select(.type == "tool_result") | {id: .tool_use_id, failed: (.is_error == true), at: $at}) as $result
+              ({}; .[$result.id] = $result)) as $done |
+            (reduce ($results[] | .permission_denials[]?) as $denial ({}; .[$denial.tool_use_id] //= $denial)) as $denied |
+
+            # the totals of a model and its responses, under one name, so that
+            # a context-window suffix or a date does not split them.
+            [$usage | to_entries[] | {model: .key, totals: (.value | total_fields),
+              families: [(.key | family), (.value.canonicalModel // .key | family)]}] as $entries |
+            [$responses[] | (.model | family) as $family |
+              . + {group: (first($entries[] | select(.families | index($family)) | .families[1]) // null)}] as $grouped |
+            [$entries[] | .families[1]] as $names |
+            (reduce $names[] as $name ([]; if index($name) then . else . + [$name] end)) as $groups |
+            [$groups[] as $group |
+              [$entries[] | select(.families[1] == $group)] as $mine |
+              [$grouped[] | select(.group == $group)] as $answers |
+              (reduce $mine[].totals as $totals ({}; reduce ($totals | to_entries[]) as $field (.; .[$field.key] += $field.value))) as $total |
+              (reduce input_fields[] as $field ({};
+                .[$field] = $total[$field] - ([$answers[] | .usage | response_inputs | .[$field] // 0] | add // 0))) as $rest |
+              {group: $group, model: $mine[0].model, rest: $rest, last: ($answers | last | .id),
+                spent: {tokens_output: $total.tokens_output, cost_usd: $total.cost_usd}}
+            ] as $sums |
+            # a response without totals, or more tokens than the totals hold.
+            if any($grouped[]; .group == null) or any($sums[].rest[]; . < 0) then "" | halt_error(9) else . end |
+
+            [
+              ($grouped[] | . as $answer | ($sums[] | select(.group == $answer.group)) as $sum |
+                {event: "model.request", source: "assistant", at: .at,
+                  fields: ({event_id: (.id | id), outcome: "success", model: (.model | model_name)}
+                    + (.usage | response_inputs)
+                    + {request_origin: "main", phase: "review"}
+                    + (if $sum.last == .id then $sum.spent else {} end))}),
+              ($sums[] | select(.last == null or any(.rest[]; . > 0)) |
+                {event: "model.request", source: "assistant", at: null,
+                  fields: ({outcome: "unknown", model: (.model | model_name)} + .rest
+                    + {request_origin: "main", phase: "review"}
+                    + (if .last == null then .spent else {} end))}),
+              ($calls[] | select($done[.id] and ($denied[.id] | not)) |
+                {event: "tool.call", source: "tool_result", at: ($done[.id].at // .at),
+                  fields: ({event_id: (.id | id), outcome: (if $done[.id].failed then "failure" else "success" end),
+                    tool_name: (.name | name), phase: "review"} + classify(.name; .command))}),
+              ($denied[] | .tool_use_id as $id | (.tool_name // $calls[$id].name) as $tool |
+                {event: "tool.approval", source: "permission_denials", at: ($done[$id].at // $calls[$id].at),
+                  fields: ({event_id: ($id | id), tool_name: ($tool | name), decision: "denied", decision_source: "policy"}
+                    + classify($tool; $calls[$id].command // ((.tool_input | objects | .command) // null)))})
+            ] as $records |
+
+            ($init.session_id | id) as $session |
+            {schema_version: 1, agent: "claude-code", machine: "github-actions", session_id: $session,
+              thread_id: $session, agent_version: ($init.claude_code_version | form("^[0-9A-Za-z.+_-]{1,64}\\z")),
+              repository: ($repository | split("/") | last // "" | ascii_downcase | form("^[a-z0-9_.-]{1,100}\\z"))} as $envelope |
+            def attribute: {key, value: (.value |
+              if type != "number" then {stringValue: .}
+              elif . == floor then {intValue: tostring}
+              else {doubleValue: .} end)};
+            def attributes: [to_entries[] | select(.value != null) | attribute];
+            if $records == [] then empty else
+              {resourceLogs: [{
+                resource: {attributes: ({"service.name": "agent-usage-claude-code", "service.instance.id": "github-actions"} | attributes)},
+                scopeLogs: [{logRecords: [$records | to_entries[] | .key as $index | .value |
+                  (.at | moment // $end) as $at |
+                  # Loki may keep only one of two records that are alike, so each
+                  # record has its own nanosecond.
+                  {timeUnixNano: "\($at.seconds)\($at.millis)\("00000\($index)"[-6:])",
+                    body: {stringValue: .event},
+                    attributes: ($envelope + {event: .event, source_event: .source} + .fields | attributes)}]}]
+              }]}
+            end
+          ' "$EXECUTION_FILE")" || status=$?
+          [[ $status -ne 9 ]] || finish 'not sent, the token counts of the execution file do not add up'
+          [[ $status -eq 0 ]] || finish 'not sent, unexpected execution file'
+          [[ -n $body ]] || finish 'not sent, there is nothing to send'
+
+          # the credential goes to curl on standard input, so no argument holds it.
+          code="$(printf '%s' "$headers" |
+            /usr/bin/curl -q -sS --proto '=http,https' --max-time 30 -o /dev/null -w '%{http_code}' \
+              -H @- -H 'Content-Type: application/json' --data-binary @<(printf '%s' "$body") \
+              "${USAGE_ENDPOINT%/}/v1/logs")" || finish 'not sent, the upload failed'
+          [[ $code == 2[0-9][0-9] ]] || finish "not sent, the upload failed with HTTP status $code"
+          finish sent

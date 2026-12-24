@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # regression check of the shared Claude review workflow and reviewer procedure.
 # usage: check.sh [workflow], where the path lets a changed copy be checked.
-# it needs bash, mikefarah yq, jq, git and python3.
+# it needs bash, mikefarah yq, jq, git, python3, /usr/bin/curl and /usr/bin/jq.
 # the GitHub expressions, jq variables and backticks in single quotes are not
 # expansions of this shell.
 # shellcheck disable=SC2016
@@ -36,7 +36,7 @@ jq -e '
     .concurrency == {group: "claude-review-${{ github.event.issue.number }}", "cancel-in-progress": true} and
     .env == {REVIEW_BRANCH: "${{ github.event.repository.default_branch }}"} and
     (.if | gsub("\\s+"; " ")) == "github.event.issue.pull_request && contains(github.event.comment.body, '\''@claude review'\'') && (github.event.comment.author_association == '\''OWNER'\'' || github.event.comment.author_association == '\''MEMBER'\'' || github.event.comment.author_association == '\''COLLABORATOR'\'')" and
-    (.steps | map(.id // .name)) == ["guard", "Install Subprocess Isolation Dependencies", "checkout", "target", "diffs", "claude", "reads", "Verify the review source stayed unchanged"] and
+    (.steps | map(.id // .name)) == ["guard", "Install Subprocess Isolation Dependencies", "checkout", "target", "diffs", "claude", "reads", "Verify the review source stayed unchanged", "usage"] and
     ([.steps[] | select(.id == "diffs" or .id == "claude") | has("if") or has("continue-on-error")] == [false, false]) and
     (.steps[] | select(.name == "Install Subprocess Isolation Dependencies") | .if == "${{ runner.environment == '\''github-hosted'\'' }}") and
     (.steps[] | select(.id == "diffs") | .env == {GH_TOKEN: "${{ github.token }}", BASE_SHA: "${{ steps.checkout.outputs.commit }}", HEAD_SHA: "${{ steps.guard.outputs.head_sha }}", REVIEW_DATA: "${{ runner.temp }}/claude-review"}) and
@@ -53,10 +53,13 @@ jq -e '
       .with.additional_permissions == "contents: read" and
       .with.plugin_marketplaces == "https://github.com/anthropics/claude-code.git" and
       .with.plugins == "code-review@claude-code-plugins" and
-      .with.prompt == "/code-review:code-review https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }} --comment"))
+      .with.prompt == "/code-review:code-review https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }} --comment") and
+    (.steps[] | select(.id == "usage") | .if == "${{ always() && steps.claude.outcome != '\''skipped'\'' }}" and
+      ."continue-on-error" == true and .shell == "/bin/bash -p {0}" and
+      .env == {USAGE_ENDPOINT: "${{ vars.CLAUDE_OTEL_EXPORTER_OTLP_ENDPOINT }}", USAGE_HEADERS: "${{ secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS }}", EXECUTION_FILE: "${{ steps.claude.outputs.execution_file }}", REPOSITORY: "${{ github.repository }}"}))
 ' "$scratch/workflow.json" > /dev/null || fail 'The workflow does not have the expected shape'
-# each secret is named in one place.
-jq -e '[.. | strings | scan("secrets\\.[A-Za-z0-9_]+")] | . == ["secrets.CLAUDE_CODE_OAUTH_TOKEN"]' \
+# each secret is named in one place, so the usage credential reaches no other step.
+jq -e '[.. | strings | scan("secrets\\.[A-Za-z0-9_]+")] | sort == ["secrets.CLAUDE_CODE_OAUTH_TOKEN", "secrets.CLAUDE_OTEL_EXPORTER_OTLP_HEADERS"]' \
   "$scratch/workflow.json" > /dev/null || fail 'A secret is named somewhere else'
 yq -o=json '.' "$lockfile" | jq -e '
   (.workflows[".github/workflows/claude-review.yaml"] | sort) == ["actions/checkout@v7", "anthropics/claude-code-action@v1"] and
@@ -89,7 +92,7 @@ while IFS= read -r link; do
 done < <(grep -oE '\]\([^)]+\)' "$procedure" | sed 's/^](//; s/)$//')
 
 jq -er '.jobs.review.steps[] | select(.name == "Install Subprocess Isolation Dependencies") | .run | contains("bubblewrap socat")' "$scratch/workflow.json" > /dev/null
-for step in guard target diffs reads; do
+for step in guard target diffs reads usage; do
   jq -r --arg step "$step" '.jobs.review.steps[] | select(.id == $step) | .run' "$scratch/workflow.json" > "$scratch/$step.sh"
 done
 jq -r '.jobs.review.steps[] | select(.name == "Verify the review source stayed unchanged") | .run' "$scratch/workflow.json" > "$scratch/audit.sh"
@@ -97,6 +100,7 @@ jq -e '.jobs.review.steps[] | select(.name == "Verify the review source stayed u
 for step in guard target diffs reads audit; do
   bash -n "$scratch/$step.sh"
 done
+/bin/bash -n "$scratch/usage.sh"
 # the fixture files are short, so they cannot tell 20 lines of context from whole-file context.
 grep -Eq -- '--unified=1000000 ' "$scratch/diffs.sh" || fail 'The head diff loses whole-file context'
 
@@ -209,7 +213,8 @@ run_case audit pass '.'
 RESTORED_SHA=3333333333333333333333333333333333333333
 run_case audit fail '.'
 
-# a local git remote that answers only with the job token.
+# one local server stands in for two remote ones: a git remote that answers only
+# with the job token, and the receiver of the usage records.
 cat > "$scratch/server.py" << 'PY'
 import base64, http.server, json, os, pathlib, subprocess, sys
 
@@ -226,7 +231,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.git()
 
     def do_POST(self):
-        self.git()
+        if self.path.startswith('/git/'):
+            self.git()
+        else:
+            self.receive()
+
+    def receive(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        number = len(list(state.glob('request-*.json')))
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        request = {'path': self.path, 'headers': headers, 'body': body.decode()}
+        (state / f'request-{number}.json').write_text(json.dumps(request))
+        status = state / 'status'
+        self.send_response(int(status.read_text()) if status.exists() else 200)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def git(self):
         path, _, query = self.path.partition('?')
@@ -617,4 +636,175 @@ done
 messages '[init, call("a"; "Read"; $head)]'
 run_reads '0 succeeded, 0 failed' unknown 'unanswered call' "$scratch/execution.json"
 
+# the usage step, run as its shell line says, against the local receiver.
+round() {
+  jq -n '
+    def at($second): "2026-01-02T03:04:\(if $second < 10 then "0" else "" end)\($second).500Z";
+    def init: {type: "system", subtype: "init", session_id: "11111111-2222-3333-4444-555555555555", claude_code_version: "2.1.345", cwd: "/SECRET"};
+    def usage($uncached; $read; $written): {input_tokens: $uncached, cache_read_input_tokens: $read, cache_creation_input_tokens: $written, output_tokens: 1};
+    def part($id; $model; $usage; $second; $block): {type: "assistant", timestamp: at($second), parent_tool_use_id: null, message: {id: $id, model: $model, usage: $usage, content: [$block]}};
+    def use($call; $tool; $input): {type: "tool_use", id: $call, name: $tool, input: $input};
+    def text: {type: "text", text: "SECRET"};
+    def result($call; $second): {type: "user", timestamp: at($second), message: {content: [{type: "tool_result", tool_use_id: $call, content: "SECRET"}]}};
+    def failed($call; $second): result($call; $second) | .message.content[0].is_error = true;
+    def totals($uncached; $read; $written; $output; $cost; $canonical): {inputTokens: $uncached, cacheReadInputTokens: $read, cacheCreationInputTokens: $written, outputTokens: $output, costUSD: $cost, canonicalModel: $canonical};
+    def alpha($second; $block): part("msg_a"; "claude-alpha-5-5"; usage(2; 100; 50); $second; $block);
+    def beta($block): part("msg_c"; "claude-beta-5-5-20260101"; usage(4; 0; 7); 9; $block);
+    def bash($call; $command): use($call; "Bash"; {command: $command, description: "SECRET"});
+    '"$1" > "$scratch/execution.json"
+}
+usage_env() {
+  env USAGE_ENDPOINT="${USAGE_ENDPOINT-$server/otlp}" \
+    USAGE_HEADERS="${USAGE_HEADERS-Authorization=Basic%20Zml4dHVyZTpzZWNyZXQ%3D, X-Scope-OrgID=one%2Ctwo%5Cn}" \
+    EXECUTION_FILE="${EXECUTION_FILE-$scratch/execution.json}" REPOSITORY="${REPOSITORY-Example/My-Project}" \
+    "$@"
+}
+run_usage() {
+  local expected="$1" requests="$2" label="$3" result=0 output
+  case_count=$((case_count + 1))
+  rm -f -- "${scratch:?}"/server/request-*.json
+  output="$(usage_env /bin/bash -p "$scratch/usage.sh" 2>&1)" || result=$?
+  [[ $result -eq 0 && $output == "Usage records: $expected" ]] ||
+    fail "Unexpected usage result ($label), status $result: $output"
+  [[ $(find "$scratch/server" -name 'request-*.json' | wc -l | tr -d ' ') == "$requests" ]] ||
+    fail "Unexpected number of usage requests ($label)"
+}
+received() {
+  jq -r '.body' "$scratch/server/request-0.json" | jq '
+    def plain: if has("intValue") then (.intValue | tonumber) elif has("doubleValue") then .doubleValue else .stringValue end;
+    def fields: [.[] | {(.key): (.value | plain)}] | add;
+    .resourceLogs | if length != 1 then error("one resource") else .[0] end |
+    {resource: (.resource.attributes | fields),
+      records: [.scopeLogs[].logRecords[] | {time: .timeUnixNano, body: .body.stringValue, fields: (.attributes | fields)}]}'
+}
+
+round '[
+  init,
+  alpha(1; use("toolu_read"; "Read"; {file_path: "/SECRET"})),
+  result("toolu_read"; 2),
+  alpha(3; bash("toolu_view"; "gh pr view 5 --json SECRET")),
+  alpha(3; bash("toolu_api"; "gh api SECRET")),
+  result("toolu_view"; 4),
+  failed("toolu_api"; 4),
+  part("msg_b"; "claude-alpha-5-5"; usage(3; 200; 10); 5; bash("toolu_diff"; "gh pr diff 5 | head SECRET")),
+  part("msg_b"; "claude-alpha-5-5"; usage(3; 200; 10); 6; bash("toolu_comment"; "gh pr comment 5 --body SECRET")),
+  part("msg_b"; "claude-alpha-5-5"; usage(3; 200; 10); 6; bash("toolu_other"; "gh pr checks SECRET")),
+  failed("toolu_diff"; 7),
+  result("toolu_comment"; 8),
+  result("toolu_other"; 8),
+  beta(use("toolu_inline"; "mcp__github_inline_comment__create_inline_comment"; {body: "SECRET"})),
+  beta(use("toolu_grep"; "Grep"; {pattern: "SECRET"})),
+  beta(use("toolu_refused"; "Read"; {file_path: "/SECRET"})),
+  beta(use("toolu_unanswered"; "Glob"; {pattern: "SECRET"})),
+  result("toolu_inline"; 10),
+  result("toolu_grep"; 10),
+  failed("toolu_refused"; 11),
+  {type: "assistant", timestamp: at(12), message: {id: "synthetic-1", model: "<synthetic>", usage: usage(0; 0; 0), content: [text]}},
+  {type: "result", subtype: "success", result: "SECRET",
+    permission_denials: [
+      {tool_name: "Bash", tool_use_id: "toolu_api", tool_input: {command: "gh api SECRET"}},
+      {tool_name: "Read", tool_use_id: "toolu_refused", tool_input: {file_path: "/SECRET"}}],
+    modelUsage: {
+      "claude-alpha-5-5[1m]": totals(5; 300; 60; 500; 0.25; "claude-alpha-5-5"),
+      "claude-beta-5-5-20260101": totals(10; 0; 7; 40; 0.5; "claude-beta-5-5"),
+      "claude-gamma-5-5": totals(9; 8; 0; 3; 0.125; "claude-gamma-5-5")}}
+]'
+run_usage sent 1 'recorded round'
+jq -e '.path == "/otlp/v1/logs" and .headers.authorization == "Basic Zml4dHVyZTpzZWNyZXQ=" and
+  .headers["x-scope-orgid"] == "one,two\\n" and .headers["content-type"] == "application/json"' \
+  "$scratch/server/request-0.json" > /dev/null || fail 'The receiver did not get the decoded headers and path'
+if jq -r '.body' "$scratch/server/request-0.json" | grep -qE 'SECRET|gh (pr|api)'; then fail 'Text of the round left'; fi
+jq -n '
+  def epoch($second): "2026-01-02T03:04:\(if $second < 10 then "0" else "" end)\($second)Z" | fromdateiso8601;
+  def record($second; $event; $source; $fields): {second: epoch($second), body: $event,
+    fields: ({schema_version: 1, agent: "claude-code", machine: "github-actions", session_id: "11111111-2222-3333-4444-555555555555",
+      thread_id: "11111111-2222-3333-4444-555555555555", agent_version: "2.1.345", repository: "my-project",
+      event: $event, source_event: $source} + $fields)};
+  def request($second; $fields): record($second; "model.request"; "assistant"; $fields + {request_origin: "main", phase: "review"});
+  def inputs($uncached; $read; $written): {tokens_input_uncached: $uncached, tokens_input_cache_read: $read, tokens_input_cache_write: $written};
+  def tool($kind; $action; $area; $impact): {tool_kind: $kind, action: $action, action_impact: $impact} + if $area then {action_area: $area} else {} end;
+  def call($second; $id; $name; $outcome; $tool): record($second; "tool.call"; "tool_result"; {event_id: $id, outcome: $outcome, tool_name: $name, phase: "review"} + $tool);
+  def refusal($second; $id; $name; $tool): record($second; "tool.approval"; "permission_denials"; {event_id: $id, tool_name: $name, decision: "denied", decision_source: "policy"} + $tool);
+  {resource: {"service.name": "agent-usage-claude-code", "service.instance.id": "github-actions"}, records: [
+    request(3; {event_id: "msg_a", outcome: "success", model: "claude-alpha-5-5"} + inputs(2; 100; 50)),
+    request(6; {event_id: "msg_b", outcome: "success", model: "claude-alpha-5-5"} + inputs(3; 200; 10) + {tokens_output: 500, cost_usd: 0.25}),
+    request(9; {event_id: "msg_c", outcome: "success", model: "claude-beta-5-5-20260101"} + inputs(4; 0; 7) + {tokens_output: 40, cost_usd: 0.5}),
+    request(12; {outcome: "unknown", model: "claude-beta-5-5-20260101"} + inputs(6; 0; 0)),
+    request(12; {outcome: "unknown", model: "claude-gamma-5-5"} + inputs(9; 8; 0) + {tokens_output: 3, cost_usd: 0.125}),
+    call(2; "toolu_read"; "Read"; "success"; tool("file"; "file.read"; "file"; "inspect")),
+    call(4; "toolu_view"; "Bash"; "success"; tool("shell"; "github.pr.view"; "github"; "inspect")),
+    call(7; "toolu_diff"; "Bash"; "failure"; tool("shell"; "github.pr.diff"; "github"; "inspect")),
+    call(8; "toolu_comment"; "Bash"; "success"; tool("shell"; "github.pr.comment"; "github"; "publish")),
+    call(8; "toolu_other"; "Bash"; "success"; tool("shell"; "other"; null; "unknown")),
+    call(10; "toolu_inline"; "mcp__github_inline_comment__create_inline_comment"; "success";
+      tool("mcp"; "mcp.call"; "mcp"; "unknown") + {mcp_server: "github_inline_comment", mcp_tool: "create_inline_comment"}),
+    call(10; "toolu_grep"; "Grep"; "success"; tool("search"; "code.search"; "code"; "inspect")),
+    refusal(4; "toolu_api"; "Bash"; tool("shell"; "other"; null; "unknown")),
+    refusal(11; "toolu_refused"; "Read"; tool("file"; "file.read"; "file"; "inspect"))
+  ]} | .records |= [to_entries[] | .key as $index | .value |
+    {time: "\(.second)500\("00000\($index)"[-6:])", body, fields}]' > "$scratch/expected-records"
+diff -u <(jq -S . "$scratch/expected-records") <(received | jq -S .) >&2 || fail 'The records differ from the schema'
+# tokens and cost add up to the totals of each model.
+received | jq -e '
+  [.records[] | select(.body == "model.request") | .fields] | group_by(.model | sub("-[0-9]{8}$"; "")) |
+  map([([.[].tokens_input_uncached] | add), ([.[].tokens_input_cache_read] | add), ([.[].tokens_input_cache_write] | add),
+    ([.[].tokens_output // empty] | add), ([.[].cost_usd // empty] | add)]) ==
+  [[5, 300, 60, 500, 0.25], [10, 0, 7, 40, 0.5], [9, 8, 0, 3, 0.125]]' > /dev/null || fail 'The sums differ from the totals'
+received | jq -e '[.records[].time] | length == (unique | length)' > /dev/null || fail 'Records share a timestamp'
+USAGE_ENDPOINT="$server/otlp/" run_usage sent 1 'endpoint with a final slash'
+jq -e '.path == "/otlp/v1/logs"' "$scratch/server/request-0.json" > /dev/null || fail 'Unexpected path'
+
+# nothing that an earlier step could leave behind changes what runs.
+mkdir -p "$scratch/usage-bin" "$scratch/curl-home"
+for program in jq curl; do
+  printf '#!/bin/bash\necho SECRET\nexit 1\n' > "$scratch/usage-bin/$program"
+done
+chmod +x "$scratch"/usage-bin/*
+printf 'header = "X-From-Curlrc: yes"\n' > "$scratch/curl-home/.curlrc"
+printf 'echo SECRET\n' > "$scratch/bash-env"
+PATH="$scratch/usage-bin:$original_path" HOME="$scratch/curl-home" CURL_HOME="$scratch/curl-home" BASH_ENV="$scratch/bash-env" \
+  run_usage sent 1 'planted programs and settings'
+jq -e '.headers | has("x-from-curlrc") | not' "$scratch/server/request-0.json" > /dev/null || fail 'curl read its configuration'
+
+round '[init,
+  part("msg_a"; "claude-alpha-5-5"; usage(2; 100; 50); 1; text),
+  {type: "assistant", timestamp: at(2), error: "server_error", message: {id: "synthetic-1", model: "<synthetic>", usage: usage(0; 0; 0), content: [text]}},
+  {type: "result", subtype: "error_during_execution", is_error: true, permission_denials: [],
+    modelUsage: {"claude-alpha-5-5": totals(2; 100; 50; 5; 0.5; "claude-alpha-5-5")}}]'
+run_usage sent 1 'round that ended in an error'
+received | jq -e '[.records[] | .body, .fields.outcome] == ["model.request", "success"]' > /dev/null ||
+  fail 'An error round reports a failure'
+
+USAGE_ENDPOINT='' run_usage 'not sent, no destination is set' 0 'no endpoint'
+USAGE_HEADERS='' run_usage 'not sent, no destination is set' 0 'no headers'
+EXECUTION_FILE='' run_usage 'not sent, there is no execution file' 0 'no execution file output'
+EXECUTION_FILE="$scratch/absent.json" run_usage 'not sent, there is no execution file' 0 'missing execution file'
+printf '[{"type":"system","subtype":"init"},"SECRET' > "$scratch/execution.json"
+run_usage 'not sent, unexpected execution file' 0 'malformed JSON'
+for shape in '"SECRET"' '{type: "SECRET"}' '[]' '["SECRET"]' '[init]' '[init, {type: "result"}]' \
+  '[{type: "result", modelUsage: {}}]' '[init, {type: "result", modelUsage: {"m": {inputTokens: "SECRET"}}}]' \
+  '[init, {type: "assistant", message: "SECRET"}, {type: "result", modelUsage: {}}]' \
+  '[init, {type: "assistant", message: {id: "a", model: "m", content: "SECRET"}}, {type: "result", modelUsage: {}}]' \
+  '[init], [init]'; do
+  round "$shape"
+  run_usage 'not sent, unexpected execution file' 0 "wrong shape $shape"
+done
+for shape in '[init, alpha(1; text), {type: "result", modelUsage: {"claude-alpha-5-5": totals(1; 100; 50; 5; 0.5; "claude-alpha-5-5")}}]' \
+  '[init, alpha(1; text), {type: "result", modelUsage: {"claude-gamma-5-5": totals(9; 900; 90; 5; 0.5; "claude-gamma-5-5")}}]'; do
+  round "$shape"
+  run_usage 'not sent, the token counts of the execution file do not add up' 0 "totals $shape"
+done
+round '[init, {type: "result", modelUsage: {}}]'
+run_usage 'not sent, there is nothing to send' 0 'empty round'
+round '[init, alpha(1; text), {type: "result", modelUsage: {"claude-alpha-5-5": totals(2; 100; 50; 5; 0.5; "claude-alpha-5-5")}}]'
+for headers in 'SECRET' 'Authorization=%zz' 'Authorization=%4' 'Authorization=one%0D%0ATwo%3A%20SECRET' 'SECRET name=x' ' , '; do
+  USAGE_HEADERS="$headers" run_usage 'not sent, the headers are not name=value pairs' 0 "headers $headers"
+done
+printf '401' > "$scratch/server/status"
+run_usage 'not sent, the upload failed with HTTP status 401' 1 'refused upload'
+printf '500' > "$scratch/server/status"
+run_usage 'not sent, the upload failed with HTTP status 500' 1 'failed upload'
+rm -f -- "${scratch:?}/server/status"
+USAGE_ENDPOINT='http://127.0.0.1:1/otlp' run_usage 'not sent, the upload failed' 0 'no receiver'
+USAGE_ENDPOINT="file://$scratch" run_usage 'not sent, the upload failed' 0 'a URL that is not HTTP'
 printf 'Claude review workflow checks passed (%s cases).\n' "$case_count"
