@@ -259,10 +259,10 @@ Windows.
 
 A change to `tui-panes` that touches its test host, a test's own file hook, or
 how the mod builds, lists or reads file paths also needs its tests run natively
-on `axpc`. Other changes to the mod need no Windows run. Claude Code on Windows
-rewrites a path before the hooks see it, to one with a drive letter and
-backslashes, so a test that passes on a Mac can fail there. Without access to
-`axpc`, report the Windows tests as unchecked.
+on `axpc`. Other changes to the mod need no native run of these tests. Claude
+Code 2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a
+drive letter and backslashes, so a test that passes on a Mac can fail there.
+Without access to `axpc`, report the Windows tests as unchecked.
 
 The run uses a temporary copy and applies nothing to a real home. `NAME` below is
 a name of your choice. Run steps 5 and 6 after a failure too.
