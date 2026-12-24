@@ -2,6 +2,7 @@
   "name": "tui-panes dark",
   "base": "dark-ansi",
   "overrides": {
-    "userMessageBackground": "#17181c"
+    "userMessageBackground": "#17181c",
+    "userMessageBackgroundHover": "#17181c"
   }
 }

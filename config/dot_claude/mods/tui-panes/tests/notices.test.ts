@@ -386,11 +386,32 @@ describe('a notice', () => {
     })
   }
 
-  test('keeps claude code row when expanded or read aloud', async ($, on) => {
+  test('expanded, is a framed card with the whole summary', async ($, on) => {
     world(on)
-    const tree = await row($, 't1', finished('Review'), { isExpanded: true })
+    const summary = finished('Review the comparison fix and the tests that go with it')
+    const [card, ...others] = cards(
+      await row($, 't1', summary, { isExpanded: true, columns: 60 }),
+    )
 
-    expect(isEngine(tree)).toBe(true)
+    expect(others).toEqual([])
+    expect(card?.props?.width).toBe(60)
+    expect(card?.props?.borderColor).toBe(GREY)
+    expect(card?.hover).toBeUndefined()
+    expect(line(card)[0]).toBe('✓ ')
+    expect(rest(card)).toEqual(['─'.repeat(56), summary])
+  })
+
+  test('expanded, keeps claude code row for a wording it does not know', async ($, on) => {
+    world(on)
+
+    expect(isEngine(await row($, 't1', 'Workflow "x" finished', { isExpanded: true }))).toBe(true)
+  })
+
+  test('expanded, keeps claude code row where no target names the task', async ($, on) => {
+    world(on)
+    const summary = 'Background shell command was stopped by the user or by the app connected to this session'
+
+    expect(isEngine(await row($, 't1', summary, { isExpanded: true }))).toBe(true)
   })
 
   test('keeps claude code row for a screen reader', async ($, on) => {
@@ -437,6 +458,9 @@ describe('a success notice', () => {
     // the same row raised again is not an earlier notice of its own.
     await append($, { id: 't1', summary: exit0('Build'), status: 'completed' })
     expect(isEmpty(await row($, 't1', exit0('Build')))).toBe(true)
+    const [expanded] = cards(await row($, 't1', exit0('Build'), { isExpanded: true }))
+    expect(line(expanded)).toEqual(['✓ ', 'Run    ', 'npm run t1', 'background · done'])
+    expect(rest(expanded)).toContain(exit0('Build'))
   })
 
   test('is drawn until its decision is stored', async ($, on) => {

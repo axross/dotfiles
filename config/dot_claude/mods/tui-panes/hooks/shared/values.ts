@@ -8,6 +8,10 @@ export function list(value: unknown): Fields[] {
   return Array.isArray(value) ? value.map(fields) : []
 }
 
+export function number(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
 export function string(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }

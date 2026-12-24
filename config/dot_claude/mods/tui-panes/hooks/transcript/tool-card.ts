@@ -2,7 +2,7 @@ import type { TuiPanesArtifactPage } from '../../types'
 import { cleanLine, clean } from '../shared/clean'
 import { compactNumber, counted } from '../shared/format'
 import { relativePath } from '../shared/path'
-import { fields, optional, string, type Fields } from '../shared/values'
+import { fields, number, optional, string, type Fields } from '../shared/values'
 import { pageTitle, resultPage, writingTool } from './artifact-pages'
 import { backgroundTaskId, type TaskRecord } from './background'
 import { changeCounts, diffRows, type DiffRow } from './diff'
@@ -80,10 +80,6 @@ export function treatmentOf(tool: string): Treatment {
   return ENGINE_TOOLS.includes(tool) ? 'engine' : 'card'
 }
 
-function number(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
 function lineCount(text: string): number {
   const body = text.replace(/\n+$/, '')
   return body === '' ? 0 : body.split('\n').length
@@ -120,7 +116,7 @@ function readOutcome(output: Fields): Outcome | undefined {
 }
 
 // Claude Code counts the empty text after a file's last newline as a line.
-function readLineCount(file: Fields): number | undefined {
+export function readLineCount(file: Fields): number | undefined {
   const lines = number(file.numLines)
   const total = number(file.totalLines)
   if (lines === undefined || total === undefined) return lines

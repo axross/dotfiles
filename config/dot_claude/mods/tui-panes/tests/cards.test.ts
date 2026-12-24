@@ -9,6 +9,7 @@ import {
   overflows,
   patch,
   PLUGIN,
+  renderToolResult,
   renderToolUse,
   rest,
   SPINNER,
@@ -363,14 +364,23 @@ describe('rows the mod leaves or hides', () => {
     }
   })
 
-  test('questions, plan approval and expanded rows stay claude code rows', async ($, on) => {
+  test('questions and plan approval stay claude code rows, also expanded', async ($, on) => {
     stubEngine(on)
     for (const tool of ['AskUserQuestion', 'ExitPlanMode']) {
       expect((await renderToolUse($, { tool, input: {} })).type).toBe('engine')
+      expect((await renderToolUse($, { tool, input: {}, isExpanded: true })).type).toBe('engine')
     }
-    const expanded = await renderToolUse($, { tool: 'Bash', input: { command: 'ls' }, isExpanded: true })
+  })
 
-    expect(expanded.type).toBe('engine')
+  test('the task tools keep claude code rows when expanded', async ($, on) => {
+    stubEngine(on)
+    for (const tool of ['TaskCreate', 'TaskUpdate', 'TodoWrite']) {
+      const tree = await renderToolUse($, { tool, input: {}, isExpanded: true })
+      const result = await renderToolResult($, { tool, isExpanded: true })
+
+      expect(tree.type).toBe('engine')
+      expect(result.type).toBe('engine')
+    }
   })
 
   test('a screen reader gets claude code rows', async ($, on) => {
