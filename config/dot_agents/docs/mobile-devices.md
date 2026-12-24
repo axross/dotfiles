@@ -173,7 +173,8 @@ replace the managed service file.
 ## Outside Simlock
 
 This covers a phone, agent-device's macOS and web targets, and a simulator or
-emulator that the maintainer approves but Simlock cannot lease. Nothing queues it.
+emulator that Simlock cannot lease. Nothing queues it, so ask the maintainer
+first, every time.
 
 1. Before any command below, look at the Xcode test device folders:
 
