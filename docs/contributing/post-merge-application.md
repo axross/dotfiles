@@ -320,10 +320,13 @@ machine at a time, under the machine's Codex case:
    ask the maintainer to run it. A question about the Codex config's settings
    comes after this step.
 
-Record in run state each step of the switch as it finishes. When step 2 fails,
-[go back](./ai-agents/install-skills.md#go-back) under the same confirmation,
-with `MACHINE_COMMIT` as the commit to return to. When a later step fails, stop on
-that machine and report.
+Record in run state each step of the switch as it finishes. When step 2 fails
+before any file of the change was applied, [go
+back](./ai-agents/install-skills.md#go-back) under the same confirmation, with
+`MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
+full apply had already brought the new files, do not go back: stop, keep what was
+installed, report and retry step 2 once the cause is fixed. When a later step
+fails, stop on that machine and report.
 
 ### Update the managed checkout
 
