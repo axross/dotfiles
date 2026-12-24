@@ -3,7 +3,17 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { decided, isRowLeftOut, launched, LIST_CHARACTERS } from '../hooks/transcript/notice-ledger'
-import { cards, elements, line, openDrawer, overflows, rest, stubEngine, textOf } from './support'
+import {
+  cards,
+  elements,
+  line,
+  openDrawer,
+  overflows,
+  rest,
+  SPINNER,
+  stubEngine,
+  textOf,
+} from './support'
 
 type Call = { tool: string; [name: string]: unknown }
 
@@ -127,7 +137,7 @@ const launchCard = async ($: Engine, tool: 'Bash' | 'Agent', id: string) => {
 }
 
 const RED = '#ff9b93'
-const YELLOW = '#ecca7c'
+const ACTIVE_GREY = '#5c606c'
 const GREY = '#383b44'
 
 const TABLE = [
@@ -163,7 +173,7 @@ const TABLE = [
     summary: waiting('Review'),
     durationMs: 70_000,
     words: ['◆ ', 'Agent  ', 'Check t1', 'waiting · 1m 10s'],
-    frame: YELLOW,
+    frame: ACTIVE_GREY,
   },
   {
     name: 'a failed agent',
@@ -660,7 +670,7 @@ describe('a waiting agent', () => {
       if (hasFinished) await append($, { id: 'a1', summary: finished('x'), status: 'completed', uuid: 'u-first' })
       await append($, { id: 'a1', summary: waiting('x'), status: 'completed' })
 
-      expect(await launchCard($, 'Agent', 'a1')).toEqual(['▶ ', 'in background'])
+      expect(await launchCard($, 'Agent', 'a1')).toEqual([SPINNER, 'in background'])
 
       await append($, { id: 'a1', summary: finished('x'), status: 'completed', uuid: 'u-last' })
       expect((await launchCard($, 'Agent', 'a1'))[0]).toBe('✓ ')
@@ -703,7 +713,7 @@ describe('a stopped task', () => {
     await launchRun($, 't1')
     await $.tool.call({ tool: 'TaskStop', task_id: 't1' } as never)
 
-    expect(await launchCard($, 'Bash', 't1')).toEqual(['▶ ', 'in background'])
+    expect(await launchCard($, 'Bash', 't1')).toEqual([SPINNER, 'in background'])
   })
 
   const stopRow = { id: 't1', summary: 'Task "Build" was stopped by the user', status: 'killed', door: 'queue' as const }
@@ -721,7 +731,7 @@ describe('a stopped task', () => {
     await launchRun($, 't1')
     await append($, { ...stopRow, origin: 'composer' })
 
-    expect(await launchCard($, 'Bash', 't1')).toEqual(['▶ ', 'in background'])
+    expect(await launchCard($, 'Bash', 't1')).toEqual([SPINNER, 'in background'])
   })
 
   test('takes a stopped agent from the pane record, with no notice', async ($, on) => {

@@ -5,6 +5,8 @@ export const PALETTE = {
   text: '#dfe1e6',
   muted: '#979ba6',
   line: '#383b44',
+  // the frame of a card whose work goes on, a little lighter than `line`.
+  activeLine: '#5c606c',
   accent: '#9db8ff',
   ok: '#8fd3a0',
   error: '#ff9b93',
@@ -23,6 +25,7 @@ export type Colors = {
   text: string
   muted: string
   line: string
+  activeLine: string
   promptFrame: string
   accent: string
   ok: string
@@ -34,6 +37,7 @@ const BRIGHT: Colors = {
   text: PALETTE.text,
   muted: PALETTE.muted,
   line: PALETTE.line,
+  activeLine: PALETTE.activeLine,
   promptFrame: PALETTE.accent,
   accent: PALETTE.accent,
   ok: PALETTE.ok,
@@ -45,6 +49,7 @@ const DIMMED: Colors = {
   text: PALETTE.dimmedText,
   muted: PALETTE.dimmedText,
   line: PALETTE.dimmedLine,
+  activeLine: PALETTE.dimmedLine,
   promptFrame: PALETTE.dimmedLine,
   accent: PALETTE.dimmedText,
   ok: PALETTE.dimmedText,

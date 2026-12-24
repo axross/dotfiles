@@ -7,6 +7,7 @@ import { latestStep } from '../shared/step'
 import { isModDrawn } from '../shared/surface'
 import { fields } from '../shared/values'
 import { answersOf, declinedCard, dialogOf, type Dialog } from './answers'
+import { isPageCall, knownPages, notePage } from './artifact-pages'
 import { drawAnswers } from './draw-answers'
 import { drawCard, drawDimmedReply, drawPrompt } from './draw'
 import { isFramedNotice, noticeCard, parseNotice } from './notice'
@@ -53,18 +54,22 @@ async function drawCall(
   width: number,
 ) {
   const diffOpen = { ...DIFF_OPEN, id: toolUseId }
-  const [isDimmed, cwd, taskRecord, { value: isDiffOpen = false }] = await Promise.all([
+  const [isDimmed, cwd, taskRecord, { value: isDiffOpen = false }, known] = await Promise.all([
     isDrawerOpen($),
     $.session.cwd(),
     taskRecords($, { isAgent: call.tool === 'Agent' }),
     $.state.get(diffOpen),
+    // only a `Page` card reads the pages, so that no other card redraws with them.
+    isPageCall(call) ? knownPages($) : undefined,
   ])
-  const card = toolCard(call, { cwd, taskRecord })
+  const page = known && { toolUseId, known }
+  const card = toolCard(call, { cwd, taskRecord, page })
   return drawCard(elements, {
     card,
     width,
     isDimmed,
     colors: colorsFor(isDimmed),
+    spinnerKey: `spinner:${toolUseId}`,
     diffToggle: {
       key: `diff:${toolUseId}`,
       isOpen: isDiffOpen,
@@ -113,6 +118,8 @@ async function drawNotice(
   })
 }
 
+// `isModDrawn` checks the surface too, but only a check in the hook itself tells
+// the type checker that the terminal's elements, such as `Client`, are there.
 export function registerTranscript(on: On): void {
   // the results of these calls stay visible, since their card could not be drawn.
   const failedCards = new Set<string>()
@@ -122,7 +129,7 @@ export function registerTranscript(on: On): void {
   on('tool.call', async ($, e, next) => {
     const step = latestStep()
     const ran = await next(e)
-    await recordCall($, {
+    const call = {
       tool: e.tool,
       id: e.tool_use_id,
       step,
@@ -130,7 +137,9 @@ export function registerTranscript(on: On): void {
       agentId: e.agentId,
       result: ran.result,
       isFailed: ran.deny !== undefined || ran.isError === true,
-    })
+    }
+    await recordCall($, call)
+    await notePage($, call)
     return ran
   }).catch(($, e, next) => next(e))
 
@@ -158,6 +167,7 @@ export function registerTranscript(on: On): void {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
     if (e.props.origin.kind === 'task-notification') {
       if (e.props.isExpanded || !(await isModDrawn($, e))) return next(e)
       return (await drawNotice($, $.ui.resolve(e), e)) ?? next(e)
@@ -176,7 +186,8 @@ export function registerTranscript(on: On): void {
     const treatment = treatmentOf(e.props.tool)
     const dialog = e.props.tool === DIALOG_TOOL ? dialogOf(e.props) : undefined
     const isEngines = treatment === 'engine' && dialog === undefined
-    if (e.props.isExpanded || isEngines || !(await isModDrawn($, e))) return next(e)
+    if (e.surface !== 'terminal' || e.props.isExpanded || isEngines) return next(e)
+    if (!(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
     if (treatment === 'hidden') return <Box />
@@ -204,7 +215,8 @@ export function registerTranscript(on: On): void {
 
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     const { tool, tool_use_id: id, isExpanded, isErrored } = e.props
-    if (isExpanded || failedCards.has(id) || !(await isModDrawn($, e))) return next(e)
+    if (e.surface !== 'terminal' || isExpanded || failedCards.has(id)) return next(e)
+    if (!(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
     if (tool === DIALOG_TOOL) {
@@ -225,7 +237,8 @@ export function registerTranscript(on: On): void {
     const hasEngineRow = grouped.some(
       ({ call, dialog }) => treatmentOf(call.tool) === 'engine' && dialog === undefined,
     )
-    if (isExpanded || hasEngineRow || !(await isModDrawn($, e))) return next(e)
+    if (e.surface !== 'terminal' || isExpanded || hasEngineRow) return next(e)
+    if (!(await isModDrawn($, e))) return next(e)
     const elements = $.ui.resolve(e)
     const { Box } = elements
     const width = rowWidth(e.viewport)

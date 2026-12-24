@@ -8,6 +8,7 @@ import {
   PLUGIN,
   renderToolResult,
   renderToolUse,
+  SPINNER,
   stubEngine,
   textOf,
 } from './support'
@@ -382,8 +383,8 @@ describe('background calls', () => {
     await $.tool.call({ tool: 'Bash', ...bash.input })
 
     const before = await renderToolUse($, bash)
-    expect(state(before)).toEqual(['▶ ', 'in background'])
-    expect(cards(before)[0]?.props?.borderColor).toBe('#ecca7c')
+    expect(state(before)).toEqual([SPINNER, 'in background'])
+    expect(cards(before)[0]?.props?.borderColor).toBe('#5c606c')
 
     await $.session.append(notice('b1', 'completed'))
     expect(state(await renderToolUse($, bash))).toEqual(['✓ ', 'done'])
@@ -419,7 +420,7 @@ describe('background calls', () => {
     on('tool.call', () => ({ result: output }))
     await $.tool.call({ tool: 'Agent', description: 'Review', prompt: 'Review it', subagent_type: 'reviewer' })
 
-    expect(state(await renderToolUse($, agent))).toEqual(['▶ ', 'in background'])
+    expect(state(await renderToolUse($, agent))).toEqual([SPINNER, 'in background'])
     await $.session.append(notice('a1', 'completed', usage))
     expect(state(await renderToolUse($, agent))).toEqual(['✓ ', 'reviewer, 48k tokens'])
   })

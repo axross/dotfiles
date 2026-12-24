@@ -3,7 +3,8 @@ import type { TuiPanesLaunch, TuiPanesNoticeRow } from '../../types'
 /** of each list as stored: a mod keeps 400,000 characters in all. */
 export const LIST_CHARACTERS = 50_000
 
-function bounded<T>(list: T[]): T[] {
+/** drops the oldest entries until the list is small enough to keep. */
+export function bounded<T>(list: T[]): T[] {
   while (JSON.stringify(list).length >= LIST_CHARACTERS) list.shift()
   return list
 }

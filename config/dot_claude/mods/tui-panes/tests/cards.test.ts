@@ -11,6 +11,7 @@ import {
   PLUGIN,
   renderToolUse,
   rest,
+  SPINNER,
   stubEngine,
   textOf,
 } from './support'
@@ -125,12 +126,12 @@ describe('call states', () => {
   const bash = { tool: 'Bash', input: { command: 'npm test' } }
   const frame = (tree: unknown) => cards(tree)[0]?.props?.borderColor
 
-  test('a running call has a yellow frame', async ($, on) => {
+  test('a running call turns a spinner in a grey frame', async ($, on) => {
     stubEngine(on)
     const tree = await renderToolUse($, { ...bash, isRunning: true })
 
-    expect(line(cards(tree)[0])).toEqual(['▶ ', 'Run    ', 'npm test', 'running'])
-    expect(frame(tree)).toBe('#ecca7c')
+    expect(line(cards(tree)[0])).toEqual([SPINNER, 'Run    ', 'npm test', 'running'])
+    expect(frame(tree)).toBe('#5c606c')
   })
 
   test('a failed call names its failing line, not the exit code', async ($, on) => {

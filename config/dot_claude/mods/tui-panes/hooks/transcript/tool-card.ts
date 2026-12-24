@@ -1,7 +1,9 @@
+import type { TuiPanesArtifactPage } from '../../types'
 import { cleanLine, clean } from '../shared/clean'
 import { compactNumber, counted } from '../shared/format'
 import { relativePath } from '../shared/path'
-import { fields, string, type Fields } from '../shared/values'
+import { fields, optional, string, type Fields } from '../shared/values'
+import { pageTitle, resultPage, writingTool } from './artifact-pages'
 import { backgroundTaskId, type TaskRecord } from './background'
 import { changeCounts, diffRows, type DiffRow } from './diff'
 import { errorText, failureLine, isDenial } from './failure'
@@ -41,11 +43,28 @@ export type Card = {
   target: Target
   outcome: Outcome
   diff: readonly DiffRow[]
+  link?: CardLink
+}
+
+/** the address of a finished `Page` card's page, which the card links. */
+export type CardLink = {
+  url: string
+  /** the newest card of a page gives the address a line; an earlier one links its target. */
+  isNewest: boolean
+  /** false where the target is the tool's name, which the address may replace. */
+  isTitled: boolean
+}
+
+export type PageContext = {
+  toolUseId: string
+  known: (slug: string) => TuiPanesArtifactPage | undefined
 }
 
 export type CardContext = {
   cwd: string
   taskRecord: (taskId: string) => TaskRecord | undefined
+  /** given for a `Page` card alone; without it the call reads as any MCP call. */
+  page?: PageContext
 }
 
 /** `hidden` has no row because the pane shows it; `engine` keeps Claude Code's own. */
@@ -87,6 +106,7 @@ type Description = {
   target: Target
   outcome?: Outcome
   diff?: readonly DiffRow[]
+  link?: CardLink
 }
 
 function readOutcome(output: Fields): Outcome | undefined {
@@ -174,6 +194,38 @@ function agentOutcome(input: Fields, output: Fields, tokens: number | undefined)
 function mcpDescription(tool: string): Description {
   const [, server = '', ...name] = tool.split('__')
   return { kind: 'MCP', target: textTarget(`${server}: ${name.join('__')}`) }
+}
+
+// `create_from_type` takes a type's slug, and both `publish` tools create without one.
+function isCreation(name: string, slug: unknown): boolean {
+  if (name === 'create_from_type') return true
+  const isPublish = name === 'publish_files' || name === 'publish_version'
+  return isPublish && optional(slug) === undefined
+}
+
+function pageDescription(call: ToolCall, context: PageContext): Description {
+  const name = writingTool(call.tool) ?? call.tool
+  const input = fields(call.input)
+  const page = resultPage(call.output)
+  const inputSlug = name === 'create_from_type' ? undefined : optional(input.slug)
+  const slug = page?.slug ?? inputSlug
+  const known = slug === undefined ? undefined : context.known(slug)
+  const inputTitle = pageTitle(input.title)
+  // a card with no result tells what it asked for; any other follows the page.
+  const title =
+    page === undefined
+      ? (inputTitle ?? known?.title)
+      : (known?.title ?? page.title ?? inputTitle)
+  return {
+    kind: 'Page',
+    target: textTarget(title ?? name),
+    outcome: text(isCreation(name, input.slug) ? 'created' : 'updated'),
+    link: page && {
+      url: page.url,
+      isTitled: title !== undefined,
+      isNewest: known?.newest === undefined || known.newest === context.toolUseId,
+    },
+  }
 }
 
 function describe(call: ToolCall, cwd: string): Description {
@@ -269,7 +321,8 @@ export function launchTarget(tool: string, input: unknown): string {
 }
 
 export function toolCard(call: ToolCall, context: CardContext): Card {
-  const described = describe(call, context.cwd)
+  const described =
+    context.page === undefined ? describe(call, context.cwd) : pageDescription(call, context.page)
   const record = recordOf(call, context)
   const state = stateOf(call, record)
   return {
@@ -278,5 +331,6 @@ export function toolCard(call: ToolCall, context: CardContext): Card {
     target: described.target,
     outcome: outcomeOf(call, state, record, described),
     diff: state === 'done' ? (described.diff ?? []) : [],
+    ...(state === 'done' && { link: described.link }),
   }
 }
