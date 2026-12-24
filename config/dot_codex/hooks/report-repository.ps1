@@ -44,7 +44,7 @@ try {
         if ($LASTEXITCODE -eq 0) { $name = Get-RepositoryName ([string] $origin) }
     }
 
-    if ($thread -and ($name -or $kind)) {
+    if ($thread) {
         $attributes = @(
             @{ key = 'event.name'; value = @{ stringValue = $hookEvent } }
             @{ key = 'conversation.id'; value = @{ stringValue = $thread } }

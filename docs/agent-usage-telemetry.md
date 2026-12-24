@@ -40,8 +40,8 @@ a [repository hook](../config/dot_codex/hooks/executable_report-repository.sh)
 sends one record when a session or subagent starts. It carries the hook event name, the
 thread ID, the ID of the session that the thread belongs to, the repository
 name, the subagent type and the time. [A query](#repository-subagent-type-and-session)
-looks them up by `thread_id`. The hook sends nothing when it has neither a
-repository nor a subagent type to report.
+looks them up by `thread_id`. The hook sends session context when it has a thread
+ID and omits the repository when it cannot resolve one.
 
 Three more senders post records of their own to the same port, which Alloy
 turns into records of the [log schema](#log-schema-version-1):
@@ -448,7 +448,7 @@ its `inspect` action, so a count of `action_impact` `change` misses such writes.
 A command substitution inside double quotes sets the action like one without
 them: `url="$(gh pr create)"` is `github.pr.create`, and
 `x="$(acmectl run)"; cat notes.txt` is `other`. The other words of the string
-set no action. This does not reach a string that holds more than three
+set no action. The rule does not reach a string that holds more than three
 substitutions, or backticks in a string that also holds other text: what runs
 there is removed with the quoted text. Of a substitution written over several
 lines, at most eight lines are read, and none after a line that holds
@@ -602,11 +602,11 @@ hook was stopped.
 
 ## Queries
 
-These LogQL queries read both tools without naming either, unless the question
-is about one tool. [Limits](#limits) says how they were checked. Run them as
-instant queries in Grafana, which fills in `$__range`. A query that joins by
-call or thread makes one series for each, so Loki's series limit bounds its
-range.
+These LogQL queries read records from Claude Code and Codex.
+[Limits](#limits) says how they were checked. Run them as
+instant queries in Grafana, which fills in `$__range`. Start with the last 24
+hours unless the example gives a shorter range. If Loki hits the series limit,
+shorten the selected range. A fixed lookback in the query needs its own edit.
 
 ### Tokens by tool and model
 
@@ -629,9 +629,15 @@ sum by (agent, action_impact, outcome) (
 
 ### Calls that ran
 
-Claude Code reports no `tool.call` for a denied call, while Codex reports a
-failed one. This leaves out a call with a `denied` or `cancelled` approval and
-no `allowed` one.
+Claude Code reports no `tool.call` for a denied call, while Codex can report a
+failed one. For calls with an `event_id`, the query excludes a call when the
+selected range contains its `denied` or `cancelled` decision and no `allowed`
+decision. A decision can be missing or fall outside the range. Calls without
+an ID from the same tool can count as one.
+
+Start with five minutes and shorten the range if Loki hits the series limit.
+At one busy evaluation time, five minutes returned results and 15 minutes
+exceeded the limit.
 
 ```logql
 count by (agent) (
@@ -669,8 +675,9 @@ topk by (thread_id, process_id) (1,
 ### Model failures
 
 Claude Code reports tokens for a stream that broke, so that failure is a
-`model.request`; Codex's is a `model.error`. This counts both. Counts compare
-only within one `error_scope`, and a broken Claude Code stream may count twice.
+`model.request` and Codex reports a `model.error`. The query counts both.
+Counts compare only within one `error_scope`, and a broken Claude Code stream
+may count twice.
 
 ```logql
 sum by (agent, error_scope, error_phase, status_code) (
@@ -713,18 +720,17 @@ a turn can give a share a little above or below the true one.
 
 ### Splitting by session
 
-Loki refuses a query when any part of it passes 500 series, also inside `count`
-or `topk`, and 14 days hold more sessions and threads than that. A figure with
-one series per session or thread is therefore asked in sixteen parts, one for
-each last character of the ID, and the parts are merged outside Loki, for
-example by a Grafana SQL expression. IDs are hexadecimal at the end, so the
-parts are `session_id=~".*0$"` to `session_id=~".*e$"`, and a sixteenth,
+Fourteen days can contain more sessions and threads than [Loki's series
+limit](#limits) allows. Ask for a figure with one series per session or thread
+in sixteen parts, one for each last character of the ID. Merge the parts
+outside Loki, for example with a Grafana SQL expression. IDs end in
+hexadecimal characters. Use `session_id=~".*0$"` to `session_id=~".*e$"` and a
+sixteenth part,
 `session_id!~".*[0-9a-e]$"`, which holds `f` and everything else, so that no ID
-is left out. The `$` matters: in a filter on a field, Loki reads `.*` followed
+is left out. In a filter on a field, Loki reads `.*` followed
 by literal text, such as `.*c`, as "contains c", which puts most sessions into
-several parts, as seen in Grafana Cloud on 2026-12-23. A part that comes close
-to the limit needs a finer split. One series per call cannot be split far
-enough.
+several parts, as seen in Grafana Cloud on 2026-12-23. The `$` anchors the
+match to the end. A part that comes close to the limit needs a finer split.
 
 The first part of the cost of each session:
 
@@ -754,37 +760,43 @@ those under [Cost by repository and phase](#cost-by-repository-and-phase) and
 
 ### Repository, subagent type and session
 
-Codex sends none of the three on its usage records, and Claude Code sends no
-subagent type on its tool calls. Each query takes the record's own value, then
-one looked up by `thread_id` over a fixed 14 days, then `unattributed`, so no
-token or call is dropped. The usage hook's `usage.attributed` carries all three
-itself; these queries read the tools' own records.
+Claude Code's usage records supply their own repository and session, and its
+model requests supply their subagent type. Codex's own usage records need a
+thread lookup. The usage hook's `usage.attributed` already carries that
+context. The queries below read the tools' own records.
 
-Each sums `tokens_output`. For another token field, or for the tools' own cost
-in `cost_usd`, replace it in both `keep` and `unwrap`, on each of the two lines
-that hold them. That cost leaves out the usage hook's estimate for Codex, which
-only `usage.attributed` carries; [Cost by repository and
-phase](#cost-by-repository-and-phase) reads it. A thread that reported several repositories belongs
-to the latest one.
+The usage queries look up Codex context over 14 days. The tool-call query
+looks up both tools over 24 hours because neither reports the subagent type
+on its calls. If Loki hits the series limit after you shorten the selected
+range, shorten the fixed lookup in the query too. Missing values and context
+outside the lookup appear as `unattributed`.
+
+The three usage attribution queries sum `tokens_output`. For another token
+field, or for the tools' own cost in `cost_usd`, replace it in both `keep` and
+`unwrap` on each of the two lines that hold them. That cost excludes the usage
+hook's Codex estimate. [Cost by repository and phase](#cost-by-repository-and-phase)
+reads the estimate from `usage.attributed`. For Codex, the repository query
+uses the latest repository the thread reported within the lookback, including
+context from the usage hook.
 
 By repository:
 
 ```logql
 sum by (repository) (
-  sum by (repository) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | repository!="" | keep repository, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, repository) (
+    sum_over_time({service_name="agent-usage-claude-code"} | event=~"model.request|usage.cost" | label_format repository=`{{ .repository | default "unattributed" }}` | keep agent, repository, tokens_output | unwrap tokens_output [$__range])
   )
   or
-  sum by (thread_id) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | repository="" | keep thread_id, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, thread_id) (
+    sum_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id, tokens_output | unwrap tokens_output [$__range])
   )
-  * on (thread_id) group_left (repository)
+  * on (agent, thread_id) group_left (repository)
   (
-    topk by (thread_id) (1,
-      max_over_time({service_name=~"agent-usage-.+"} | repository!="" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep thread_id, repository, at | unwrap at [14d]) by (thread_id, repository)
+    topk by (agent, thread_id) (1,
+      max_over_time({service_name="agent-usage-codex"} | thread_id!="" | repository!="" | label_format at=`{{ __timestamp__ | unixEpochMillis }}` | keep agent, thread_id, repository, at | unwrap at [14d]) by (agent, thread_id, repository)
       or
       label_replace(
-        sum by (thread_id) (count_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | repository="" | keep thread_id [$__range])) * 0,
+        sum by (agent, thread_id) (count_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id [$__range])) * 0,
         "repository", "unattributed", "", ""
       )
     ) >= bool 0
@@ -797,20 +809,20 @@ By subagent type, where `unattributed` also holds the main threads. A
 
 ```logql
 sum by (subagent_type) (
-  sum by (subagent_type) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | subagent_type!="" | keep subagent_type, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, subagent_type) (
+    sum_over_time({service_name="agent-usage-claude-code"} | event=~"model.request|usage.cost" | label_format subagent_type=`{{ .subagent_type | default "unattributed" }}` | keep agent, subagent_type, tokens_output | unwrap tokens_output [$__range])
   )
   or
-  sum by (thread_id) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | subagent_type="" | keep thread_id, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, thread_id) (
+    sum_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id, tokens_output | unwrap tokens_output [$__range])
   )
-  * on (thread_id) group_left (subagent_type)
+  * on (agent, thread_id) group_left (subagent_type)
   (
-    topk by (thread_id) (1,
-      sum by (thread_id, subagent_type) (count_over_time({service_name=~"agent-usage-.+"} | event=~"subagent.run|model.request" | subagent_type!="" | keep thread_id, subagent_type [14d]))
+    topk by (agent, thread_id) (1,
+      sum by (agent, thread_id, subagent_type) (count_over_time({service_name="agent-usage-codex"} | event="subagent.run" | thread_id!="" | subagent_type!="" | keep agent, thread_id, subagent_type [14d]))
       or
       label_replace(
-        sum by (thread_id) (count_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | subagent_type="" | keep thread_id [$__range])) * 0,
+        sum by (agent, thread_id) (count_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id [$__range])) * 0,
         "subagent_type", "unattributed", "", ""
       )
     ) >= bool 0
@@ -818,20 +830,20 @@ sum by (subagent_type) (
 )
 ```
 
-Tool calls by subagent type:
+Tool calls by subagent type. Start with a six-hour range.
 
 ```logql
 sum by (subagent_type) (
-  sum by (thread_id) (
-    count_over_time({service_name=~"agent-usage-.+"} | event="tool.call" | keep thread_id [$__range])
+  sum by (agent, thread_id) (
+    count_over_time({service_name=~"agent-usage-.+"} | event="tool.call" | keep agent, thread_id [$__range])
   )
-  * on (thread_id) group_left (subagent_type)
+  * on (agent, thread_id) group_left (subagent_type)
   (
-    topk by (thread_id) (1,
-      sum by (thread_id, subagent_type) (count_over_time({service_name=~"agent-usage-.+"} | event=~"subagent.run|model.request" | subagent_type!="" | keep thread_id, subagent_type [14d]))
+    topk by (agent, thread_id) (1,
+      sum by (agent, thread_id, subagent_type) (count_over_time({service_name=~"agent-usage-.+"} | event=~"subagent.run|model.request" | thread_id!="" | subagent_type!="" | keep agent, thread_id, subagent_type [24h]))
       or
       label_replace(
-        sum by (thread_id) (count_over_time({service_name=~"agent-usage-.+"} | event="tool.call" | keep thread_id [$__range])) * 0,
+        sum by (agent, thread_id) (count_over_time({service_name=~"agent-usage-.+"} | event="tool.call" | keep agent, thread_id [$__range])) * 0,
         "subagent_type", "unattributed", "", ""
       )
     ) >= bool 0
@@ -843,20 +855,20 @@ By session:
 
 ```logql
 sum by (session_id) (
-  sum by (session_id) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | session_id!="" | keep session_id, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, session_id) (
+    sum_over_time({service_name="agent-usage-claude-code"} | event=~"model.request|usage.cost" | label_format session_id=`{{ .session_id | default "unattributed" }}` | keep agent, session_id, tokens_output | unwrap tokens_output [$__range])
   )
   or
-  sum by (thread_id) (
-    sum_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | session_id="" | keep thread_id, tokens_output | unwrap tokens_output [$__range])
+  sum by (agent, thread_id) (
+    sum_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id, tokens_output | unwrap tokens_output [$__range])
   )
-  * on (thread_id) group_left (session_id)
+  * on (agent, thread_id) group_left (session_id)
   (
-    topk by (thread_id) (1,
-      sum by (thread_id, session_id) (count_over_time({service_name=~"agent-usage-.+"} | event=~"session.context|subagent.run|model.request" | session_id!="" | keep thread_id, session_id [14d]))
+    topk by (agent, thread_id) (1,
+      sum by (agent, thread_id, session_id) (count_over_time({service_name="agent-usage-codex"} | event=~"session.context|subagent.run" | thread_id!="" | session_id!="" | keep agent, thread_id, session_id [14d]))
       or
       label_replace(
-        sum by (thread_id) (count_over_time({service_name=~"agent-usage-.+"} | event=~"model.request|usage.cost" | session_id="" | keep thread_id [$__range])) * 0,
+        sum by (agent, thread_id) (count_over_time({service_name="agent-usage-codex"} | event=~"model.request|usage.cost" | keep agent, thread_id [$__range])) * 0,
         "session_id", "unattributed", "", ""
       )
     ) >= bool 0
@@ -1091,7 +1103,8 @@ The records and the counts made from them have these limits:
   except a Claude Code subagent that never finishes.
 - `ttft_ms` is approximate across tools: Claude Code measures to the first
   stream event, Codex to the first output item.
-- Grafana Cloud's free plan keeps logs for 14 days.
+- Grafana Cloud's free plan keeps logs for 14 days. Loki rejects a query if
+  any part exceeds 500 series, even inside `count` or `topk`.
 - A session that held an issue for less than 15 minutes can be missed, as is a
   pair while the job does not run. The job's searches give at most 1,000 open
   and 1,000 recently closed issues.
@@ -1123,43 +1136,44 @@ The records and the counts made from them have these limits:
   the call, often for the start of a subagent. That request then counts in the new
   phase.
 
-Checked on macOS with Claude Code 2.1.354 and Codex 0.179.0, both
-non-interactive: their real records match the schema, and their token counts and
-Claude Code's cost add up to the source's. The records went to a local receiver,
-not to Grafana Cloud. Checked in Grafana Cloud with synthetic records: the
-upload, the two index labels, records that differ only in `event_id`, and the
-queries above that read the tools' own records.
-
-The records of the mod and the usage hook are checked with the fixtures, and by
-passing the records that each posts for an invented session through a test
-Alloy. The records of the issue job, and the connector action names, are checked
-with the fixtures only. The job's GraphQL query returned issues with their fields
-from GitHub on 2026-12-23.
-
-The usage hook was also run on macOS by a non-interactive Codex 0.179.0, set as
-a hook for that run on the command line, with a subagent, and with compactions:
-for each thread its token totals equal those of Codex's own telemetry.
-
-The mod was run on macOS by a live Claude Code 2.1.354 session at commit
-`45dad2f`, against a local receiver: the phases came in the order
-`planning_research`, `implementation`, `review`, `implementation`, a reviewer
-ran during planning, and a skill's body and reference file were each sent once.
+Synthetic fixtures check the senders' records and the connector action names.
+The first macOS end-to-end checks used a local receiver with non-interactive
+Claude Code 2.1.354 and Codex 0.179.0. Both tools' token totals matched their
+sources, as did Claude Code's cost. Synthetic records in Grafana Cloud also
+exercised the two index labels and records that differ only in `event_id`.
 
 The CI review's records are checked only with the workflow's
 [regression check](./operations/ci/claude-review-adapter.md#checking-the-workflow),
 against synthetic rounds and a local receiver. The collector's checker does not
 read them.
 
-The following have not been verified on a live system: a CI review round's
-records; records of a model failure or a denied Codex call; a Claude Code
-compaction; the mod's `delivery` phase, and the mod across a resume or `/clear`;
-the issue job under `launchd`, including that `gh` finds its login there; the
-entries that `hook-add` writes for the usage hook, and on Windows the wrapper;
-the repository hook when Codex runs it; an upload of real records through Alloy
-to Grafana Cloud; the monthly log volume; the mod on Windows, and the records of
-either tool there, compared with the fixtures; the Windows logon task, including
-that it opens no console window and whether Task Scheduler restarts it when
-Alloy exits with an error; interactive use; and the desktop apps.
+### Live checks
+
+- Alloy uploaded both tools' records to Grafana Cloud from macOS and Windows.
+  Codex ran the repository hook on both, and a Claude Code compaction arrived.
+  See the [macOS and Windows upload record](https://github.com/axross/dotfiles/issues/102#issuecomment-8006091500)
+  and the [Windows hook and compaction record](https://github.com/axross/dotfiles/issues/102#issuecomment-8006254024).
+- The Claude Code mod reported phases and skill files on macOS and Windows.
+  Test sessions on both platforms used the Codex usage hook through the
+  entries that `hook-add` writes. Their per-thread token totals matched
+  Codex's totals. See the [mod and registration record](https://github.com/axross/dotfiles/issues/116#issuecomment-8018673377)
+  and the [usage hook record](https://github.com/axross/dotfiles/issues/116#issuecomment-8019387728).
+- The issue job under `launchd` found its `gh` login and recorded new issue
+  and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
+- The guide's queries ran against real records at their stated starting ranges
+  and fixed lookbacks. Independent calculations matched the attribution buckets
+  and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
+
+### Unverified live scenarios
+
+- The CI review's records from a real round, and their upload.
+- The `delivery` phase, a resumed session and a phase change caused by
+  `git commit` for the mod and the usage hook. The mod across `/clear`.
+- Alloy and the issue job after a new login.
+- Connector action names, a model failure and a denied Codex call.
+- Whether the Windows logon task opens a console window or restarts Alloy
+  after an error.
+- Monthly log volume, interactive use and the desktop apps.
 
 ## Remove it
 
@@ -1179,7 +1193,8 @@ The tools still send their full events to loopback, where any local program can
 listen once Alloy is gone. To stop that:
 
 1. Remove the telemetry settings from the repository, because an apply restores
-   the managed ones, then apply on each machine. This stops Claude Code.
+   the managed ones, then apply on each machine. Removing the settings stops
+   Claude Code from sending telemetry.
 2. Close Codex on each machine, then delete the `[otel]` table, with its
    subtables, from `~/.codex/config.toml`. An apply keeps every Codex key that
    the repository does not set, so the exporter stays there until you delete it.
