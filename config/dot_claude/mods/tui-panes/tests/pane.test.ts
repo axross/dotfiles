@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
 import type { RenderElement } from 'claude-code'
+import { cellWidth } from '../hooks/shared/text'
 import { agentInfo, host, panel, paneLines, renderHint, renderPane, renderStatus, spawnAgent, start, START, turnEnd } from './host'
 import { cards, elements, overflows, textOf } from './support'
 
@@ -265,6 +266,43 @@ describe('the agents tab', () => {
     expect(shown).toContain('Read src/a.ts64k')
     expect(shown).toContain('Finished 1')
     expect(shown).toContain('✗ reviewer  Review the docsfailed  1m 10s')
+  })
+
+  test('keeps two cells before the state or time of a finished one', async ($, on) => {
+    const { self, spawn } = await withAgents($, on)
+    const long = 'Pre-push review round 1 of issue 131, of every file the branch changed'
+    const wide = '認証の期限切れトークンを有効と判定する比較を直してテストを足して確かめる'
+    const reasons = ['answer', 'error', 'aborted'] as const
+    let made = 0
+    for (const description of [long, wide, `a${wide}`]) {
+      for (const reason of reasons) {
+        await spawn('reviewer', description)
+        await turnEnd($, { agentId: `a${++made}`, reason })
+      }
+    }
+    await self.clock.settle()
+
+    for (const placement of ['dock', 'inline'] as const) {
+      for (const columns of [38, 42, 56]) {
+        const tree = await renderPane($, { columns, placement, rows: 60 })
+        // each line pads a box as wide as its row.
+        const finished = (tree as { children: Array<{ children?: Array<{ props: { width: number } }> }> }).children
+          .flatMap(line => line.children ?? [])
+          .map(row => ({ width: row.props?.width, text: textOf(row).trimEnd() }))
+          .filter(row => /^[✓✗■] /.test(row.text))
+
+        expect(finished).toHaveLength(9)
+        for (const { width, text } of finished) {
+          expect(text).toMatch(/…(failed  |stopped  )?\d+m \d\ds$/)
+          // the text leaves out the flexible space between the two sides.
+          expect(width - cellWidth(text)).toBeGreaterThanOrEqual(2)
+        }
+        const states = finished.map(row => /(failed|stopped)  /.exec(row.text)?.[1] ?? 'done')
+        expect(states.sort()).toEqual(
+          ['done', 'failed', 'stopped'].flatMap(state => [state, state, state]),
+        )
+      }
+    }
   })
 
   test('a waiting agent shows as waiting within five seconds', async ($, on) => {

@@ -62,7 +62,7 @@ function meterRows(meter: Meter, width: number): Row[] {
 
 function contextMeter(view: SessionView): Meter | null {
   const context = view.usage?.context
-  const note = view.compactions > 0 ? `compacted ${view.compactions}×` : undefined
+  const note = view.compactions > 0 ? `compacted ×${view.compactions}` : undefined
   const percent = context?.percent
   if (percent === undefined && note === undefined) return null
   return {
