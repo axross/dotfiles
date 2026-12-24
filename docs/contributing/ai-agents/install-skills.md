@@ -726,7 +726,25 @@ Run one command at a time, and stop on a failure or unexplained output.
    is now installed. An apply by name skips the changes that
    [post-merge application lists](../post-merge-application.md#apply-and-verify-the-other-files);
    a person applies those with `chezmoi apply` after step 5.
-4. **Remove the retired skills.**
+4. **Remove the retired skills.** A name that stays listed as `still there:` with
+   no folder in `~/.agents/skills/` and no lockfile entry is left only as a link,
+   which the CLI does not find. The maintainer deletes that link, or the agent
+   once the maintainer agrees to that deletion, and then this step runs again. Do
+   it only when the first line prints a target in the `.agents` skills folder; anything
+   else, such as a real folder, stops the switch. On macOS:
+
+   ```sh
+   readlink "$claude_skills/NAME"
+   rm "$claude_skills/NAME"
+   ```
+
+   On `axpc`:
+
+   ```powershell
+   (Get-Item -LiteralPath (Join-Path $claudeSkills 'NAME') -Force).Target
+   (Get-Item -LiteralPath (Join-Path $claudeSkills 'NAME') -Force).Delete()
+   ```
+
 5. **Record the lockfile.** The command checks that the CLI's lockfile names the
    same skills as the recorded one, each with the same source, commit and folder
    hash, then copies the recorded file over it and applies that one file, so
@@ -914,9 +932,9 @@ After a project removal, follow the checks in
 
 ## Record a global lockfile
 
-After an add, update or remove that changes the selection, compare the actual
-CLI-written lockfile with `config/.skill-locks/<machine>.json`. A
-[restore](#restore-global-skills) or a
+After an add, update or remove that changes what the lockfile records, a refresh
+to a newer revision included, compare the actual CLI-written lockfile with
+`config/.skill-locks/<machine>.json`. A [restore](#restore-global-skills) or a
 [switch](#switch-a-machines-global-skills) installs what that file already
 records, so nothing is recorded after one. Confirm the chosen
 machine with `chezmoi data`. Copy that entire generated JSON file back to its
