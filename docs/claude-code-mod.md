@@ -328,8 +328,9 @@ or a job of one or two steps. A `claude -p` run gets the instruction too, though
 panel. The extra calls cost money: a six-file test job on Opus 5.6 cost $0.56 to
 $0.64 with the hook and $0.42 in one run without it.
 
-The other ways were tested on 2026-12-23 with Claude Code 2.1.354, Opus 5.6 and
-Sonnet 5.6, on small jobs of several steps
+The hook and the other ways were compared on 2026-12-23 with Claude Code 2.1.354,
+Opus 5.6 and Sonnet 5.6. Every run did the same six-file job, so the samples are
+small and of one kind
 ([measurements](https://github.com/axross/dotfiles/issues/132#issuecomment-8013404781)
 and [their correction](https://github.com/axross/dotfiles/issues/132#issuecomment-8013628500)).
 They were `claude -p` runs without the user settings or the mod. In the
@@ -343,8 +344,9 @@ They were `claude -p` runs without the user settings or the mod. In the
 | A section of its own in `CLAUDE.md` | 4 of 5, with only one or two `TodoWrite` calls |
 | The hook | 5 of 5, with an update at each step |
 
-Claude Code's [hooks documentation](https://code.claude.com/docs/en/hooks)
-advises otherwise: `CLAUDE.md` for an instruction that never changes, and facts
+Claude Code's
+[hooks documentation](https://code.claude.com/docs/en/hooks#add-context-for-claude),
+read 2026-12-23, advises otherwise: `CLAUDE.md` for an instruction that never changes, and facts
 rather than orders in a hook's text, because Claude can take an order for a
 prompt injection and show it instead of following it. No reply in the hook's test
 runs quoted the line. If the tasks tab stays empty again or Claude quotes the
@@ -446,7 +448,8 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 
 No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, the task list hook on
-native Windows, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
+native Windows, whether Claude keeps a task list after a resume, a fork or a
+compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
 the answers and whether Claude keeps a task list. Four rows are
 covered by tests alone: the notices of a failed agent, of a failed monitor and of
 a command stopped and reported after a resume, and an answer with a note.
@@ -465,5 +468,5 @@ Checked on 2026-12-23:
   dismissed question as before.
 - `axmb`, Claude Code 2.1.354, Sonnet 5.6, in a 42-column drawer: with the task
   list hook, a job of five steps filled the tasks tab before its first step and
-  counted up after each one, also after `/clear`. A question and a job of two
+  counted up as it went, from 1 to 3 and then to 5 of 5, also after `/clear`. A question and a job of two
   steps left it empty, and Claude Code drew no list of its own.
