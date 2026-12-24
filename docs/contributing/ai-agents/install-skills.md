@@ -431,6 +431,7 @@ check_skills() {
 }
 apply_all_but_lockfile() {
   local list target
+  require_lockfiles || return 1
   list=$(chezmoi managed --include=files,dirs,symlinks </dev/null) || return 1
   set --
   while IFS= read -r target; do
@@ -610,6 +611,7 @@ function Test-RecordedSkill {
 }
 function Invoke-ApplyExceptLockfile {
     $ErrorActionPreference = 'Stop'
+    Assert-Lockfile
     $list = chezmoi managed --include=files,dirs,symlinks
     if ($LASTEXITCODE -ne 0) { throw 'listing failed: stop' }
     $targets = @($list | Where-Object { $_ -and $_ -cne '.agents/.skill-lock.json' } |
