@@ -101,7 +101,7 @@ function finishedRow(agent: TuiPanesAgent, now: number, width: number, typeCells
   if (word !== '') tail.unshift({ text: `${word}  `, color: agent.status === 'failed' ? color : PALETTE.muted })
   const type = padEnd(cut(cleanLine(agent.type), typeCells), typeCells)
   const tailCells = cellWidth(spent) + (word === '' ? 0 : cellWidth(word) + GAP_CELLS)
-  const room = width - MARK_CELLS - typeCells - GAP_CELLS - tailCells - 1
+  const room = width - MARK_CELLS - typeCells - GAP_CELLS - tailCells - GAP_CELLS
   const description = cut(cleanLine(agent.description), room)
   return {
     left: [

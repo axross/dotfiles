@@ -65,9 +65,20 @@ session time.
 
 ## The transcript
 
-Each prompt you type and each tool call has a rounded frame. Claude's replies and
-messages from agents have none and stay in full. [Task notices](#task-notices) and
-[answered questions](#answered-questions) have rows of their own.
+Each prompt you type and each tool call has a rounded frame. A prompt's frame is
+blue; a call's is grey, yellow while the call runs and red when it failed.
+Claude's replies and messages from agents have none and stay in full.
+[Task notices](#task-notices) and [answered questions](#answered-questions) have
+rows of their own.
+
+Claude Code can put pasted text between a `<pasted_content id="…">` line and its
+closing line. The mod leaves those two lines out of the drawn prompt, so a paste
+reads like typed text. A prompt that starts with a paste starts beside its `>`,
+and the blank line between typed text and a paste stays. Only a pair with the
+same `id` goes: an unpaired tag, a tag inside a line and tags with another `id`
+inside a paste stay. A paste that itself holds a closing line with its own `id`
+is paired too early, and tag lines then show. The tags are undocumented, so a
+Claude Code update can change them, and they then show.
 
 A tool call is one card with one line: a state mark, the kind, the target and
 the outcome. Calls are not grouped, so three reads give three cards.
