@@ -1,13 +1,14 @@
 ---
 type: "Procedure"
 title: "Tool checks"
-description: "Check rendered TOML, mise definitions, agent-device launchers and Git and SSH identity."
+description: "Check rendered TOML, mise definitions, agent-device launchers, the telemetry configuration, the Simlock configuration and Git and SSH identity."
 ---
 
 # Tool checks
 
 Contributors use this guide to check rendered TOML, mise definitions, agent-device
-launchers and Git and SSH identity.
+launchers, the telemetry configuration, the Simlock configuration and Git and SSH
+identity.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 

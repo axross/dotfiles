@@ -31,8 +31,8 @@ On a Mac that already has the SDK, install, update and restore only at a safe
 moment:
 
 - Android Studio is closed and no emulator is running.
-- A person runs the steps while no agent session is doing device work.
-- Simlock has no lease active, its devices are shut down and its service is stopped, as [Android SDK and Xcode updates](./simlock.md#android-sdk-and-xcode-updates) describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server). An agent does this only with the owner's yes.
+- The owner runs the steps, or an agent with the owner's yes, while no other agent session is doing device work.
+- Simlock has no lease active, its devices are shut down and its service is stopped, as [Android SDK and Xcode updates](./simlock.md#android-sdk-and-xcode-updates) describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server).
 
 A Mac with no SDK yet has no devices, so it needs neither the Simlock steps nor
 a pause in other work.

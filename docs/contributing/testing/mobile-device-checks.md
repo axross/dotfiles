@@ -63,7 +63,8 @@ are the following:
   Confirm that they get it in order of arrival and that no second device starts
   meanwhile.
 - Have the owner stop the daemon, then give an agent in each host device work.
-  Confirm that it reports the stopped daemon and leaves it stopped.
+  Confirm that it reports the stopped daemon and leaves it stopped. Then have the
+  owner run `simlock daemon start`, and confirm with `simlock daemon status`.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
 - Leave a session idle until it loses its device, then recover by the guide.

@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Simlock on the Macs"
-description: "Set up, load, reload, prepare, update and remove Simlock, the device queue that shares simulators and emulators between agent sessions on axmb and pbmb."
+description: "Check a Mac before the first apply, then set up, load, reload, prepare, update and remove Simlock, the device queue that shares simulators and emulators between agent sessions on axmb and pbmb."
 ---
 
 # Simlock on the Macs

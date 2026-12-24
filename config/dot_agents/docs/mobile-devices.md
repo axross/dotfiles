@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Shared mobile devices"
-description: "Get a simulator or emulator from Simlock's queue, run one focused check and give it back."
+description: "Get a simulator or emulator from Simlock's queue, run one focused check and give it back, recover from errors, and use a target outside Simlock."
 ---
 
 # Shared mobile devices
