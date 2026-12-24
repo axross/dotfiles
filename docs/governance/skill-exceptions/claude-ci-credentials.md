@@ -49,9 +49,9 @@ The workflow reduces this exposure through the following controls.
   OIDC issuance for the job, and requests narrowed App access.
 - It enables subprocess environment scrubbing and installs its isolation
   dependencies before the Action.
-- It gives the job token to `gh` for the compare lookup, fetches and compares
-  the pull request's commits without credentials, and logs nothing from the
-  execution file but two counts.
+- It gives the job token to `gh` for the compare lookup, and fetches and
+  compares the pull request's commits without credentials.
+- It logs nothing from the execution file but two counts.
 - It explicitly denies sensitive reads, file-editing tools, Git, delegation,
   additional plugin commands, comment file bodies and attachments.
 - It instructs the reviewer to write only advisory output and inline findings

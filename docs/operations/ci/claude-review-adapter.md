@@ -95,20 +95,27 @@ target. Before the Action, `Prepare the pull request head content` therefore
 writes one diff with whole-file context to `claude-review/head.diff` under the
 runner's temporary directory, in three steps:
 
-1. It resolves the merge base of the verified target commit and head SHA through
+1. Resolve the merge base of the verified target commit and head SHA through
    the [compare API](https://docs.github.com/en/rest/commits/commits#compare-two-commits)
    with the job token.
-2. It fetches those two commits, without credentials, into a temporary bare
+2. Fetch those two commits, without credentials, into a temporary bare
    repository under the runner's temporary directory. Git runs with a cleared
-   environment, an empty home and no system configuration. This fetch works only
-   while the repository is public.
-3. It writes the diff from the merge base to the head with whole-file context,
-   without rename detection, external diff drivers or text conversion. It
-   removes the temporary repository, also after a failure.
+   environment and an empty home, and ignores system configuration. This fetch
+   works only while the repository is public.
+3. Write the diff from the merge base to the head with whole-file context,
+   without rename detection, external diff drivers or text conversion. Remove
+   the temporary repository, also after a failure.
 
-A failed lookup, fetch or diff, an invalid merge base or an empty diff stops the
-job before Claude. The head is never checked out, no head file is written under
-its own name and the step leaves the workspace unchanged. The diff adds no text
+Each of these stops the job before Claude:
+
+- A failed compare lookup
+- An invalid merge base
+- A failed fetch
+- A failed diff
+- An empty diff
+
+The head is never checked out, and no head file is written under its own name.
+The step leaves the workspace unchanged. The diff adds no text
 written by the pull request's author beyond what `gh pr diff` shows, because its
 unchanged lines come from the merge base, a commit of the default branch.
 
@@ -121,11 +128,16 @@ denied call included:
 Read calls on the head diff: 3 succeeded, 0 failed
 ```
 
-It prints `unknown` in place of the two numbers when the file is missing or has
-another shape, or a call has no result. It runs whatever the review's outcome
-once the Claude step started, does not fail the job and discards error text,
-because the file holds tool results. It does not count `Grep` calls, and the
-numbers do not show which lines the reviewer read.
+The step prints `unknown` in place of the two numbers in any of these cases:
+
+- The file is missing.
+- The file has another shape.
+- A call has no result.
+
+The step runs whatever the review's outcome, once the Claude step started, and
+does not fail the job. It discards error text, because the file holds tool
+results. It does not count `Grep` calls, and the numbers do not show which lines
+the reviewer read.
 
 ## Action admission and missing results
 
@@ -145,11 +157,10 @@ For a missing, failed or incomplete round, diagnose these layers in order.
    A missing policy file or required review skill leaves the round incomplete,
    whether found by the target step or the reviewer. The target and checkout
    must agree under [the source requirements](#pull-request-source-guard).
-4. Check `Prepare the pull request head content`. A failed compare lookup,
-   an invalid merge base, a failed fetch or diff and an empty diff each stop
-   the job before Claude. The log carries the message from `gh`, Git or the
-   step. The fetch is anonymous, so it fails once the repository stops being
-   public.
+4. Check `Prepare the pull request head content` for a failure that
+   [stops the job before Claude](#supplied-head-diff). The log carries the
+   message from `gh`, Git or the step. The fetch is anonymous, so it fails once
+   the repository stops being public.
 5. Check App installation, OAuth authentication and OIDC exchange using
    [the setup and secret recovery steps](./secrets.md#when-a-review-request-produces-no-review).
 6. Check the Action's Git authentication and configuration fetch. A failure
@@ -425,9 +436,12 @@ skip behavior and publication. Reopen the credential arrangement when those
 behaviors change. A release tag or an Action SHA does not lock the marketplace
 plugin or prove the safety of its fetched dependencies.
 
-Recheck also the name of the `execution_file` output and the format of the file
-it points to, which the [read count](#supplied-head-diff) depends on, and what
-the Action copies into `.claude-pr/`.
+Recheck also what the head diff's procedures depend on:
+
+- The name of the `execution_file` output, for the
+  [read count](#supplied-head-diff)
+- The format of the file that output points to, for the same count
+- What the Action copies into `.claude-pr/`
 
 ## Checking the workflow
 
@@ -440,10 +454,16 @@ Run `bash -n .github/scripts/test-claude-review.sh`, and run ShellCheck and
 actionlint when available.
 
 The same script needs Git for the head content step. It runs that step against a
-local fixture whose target has moved past the merge base, checks the diff, each
-failure, the files left behind, the workspace and what credentials the fetch
-could use, and runs the read count on synthetic execution files. The fixture
-stands in for the compare API and GitHub's anonymous fetch.
+local fixture whose target has moved past the merge base, and checks:
+
+- The diff's content
+- Each failure that stops the job
+- The files left behind
+- The workspace, which must stay unchanged
+- The credentials that the fetch could use
+
+It also runs the read count on synthetic execution files. The fixture stands in
+for the compare API and GitHub's anonymous fetch.
 
 Inspect the system prompt and argument quoting as well. The Action splits
 `claude_args` like a shell. Preserve quoted values and keep shell expansion or

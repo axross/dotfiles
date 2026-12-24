@@ -67,11 +67,14 @@ past the merge base. Reading any head file instead would need a head checkout or
 the reader command that [dotfiles #55](https://github.com/axross/dotfiles/issues/55)
 removed.
 
-The exception has one known boundary that this reason does not cover. When the
-target renamed a file that the pull request edits, a merge applies the edit
-under the new name, and the checkout copy under that name lacks it, so the
-exception does not cover that copy. It also covers no path whose content the head
-diff changes, and no other reviewer. The
+The exception does not cover:
+
+- A file that the target renamed and the pull request edits. A merge applies the
+  edit under the new name, and the checkout copy under that name lacks it.
+- A path whose content the head diff changes.
+- Any other reviewer.
+
+The
 [reviewer procedure](../../operations/ci/claude-review-adapter.md#when-the-target-checkout-copy-counts)
 applies it.
 
@@ -83,10 +86,14 @@ review. It was adopted against Code Review at
 [3eac48d](https://github.com/axross/skills/commit/3eac48d9839fdc462571fe762a2ba331bc61a1a8),
 as `skills-lock.json` records.
 
-Reassess when that rule changes, when the head diff stops listing every changed
-path with its whole content, when the target verification or merge base lookup
-changes, when a live run shows the reviewer relying on a copy that differs from
-the merged content, or when the maintainer withdraws the decision.
+Reassess this exception when any of the following happens:
+
+- That Code Review rule changes.
+- The head diff stops listing every changed path with its whole content.
+- The target verification or the merge base lookup changes.
+- A live run shows the reviewer relying on a copy that differs from the merged
+  content.
+- The maintainer withdraws the decision.
 
 ## Subagent hash verification
 
