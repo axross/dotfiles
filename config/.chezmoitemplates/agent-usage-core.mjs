@@ -3,8 +3,6 @@
 // chezmoi reads this file as a template, so it never holds two opening braces
 // in a row.
 
-// ---------------------------------------------------------------- phases ----
-
 export const PHASES = ['planning_research', 'implementation', 'review', 'delivery']
 
 const PLANNING = 'planning_research'
@@ -101,8 +99,6 @@ function advance(state, event) {
   }
 }
 
-// -------------------------------------------------------------- messages ----
-
 const MACHINE_MARKERS = [
   '<task-notification',
   '<agent-message',
@@ -127,8 +123,6 @@ export function isPersonMessage({ text = '', origin, isMeta } = {}) {
   const head = String(text).trimStart()
   return !MACHINE_MARKERS.some(marker => head.startsWith(marker))
 }
-
-// ----------------------------------------------------------------- paths ----
 
 export function normalizePath(path, windows = false) {
   let text = String(path)
@@ -215,8 +209,6 @@ export async function isWorkFile(path, { exists, env, isDir = false }) {
   }
   return false
 }
-
-// ----------------------------------------------------------------- shell ----
 
 const OPERATORS = ['&>>', '<<<', '<<-', '&&', '||', ';;', '|&', '&>', '>>', '>|', '>&', '<<', '<&', '<>', ';', '&', '|', '(', ')', '<', '>']
 
@@ -869,8 +861,6 @@ function tokenActions(tokens, from, { powershell, env, proven = true }) {
   return actions
 }
 
-// ------------------------------------------------------------ pull calls ----
-
 const PULL_URL = /https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/\d+/
 
 /** the pull request that a command or a call named, preferring its URL. */
@@ -952,8 +942,6 @@ export function connectorEvents({ server, tool, args = {}, output = '', ok = tru
   }
   return []
 }
-
-// -------------------------------------------------------------- adapters ----
 
 /** whether the output shows that a command, whose status the script hides, succeeded. */
 function isShown(op, output) {
@@ -1125,8 +1113,6 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
   return stamp(meta.origin === 'approval_review' ? events.filter(event => event.type === 'skill_open') : events)
 }
 
-// ---------------------------------------------------------------- skills ----
-
 const SKILL_FOLDERS = ['.agents', '.claude', '.codex']
 
 async function isSkillRoot(parts, at, { exists, env }) {
@@ -1212,8 +1198,6 @@ export function hashId(...parts) {
 export function skillKey({ session, thread, file, compactions = 0 }) {
   return `skill:${hashId(session, thread, file, compactions)}`
 }
-
-// -------------------------------------------------------------- records ----
 
 /** the lowercased last segment of a remote URL without ".git"; "" for a local path. */
 export function repositoryName(remote) {

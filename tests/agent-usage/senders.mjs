@@ -21,8 +21,6 @@ function write(file, text) {
 write(path.join(skill, 'SKILL.md'), 'the body')
 write(path.join(skill, 'references/detail.md'), 'a reference')
 
-// ----------------------------------------------------------- the hook ----
-
 /** one thread's log: a command that opens the skill, requests and a compaction. */
 function sessionLog(id, thread, source, at) {
   let clock = at
@@ -61,8 +59,6 @@ async function runHook() {
     hook.stdin.end(JSON.stringify(payload))
   })
 }
-
-// ------------------------------------------------------------ the mod ----
 
 /** as much of the engine as a skill file's record needs, over the real disk. */
 function engine() {

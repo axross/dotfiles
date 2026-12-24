@@ -137,7 +137,6 @@ async function save($: EngineInterface, now: Session): Promise<void> {
   await written
 }
 
-/** applies the events in order, and asks GitHub where the rules need it. */
 async function apply($: EngineInterface, events: Event[]): Promise<void> {
   const now = await current($)
   const before = now.saved
@@ -220,7 +219,6 @@ async function noteStep($: EngineInterface, agentId: string | undefined): Promis
   if (isFirst) for (const path of preloaded.splice(0)) await open($, path, agentId)
 }
 
-/** the phase for one collector record. */
 async function recordPhase(
   $: EngineInterface,
   record: { event: string; loggedAt: string; attributes: Readonly<Record<string, unknown>> },

@@ -65,8 +65,6 @@ const EARLIEST = 1_000_000_000_000
 const EVENTS = ['SessionStart', 'Stop', 'SubagentStop', 'Interrupt', 'SessionEnd']
 const WAITED = ['Interrupt', 'SessionEnd']
 
-// ----------------------------------------------------------------- files ----
-
 function readText(file) {
   try {
     return fs.readFileSync(file, 'utf8')
@@ -113,8 +111,6 @@ function age(file) {
     return 0
   }
 }
-
-// ----------------------------------------------------------------- locks ----
 
 const held = new Set()
 
@@ -173,8 +169,6 @@ function unlock(file) {
 }
 
 process.on('exit', () => [...held].forEach(unlock))
-
-// ------------------------------------------------------------------ setup ----
 
 /** the time that a UUIDv7, such as a session or turn ID, was made at. */
 function uuidTime(id) {
@@ -263,8 +257,6 @@ async function repository(ctx, cwd) {
   }
   return ctx.repositories.get(cwd)
 }
-
-// ------------------------------------------------------------------- logs ----
 
 const LOG_NAME = /^rollout-.*\.jsonl$/
 
@@ -358,7 +350,6 @@ function endsLine(file, offset) {
   return byte[0] === NEWLINE
 }
 
-/** whether a log was cut short, or written anew, since it was read. */
 function isRewritten(file, size, log) {
   return log.offset > 0 && (size < log.offset || !endsLine(file, log.offset))
 }
@@ -449,8 +440,6 @@ async function readLog(ctx, state, { file, log }, items) {
   }
 }
 
-// ---------------------------------------------------------------- records ----
-
 /** Codex counts cached and written tokens within its input tokens. */
 function tokens(usage) {
   const read = usage.cached_input_tokens ?? 0
@@ -473,7 +462,6 @@ function cost(model, usage) {
   return { cost_usd: Number(usd.toFixed(COST_DECIMALS)), cost_basis: 'list_price' }
 }
 
-/** what the records of one thread share. */
 function envelope(sessionId, meta, id, at) {
   return { agent: 'codex', event_id: id, request_at: new Date(at).toISOString(), session_id: sessionId, thread_id: meta.threadId }
 }
@@ -583,7 +571,6 @@ async function answerQuestion(ctx, state, cwd, cutoff) {
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })
 }
 
-/** runs the items through the rules; returns the records that they give. */
 async function applyItems(ctx, sessionId, state, items, cutoff) {
   const summaries = new Set(items.filter(item => item.kind === 'compaction').map(item => item.id))
   const records = []
@@ -614,8 +601,6 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
   return records
 }
 
-// ---------------------------------------------------------------- sending ----
-
 /** puts records of one timestamp a nanosecond apart, as Loki may keep only one of two alike. */
 function separate(logRecords) {
   const seen = new Map()
@@ -626,7 +611,6 @@ function separate(logRecords) {
   }
 }
 
-/** the records as request bodies. */
 function batches(records) {
   const now = Date.now()
   const requests = records.map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - STAMP_AGE_LIMIT_MS)))
@@ -731,8 +715,6 @@ async function commit(ctx, state, file, records) {
   }
 }
 
-// ------------------------------------------------------------------- runs ----
-
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -757,7 +739,6 @@ function loadState(file) {
   return { version: STATE_VERSION, rules: core.initialState(), compactions: {}, opened: [], logs: {}, pending: [] }
 }
 
-/** reads and sends one session, unless another run is at it. */
 async function runSession(ctx, sessionId, cutoff, listing, wait) {
   const file = path.join(ctx.stateDir, `${sessionId}.json`)
   const guard = path.join(ctx.stateDir, `${sessionId}.lock`)

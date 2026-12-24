@@ -37,8 +37,6 @@ function uuid(at = Date.now() - HOUR) {
   return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
 }
 
-// ----------------------------------------------------------------- world ----
-
 /** one machine: a home with Codex, a repository, a receiver and the hook. */
 async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
   const dir = fs.mkdtempSync(path.join(root, 'world-'))
@@ -128,8 +126,6 @@ async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
 
   return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost, release }
 }
-
-// ------------------------------------------------------------------ logs ----
 
 /** a session log as Codex writes it: one thread, entry by entry. */
 function log(world, { session, thread = session, origin = 'main', role, inherited, at = Date.now() - 10 * MINUTE, folder = 'sessions', extra = {} } = {}) {
@@ -225,7 +221,6 @@ function skillFile(world) {
   return file
 }
 
-/** a session with two requests in its main thread. */
 function twoRequests(at) {
   return async t => {
     const w = await world(t)
@@ -234,8 +229,6 @@ function twoRequests(at) {
     return { w, main, session: { id } }
   }
 }
-
-// ----------------------------------------------------------------- tests ----
 
 describe('each request is sent once', () => {
   test('read twice, and only what is new later', async t => {
@@ -753,7 +746,6 @@ describe('time', () => {
     assert.equal(w.requests()[0].phase, 'implementation')
   })
 
-  // a first run's time that the file does not hold.
   const unusable = { empty: '', 'cut off': '17', 'not a number': 'yesterday', 'in the future': String(Date.now() + 365 * 24 * HOUR) }
   for (const [how, text] of Object.entries(unusable)) {
     test(`an installation time that is ${how} is noted again`, async t => {

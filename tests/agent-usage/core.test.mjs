@@ -18,8 +18,6 @@ const FILES = new Set([
 const env = core.environment({ home: HOME, temporary: ['/var/folders/x/T/'] })
 const exists = async path => FILES.has(path)
 
-// ------------------------------------------------------------- the tools ----
-
 /** each tool's own form of what a session does, turned into events by its adapter. */
 function claude() {
   const ctx = { cwd: REPO, env, exists }
@@ -551,8 +549,6 @@ for (const make of [claude, codex]) {
   })
 }
 
-// ------------------------------------------------------------ one adapter ----
-
 describe("Codex's log", () => {
   const read = (entry, meta = mainMeta, calls = {}, agentTypeOf = async () => null) =>
     core.codexEvents(entry, { meta, calls, env, exists, agentTypeOf })
@@ -644,8 +640,6 @@ describe("Codex's log", () => {
     assert.equal((await read(item(mentioned)))[0].path, path)
   })
 })
-
-// ---------------------------------------------------------------- skills ----
 
 describe('skill files', () => {
   const tree = new Set([
@@ -757,8 +751,6 @@ describe('skill files', () => {
     assert.deepEqual(await core.referenceTotals('/s', { list: async dir => folders[dir] }), { count: 2, bytes: 30 })
   })
 })
-
-// -------------------------------------------------------------- the rest ----
 
 describe('asking GitHub and sending', () => {
   test('the pull request that is asked about', async () => {
