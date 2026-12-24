@@ -373,7 +373,8 @@ skills_to_install() {
   while IFS=$'\t' read -r name repo commit tree; do
     found=
     [ ! -d "$HOME/.agents/skills/$name" ] || found=$(folder_hash "$HOME/.agents/skills/$name") || return 1
-    if [ "$found" != "$tree" ] || ! grep -qxF -- "$(printf '%s\t%s\t%s\t%s' "$name" "$repo" "$commit" "$tree")" <<<"$have"; then
+    if [ "$found" != "$tree" ] || [ ! -r "$claude_skills/$name/SKILL.md" ] ||
+      ! grep -qxF -- "$(printf '%s\t%s\t%s\t%s' "$name" "$repo" "$commit" "$tree")" <<<"$have"; then
       printf '%s\t%s\t%s\n' "$repo" "$commit" "$name"
     fi
   done <<<"$want"
@@ -545,7 +546,8 @@ function Get-SkillToInstall {
     $have = @(Get-HomeEntry)
     foreach ($entry in $want) {
         $name, $source, $commit, $tree = $entry -split "`t"
-        if ((Test-SkillFolder $name $tree) -and $have -ccontains $entry) { continue }
+        $linked = Test-Path -LiteralPath (Join-Path $claudeSkills "$name/SKILL.md")
+        if ($linked -and (Test-SkillFolder $name $tree) -and $have -ccontains $entry) { continue }
         [pscustomobject]@{ Source = $source; Commit = $commit; Name = $name }
     }
 }
@@ -699,12 +701,14 @@ Run one command at a time, and stop on a failure or unexplained output.
    the apply: the machine, a clean checkout, no drift. An agent follows
    [Post-merge application](../post-merge-application.md#switch-the-global-skills-with-the-change)
    up to and including its preview; a person follows the first three steps of
-   [Apply dotfiles to a machine](../../../README.md#apply-dotfiles-to-a-machine).
-   Then define the commands, which MUST NOT report that `XDG_STATE_HOME` is set,
+   [Apply dotfiles to a machine](../../../README.md#apply-dotfiles-to-a-machine),
+   and keeps the commit that its second step prints before the pull, because
+   [Go back](#go-back) needs it. Then define the commands, which MUST NOT report that `XDG_STATE_HOME` is set,
    because the sequence works only on the home lockfile
    ([Select the global CLI lockfile](#select-the-global-cli-lockfile)). Run the
    comparison. It lists each skill whose installed folder or lockfile entry
-   differs from the recorded lockfile, and each skill that an earlier recorded
+   differs from the recorded lockfile or that Claude Code's link does not reach,
+   and each skill that an earlier recorded
    lockfile of this machine listed, the goal one does not, and that is still
    there as a folder, link or lockfile entry.
 2. **Install the missing and changed skills.** New names now stand beside the old

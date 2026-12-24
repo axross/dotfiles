@@ -90,9 +90,10 @@ setup, or to apply only a local source edit, skip to step 3:
    chezmoi git -- switch main
    ```
 
-   Pull the changes:
+   Note the commit that the first command prints, because [going back from a failed switch of the global skills](./docs/contributing/ai-agents/install-skills.md#go-back) needs it. Then pull the changes:
 
    ```sh
+   chezmoi git -- rev-parse HEAD
    chezmoi git -- pull --ff-only
    ```
 

@@ -858,11 +858,14 @@ interrupted switch left, which the checks in [Update the managed
 checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
-merge starts managing it, as step 4 there says. With writers still paused, pull, then
+merge starts managing it, as step 4 there says. With writers still paused, note
+the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
+global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
 again. In Bash:
 
 ```bash
+chezmoi git -- rev-parse HEAD
 managed_before="$(chezmoi managed)"
 chezmoi git -- pull --ff-only
 managed_after="$(chezmoi managed)"
@@ -873,6 +876,7 @@ chezmoi diff
 In PowerShell:
 
 ```powershell
+chezmoi git -- rev-parse HEAD
 $managedBefore = chezmoi managed
 chezmoi git -- pull --ff-only
 Compare-Object $managedBefore (chezmoi managed)
@@ -936,6 +940,9 @@ switch](./ai-agents/install-skills.md#run-the-switch), keeping writers paused as
 the handoff requires and comparing the destination immediately before the apply in
 step 3. When only the lockfile's bytes differ, they run step 5 and then the
 single apply. When the skills match, they run the single apply.
+When the run had already updated the checkout, the handoff names the commit it
+held before as `MACHINE_COMMIT`, which [going
+back](./ai-agents/install-skills.md#go-back) needs.
 
 ### Record each machine's status
 
