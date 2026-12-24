@@ -17,52 +17,54 @@ const START_SLACK_MS = 25
 const STEPS_KEPT = 8
 const CALLS_KEPT = 200
 const OPENED_KEPT = 1000
+// bumped whenever what the state file holds changes its meaning.
+const STATE_VERSION = 2
 
-type Saved = State & { compactions: Record<string, number>; opened: string[] }
+type Saved = State & { version: number; compactions: Record<string, number>; opened: string[] }
 type Session = { id: string; saved: Saved }
 type Machine = Environment & { stateDir: string; port: string | undefined }
 /** the phase at one moment, and the question then open. */
-type Noted = { phase: Phase; ask?: number }
+type Noted = { phase: Phase; questionId?: number }
 /** one model request: when it started, and what was noted then. */
-type Step = Noted & { at: number }
+type Step = Noted & { sentAt: number }
 type Opened = {
   path: string
   cwd: string
   skillDir: string
   fields: Record<string, string | number>
-  at: number
+  openedAt: number
 }
 
 // all of this may start over with a reload; the state file holds what must not.
 let machine: Promise<Machine> | undefined
-let session: { id: string; loaded: Promise<Session> } | undefined
-let written = Promise.resolve()
-let sending = Promise.resolve()
+let session: { id: string; promise: Promise<Session> } | undefined
+let writeQueue = Promise.resolve()
+let sendQueue = Promise.resolve()
 const steps = new Map<string, Step[]>()
 /** what was noted when each tool call started, by its ID. */
 const calls = new Map<string, Noted>()
 const answers = new Map<number, Phase>()
 /** Skill tool calls in flight, to know whose skill is being loaded. */
-const loading: Array<{ skill: string; thread: string | undefined }> = []
+const loadingSkills: Array<{ skill: string; thread: string | undefined }> = []
 /** skill files loaded before their subagent made its first request. */
-const preloaded: string[] = []
+const preloadedPaths: string[] = []
 /** the slash command that a person just sent. */
-let typed: string | undefined
+let typedCommand: string | undefined
 const outbox: Opened[] = []
 const repositories = new Map<string, string>()
 
 async function readMachine($: EngineInterface): Promise<Machine> {
   const info = await $.session.info()
-  const windows = info.platform === 'windows'
-  const home = (windows ? await $.env.get('USERPROFILE') : undefined) ?? (await $.env.get('HOME')) ?? ''
+  const isWindows = info.platform === 'windows'
+  const home = (isWindows ? await $.env.get('USERPROFILE') : undefined) ?? (await $.env.get('HOME')) ?? ''
   const env = core.environment({
     home,
-    windows,
+    isWindows,
     temporary: [await $.env.get('TMPDIR'), await $.env.get('TEMP')],
     claudeHome: await $.env.get('CLAUDE_CONFIG_DIR'),
     codexHome: await $.env.get('CODEX_HOME'),
   })
-  const stateRoot = windows
+  const stateRoot = isWindows
     ? ((await $.env.get('LOCALAPPDATA')) ?? `${env.home}/AppData/Local`)
     : (await $.env.get('XDG_STATE_HOME')) || `${env.home}/.local/state`
   return { ...env, stateDir: `${stateRoot}/agent-usage/claude-code`, port: await $.env.get('AGENT_USAGE_PORT') }
@@ -85,8 +87,8 @@ async function exists($: EngineInterface, path: string): Promise<boolean> {
   }
 }
 
-function fresh(): Saved {
-  return { ...core.initialState(), compactions: {}, opened: [] }
+function freshState(): Saved {
+  return { ...core.initialState(), version: STATE_VERSION, compactions: {}, opened: [] }
 }
 
 function isRecord(value: unknown): boolean {
@@ -94,25 +96,27 @@ function isRecord(value: unknown): boolean {
 }
 
 /** a state file's text as the state it holds; it throws where it holds none. */
-function restored(text: string): Saved {
-  const saved: Saved = { ...fresh(), ...(JSON.parse(text) as Partial<Saved>) }
+function restoreState(text: string): Saved {
+  const parsed = JSON.parse(text) as Partial<Saved>
+  const saved: Saved = { ...freshState(), ...parsed }
   const isWhole =
+    parsed.version === STATE_VERSION &&
     core.PHASES.includes(saved.phase) &&
     isRecord(saved.threads) &&
     isRecord(saved.compactions) &&
     Array.isArray(saved.opened)
   if (!isWhole) throw new Error('unexpected state')
   // a question that an earlier process left open will never be answered.
-  return saved.asking ? core.step(saved, { type: 'merge_answer', id: saved.asking.id, merged: null }) : saved
+  return saved.question ? core.step(saved, { type: 'merge_answer', id: saved.question.id, isMerged: null }) : saved
 }
 
 async function load($: EngineInterface, id: string): Promise<Session> {
   try {
     const { stateDir } = await onMachine($)
-    return { id, saved: restored(await $.fs.read(`${stateDir}/${id}.json`)) }
+    return { id, saved: restoreState(await $.fs.read(`${stateDir}/${id}.json`)) }
   } catch {
     // no file yet, or one that cannot be used: a new session.
-    return { id, saved: fresh() }
+    return { id, saved: freshState() }
   }
 }
 
@@ -121,82 +125,82 @@ async function current($: EngineInterface): Promise<Session> {
   const id = await $.session.id()
   if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('unexpected session id')
   if (session?.id !== id) {
-    session = { id, loaded: load($, id) }
+    session = { id, promise: load($, id) }
     steps.clear()
     calls.clear()
     answers.clear()
   }
-  return session.loaded
+  return session.promise
 }
 
 /** writes one after another, so that an older state never lands last. */
-async function save($: EngineInterface, now: Session): Promise<void> {
-  const text = JSON.stringify(now.saved)
+async function save($: EngineInterface, active: Session): Promise<void> {
+  const text = JSON.stringify(active.saved)
   const { stateDir } = await onMachine($)
-  written = written.then(() => $.fs.write(`${stateDir}/${now.id}.json`, text)).catch(() => {})
-  await written
+  writeQueue = writeQueue.then(() => $.fs.write(`${stateDir}/${active.id}.json`, text)).catch(() => {})
+  await writeQueue
 }
 
 async function apply($: EngineInterface, events: Event[]): Promise<void> {
-  const now = await current($)
-  const before = now.saved
-  const asked = before.asking?.id
-  now.saved = events.reduce((state, event) => core.step(state, event), before)
-  if (now.saved === before) return
-  const question = core.pendingQuestion(now.saved)
+  const active = await current($)
+  const previous = active.saved
+  const previousId = previous.question?.id
+  active.saved = events.reduce((state, event) => core.step(state, event), previous)
+  if (active.saved === previous) return
+  const question = core.pendingQuestion(active.saved)
   // the session does not wait for gh.
-  if (question && question.id !== asked) await $.clock.after(0, () => void ask($, question))
-  await save($, now)
+  if (question && question.id !== previousId) await $.clock.after(0, () => void ask($, question))
+  await save($, active)
 }
 
 /** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
 async function findGh($: EngineInterface): Promise<string> {
-  const { home, windows } = await onMachine($)
-  const install = core.ghInstall({ home, windows }, await $.env.get('LOCALAPPDATA'))
+  const { home, isWindows } = await onMachine($)
+  const install = core.ghInstall({ home, isWindows }, await $.env.get('LOCALAPPDATA'))
   const found = await $.fs.list(install).catch(() => [])
-  for (const path of core.ghCandidates(install, found.map(entry => entry.name), windows)) {
+  for (const path of core.ghCandidates(install, found.map(entry => entry.name), isWindows)) {
     if (await exists($, path)) return path
   }
   return 'gh'
 }
 
 async function ask($: EngineInterface, question: Question): Promise<void> {
-  let merged: boolean | null = null
+  let isMerged: boolean | null = null
   try {
     const cwd = question.pr.dir ?? (await $.session.cwd())
     const [, ...args] = core.pullArgv(question.pr)
-    const ran = await $.process.run([await findGh($), ...args], { cwd, timeoutMs: ASK_TIMEOUT_MS })
-    if (ran.exitCode === 0) merged = core.mergedBefore(ran.stdout, question.at)
+    const result = await $.process.run([await findGh($), ...args], { cwd, timeoutMs: ASK_TIMEOUT_MS })
+    if (result.exitCode === 0) isMerged = core.isMergedBefore(result.stdout, question.sentAt)
   } catch {
     // no gh, or no answer in time.
   }
   try {
-    answers.set(question.id, merged ? 'delivery' : 'planning_research')
-    await apply($, [{ type: 'merge_answer', id: question.id, merged }])
+    answers.set(question.id, isMerged ? 'delivery' : 'planning_research')
+    await apply($, [{ type: 'merge_answer', id: question.id, isMerged }])
   } catch {
     // the state stays as it was.
   }
 }
 
 async function message($: EngineInterface): Promise<void> {
-  await apply($, [{ type: 'message', at: await $.clock.now() }])
+  await apply($, [{ type: 'message', occurredAt: await $.clock.now() }])
 }
 
 function note(saved: Saved, agentId: string | undefined): Noted {
-  return { phase: core.phaseOf(saved, agentId), ask: saved.asking?.id }
+  return { phase: core.phaseOf(saved, agentId), questionId: saved.question?.id }
 }
 
 /** one noted while GitHub was being asked takes the answer. */
-function settled(noted: Noted): Phase {
-  if (noted.ask !== undefined && noted.phase === 'delivery') return answers.get(noted.ask) ?? noted.phase
+function settledPhase(noted: Noted): Phase {
+  if (noted.questionId !== undefined && noted.phase === 'delivery') return answers.get(noted.questionId) ?? noted.phase
   return noted.phase
 }
 
 /** notes the phase that a request is sent in; its record comes later. */
 async function markSent($: EngineInterface, agentId: string | undefined): Promise<void> {
-  const now = await current($)
+  const active = await current($)
   const thread = agentId ?? ''
-  const step: Step = { at: await $.clock.now(), ...note(now.saved, agentId) }
+  const step: Step = { sentAt: await $.clock.now(), ...note(active.saved, agentId) }
   steps.set(thread, [...(steps.get(thread) ?? []), step].slice(-STEPS_KEPT))
 }
 
@@ -205,8 +209,8 @@ async function markSent($: EngineInterface, agentId: string | undefined): Promis
  * before or after that effect, and take this phase either way.
  */
 async function markCall($: EngineInterface, id: string, agentId: string | undefined): Promise<void> {
-  const now = await current($)
-  calls.set(id, note(now.saved, agentId))
+  const active = await current($)
+  calls.set(id, note(active.saved, agentId))
   if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!)
 }
 
@@ -216,71 +220,71 @@ async function noteStep($: EngineInterface, agentId: string | undefined): Promis
   const isFirst = !steps.has(agentId ?? '')
   await markSent($, agentId)
   // a preload belongs to the loop that is about to make its first request.
-  if (isFirst) for (const path of preloaded.splice(0)) await open($, path, agentId)
+  if (isFirst) for (const path of preloadedPaths.splice(0)) await open($, path, agentId)
 }
 
 async function recordPhase(
   $: EngineInterface,
   record: { event: string; loggedAt: string; attributes: Readonly<Record<string, unknown>> },
 ): Promise<Phase> {
-  const now = await current($)
+  const active = await current($)
   const agent = record.attributes.agent_id
   const thread = typeof agent === 'string' ? agent : undefined
   const id = record.attributes.tool_use_id
-  const called = typeof id === 'string' ? calls.get(id) : undefined
-  if (called) {
+  const callNote = typeof id === 'string' ? calls.get(id) : undefined
+  if (callNote) {
     // the result is the last record of a call.
     if (record.event === 'tool_result') calls.delete(id as string)
-    return settled(called)
+    return settledPhase(callNote)
   }
-  const phase = core.phaseOf(now.saved, thread)
+  const phase = core.phaseOf(active.saved, thread)
   if (record.event !== 'api_request') return phase
   // the request belongs to the phase it was sent in, though its own tool calls
   // may already have moved the state.
   const sentAt = Date.parse(record.loggedAt) - Number(record.attributes.duration_ms) + START_SLACK_MS
-  const step = steps.get(thread ?? '')?.findLast(one => one.at <= sentAt)
-  return step ? settled(step) : phase
+  const step = steps.get(thread ?? '')?.findLast(one => one.sentAt <= sentAt)
+  return step ? settledPhase(step) : phase
 }
 
 /** queues a `skill_file` record where `path` is one, once per thread and compaction. */
 async function open($: EngineInterface, path: string, thread: string | undefined): Promise<void> {
   const env = await onMachine($)
-  const file = core.normalizePath(path, env.windows)
-  const skill = await core.classifySkillFile(file, { env, exists: at => exists($, at) })
+  const file = core.normalizePath(path, env.isWindows)
+  const skill = await core.classifySkillFile(file, { env, exists: one => exists($, one) })
   if (!skill) return
-  const now = await current($)
-  const resolved = await $.fs.stat(file, { resolve: true })
-  const compactions = now.saved.compactions[thread ?? ''] ?? 0
+  const active = await current($)
+  const stat = await $.fs.stat(file, { resolve: true })
+  const compactions = active.saved.compactions[thread ?? ''] ?? 0
   const key = core.skillKey({
-    session: now.id,
+    session: active.id,
     thread: thread ?? '',
-    file: resolved.realPath ?? file,
+    file: stat.realPath ?? file,
     compactions,
   })
-  if (now.saved.opened.includes(key)) return
-  now.saved = { ...now.saved, opened: [...now.saved.opened, key].slice(-OPENED_KEPT) }
-  const at = await $.clock.now()
+  if (active.saved.opened.includes(key)) return
+  active.saved = { ...active.saved, opened: [...active.saved.opened, key].slice(-OPENED_KEPT) }
+  const openedAt = await $.clock.now()
   outbox.push({
     path: file,
     cwd: await $.session.cwd(),
     skillDir: skill.skillDir,
-    at,
+    openedAt,
     fields: {
       agent: 'claude-code',
       event_id: key,
-      request_at: new Date(at).toISOString(),
-      session_id: now.id,
-      thread_id: thread ?? now.id,
-      phase: core.phaseOf(now.saved, thread),
+      request_at: new Date(openedAt).toISOString(),
+      session_id: active.id,
+      thread_id: thread ?? active.id,
+      phase: core.phaseOf(active.saved, thread),
       skill_name: skill.skillName,
       file_kind: skill.fileKind,
       file_name: skill.fileName,
-      file_bytes: resolved.size,
+      file_bytes: stat.size,
       compaction_count: compactions,
     },
   })
   await $.clock.after(0, () => void flush($))
-  await save($, now)
+  await save($, active)
 }
 
 async function folder($: EngineInterface, dir: string): Promise<core.FolderEntry[]> {
@@ -288,8 +292,8 @@ async function folder($: EngineInterface, dir: string): Promise<core.FolderEntry
   return Promise.all(
     entries.map(async entry => {
       // a link is what it leads to.
-      const found = entry.isLink ? await $.fs.stat(`${dir}/${entry.name}`).catch(() => entry) : entry
-      return { name: entry.name, kind: found.kind === 'dir' ? ('dir' as const) : ('file' as const), size: found.size }
+      const target = entry.isLink ? await $.fs.stat(`${dir}/${entry.name}`).catch(() => entry) : entry
+      return { name: entry.name, kind: target.kind === 'dir' ? ('dir' as const) : ('file' as const), size: target.size }
     }),
   )
 }
@@ -299,8 +303,8 @@ async function repository($: EngineInterface, cwd: string): Promise<string> {
   if (known !== undefined) return known
   let name = ''
   try {
-    const ran = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd, timeoutMs: GIT_TIMEOUT_MS })
-    if (ran.exitCode === 0) name = core.repositoryName(ran.stdout)
+    const result = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd, timeoutMs: GIT_TIMEOUT_MS })
+    if (result.exitCode === 0) name = core.repositoryName(result.stdout)
   } catch {
     return ''
   }
@@ -322,7 +326,7 @@ async function drain($: EngineInterface): Promise<void> {
       await $.http.fetch(core.logsUrl(port), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(core.logRequest('agent_usage.skill_file', fields, next.at)),
+        body: JSON.stringify(core.logRequest('agent_usage.skill_file', fields, next.openedAt)),
         timeoutMs: SEND_TIMEOUT_MS,
       })
     } catch {
@@ -333,16 +337,16 @@ async function drain($: EngineInterface): Promise<void> {
 
 /** one sender at a time, so that the session's end can wait for it. */
 function flush($: EngineInterface): Promise<void> {
-  sending = sending.then(() => drain($)).catch(() => {})
-  return sending
+  sendQueue = sendQueue.then(() => drain($)).catch(() => {})
+  return sendQueue
 }
 
 async function removeOld($: EngineInterface): Promise<void> {
   try {
     const { stateDir } = await onMachine($)
-    const before = (await $.clock.now()) - KEPT_MS
+    const keptSinceAt = (await $.clock.now()) - KEPT_MS
     for (const entry of await $.fs.list(stateDir)) {
-      if (entry.kind === 'file' && entry.name.endsWith('.json') && entry.mtimeMs < before) {
+      if (entry.kind === 'file' && entry.name.endsWith('.json') && entry.mtimeMs < keptSinceAt) {
         await $.fs.remove(`${stateDir}/${entry.name}`).catch(() => {})
       }
     }
@@ -384,13 +388,13 @@ async function observe(
   }
   const isStopped = result.interrupted === true
   // a command in the background has not succeeded yet.
-  const ok = !answer.isError && !isStopped && result.backgroundTaskId === undefined
-  const ran = !isStopped && (!answer.isError || /^(?:Error: )?Exit code \d+/.test(answer.text ?? ''))
+  const isOk = !answer.isError && !isStopped && result.backgroundTaskId === undefined
+  const hasRun = !isStopped && (!answer.isError || /^(?:Error: )?Exit code \d+/.test(answer.text ?? ''))
   const printed = [result.stdout, result.stderr].filter(part => typeof part === 'string' && part !== '')
   const output = printed.length > 0 ? printed.join('\n') : (answer.text ?? '')
   const env = await onMachine($)
   const events = await core.claudeToolEvents(
-    { tool: call.tool, input: call, ok, ran, output, agentId: call.agentId },
+    { tool: call.tool, input: call, isOk, hasRun, output, agentId: call.agentId },
     { cwd, env, exists: path => exists($, path) },
   )
   // in order: a file opened before a change belongs to the phase before it.
@@ -413,9 +417,9 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     try {
       // a preload that no request followed belongs to the main conversation.
-      for (const path of preloaded.splice(0)) await open($, path, undefined)
+      for (const path of preloadedPaths.splice(0)) await open($, path, undefined)
       await flush($)
-      await written
+      await writeQueue
     } catch {
       // the session ends all the same.
     }
@@ -456,12 +460,12 @@ export const register: Register = on => {
       cwd = undefined
     }
     const skill = call.tool === 'Skill' ? { skill: String(call.skill), thread: call.agentId } : undefined
-    if (skill) loading.push(skill)
+    if (skill) loadingSkills.push(skill)
     let answer
     try {
       answer = await next(e)
     } finally {
-      if (skill) loading.splice(loading.indexOf(skill), 1)
+      if (skill) loadingSkills.splice(loadingSkills.indexOf(skill), 1)
     }
     try {
       if (cwd !== undefined) await observe($, call, answer, cwd)
@@ -472,23 +476,23 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
-    const spawned = await next(e)
+    const result = await next(e)
     try {
-      if (spawned.deny === undefined && spawned.agentId !== undefined) {
-        await apply($, [{ type: 'subagent_task', thread: spawned.agentId, agentType: e.subagentType }])
+      if (result.deny === undefined && result.agentId !== undefined) {
+        await apply($, [{ type: 'subagent_task', thread: result.agentId, agentType: e.subagentType }])
       }
     } catch {
       // the agent runs all the same.
     }
-    return spawned
+    return result
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
     try {
-      typed = undefined
+      typedCommand = undefined
       if (core.isPersonMessage({ text: e.text, origin: e.origin, isMeta: e.isMeta })) {
         // a command reaches the model only where it renders a prompt.
-        if (e.command) typed = e.command.name
+        if (e.command) typedCommand = e.command.name
         else await message($)
       }
     } catch {
@@ -499,15 +503,15 @@ export const register: Register = on => {
 
   on('skill.prompt', async ($, e, next) => {
     try {
-      const call = loading.find(one => isSameSkill(one.skill, e.skill))
-      if (typed !== undefined && isSameSkill(typed, e.skill)) {
-        typed = undefined
+      const call = loadingSkills.find(one => isSameSkill(one.skill, e.skill))
+      if (typedCommand !== undefined && isSameSkill(typedCommand, e.skill)) {
+        typedCommand = undefined
         await message($)
         if (e.path) await open($, e.path, undefined)
       } else if (e.path) {
         if (call) await open($, e.path, call.thread)
         // a subagent's preload names no thread; its first request follows.
-        else preloaded.push(e.path)
+        else preloadedPaths.push(e.path)
       }
     } catch {
       // the skill loads all the same.
@@ -522,19 +526,19 @@ export const register: Register = on => {
     } catch {
       // its record takes the phase of when it is logged.
     }
-    const compacted = await next(e)
+    const result = await next(e)
     try {
       // `precompute` only prepares a summary.
-      if (e.trigger !== 'precompute' && compacted.skip === undefined) {
-        const now = await current($)
+      if (e.trigger !== 'precompute' && result.skip === undefined) {
+        const active = await current($)
         const thread = e.agentId ?? ''
-        const compactions = { ...now.saved.compactions, [thread]: (now.saved.compactions[thread] ?? 0) + 1 }
-        now.saved = { ...now.saved, compactions }
-        await save($, now)
+        const compactions = { ...active.saved.compactions, [thread]: (active.saved.compactions[thread] ?? 0) + 1 }
+        active.saved = { ...active.saved, compactions }
+        await save($, active)
       }
     } catch {
       // the compaction stands.
     }
-    return compacted
+    return result
   }).catch(($, e, next) => next(e))
 }

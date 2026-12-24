@@ -52,7 +52,7 @@ function warn(message) {
 
 // mise's gh by its full path, which no shim or PATH decides.
 function findGh() {
-  const install = ghInstall({ home, windows: false });
+  const install = ghInstall({ home, isWindows: false });
   const path = ghCandidates(install, readdirSync(install), false).find(existsSync);
   if (!path) throw new Error(`no gh under ${install}`);
   return path;
@@ -91,7 +91,7 @@ function remember(pairs, issue, now) {
   const match = SESSION.exec(field(issue, "Agent Session ID")?.trim() ?? "");
   if (!match) return;
   const [value, agent, session, machine] = match;
-  pairs[`${task} ${value}`] = { repository, number: issue.number, complexity, agent, session, machine, seen: now };
+  pairs[`${task} ${value}`] = { repository, number: issue.number, complexity, agent, session, machine, seenAt: now };
 }
 
 function readPairs() {
@@ -157,10 +157,10 @@ const now = Date.now();
 const pairs = readPairs();
 try {
   const gh = findGh();
-  const [since] = new Date(now - KEPT_MS).toISOString().split("T");
+  const [closedSinceDate] = new Date(now - KEPT_MS).toISOString().split("T");
   // open issues and those closed lately, not those lately updated: setting a
   // field does not change an issue's update time.
-  for (const terms of ["is:open", `is:closed closed:>=${since}`]) {
+  for (const terms of ["is:open", `is:closed closed:>=${closedSinceDate}`]) {
     for await (const issue of search(gh, `user:${OWNER} is:issue ${terms}`)) remember(pairs, issue, now);
   }
 } catch (error) {
@@ -168,8 +168,9 @@ try {
   warn(`gh failed: ${String(error.stderr || error.message).split("\n")[0]}`);
 }
 
+// a pair without a time, as an earlier form of the state file had it, goes too.
 for (const [key, pair] of Object.entries(pairs)) {
-  if (now - pair.seen > KEPT_MS) delete pairs[key];
+  if (!(now - pair.seenAt <= KEPT_MS)) delete pairs[key];
 }
 writePairs(pairs);
 

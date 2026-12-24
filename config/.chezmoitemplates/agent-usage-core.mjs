@@ -6,10 +6,10 @@
 export const PHASES = ['planning_research', 'implementation', 'review', 'delivery']
 
 const PLANNING = 'planning_research'
-const SINCE_LIMIT = 50
+const LATER_EVENTS_LIMIT = 50
 
 export function initialState() {
-  return { phase: PLANNING, delivered: null, asking: null, asked: 0, threads: {} }
+  return { phase: PLANNING, delivery: null, question: null, questionCount: 0, threads: {} }
 }
 
 /** the phase a thread's requests belong to; no thread is the main conversation. */
@@ -18,59 +18,59 @@ export function phaseOf(state, thread) {
   return state.phase
 }
 
-/** what to ask GitHub before the state is final: was `pr` merged before `at`? */
+/** what to ask GitHub before the state is final: was `pr` merged before `sentAt`? */
 export function pendingQuestion(state) {
-  const asking = state.asking
-  return asking ? { id: asking.id, at: asking.at, pr: asking.pr } : null
+  const question = state.question
+  return question ? { id: question.id, sentAt: question.sentAt, pr: question.pr } : null
 }
 
 /**
  * the next state. events: change, subagent_task {thread, agentType},
- * pr_create {draft, pr}, pr_ready {pr}, pr_merge {pr}, pr_read, message {at},
- * merge_answer {id, merged: true | false | null}, clear. `thread` names a
+ * pr_create {isDraft, pr}, pr_ready {pr}, pr_merge {pr}, pr_read, message {occurredAt},
+ * merge_answer {id, isMerged: true | false | null}, clear. `thread` names a
  * subagent. any other event leaves the state as it is.
  */
 export function step(state, event) {
   if (event.type === 'clear') return initialState()
-  if (event.type === 'message') return messaged(state, event)
-  if (event.type === 'merge_answer') return answered(state, event)
+  if (event.type === 'message') return afterMessage(state, event)
+  if (event.type === 'merge_answer') return afterAnswer(state, event)
   const next = advance(state, event)
-  if (!state.asking) return next
+  if (!state.question) return next
   // kept even where it moves nothing now: the answer may change that.
-  const since = [...state.asking.since, event].slice(-SINCE_LIMIT)
-  return { ...next, asking: { ...state.asking, since } }
+  const laterEvents = [...state.question.laterEvents, event].slice(-LATER_EVENTS_LIMIT)
+  return { ...next, question: { ...state.question, laterEvents } }
 }
 
-function messaged(state, event) {
+function afterMessage(state, event) {
   // the message after the one that is still being asked about.
-  if (state.asking) return { ...state, phase: PLANNING, delivered: null, asking: null }
-  if (!state.delivered) return state
-  if (!state.delivered.ask) return { ...state, phase: PLANNING, delivered: null }
-  const id = state.asked + 1
-  const asking = { id, at: event.at, pr: state.delivered.pr, threads: state.threads, since: [] }
+  if (state.question) return { ...state, phase: PLANNING, delivery: null, question: null }
+  if (!state.delivery) return state
+  if (!state.delivery.shouldAsk) return { ...state, phase: PLANNING, delivery: null }
+  const id = state.questionCount + 1
+  const question = { id, sentAt: event.occurredAt, pr: state.delivery.pr, threads: state.threads, laterEvents: [] }
   // delivery goes on until GitHub has answered.
-  return { ...state, phase: 'delivery', delivered: null, asked: id, asking }
+  return { ...state, phase: 'delivery', delivery: null, questionCount: id, question }
 }
 
-function answered(state, event) {
-  const asking = state.asking
-  if (!asking || asking.id !== event.id) return state
-  const merged = event.merged === true
+function afterAnswer(state, event) {
+  const question = state.question
+  if (!question || question.id !== event.id) return state
+  const isMerged = event.isMerged === true
   const base = {
     ...state,
-    phase: merged ? 'delivery' : PLANNING,
-    delivered: merged ? { ask: false } : null,
-    asking: null,
-    threads: asking.threads,
+    phase: isMerged ? 'delivery' : PLANNING,
+    delivery: isMerged ? { shouldAsk: false } : null,
+    question: null,
+    threads: question.threads,
   }
   // what happened while GitHub was asked counts from the answer's phase.
-  return asking.since.reduce(advance, base)
+  return question.laterEvents.reduce(advance, base)
 }
 
 function advance(state, event) {
   const to = phase => (state.phase === phase ? state : { ...state, phase })
   // from any phase: a person may say "merge it" after ready, which plans anew.
-  const deliver = ask => ({ ...state, phase: 'delivery', delivered: ask ? { ask, pr: event.pr ?? {} } : { ask } })
+  const deliver = shouldAsk => ({ ...state, phase: 'delivery', delivery: shouldAsk ? { shouldAsk, pr: event.pr ?? {} } : { shouldAsk } })
   switch (event.type) {
     case 'change':
       return to('implementation')
@@ -83,7 +83,7 @@ function advance(state, event) {
       return { ...state, phase, threads }
     }
     case 'pr_create':
-      if (!event.draft) return deliver(true)
+      if (!event.isDraft) return deliver(true)
       return state.phase === 'implementation' ? to('review') : state
     case 'pr_ready':
       return deliver(true)
@@ -124,9 +124,9 @@ export function isPersonMessage({ text = '', origin, isMeta } = {}) {
   return !MACHINE_MARKERS.some(marker => head.startsWith(marker))
 }
 
-export function normalizePath(path, windows = false) {
+export function normalizePath(path, isWindows = false) {
   let text = String(path)
-  if (windows) {
+  if (isWindows) {
     text = text.replaceAll('\\', '/')
     // the spelling of a drive in Git Bash.
     text = text.replace(/^\/([A-Za-z])(?=\/|$)/, (_, drive) => `${drive.toUpperCase()}:`)
@@ -146,15 +146,15 @@ function isAbsolute(path) {
 }
 
 /** `path` seen from `dir`, or null where the text cannot settle it. */
-export function resolvePath(dir, path, windows = false) {
-  const text = normalizePath(path, windows)
+export function resolvePath(dir, path, isWindows = false) {
+  const text = normalizePath(path, isWindows)
   if (isAbsolute(text)) return text
   if (!dir) return null
-  return normalizePath(`${dir}/${path}`, windows)
+  return normalizePath(`${dir}/${path}`, isWindows)
 }
 
-function within(path, dir, windows) {
-  const fold = text => (windows ? text.toLowerCase() : text)
+function isWithin(path, dir, isWindows) {
+  const fold = text => (isWindows ? text.toLowerCase() : text)
   return fold(path) === fold(dir) || fold(path).startsWith(`${fold(dir).replace(/\/$/, '')}/`)
 }
 
@@ -162,16 +162,16 @@ function within(path, dir, windows) {
  * what the rules need to know of the machine. `temporary` takes the values of
  * TMPDIR or TEMP; `claudeHome` and `codexHome` override the usual folders.
  */
-export function environment({ home = '', windows = false, temporary = [], claudeHome, codexHome } = {}) {
-  const clean = path => normalizePath(path, windows)
+export function environment({ home = '', isWindows = false, temporary = [], claudeHome, codexHome } = {}) {
+  const clean = path => normalizePath(path, isWindows)
   const base = home ? clean(home) : ''
-  const usual = windows
+  const usual = isWindows
     ? [`${base}/AppData/Local/Temp`, 'C:/Windows/Temp', 'C:/tmp']
     : ['/tmp', '/private/tmp', '/var/tmp', '/var/folders', '/private/var/folders', '/dev']
   const given = temporary.filter(Boolean).map(clean).filter(path => path.length > 1)
   return {
     home: base,
-    windows,
+    isWindows,
     claudeHome: claudeHome ? clean(claudeHome) : `${base}/.claude`,
     codexHome: codexHome ? clean(codexHome) : `${base}/.codex`,
     temporary: [...usual, ...given, ...given.map(path => `/private${path}`)],
@@ -181,9 +181,9 @@ export function environment({ home = '', windows = false, temporary = [], claude
 function isAgentMemory(path, env) {
   return (
     /\/\.claude\/agent-memory(?:-local)?\//.test(path) ||
-    (within(path, `${env.claudeHome}/projects`, env.windows) && /\/memory(?:\/|$)/.test(path)) ||
-    within(path, `${env.claudeHome}/memory`, env.windows) ||
-    within(path, `${env.codexHome}/memories`, env.windows)
+    (isWithin(path, `${env.claudeHome}/projects`, env.isWindows) && /\/memory(?:\/|$)/.test(path)) ||
+    isWithin(path, `${env.claudeHome}/memory`, env.isWindows) ||
+    isWithin(path, `${env.codexHome}/memories`, env.isWindows)
   )
 }
 
@@ -202,7 +202,7 @@ function parentsOf(path) {
  */
 export async function isWorkFile(path, { exists, env, isDir = false }) {
   if (!path || !isAbsolute(path)) return false
-  if (env.temporary.some(dir => within(path, dir, env.windows))) return false
+  if (env.temporary.some(dir => isWithin(path, dir, env.isWindows))) return false
   if (/\/\.git(?:\/|$)/.test(path) || isAgentMemory(path, env)) return false
   for (const dir of isDir ? [path, ...parentsOf(path)] : parentsOf(path)) {
     if (await exists(`${dir.replace(/\/$/, '')}/.git`)) return true
@@ -213,40 +213,40 @@ export async function isWorkFile(path, { exists, env, isDir = false }) {
 const OPERATORS = ['&>>', '<<<', '<<-', '&&', '||', ';;', '|&', '&>', '>>', '>|', '>&', '<<', '<&', '<>', ';', '&', '|', '(', ')', '<', '>']
 
 /**
- * words and operators of `source` from `from`. `nested` stops at the `)` that
+ * words and operators of `source` from `from`. `isNested` stops at the `)` that
  * closes a substitution.
  */
-function tokenize(source, from, powershell, home, nested = false) {
+function tokenize(source, from, isPowershell, home, isNested = false) {
   const tokens = []
   const heredocs = []
   let at = from
   let depth = 0
   let word = null
 
-  const add = (text, literal = false) => {
-    word ??= { type: 'word', value: '', dynamic: false, quoted: false }
+  const add = (text, isLiteral = false) => {
+    word ??= { type: 'word', value: '', isDynamic: false, isQuoted: false }
     word.value += text
-    if (literal) word.quoted = true
+    if (isLiteral) word.isQuoted = true
   }
-  const unsettled = () => {
+  const addUnsettled = () => {
     add('')
-    word.dynamic = true
+    word.isDynamic = true
   }
-  const end = () => {
+  const endWord = () => {
     if (!word) return
     tokens.push(word)
     if (tokens.at(-2)?.value === '<<' || tokens.at(-2)?.value === '<<-') {
-      if (tokens.at(-2).type === 'op') heredocs.push({ end: word.value, strip: tokens.at(-2).value === '<<-' })
+      if (tokens.at(-2).type === 'op') heredocs.push({ end: word.value, shouldStripTabs: tokens.at(-2).value === '<<-' })
     }
     word = null
   }
   const operator = value => {
-    end()
+    endWord()
     tokens.push({ type: 'op', value })
   }
   const substitution = start => {
-    unsettled()
-    const inner = tokenize(source, start, powershell, home, true)
+    addUnsettled()
+    const inner = tokenize(source, start, isPowershell, home, true)
     at = inner.end
     // `$(` runs commands, unlike `<(` as read here and the arithmetic `$((`.
     if (source[start - 2] === '$' && source[start] !== '(') (word.commands ??= []).push(inner.tokens)
@@ -254,33 +254,33 @@ function tokenize(source, from, powershell, home, nested = false) {
   // a variable after `$`: only the home directory is known.
   const variable = () => {
     const rest = source.slice(at + 1)
-    const known = powershell
+    const homeVariable = isPowershell
       ? /^(?:HOME|env:USERPROFILE|env:HOME)(?![\w:])/i.exec(rest)
       : /^(?:HOME(?![\w])|\{HOME\})/.exec(rest)
-    if (known && home) {
+    if (homeVariable && home) {
       add(home)
-      at += 1 + known[0].length
+      at += 1 + homeVariable[0].length
       return
     }
-    const name = (powershell ? /^(?:\{[^}]*\}|[A-Za-z_][\w:]*|[$?^_])/ : /^(?:\{[^}]*\}|[A-Za-z_]\w*|[0-9@*#?$!-])/).exec(rest)
+    const name = (isPowershell ? /^(?:\{[^}]*\}|[A-Za-z_][\w:]*|[$?^_])/ : /^(?:\{[^}]*\}|[A-Za-z_]\w*|[0-9@*#?$!-])/).exec(rest)
     if (!name) {
       add('$')
       at += 1
       return
     }
-    unsettled()
+    addUnsettled()
     word.value += `$${name[0]}`
     at += 1 + name[0].length
   }
-  const escape = powershell ? '`' : '\\'
+  const escape = isPowershell ? '`' : '\\'
 
-  const doubleQuoted = () => {
+  const readDoubleQuoted = () => {
     add('', true)
     at += 1
     while (at < source.length) {
       const char = source[at]
       if (char === '"') {
-        if (powershell && source[at + 1] === '"') {
+        if (isPowershell && source[at + 1] === '"') {
           add('"')
           at += 2
           continue
@@ -291,7 +291,7 @@ function tokenize(source, from, powershell, home, nested = false) {
       if (char === escape) {
         const next = source[at + 1] ?? ''
         if (next === '\n') at += 2
-        else if (powershell || '$`"\\'.includes(next)) {
+        else if (isPowershell || '$`"\\'.includes(next)) {
           add(next)
           at += 2
         } else {
@@ -300,25 +300,25 @@ function tokenize(source, from, powershell, home, nested = false) {
         }
       } else if (char === '$' && source[at + 1] === '(') substitution(at + 2)
       else if (char === '$') variable()
-      else if (char === '`') backquoted()
+      else if (char === '`') readBackquoted()
       else {
         add(char)
         at += 1
       }
     }
   }
-  const backquoted = () => {
-    unsettled()
+  const readBackquoted = () => {
+    addUnsettled()
     at += 1
     while (at < source.length && source[at] !== '`') at += source[at] === '\\' ? 2 : 1
     at += 1
   }
-  const singleQuoted = () => {
+  const readSingleQuoted = () => {
     add('', true)
     at += 1
     while (at < source.length) {
       if (source[at] === "'") {
-        if (powershell && source[at + 1] === "'") {
+        if (isPowershell && source[at + 1] === "'") {
           add("'")
           at += 2
           continue
@@ -330,15 +330,15 @@ function tokenize(source, from, powershell, home, nested = false) {
       at += 1
     }
   }
-  const heredocBodies = () => {
-    for (const { end: last, strip } of heredocs.splice(0)) {
+  const skipHeredocBodies = () => {
+    for (const { end: delimiter, shouldStripTabs } of heredocs.splice(0)) {
       while (at < source.length) {
         const stop = source.indexOf('\n', at)
         const line = source.slice(at, stop < 0 ? source.length : stop)
-        const text = strip ? line.replace(/^\t+/, '') : line
+        const text = shouldStripTabs ? line.replace(/^\t+/, '') : line
         // a substitution may close on the delimiter's own line.
-        if (text === last || (text.startsWith(last) && text.slice(last.length).startsWith(')'))) {
-          at += line.length - text.length + last.length
+        if (text === delimiter || (text.startsWith(delimiter) && text.slice(delimiter.length).startsWith(')'))) {
+          at += line.length - text.length + delimiter.length
           if (source[at] === '\n') at += 1
           break
         }
@@ -351,83 +351,83 @@ function tokenize(source, from, powershell, home, nested = false) {
     const char = source[at]
     const next = source[at + 1] ?? ''
     if (char === ' ' || char === '\t' || char === '\r') {
-      end()
+      endWord()
       at += 1
     } else if (char === '\n') {
       operator('\n')
       at += 1
-      heredocBodies()
+      skipHeredocBodies()
     } else if (char === escape) {
       if (next === '\n') {
-        end()
+        endWord()
         at += 2
       } else if (next === '\r' && source[at + 2] === '\n') {
-        end()
+        endWord()
         at += 3
       } else {
         add(next, true)
         at += 2
       }
-    } else if (powershell && char === '<' && next === '#') {
+    } else if (isPowershell && char === '<' && next === '#') {
       const stop = source.indexOf('#>', at + 2)
       at = stop < 0 ? source.length : stop + 2
-    } else if (powershell && char === '@' && (next === "'" || next === '"')) {
+    } else if (isPowershell && char === '@' && (next === "'" || next === '"')) {
       const stop = source.indexOf(`\n${next}@`, at + 2)
       add('', true)
-      unsettled()
+      addUnsettled()
       at = stop < 0 ? source.length : stop + 3
     } else if (char === '#' && !word) {
       const stop = source.indexOf('\n', at)
       at = stop < 0 ? source.length : stop
-    } else if (char === "'") singleQuoted()
-    else if (char === '"') doubleQuoted()
-    else if (char === '`') backquoted()
+    } else if (char === "'") readSingleQuoted()
+    else if (char === '"') readDoubleQuoted()
+    else if (char === '`') readBackquoted()
     else if (char === '$' && next === '(') substitution(at + 2)
-    else if (char === '$' && next === "'" && !powershell) {
+    else if (char === '$' && next === "'" && !isPowershell) {
       at += 1
-      singleQuoted()
-      unsettled()
+      readSingleQuoted()
+      addUnsettled()
     } else if (char === '$') variable()
-    else if ((char === '<' || char === '>') && next === '(' && !powershell) substitution(at + 2)
-    else if (char === '~' && !word && (/^[/\s;&|)]?$/.test(next) || (powershell && next === '\\')) && home) {
+    else if ((char === '<' || char === '>') && next === '(' && !isPowershell) substitution(at + 2)
+    else if (char === '~' && !word && (/^[/\s;&|)]?$/.test(next) || (isPowershell && next === '\\')) && home) {
       add(home)
       at += 1
-    } else if (powershell && char === '*' && next === '>') {
+    } else if (isPowershell && char === '*' && next === '>') {
       at += 1
-    } else if (!powershell && char === '(' && next === '(' && !word) {
+    } else if (!isPowershell && char === '(' && next === '(' && !word) {
       // arithmetic, whose `>` compares.
       const stop = source.indexOf('))', at + 2)
       at = stop < 0 ? source.length : stop + 2
-    } else if (powershell && (char === '{' || char === '}')) {
+    } else if (isPowershell && (char === '{' || char === '}')) {
       operator(char)
       at += 1
-    } else if (powershell && char === ',') {
-      end()
+    } else if (isPowershell && char === ',') {
+      endWord()
       at += 1
     } else {
       const found = OPERATORS.find(op => source.startsWith(op, at))
       if (!found) {
         add(char)
-        if ('*?['.includes(char)) word.dynamic = true
-        if (char === '{' && /^[^\s}]*(?:,|\.\.)[^\s}]*\}/.test(source.slice(at + 1))) word.dynamic = true
+        if ('*?['.includes(char)) word.isDynamic = true
+        if (char === '{' && /^[^\s}]*(?:,|\.\.)[^\s}]*\}/.test(source.slice(at + 1))) word.isDynamic = true
         at += 1
         continue
       }
       if (found === '(') depth += 1
       if (found === ')') {
-        if (depth === 0 && nested) {
-          end()
+        if (depth === 0 && isNested) {
+          endWord()
           return { tokens, end: at + 1 }
         }
         depth -= 1
       }
       // `2>` names a descriptor, not a word.
-      if (/^[<>]/.test(found) && word && !word.quoted && /^\d+$/.test(word.value)) word = null
+      if (/^[<>]/.test(found) && word && !word.isQuoted && /^\d+$/.test(word.value)) word = null
       operator(found)
       at += found.length
     }
   }
-  end()
+  endWord()
   return { tokens, end: source.length }
 }
 
@@ -449,7 +449,7 @@ function commandsOf(tokens) {
     const token = tokens[at]
     if (token.type === 'word') {
       // the braces of a POSIX group are words to the tokenizer.
-      if (!command && !token.quoted && (token.value === '{' || token.value === '}')) {
+      if (!command && !token.isQuoted && (token.value === '{' || token.value === '}')) {
         items.push({ group: token.value, join })
         join = null
       } else current().words.push(token)
@@ -477,41 +477,41 @@ function commandsOf(tokens) {
 }
 
 /**
- * marks what the text cannot settle: `skipped` commands may not have run, and
- * `doubtful` ones may have failed although the script succeeded.
+ * marks what the text cannot settle: `isSkipped` commands may not have run, and
+ * `isDoubtful` ones may have failed although the script succeeded.
  */
-function judge(items, powershell) {
+function judge(items, isPowershell) {
   let list = []
   const close = () => {
     const or = list.findIndex((command, at) => at > 0 && command.join === '||')
     if (or >= 0) {
       const first = list[or].words[0]?.value
       // `cd dir || exit`: going on proves that the left side succeeded.
-      const guard = first === 'exit' || first === 'return' || list[or].guard
+      const isGuard = first === 'exit' || first === 'return' || list[or].isGuard
       list.forEach((command, at) => {
-        if (at >= or) command.skipped = true
-        else if (!guard) command.doubtful = true
+        if (at >= or) command.isSkipped = true
+        else if (!isGuard) command.isDoubtful = true
       })
     }
-    if (list.at(-1)?.next === '&') list.forEach(command => (command.doubtful = true))
+    if (list.at(-1)?.next === '&') list.forEach(command => (command.isDoubtful = true))
     list = []
   }
   // the groups that are open, each with whether its commands may not run.
-  const open = []
+  const openGroups = []
   let control = 0
   for (const [at, item] of items.entries()) {
     if (item.group === '(' || item.group === '{') {
-      const guard = item.group === '{' && item.join === '||' && leaves(items, at)
-      if (guard) {
-        list.push({ words: [], join: '||', guard: true })
+      const isGuard = item.group === '{' && item.join === '||' && isExitGroup(items, at)
+      if (isGuard) {
+        list.push({ words: [], join: '||', isGuard: true })
         close()
       }
       // a body after `name()` is a definition, and PowerShell's blocks belong to
       // `if`, a loop or a pipeline; `if ($?)` is its `&&`.
       const isFunction = item.group === '{' && items[at - 1]?.group === ')' && items[at - 2]?.group === '('
-      const isBlock = powershell && item.group === '{' && !followsSuccess(items, at)
-      open.push(item.join === '||' || isFunction || isBlock)
-    } else if (item.group) open.pop()
+      const isBlock = isPowershell && item.group === '{' && !isSuccessBlock(items, at)
+      openGroups.push(item.join === '||' || isFunction || isBlock)
+    } else if (item.group) openGroups.pop()
     if (item.group) continue
 
     if (!['&&', '||', '|', '|&'].includes(item.join)) close()
@@ -520,19 +520,19 @@ function judge(items, powershell) {
       item.words = item.words.slice(1)
       head = item.words[0]?.value
     }
-    if (!powershell) {
+    if (!isPowershell) {
       if (['if', 'while', 'until', 'for', 'case', 'select'].includes(head)) control += 1
-      if (control > 0) item.skipped = true
+      if (control > 0) item.isSkipped = true
       if (['fi', 'done', 'esac'].includes(head)) control -= 1
     }
-    if (head === '!' || head === 'function' || open.includes(true)) item.skipped = true
+    if (head === '!' || head === 'function' || openGroups.includes(true)) item.isSkipped = true
     list.push(item)
   }
   close()
 }
 
 /** whether the group that opens at `from` ends the script. */
-function leaves(items, from) {
+function isExitGroup(items, from) {
   let depth = 0
   for (const item of items.slice(from)) {
     if (item.group === '{') depth += 1
@@ -545,25 +545,25 @@ function leaves(items, from) {
 }
 
 /** `if ($?) {` at `at`. */
-function followsSuccess(items, at) {
+function isSuccessBlock(items, at) {
   const [test, open, value, close] = items.slice(at - 4, at)
   return at >= 4 && test.words?.[0]?.value.toLowerCase() === 'if' && open.group === '(' && value.words?.[0]?.value === '$?' && close.group === ')'
 }
 
-function commandName(value, powershell) {
+function commandName(value, isPowershell) {
   const name = String(value).replaceAll('\\', '/').split('/').pop()
-  if (!powershell) return name.replace(/\.exe$/i, '')
+  if (!isPowershell) return name.replace(/\.exe$/i, '')
   return name.toLowerCase().replace(/\.(?:exe|cmd|ps1)$/, '')
 }
 
 /** the words without what only wraps the command: assignments, `env`, `timeout`. */
-function unwrap(words, powershell) {
+function unwrap(words, isPowershell) {
   let rest = words
   let dir
   for (;;) {
     const head = rest[0]?.value
     if (head === undefined) return { words: rest, dir }
-    if (powershell) {
+    if (isPowershell) {
       if (head === '&' || head === '.') rest = rest.slice(1)
       else if (head.startsWith('$') && rest[1]?.value === '=') rest = rest.slice(2)
       else return { words: rest, dir }
@@ -602,24 +602,24 @@ function unwrap(words, powershell) {
 }
 
 /** splits arguments into operands and flags; `valued` flags take the next word. */
-function parseArguments(args, valued = [], powershell = false) {
+function parseArguments(args, valued = [], isPowershell = false) {
   const operands = []
   const flags = new Map()
-  let done = false
+  let isPastFlags = false
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at]
     const value = word.value
-    if (done || !value.startsWith('-') || value === '-') operands.push(word)
-    else if (value === '--') done = true
+    if (isPastFlags || !value.startsWith('-') || value === '-') operands.push(word)
+    else if (value === '--') isPastFlags = true
     else {
-      const equals = value.indexOf('=')
-      const name = equals > 0 ? value.slice(0, equals) : value
-      const key = powershell ? name.toLowerCase() : name
-      if (equals > 0) flags.set(key, { ...word, value: value.slice(equals + 1) })
+      const equalsIndex = value.indexOf('=')
+      const name = equalsIndex > 0 ? value.slice(0, equalsIndex) : value
+      const key = isPowershell ? name.toLowerCase() : name
+      if (equalsIndex > 0) flags.set(key, { ...word, value: value.slice(equalsIndex + 1) })
       else if (valued.includes(key)) {
         flags.set(key, args[at + 1] ?? null)
         at += 1
-      } else if (!powershell && /^-[A-Za-z]{2,}$/.test(value)) {
+      } else if (!isPowershell && /^-[A-Za-z]{2,}$/.test(value)) {
         // a cluster of short flags; the last may take the next word.
         for (const letter of value.slice(1)) flags.set(`-${letter}`, null)
         const last = `-${value.at(-1)}`
@@ -657,14 +657,14 @@ const WRITERS = ['set-content', 'add-content', 'out-file', 'tee-object']
 
 /** the operands of a `sed`, with BSD's separate empty suffix left out. */
 function sedOperands(args) {
-  const inPlace = args.some(word => /^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
+  const isInPlace = args.some(word => /^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
   const at = args.findIndex(word => /^-[A-Za-z]*i$/.test(word.value))
-  const clean = at >= 0 && args[at + 1]?.value === '' ? args.toSpliced(at + 1, 1) : args
+  const joined = at >= 0 && args[at + 1]?.value === '' ? args.toSpliced(at + 1, 1) : args
   // `-i.bak` and `-ni` hold no other value, so they go whole.
-  const plain = clean.filter(word => !/^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
-  const parsed = parseArguments(plain, READERS.sed.valued)
+  const remaining = joined.filter(word => !/^(?:-[A-Za-z]*i|--in-place)/.test(word.value))
+  const parsed = parseArguments(remaining, READERS.sed.valued)
   const operands = parsed.has(...READERS.sed.pattern) ? parsed.operands : parsed.operands.slice(1)
-  return { inPlace, operands }
+  return { isInPlace, operands }
 }
 
 const GH_VALUES = {
@@ -695,21 +695,21 @@ function ghAction(args, dir) {
   const parsed = parseArguments(rest, GH_VALUES[sub])
   if (parsed.has('--help')) return null
   const named = parsed.flags.get('-R') ?? parsed.flags.get('--repo')
-  repo = named && !named.dynamic ? named.value : repo
+  repo = named && !named.isDynamic ? named.value : repo
   const target = sub === 'create' ? undefined : parsed.operands[0]
-  const pr = prune({ target: target && !target.dynamic ? target.value : undefined, repo, dir: dir ?? undefined })
+  const pr = prune({ target: target && !target.isDynamic ? target.value : undefined, repo, dir: dir ?? undefined })
   if (sub === 'create') {
     if (parsed.has('-w', '--web', '--dry-run', '-h')) return null
-    const draft = parsed.flags.get('--draft')
-    return { op: 'pr_create', draft: parsed.has('-d', '--draft') && draft?.value !== 'false', pr }
+    const draftFlag = parsed.flags.get('--draft')
+    return { op: 'pr_create', isDraft: parsed.has('-d', '--draft') && draftFlag?.value !== 'false', pr }
   }
   if (sub === 'ready') return parsed.has('--undo') ? null : { op: 'pr_ready', pr }
   // `--auto` waits for the requirements, so nothing says it merged.
   if (sub === 'merge') return parsed.has('--auto', '--disable-auto', '-h') ? null : { op: 'pr_merge', pr }
   if (sub === 'diff') return parsed.has('--name-only', '--web', '-w') ? null : { op: 'pr_read', pr }
   if (sub === 'checkout') return { op: 'pr_read', pr }
-  const posts = parsed.has('-a', '-c', '-r', '--approve', '--comment', '--request-changes')
-  return posts ? { op: 'pr_read', pr } : null
+  const hasPostFlag = parsed.has('-a', '-c', '-r', '--approve', '--comment', '--request-changes')
+  return hasPostFlag ? { op: 'pr_read', pr } : null
 }
 
 function prune(object) {
@@ -717,14 +717,14 @@ function prune(object) {
 }
 
 /** git's subcommand, with the directory that its global options move it to. */
-function gitCommand(args, dir, windows) {
+function gitCommand(args, dir, isWindows) {
   let at = 0
   let here = dir
   while (at < args.length && args[at].value.startsWith('-')) {
     const flag = args[at].value
     if (flag === '-C') {
       const to = args[at + 1]
-      here = to && !to.dynamic ? resolvePath(here, to.value, windows) : null
+      here = to && !to.isDynamic ? resolvePath(here, to.value, isWindows) : null
       at += 2
     } else at += ['-c', '--git-dir', '--work-tree', '--namespace', '--config-env'].includes(flag) ? 2 : 1
   }
@@ -734,50 +734,50 @@ function gitCommand(args, dir, windows) {
 /**
  * what a script does that the rules need, in order:
  * `{ op: 'commit' }`, `{ op: 'write', path, isDir }`, `{ op: 'open', path }`,
- * `{ op: 'pr_create', draft, pr }` and `pr_ready`, `pr_merge`, `pr_read`.
+ * `{ op: 'pr_create', isDraft, pr }` and `pr_ready`, `pr_merge`, `pr_read`.
  * changes and pull requests are those that the script's success proves, and
- * `unproven` marks one that needs the output to show it too; files opened are
+ * `isUnproven` marks one that needs the output to show it too; files opened are
  * those of commands that certainly ran. the rest is left out.
  */
 export function shellActions(script, { shell = 'posix', cwd, env = environment() } = {}) {
-  const powershell = shell === 'powershell'
-  const { tokens } = tokenize(String(script), 0, powershell, env.home)
-  return tokenActions(tokens, cwd ? normalizePath(cwd, env.windows) : null, { powershell, env })
+  const isPowershell = shell === 'powershell'
+  const { tokens } = tokenize(String(script), 0, isPowershell, env.home)
+  return tokenActions(tokens, cwd ? normalizePath(cwd, env.isWindows) : null, { isPowershell, env })
 }
 
 /**
- * `shellActions` of a script's tokens, run in `from`. `proven` is that the
+ * `shellActions` of a script's tokens, run in `from`. `isProven` is that the
  * success of these commands is the whole script's.
  */
-function tokenActions(tokens, from, { powershell, env, proven = true }) {
-  const windows = env.windows
+function tokenActions(tokens, from, { isPowershell, env, isProven = true }) {
+  const isWindows = env.isWindows
   const items = commandsOf(tokens)
-  judge(items, powershell)
+  judge(items, isPowershell)
   // only `&&` carries a command's failure on to what follows it.
-  let carried = proven
+  let isCarried = isProven
   for (const item of items.filter(one => one.words).reverse()) {
-    item.proven = carried
-    carried &&= item.join === '&&'
+    item.isProven = isCarried
+    isCarried &&= item.join === '&&'
   }
   const actions = []
   const stack = []
   let dir = from
-  const locate = word => (word && !word.dynamic && word.value !== '' ? resolvePath(dir, word.value, windows) : null)
+  const locate = word => (word && !word.isDynamic && word.value !== '' ? resolvePath(dir, word.value, isWindows) : null)
 
   for (const item of items) {
     if (item.group === '(') stack.push(dir)
     if (item.group === ')') dir = stack.pop() ?? dir
     if (!item.words) continue
-    const { skipped, doubtful } = item
-    if (skipped) {
+    const { isSkipped, isDoubtful } = item
+    if (isSkipped) {
       if (/^(?:cd|set-location|pushd|push-location)$/i.test(item.words[0]?.value ?? '')) dir = null
       continue
     }
-    const sure = !doubtful
-    const piped = item.join === '|' || item.next === '|'
+    const isSure = !isDoubtful
+    const isPiped = item.join === '|' || item.next === '|'
     const write = (word, isDir = false) => {
       const path = locate(word)
-      if (sure && path && !/^\/dev(?:\/|$)/.test(path) && !/(?:^|\/)(?:\$null|nul)$/i.test(word.value)) actions.push({ op: 'write', path, isDir })
+      if (isSure && path && !/^\/dev(?:\/|$)/.test(path) && !/(?:^|\/)(?:\$null|nul)$/i.test(word.value)) actions.push({ op: 'write', path, isDir })
     }
     for (const { op, target } of item.redirects) {
       if (!target || !op.includes('>')) continue
@@ -786,55 +786,55 @@ function tokenActions(tokens, from, { powershell, env, proven = true }) {
       write(target)
     }
     // `name=$(commands)` succeeds or fails as the last substitution's commands do.
-    if (!powershell && sure && item.words.every(word => /^[A-Za-z_]\w*\+?=/.test(word.value))) {
+    if (!isPowershell && isSure && item.words.every(word => /^[A-Za-z_]\w*\+?=/.test(word.value))) {
       const inner = item.words.flatMap(word => word.commands ?? []).at(-1)
-      if (inner) actions.push(...tokenActions(inner, dir, { powershell, env, proven: item.proven }))
+      if (inner) actions.push(...tokenActions(inner, dir, { isPowershell, env, isProven: item.isProven }))
     }
 
-    const unwrapped = unwrap(item.words, powershell)
+    const unwrapped = unwrap(item.words, isPowershell)
     const [head, ...args] = unwrapped.words
-    if (!head || head.dynamic) continue
-    let name = commandName(head.value, powershell)
-    if (powershell) name = POWERSHELL_ALIASES[name] ?? name
+    if (!head || head.isDynamic) continue
+    let name = commandName(head.value, isPowershell)
+    if (isPowershell) name = POWERSHELL_ALIASES[name] ?? name
     const outer = dir
     if (unwrapped.dir) dir = locate(unwrapped.dir)
 
     if (name === 'cd' || name === 'pushd' || name === 'set-location' || name === 'push-location') {
-      if (!piped) {
-        const to = parseArguments(args, ['-path', '-literalpath'], powershell)
+      if (!isPiped) {
+        const to = parseArguments(args, ['-path', '-literalpath'], isPowershell)
         const word = to.operands[0] ?? to.flags.get('-path') ?? to.flags.get('-literalpath')
-        if (word) dir = sure ? locate(word) : null
-        else dir = sure && args.length === 0 && env.home ? env.home : null
+        if (word) dir = isSure ? locate(word) : null
+        else dir = isSure && args.length === 0 && env.home ? env.home : null
       }
       continue
     }
     if (name === 'popd' || name === 'pop-location') dir = null
     else if (name === 'git') {
-      const git = gitCommand(args, dir, windows)
+      const git = gitCommand(args, dir, isWindows)
       const flags = parseArguments(git.args, ['-m', '-F', '-C', '-c', '--message', '--file', '--author', '--date', '--directory'])
-      if (git.sub === 'commit' && sure && !flags.has('--dry-run', '--help', '-h', '--short', '--porcelain')) {
+      if (git.sub === 'commit' && isSure && !flags.has('--dry-run', '--help', '-h', '--short', '--porcelain')) {
         // a pipeline succeeds where its last command does.
-        actions.push(['|', '|&'].includes(item.next) ? { op: 'commit', unproven: true } : { op: 'commit' })
+        actions.push(['|', '|&'].includes(item.next) ? { op: 'commit', isUnproven: true } : { op: 'commit' })
       }
-      if (git.sub === 'apply' && sure && git.dir && !flags.has('--check', '--stat', '--numstat', '--summary', '--cached', '--help')) {
+      if (git.sub === 'apply' && isSure && git.dir && !flags.has('--check', '--stat', '--numstat', '--summary', '--cached', '--help')) {
         actions.push({ op: 'write', path: git.dir, isDir: true })
       }
     } else if (name === 'gh') {
       const action = ghAction(args, dir)
-      if (action && sure) actions.push(item.proven || action.op === 'pr_read' ? action : { ...action, unproven: true })
+      if (action && isSure) actions.push(item.isProven || action.op === 'pr_read' ? action : { ...action, isUnproven: true })
     } else if (name === 'tee') {
       for (const word of parseArguments(args).operands) write(word)
-    } else if (name === 'patch' && !powershell) {
+    } else if (name === 'patch' && !isPowershell) {
       const flags = parseArguments(args, ['-d', '-i', '-p', '--directory', '--input'])
       if (!flags.has('--dry-run', '--help')) {
         const to = flags.flags.get('-d') ?? flags.flags.get('--directory')
-        write(to ?? { value: '.', dynamic: false }, true)
+        write(to ?? { value: '.', isDynamic: false }, true)
       }
     } else if (name === 'perl' && args.some(word => /^-[a-z0]*i/.test(word.value))) {
       const flags = parseArguments(args, ['-e', '-E', '-I', '-M'])
-      const scripted = args.some(word => /^-[a-z0]*[eE]$/.test(word.value))
-      for (const word of flags.operands.slice(scripted ? 0 : 1)) write(word)
-    } else if (WRITERS.includes(name) && powershell) {
+      const hasScriptFlag = args.some(word => /^-[a-z0]*[eE]$/.test(word.value))
+      for (const word of flags.operands.slice(hasScriptFlag ? 0 : 1)) write(word)
+    } else if (WRITERS.includes(name) && isPowershell) {
       const flags = parseArguments(args, ['-path', '-filepath', '-literalpath', '-value', '-encoding', '-inputobject', '-variable', '-width'], true)
       write(flags.flags.get('-path') ?? flags.flags.get('-filepath') ?? flags.flags.get('-literalpath') ?? flags.operands[0])
     } else if (Object.hasOwn(READERS, name)) {
@@ -842,10 +842,10 @@ function tokenActions(tokens, from, { powershell, env, proven = true }) {
       let operands
       if (name === 'sed') {
         const sed = sedOperands(args)
-        if (sed.inPlace) for (const word of sed.operands) write(word)
+        if (sed.isInPlace) for (const word of sed.operands) write(word)
         operands = sed.operands
       } else {
-        const parsed = parseArguments(args, reader.valued, powershell)
+        const parsed = parseArguments(args, reader.valued, isPowershell)
         operands = reader.pattern && !parsed.has(...reader.pattern) ? parsed.operands.slice(1) : parsed.operands
         for (const flag of reader.paths ?? []) {
           if (parsed.flags.get(flag)) operands = [parsed.flags.get(flag), ...operands]
@@ -881,8 +881,8 @@ export function pullArgv(pr = {}) {
 }
 
 /** where mise keeps the gh that it installed. */
-export function ghInstall({ home, windows }, localAppData) {
-  const data = windows ? localAppData || `${home}/AppData/Local` : `${home}/.local/share`
+export function ghInstall({ home, isWindows }, localAppData) {
+  const data = isWindows ? localAppData || `${home}/AppData/Local` : `${home}/.local/share`
   return `${data}/mise/installs/gh/latest`
 }
 
@@ -890,16 +890,16 @@ export function ghInstall({ home, windows }, localAppData) {
  * where gh's program may be in `install`, given the names in that folder:
  * macOS's release archive keeps a folder of its own inside it.
  */
-export function ghCandidates(install, names, windows) {
-  return ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/gh${windows ? '.exe' : ''}`)
+export function ghCandidates(install, names, isWindows) {
+  return ['', ...names.map(name => `${name}/`)].map(folder => `${install}/${folder}bin/gh${isWindows ? '.exe' : ''}`)
 }
 
-/** from gh's answer: merged before `at` (milliseconds); null where it says nothing. */
-export function mergedBefore(stdout, at) {
+/** from gh's answer: whether merged before `sentAt` (milliseconds); null where it says nothing. */
+export function isMergedBefore(stdout, sentAt) {
   try {
     const { state, mergedAt } = JSON.parse(stdout)
     if (typeof state !== 'string') return null
-    return state === 'MERGED' && Date.parse(mergedAt) <= at
+    return state === 'MERGED' && Date.parse(mergedAt) <= sentAt
   } catch {
     return null
   }
@@ -924,9 +924,9 @@ function githubTool(server, tool) {
 }
 
 /** the events of a connector call that succeeded; `output` is what it answered. */
-export function connectorEvents({ server, tool, args = {}, output = '', ok = true }) {
+export function connectorEvents({ server, tool, args = {}, output = '', isOk = true }) {
   const name = githubTool(server, tool)
-  if (!ok || !name) return []
+  if (!isOk || !name) return []
   const number = args.pr_number ?? args.pullNumber ?? args.pull_number
   const repo = args.repo_full_name ?? args.repository_full_name ?? (args.owner && args.repo ? `${args.owner}/${args.repo}` : undefined)
   const given = prune({ target: number === undefined ? undefined : String(number), repo })
@@ -934,7 +934,7 @@ export function connectorEvents({ server, tool, args = {}, output = '', ok = tru
   const isWrite = action => CONNECTOR_WRITES[action].includes(name)
   if (isWrite('github.pr.create')) {
     // the answer names the new pull request; its body may name others.
-    return event('pr_create', { draft: args.draft === true || args.draft === 'true' })
+    return event('pr_create', { isDraft: args.draft === true || args.draft === 'true' })
   }
   if (isWrite('github.pr.update')) {
     // the general update tool also changes a title or a body.
@@ -947,8 +947,8 @@ export function connectorEvents({ server, tool, args = {}, output = '', ok = tru
   if (CONNECTOR_MAY_DIFF.includes(name)) return /@@ -\d/.test(output) ? event('pr_read') : []
   if (isWrite('github.pr.review')) {
     // without an action or event the review stays pending.
-    const posted = name === 'create_and_submit_pull_request_review' || name === 'submit_pending_pull_request_review' || args.method === 'submit_pending' || Boolean(args.action ?? args.event)
-    return posted ? event('pr_read') : []
+    const isPosted = name === 'create_and_submit_pull_request_review' || name === 'submit_pending_pull_request_review' || args.method === 'submit_pending' || Boolean(args.action ?? args.event)
+    return isPosted ? event('pr_read') : []
   }
   return []
 }
@@ -961,22 +961,22 @@ function isShown(op, output) {
 }
 
 /**
- * the events of a shell script. `ok` is that it succeeded and `ran` that it
- * ran at all; `output` is what it printed. `skill_open {path}` names a file
+ * the events of a shell script. `isOk` is that it succeeded and `hasRun` that
+ * it ran at all; `output` is what it printed. `skill_open {path}` names a file
  * that a reader opened, a skill's or not.
  */
-export async function shellEvents(script, { shell, cwd, env, exists, ok = true, ran = ok, output = '' }) {
+export async function shellEvents(script, { shell, cwd, env, exists, isOk = true, hasRun = isOk, output = '' }) {
   const events = []
   for (const action of shellActions(script, { shell, cwd, env })) {
     if (action.op === 'open') {
-      if (ran) events.push({ type: 'skill_open', path: action.path })
-    } else if (!ok || (action.unproven && !isShown(action.op, output))) continue
+      if (hasRun) events.push({ type: 'skill_open', path: action.path })
+    } else if (!isOk || (action.isUnproven && !isShown(action.op, output))) continue
     else if (action.op === 'commit') events.push({ type: 'change' })
     else if (action.op === 'write') {
       if (await isWorkFile(action.path, { exists, env, isDir: action.isDir })) events.push({ type: 'change' })
     } else {
       const pr = pullRef(action.pr, output)
-      events.push(prune({ type: action.op, draft: action.draft, pr }))
+      events.push(prune({ type: action.op, isDraft: action.isDraft, pr }))
     }
   }
   return events
@@ -986,25 +986,25 @@ const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
 /**
  * Claude Code's adapter: a finished tool call to events. `call` is
- * `{ tool, input, ok, ran, output, agentId }`. subagents and messages are not
+ * `{ tool, input, isOk, hasRun, output, agentId }`. subagents and messages are not
  * tool calls; their events are made where the mod sees them.
  */
 export async function claudeToolEvents(call, { cwd, env, exists }) {
-  const { tool, input = {}, ok = true, ran = ok, output = '' } = call
+  const { tool, input = {}, isOk = true, hasRun = isOk, output = '' } = call
   let events = []
   if (EDIT_TOOLS.includes(tool)) {
     const file = input.file_path ?? input.notebook_path
-    const path = file ? resolvePath(cwd, file, env.windows) : null
-    if (ok && (await isWorkFile(path, { exists, env }))) events = [{ type: 'change' }]
+    const path = file ? resolvePath(cwd, file, env.isWindows) : null
+    if (isOk && (await isWorkFile(path, { exists, env }))) events = [{ type: 'change' }]
   } else if (tool === 'Read') {
-    const path = input.file_path ? resolvePath(cwd, input.file_path, env.windows) : null
-    if (ok && path) events = [{ type: 'skill_open', path }]
+    const path = input.file_path ? resolvePath(cwd, input.file_path, env.isWindows) : null
+    if (isOk && path) events = [{ type: 'skill_open', path }]
   } else if (tool === 'Bash' || tool === 'PowerShell') {
     const shell = tool === 'PowerShell' ? 'powershell' : 'posix'
-    events = await shellEvents(input.command ?? '', { shell, cwd, env, exists, ok, ran, output })
+    events = await shellEvents(input.command ?? '', { shell, cwd, env, exists, isOk, hasRun, output })
   } else if (String(tool).startsWith('mcp__')) {
     const [, server, ...name] = String(tool).split('__')
-    events = connectorEvents({ server, tool: name.join('__'), args: input, output, ok })
+    events = connectorEvents({ server, tool: name.join('__'), args: input, output, isOk })
   }
   return call.agentId ? events.map(event => ({ ...event, thread: call.agentId })) : events
 }
@@ -1026,7 +1026,7 @@ export function codexThreadMeta(payload = {}) {
 }
 
 /** a subagent's copy of its parent's history, which is not its own work. */
-export function codexInherited(entry, meta) {
+export function isCodexInherited(entry, meta) {
   return meta.historyStartOrdinal !== null && entry.ordinal < meta.historyStartOrdinal
 }
 
@@ -1060,16 +1060,16 @@ export function codexPath(value) {
 }
 
 /**
- * Codex's adapter: one log entry to events, each with `at` in milliseconds and,
+ * Codex's adapter: one log entry to events, each with `occurredAt` in milliseconds and,
  * outside the main thread, `thread`. merge the entries of a session's logs by
  * time before applying them. `calls` is a plain object that the caller keeps
  * per log, and `agentTypeOf` gives a subagent's type from its own log.
  */
 export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf }) {
-  if (codexInherited(entry, meta)) return []
+  if (isCodexInherited(entry, meta)) return []
   const payload = entry.payload ?? {}
-  const at = Date.parse(entry.timestamp)
-  const stamp = events => events.map(event => prune({ ...event, at, thread: meta.origin === 'main' ? undefined : meta.threadId }))
+  const occurredAt = Date.parse(entry.timestamp)
+  const stamp = events => events.map(event => prune({ ...event, occurredAt, thread: meta.origin === 'main' ? undefined : meta.threadId }))
 
   if (entry.type === 'response_item') {
     if (payload.type === 'function_call') {
@@ -1081,7 +1081,7 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
     // a skill that Codex inserts itself.
     if (payload.type !== 'message' || payload.role !== 'user') return []
     const paths = (payload.content ?? []).map(part => /^<skill>\s*<name>[^<\n]*<\/name>\s*<path>([^<\n]+)<\/path>/.exec(part?.text ?? '')?.[1])
-    return stamp(paths.filter(Boolean).map(path => ({ type: 'skill_open', path: normalizePath(codexPath(path), env.windows) })))
+    return stamp(paths.filter(Boolean).map(path => ({ type: 'skill_open', path: normalizePath(codexPath(path), env.isWindows) })))
   }
   if (entry.type !== 'event_msg' || payload.type !== 'item_completed') return []
   const item = payload.item ?? {}
@@ -1090,32 +1090,32 @@ export async function codexEvents(entry, { meta, calls, env, exists, agentTypeOf
   if (item.type === 'CommandExecution') {
     const run = codexShell(item.command)
     if (run) {
-      const ran = Number.isInteger(item.exit_code)
-      const ok = item.status === 'completed' && item.exit_code === 0
-      events.push(...(await shellEvents(run.script, { shell: run.shell, cwd: codexPath(item.cwd), env, exists, ok, ran, output: item.aggregated_output })))
+      const hasRun = Number.isInteger(item.exit_code)
+      const isOk = item.status === 'completed' && item.exit_code === 0
+      events.push(...(await shellEvents(run.script, { shell: run.shell, cwd: codexPath(item.cwd), env, exists, isOk, hasRun, output: item.aggregated_output })))
     }
   } else if (item.type === 'FileChange' && item.status === 'completed') {
     for (const [file, change] of Object.entries(item.changes ?? {})) {
-      const path = resolvePath(meta.cwd, change?.move_path ?? file, env.windows)
+      const path = resolvePath(meta.cwd, change?.move_path ?? file, env.isWindows)
       if (await isWorkFile(path, { exists, env })) {
         events.push({ type: 'change' })
         break
       }
     }
   } else if (item.type === 'McpToolCall') {
-    const ok = item.status === 'completed' && !item.result?.isError
+    const isOk = item.status === 'completed' && !item.result?.isError
     // the address of what was made or changed comes first; a body may name others.
     const output = `${item.result?.structuredContent?.url ?? ''} ${textOf(item.result?.content)}`
-    events.push(...connectorEvents({ server: item.server, tool: item.tool, args: item.arguments ?? {}, output, ok }))
+    events.push(...connectorEvents({ server: item.server, tool: item.tool, args: item.arguments ?? {}, output, isOk }))
   } else if (item.type === 'SubAgentActivity') {
     // a message without a turn is no new task.
     if (item.kind === 'started' || (item.kind === 'interacted' && calls[item.id] === 'followup_task')) {
       const agentType = await agentTypeOf(item.agent_thread_id)
-      return [{ type: 'subagent_task', thread: item.agent_thread_id, agentType, at }]
+      return [{ type: 'subagent_task', thread: item.agent_thread_id, agentType, occurredAt }]
     }
   } else if (item.type === 'UserMessage') {
     for (const part of item.content ?? []) {
-      if (part?.type === 'skill' && part.path) events.push({ type: 'skill_open', path: normalizePath(codexPath(part.path), env.windows) })
+      if (part?.type === 'skill' && part.path) events.push({ type: 'skill_open', path: normalizePath(codexPath(part.path), env.isWindows) })
     }
     if (meta.origin === 'main' && isPersonMessage({ text: textOf(item.content) })) events.push({ type: 'message' })
   }
@@ -1130,11 +1130,11 @@ async function isSkillRoot(parts, at, { exists, env }) {
   const holder = parts.slice(0, at).join('/')
   const base = parts.slice(0, at - 1).join('/')
   if (SKILL_FOLDERS.includes(parts[at - 1])) {
-    if (within(base || '/', env.home, env.windows) && base.length === env.home.length) return true
+    if (isWithin(base || '/', env.home, env.isWindows) && base.length === env.home.length) return true
     if (await exists(`${base}/.git`)) return true
   }
   if (root === `${env.claudeHome}/skills` || root === `${env.codexHome}/skills`) return true
-  if ([env.claudeHome, env.codexHome].some(dir => within(root, `${dir}/plugins`, env.windows))) return true
+  if ([env.claudeHome, env.codexHome].some(dir => isWithin(root, `${dir}/plugins`, env.isWindows))) return true
   return (await exists(`${holder}/.claude-plugin/plugin.json`)) || (await exists(`${holder}/.codex-plugin/plugin.json`))
 }
 
@@ -1221,22 +1221,22 @@ export function repositoryName(remote) {
 const NANOS_PER_MS = 1_000_000n
 
 /**
- * stamps each OTLP log record with `timeOf(record, index)` in milliseconds,
+ * stamps each OTLP log record with `loggedAtOf(record, index)` in milliseconds,
  * those of one millisecond a nanosecond apart, as Loki may keep only one of two
  * alike.
  */
-export function stampLogRecords(logRecords, timeOf) {
+export function stampLogRecords(logRecords, loggedAtOf) {
   const counts = new Map()
   for (const [index, record] of logRecords.entries()) {
-    const millisecond = Math.trunc(timeOf(record, index))
-    const nth = counts.get(millisecond) ?? 0
-    counts.set(millisecond, nth + 1)
-    record.timeUnixNano = String(BigInt(millisecond) * NANOS_PER_MS + BigInt(nth))
+    const loggedAt = Math.trunc(loggedAtOf(record, index))
+    const nth = counts.get(loggedAt) ?? 0
+    counts.set(loggedAt, nth + 1)
+    record.timeUnixNano = String(BigInt(loggedAt) * NANOS_PER_MS + BigInt(nth))
   }
 }
 
 /** the time that an OTLP log record is stamped with, in milliseconds. */
-export function stampedTime(record) {
+export function stampedAt(record) {
   return Number(record.timeUnixNano) / Number(NANOS_PER_MS)
 }
 

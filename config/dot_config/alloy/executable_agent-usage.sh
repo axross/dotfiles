@@ -57,12 +57,12 @@ require_ready() {
 }
 
 # each of the following takes a job's label.
-loaded() {
+is_loaded() {
   launchctl print "$domain/$1" >/dev/null 2>&1
 }
 
 load() {
-  if loaded "$1"; then
+  if is_loaded "$1"; then
     launchctl kickstart "$domain/$1"
   else
     launchctl bootstrap "$domain" "$agents/$1.plist"
@@ -71,11 +71,11 @@ load() {
 
 # bootout can return before the job is gone, and a load would then race it.
 unload() {
-  loaded "$1" || return 0
+  is_loaded "$1" || return 0
   launchctl bootout "$domain/$1" || true
   local attempt
   for ((attempt = 0; attempt < 50; attempt++)); do
-    loaded "$1" || return 0
+    is_loaded "$1" || return 0
     sleep 0.2
   done
   fail "$1 is still loaded 10 seconds after launchctl bootout"
@@ -141,7 +141,7 @@ status() {
   fi
   if [[ ! -f "$agents/$tasks_label.plist" ]]; then
     echo "issue job: not registered"
-  elif loaded "$tasks_label"; then
+  elif is_loaded "$tasks_label"; then
     echo "issue job: loaded, every 15 minutes (log: $state/tasks.log)"
   else
     echo "issue job: registered, stopped"
@@ -206,25 +206,25 @@ edit_hooks() {
 # after existing entries keeps the positions that Codex's hook trust is keyed by.
 # shellcheck disable=SC2016
 add_program='
-  def mine($command): .type == "command" and .command == $command;
+  def is_mine($command): .type == "command" and .command == $command;
   if has("hooks") and (.hooks | type) != "object" then error("hooks") else . end
   | reduce $entries[] as $entry (.;
       $entry.event as $event
       | if (.hooks[$event] // [] | type) != "array" then error($event)
-        elif any(.hooks[$event][]?.hooks[]?; mine($entry.handler.command)) then .
+        elif any(.hooks[$event][]?.hooks[]?; is_mine($entry.handler.command)) then .
         else .hooks[$event] += [{hooks: [$entry.handler]}]
         end)'
 
 # shellcheck disable=SC2016
 remove_program='
-  def mine($command): .type == "command" and .command == $command;
+  def is_mine($command): .type == "command" and .command == $command;
   reduce $entries[] as $entry (.;
     $entry.event as $event
     | $entry.handler.command as $command
-    | if any(.hooks[$event]?[]?.hooks[]?; mine($command)) then
+    | if any(.hooks[$event]?[]?.hooks[]?; is_mine($command)) then
         .hooks[$event] |= [.[]
-          | if any(.hooks[]?; mine($command))
-            then (.hooks |= map(select(mine($command) | not))) | select(.hooks | length > 0)
+          | if any(.hooks[]?; is_mine($command))
+            then (.hooks |= map(select(is_mine($command) | not))) | select(.hooks | length > 0)
             else . end]
         | if (.hooks[$event] | length) == 0 then del(.hooks[$event]) else . end
       else . end)'

@@ -573,9 +573,9 @@ def check_senders(binary, work, impacts):
     capture = Receiver()
     try:
         scripts.make_repository(root, "sample-repo", "https://example.invalid/owner/sample-repo.git")
-        found = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True)
+        node = subprocess.run(["node", "-p", "process.execPath"], capture_output=True, text=True, check=True)
         result = subprocess.run(
-            [found.stdout.strip(), os.path.join(HERE, "senders.mjs"), hook, mod, root],
+            [node.stdout.strip(), os.path.join(HERE, "senders.mjs"), hook, mod, root],
             env=scripts.environment(home, capture.port),
             capture_output=True,
             text=True,
@@ -590,10 +590,10 @@ def check_senders(binary, work, impacts):
     expected = []
     for post in posts:
         for record in post["resourceLogs"][0]["scopeLogs"][0]["logRecords"]:
-            sent = plain(record["attributes"])
-            name = sent.pop("event.name")
+            fields = plain(record["attributes"])
+            name = fields.pop("event.name")
             event = {"agent_usage.request": "usage.attributed", "agent_usage.compact": "context.compact", "agent_usage.skill_file": "skill.file"}[name]
-            expected.append(dict(sent, event=event, schema_version=1, machine="axmb", source_event=name))
+            expected.append(dict(fields, event=event, schema_version=1, machine="axmb", source_event=name))
 
     alloy = Alloy(binary, work, "axmb", "darwin")
     try:

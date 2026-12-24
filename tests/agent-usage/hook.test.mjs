@@ -30,15 +30,15 @@ before(() => {
 
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 
-/** a UUIDv7 made at `at`, as Codex names sessions, threads and turns. */
-function uuid(at = Date.now() - HOUR) {
-  const time = at.toString(16).padStart(12, '0')
+/** a UUIDv7 made at `madeAt`, as Codex names sessions, threads and turns. */
+function uuid(madeAt = Date.now() - HOUR) {
+  const hex = madeAt.toString(16).padStart(12, '0')
   const random = randomBytes(10).toString('hex')
-  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
 }
 
 /** one machine: a home with Codex, a repository, a receiver and the hook. */
-async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
+async function world(t, { installedAt = Date.UTC(2026, 0) } = {}) {
   const dir = fs.mkdtempSync(path.join(root, 'world-'))
   const home = path.join(dir, 'home')
   const repo = path.join(home, 'code', 'sample-repo')
@@ -49,30 +49,30 @@ async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
   for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://example.invalid/owner/sample-repo.git']]) {
     assert.equal(spawnSync('git', ['-C', repo, ...args]).status, 0)
   }
-  if (installed !== null) {
+  if (installedAt !== null) {
     fs.mkdirSync(state, { recursive: true })
-    fs.writeFileSync(path.join(state, 'installed'), String(installed))
+    fs.writeFileSync(path.join(state, 'installed'), String(installedAt))
   }
 
   // the receiver's answers: 'ok', 'fail', 'hang', 'slow' or, until release(), 'hold'.
   const posts = []
-  const held = []
+  const heldResponses = []
   const alloy = { answer: 'ok' }
   const server = http.createServer((request, response) => {
     const chunks = []
     request.on('data', chunk => chunks.push(chunk))
     request.on('end', () => {
       const answer = alloy.answer
-      posts.push({ body: Buffer.concat(chunks).toString('utf8'), accepted: answer !== 'fail' && answer !== 'hang', path: request.url })
+      posts.push({ body: Buffer.concat(chunks).toString('utf8'), isAccepted: answer !== 'fail' && answer !== 'hang', path: request.url })
       const reply = () => response.writeHead(answer === 'fail' ? 500 : 200).end('{}')
-      if (answer === 'hang' || answer === 'hold') held.push(response)
+      if (answer === 'hang' || answer === 'hold') heldResponses.push(response)
       else if (answer === 'slow') setTimeout(reply, 300)
       else reply()
     })
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
-    for (const response of held) response.destroy()
+    for (const response of heldResponses) response.destroy()
     server.closeAllConnections()
     server.close()
   })
@@ -93,23 +93,23 @@ async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
     let output = ''
     child.stdout.on('data', chunk => (output += chunk))
     child.stderr.on('data', chunk => (output += chunk))
-    const began = Date.now()
-    const done = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal, output, ms: Date.now() - began })))
+    const startedAt = Date.now()
+    const exit = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal, output, ms: Date.now() - startedAt })))
     child.stdin.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
-    return { child, done }
+    return { child, exit }
   }
 
   /** runs the hook for one event; it always succeeds and prints nothing. */
   const run = async (event, session, more = {}) => {
-    const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }).done
+    const result = await start({ hook_event_name: event, session_id: session.id, cwd: repo, ...more }).exit
     assert.deepEqual([result.code, result.output], [0, ''], `${event} is not quiet`)
     return result
   }
 
-  const records = (accepted = posts.filter(post => post.accepted)) =>
-    accepted.flatMap(post =>
+  const records = (acceptedPosts = posts.filter(post => post.isAccepted)) =>
+    acceptedPosts.flatMap(post =>
       JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => ({
-        at: Number(record.timeUnixNano.slice(0, -6)),
+        stampedAt: Number(record.timeUnixNano.slice(0, -6)),
         ...Object.fromEntries(record.attributes.map(({ key, value }) => [key, value.intValue === undefined ? (value.stringValue ?? value.doubleValue) : Number(value.intValue)])),
       })),
     )
@@ -122,21 +122,21 @@ async function world(t, { installed = Date.UTC(2026, 0) } = {}) {
     assert.ok(posts.length > count, 'nothing was posted')
   }
 
-  const release = () => held.splice(0).forEach(response => response.writeHead(200).end('{}'))
+  const release = () => heldResponses.splice(0).forEach(response => response.writeHead(200).end('{}'))
 
   return { dir, home, repo, state, bin, env, posts, alloy, start, run, records, requests, sent, waitForPost, release }
 }
 
 /** a session log as Codex writes it: one thread, entry by entry. */
-function log(world, { session, thread = session, origin = 'main', role, inherited, at = Date.now() - 10 * MINUTE, folder = 'sessions', extra = {} } = {}) {
-  const made = new Date(at)
+function log(world, { session, thread = session, origin = 'main', role, historyStartOrdinal, startedAt = Date.now() - 10 * MINUTE, folder = 'sessions', extra = {} } = {}) {
+  const made = new Date(startedAt)
   const two = number => String(number).padStart(2, '0')
   const day = [String(made.getFullYear()), two(made.getMonth() + 1), two(made.getDate())]
   const dir = path.join(world.env.CODEX_HOME, folder, ...(folder === 'sessions' ? day : []))
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `rollout-${day.join('-')}T00-00-00-${thread}.jsonl`)
   let ordinal = 0
-  let clock = at
+  let clockAt = startedAt
 
   const source = {
     main: 'exec',
@@ -148,12 +148,12 @@ function log(world, { session, thread = session, origin = 'main', role, inherite
     file,
     id: session,
     thread,
-    get at() {
-      return clock
+    get writtenAt() {
+      return clockAt
     },
     /** the next entries are written from this time on. */
     since(time) {
-      clock = time
+      clockAt = time
       return one
     },
     line(text) {
@@ -161,11 +161,11 @@ function log(world, { session, thread = session, origin = 'main', role, inherite
       return one
     },
     entry(type, payload, more = {}) {
-      clock += 1000
-      return one.line(`${JSON.stringify({ timestamp: new Date(clock).toISOString(), ordinal: ordinal++, type, payload, ...more })}\n`)
+      clockAt += 1000
+      return one.line(`${JSON.stringify({ timestamp: new Date(clockAt).toISOString(), ordinal: ordinal++, type, payload, ...more })}\n`)
     },
     item(value) {
-      return one.entry('event_msg', { type: 'item_completed', thread_id: thread, turn_id: 'turn-1', item: value, completed_at_ms: clock })
+      return one.entry('event_msg', { type: 'item_completed', thread_id: thread, turn_id: 'turn-1', item: value, completed_at_ms: clockAt })
     },
     context(cwd = world.repo, effort = 'high') {
       return one.entry('turn_context', { turn_id: 'turn-1', cwd, model: 'gpt-6.3-astra', effort })
@@ -206,7 +206,7 @@ function log(world, { session, thread = session, origin = 'main', role, inherite
       source,
       thread_source: origin === 'approval_review' ? 'guardian_review' : origin === 'main' ? 'user' : 'subagent',
       ...(role ? { agent_role: role } : {}),
-      ...(inherited ? { subagent_history_start_ordinal: inherited } : {}),
+      ...(historyStartOrdinal ? { subagent_history_start_ordinal: historyStartOrdinal } : {}),
       ...extra,
     })
   }
@@ -221,10 +221,10 @@ function skillFile(world) {
   return file
 }
 
-function twoRequests(at) {
+function twoRequests(madeAt) {
   return async t => {
     const w = await world(t)
-    const id = uuid(at)
+    const id = uuid(madeAt)
     const main = log(w, { session: id }).context().message('look at it').request('resp_1').request('resp_2')
     return { w, main, session: { id } }
   }
@@ -269,10 +269,10 @@ describe('each request is sent once', () => {
   test('after a cancelled run', async t => {
     const { w, session } = await twoRequests()(t)
     w.alloy.answer = 'hang'
-    const running = w.start({ hook_event_name: 'Stop', session_id: session.id, cwd: w.repo })
+    const killed = w.start({ hook_event_name: 'Stop', session_id: session.id, cwd: w.repo })
     await w.waitForPost()
-    running.child.kill('SIGKILL')
-    await running.done
+    killed.child.kill('SIGKILL')
+    await killed.exit
     assert.ok(fs.existsSync(path.join(w.state, `${session.id}.lock`)), 'the killed run left its lock')
     w.alloy.answer = 'ok'
     const next = await w.run('SessionEnd', session)
@@ -285,9 +285,9 @@ describe('each request is sent once', () => {
 
   test('with a stale lock', async t => {
     const { w, session } = await twoRequests()(t)
-    const dead = spawnSync(process.execPath, ['-e', '']).pid
-    fs.writeFileSync(path.join(w.state, `${session.id}.lock`), String(dead))
-    fs.writeFileSync(path.join(w.state, 'sent.lock'), String(dead))
+    const deadPid = spawnSync(process.execPath, ['-e', '']).pid
+    fs.writeFileSync(path.join(w.state, `${session.id}.lock`), String(deadPid))
+    fs.writeFileSync(path.join(w.state, 'sent.lock'), String(deadPid))
     await w.run('Stop', session)
     assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
     assert.deepEqual(fs.readdirSync(w.state).filter(name => name.includes('.lock')), [])
@@ -297,8 +297,8 @@ describe('each request is sent once', () => {
     const { w, session } = await twoRequests()(t)
     const lock = path.join(w.state, `${session.id}.lock`)
     fs.writeFileSync(lock, String(process.pid))
-    const left = await w.run('Stop', session)
-    assert.ok(left.ms >= 500, `waited ${left.ms} ms`)
+    const result = await w.run('Stop', session)
+    assert.ok(result.ms >= 500, `waited ${result.ms} ms`)
     assert.deepEqual(w.sent(), [])
     assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid))
     fs.rmSync(lock)
@@ -348,14 +348,14 @@ describe('each request is sent once', () => {
     // a catch-up lists the logs, then is held up sending for the other session.
     // meanwhile the log grows and this session's own run reads it.
     w.alloy.answer = 'hold'
-    const posted = w.waitForPost()
+    const nextPost = w.waitForPost()
     const catchUp = w.start({ hook_event_name: 'SessionStart', session_id: uuid() })
-    await posted
+    await nextPost
     w.alloy.answer = 'ok'
     main.request('two').compaction(100).command(`cat ${skill}`).request('three')
     await w.run('Stop', session)
     w.release()
-    await catchUp.done
+    await catchUp.exit
     await w.run('Stop', session)
 
     assert.deepEqual(w.sent(), ['of_another', 'one', 'three', 'two'])
@@ -364,8 +364,8 @@ describe('each request is sent once', () => {
 
   test('a subagent whose log is newer than the list that a catch-up took', async t => {
     const w = await world(t)
-    const at = Date.now() - HOUR
-    const [other, session, child] = [{ id: uuid(at - HOUR) }, { id: uuid(at) }, uuid(at + 1)]
+    const sessionStartedAt = Date.now() - HOUR
+    const [other, session, child] = [{ id: uuid(sessionStartedAt - HOUR) }, { id: uuid(sessionStartedAt) }, uuid(sessionStartedAt + 1)]
     log(w, { session: other.id }).request('of_another')
     const main = log(w, { session: session.id }).context().request('one')
     w.alloy.answer = 'fail'
@@ -374,14 +374,14 @@ describe('each request is sent once', () => {
 
     // held up sending for the other session, with the logs already listed.
     w.alloy.answer = 'hold'
-    const posted = w.waitForPost()
+    const nextPost = w.waitForPost()
     const catchUp = w.start({ hook_event_name: 'SessionStart', session_id: uuid() })
-    await posted
+    await nextPost
     w.alloy.answer = 'ok'
     main.spawned(child).request('two')
-    log(w, { session: session.id, thread: child, origin: 'subagent', role: 'implementer', at: main.at })
+    log(w, { session: session.id, thread: child, origin: 'subagent', role: 'implementer', startedAt: main.writtenAt })
     w.release()
-    await catchUp.done
+    await catchUp.exit
 
     assert.equal(w.requests().find(record => record.event_id === 'two').phase, 'implementation')
   })
@@ -432,7 +432,7 @@ describe('each request is sent once', () => {
 
   // gh may take three seconds, more than these events have. the shell stays, as
   // a program's child may, holding the pipes after gh itself is killed.
-  const slow = '#!/bin/sh\nsleep 10\n'
+  const hangingScript = '#!/bin/sh\nsleep 10\n'
   for (const event of ['Interrupt', 'SessionEnd']) {
     for (const [program, repository] of [
       ['gh', 'sample-repo'],
@@ -440,7 +440,7 @@ describe('each request is sent once', () => {
     ]) {
       test(`${event} sends within its budget while ${program} hangs`, { skip: process.platform === 'win32' }, async t => {
         const w = await world(t)
-        fs.writeFileSync(path.join(w.bin, program), slow, { mode: 0o755 })
+        fs.writeFileSync(path.join(w.bin, program), hangingScript, { mode: 0o755 })
         const session = { id: uuid() }
         log(w, { session: session.id }).message('do it').command('gh pr create --fill').request('made_ready').message('merged').request('after')
         const result = await w.run(event, session)
@@ -455,7 +455,7 @@ describe('each request is sent once', () => {
     const { w, session } = await twoRequests()(t)
     await w.run('Stop', session)
     const fork = { id: uuid(Date.now() - MINUTE) }
-    log(w, { session: fork.id, extra: { forked_from_id: session.id }, at: Date.now() - MINUTE })
+    log(w, { session: fork.id, extra: { forked_from_id: session.id }, startedAt: Date.now() - MINUTE })
       .request('resp_1')
       .request('resp_2')
       .request('resp_of_the_fork')
@@ -475,8 +475,8 @@ describe('each request is sent once', () => {
 
 /** how often the compaction was sent, and the compaction counts of the skill records. */
 function usage(world) {
-  const named = name => world.records().filter(record => record['event.name'] === name)
-  return { compactions: named('agent_usage.compact').length, skills: named('agent_usage.skill_file').map(record => record.compaction_count) }
+  const eventsNamed = name => world.records().filter(record => record['event.name'] === name)
+  return { compactions: eventsNamed('agent_usage.compact').length, skills: eventsNamed('agent_usage.skill_file').map(record => record.compaction_count) }
 }
 
 describe('a log that is not the one that was read', () => {
@@ -491,19 +491,19 @@ describe('a log that is not the one that was read', () => {
     fs.rmSync(path.join(w.state, 'sent.json'))
     return { w, session, skill, main }
   }
-  const after = (main, skill) => main.command(`cat ${skill}`).request('three')
+  const appendThree = (main, skill) => main.command(`cat ${skill}`).request('three')
   const lines = file => fs.readFileSync(file, 'utf8').split('\n').slice(0, -1)
-  const written = (file, some) => fs.writeFileSync(file, some.map(line => `${line}\n`).join(''))
+  const writeLines = (file, some) => fs.writeFileSync(file, some.map(line => `${line}\n`).join(''))
 
   const changes = {
     'cut short': (main, skill) => {
-      written(main.file, lines(main.file).slice(0, 4))
-      after(main, skill)
+      writeLines(main.file, lines(main.file).slice(0, 4))
+      appendThree(main, skill)
     },
     // a little longer than it was, with what is new from before the old end.
     'written anew, without one of its entries': main => {
       const [meta, , ...rest] = lines(main.file)
-      written(main.file, [meta, ...rest])
+      writeLines(main.file, [meta, ...rest])
       main.request('three')
     },
   }
@@ -522,20 +522,20 @@ describe('a log that is not the one that was read', () => {
 describe('the threads of a session', () => {
   test('subagents and an approval review, each with its origin, type and phase', async t => {
     const w = await world(t)
-    const at = Date.now() - 10 * MINUTE
-    const session = { id: uuid(at) }
-    const [reviewer, plain, guardian] = [uuid(at + 1), uuid(at + 2), uuid(at + 3)]
-    const main = log(w, { session: session.id, at }).context().message('fix it').request('main_plans')
+    const sessionStartedAt = Date.now() - 10 * MINUTE
+    const session = { id: uuid(sessionStartedAt) }
+    const [reviewer, plain, guardian] = [uuid(sessionStartedAt + 1), uuid(sessionStartedAt + 2), uuid(sessionStartedAt + 3)]
+    const main = log(w, { session: session.id, startedAt: sessionStartedAt }).context().message('fix it').request('main_plans')
     main.command('git commit -m x').request('main_committed').spawned(reviewer).spawned(plain)
 
-    const child = log(w, { session: session.id, thread: reviewer, origin: 'subagent', role: 'reviewer', inherited: 3, at: main.at })
+    const child = log(w, { session: session.id, thread: reviewer, origin: 'subagent', role: 'reviewer', historyStartOrdinal: 3, startedAt: main.writtenAt })
     // the parent's history, copied into the subagent's log below its start.
     child.request('main_plans').command('git commit -m y').request('child_reviews')
-    log(w, { session: session.id, thread: plain, origin: 'subagent', at: main.at }).request('child_plain')
-    log(w, { session: session.id, thread: guardian, origin: 'approval_review', at: child.at }).command('git commit -m z').request('guard_1', { model: 'codex-auto-review' })
-    main.since(child.at + 5000).request('main_waits')
+    log(w, { session: session.id, thread: plain, origin: 'subagent', startedAt: main.writtenAt }).request('child_plain')
+    log(w, { session: session.id, thread: guardian, origin: 'approval_review', startedAt: child.writtenAt }).command('git commit -m z').request('guard_1', { model: 'codex-auto-review' })
+    main.since(child.writtenAt + 5000).request('main_waits')
     // another session's log in the same folder.
-    log(w, { session: uuid(), at }).request('not_ours')
+    log(w, { session: uuid(), startedAt: sessionStartedAt }).request('not_ours')
 
     await w.run('SubagentStop', session, { agent_id: reviewer, agent_transcript_path: child.file, transcript_path: main.file })
     const rows = Object.fromEntries(w.requests().map(record => [record.event_id, record]))
@@ -572,14 +572,14 @@ describe('the threads of a session', () => {
 
   test('a subagent that gets a new task takes the phase of that moment', async t => {
     const w = await world(t)
-    const at = Date.now() - 10 * MINUTE
-    const session = { id: uuid(at) }
-    const child = uuid(at + 1)
-    const main = log(w, { session: session.id, at }).message('look').spawned(child)
-    const sub = log(w, { session: session.id, thread: child, origin: 'subagent', at: main.at }).request('before')
-    main.since(sub.at).command('git commit -m x')
+    const sessionStartedAt = Date.now() - 10 * MINUTE
+    const session = { id: uuid(sessionStartedAt) }
+    const child = uuid(sessionStartedAt + 1)
+    const main = log(w, { session: session.id, startedAt: sessionStartedAt }).message('look').spawned(child)
+    const sub = log(w, { session: session.id, thread: child, origin: 'subagent', startedAt: main.writtenAt }).request('before')
+    main.since(sub.writtenAt).command('git commit -m x')
     main.entry('response_item', { type: 'function_call', name: 'followup_task', call_id: `call-${child.slice(-4)}` }).spawned(child, 'interacted')
-    sub.since(main.at).request('after')
+    sub.since(main.writtenAt).request('after')
     await w.run('Stop', session)
     const phases = Object.fromEntries(w.requests().map(record => [record.event_id, record.phase]))
     assert.deepEqual(phases, { before: 'planning_research', after: 'implementation' })
@@ -615,19 +615,19 @@ describe('the message after a person merged', () => {
   const phases = w => Object.fromEntries(w.requests().map(record => [record.event_id, record.phase]))
 
   test('stays delivery, and the one after it plans', { skip: process.platform === 'win32' }, async t => {
-    const merged = new Date(Date.now() - HOUR).toISOString()
-    const { w, session: one } = await session(t, `printf '{"state":"MERGED","mergedAt":"${merged}"}'`)
+    const mergedAt = new Date(Date.now() - HOUR).toISOString()
+    const { w, session: one } = await session(t, `printf '{"state":"MERGED","mergedAt":"${mergedAt}"}'`)
     await w.run('Stop', one)
     assert.equal(phases(w).after_merge, 'delivery')
     assert.equal(phases(w).next_task, 'planning_research')
   })
 
   test("asks mise's gh where no gh is on PATH", { skip: process.platform === 'win32' }, async t => {
-    const merged = new Date(Date.now() - HOUR).toISOString()
+    const mergedAt = new Date(Date.now() - HOUR).toISOString()
     const { w, session: one } = await session(t, 'exit 1')
     const bin = path.join(w.env.HOME, '.local/share/mise/installs/gh/latest/gh_1.0.0_macOS_arm64/bin')
     fs.mkdirSync(bin, { recursive: true })
-    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '{"state":"MERGED","mergedAt":"${merged}"}'\n`, { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '{"state":"MERGED","mergedAt":"${mergedAt}"}'\n`, { mode: 0o755 })
     await w.run('Stop', one)
     assert.equal(phases(w).after_merge, 'delivery')
   })
@@ -641,33 +641,33 @@ describe('the message after a person merged', () => {
 })
 
 describe('time', () => {
-  const nanos = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => Number(record.timeUnixNano.slice(0, -6)))
+  const stampedAts = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => Number(record.timeUnixNano.slice(0, -6)))
 
   test('a request older than 45 minutes gets the limited timestamp and its true time', async t => {
     const w = await world(t)
-    const at = Date.now() - 3 * HOUR
-    const session = { id: uuid(at) }
-    const main = log(w, { session: session.id, at }).request('old')
-    const old = main.at
+    const sessionStartedAt = Date.now() - 3 * HOUR
+    const session = { id: uuid(sessionStartedAt) }
+    const main = log(w, { session: session.id, startedAt: sessionStartedAt }).request('old')
+    const oldAt = main.writtenAt
     main.since(Date.now() - 5 * MINUTE).request('recent')
-    const began = Date.now()
+    const startedAt = Date.now()
     await w.run('Stop', session)
     const [first, second] = w.requests()
-    assert.equal(first.request_at, new Date(old).toISOString())
-    assert.ok(first.at >= began - 45 * MINUTE && first.at <= Date.now() - 45 * MINUTE)
-    assert.equal(second.at, Date.parse(second.request_at))
+    assert.equal(first.request_at, new Date(oldAt).toISOString())
+    assert.ok(first.stampedAt >= startedAt - 45 * MINUTE && first.stampedAt <= Date.now() - 45 * MINUTE)
+    assert.equal(second.stampedAt, Date.parse(second.request_at))
   })
 
   test('records of one limited timestamp are a nanosecond apart, also when sent again', async t => {
     const w = await world(t)
-    const at = Date.now() - 3 * HOUR
-    const session = { id: uuid(at) }
-    log(w, { session: session.id, at }).request('one').request('two').request('three')
-    const stamps = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => BigInt(record.timeUnixNano))
-    const apart = post => stamps(post).map(stamp => stamp - stamps(post)[0])
+    const sessionStartedAt = Date.now() - 3 * HOUR
+    const session = { id: uuid(sessionStartedAt) }
+    log(w, { session: session.id, startedAt: sessionStartedAt }).request('one').request('two').request('three')
+    const stampedNanos = post => JSON.parse(post.body).resourceLogs[0].scopeLogs[0].logRecords.map(record => BigInt(record.timeUnixNano))
+    const offsets = post => stampedNanos(post).map(stamp => stamp - stampedNanos(post)[0])
     w.alloy.answer = 'fail'
     await w.run('Stop', session)
-    assert.deepEqual(apart(w.posts[0]), [0n, 1n, 2n])
+    assert.deepEqual(offsets(w.posts[0]), [0n, 1n, 2n])
     await w.run('Stop', session)
     assert.equal(w.posts.at(-1).body, w.posts[0].body)
 
@@ -678,15 +678,15 @@ describe('time', () => {
     fs.writeFileSync(file, JSON.stringify(state))
     w.alloy.answer = 'ok'
     await w.run('Stop', session)
-    assert.deepEqual(apart(w.posts.at(-1)), [0n, 1n, 2n])
+    assert.deepEqual(offsets(w.posts.at(-1)), [0n, 1n, 2n])
   })
 
   /** a batch that failed to send, its timestamp then moved to `minutes` ago. */
-  const waited = async (t, minutes) => {
+  const sendLate = async (t, minutes) => {
     const w = await world(t)
-    const at = Date.now() - 3 * HOUR
-    const session = { id: uuid(at) }
-    log(w, { session: session.id, at }).request('old')
+    const sessionStartedAt = Date.now() - 3 * HOUR
+    const session = { id: uuid(sessionStartedAt) }
+    log(w, { session: session.id, startedAt: sessionStartedAt }).request('old')
     w.alloy.answer = 'fail'
     await w.run('Stop', session)
 
@@ -696,36 +696,36 @@ describe('time', () => {
     fs.writeFileSync(file, JSON.stringify(state))
 
     w.alloy.answer = 'ok'
-    const began = Date.now()
+    const startedAt = Date.now()
     await w.run('Stop', session)
-    return { w, began, waiting: state.pending[0] }
+    return { w, startedAt, body: state.pending[0] }
   }
 
   test('a batch stamped under 55 minutes ago is sent again byte for byte', async t => {
-    const { w, waiting } = await waited(t, 54)
-    assert.equal(w.posts.at(-1).body, waiting)
+    const { w, body } = await sendLate(t, 54)
+    assert.equal(w.posts.at(-1).body, body)
   })
 
   test('a batch stamped over 55 minutes ago gets new timestamps', async t => {
-    const { w, began } = await waited(t, 56)
-    assert.ok(nanos(w.posts.at(-1))[0] >= began - 45 * MINUTE)
-    const [before] = w.records([w.posts[0]])
-    assert.equal(w.requests()[0].request_at, before.request_at)
+    const { w, startedAt } = await sendLate(t, 56)
+    assert.ok(stampedAts(w.posts.at(-1))[0] >= startedAt - 45 * MINUTE)
+    const [original] = w.records([w.posts[0]])
+    assert.equal(w.requests()[0].request_at, original.request_at)
   })
 
   test('history from before the installation is not sent', async t => {
-    const w = await world(t, { installed: null })
+    const w = await world(t, { installedAt: null })
     const session = { id: uuid(Date.now() - HOUR) }
-    const main = log(w, { session: session.id, at: Date.now() - HOUR }).message('before').request('before_install')
-    const turn = Date.now() - MINUTE
-    main.since(turn).message('after').request('of_the_first_turn')
-    await w.run('Stop', session, { turn_id: uuid(turn) })
+    const main = log(w, { session: session.id, startedAt: Date.now() - HOUR }).message('before').request('before_install')
+    const turnAt = Date.now() - MINUTE
+    main.since(turnAt).message('after').request('of_the_first_turn')
+    await w.run('Stop', session, { turn_id: uuid(turnAt) })
     assert.deepEqual(w.sent(), ['of_the_first_turn'])
-    assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turn))
+    assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turnAt))
   })
 
   test('a catch-up leaves usage from before the installation alone', async t => {
-    const w = await world(t, { installed: null })
+    const w = await world(t, { installedAt: null })
     log(w, { session: uuid() }).request('before_install')
     const session = { id: uuid() }
     await w.run('SessionStart', session)
@@ -735,9 +735,9 @@ describe('time', () => {
 
   test('history older than two days is not sent when its session is resumed', async t => {
     const w = await world(t)
-    const at = Date.now() - 72 * HOUR
-    const session = { id: uuid(at) }
-    const main = log(w, { session: session.id, at }).message('long ago').command('git commit -m x').request('three_days_old')
+    const sessionStartedAt = Date.now() - 72 * HOUR
+    const session = { id: uuid(sessionStartedAt) }
+    const main = log(w, { session: session.id, startedAt: sessionStartedAt }).message('long ago').command('git commit -m x').request('three_days_old')
     main.since(Date.now() - MINUTE).request('resumed')
     await w.run('SessionStart', session, { source: 'resume' })
     await w.run('Stop', session)
@@ -746,48 +746,48 @@ describe('time', () => {
     assert.equal(w.requests()[0].phase, 'implementation')
   })
 
-  const unusable = { empty: '', 'cut off': '17', 'not a number': 'yesterday', 'in the future': String(Date.now() + 365 * 24 * HOUR) }
-  for (const [how, text] of Object.entries(unusable)) {
+  const unusableTimes = { empty: '', 'cut off': '17', 'not a number': 'yesterday', 'in the future': String(Date.now() + 365 * 24 * HOUR) }
+  for (const [how, text] of Object.entries(unusableTimes)) {
     test(`an installation time that is ${how} is noted again`, async t => {
-      const w = await world(t, { installed: null })
+      const w = await world(t, { installedAt: null })
       fs.mkdirSync(w.state, { recursive: true })
       fs.writeFileSync(path.join(w.state, 'installed'), text)
       const session = { id: uuid(Date.now() - HOUR) }
-      const main = log(w, { session: session.id, at: Date.now() - HOUR }).request('before')
-      const turn = Date.now() - MINUTE
-      main.since(turn).request('after')
-      await w.run('Stop', session, { turn_id: uuid(turn) })
+      const main = log(w, { session: session.id, startedAt: Date.now() - HOUR }).request('before')
+      const turnAt = Date.now() - MINUTE
+      main.since(turnAt).request('after')
+      await w.run('Stop', session, { turn_id: uuid(turnAt) })
       assert.deepEqual(w.sent(), ['after'])
-      assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turn))
+      assert.equal(fs.readFileSync(path.join(w.state, 'installed'), 'utf8'), String(turnAt))
     })
   }
 
   test('state older than 14 days is removed', async t => {
     const w = await world(t)
-    const stale = path.join(w.state, `${uuid()}.json`)
-    fs.writeFileSync(stale, '{}')
-    const then = new Date(Date.now() - 15 * 24 * HOUR)
-    fs.utimesSync(stale, then, then)
-    fs.utimesSync(path.join(w.state, 'installed'), then, then)
+    const staleFile = path.join(w.state, `${uuid()}.json`)
+    fs.writeFileSync(staleFile, '{}')
+    const changedAt = new Date(Date.now() - 15 * 24 * HOUR)
+    fs.utimesSync(staleFile, changedAt, changedAt)
+    fs.utimesSync(path.join(w.state, 'installed'), changedAt, changedAt)
     await w.run('SessionStart', { id: uuid() })
-    assert.deepEqual([fs.existsSync(stale), fs.existsSync(path.join(w.state, 'installed'))], [false, true])
+    assert.deepEqual([fs.existsSync(staleFile), fs.existsSync(path.join(w.state, 'installed'))], [false, true])
   })
 })
 
 describe('a state file that cannot be used', () => {
-  const changed = edit => text => JSON.stringify(edit(JSON.parse(text)))
-  const broken = {
+  const editJson = edit => text => JSON.stringify(edit(JSON.parse(text)))
+  const breakages = {
     empty: () => '',
     'cut off': text => text.slice(0, text.length / 2),
     'not an object': () => '[1]',
-    'of another shape': changed(state => ({ ...state, logs: null })),
-    'with a log of another shape': changed(state => ({ ...state, logs: { one: 7 } })),
-    'of an older version': changed(({ version, ...state }) => ({ ...state, pending: [{ at: 1, body: 'x' }] })),
-    'with a body that cannot be read': changed(state => ({ ...state, pending: ['{', '{}'] })),
+    'of another shape': editJson(state => ({ ...state, logs: null })),
+    'with a log of another shape': editJson(state => ({ ...state, logs: { one: 7 } })),
+    'of an older version': editJson(({ version, ...state }) => ({ ...state, pending: [{ at: 1, body: 'x' }] })),
+    'with a body that cannot be read': editJson(state => ({ ...state, pending: ['{', '{}'] })),
   }
 
   for (const name of ['session', 'sent']) {
-    for (const [how, edit] of Object.entries(broken)) {
+    for (const [how, edit] of Object.entries(breakages)) {
       test(`${name}.json ${how}`, async t => {
         const w = await world(t)
         const session = { id: uuid() }
@@ -809,10 +809,10 @@ describe('a state file that cannot be used', () => {
 
   test('empty locks that were left behind', async t => {
     const { w, session } = await twoRequests()(t)
-    const then = new Date(Date.now() - MINUTE)
+    const changedAt = new Date(Date.now() - MINUTE)
     for (const name of [`${session.id}.lock`, 'sent.lock', 'sent.lock.break']) {
       fs.writeFileSync(path.join(w.state, name), '')
-      fs.utimesSync(path.join(w.state, name), then, then)
+      fs.utimesSync(path.join(w.state, name), changedAt, changedAt)
     }
     await w.run('Stop', session)
     assert.deepEqual(w.sent(), ['resp_1', 'resp_2'])
@@ -836,11 +836,11 @@ describe('reading', () => {
     const w = await world(t)
     const session = { id: uuid() }
     const main = log(w, { session: session.id }).request('one').request('two')
-    const whole = fs.readFileSync(main.file)
-    fs.writeFileSync(main.file, whole.subarray(0, whole.length - 20))
+    const bytes = fs.readFileSync(main.file)
+    fs.writeFileSync(main.file, bytes.subarray(0, bytes.length - 20))
     await w.run('Stop', session)
     assert.deepEqual(w.sent(), ['one'])
-    fs.writeFileSync(main.file, whole)
+    fs.writeFileSync(main.file, bytes)
     await w.run('Stop', session)
     assert.deepEqual(w.sent(), ['one', 'two'])
   })
@@ -855,7 +855,7 @@ describe('reading', () => {
   test('it stays quiet on input that it cannot read', async t => {
     const w = await world(t)
     for (const payload of ['', 'not json', 'null', '{}', '{"hook_event_name":"Stop","session_id":"../x"}', '{"hook_event_name":"PreToolUse"}']) {
-      const result = await w.start(payload).done
+      const result = await w.start(payload).exit
       assert.deepEqual([result.code, result.output], [0, ''], payload)
     }
     assert.equal(w.posts.length, 0)
@@ -900,7 +900,7 @@ describe('records', () => {
     assert.deepEqual(origins, { works: 'main', sums_up: 'compact', goes_on: 'main', sums_again: 'compact' })
     const compactions = w.records().filter(record => record['event.name'] === 'agent_usage.compact')
     assert.deepEqual(
-      compactions.map(({ at, request_at, ...rest }) => rest),
+      compactions.map(({ stampedAt, request_at, ...rest }) => rest),
       [
         { 'event.name': 'agent_usage.compact', agent: 'codex', event_id: 'sums_up', session_id: session.id, thread_id: session.id, repository: 'sample-repo', phase: 'implementation', tokens_before: 90_000, tokens_after: 20_000, outcome: 'success' },
         { 'event.name': 'agent_usage.compact', agent: 'codex', event_id: 'sums_again', session_id: session.id, thread_id: session.id, repository: 'sample-repo', phase: 'implementation', tokens_before: 80_000, outcome: 'success' },
@@ -912,9 +912,9 @@ describe('records', () => {
 
   test('the skill files that are opened', async t => {
     const w = await world(t)
-    const at = Date.now() - 10 * MINUTE
-    const session = { id: uuid(at) }
-    const child = uuid(at + 1)
+    const sessionStartedAt = Date.now() - 10 * MINUTE
+    const session = { id: uuid(sessionStartedAt) }
+    const child = uuid(sessionStartedAt + 1)
     const skill = path.join(w.home, '.agents', 'skills', 'sample-skill')
     fs.mkdirSync(path.join(skill, 'references'), { recursive: true })
     fs.writeFileSync(path.join(skill, 'SKILL.md'), 'a'.repeat(300))
@@ -922,11 +922,11 @@ describe('records', () => {
     fs.mkdirSync(path.join(w.home, 'notes', 'skills', 'other'), { recursive: true })
     fs.writeFileSync(path.join(w.home, 'notes', 'skills', 'other', 'SKILL.md'), 'not under a skill root')
 
-    const main = log(w, { session: session.id, at }).context()
+    const main = log(w, { session: session.id, startedAt: sessionStartedAt }).context()
     main.command(`cat ${skill}/SKILL.md`).command(`sed -n 1,5p ${skill}/SKILL.md`).command(`cat ${w.home}/notes/skills/other/SKILL.md`)
     main.command('cat references/detail.md', { cwd: skill }).request('one').compaction(100)
     main.item({ type: 'UserMessage', id: 'message-2', content: [{ type: 'skill', name: 'sample-skill', path: `${skill}/SKILL.md` }] }).spawned(child)
-    log(w, { session: session.id, thread: child, origin: 'subagent', at: main.at }).command(`cat ${skill}/SKILL.md`)
+    log(w, { session: session.id, thread: child, origin: 'subagent', startedAt: main.writtenAt }).command(`cat ${skill}/SKILL.md`)
     await w.run('Stop', session)
     await w.run('Stop', session)
 
@@ -953,7 +953,7 @@ describe('records', () => {
     await w.run('Stop', session)
     const [record] = w.requests()
     assert.deepEqual(Object.keys(record).sort(), [
-      'agent', 'at', 'cost_basis', 'cost_usd', 'effort', 'event.name', 'event_id', 'model', 'phase', 'repository', 'request_at', 'request_origin', 'session_id', 'thread_id',
+      'agent', 'cost_basis', 'cost_usd', 'effort', 'event.name', 'event_id', 'model', 'phase', 'repository', 'request_at', 'request_origin', 'session_id', 'stampedAt', 'thread_id',
       'tokens_input_cache_read', 'tokens_input_cache_write', 'tokens_input_uncached', 'tokens_output', 'tokens_output_reasoning',
     ])
   })

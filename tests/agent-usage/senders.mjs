@@ -22,9 +22,9 @@ write(path.join(skill, 'SKILL.md'), 'the body')
 write(path.join(skill, 'references/detail.md'), 'a reference')
 
 /** one thread's log: a command that opens the skill, requests and a compaction. */
-function sessionLog(id, thread, source, at) {
-  let clock = at
-  const line = (type, payload) => JSON.stringify({ timestamp: new Date((clock += 1000)).toISOString(), ordinal: clock - at, type, payload })
+function sessionLog(id, thread, source, startedAt) {
+  let clockAt = startedAt
+  const line = (type, payload) => JSON.stringify({ timestamp: new Date((clockAt += 1000)).toISOString(), ordinal: clockAt - startedAt, type, payload })
   const item = value => line('event_msg', { type: 'item_completed', item: value })
   const usage = { input_tokens: 1000, cached_input_tokens: 600, cache_write_input_tokens: 100, output_tokens: 50, reasoning_output_tokens: 10, total_tokens: 1050 }
   const request = response => ({ thread_id: thread, session_id: id, response_id: response, model: 'gpt-6.3-astra', usage })

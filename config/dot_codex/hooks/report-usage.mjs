@@ -58,12 +58,12 @@ const FIRST_LINE_CHUNK_BYTES = 1 << 16
 const TOKENS_PER_PRICE = 1_000_000
 const COST_DECIMALS = 9
 // bumped whenever what a session's state file holds changes its meaning.
-const STATE_VERSION = 1
+const STATE_VERSION = 2
 // 2001 in milliseconds: a smaller number is a time that was cut off.
-const EARLIEST = 1_000_000_000_000
+const EARLIEST_AT = 1_000_000_000_000
 
 const EVENTS = ['SessionStart', 'Stop', 'SubagentStop', 'Interrupt', 'SessionEnd']
-const WAITED = ['Interrupt', 'SessionEnd']
+const WAITED_EVENTS = ['Interrupt', 'SessionEnd']
 
 function readText(file) {
   try {
@@ -104,7 +104,7 @@ function list(dir) {
   }
 }
 
-function age(file) {
+function ageMs(file) {
   try {
     return Date.now() - fs.statSync(file).mtimeMs
   } catch {
@@ -112,7 +112,7 @@ function age(file) {
   }
 }
 
-const held = new Set()
+const heldLocks = new Set()
 
 function isAlive(pid) {
   try {
@@ -126,8 +126,8 @@ function isAlive(pid) {
 /** a lock whose process is gone is void at once. */
 function isStale(file) {
   const pid = Number(readText(file))
-  if (!(pid > 0)) return age(file) > BRIEF_LOCK_LIMIT_MS
-  return age(file) > LOCK_LIMIT_MS || !isAlive(pid)
+  if (!(pid > 0)) return ageMs(file) > BRIEF_LOCK_LIMIT_MS
+  return ageMs(file) > LOCK_LIMIT_MS || !isAlive(pid)
 }
 
 function create(file) {
@@ -143,7 +143,7 @@ function create(file) {
 function breakStale(file) {
   const guard = `${file}.break`
   if (!create(guard)) {
-    if (age(guard) > BRIEF_LOCK_LIMIT_MS) remove(guard)
+    if (ageMs(guard) > BRIEF_LOCK_LIMIT_MS) remove(guard)
     return false
   }
   if (isStale(file)) remove(file)
@@ -151,49 +151,50 @@ function breakStale(file) {
   return true
 }
 
-async function lock(file, wait) {
-  const until = Date.now() + wait
+async function lock(file, waitMs) {
+  const expiredAt = Date.now() + waitMs
   for (;;) {
     if (create(file)) {
-      held.add(file)
+      heldLocks.add(file)
       return true
     }
     if (isStale(file) && breakStale(file)) continue
-    if (Date.now() >= until) return false
+    if (Date.now() >= expiredAt) return false
     await new Promise(resolve => setTimeout(resolve, LOCK_POLL_MS))
   }
 }
 
 function unlock(file) {
-  if (held.delete(file) && readText(file) === String(process.pid)) remove(file)
+  if (heldLocks.delete(file) && readText(file) === String(process.pid)) remove(file)
 }
 
-process.on('exit', () => [...held].forEach(unlock))
+process.on('exit', () => [...heldLocks].forEach(unlock))
 
 /** the time that a UUIDv7, such as a session or turn ID, was made at. */
-function uuidTime(id) {
+function uuidCreatedAt(id) {
   const match = /^([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(id ?? '')
   return match ? Number.parseInt(match[1] + match[2], 16) : null
 }
 
 function setup(event) {
-  const windows = process.platform === 'win32'
+  const isWindows = process.platform === 'win32'
   const home = os.homedir()
   const env = core.environment({
     home,
-    windows,
+    isWindows,
     temporary: [process.env.TMPDIR, process.env.TEMP],
     claudeHome: process.env.CLAUDE_CONFIG_DIR,
     codexHome: process.env.CODEX_HOME,
   })
-  const stateRoot = windows
+  const stateRoot = isWindows
     ? process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
     : process.env.XDG_STATE_HOME || path.join(home, '.local', 'state')
-  const started = Math.round(Date.now() - process.uptime() * 1000)
+  const startedAt = Math.round(Date.now() - process.uptime() * 1000)
   return {
     env,
-    started,
-    deadline: started + (WAITED.includes(event) ? SYNC_BUDGET_MS : ASYNC_BUDGET_MS),
+    startedAt,
+    // when the run's budget is spent.
+    expiredAt: startedAt + (WAITED_EVENTS.includes(event) ? SYNC_BUDGET_MS : ASYNC_BUDGET_MS),
     codexHome: process.env.CODEX_HOME || path.join(home, '.codex'),
     stateDir: path.join(stateRoot, 'agent-usage', 'codex'),
     repositories: new Map(),
@@ -203,56 +204,56 @@ function setup(event) {
 /** when the hook first ran: usage from before it is never sent. */
 function installedAt(ctx, turnId) {
   const file = path.join(ctx.stateDir, 'installed')
-  const noted = Number(readText(file))
-  if (noted >= EARLIEST && noted <= Date.now()) return noted
+  const notedAt = Number(readText(file))
+  if (notedAt >= EARLIEST_AT && notedAt <= Date.now()) return notedAt
   // the first run's own turn counts. a file without a usable time is replaced,
   // or no usage would ever count as new.
-  const at = uuidTime(turnId) ?? ctx.started
-  writeJson(file, at)
-  return at
+  const firstRunAt = uuidCreatedAt(turnId) ?? ctx.startedAt
+  writeJson(file, firstRunAt)
+  return firstRunAt
 }
 
 /**
  * a program's output, or null where it fails or does not answer in time: within
- * `timeout`, and early enough to leave `reserve` of the run's budget.
+ * `timeoutMs`, and early enough to leave `reserveMs` of the run's budget.
  */
-function run(ctx, [program, ...args], { cwd, timeout, reserve }) {
-  const limit = Math.min(timeout, ctx.deadline - reserve - Date.now())
-  if (limit <= 0) return null
+function run(ctx, [program, ...args], { cwd, timeoutMs, reserveMs }) {
+  const limitMs = Math.min(timeoutMs, ctx.expiredAt - reserveMs - Date.now())
+  if (limitMs <= 0) return null
   return new Promise(resolve => {
     const options = { cwd, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }
     let timer
-    const done = stdout => {
+    const finish = stdout => {
       clearTimeout(timer)
       resolve(stdout)
     }
     try {
-      const child = execFile(program, args, options, (error, stdout) => done(error ? null : stdout))
+      const child = execFile(program, args, options, (error, stdout) => finish(error ? null : stdout))
       // not execFile's own timeout, which still waits for a program's child that
       // holds the pipes open.
       timer = setTimeout(() => {
         child.kill('SIGKILL')
         child.stdout?.destroy()
         child.stderr?.destroy()
-        done(null)
-      }, limit)
+        finish(null)
+      }, limitMs)
     } catch {
-      done(null)
+      finish(null)
     }
   })
 }
 
 /** mise's gh by its full path, as the issue job finds it, else the one on PATH. */
-function findGh({ home, windows }) {
-  const install = core.ghInstall({ home, windows }, process.env.LOCALAPPDATA)
-  const paths = core.ghCandidates(install, list(install).map(entry => entry.name), windows)
+function findGh({ home, isWindows }) {
+  const install = core.ghInstall({ home, isWindows }, process.env.LOCALAPPDATA)
+  const paths = core.ghCandidates(install, list(install).map(entry => entry.name), isWindows)
   return paths.find(one => fs.existsSync(one)) ?? 'gh'
 }
 
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
-    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT_MS, reserve: SEND_RESERVE_MS })
+    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, reserveMs: SEND_RESERVE_MS })
     ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
   }
   return ctx.repositories.get(cwd)
@@ -270,23 +271,24 @@ function statOf(file) {
 }
 
 /**
- * the session logs under day folders that may hold one written since `since`.
- * no sizes: the list may be older than the lock under which a log is read.
+ * the session logs under day folders that may hold one written since
+ * `writtenSinceAt`. no sizes: the list may be older than the lock under which a
+ * log is read.
  */
-function listLogs(ctx, since, named = []) {
+function listLogs(ctx, writtenSinceAt, namedPaths = []) {
   const found = new Map()
   const add = file => {
     const name = path.basename(file)
     if (found.has(name) || !LOG_NAME.test(name)) return
     found.set(name, { name, file })
   }
-  named.filter(Boolean).forEach(add)
+  namedPaths.filter(Boolean).forEach(add)
   const sessions = path.join(ctx.codexHome, 'sessions')
   for (const year of list(sessions)) {
     for (const month of list(path.join(sessions, year.name))) {
       for (const day of list(path.join(sessions, year.name, month.name))) {
         // the folders are named in local time.
-        if (Date.UTC(year.name, month.name - 1, day.name) + 2 * DAY < since) continue
+        if (Date.UTC(year.name, month.name - 1, day.name) + 2 * DAY < writtenSinceAt) continue
         const dir = path.join(sessions, year.name, month.name, day.name)
         for (const entry of list(dir)) add(path.join(dir, entry.name))
       }
@@ -339,7 +341,7 @@ function firstEntry(file) {
 }
 
 /** whether a line ends right before byte `offset`, as one did where reading stopped. */
-function endsLine(file, offset) {
+function isLineEnd(file, offset) {
   const byte = Buffer.alloc(1)
   const handle = fs.openSync(file, 'r')
   try {
@@ -351,28 +353,28 @@ function endsLine(file, offset) {
 }
 
 function isRewritten(file, size, log) {
-  return log.offset > 0 && (size < log.offset || !endsLine(file, log.offset))
+  return log.offset > 0 && (size < log.offset || !isLineEnd(file, log.offset))
 }
 
 /** the session's logs that have grown, with the main thread's first. */
 function discover(ctx, state, sessionId, listing) {
   // an unknown log can be of this session only if it was written since the
   // last run, or since the session began.
-  const since = Math.max(uuidTime(sessionId) ?? 0, state.scanned ?? 0) - MINUTE
+  const writtenSinceAt = Math.max(uuidCreatedAt(sessionId) ?? 0, state.scannedAt ?? 0) - MINUTE
   const grown = []
   for (const { name, file } of listing) {
     const stat = statOf(file)
     if (!stat) continue
     let log = state.logs[name]
     if (!log) {
-      if (stat.mtimeMs < since) continue
+      if (stat.mtimeMs < writtenSinceAt) continue
       const meta = firstEntry(file)
       if (meta?.sessionId !== sessionId) continue
       log = state.logs[name] = { meta, offset: 0, calls: {} }
     }
     // read again from its start, passing over what was read before: none of it
     // is counted or sent a second time.
-    if (isRewritten(file, stat.size, log)) Object.assign(log, { offset: 0, calls: {}, after: log.until })
+    if (isRewritten(file, stat.size, log)) Object.assign(log, { offset: 0, calls: {}, skippedUntilAt: log.readUntilAt })
     if (stat.size > log.offset) grown.push({ file, log })
   }
   const rank = ({ log }) => (log.meta.origin === 'main' ? 0 : 1)
@@ -383,7 +385,7 @@ function discover(ctx, state, sessionId, listing) {
 function agentTypeOf(ctx, state, threadId) {
   let meta = Object.values(state.logs).find(one => one.meta.threadId === threadId)?.meta
   if (!meta) {
-    const found = listLogs(ctx, uuidTime(threadId) ?? 0).find(({ name }) => name.endsWith(`-${threadId}.jsonl`))
+    const found = listLogs(ctx, uuidCreatedAt(threadId) ?? 0).find(({ name }) => name.endsWith(`-${threadId}.jsonl`))
     meta = found && firstEntry(found.file)
   }
   return meta?.agentType ?? null
@@ -393,11 +395,11 @@ function agentTypeOf(ctx, state, threadId) {
 async function readEntry(ctx, state, reading, entry) {
   const { log, items } = reading
   const payload = entry?.payload
-  if (!payload || core.codexInherited(entry, log.meta)) return
-  const at = Date.parse(entry.timestamp)
+  if (!payload || core.isCodexInherited(entry, log.meta)) return
+  const writtenAt = Date.parse(entry.timestamp)
   // a log's timestamps never go back.
-  if (!Number.isFinite(at) || at <= log.after) return
-  log.until = Math.max(log.until ?? 0, at)
+  if (!Number.isFinite(writtenAt) || writtenAt <= log.skippedUntilAt) return
+  log.readUntilAt = Math.max(log.readUntilAt ?? 0, writtenAt)
   const cwd = log.cwd ?? log.meta.cwd
 
   if (entry.type === 'turn_context') {
@@ -405,15 +407,15 @@ async function readEntry(ctx, state, reading, entry) {
     log.effort = payload.effort
   } else if (entry.type === 'token_usage_record') {
     reading.compaction = undefined
-    items.push({ kind: 'request', at, log, cwd, id: payload.response_id, model: payload.model, effort: log.effort, usage: payload.usage ?? {} })
+    items.push({ kind: 'request', writtenAt, log, cwd, id: payload.response_id, model: payload.model, effort: log.effort, usage: payload.usage ?? {} })
   } else if (entry.type === 'compacted') {
     // the request that wrote the summary.
     const request = payload.latest_token_usage_record
-    const before = request?.response_id === payload.compaction_response_id ? request?.usage?.input_tokens : undefined
-    reading.compaction = { kind: 'compaction', at, log, cwd, id: payload.compaction_response_id ?? payload.window_id, before }
+    const tokensBefore = request?.response_id === payload.compaction_response_id ? request?.usage?.input_tokens : undefined
+    reading.compaction = { kind: 'compaction', writtenAt, log, cwd, id: payload.compaction_response_id ?? payload.window_id, tokensBefore }
     items.push(reading.compaction)
   } else if (payload.type === 'token_count' && reading.compaction) {
-    reading.compaction.after = payload.info?.last_token_usage?.total_tokens
+    reading.compaction.tokensAfter = payload.info?.last_token_usage?.total_tokens
     reading.compaction = undefined
   } else {
     const events = await core.codexEvents(entry, {
@@ -423,14 +425,14 @@ async function readEntry(ctx, state, reading, entry) {
       exists: fs.existsSync,
       agentTypeOf: id => agentTypeOf(ctx, state, id),
     })
-    for (const event of events) items.push({ kind: 'event', at, log, cwd, event })
+    for (const event of events) items.push({ kind: 'event', writtenAt, log, cwd, event })
   }
 }
 
 async function readLog(ctx, state, { file, log }, items) {
   const reading = { log, items }
   for (const [line, offset] of completeLines(file, log.offset)) {
-    if (Date.now() > ctx.deadline - READ_RESERVE_MS) return
+    if (Date.now() > ctx.expiredAt - READ_RESERVE_MS) return
     try {
       await readEntry(ctx, state, reading, JSON.parse(line))
     } catch {
@@ -442,12 +444,12 @@ async function readLog(ctx, state, { file, log }, items) {
 
 /** Codex counts cached and written tokens within its input tokens. */
 function tokens(usage) {
-  const read = usage.cached_input_tokens ?? 0
-  const written = usage.cache_write_input_tokens ?? 0
+  const cacheRead = usage.cached_input_tokens ?? 0
+  const cacheWrite = usage.cache_write_input_tokens ?? 0
   return {
-    tokens_input_uncached: Math.max(0, (usage.input_tokens ?? 0) - read - written),
-    tokens_input_cache_read: read,
-    tokens_input_cache_write: written,
+    tokens_input_uncached: Math.max(0, (usage.input_tokens ?? 0) - cacheRead - cacheWrite),
+    tokens_input_cache_read: cacheRead,
+    tokens_input_cache_write: cacheWrite,
     tokens_output: usage.output_tokens,
     tokens_output_reasoning: usage.reasoning_output_tokens,
   }
@@ -462,8 +464,8 @@ function cost(model, usage) {
   return { cost_usd: Number(usd.toFixed(COST_DECIMALS)), cost_basis: 'list_price' }
 }
 
-function envelope(sessionId, meta, id, at) {
-  return { agent: 'codex', event_id: id, request_at: new Date(at).toISOString(), session_id: sessionId, thread_id: meta.threadId }
+function envelope(sessionId, meta, id, writtenAt) {
+  return { agent: 'codex', event_id: id, request_at: new Date(writtenAt).toISOString(), session_id: sessionId, thread_id: meta.threadId }
 }
 
 function threadOf(meta) {
@@ -474,11 +476,11 @@ function requestRecord(sessionId, state, item, isCompaction) {
   const { meta } = item.log
   return {
     key: item.id,
-    at: item.at,
+    writtenAt: item.writtenAt,
     cwd: item.cwd,
     event: 'agent_usage.request',
     fields: {
-      ...envelope(sessionId, meta, item.id, item.at),
+      ...envelope(sessionId, meta, item.id, item.writtenAt),
       request_origin: isCompaction ? 'compact' : meta.origin,
       // Codex calls a subagent without a role "default".
       subagent_type: meta.origin === 'subagent' ? (meta.agentType ?? 'default') : undefined,
@@ -497,14 +499,14 @@ function compactionRecord(sessionId, state, item) {
   const { meta } = item.log
   return {
     key: `compact:${item.id}`,
-    at: item.at,
+    writtenAt: item.writtenAt,
     cwd: item.cwd,
     event: 'agent_usage.compact',
     fields: {
-      ...envelope(sessionId, meta, item.id, item.at),
+      ...envelope(sessionId, meta, item.id, item.writtenAt),
       phase: core.phaseOf(state.rules, threadOf(meta)),
-      tokens_before: item.before,
-      tokens_after: item.after,
+      tokens_before: item.tokensBefore,
+      tokens_after: item.tokensAfter,
       outcome: 'success',
     },
   }
@@ -532,24 +534,24 @@ async function skillRecord(ctx, sessionId, state, item) {
   const file = item.event.path
   const skill = await core.classifySkillFile(file, { env: ctx.env, exists: fs.existsSync })
   if (!skill) return null
-  const real = fs.realpathSync(file)
+  const realPath = fs.realpathSync(file)
   const compactions = state.compactions[thread] ?? 0
-  const key = core.skillKey({ session: sessionId, thread, file: real, compactions })
+  const key = core.skillKey({ session: sessionId, thread, file: realPath, compactions })
   if (state.opened.includes(key)) return null
   state.opened = [...state.opened, key].slice(-OPENED_KEPT)
   const totals = skill.fileKind === 'body' ? await core.referenceTotals(skill.skillDir, { list: folder }) : null
   return {
     key,
-    at: item.at,
+    writtenAt: item.writtenAt,
     cwd: item.cwd,
     event: 'agent_usage.skill_file',
     fields: {
-      ...envelope(sessionId, meta, key, item.at),
+      ...envelope(sessionId, meta, key, item.writtenAt),
       phase: core.phaseOf(state.rules, threadOf(meta)),
       skill_name: skill.skillName,
       file_kind: skill.fileKind,
       file_name: skill.fileName,
-      file_bytes: fs.statSync(real).size,
+      file_bytes: fs.statSync(realPath).size,
       compaction_count: compactions,
       reference_count: totals?.count,
       reference_bytes: totals?.bytes,
@@ -558,25 +560,25 @@ async function skillRecord(ctx, sessionId, state, item) {
 }
 
 /** asks GitHub where the rules need it, before anything later is applied. */
-async function answerQuestion(ctx, state, cwd, cutoff) {
+async function answerQuestion(ctx, state, cwd, countedSinceAt) {
   const question = core.pendingQuestion(state.rules)
   if (!question) return
-  let merged = null
+  let isMerged = null
   // nothing that is sent can depend on the answer about an old message.
-  if (question.at >= cutoff) {
+  if (question.sentAt >= countedSinceAt) {
     const [, ...args] = core.pullArgv(question.pr)
-    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT_MS, reserve: READ_RESERVE_MS })
-    if (stdout !== null) merged = core.mergedBefore(stdout, question.at)
+    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeoutMs: ASK_TIMEOUT_MS, reserveMs: READ_RESERVE_MS })
+    if (stdout !== null) isMerged = core.isMergedBefore(stdout, question.sentAt)
   }
-  state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })
+  state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, isMerged })
 }
 
-async function applyItems(ctx, sessionId, state, items, cutoff) {
+async function applyItems(ctx, sessionId, state, items, countedSinceAt) {
   const summaries = new Set(items.filter(item => item.kind === 'compaction').map(item => item.id))
   const records = []
   // by time across the logs; a log's own order holds where times are equal.
-  for (const item of items.sort((one, other) => one.at - other.at)) {
-    const isNew = item.at >= cutoff
+  for (const item of items.sort((one, other) => one.writtenAt - other.writtenAt)) {
+    const isNew = item.writtenAt >= countedSinceAt
     let record = null
     try {
       if (item.kind === 'request') {
@@ -590,7 +592,7 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
         if (isNew) record = await skillRecord(ctx, sessionId, state, item)
       } else {
         state.rules = core.step(state.rules, item.event)
-        await answerQuestion(ctx, state, item.cwd, cutoff)
+        await answerQuestion(ctx, state, item.cwd, countedSinceAt)
       }
     } catch {
       // a skill that moved meanwhile.
@@ -603,40 +605,40 @@ async function applyItems(ctx, sessionId, state, items, cutoff) {
 
 function batches(records) {
   const now = Date.now()
-  const stamped = records.map(({ event, fields, at }) => ({ event, fields, loggedAt: Math.max(at, now - STAMP_AGE_LIMIT_MS) }))
-  const body = core.batchLogRequest(stamped)
+  const requests = records.map(({ event, fields, writtenAt }) => ({ event, fields, loggedAt: Math.max(writtenAt, now - STAMP_AGE_LIMIT_MS) }))
+  const body = core.batchLogRequest(requests)
   const { logRecords } = body.resourceLogs[0].scopeLogs[0]
-  const made = []
+  const bodies = []
   for (let from = 0; from < logRecords.length; from += BATCH_SIZE) {
     body.resourceLogs[0].scopeLogs[0].logRecords = logRecords.slice(from, from + BATCH_SIZE)
-    made.push(JSON.stringify(body))
+    bodies.push(JSON.stringify(body))
   }
-  return made
+  return bodies
 }
 
 /** the body to send now: as it was, unless a timestamp in it has grown too old. */
-function retimed(body) {
+function withFreshTimes(body) {
   const now = Date.now()
   const parsed = JSON.parse(body)
   const records = parsed.resourceLogs[0].scopeLogs[0].logRecords
-  if (records.every(record => now - core.stampedTime(record) <= SEND_AGE_LIMIT_MS)) return body
+  if (records.every(record => now - core.stampedAt(record) <= SEND_AGE_LIMIT_MS)) return body
   core.stampLogRecords(records, record => {
-    const at = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
-    return Math.max(at, now - STAMP_AGE_LIMIT_MS)
+    const requestedAt = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
+    return Math.max(requestedAt, now - STAMP_AGE_LIMIT_MS)
   })
   return JSON.stringify(parsed)
 }
 
 /** whether Alloy accepted the body. loopback, so no proxy. */
 function post(ctx, body) {
-  const timeout = Math.min(SEND_TIMEOUT_MS, ctx.deadline - Date.now())
-  if (timeout <= 0) return false
+  const timeoutMs = Math.min(SEND_TIMEOUT_MS, ctx.expiredAt - Date.now())
+  if (timeoutMs <= 0) return false
   return new Promise(resolve => {
     const options = {
       method: 'POST',
       agent: false,
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
-      signal: AbortSignal.timeout(timeout),
+      signal: AbortSignal.timeout(timeoutMs),
     }
     const request = http.request(core.logsUrl(process.env.AGENT_USAGE_PORT), options, response => {
       response.resume()
@@ -652,7 +654,7 @@ async function flush(ctx, state, file) {
   while (state.pending.length > 0) {
     let body
     try {
-      body = retimed(state.pending[0])
+      body = withFreshTimes(state.pending[0])
     } catch {
       // not a body that the hook made; it would hold up all that follow it.
       state.pending.shift()
@@ -675,28 +677,28 @@ async function flush(ctx, state, file) {
  * where nothing was saved, so that the next run reads the same again.
  */
 async function commit(ctx, state, file, records) {
-  state.scanned = ctx.started
+  state.scannedAt = ctx.startedAt
   if (records.length === 0) {
     writeJson(file, state)
     return true
   }
   const guard = path.join(ctx.stateDir, 'sent.lock')
   // what was read would be lost to this run, so it waits as long as it can.
-  if (!(await lock(guard, ctx.deadline - SEND_RESERVE_MS - Date.now()))) return false
+  if (!(await lock(guard, ctx.expiredAt - SEND_RESERVE_MS - Date.now()))) return false
   try {
-    const listed = path.join(ctx.stateDir, 'sent.json')
+    const sentFile = path.join(ctx.stateDir, 'sent.json')
     const now = Date.now()
-    const sent = Object.fromEntries(Object.entries(readJson(listed) ?? {}).filter(([, at]) => now - at < KEPT_MS))
-    const fresh = []
+    const sentAtByKey = Object.fromEntries(Object.entries(readJson(sentFile) ?? {}).filter(([, sentAt]) => now - sentAt < KEPT_MS))
+    const unsentRecords = []
     for (const record of records) {
-      if (Object.hasOwn(sent, record.key)) continue
-      sent[record.key] = now
-      fresh.push(record)
+      if (Object.hasOwn(sentAtByKey, record.key)) continue
+      sentAtByKey[record.key] = now
+      unsentRecords.push(record)
     }
-    state.pending.push(...batches(fresh))
+    state.pending.push(...batches(unsentRecords))
     // the batches first: a run stopped here sends them again rather than never.
     writeJson(file, state)
-    writeJson(listed, sent)
+    writeJson(sentFile, sentAtByKey)
     return true
   } finally {
     unlock(guard)
@@ -727,16 +729,16 @@ function loadState(file) {
   return { version: STATE_VERSION, rules: core.initialState(), compactions: {}, opened: [], logs: {}, pending: [] }
 }
 
-async function runSession(ctx, sessionId, cutoff, listing, wait) {
+async function runSession(ctx, sessionId, countedSinceAt, listing, waitMs) {
   const file = path.join(ctx.stateDir, `${sessionId}.json`)
   const guard = path.join(ctx.stateDir, `${sessionId}.lock`)
-  if (!(await lock(guard, wait))) return
+  if (!(await lock(guard, waitMs))) return
   try {
     const state = loadState(file)
     await flush(ctx, state, file)
     const items = []
     for (const grown of discover(ctx, state, sessionId, listing)) await readLog(ctx, state, grown, items)
-    const records = await applyItems(ctx, sessionId, state, items, cutoff)
+    const records = await applyItems(ctx, sessionId, state, items, countedSinceAt)
     if (await commit(ctx, state, file, records)) await flush(ctx, state, file)
   } finally {
     unlock(guard)
@@ -748,33 +750,33 @@ function isSessionId(id) {
 }
 
 /** other sessions that a killed or failed run left with something to send. */
-async function catchUp(ctx, current, cutoff) {
+async function catchUp(ctx, current, countedSinceAt) {
   const listing = listLogs(ctx, 0)
-  const waiting = new Set()
+  const waitingIds = new Set()
   const known = new Map()
   for (const { name } of list(ctx.stateDir)) {
     const file = path.join(ctx.stateDir, name)
-    if (name !== 'installed' && age(file) > KEPT_MS) remove(file)
+    if (name !== 'installed' && ageMs(file) > KEPT_MS) remove(file)
     const id = name.replace(/\.json$/, '')
     if (id === name || id === 'sent') continue
     const state = loadState(file)
-    if (state.pending.length > 0) waiting.add(id)
+    if (state.pending.length > 0) waitingIds.add(id)
     for (const [log, { offset }] of Object.entries(state.logs)) known.set(log, { id, offset })
   }
   for (const { name, file } of listing) {
     const stat = statOf(file)
     if (!stat || stat.mtimeMs < Date.now() - HISTORY_MS) continue
-    const read = known.get(name)
-    if (read) {
-      if (stat.size > read.offset) waiting.add(read.id)
-    } else waiting.add(firstEntry(file)?.sessionId)
+    const reader = known.get(name)
+    if (reader) {
+      if (stat.size > reader.offset) waitingIds.add(reader.id)
+    } else waitingIds.add(firstEntry(file)?.sessionId)
   }
-  waiting.delete(current)
-  for (const id of waiting) {
-    if (Date.now() > ctx.deadline - READ_RESERVE_MS) return
+  waitingIds.delete(current)
+  for (const id of waitingIds) {
+    if (Date.now() > ctx.expiredAt - READ_RESERVE_MS) return
     if (!isSessionId(id)) continue
     try {
-      await runSession(ctx, id, cutoff, listing, 0)
+      await runSession(ctx, id, countedSinceAt, listing, 0)
     } catch {
       // the next session all the same.
     }
@@ -792,19 +794,20 @@ async function main() {
   const event = payload.hook_event_name
   if (!EVENTS.includes(event)) return
   const ctx = setup(event)
-  // reading is stopped by the deadline; this ends whatever else still waits.
-  setTimeout(() => process.exit(0), Math.max(0, ctx.deadline - Date.now())).unref()
+  // reading is stopped by the budget; this ends whatever else still waits.
+  setTimeout(() => process.exit(0), Math.max(0, ctx.expiredAt - Date.now())).unref()
   fs.mkdirSync(ctx.stateDir, { recursive: true, mode: 0o700 })
   fs.chmodSync(ctx.stateDir, 0o700)
-  const cutoff = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY_MS)
+  // usage from before this is never sent.
+  const countedSinceAt = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY_MS)
 
   const session = payload.session_id
   if (isSessionId(session)) {
-    const named = [payload.transcript_path, payload.agent_transcript_path]
-    const listing = listLogs(ctx, uuidTime(session) ?? 0, named)
-    await runSession(ctx, session, cutoff, listing, LOCK_WAIT_MS)
+    const namedPaths = [payload.transcript_path, payload.agent_transcript_path]
+    const listing = listLogs(ctx, uuidCreatedAt(session) ?? 0, namedPaths)
+    await runSession(ctx, session, countedSinceAt, listing, LOCK_WAIT_MS)
   }
-  if (event === 'SessionStart') await catchUp(ctx, session, cutoff)
+  if (event === 'SessionStart') await catchUp(ctx, session, countedSinceAt)
 }
 
 process.on('uncaughtException', () => process.exit(0))

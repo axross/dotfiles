@@ -239,7 +239,7 @@ def check_hook_commands(work, label, command):
     os.chmod(path, 0o600)
     original = read(path)
 
-    def appended(groups, name):
+    def is_appended(groups, name):
         """whether the groups are ours for the event, each with one handler."""
         if len(groups) != len(HANDLERS[name]):
             return False
@@ -264,7 +264,7 @@ def check_hook_commands(work, label, command):
         before = EXISTING["hooks"].get(name, [])
         groups = added["hooks"].get(name, [])
         expect(groups[: len(before)] == before, "%s entries changed" % name)
-        expect(appended(groups[len(before) :], name), "%s appended entries: %r" % (name, groups[len(before) :]))
+        expect(is_appended(groups[len(before) :], name), "%s appended entries: %r" % (name, groups[len(before) :]))
 
     once = read(path)
     result = edit("hook-add", path)
@@ -314,7 +314,7 @@ def check_hook_commands(work, label, command):
     if os.path.exists(fresh):
         new = json.loads(read(fresh))["hooks"]
         expect(list(new) == list(HANDLERS), "new file's events")
-        expect(all(appended(new.get(name, []), name) for name in HANDLERS), "new file's entries")
+        expect(all(is_appended(new.get(name, []), name) for name in HANDLERS), "new file's entries")
         usage = new["Stop"][0]["hooks"][0]["command"]
         if label == "bash":
             failures.extend("bash usage hook: " + item for item in check_usage_command(usage, env["HOME"]))
@@ -322,9 +322,9 @@ def check_hook_commands(work, label, command):
             expect(usage == os.path.join(env["HOME"], ".config", "alloy", "report-usage.cmd"), "usage command " + usage)
             expect(not check_wrapper(), "wrapper: %r" % check_wrapper())
             # an unquoted command cannot hold a space, so nothing is added.
-            spaced = dict(env, HOME=tempfile.mkdtemp(prefix="with space ", dir=work))
+            spaced_env = dict(env, HOME=tempfile.mkdtemp(prefix="with space ", dir=work))
             target = os.path.join(root, "spaced.json")
-            result = subprocess.run(command + ["hook-add", target], env=spaced, capture_output=True, text=True, timeout=60)
+            result = subprocess.run(command + ["hook-add", target], env=spaced_env, capture_output=True, text=True, timeout=60)
             expect(result.returncode != 0 and not os.path.exists(target), "added a command that needs quoting")
 
     missing = os.path.join(root, "absent", "hooks.json")
@@ -424,10 +424,10 @@ def check_registration(work):
         script = os.path.join(OWNER, "executable_agent-usage.sh")
         return subprocess.run(["/bin/bash", script, action], env=env, capture_output=True, text=True, timeout=60)
 
-    def loaded():
+    def loaded_jobs():
         return sorted(os.listdir(os.path.join(home, "loaded")))
 
-    def installed():
+    def installed_jobs():
         return sorted(os.listdir(agents)) if os.path.isdir(agents) else []
 
     credential = {"endpoint": "https://example.invalid/otlp", "instance_id": "000000", "token": "synthetic"}
@@ -446,23 +446,23 @@ def check_registration(work):
 
     result = run("register")
     expect(result.returncode == 0 and node in result.stderr, "register without Node: %s" % result.stderr[:300])
-    expect(loaded() == [ALLOY_JOB] and installed() == [ALLOY_JOB + ".plist"], "without Node, loaded %r" % loaded())
+    expect(loaded_jobs() == [ALLOY_JOB] and installed_jobs() == [ALLOY_JOB + ".plist"], "without Node, loaded %r" % loaded_jobs())
     write(node, "#!/bin/sh\n", 0o755)
 
     for round_ in ("register", "a second register"):
         result = run("register")
         expect(result.returncode == 0, "%s failed: %s" % (round_, result.stderr[:300]))
-        expect(loaded() == sorted([ALLOY_JOB, TASKS_JOB]), "%s loaded %r" % (round_, loaded()))
-    expect(installed() == sorted([ALLOY_JOB + ".plist", TASKS_JOB + ".plist"]), "installed %r" % installed())
+        expect(loaded_jobs() == sorted([ALLOY_JOB, TASKS_JOB]), "%s loaded %r" % (round_, loaded_jobs()))
+    expect(installed_jobs() == sorted([ALLOY_JOB + ".plist", TASKS_JOB + ".plist"]), "installed %r" % installed_jobs())
     for name, content in definitions.items():
         if os.path.exists(os.path.join(agents, name + ".plist")):
             expect(read(os.path.join(agents, name + ".plist")) == content, name + " differs from its definition")
-    expect(run("stop").returncode == 0 and not loaded() and len(installed()) == 2, "stop")
-    expect(run("start").returncode == 0 and loaded() == sorted([ALLOY_JOB, TASKS_JOB]), "start")
-    expect(run("unregister").returncode == 0 and not loaded() and not installed(), "unregister")
-    expect(run("start").returncode != 0 and not loaded(), "start without a registration")
+    expect(run("stop").returncode == 0 and not loaded_jobs() and len(installed_jobs()) == 2, "stop")
+    expect(run("start").returncode == 0 and loaded_jobs() == sorted([ALLOY_JOB, TASKS_JOB]), "start")
+    expect(run("unregister").returncode == 0 and not loaded_jobs() and not installed_jobs(), "unregister")
+    expect(run("start").returncode != 0 and not loaded_jobs(), "start without a registration")
     os.remove(os.path.join(home, ".config/alloy", TASKS_JOB + ".plist"))
-    expect(run("register").returncode != 0 and not loaded() and not installed(), "registered without the job's definition")
+    expect(run("register").returncode != 0 and not loaded_jobs() and not installed_jobs(), "registered without the job's definition")
     return failures
 
 
@@ -574,7 +574,7 @@ def check_issue_job(binary, work):
             expect({item["key"] for item in record["attributes"]} <= set(TASK_KEYS), "an unlisted attribute")
         return [plain(record["attributes"]) for record in found]
 
-    def same(post, wanted, message):
+    def expect_records(post, wanted, message):
         key = lambda item: json.dumps(item, sort_keys=True)
         got = records(post)
         expect(sorted(map(key, got)) == sorted(map(key, wanted)), "%s: sent %r" % (message, got))
@@ -601,13 +601,13 @@ def check_issue_job(binary, work):
             task("tools", 7, "claude-code", "synthetic-d", "axmb", 1, "Low"),
         ]
         first = task("dotfiles", 1, "claude-code", "synthetic-a", "axmb", 1, "Moderate")
-        since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14)).strftime("%Y-%m-%d")
-        same(run(answers), [first] + others, "first run")
+        closed_since_date = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14)).strftime("%Y-%m-%d")
+        expect_records(run(answers), [first] + others, "first run")
         calls = [json.loads(line) for line in read(os.path.join(home, "gh.calls")).decode().splitlines()]
         wanted = [
             {"args": ["api", "graphql"], "search": "user:axross is:issue is:open", "after": after}
             for after in (None, "1")
-        ] + [{"args": ["api", "graphql"], "search": "user:axross is:issue is:closed closed:>=" + since, "after": None}]
+        ] + [{"args": ["api", "graphql"], "search": "user:axross is:issue is:closed closed:>=" + closed_since_date, "after": None}]
         expect(calls == wanted, "gh calls %r" % calls)
         expect(os.stat(state).st_mode & 0o077 == 0, "the state file is readable by others")
 
@@ -617,23 +617,23 @@ def check_issue_job(binary, work):
             task("dotfiles", 1, "claude-code", "synthetic-a", "axmb", 1, "High"),
             task("dotfiles", 1, "claude-code", "synthetic-b", "axmb", 1, "High"),
         ]
-        changed = run(answers)
-        same(changed, both + others, "a second session and a changed complexity")
-        same(run(None), both + others, "a failing gh")
+        second_post = run(answers)
+        expect_records(second_post, both + others, "a second session and a changed complexity")
+        expect_records(run(None), both + others, "a failing gh")
         os.rename(gh, gh + ".away")
-        same(run(None), both + others, "a missing gh")
+        expect_records(run(None), both + others, "a missing gh")
         os.rename(gh + ".away", gh)
 
         # an issue that the searches no longer give keeps its pair for 14 days.
         kept = json.loads(read(state))
         now = datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000
         for pair in kept["pairs"].values():
-            age = {"synthetic-a": 13, "synthetic-d": 15}.get(pair["session"])
-            if age:
-                pair["seen"] = now - age * 86400000
+            days_ago = {"synthetic-a": 13, "synthetic-d": 15}.get(pair["session"])
+            if days_ago:
+                pair["seenAt"] = now - days_ago * 86400000
         write(state, json.dumps(kept), 0o600)
         answers["closed"] = [[]]
-        same(run(answers), both + others[:2], "a pair older than 14 days")
+        expect_records(run(answers), both + others[:2], "a pair older than 14 days")
 
         # a run that Alloy does not take still remembers, and a broken file of
         # its own does not stop the job.
@@ -646,8 +646,8 @@ def check_issue_job(binary, work):
         alloy = Alloy(binary, work, "axmb", "darwin")
         try:
             alloy.wait_ready()
-            if changed:
-                alloy.send(json.loads(changed[2]))
+            if second_post:
+                alloy.send(json.loads(second_post[2]))
             got = alloy.wait_records(len(both + others))
             impacts = schema.shell_impacts(TEMPLATE)
             converted = []

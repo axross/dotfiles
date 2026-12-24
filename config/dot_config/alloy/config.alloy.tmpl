@@ -331,55 +331,55 @@
   that each event carries, under the schema's own names: name, pattern for text,
   and the events that carry it. "timed" is every event but the issue job's.
 */ -}}
-{{- $sent := list
+{{- $senderEvents := list
   (list "agent_usage.request" "usage.attributed")
   (list "agent_usage.compact" "context.compact")
   (list "agent_usage.skill_file" "skill.file")
   (list "agent_usage.task" "task.session")
 -}}
-{{- $every := `log.cache["kind"] != nil` -}}
-{{- $timed := `log.cache["is_timed"] == true` -}}
-{{- $request := `log.cache["kind"] == "usage.attributed"` -}}
+{{- $isSender := `log.cache["kind"] != nil` -}}
+{{- $isTimed := `log.cache["is_timed"] == true` -}}
+{{- $isRequest := `log.cache["kind"] == "usage.attributed"` -}}
 {{- /* "kind" is set only for a sender's record, never for a tool's own. */ -}}
-{{- $compaction := `log.cache["kind"] == "context.compact"` -}}
-{{- $skill := `log.cache["kind"] == "skill.file"` -}}
-{{- $body := `log.cache["kind"] == "skill.file" and log.attributes["file_kind"] == "body"` -}}
-{{- $task := `log.cache["kind"] == "task.session"` -}}
+{{- $isCompaction := `log.cache["kind"] == "context.compact"` -}}
+{{- $isSkill := `log.cache["kind"] == "skill.file"` -}}
+{{- $isBody := `log.cache["kind"] == "skill.file" and log.attributes["file_kind"] == "body"` -}}
+{{- $isTask := `log.cache["kind"] == "task.session"` -}}
 {{- $senderTexts := list
-  (list "thread_id" $id $timed)
-  (list "session_id" $id $every)
-  (list "event_id" $eventID $timed)
-  (list "request_at" `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$` $timed)
-  (list "repository" $repository $timed)
-  (list "phase" $phase $timed)
-  (list "request_origin" `^(?:main|subagent|compact|approval_review)$` $request)
-  (list "subagent_type" $name $request)
-  (list "model" $model $request)
-  (list "effort" `^[a-z]{1,16}$` $request)
-  (list "cost_basis" `^list_price$` $request)
-  (list "trigger" `^(?:auto|manual)$` $compaction)
-  (list "outcome" `^success$` $compaction)
-  (list "skill_name" $name $skill)
-  (list "file_kind" `^(?:body|reference)$` $skill)
-  (list "file_name" `^[A-Za-z0-9_.-]{1,125}\.(?i:md)$` $skill)
-  (list "task_repository" $repository $task)
-  (list "complexity" `^(?:Low|Moderate|High|Ultra)$` $task)
-  (list "task_machine" `^(?:axmb|axpc)$` $task)
+  (list "thread_id" $id $isTimed)
+  (list "session_id" $id $isSender)
+  (list "event_id" $eventID $isTimed)
+  (list "request_at" `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$` $isTimed)
+  (list "repository" $repository $isTimed)
+  (list "phase" $phase $isTimed)
+  (list "request_origin" `^(?:main|subagent|compact|approval_review)$` $isRequest)
+  (list "subagent_type" $name $isRequest)
+  (list "model" $model $isRequest)
+  (list "effort" `^[a-z]{1,16}$` $isRequest)
+  (list "cost_basis" `^list_price$` $isRequest)
+  (list "trigger" `^(?:auto|manual)$` $isCompaction)
+  (list "outcome" `^success$` $isCompaction)
+  (list "skill_name" $name $isSkill)
+  (list "file_kind" `^(?:body|reference)$` $isSkill)
+  (list "file_name" `^[A-Za-z0-9_.-]{1,125}\.(?i:md)$` $isSkill)
+  (list "task_repository" $repository $isTask)
+  (list "complexity" `^(?:Low|Moderate|High|Ultra)$` $isTask)
+  (list "task_machine" `^(?:axmb|axpc)$` $isTask)
 -}}
 {{- $senderCounts := list
-  (list "tokens_input_uncached" $request)
-  (list "tokens_input_cache_read" $request)
-  (list "tokens_input_cache_write" $request)
-  (list "tokens_output" $request)
-  (list "tokens_output_reasoning" $request)
-  (list "tokens_before" $compaction)
-  (list "tokens_after" $compaction)
-  (list "file_bytes" $skill)
-  (list "compaction_count" $skill)
-  (list "reference_count" $body)
-  (list "reference_bytes" $body)
-  (list "task_number" $task)
-  (list "session_tasks" $task)
+  (list "tokens_input_uncached" $isRequest)
+  (list "tokens_input_cache_read" $isRequest)
+  (list "tokens_input_cache_write" $isRequest)
+  (list "tokens_output" $isRequest)
+  (list "tokens_output_reasoning" $isRequest)
+  (list "tokens_before" $isCompaction)
+  (list "tokens_after" $isCompaction)
+  (list "file_bytes" $isSkill)
+  (list "compaction_count" $isSkill)
+  (list "reference_count" $isBody)
+  (list "reference_bytes" $isBody)
+  (list "task_number" $isTask)
+  (list "session_tasks" $isTask)
 -}}
 {{- $keys := list
   "schema_version" "event" "agent" "machine" "source_event" "thread_id" "session_id" "event_id"
@@ -1000,16 +1000,16 @@ otelcol.processor.transform "normalize" {
       // the senders' own events. each names the fields as the schema does, and
       // only those listed for its event are read. the request and compaction
       // events are Codex's; the others name their tool.
-      `set(log.cache["sent"], log.cache["in"]["event.name"]) where log.cache["is_sender"] == true and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], "^agent_usage\\.(?:request|compact|skill_file|task)$")`,
-      `set(log.cache["who"], log.cache["in"]["agent"]) where log.cache["sent"] != nil and (log.cache["in"]["agent"] == "codex" or log.cache["in"]["agent"] == "claude-code")`,
-      `delete_key(log.cache, "who") where (log.cache["sent"] == "agent_usage.request" or log.cache["sent"] == "agent_usage.compact") and log.cache["who"] != "codex"`,
-{{- range $sent }}
-      `set(log.cache["kind"], {{ index . 1 | quote }}) where log.cache["who"] != nil and log.cache["sent"] == {{ index . 0 | quote }}`,
+      `set(log.cache["sender_event"], log.cache["in"]["event.name"]) where log.cache["is_sender"] == true and IsString(log.cache["in"]["event.name"]) and IsMatch(log.cache["in"]["event.name"], "^agent_usage\\.(?:request|compact|skill_file|task)$")`,
+      `set(log.cache["sender_agent"], log.cache["in"]["agent"]) where log.cache["sender_event"] != nil and (log.cache["in"]["agent"] == "codex" or log.cache["in"]["agent"] == "claude-code")`,
+      `delete_key(log.cache, "sender_agent") where (log.cache["sender_event"] == "agent_usage.request" or log.cache["sender_event"] == "agent_usage.compact") and log.cache["sender_agent"] != "codex"`,
+{{- range $senderEvents }}
+      `set(log.cache["kind"], {{ index . 1 | quote }}) where log.cache["sender_agent"] != nil and log.cache["sender_event"] == {{ index . 0 | quote }}`,
 {{- end }}
       `set(log.attributes["event"], log.cache["kind"]) where log.cache["kind"] != nil`,
       `set(log.attributes["schema_version"], 1) where log.cache["kind"] != nil`,
-      `set(log.attributes["source_event"], log.cache["sent"]) where log.cache["kind"] != nil`,
-      `set(log.attributes["agent"], log.cache["who"]) where log.cache["kind"] != nil`,
+      `set(log.attributes["source_event"], log.cache["sender_event"]) where log.cache["kind"] != nil`,
+      `set(log.attributes["agent"], log.cache["sender_agent"]) where log.cache["kind"] != nil`,
       `set(log.cache["is_timed"], true) where log.cache["kind"] != nil and log.cache["kind"] != "task.session"`,
 {{- range $senderTexts }}
       {{ template "text" list (index . 0) (printf `log.cache["in"]["%s"]` (index . 0)) (index . 1) (index . 2) }}

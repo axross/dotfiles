@@ -182,8 +182,8 @@ function Write-Status {
 # the handlers that hook-add appends, in order, each with its event.
 function Get-HookEntry {
     $script = Join-Path $HOME '.codex' 'hooks' 'report-repository.ps1'
-    $windows = $env:SystemRoot ?? 'C:\Windows'
-    $repository = "$windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
+    $systemRoot = $env:SystemRoot ?? 'C:\Windows'
+    $repository = "$systemRoot\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
 
     foreach ($name in 'SessionStart', 'SubagentStart') {
         @{ Event = $name; Handler = [ordered] @{ type = 'command'; command = $repository; timeout = 5 } }
@@ -272,8 +272,8 @@ function Edit-Hooks([switch] $Remove) {
             if ($isFound -and $groups.Count -eq 0) { $null = $hooks.Remove($name) }
         }
         elseif (-not $isFound) {
-            $added = @{ hooks = @($entry.Handler) } | ConvertTo-Json -Depth 5 -Compress
-            $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($added))
+            $addedGroup = @{ hooks = @($entry.Handler) } | ConvertTo-Json -Depth 5 -Compress
+            $groups.Add([System.Text.Json.Nodes.JsonNode]::Parse($addedGroup))
         }
     }
 
