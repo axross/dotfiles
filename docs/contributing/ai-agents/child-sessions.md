@@ -528,8 +528,8 @@ checked against the pane's `.foreground.pid` and `.foreground.name`) or, when
 the pane no longer shows that process, to the one running process that has the parent's
 conversation open (`REX_PARENT_CONVERSATION`), so neither a shell nor a later
 session in that pane receives it. The
-[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24) name the
-exceptions. It also sends only if its brief says `child`, so an independent
+[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24) and, for
+Windows, the [shim decision](#shim-decision-of-2026-12-24) name the exceptions. It also sends only if its brief says `child`, so an independent
 session, or a child made independent, sends nothing. The deployed document has the commands.
 
 How the line travels depends on the pair, since the

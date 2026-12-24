@@ -658,7 +658,7 @@ function Find-Parent {
     if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
     # The shim is the pane's first process, or that process started it and is not Claude Code, whose own children are not the parent.
     $first = "$($pane.child.pid)"
-    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -cmatch '^claude(\.exe)?\z')) { return $false }
+    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -match '^claude(\.exe)?\z')) { return $false }
     if (-not $shim.ExecutablePath) { throw 'the process query failed' }
     # Without this, a session started without a shim that runs mise.exe itself would pass.
     $shim.ExecutablePath -match '[\\/]shims[\\/]claude\.exe\z'
@@ -796,7 +796,7 @@ The route follows the child's own host and the parent's host that the [report bl
 | Claude Code | `codex` | [Rex route](#rex-route) |
 | Codex | `claude` or `codex` | [Rex route](#rex-route) |
 
-The Rex route needs `pane: yes`. With `pane: no` the found parent is not in the recorded pane{{ if eq .chezmoi.os "windows" }}, or it was started there in a way that the lookup does not accept, such as a typed `mise exec -- claude`, or the shim run from a second shell inside the pane's shell{{ end }}, so nothing is ever typed there: wherever the steps below go to the Rex route, the child instead types nothing and tells the human, as for a failed guard.
+The Rex route needs `pane: yes`. With `pane: no` the found parent is not in the recorded pane{{ if eq .chezmoi.os "windows" }}, or it was started there in a way that the lookup does not accept, such as a typed `mise exec -- claude`, or the shim run from a second shell inside the pane's shell, or the pane could not be read, as the note then says{{ end }}, so nothing is ever typed there: wherever the steps below go to the Rex route, the child instead types nothing and tells the human, as for a failed guard.
 
 `SendMessage` never touches the parent's input box, so a report sent that way cannot land in a message the human is typing. The Rex route types into that box, so it waits and checks first.
 
@@ -1693,7 +1693,7 @@ Observed on Windows with rex 1.0.1, PowerShell 7.6.6 and git 2.56.1, on 2026-12-
 
 Observed on Windows on 2026-12-24 with rex 1.0.1, PowerShell 7.6.6, mise 2026.12.6, Claude Code 2.1.357 and codex-cli 0.180.0, in throwaway panes:
 
-- A Claude Code parent launched a Claude Code child with this guide's blocks. The child's report arrived through `SendMessage`, and after a restart the parent updated its record and cleaned the child up.
+- A Claude Code parent launched a Claude Code child with this guide's blocks. The child's report arrived. After the parent had exited and resumed in the same pane, a second report arrived through `SendMessage`, and the parent updated its record and cleaned the child up.
 - In a separate run, a Claude Code parent launched a Codex child with this guide's blocks, the Codex model check included.
 - For a typed `claude`, Rex named the shim, with its path, as the pane's program and the shell as the pane's first process. For a `claude` started with `rex run`, or by the installed program's path, it named the process that Claude Code's file names. For a typed `mise exec -- claude` it named `mise.exe`. With the parent's conversation running below another session, it named the outer session's program.
 - Through the Rex route, a report reached a Claude Code parent that had not restarted, one that restarted through the shim and one that restarted by the program's path, each in its recorded pane, and ended with `outcome: submitted`. The input box read as empty before each.
@@ -1701,7 +1701,7 @@ Observed on Windows on 2026-12-24 with rex 1.0.1, PowerShell 7.6.6, mise 2026.12
 - A Codex child reached a Claude Code parent that had restarted through the shim, but not unaided. It first stopped at the machine agreement's mise trust check, because `mise` was not found in its shell, while `rex` and `jq` were, and went on when told that the launch block had made that check. Then its sandbox blocked the Rex socket, which printed the note about a closed pane. Told to request approval, which Codex's configured `auto_review` gave, it delivered the report. A new Codex child first showed Codex's folder trust prompt.
 {{- end }}
 
-Unverified until a run shows otherwise: {{ if eq .chezmoi.os "windows" }}a Codex child's report without the help described above, a `SendMessage` to a parent resumed in another pane, the start check, adding a pane to a shared tab, recovering a crowded tab, reading the state of a pull request, the removal of the root and a Codex parent on Windows{{ else }}the Windows commands, the `SendMessage` address form on Windows{{ end }}, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate{{ if ne .chezmoi.os "windows" }} and the cursor position{{ end }} under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
+Unverified until a run shows otherwise: {{ if eq .chezmoi.os "windows" }}a Codex child's report without the help described above, a `SendMessage` to a parent resumed in another pane, the deletion question and every clean-up row other than the release of a finished child, the start check, adding a pane to a shared tab, recovering a crowded tab, reading the state of a pull request, the removal of the root and a Codex parent on Windows{{ else }}the Windows commands, the `SendMessage` address form on Windows{{ end }}, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate{{ if ne .chezmoi.os "windows" }} and the cursor position{{ end }} under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
 
 Also unverified: a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
 
