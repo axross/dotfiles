@@ -35,7 +35,7 @@ with — see
 [Deviations and Gaps](#deviations-and-gaps) below for how that is handled
 instead.
 
-Nine project skills are also installed globally on the maintainer's machines.
+Four project skills are also installed globally on the maintainer's machines.
 For a same-named skill Claude Code runs the personal copy over the project copy,
 so a rule here that depends on a skill's body links the project copy by path,
 and a session reads it by that path. [Skill sets](./skill-sets.md#skills-in-both-sets)
@@ -50,8 +50,8 @@ separately, and two revisions are present: `864b6e6` for eleven skills and
 `3eac48d` for five (`application-security`, `code-maintainability`,
 `code-review`, `living-project-documentation` and `shell-script-authoring`). A
 refresh that reinstalls every skill moves them to one revision; one that adds or
-updates a skill leaves the others where they are. The global set is a separate installation that follows
-its own upstream heads, so a global copy of an overlapping skill can sit at a
+updates a skill leaves the others where they are. The global set is a separate installation from the commits
+its own lockfiles record, so a global copy of an overlapping skill can sit at a
 different revision from the project copy.
 
 A per-skill pin is a maintainer decision. Record it in this section with its
@@ -92,7 +92,7 @@ For this project's installation, a generalizable gap goes to
 [`axross/skills`](https://github.com/axross/skills) only after verifying that
 installation as the host-selected source. The project copy and
 `skills-lock.json` describe this installation, not a different selected
-same-name skill. For the nine overlapping skills the host can select the
+same-name skill. For the four overlapping skills the host can select the
 global copy instead, so verify which body the host selected before routing a
 finding. Route findings about that other skill through its tier and
 source ownership under Changes to installed rules, not this installation's

@@ -1,7 +1,7 @@
 ---
 type: "Policy"
 title: "Waiting for the mobile device guard"
-description: "The temporary exception that lets a session wait in one script for the Mac-wide device guard, the three Loop Engineering rules it departs from, its limits and when to remove it."
+description: "The temporary exception that lets a session wait in one script for the Mac-wide device guard, the change-loop rules it departs from, its limits and when to remove it."
 ---
 
 # Waiting for the mobile device guard
@@ -12,7 +12,8 @@ The guide states the same limits for every other repository that uses it, becaus
 
 ## Rules departed from
 
-All three belong to Loop Engineering. The quotations are from the project copy.
+All three in the table belong to Loop Engineering. The quotations are from the
+project copy.
 
 | Rule | What it says | What the exception covers |
 | --- | --- | --- |
@@ -22,11 +23,21 @@ All three belong to Loop Engineering. The quotations are from the project copy.
 
 The project lockfile records Loop Engineering from `axross/skills` at
 `864b6e64850530246ef8f2338df34abc8a9094bc`, computed hash
-`d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`. The global
-set, as [`config/.skill-locks/`](../../../config/.skill-locks/axmb.json) records
-it for the Macs, holds commit `94f93a49fccd6c70dbaa663401031c0f05017b4f`, skill
-folder hash `20d473837a709f582fac8b0282f45242f0f538d1`. Both revisions state the
-three rules.
+`d49cdb6aaa36dfb2beec1f46b9fb1f465c522e9dc3319df25e6544b5961aa74e`.
+
+The global set holds Loop Engineering's successor, `goal-driven-development`, as
+[`config/.skill-locks/`](../../../config/.skill-locks/axmb.json) records it for
+the Macs: commit `1d021a20a58eed1762129cac9a7909d430c1d83b`, skill folder hash
+`505b27d815a10ccff36069b1d7244f43c03c5504`. It still forbids the wait, and the
+exception covers it there too:
+
+- Its execution reference, under "Shared devices, apps and ports", says of a
+  target another actor holds: "Never watch for availability or break even an
+  apparently abandoned claim on your own."
+- Its skill body, under "Which results can you wait for?", says: "Never poll or
+  schedule substitutes."
+
+It states no counterpart to the third rule in the table.
 
 ## What is allowed instead
 

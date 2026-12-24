@@ -300,8 +300,8 @@ fi
 For `codex-questions.md`, verify that each rendered guide matches the source
 byte for byte and its home-relative skill and reference paths and named sections resolve in the
 installed global set. Follow the conditional route in both agreements. Codex
-reads the guide at every session start after Professional Behavior and Effective
-Data Querying, including read-only work, and re-reads after context loss before
+reads the guide at every session start after Technical Grilling, Adaptive
+Communication and Effective Data Querying, including read-only work, and re-reads after context loss before
 asking again. Other hosts can skip it. Claude keeps its import and mechanism.
 Follow the project's Codex route through Host delivery to the active exception
 register and both named Loop clauses.

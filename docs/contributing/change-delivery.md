@@ -21,7 +21,7 @@ feature — goes through `loop-engineering`: plan → plan review → approve �
 verify → pre-push review → post-push review → address → ready. Load its full
 body and [Multiagent Orchestration](../../.agents/skills/multiagent-orchestration/SKILL.md)
 before planning, assignments or edits. Read both from the project copy by path:
-nine of this repository's project skills also exist in the global set, and
+four of this repository's project skills also exist in the global set, and
 Claude Code prefers the personal copy of a same-named skill, so a session reads
 the project body at `./.agents/skills/<name>/SKILL.md` rather than relying on
 discovery (see [Skill sets](./ai-agents/skill-sets.md)). Loop owns phases,

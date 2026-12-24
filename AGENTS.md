@@ -76,7 +76,7 @@ work:
   Follow Loop's change gates and Orchestration's assignments at those
   checkpoints. Standalone read-only work follows host read routing outside the
   change loop.
-- MUST read the project copy of each skill by the path this file links. Nine
+- MUST read the project copy of each skill by the path this file links. Four
   skills are installed both globally and here, and Claude Code runs the personal
   copy of a same-named skill over the project copy, as
   [Skill sets](./docs/contributing/ai-agents/skill-sets.md) records; the
