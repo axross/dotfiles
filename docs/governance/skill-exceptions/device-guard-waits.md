@@ -37,7 +37,10 @@ exception covers it there too:
 - Its skill body, under "Which results can you wait for?", says: "Never poll or
   schedule substitutes."
 
-It states no counterpart to the third rule in the table.
+Its waiting reference, under "Which event can arrive?", is close to the third
+rule in the table: "Use an authorized subscription covering the result. Without
+one, report pending work and how to resume." It does not name ending the turn, but
+the exception covers this sentence too, in Codex only.
 
 ## What is allowed instead
 

@@ -189,10 +189,12 @@ machine's Codex case, decided in [Confirm before applying](#confirm-before-apply
   It backs up and checks the Codex config before the update, and calls the update
   steps in its own order.
 
-In either case, when the machine's installed skills differ from those recorded at
-the commit being applied, follow [Switch the global skills with the
-change](#switch-the-global-skills-with-the-change), even when the checkout already
-holds that commit.
+In either case, compare the installed global skills on every confirmed machine,
+after the preview and before any apply, even when the change does not touch the
+machine's lockfile or the checkout already holds the commit. Steps 1 and 2 of
+[Switch the global skills with the
+change](#switch-the-global-skills-with-the-change) say how, and what each result
+leads to.
 
 On a machine other than the run's own, also follow
 [Apply on another machine through Rex](#apply-on-another-machine-through-rex).
@@ -830,10 +832,10 @@ Include the [mandatory entry checks](#mandatory-entry-checks) and the
 with every handoff, covering backup, paused writers, full private preview,
 immediate presence/content comparison, recovery and sanitized reporting. A person
 applying by hand reads the whole diff, including the Codex config, in a private
-terminal outside agent logs. When the machine's lockfile is among the changes, or
-the machine may hold the new files without the skills, also give the [switch of
-the global skills](#hand-off-a-switch-of-the-global-skills), and name the skill
-effects it has: installing and removing skills and replacing the lockfile.
+terminal outside agent logs. Every handoff also gives the comparison and [switch
+of the global skills](#hand-off-a-switch-of-the-global-skills), which ends in the
+single apply when the skills match, and names the skill effects it can have:
+installing and removing skills and replacing the lockfile.
 
 Require the maintainer to run one command at a time and check its output and
 immediate exit status after each: `$?` in Bash, `$LASTEXITCODE` for native
