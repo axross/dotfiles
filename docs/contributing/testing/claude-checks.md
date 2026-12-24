@@ -190,8 +190,8 @@ CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin test "$mod"; echo "te
 ```
 
 Both print `rc=0`, and the tests report `0 fail`. In Claude Code 2.1.354,
-validation of either mod passes with one warning, for the missing author. It also
-lists what the plugin directory would refuse (no README or license), which
+validation of either mod passes with one warning, for the missing author.
+Validation also lists what the plugin directory would refuse (no README or license), which
 concerns publishing; these mods are not published. Report the `claude --version`
 that ran them. A change to the rules that `agent-usage` shares with the Codex
 hook also takes the [agent usage telemetry](./tool-checks.md#agent-usage-telemetry)

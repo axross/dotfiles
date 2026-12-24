@@ -73,10 +73,10 @@ or `$XDG_STATE_HOME/agent-usage/`, and on Windows under
 - `codex/` has one file for each session: how far each log was read, the local
   path of the folder that each thread works in, the phase with what names the
   pull request of its last delivery, and the records that Alloy has not yet
-  accepted. It also has the IDs sent in
-  the last 14 days, which keep a forked session's copied history out, the time
-  of the hook's first run, and lock files. Only you can read the folder and its
-  files. When a session starts, the hook removes files older than 14 days.
+  accepted. The folder also has the IDs sent in the last 14 days, which keep a
+  forked session's copied history out, the time of the hook's first run, and lock
+  files. Only you can read the folder and its files. When a session starts, the
+  hook removes files older than 14 days.
 
 The usage hook only reads Codex's session logs. It reads each from where it
 stopped, and when a session starts it also reads what other sessions of the last
@@ -447,12 +447,12 @@ The main conversation starts in `planning_research` and moves as follows:
 
 After a person merges a pull request, the first message usually asks for the
 remaining steps, so that message stays `delivery` and the one after it starts
-`planning_research`. To know this, the rule asks GitHub through `gh` whether the
-pull request was merged before the message, without delaying the turn; with no
-answer within three seconds, or sooner where Codex waits for its hook at
-`Interrupt` and `SessionEnd`, or when the agent itself merged, the message starts
-`planning_research`. A notification, an agent's message and a child session's
-report are not a person's message.
+`planning_research`. To tell that message apart, the rule asks GitHub through
+`gh` whether the pull request was merged before the message, without delaying the
+turn; with no answer within three seconds, or sooner where Codex waits for its
+hook at `Interrupt` and `SessionEnd`, or when the agent itself merged, the message
+starts `planning_research`. A notification, an agent's message and a child
+session's report are not a person's message.
 
 A change by a subagent moves the main conversation too, as does a subagent that
 reads a pull request's diff, which then counts as review itself. A subagent
@@ -789,11 +789,11 @@ sum by (session_id) (
 
 ## Set up a machine
 
-An apply places the files and starts nothing. To start collecting, do these
-steps on `axmb` or `axpc`. The mod loads by itself in a Claude Code session that
-starts after the apply. The usage hook needs mise's Node, and on `axmb` the
-issue job needs mise's Node and `gh`, logged in to the `axross` account with
-`gh auth login`.
+An apply places the files and starts nothing. The mod loads by itself in a Claude
+Code session that starts after the apply. The usage hook needs mise's Node, and
+on `axmb` the issue job needs mise's Node and `gh`, logged in to the `axross`
+account with `gh auth login`. To start collecting, do these steps on `axmb` or
+`axpc`:
 
 1. [Apply the dotfiles](./installation/install-command.md), then install Alloy
    with [Homebrew](./installation/homebrew.md) or
@@ -849,7 +849,7 @@ issue job needs mise's Node and `gh`, logged in to the `axross` account with
    | usage | `Interrupt`, `SessionEnd` | with a timeout of 3 seconds |
 
    New entries go after existing ones, which keep their place, and Codex's trust
-   in them depends on it. It keeps the previous file as
+   in them depends on it. `hook-add` keeps the previous file as
    `hooks.json.agent-usage.bak`, refuses a file that is not valid JSON, and
    changes nothing when run again.
 
@@ -1047,8 +1047,8 @@ queries above that read the tools' own records.
 
 The records of the mod and the usage hook are checked with the fixtures, and by
 passing the records that each posts for an invented session through a test
-Alloy. Those of the issue job, and the connector action names, are checked with
-the fixtures only. The job's GraphQL query returned issues with their fields
+Alloy. The records of the issue job, and the connector action names, are checked
+with the fixtures only. The job's GraphQL query returned issues with their fields
 from GitHub on 2026-12-23.
 
 The usage hook was also run on macOS by a non-interactive Codex 0.179.0, set as

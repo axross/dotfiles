@@ -136,8 +136,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-That makes one hundred and thirteen managed files on `axmb` and one hundred and seven on `axpc`, while
-`pbmb` stays at ninety-six. The credential file beside the configuration,
+With these files, `axmb` has one hundred and thirteen managed files and `axpc`
+has one hundred and seven, while `pbmb` stays at ninety-six. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
