@@ -40,6 +40,8 @@ change, under [post-merge application](../contributing/post-merge-application.md
 preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview),
 then [Compare immediately before apply](#compare-immediately-before-apply).
+On a Mac, when the preview adds Simlock's files, first do
+[the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
 Run `chezmoi apply` once in the private terminal, then follow
 [Verify before resuming writers](#verify-before-resuming-writers).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)

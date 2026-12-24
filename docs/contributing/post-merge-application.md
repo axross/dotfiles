@@ -122,6 +122,10 @@ After that check, ask the maintainer one question for the merge. It names:
 - for each machine, any other commits the update would bring, listed by
   `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
 - the machines where Codex must be stopped first;
+- for a Mac whose apply first places Simlock's service file, that the next login
+  or restart loads that service;
+- as separate requests, which of installing Simlock's tool, loading, reloading or
+  restarting its service and preparing the models the merge calls for;
 - any machine the run will hand over, and why.
 
 The maintainer chooses all the machines, some or none. For a machine where Codex
@@ -132,7 +136,7 @@ delay, ask again before the backup.
 An instruction given after the merge to apply it to named machines, or to all of
 them, is the confirmation for the commit merged at that time. It replaces the
 question for what it covers. Ask only about what it did not cover, such as other
-commits the update would bring, or stopping Codex.
+commits the update would bring, stopping Codex, or the Simlock points above.
 
 Before the answer, there is no pull, backup or home change on any machine.
 Without an answer the machines stay `pending`. Plan approval and a plan-gate
@@ -483,13 +487,13 @@ a real home. Report any failure and leave the machine as it is; do not retry by
 overwriting local edits.
 
 An apply only places Simlock's service file and settings, but the next login or
-restart of the Mac loads a newly placed service file. Say so when asking for the
-apply confirmation. Installing its tool, loading or reloading the service,
-restarting it and preparing device models are separate operations in
-[Simlock on the Macs](../installation/simlock.md). The
-apply confirmation does not cover them: report which of them the merge calls
-for, and run one only with the maintainer's own yes, when no session uses a
-device.
+restart of the Mac loads a newly placed service file, as
+[the question before the apply](#confirm-before-applying) says. Installing its
+tool, loading or reloading the service, restarting it and preparing device
+models are separate operations in
+[Simlock on the Macs](../installation/simlock.md). The apply confirmation does
+not cover them: run one only with the maintainer's own yes, when no session uses
+a device.
 
 ### Apply when the merge leaves the Codex config unchanged
 
