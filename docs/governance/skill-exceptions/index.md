@@ -7,7 +7,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 | When changing | Read |
 | --- | --- |
 | Waiting for a required interactive Codex reply | [Codex human waits](./codex-human-waits.md) |
-| Waiting for the mobile device guard | [Device guard waits](./device-guard-waits.md) |
+| Waiting for a mobile device that another session holds | [Device queue waits](./device-queue-waits.md) |
 | Credentials in the Claude CI review job | [Claude CI credentials](./claude-ci-credentials.md) |
 | Claude CI reporting, required context, prepared diffs, target checkout content or subagent hash verification | [Claude CI review arrangements](./claude-ci-review-arrangements.md) |
 | Reviewing a Dependabot pull request, which states no acceptance criteria | [Dependabot acceptance criteria](./dependabot-acceptance-criteria.md) |

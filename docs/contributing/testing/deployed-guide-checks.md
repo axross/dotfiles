@@ -37,7 +37,7 @@ A format check cannot decide whether a link answers the reader's question.
 Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
-- Check ordinary Rex naming with its platform prerequisites, then child identity, launch failure, location recovery and cleanup, and the report routes: the guard invocation, the route table, the `SendMessage` subsection and the Rex fallback, the wait and final call with their outcome lines, and the finder. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
+- Check ordinary Rex naming with its platform prerequisites, then child identity, what a parent does after a restart, launch failure, location recovery and cleanup, and the report routes: the guard invocation, the parent lookup, the route table, the `SendMessage` subsection and the Rex fallback, the wait and final call with their outcome lines, and the finder. After an interrupted launch with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
 - Check the task model comparison from the agreement's "Task Models" section and the index: what counts as Moderate or higher, the comparison at a fresh session's start and midway, what is proposed and when nothing is, how each host finds its model and the session-only switch.
 - Check where a task runs from the agreement's "Task Models" and "Sessions and Subagents" sections and the index: what a separate task is, the kind of session, splitting a request and starting over. Then, in the Rex guide, trace an independent session's launch and the release of its own resources, the children of a child and making a child independent.
 - Check the child model choice from the agreement: the tier in the task model guide, the yes before every Ultra launch, fallback only on unavailability, the start check, and reconciliation of an attempted launch before a relaunch. Follow the Ultra conditions heading in the child session model guide to the conditions.
@@ -46,7 +46,7 @@ Follow these routes from the index and their original agreement callers:
 - Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index: the owner scope, who writes, the read of definitions before choosing, creation, start and takeover, progress, the Project status without moving it backwards, the Ultra rating and a failed or unpermitted write. Follow its link to the Ultra conditions.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
-- Check mobile prerequisites, ownership checks and recovery on both Macs.
+- Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the allowed `simlock` commands and the route outside Simlock.
 - Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
 Open each external citation from the delivered guide and verify its pinned

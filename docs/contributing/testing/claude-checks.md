@@ -53,7 +53,12 @@ the same two paths joined by `;` in a `windows` render.
 
 On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
 variables, with the four content-logging ones at `0` and both endpoints on
-`127.0.0.1`. On `pbmb`, `env` has the mod's three variables only.
+`127.0.0.1`. On `pbmb`, `env` has the mod's three variables and the
+agent-device address only.
+
+`jq -r .env.AGENT_DEVICE_DAEMON_BASE_URL "$check_home/.claude/settings.json"`
+prints `http://127.0.0.1:4701/v1/agent-device` in an `axmb` or `pbmb` render and
+`null` in an `axpc` render.
 
 Check the `SessionStart` hooks. The third one gives Claude the
 [task list instruction](../../claude-code-mod.md#why-a-hook-asks-for-the-list):

@@ -96,6 +96,9 @@ Inspect `managed` before applying. Compare its file list with the
 [deployment inventory](./profiles.md#deployed-files). If the source directory
 already contains a Git checkout, check its origin and revision.
 
+On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
+before applying.
+
 Check `diff` for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.
 If the selected machine is wrong, run `chezmoi init --prompt`, inspect the new
@@ -131,7 +134,10 @@ managed separately through explicit CLI commands.
    It includes adding the Codex hooks and trusting them when Codex next starts,
    once on each of these machines. Until then nothing is collected, and neither
    tool reports that.
-9. Start an agent session, then [check the result](#check-the-result).
+9. [Set up Simlock](./installation/simlock.md#set-up-a-mac) on `axmb` or `pbmb`.
+   Until then an agent session cannot use a simulator or emulator, because its
+   agent-device commands go to Simlock.
+10. Start an agent session, then [check the result](#check-the-result).
 
 The macOS zsh files use Homebrew plugins and Starship, so complete the bundle
 before starting the new shell. Claude's hook needs mise, and on macOS the

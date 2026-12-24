@@ -74,6 +74,7 @@ Select all applicable rows from the following table:
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks, and for `agent-usage` also [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/.chezmoitemplates/agent-usage-core.mjs`, the rules that the `agent-usage` mod, the Codex hook and the issue job include | All three: it affects `axmb` and `axpc`, and `pbmb` stays unchanged | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry), whose `node --test tests/agent-usage/*.test.mjs` tests it, and [Claude mod](./claude-checks.md#claude-mod) for `agent-usage`. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `tests/agent-usage/` | All three | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). |
+| `config/private_dot_simlock/`, `config/private_Library/` or `config/dot_config/simlock/` | All three | [Simlock configuration](./tool-checks.md#simlock-configuration), and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
 | `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
@@ -192,6 +193,10 @@ Follow [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions).
 #### Verify agent-device and its launcher
 
 Follow [Verify agent-device and its launcher](./tool-checks.md#verify-agent-device-and-its-launcher).
+
+### Simlock configuration
+
+Follow [Simlock configuration](./tool-checks.md#simlock-configuration).
 
 ### Agent usage telemetry
 

@@ -11,7 +11,7 @@ installs mise. On Windows, the [WinGet Configuration file](./winget.md)
 installs mise and Starship before these commands.
 
 `config/dot_config/mise/config.toml.tmpl` generates `~/.config/mise/config.toml`
-with the common tools, agent-device and `android-cli` on both Macs, and
+with the common tools, agent-device, Simlock and `android-cli` on both Macs, and
 PowerShell and Python only on `axpc`. [Android SDK](./android-sdk.md) covers
 `android-cli`, the `android` command that manages the SDK.
 
@@ -77,15 +77,26 @@ mise -C "$HOME" exec -- mcat --version
 No file here declares a Homebrew copy of mcat. Where one is left over, remove it
 with `brew uninstall mcat` once the mise copy runs.
 
-## agent-device on the Macs
+## agent-device and Simlock on the Macs
 
-Both `axmb` and `pbmb` receive this global tool entry:
+Both `axmb` and `pbmb` receive these global tool entries:
 
 ```toml
 [[tools."npm:agent-device"]]
 version = "latest"
 node = "latest"
+
+[[tools."npm:simlock"]]
+version = "latest"
+node = "latest"
 ```
+
+Simlock runs as a login service, which [Simlock on the Macs](./simlock.md) sets
+up. After `mise upgrade` changes Node, Simlock or agent-device,
+[restart and check Simlock](./simlock.md#after-an-update), because a new
+agent-device can be incompatible with it. The last tested
+pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`
+([axross/dotfiles#128](https://github.com/axross/dotfiles/issues/128)).
 
 The shared `node` declaration remains `latest`. mise's embedded npm installer
 binds the CLI executable to an absolute mise-managed Node path at installation;
@@ -107,15 +118,12 @@ The binding is fixed when installed: resolving a newer Node that still matches
 npm installer, reinstalling/updating agent-device, changing the Node request or
 when the launcher no longer agrees with its recorded interpreter. An agent
 stops for the owner rather than running `mise upgrade` or inventing a reinstall
-command. The device guide's tested contract is agent-device v0.22.7; if latest
-resolves differently, compare current help and the matching upstream sources
-before device use. Configuration application performs no package installation.
+command. Configuration application performs no package installation.
 
 The operating guide is `~/.agents/docs/mobile-devices.md`, deployed and linked
-on both Macs. Each uses its own local device records. The guide owns real-home
-host claims, private per-run daemon state,
-startup hazards, guarded provisioning, Japanese input and verified cleanup.
-App repositories still own builds, accounts, test policy and dev-server ports.
+on both Macs. It owns device selection, the queue for a device, recovery and
+cleanup. App repositories still own builds, accounts, test policy and
+dev-server ports.
 
 ## Check that every declared tool is installed
 
