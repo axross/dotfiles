@@ -53,7 +53,8 @@ rendered guide:
 These exercises need a Mac where [Simlock is set up](../../installation/simlock.md#set-up-a-mac)
 and a time when no other session uses a device. Run the ones that the change
 affects, and report every other one as not run. Record the local simulator and
-Android virtual device inventory first. Keep raw evidence local.
+Android virtual device inventory first. Keep raw evidence local. The exercises
+are the following:
 
 - With the daemon running and no `connect`, `agent-device devices` and `open`
   fail for a missing token, in Claude Code and in Codex.
@@ -77,7 +78,7 @@ Before any restoration action, MUST follow [Shared verification prerequisites](.
 [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface),
 and read and follow the deployed `~/.agents/docs/mobile-devices.md`. When the
 guide itself is under test, read it first, then follow the candidate rendered in
-a scratch home, as above.
+a scratch home, as above. Then restore and compare in the following order:
 
 1. Close every session this run opened.
 2. For a target outside Simlock, restore each setting the run changed, and shut

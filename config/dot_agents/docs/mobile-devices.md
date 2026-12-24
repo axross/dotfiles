@@ -18,6 +18,8 @@ stop and report, not install or download. Tool and mise trust rules are in
 
 ## Targets
 
+Choose the row that fits the work, and use its three values in `open`:
+
 | Need | `--platform` | `--device` | `--os` |
 | --- | --- | --- | --- |
 | iPhone, or other iOS work | `ios` | `"iPhone 18 Pro"` | `27.3` |
@@ -60,7 +62,8 @@ refused, stop and report that.
 
 Keep one use short: at most 15 minutes from when `open` returns. Split longer
 work into separate uses. Simlock takes back a device that stays idle for about 5
-minutes, so finish builds and other preparation before step 4.
+minutes, so finish builds and other preparation before step 4. Do each use in the
+following order:
 
 1. Build for a generic simulator destination
    (`-destination 'generic/platform=iOS Simulator'`) or with Gradle. Never use
@@ -107,7 +110,8 @@ minutes, so finish builds and other preparation before step 4.
 `open` queues in order of arrival. After about 5.5 minutes it fails with
 `timed out waiting for a device; nothing was leased` (`NO_DEVICE_IN_TIME`). Run
 `connect` and `open` again, up to 3 more times for that use, then stop and report.
-Do not check the queue in a loop, and do not sleep between attempts.
+Do not check the queue in a loop, and do not sleep between attempts. How you wait
+depends on what you are:
 
 - **Claude Code, top-level session:** run `open` as a background command
   (`run_in_background`) with a `timeout` of at least 10 minutes. The session
@@ -156,6 +160,8 @@ not show a running daemon, stop, report it and point to `~/.simlock/daemon.log`.
 
 ## App work
 
+The following points apply when you test an app on a leased device:
+
 - **Install** through `agent-device install`, as above.
 - **Metro:** open the app with its development-client link:
 
@@ -191,8 +197,8 @@ replace the managed service file.
 ## Outside Simlock
 
 This covers a phone, agent-device's macOS and web targets, and a simulator or
-emulator that Simlock cannot lease. Nothing queues it, so ask the human
-first, every time.
+emulator that Simlock cannot lease. Nothing queues it, so ask the human first,
+every time. After a yes, do the following:
 
 1. Before any command below, look at the Xcode test device folders:
 
@@ -218,6 +224,8 @@ first, every time.
 6. Shut down only what this run started.
 
 ## Always
+
+The following rules hold for every target, in and outside Simlock:
 
 - Keep device identifiers, logs, screenshots and app data on this Mac. Do not put
   them in reports.

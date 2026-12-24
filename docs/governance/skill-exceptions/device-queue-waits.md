@@ -12,7 +12,7 @@ The guide states the same limits for every other repository that uses it, becaus
 
 ## Rules departed from
 
-Both belong to Loop Engineering. The quotations are from the project copy.
+Both belong to Loop Engineering. The following table quotes them from the project copy:
 
 | Rule | What it says | What the exception covers |
 | --- | --- | --- |
@@ -29,12 +29,16 @@ two rules.
 
 ## What is allowed instead
 
+A run may wait for a held device only in the following ways:
+
 - On both hosts, a session may queue with `open` for a held device, up to 4 attempts per use, and a subagent may do so once.
 - Only Codex, and a subagent for its one attempt, may wait for that `open` inside the turn. A Claude Code top-level session runs `open` in the background and resumes when it ends.
 
 The configured Codex `background_terminal_max_timeout` stays for this wait.
 
 ## What stays in force
+
+The exception leaves the following rules unchanged:
 
 - Never change a target that another session holds, and never break its lease.
 - Every other waiting rule, including those on waiting for CI, reviews, delegated workers and human replies.

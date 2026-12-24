@@ -20,6 +20,8 @@ versions.
 
 ## What the configuration provides
 
+An apply places the following files and settings on each Mac:
+
 | Deployed to | Holds |
 | --- | --- |
 | `~/.config/mise/config.toml` | the `npm:simlock` tool entry |
@@ -48,6 +50,8 @@ loads it by hand. Until `npm:simlock` is installed the service fails to start,
 and launchd can start it again and again, so install the tool soon after the
 apply.
 
+Stop before the apply if any of the following checks fails:
+
 1. Check that nothing, including a symbolic link, exists at the three paths that
    the apply will write. Each line must say `No such file or directory`. If
    something exists, stop until its owner decides. After an earlier removal,
@@ -64,8 +68,9 @@ apply.
    lsof -nP -iTCP:4701 -sTCP:LISTEN
    ```
 
-3. Check that `~/Library/Developer/XCTestDevices` is a real directory and not a
-   link, and that at least 40 GB of disk is free. Five prepared models used 19 GB
+3. Check Xcode's test device folders and the free disk space. No path may be a
+   link, and `XCTestDevices` may not be missing while the backup exists. On a new
+   Mac, both can be missing. At least 40 GB of disk must be free. Five prepared models used 19 GB
    on `axmb`. Simlock starts agent-device's daemon at login without the check of
    that folder that the device guide asks of agents.
 
@@ -74,11 +79,9 @@ apply.
    df -h ~
    ```
 
-   Stop if a link is listed, or if `XCTestDevices` is missing while the backup
-   exists.
 4. Check the modes of the two folders. The source declares both as `700`, so an
-   apply changes a folder that has another mode. An agent reports such a folder to
-   the maintainer before the apply.
+   apply changes a folder that has another mode. The owner decides whether that
+   is fine; an agent reports such a folder and waits for the answer.
 
    ```sh
    stat -f '%Lp %N' ~/Library ~/Library/LaunchAgents
@@ -88,10 +91,12 @@ apply.
 
 Do this after the apply, at a time when no session uses a device. The Mac needs
 the Android SDK with its latest command-line tools under `cmdline-tools/latest`,
-which [Android SDK](./android-sdk.md) installs.
+which [Android SDK](./android-sdk.md) installs. Then do the following:
 
 1. [Install the mise tools](./mise.md).
-2. Load the service once, or log out and in again:
+2. Run `simlock daemon status`. If it prints `Service: installed`, a login after
+   the apply already loaded the service, so go to step 3. If it prints
+   `Service: not loaded`, load it, or log out and in again:
 
    ```sh
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
@@ -156,7 +161,7 @@ A new agent-device can be incompatible with Simlock. After an update, check that
 ## Android SDK and Xcode updates
 
 The machine owner does this, or an agent with the owner's yes, and only with no
-lease active.
+lease active. Do the following in order:
 
 1. Check that `simlock list --leases` shows none.
 2. Shut down Simlock's devices with `simlock nuke`. Without `--delete-devices` it
