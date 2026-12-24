@@ -129,7 +129,8 @@ although the managed profile exports `MISE_SHELL` (maintainer's report,
 parent starts that way therefore does not get the profile's repaint variable. The
 maintainer decided on 2026-12-21 not to pass it, so stale text fragments in that
 child's fullscreen view are possible. That consequence is expected from the
-variable's documented purpose and is unverified: no Windows child has been run.
+variable's documented purpose and is unverified: Windows children have run since,
+but nobody looked for such fragments.
 
 ## Not covered
 
@@ -162,8 +163,8 @@ these names, so this page does not use `/tui default` or `/tui classic`.
   `axpc`. The maintainer checked it on `axmb` on 2026-12-21; the other machines
   receive the same configuration.
 - Session Restore resuming Claude Code in fullscreen.
-- A Claude Code child on Windows, and the stale text fragments that its missing
-  repaint variable may cause.
+- The stale text fragments that a Windows Claude Code child's missing repaint
+  variable may cause. Children have run there, but nobody looked for them.
 - Any terminal outside Rex: the configuration is the same there, but no check ran.
 
 When one of these is checked, record the result here, naming the machine, the date,
