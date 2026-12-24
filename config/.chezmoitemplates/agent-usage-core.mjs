@@ -1194,6 +1194,8 @@ export async function referenceTotals(skillDir, { list }) {
 /** a short, stable ID for what the parts name; no path leaves through it. */
 export function hashId(...parts) {
   const text = JSON.stringify(parts)
+  // the seeds and multipliers are the public cyrb53 string hash's; the hash only
+  // has to keep IDs apart, not to resist anyone.
   let first = 0xdeadbeef
   let second = 0x41c6ce57
   for (let at = 0; at < text.length; at += 1) {
@@ -1235,7 +1237,10 @@ export function logRequest(event, fields, at) {
   return { resourceLogs: [{ resource, scopeLogs: [{ logRecords: [record] }] }] }
 }
 
+// where Alloy listens for records.
+const ALLOY_PORT = '43180'
+
 /** the loopback address that records go to; the override is digits only. */
 export function logsUrl(port) {
-  return `http://127.0.0.1:${/^\d{1,5}$/.test(port ?? '') ? port : '43180'}/v1/logs`
+  return `http://127.0.0.1:${/^\d{1,5}$/.test(port ?? '') ? port : ALLOY_PORT}/v1/logs`
 }

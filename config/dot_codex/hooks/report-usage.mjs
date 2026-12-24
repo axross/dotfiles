@@ -14,7 +14,7 @@ import path from 'node:path'
 
 import * as core from './agent-usage-core.mjs'
 
-// USD per million tokens at API list prices, retrieved 2026-12-23 from
+// USD per million tokens at the API list prices of 2026-12-23,
 // https://developers.openai.com/api/docs/pricing, in the order input, cached
 // input, cache write, output. a request with more than LONG_CONTEXT input
 // tokens takes the long price. a model that is not listed gets no cost.
@@ -28,27 +28,35 @@ const PRICES = {
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
-// Grafana promises to keep a record up to about an hour late. a new record is
-// stamped at most 45 minutes back, and none is sent stamped more than 55 back.
-const TIMESTAMP_LIMIT = 45 * MINUTE
-const SEND_LIMIT = 55 * MINUTE
-const HISTORY = 2 * DAY
-const KEPT = 14 * DAY
+// Grafana promises to keep a record up to about an hour late.
+const STAMP_AGE_LIMIT_MS = 45 * MINUTE
+const SEND_AGE_LIMIT_MS = 55 * MINUTE
+const HISTORY_MS = 2 * DAY
+const KEPT_MS = 14 * DAY
 // Codex gives Interrupt and SessionEnd three seconds; the hook takes two.
-const SYNC_BUDGET = 1900
-const ASYNC_BUDGET = 2 * MINUTE
+const SYNC_BUDGET_MS = 1900
+const ASYNC_BUDGET_MS = 2 * MINUTE
 // what reading and gh must leave of the budget for git and for sending, and
 // what git must leave for sending.
-const READ_RESERVE = 700
-const SEND_RESERVE = 400
-const LOCK_WAIT = 500
+const READ_RESERVE_MS = 700
+const SEND_RESERVE_MS = 400
+const LOCK_WAIT_MS = 500
 // a live hook is never this old, so an older lock's process ID was reused.
-const LOCK_LIMIT = 15 * MINUTE
-const SEND_TIMEOUT = 2000
-const GIT_TIMEOUT = 1000
-const ASK_TIMEOUT = 3000
+const LOCK_LIMIT_MS = 15 * MINUTE
+const SEND_TIMEOUT_MS = 2000
+const GIT_TIMEOUT_MS = 1000
+const ASK_TIMEOUT_MS = 3000
 const BATCH_SIZE = 200
 const OPENED_KEPT = 1000
+// an empty lock, and the guard of one being removed, are held for an instant.
+const BRIEF_LOCK_LIMIT_MS = 10_000
+const LOCK_POLL_MS = 25
+const NEWLINE = 10
+const CHUNK_BYTES = 1 << 20
+// enough for most first lines, which are all that is read of an unknown log.
+const FIRST_LINE_CHUNK_BYTES = 1 << 16
+const TOKENS_PER_PRICE = 1_000_000
+const COST_DECIMALS = 9
 // bumped whenever what a session's state file holds changes its meaning.
 const STATE_VERSION = 1
 // 2001 in milliseconds: a smaller number is a time that was cut off.
@@ -122,9 +130,8 @@ function isAlive(pid) {
 /** a lock whose process is gone is void at once. */
 function isStale(file) {
   const pid = Number(readText(file))
-  // one without its ID is being written, unless it stays so.
-  if (!(pid > 0)) return age(file) > 10_000
-  return age(file) > LOCK_LIMIT || !isAlive(pid)
+  if (!(pid > 0)) return age(file) > BRIEF_LOCK_LIMIT_MS
+  return age(file) > LOCK_LIMIT_MS || !isAlive(pid)
 }
 
 function create(file) {
@@ -140,7 +147,7 @@ function create(file) {
 function breakStale(file) {
   const guard = `${file}.break`
   if (!create(guard)) {
-    if (age(guard) > 10_000) remove(guard)
+    if (age(guard) > BRIEF_LOCK_LIMIT_MS) remove(guard)
     return false
   }
   if (isStale(file)) remove(file)
@@ -157,7 +164,7 @@ async function lock(file, wait) {
     }
     if (isStale(file) && breakStale(file)) continue
     if (Date.now() >= until) return false
-    await new Promise(resolve => setTimeout(resolve, 25))
+    await new Promise(resolve => setTimeout(resolve, LOCK_POLL_MS))
   }
 }
 
@@ -192,7 +199,7 @@ function setup(event) {
   return {
     env,
     started,
-    deadline: started + (WAITED.includes(event) ? SYNC_BUDGET : ASYNC_BUDGET),
+    deadline: started + (WAITED.includes(event) ? SYNC_BUDGET_MS : ASYNC_BUDGET_MS),
     codexHome: process.env.CODEX_HOME || path.join(home, '.codex'),
     stateDir: path.join(stateRoot, 'agent-usage', 'codex'),
     repositories: new Map(),
@@ -251,7 +258,7 @@ function findGh({ home, windows }) {
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
-    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT, reserve: SEND_RESERVE })
+    const remote = await run(ctx, ['git', '-C', cwd, 'remote', 'get-url', 'origin'], { timeout: GIT_TIMEOUT_MS, reserve: SEND_RESERVE_MS })
     ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
   }
   return ctx.repositories.get(cwd)
@@ -300,7 +307,7 @@ function listLogs(ctx, since, named = []) {
 }
 
 /** the complete lines from byte `from`, each with the offset after it. */
-function* completeLines(file, from, step = 1 << 20) {
+function* completeLines(file, from, step = CHUNK_BYTES) {
   const handle = fs.openSync(file, 'r')
   try {
     const chunk = Buffer.alloc(step)
@@ -313,7 +320,7 @@ function* completeLines(file, from, step = 1 << 20) {
       at += count
       const data = Buffer.concat([rest, chunk.subarray(0, count)])
       let start = 0
-      for (let end = data.indexOf(10); end >= 0; end = data.indexOf(10, start)) {
+      for (let end = data.indexOf(NEWLINE); end >= 0; end = data.indexOf(NEWLINE, start)) {
         offset += end + 1 - start
         yield [data.toString('utf8', start, end), offset]
         start = end + 1
@@ -329,7 +336,7 @@ function* completeLines(file, from, step = 1 << 20) {
 /** a log's thread, from its first line alone. */
 function firstEntry(file) {
   try {
-    for (const [line] of completeLines(file, 0, 1 << 16)) {
+    for (const [line] of completeLines(file, 0, FIRST_LINE_CHUNK_BYTES)) {
       const entry = JSON.parse(line)
       return entry.type === 'session_meta' ? core.codexThreadMeta(entry.payload) : null
     }
@@ -348,7 +355,7 @@ function endsLine(file, offset) {
   } finally {
     fs.closeSync(handle)
   }
-  return byte[0] === 10
+  return byte[0] === NEWLINE
 }
 
 /** whether a log was cut short, or written anew, since it was read. */
@@ -432,7 +439,7 @@ async function readEntry(ctx, state, reading, entry) {
 async function readLog(ctx, state, { file, log }, items) {
   const reading = { log, items }
   for (const [line, offset] of completeLines(file, log.offset)) {
-    if (Date.now() > ctx.deadline - READ_RESERVE) return
+    if (Date.now() > ctx.deadline - READ_RESERVE_MS) return
     try {
       await readEntry(ctx, state, reading, JSON.parse(line))
     } catch {
@@ -462,8 +469,8 @@ function cost(model, usage) {
   const price = PRICES[model][usage.input_tokens > LONG_CONTEXT ? 'long' : 'short']
   const counts = tokens(usage)
   const spent = [counts.tokens_input_uncached, counts.tokens_input_cache_read, counts.tokens_input_cache_write, counts.tokens_output ?? 0]
-  const usd = spent.reduce((sum, count, at) => sum + count * price[at], 0) / 1_000_000
-  return { cost_usd: Number(usd.toFixed(9)), cost_basis: 'list_price' }
+  const usd = spent.reduce((sum, count, at) => sum + count * price[at], 0) / TOKENS_PER_PRICE
+  return { cost_usd: Number(usd.toFixed(COST_DECIMALS)), cost_basis: 'list_price' }
 }
 
 /** what the records of one thread share. */
@@ -570,7 +577,7 @@ async function answerQuestion(ctx, state, cwd, cutoff) {
   // nothing that is sent can depend on the answer about an old message.
   if (question.at >= cutoff) {
     const [, ...args] = core.pullArgv(question.pr)
-    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT, reserve: READ_RESERVE })
+    const stdout = await run(ctx, [findGh(ctx.env), ...args], { cwd: question.pr.dir ?? cwd, timeout: ASK_TIMEOUT_MS, reserve: READ_RESERVE_MS })
     if (stdout !== null) merged = core.mergedBefore(stdout, question.at)
   }
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, merged })
@@ -622,7 +629,7 @@ function separate(logRecords) {
 /** the records as request bodies. */
 function batches(records) {
   const now = Date.now()
-  const requests = records.map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - TIMESTAMP_LIMIT)))
+  const requests = records.map(record => core.logRequest(record.event, record.fields, Math.max(record.at, now - STAMP_AGE_LIMIT_MS)))
   const logRecords = requests.flatMap(one => one.resourceLogs[0].scopeLogs[0].logRecords)
   separate(logRecords)
   const made = []
@@ -639,10 +646,10 @@ function retimed(body) {
   const now = Date.now()
   const parsed = JSON.parse(body)
   const records = parsed.resourceLogs[0].scopeLogs[0].logRecords
-  if (records.every(record => now - record.timeUnixNano / 1e6 <= SEND_LIMIT)) return body
+  if (records.every(record => now - record.timeUnixNano / 1e6 <= SEND_AGE_LIMIT_MS)) return body
   for (const record of records) {
     const at = Date.parse(record.attributes.find(one => one.key === 'request_at').value.stringValue)
-    record.timeUnixNano = `${Math.max(at, now - TIMESTAMP_LIMIT)}000000`
+    record.timeUnixNano = `${Math.max(at, now - STAMP_AGE_LIMIT_MS)}000000`
   }
   separate(records)
   return JSON.stringify(parsed)
@@ -650,7 +657,7 @@ function retimed(body) {
 
 /** whether Alloy accepted the body. loopback, so no proxy. */
 function post(ctx, body) {
-  const timeout = Math.min(SEND_TIMEOUT, ctx.deadline - Date.now())
+  const timeout = Math.min(SEND_TIMEOUT_MS, ctx.deadline - Date.now())
   if (timeout <= 0) return false
   return new Promise(resolve => {
     const options = {
@@ -703,11 +710,11 @@ async function commit(ctx, state, file, records) {
   }
   const guard = path.join(ctx.stateDir, 'sent.lock')
   // what was read would be lost to this run, so it waits as long as it can.
-  if (!(await lock(guard, ctx.deadline - SEND_RESERVE - Date.now()))) return false
+  if (!(await lock(guard, ctx.deadline - SEND_RESERVE_MS - Date.now()))) return false
   try {
     const listed = path.join(ctx.stateDir, 'sent.json')
     const now = Date.now()
-    const sent = Object.fromEntries(Object.entries(readJson(listed) ?? {}).filter(([, at]) => now - at < KEPT))
+    const sent = Object.fromEntries(Object.entries(readJson(listed) ?? {}).filter(([, at]) => now - at < KEPT_MS))
     const fresh = []
     for (const record of records) {
       if (Object.hasOwn(sent, record.key)) continue
@@ -778,7 +785,7 @@ async function catchUp(ctx, current, cutoff) {
   const known = new Map()
   for (const { name } of list(ctx.stateDir)) {
     const file = path.join(ctx.stateDir, name)
-    if (name !== 'installed' && age(file) > KEPT) remove(file)
+    if (name !== 'installed' && age(file) > KEPT_MS) remove(file)
     const id = name.replace(/\.json$/, '')
     if (id === name || id === 'sent') continue
     const state = loadState(file)
@@ -787,7 +794,7 @@ async function catchUp(ctx, current, cutoff) {
   }
   for (const { name, file } of listing) {
     const stat = statOf(file)
-    if (!stat || stat.mtimeMs < Date.now() - HISTORY) continue
+    if (!stat || stat.mtimeMs < Date.now() - HISTORY_MS) continue
     const read = known.get(name)
     if (read) {
       if (stat.size > read.offset) waiting.add(read.id)
@@ -795,7 +802,7 @@ async function catchUp(ctx, current, cutoff) {
   }
   waiting.delete(current)
   for (const id of waiting) {
-    if (Date.now() > ctx.deadline - READ_RESERVE) return
+    if (Date.now() > ctx.deadline - READ_RESERVE_MS) return
     if (!isSessionId(id)) continue
     try {
       await runSession(ctx, id, cutoff, listing, 0)
@@ -820,13 +827,13 @@ async function main() {
   setTimeout(() => process.exit(0), Math.max(0, ctx.deadline - Date.now())).unref()
   fs.mkdirSync(ctx.stateDir, { recursive: true, mode: 0o700 })
   fs.chmodSync(ctx.stateDir, 0o700)
-  const cutoff = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY)
+  const cutoff = Math.max(installedAt(ctx, payload.turn_id), Date.now() - HISTORY_MS)
 
   const session = payload.session_id
   if (isSessionId(session)) {
     const named = [payload.transcript_path, payload.agent_transcript_path]
     const listing = listLogs(ctx, uuidTime(session) ?? 0, named)
-    await runSession(ctx, session, cutoff, listing, LOCK_WAIT)
+    await runSession(ctx, session, cutoff, listing, LOCK_WAIT_MS)
   }
   if (event === 'SessionStart') await catchUp(ctx, session, cutoff)
 }

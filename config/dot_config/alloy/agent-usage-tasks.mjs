@@ -15,7 +15,10 @@ import { ghCandidates, ghInstall, logRequest, logsUrl } from "./agent-usage-core
 
 const OWNER = "axross";
 // Grafana keeps the records this long.
-const KEPT = 14 * 24 * 60 * 60 * 1000;
+const KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+const GH_TIMEOUT_MS = 60_000;
+const GH_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
+const SEND_TIMEOUT_MS = 10_000;
 // the work Mac sends no usage, so its sessions have nothing to join.
 const SESSION = /^(claude-code|codex):([A-Za-z0-9_-]{1,128})@(axmb|axpc)$/;
 const REPOSITORY = /^[a-z0-9_.-]{1,100}$/;
@@ -62,8 +65,8 @@ async function* search(gh, terms) {
     if (after) args.push("-f", `after=${after}`);
     const { stdout } = await promisify(execFile)(gh, args, {
       env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
-      maxBuffer: 16 * 1024 * 1024,
-      timeout: 60000,
+      maxBuffer: GH_OUTPUT_LIMIT_BYTES,
+      timeout: GH_TIMEOUT_MS,
     });
     const page = JSON.parse(stdout).data.search;
     yield* page.nodes;
@@ -143,7 +146,7 @@ function send(body) {
     const options = {
       method: "POST",
       agent: false,
-      timeout: 10000,
+      timeout: SEND_TIMEOUT_MS,
       headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
     };
     const request = http.request(logsUrl(process.env.AGENT_USAGE_PORT), options, (response) => {
@@ -160,7 +163,7 @@ const now = Date.now();
 const pairs = readPairs();
 try {
   const gh = findGh();
-  const since = new Date(now - KEPT).toISOString().slice(0, 10);
+  const [since] = new Date(now - KEPT_MS).toISOString().split("T");
   // open issues and those closed lately, not those lately updated: setting a
   // field does not change an issue's update time.
   for (const terms of ["is:open", `is:closed closed:>=${since}`]) {
@@ -172,7 +175,7 @@ try {
 }
 
 for (const [key, pair] of Object.entries(pairs)) {
-  if (now - pair.seen > KEPT) delete pairs[key];
+  if (now - pair.seen > KEPT_MS) delete pairs[key];
 }
 writePairs(pairs);
 
