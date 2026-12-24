@@ -1,0 +1,150 @@
+---
+type: "Procedure"
+title: "Simlock on the Macs"
+description: "Set up, load, reload, prepare, update and remove Simlock, the device queue that shares simulators and emulators between agent sessions on axmb and pbmb."
+---
+
+# Simlock on the Macs
+
+The machine owner uses this page for Simlock on `axmb` and `pbmb`. Simlock gives
+agent sessions one queue for simulators and emulators, and runs at most one of
+its devices at a time on a Mac. Agents follow the deployed
+[device guide](../../config/dot_agents/docs/mobile-devices.md), which lets them
+run only the few `simlock` commands it lists. The maintainer chose this in
+[axross/dotfiles#146](https://github.com/axross/dotfiles/issues/146). `axpc`
+receives none of it.
+
+Behavior below is that of Simlock 0.12.0. The
+[mise guide](./mise.md#agent-device-and-simlock-on-the-macs) names the tested
+versions.
+
+## What the configuration provides
+
+| Deployed to | Holds |
+| --- | --- |
+| `~/.config/mise/config.toml` | the `npm:simlock` tool entry |
+| `~/.simlock/config.json` | one running device, no update check, no downloads and the agent-device program |
+| `~/Library/LaunchAgents/com.callstack.simlock.worker.plist` | the login service and its environment |
+| `~/.config/simlock/daemon.mjs` | the start script, which runs Simlock by its real path |
+| `~/.claude/settings.json` and `~/.codex/config.toml` | `AGENT_DEVICE_DAEMON_BASE_URL`, which sends agent-device to Simlock |
+
+The service starts at login and restarts after a crash, not after a normal stop.
+It reaches mise's tools through their `latest` links, so an update needs no edit
+to these files. An apply only places them: it installs, downloads and starts
+nothing. No file here holds the Simlock token.
+
+The address is in the agents' own settings only, so the owner's terminal still
+drives local devices with agent-device.
+
+Do not run `simlock daemon install` or `uninstall`. `install` replaces the managed
+service file with paths that hold versions, and `uninstall` deletes it.
+
+## Set up a Mac
+
+Do this at a time when no session uses a device. The Mac needs the Android SDK
+with its latest command-line tools under `cmdline-tools/latest`.
+
+1. Check that `~/.simlock` does not exist yet, that
+   `~/Library/Developer/XCTestDevices` is a real directory and not a link, and
+   that at least 40 GB of disk is free. Five prepared models used 19 GB on
+   `axmb`. Simlock starts agent-device's daemon at login without the check of
+   that folder that the device guide asks of agents.
+2. Before applying, check the modes of `~/Library` and `~/Library/LaunchAgents`
+   with `stat -f '%Lp %N'`. The source declares both as `700`, so an apply changes
+   a folder that has another mode.
+3. Apply the configuration, then [install the mise tools](./mise.md).
+4. Load the service once, or log out and in again:
+
+   ```sh
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
+   ```
+
+5. Check it. `status` prints
+   `Service: installed com.callstack.simlock.worker (launchd)`:
+
+   ```sh
+   simlock daemon status
+   simlock doctor
+   simlock config
+   ```
+
+   The daemon logs to `~/.simlock/daemon.log`.
+6. [Prepare the models](#prepare-the-models).
+7. Restart the running agent sessions, which still hold the old guide and have no
+   address set.
+
+## Prepare the models
+
+Prepare all five models before agents use them, and again after a model, an OS
+image or Simlock's stored copies change. Do it at a quiet time: a model that is
+prepared during use can hold the only slot for longer than a session waits.
+
+```sh
+simlock catalog
+simlock seed ios "iPhone 18 Pro" --os 27.3
+simlock seed ios "iPad (A16)" --os 27.3
+simlock seed ios "iPhone Duo" --os 27.3
+simlock seed android "Pixel 10 Pro" --os 37.0
+simlock seed android "Pixel 10 Pro Fold" --os 37.0
+```
+
+Simlock downloads nothing, so `catalog` must already list each model and version.
+Preparing Pixel 10 Pro took about 16 minutes on `axmb`.
+
+## Reload after a change to the service file
+
+launchd keeps the definition it loaded. After an apply that changes the file,
+unload and load it again when no session uses a device:
+
+```sh
+launchctl bootout gui/$(id -u)/com.callstack.simlock.worker
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
+```
+
+## After an update
+
+After `mise upgrade` changes Node, Simlock or agent-device, restart the daemon
+when no session uses a device:
+
+```sh
+simlock daemon stop
+simlock daemon start
+```
+
+A new agent-device can be incompatible with Simlock. After an update, check that
+`simlock doctor` reports no failure.
+
+## Android SDK and Xcode updates
+
+Do this only with no lease active.
+
+1. Check that `simlock list --leases` shows none.
+2. Shut down Simlock's devices with `simlock nuke`. Without `--delete-devices` it
+   releases leases and shuts running devices down, and deletes nothing. It asks
+   for confirmation; `--yes` answers without a terminal.
+3. Run `simlock daemon stop`, update, then `simlock daemon start`.
+4. [Prepare the models](#prepare-the-models) again.
+
+## Remove Simlock
+
+A revert of this repository is not enough, because an apply leaves removed files
+and merged Codex keys on the Mac. An agent does these steps only with the
+maintainer's yes. When no session uses a device:
+
+1. Delete Simlock's own devices and unload the service:
+
+   ```sh
+   simlock nuke --delete-devices
+   launchctl bootout gui/$(id -u)/com.callstack.simlock.worker
+   ```
+
+2. Remove the service file, the settings and the start script:
+
+   ```sh
+   rm ~/Library/LaunchAgents/com.callstack.simlock.worker.plist \
+     ~/.simlock/config.json ~/.config/simlock/daemon.mjs
+   ```
+
+3. Remove `AGENT_DEVICE_DAEMON_BASE_URL` under `[shell_environment_policy.set]`
+   from `~/.codex/config.toml`, keeping the other keys.
+4. Apply the reverted configuration, and restart the running agent sessions.

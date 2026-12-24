@@ -1,8 +1,15 @@
 {{- define "codex-mac" -}}
 {{- $_ := set .config.desktop "dock-icon-preference" "codex-system" -}}
 {{- $_ := set .config.desktop "mac-menu-bar-enabled" false -}}
-{{- /* lets one terminal poll collect the mobile-device guard wait */ -}}
+{{- /* lets one terminal poll collect an `agent-device open` that waits in Simlock's
+      queue, which can take longer than the default 5 minutes. */ -}}
 {{- $_ := set .config "background_terminal_max_timeout" 2100000 -}}
+{{- /* sends agent-device to Simlock. other variables and keys stay as the machine has them. */ -}}
+{{- $policy := get .config "shell_environment_policy" | default dict -}}
+{{- $environment := get $policy "set" | default dict -}}
+{{- $_ := set $environment "AGENT_DEVICE_DAEMON_BASE_URL" "http://127.0.0.1:4701/v1/agent-device" -}}
+{{- $_ := set $policy "set" $environment -}}
+{{- $_ := set .config "shell_environment_policy" $policy -}}
 {{- if hasKey .config "windows" }}{{ $_ := unset .config.windows "sandbox" }}{{ end -}}
 {{- end -}}
 

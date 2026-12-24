@@ -127,10 +127,10 @@ A Parsable repository is one whose GitHub owner is `parsable`, as `git remote ge
 {{ if or (eq .machine "axmb") (eq .machine "pbmb") -}}
 ## Mobile devices
 
-Before provisioning or operating any mobile simulator or emulator, read
-[Dedicated mobile devices](~/.agents/docs/mobile-devices.md). It owns device
-selection, claims, identity checks, debugging and cleanup across repositories.
-App repositories own their build and run commands.
+Before using `agent-device`, or provisioning or operating any mobile simulator,
+emulator or phone, read [Shared mobile devices](~/.agents/docs/mobile-devices.md).
+It owns device selection, the queue for a device, recovery and cleanup across
+repositories. App repositories own their build and run commands.
 
 {{ end -}}
 ## GitHub Issue Metadata

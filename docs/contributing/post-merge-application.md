@@ -479,6 +479,13 @@ run a second apply, scratch setup, seeded rejection or executable fixture agains
 a real home. Report any failure and leave the machine as it is; do not retry by
 overwriting local edits.
 
+An apply only places Simlock's service file and settings. Installing its tool,
+loading or reloading the service, restarting it and preparing device models are
+separate operations in [Simlock on the Macs](../installation/simlock.md). The
+apply confirmation does not cover them: report which of them the merge calls
+for, and run one only with the maintainer's own yes, when no session uses a
+device.
+
 ### Apply when the merge leaves the Codex config unchanged
 
 Codex keeps running. Apply the other changed targets and compare the Codex

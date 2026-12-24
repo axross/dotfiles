@@ -62,6 +62,10 @@ if test "${target_os:?Run the scratch setup first}" = darwin; then
   chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
   grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
   grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+  for deployed in AGENTS.md docs/index.md docs/mobile-devices.md; do
+    chezmoi "${check_args[@]}" cat "$check_home/.agents/$deployed" |
+      grep -niE 'device guard|wait_for_guard' || { test "$?" = 1 || exit 1; }
+  done
   awk '{
     line=$0
     gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)

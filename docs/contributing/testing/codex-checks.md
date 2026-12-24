@@ -31,8 +31,8 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has one hundred and seventeen files on `axmb`, one hundred and eleven
-     on `axpc` and one hundred on `pbmb`.
+   - The managed list has one hundred and twenty files on `axmb`, one hundred and nine
+     on `axpc` and one hundred and three on `pbmb`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list, apart from the three hook files on `axmb` and `axpc`:
@@ -46,6 +46,9 @@ limit to report. Run these checks:
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
    - `background_terminal_max_timeout` is `2100000` on each Mac and absent on
      `axpc`.
+   - `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL` is
+     `http://127.0.0.1:4701/v1/agent-device` on each Mac, and `axpc` has no
+     `shell_environment_policy` table.
    - Unrelated Codex files remain untouched.
    - The macOS file mode is `0600`.
    - Verification succeeds and the final diff is empty.
@@ -69,6 +72,11 @@ limit to report. Run these checks:
    Give each populated input a different top-level
    `background_terminal_max_timeout`. Expect each Mac to replace it with
    `2100000` and `axpc` to keep it.
+
+   Give each populated input a `[shell_environment_policy]` table with another
+   key, such as `inherit`, and a `set` table with another variable and another
+   `AGENT_DEVICE_DAEMON_BASE_URL`. Expect each Mac to replace the address and
+   keep the other key and variable, and `axpc` to keep all three.
 
    Preview and apply the results. Compare common preferences with
    [the configuration contract](../../profiles.md#codex-preferences-and-local-state)
