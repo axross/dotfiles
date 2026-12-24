@@ -26,8 +26,15 @@ Use [request checks](#workflow-request-and-identity-checks) to diagnose admissio
 credential and Action behavior below was read from source on 2026-12-16. The
 Action's execution file, `.claude-pr/` copy and handling of authors without
 write access were read at the same revision on 2026-12-23. Local checks provide no live evidence that the job runs or posts.
-No live run has shown the diff preparation, the read counts, the usage records
-or the lockfile working.
+
+The [first round of this workflow](https://github.com/axross/dotfiles/actions/runs/51676759030),
+on 2026-12-24, ran to the end on a GitHub-hosted Ubuntu runner with the locked
+action versions. It prepared the diffs, read from the normal diff, posted its
+result, logged the read counts and sent its usage records, which
+[arrived in Grafana Cloud](https://github.com/axross/dotfiles/issues/153#issuecomment-8048114505).
+It did not try to read the whole-file diff. Only a
+[round of the earlier workflow](https://github.com/axross/dotfiles/actions/runs/51519489495)
+has shown that read.
 
 ## Workflow request and identity checks
 
@@ -278,8 +285,9 @@ The system prompt names the [two diffs](#prepared-diffs), outside the
 workspace. Claude Code's permission documentation says that a
 [bare tool name](https://code.claude.com/docs/en/permissions#allow-a-file-tool-outside-the-working-directories)
 in an allow rule covers paths outside the working directories, as of
-2026-12-23. This job has not exercised that. `gh pr diff` stays allowed for a
-diff file that cannot be read.
+2026-12-23. A [round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51676759030)
+read from the normal diff there. `gh pr diff` stays allowed for a diff file that
+cannot be read.
 Explicit denials cover Git, delegation, file editing, web tools, the plugin's
 extra `gh` commands, reads of `.git` and `/proc`, comment file bodies or
 attachments, editing or deleting the last comment, and `gh pr` with `--web`.

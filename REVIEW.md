@@ -231,6 +231,9 @@ components, or successful refactoring checks. Report findings and explicit
 limitations in the provider's existing presentation. MUST reference findings
 instead of repeating them.
 
+Every reviewer MUST name required material or review scope that it did not check,
+and why.
+
 A posted review MUST name each of these in the place that its arrangement gives,
 a PR comment for Claude CI and the summary for the Claude Code review subagent,
 even if no inline finding succeeds:
