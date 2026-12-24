@@ -9,10 +9,18 @@ const CONTROL_EXCEPT_NEWLINE = /[\x00-\x09\x0B-\x1F\x7F-\x9F\u2028\u2029]/g
 const TAB_STOP = 4
 
 function expandTabs(line: string): string {
-  return line.split('\t').reduce((expanded, part) => {
-    const toNextStop = TAB_STOP - (cellWidth(expanded) % TAB_STOP)
-    return expanded + ' '.repeat(toNextStop) + part
-  })
+  const [first = '', ...parts] = line.split('\t')
+  // measuring is slow, and most lines hold no tab.
+  if (parts.length === 0) return first
+  let expanded = first
+  // each part is measured once: a whole output can hold thousands of tabs.
+  let cells = cellWidth(first)
+  for (const part of parts) {
+    const toNextStop = TAB_STOP - (cells % TAB_STOP)
+    expanded += ' '.repeat(toNextStop) + part
+    cells += toNextStop + cellWidth(part)
+  }
+  return expanded
 }
 
 export function clean(text: string): string {

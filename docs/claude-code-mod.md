@@ -165,10 +165,12 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
   note that the review could not run, the card shows it in red above the report.
   A cut never takes it.
 - No base64 data is drawn from an image or binary block, from command output
-  that Claude Code marks as an image, from JSON, or from the text of a result
-  that the table's last row draws: each shows as `[image, N KB]`. So does any
-  unbroken run of 1,024 or more base64 characters there, whatever it holds.
-  Base64 that is plain text in a file or a command's output is shown as it is.
+  that Claude Code marks as an image, from JSON, from an error, from an agent's
+  report or from the text of a result that the table's last row draws: each
+  shows as `[image, N KB]`. So does any unbroken run of 1,024 or more base64
+  characters there, whatever it holds. Base64 that is plain text in a command, a
+  prompt, a file, a diff, search matches or a command's other output is shown as
+  it is.
 - Where Claude Code saved a long output to a file, the card says that it shows
   part of it and names the file.
 - A card holds at most 100,000 characters, which is all that Claude Code draws
@@ -181,8 +183,9 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
 - `AskUserQuestion` and `ExitPlanMode` keep Claude Code's rows, as does a call
   whose card cannot be drawn.
 - Under the pointer, the cards of a folded group turn their frames blue, all of
-  one group together, and an expanded card turns its own blue. A collapsed card
-  of a single call, a notice, a prompt and an answers card keep their color.
+  one group together, and an expanded card turns its own blue. A card of a call
+  that Claude Code does not fold into a group, such as a standalone `Write` or
+  `Edit` card, a notice, a prompt and an answers card keep their color.
 
 ### Pages
 

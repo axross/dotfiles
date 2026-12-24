@@ -617,9 +617,32 @@ describe('a card over the limit', () => {
     expect(rest(tree).at(-1)).toBe(`cut: ${1201 - 600 - added} lines left out`)
   })
 
+  const edit = ($: Engine, structuredPatch: unknown) =>
+    card($, { tool: 'Edit', input: { file_path: '/repo/a' }, output: { structuredPatch } })
+
+  test('cuts within a diff line that is past the limit', async ($, on) => {
+    stubEngine(on)
+    const tree = await edit($, [patch(1, `+${'z'.repeat(200_000)}`)])
+    const [header, added = ''] = String(code(tree)[0]?.source).split('\n')
+
+    expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
+    expect(header).toBe('@@ -1,0 +1,1 @@')
+    expect(added.length).toBeGreaterThan(90_000)
+    expect(rest(tree).at(-1)).toBe('cut: the rest of a line left out')
+  })
+
+  test('leaves out a diff line that no longer fits', async ($, on) => {
+    stubEngine(on)
+    const line = `+${'z'.repeat(60_000)}`
+    const tree = await edit($, [patch(1, line), patch(9, line)])
+
+    expect(String(code(tree)[0]?.source)).toBe(`@@ -1,0 +1,1 @@\n${line}`)
+    expect(rest(tree).at(-1)).toBe('cut: 1 line left out')
+  })
+
   test('never cuts the warning of an agent report', async ($, on) => {
     stubEngine(on)
-    const warning = `SECURITY WARNING: ${'w'.repeat(500)}`
+    const warning = `SECURITY WARNING: ${'w'.repeat(5000)}`
     const output = { status: 'completed', content: [], handbackReport: { text: long(900), warning } }
     const tree = await card($, { tool: 'Agent', input: { prompt: long(1500) }, output })
     const under = rest(tree).slice(1)
