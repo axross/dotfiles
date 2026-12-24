@@ -9,14 +9,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { batchLogRequest, ghCandidates, ghInstall, logsUrl } from "./agent-usage-core.mjs";
+import { batchLogRequest, ghCandidates, ghInstall, KEPT_MS, logsUrl } from "./agent-usage-core.mjs";
 
 const OWNER = "axross";
-// Grafana keeps the records this long.
-const KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 const GH_TIMEOUT_MS = 60_000;
 const GH_OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
-const SEND_TIMEOUT_MS = 10_000;
+// longer than a session's senders wait: nobody waits for this job.
+const JOB_SEND_TIMEOUT_MS = 10_000;
 // the work Mac sends no usage, so its sessions have nothing to join.
 const SESSION = /^(claude-code|codex):([A-Za-z0-9_-]{1,128})@(axmb|axpc)$/;
 const REPOSITORY = /^[a-z0-9_.-]{1,100}$/;
@@ -149,7 +148,7 @@ function send(body) {
     const options = {
       method: "POST",
       agent: false,
-      timeout: SEND_TIMEOUT_MS,
+      timeout: JOB_SEND_TIMEOUT_MS,
       headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) },
     };
     const request = http.request(logsUrl(process.env.AGENT_USAGE_PORT), options, (response) => {

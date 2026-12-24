@@ -805,7 +805,7 @@ describe('skill files', () => {
         { name: 'three.md', kind: 'file', size: 1 },
       ],
     }
-    assert.deepEqual(await core.referenceTotals('/s', { list: async dir => folders[dir] }), { count: 2, bytes: 30 })
+    assert.deepEqual(await core.referenceTotals('/s', { list: async dir => folders[dir] }), { reference_count: 2, reference_bytes: 30 })
   })
 })
 

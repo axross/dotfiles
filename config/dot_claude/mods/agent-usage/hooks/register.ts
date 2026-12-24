@@ -6,15 +6,10 @@ import type { EngineInterface, Register } from 'claude-code'
 import * as core from './core.mjs'
 import type { Environment, Event, Phase, Question, Search, State } from './core.mjs'
 
-const KEPT_MS = 14 * 24 * 60 * 60 * 1000
-const ASK_TIMEOUT_MS = 3000
-const SEND_TIMEOUT_MS = 2000
-const GIT_TIMEOUT_MS = 1000
 // the clocks of a record and of a request's start are read a moment apart.
 const START_SLACK_MS = 25
 const STEPS_KEPT = 8
 const CALLS_KEPT = 200
-const OPENED_KEPT = 1000
 // bumped whenever what the state file holds changes its meaning.
 const STATE_VERSION = 2
 
@@ -183,7 +178,7 @@ async function ask($: EngineInterface, question: Question): Promise<void> {
   try {
     const cwd = question.pr.dir ?? (await $.session.cwd())
     const gh = await findGh($, cwd)
-    const result = gh ? await $.process.run([gh, ...core.pullViewArgs(question.pr)], { cwd, timeoutMs: ASK_TIMEOUT_MS }) : undefined
+    const result = gh ? await $.process.run([gh, ...core.pullViewArgs(question.pr)], { cwd, timeoutMs: core.ASK_TIMEOUT_MS }) : undefined
     if (result?.exitCode === 0) isMerged = core.isMergedBefore(result.stdout, question.sentAt)
   } catch {
     // no gh, or no answer in time.
@@ -275,26 +270,24 @@ async function open($: EngineInterface, path: string, thread: string | undefined
     compactions,
   })
   if (active.saved.opened.includes(key)) return
-  active.saved = { ...active.saved, opened: [...active.saved.opened, key].slice(-OPENED_KEPT) }
+  active.saved = { ...active.saved, opened: [...active.saved.opened, key].slice(-core.OPENED_KEPT) }
   const openedAt = await $.clock.now()
   outbox.push({
     path: file,
     cwd: await $.session.cwd(),
     skillDir: skill.skillDir,
     openedAt,
-    fields: {
+    fields: core.skillFields({
       agent: 'claude-code',
-      event_id: key,
-      request_at: new Date(openedAt).toISOString(),
-      session_id: active.id,
-      thread_id: thread ?? active.id,
+      key,
+      at: openedAt,
+      sessionId: active.id,
+      threadId: thread ?? active.id,
       phase: core.phaseOf(active.saved, thread),
-      skill_name: skill.skillName,
-      file_kind: skill.fileKind,
-      file_name: skill.fileName,
-      file_bytes: stat.size,
-      compaction_count: compactions,
-    },
+      skill,
+      bytes: stat.size,
+      compactions,
+    }),
   })
   await $.clock.after(0, () => void flush($))
   await save($, active)
@@ -317,7 +310,7 @@ async function repository($: EngineInterface, cwd: string): Promise<string> {
   try {
     const git = await findGit($, cwd)
     if (!git) return ''
-    const result = await $.process.run([git, 'remote', 'get-url', 'origin'], { cwd, timeoutMs: GIT_TIMEOUT_MS })
+    const result = await $.process.run([git, 'remote', 'get-url', 'origin'], { cwd, timeoutMs: core.GIT_TIMEOUT_MS })
     if (result.exitCode === 0) name = core.repositoryName(result.stdout)
   } catch {
     return ''
@@ -331,16 +324,14 @@ async function drain($: EngineInterface): Promise<void> {
     try {
       const fields: Record<string, string | number> = { ...next.fields, repository: await repository($, next.cwd) }
       if (fields.file_kind === 'body') {
-        const totals = await core.referenceTotals(next.skillDir, { list: dir => folder($, dir) })
-        fields.reference_count = totals.count
-        fields.reference_bytes = totals.bytes
+        Object.assign(fields, await core.referenceTotals(next.skillDir, { list: dir => folder($, dir) }))
       }
       const { port } = await onMachine($)
       await $.http.fetch(core.logsUrl(port), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(core.logRequest('agent_usage.skill_file', fields, next.openedAt)),
-        timeoutMs: SEND_TIMEOUT_MS,
+        body: JSON.stringify(core.logRequest(core.SKILL_FILE_EVENT, fields, next.openedAt)),
+        timeoutMs: core.SEND_TIMEOUT_MS,
       })
     } catch {
       // no Alloy, or a skill that moved meanwhile.
@@ -357,7 +348,7 @@ function flush($: EngineInterface): Promise<void> {
 async function removeOld($: EngineInterface): Promise<void> {
   try {
     const { stateDir } = await onMachine($)
-    const keptSinceAt = (await $.clock.now()) - KEPT_MS
+    const keptSinceAt = (await $.clock.now()) - core.KEPT_MS
     for (const entry of await $.fs.list(stateDir)) {
       if (entry.kind === 'file' && entry.name.endsWith('.json') && entry.mtimeMs < keptSinceAt) {
         await $.fs.remove(`${stateDir}/${entry.name}`).catch(() => {})

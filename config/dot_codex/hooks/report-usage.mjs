@@ -33,7 +33,6 @@ const DAY = 24 * 60 * MINUTE
 const STAMP_AGE_LIMIT_MS = 45 * MINUTE
 const SEND_AGE_LIMIT_MS = 55 * MINUTE
 const HISTORY_MS = 2 * DAY
-const KEPT_MS = 14 * DAY
 // Codex gives Interrupt and SessionEnd three seconds; the hook takes two.
 const SYNC_BUDGET_MS = 1900
 const ASYNC_BUDGET_MS = 2 * MINUTE
@@ -44,11 +43,7 @@ const SEND_RESERVE_MS = 400
 const LOCK_WAIT_MS = 500
 // a live hook is never this old, so an older lock's process ID was reused.
 const LOCK_LIMIT_MS = 15 * MINUTE
-const SEND_TIMEOUT_MS = 2000
-const GIT_TIMEOUT_MS = 1000
-const ASK_TIMEOUT_MS = 3000
 const BATCH_SIZE = 200
-const OPENED_KEPT = 1000
 // an empty lock, and the guard of one being removed, are held for an instant.
 const BRIEF_LOCK_LIMIT_MS = 10_000
 const LOCK_POLL_MS = 25
@@ -272,7 +267,7 @@ function findGh(env, cwd) {
 async function repository(ctx, cwd) {
   if (!cwd) return ''
   if (!ctx.repositories.has(cwd)) {
-    const remote = await run(ctx, [findGit(ctx.env, cwd), '-C', cwd, 'remote', 'get-url', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, reserveMs: SEND_RESERVE_MS })
+    const remote = await run(ctx, [findGit(ctx.env, cwd), '-C', cwd, 'remote', 'get-url', 'origin'], { timeoutMs: core.GIT_TIMEOUT_MS, reserveMs: SEND_RESERVE_MS })
     ctx.repositories.set(cwd, remote === null ? '' : core.repositoryName(remote))
   }
   return ctx.repositories.get(cwd)
@@ -546,23 +541,26 @@ async function skillRecord(ctx, sessionId, state, item) {
   const compactions = state.compactions[thread] ?? 0
   const key = core.skillKey({ session: sessionId, thread, file: realPath, compactions })
   if (state.opened.includes(key)) return null
-  state.opened = [...state.opened, key].slice(-OPENED_KEPT)
+  state.opened = [...state.opened, key].slice(-core.OPENED_KEPT)
   const totals = skill.fileKind === 'body' ? await core.referenceTotals(skill.skillDir, { list: folder }) : null
   return {
     key,
     writtenAt: item.writtenAt,
     cwd: item.cwd,
-    event: 'agent_usage.skill_file',
+    event: core.SKILL_FILE_EVENT,
     fields: {
-      ...envelope(sessionId, meta, key, item.writtenAt),
-      phase: core.phaseOf(state.rules, threadOf(meta)),
-      skill_name: skill.skillName,
-      file_kind: skill.fileKind,
-      file_name: skill.fileName,
-      file_bytes: fs.statSync(realPath).size,
-      compaction_count: compactions,
-      reference_count: totals?.count,
-      reference_bytes: totals?.bytes,
+      ...core.skillFields({
+        agent: 'codex',
+        key,
+        at: item.writtenAt,
+        sessionId,
+        threadId: meta.threadId,
+        phase: core.phaseOf(state.rules, threadOf(meta)),
+        skill,
+        bytes: fs.statSync(realPath).size,
+        compactions,
+      }),
+      ...totals,
     },
   }
 }
@@ -574,7 +572,7 @@ async function answerQuestion(ctx, state, cwd, countedSinceAt) {
   // nothing that is sent can depend on the answer about an old message.
   if (question.sentAt >= countedSinceAt) {
     const folder = question.pr.dir ?? cwd
-    const stdout = await run(ctx, [findGh(ctx.env, folder), ...core.pullViewArgs(question.pr)], { cwd: folder, timeoutMs: ASK_TIMEOUT_MS, reserveMs: READ_RESERVE_MS })
+    const stdout = await run(ctx, [findGh(ctx.env, folder), ...core.pullViewArgs(question.pr)], { cwd: folder, timeoutMs: core.ASK_TIMEOUT_MS, reserveMs: READ_RESERVE_MS })
     if (stdout !== null) isMerged = core.isMergedBefore(stdout, question.sentAt)
   }
   state.rules = core.step(state.rules, { type: 'merge_answer', id: question.id, isMerged })
@@ -636,7 +634,7 @@ function withFreshTimes(body) {
 }
 
 function post(ctx, body) {
-  const timeoutMs = Math.min(SEND_TIMEOUT_MS, ctx.expiredAt - Date.now())
+  const timeoutMs = Math.min(core.SEND_TIMEOUT_MS, ctx.expiredAt - Date.now())
   if (timeoutMs <= 0) return false
   return new Promise(resolve => {
     const options = {
@@ -689,7 +687,7 @@ async function commit(ctx, state, file, records) {
     // the IDs sent before keep a fork's copy of another session's history out.
     const sentFile = path.join(ctx.stateDir, 'sent.json')
     const now = Date.now()
-    const sentAtByKey = Object.fromEntries(Object.entries(readJson(sentFile) ?? {}).filter(([, sentAt]) => now - sentAt < KEPT_MS))
+    const sentAtByKey = Object.fromEntries(Object.entries(readJson(sentFile) ?? {}).filter(([, sentAt]) => now - sentAt < core.KEPT_MS))
     const unsentRecords = []
     for (const record of records) {
       if (Object.hasOwn(sentAtByKey, record.key)) continue
@@ -754,7 +752,7 @@ async function catchUp(ctx, current, countedSinceAt) {
   const known = new Map()
   for (const { name } of list(ctx.stateDir)) {
     const file = path.join(ctx.stateDir, name)
-    if (name !== 'installed' && ageMs(file) > KEPT_MS) remove(file)
+    if (name !== 'installed' && ageMs(file) > core.KEPT_MS) remove(file)
     const id = name.replace(/\.json$/, '')
     if (id === name || id === 'sent') continue
     const state = loadState(file)

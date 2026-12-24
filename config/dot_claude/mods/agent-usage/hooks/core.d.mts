@@ -57,8 +57,25 @@ export function classifySkillFile(
 export function referenceTotals(
   skillDir: string,
   context: { list: (dir: string) => Promise<FolderEntry[]> },
-): Promise<{ count: number; bytes: number }>
+): Promise<{ reference_count: number; reference_bytes: number }>
 export function skillKey(of: { session: string; thread: string; file: string; compactions?: number }): string
+export const SKILL_FILE_EVENT: string
+export function skillFields(of: {
+  agent: 'claude-code' | 'codex'
+  key: string
+  at: number
+  sessionId: string
+  threadId: string
+  phase: Phase
+  skill: SkillFile
+  bytes: number
+  compactions: number
+}): Record<string, string | number>
+export const KEPT_MS: number
+export const OPENED_KEPT: number
+export const ASK_TIMEOUT_MS: number
+export const GIT_TIMEOUT_MS: number
+export const SEND_TIMEOUT_MS: number
 export function pullViewArgs(pr?: PullRef): string[]
 export function ghInstall(machine: { home: string; isWindows: boolean }, localAppData?: string): string
 export function pathCandidates(program: string, search: Search): string[]
