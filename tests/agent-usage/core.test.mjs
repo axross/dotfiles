@@ -2,6 +2,7 @@
 //   node --test tests/agent-usage/core.test.mjs
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import * as core from '../../config/.chezmoitemplates/agent-usage-core.mjs'
@@ -638,6 +639,45 @@ describe("Codex's log", () => {
     assert.deepEqual(await read(inserted), [{ type: 'skill_open', path, at: AT }])
     const mentioned = { type: 'UserMessage', id: 'u', content: [{ type: 'skill', name: 'a', path }] }
     assert.equal((await read(item(mentioned)))[0].path, path)
+  })
+})
+
+describe("a GitHub connector's tools, by action", () => {
+  const read = file => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+  const sorted = lists => Object.fromEntries(lists.map(([action, names]) => [action, names.toSorted()]))
+  const rules = read('config/dot_config/alloy/config.alloy.tmpl').matchAll(/\(list "(github\.[a-z.]+)" `([a-z_|]+)`\)/g)
+  const alloy = sorted([...rules].map(([, action, names]) => [action, names.split('|')]))
+  // the guide adds the one tool that Alloy reads by its method.
+  const guide = read('docs/agent-usage-telemetry.md').replace(/,? and `issue_write` with the method `[a-z]+`/g, '')
+  const rows = guide.matchAll(/^\| `(github\.(?:pr|issue)\.[a-z]+)` \| (`.+`) \|$/gm)
+
+  test("the guide's table and Alloy's rules agree", () => {
+    assert.equal(Object.keys(alloy).length, 8)
+    assert.deepEqual(sorted([...rows].map(([, action, names]) => [action, names.match(/[a-z_]+/g)])), alloy)
+  })
+
+  test('Alloy names every tool that the rules count', () => {
+    for (const [action, names] of Object.entries(core.CONNECTOR_WRITES)) {
+      for (const name of names) assert.ok(alloy[action].includes(name), `${action}: ${name}`)
+    }
+  })
+
+  test('the rules count every pull request tool of Alloy, but those that neither post, make ready nor merge', () => {
+    const uncounted = Object.entries(alloy)
+      .filter(([action]) => action.startsWith('github.pr.'))
+      .flatMap(([action, names]) => names.filter(name => !core.CONNECTOR_WRITES[action]?.includes(name)))
+    assert.deepEqual(uncounted.toSorted(), [
+      'add_comment_to_pending_review',
+      'add_reply_to_pull_request_comment',
+      'convert_pull_request_to_draft',
+      'enable_auto_merge',
+      'label_pr',
+      'remove_pull_request_reviewers',
+      'reply_to_review_comment',
+      'request_pull_request_reviewers',
+      'update_pull_request_branch',
+      'update_review_comment',
+    ])
   })
 })
 

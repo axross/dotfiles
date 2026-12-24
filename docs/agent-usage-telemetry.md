@@ -328,7 +328,7 @@ of Codex's `codex_apps` server. Every other call of a connector stays
 | `github.pr.update` | `update_pull_request`, `update_pull_request_branch`, `mark_pull_request_ready_for_review`, `convert_pull_request_to_draft`, `label_pr`, `request_pull_request_reviewers`, `remove_pull_request_reviewers` |
 | `github.pr.merge` | `merge_pull_request`, `enable_auto_merge` |
 | `github.pr.comment` | `reply_to_review_comment`, `add_reply_to_pull_request_comment`, `update_review_comment` |
-| `github.pr.review` | `add_review_to_pr`, `create_pull_request_review`, `pull_request_review_write`, `submit_pending_pull_request_review`, `add_comment_to_pending_review` |
+| `github.pr.review` | `add_review_to_pr`, `create_pull_request_review`, `create_and_submit_pull_request_review`, `pull_request_review_write`, `submit_pending_pull_request_review`, `add_comment_to_pending_review` |
 | `github.issue.create` | `create_issue`, and `issue_write` with the method `create` |
 | `github.issue.update` | `update_issue`, `add_issue_assignees`, `remove_issue_assignees`, `add_issue_labels`, `remove_issue_label`, `lock_issue_conversation`, `unlock_issue_conversation`, and `issue_write` with the method `update` |
 | `github.issue.comment` | `add_comment_to_issue`, `add_issue_comment`, `update_issue_comment` |

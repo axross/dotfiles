@@ -905,7 +905,14 @@ export function mergedBefore(stdout, at) {
   }
 }
 
-const CONNECTOR_REVIEWS = ['add_review_to_pr', 'create_pull_request_review', 'create_and_submit_pull_request_review', 'submit_pending_pull_request_review', 'pull_request_review_write']
+// the connector tools whose call the rules count, under the action that Alloy's
+// rules and docs/agent-usage-telemetry.md give each; a test holds them together.
+export const CONNECTOR_WRITES = {
+  'github.pr.create': ['create_pull_request'],
+  'github.pr.update': ['update_pull_request', 'mark_pull_request_ready_for_review'],
+  'github.pr.merge': ['merge_pull_request'],
+  'github.pr.review': ['add_review_to_pr', 'create_pull_request_review', 'create_and_submit_pull_request_review', 'submit_pending_pull_request_review', 'pull_request_review_write'],
+}
 const CONNECTOR_DIFFS = ['get_pr_diff', 'fetch_pr_patch', 'get_pull_request_diff', 'get_pull_request_files']
 const CONNECTOR_MAY_DIFF = ['fetch_pr', 'get_pr_info']
 
@@ -924,18 +931,21 @@ export function connectorEvents({ server, tool, args = {}, output = '', ok = tru
   const repo = args.repo_full_name ?? args.repository_full_name ?? (args.owner && args.repo ? `${args.owner}/${args.repo}` : undefined)
   const given = prune({ target: number === undefined ? undefined : String(number), repo })
   const event = (type, more = {}) => [{ type, pr: pullRef(given, output), ...more }]
-  if (name === 'create_pull_request') {
+  const isWrite = action => CONNECTOR_WRITES[action].includes(name)
+  if (isWrite('github.pr.create')) {
     // the answer names the new pull request; its body may name others.
     return event('pr_create', { draft: args.draft === true || args.draft === 'true' })
   }
-  if (name === 'update_pull_request') return args.draft === false ? event('pr_ready') : []
-  if (name === 'mark_pull_request_ready_for_review') return event('pr_ready')
-  if (name === 'merge_pull_request') return event('pr_merge')
+  if (isWrite('github.pr.update')) {
+    // the general update tool also changes a title or a body.
+    return name !== 'update_pull_request' || args.draft === false ? event('pr_ready') : []
+  }
+  if (isWrite('github.pr.merge')) return event('pr_merge')
   if (CONNECTOR_DIFFS.includes(name)) return event('pr_read')
   if (name === 'pull_request_read') return /diff|files/.test(args.method ?? '') ? event('pr_read') : []
   // these carry the diff only sometimes.
   if (CONNECTOR_MAY_DIFF.includes(name)) return /@@ -\d/.test(output) ? event('pr_read') : []
-  if (CONNECTOR_REVIEWS.includes(name)) {
+  if (isWrite('github.pr.review')) {
     // without an action or event the review stays pending.
     const posted = name === 'create_and_submit_pull_request_review' || name === 'submit_pending_pull_request_review' || args.method === 'submit_pending' || Boolean(args.action ?? args.event)
     return posted ? event('pr_read') : []
