@@ -108,6 +108,8 @@
 */ -}}
 {{- $rules := list
   (list "6" "system.inspect" `[^ \t\n]+(?:[ \t]+[a-z][a-z-]*)?[ \t]+(?:--version|--help)[ \t]*(?:[0-9]*[<>][^\n]*)?$`)
+  (list "6" "system.inspect" `(?:gh[ \t]+(?:pr|issue|release|repo|gist|workflow|run|label|secret|variable)|wrangler(?:@[^ \t\n<>]+)?[ \t]+(?:pages|versions))(?:[ \t]+[a-z][a-z-]*){1,2}[ \t]+--help[ \t]*(?:[0-9]*[<>][^\n]*)?$`)
+  (list "6" "system.inspect" `(?:docker[ \t]+compose[ \t]+push|yarn[ \t]+npm[ \t]+publish)[ \t]+--help[ \t]*(?:[0-9]*[<>][^\n]*)?$`)
 
   (list "4" "build.run" (printf `%s(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?` $deploys))
   (list "6" "package.inspect" `(?:npm|pnpm|yarn|cargo)(?:[ \t]+npm)?[ \t]+publish(?:[ \t][^\n]*)?[ \t]--dry-run(?:=true)?`)

@@ -40,6 +40,8 @@ credential_problem() {
     echo "$credential does not exist"
   elif [[ "$(stat -f %Lp "$credential")" != [46]00 ]]; then
     echo "$credential is readable by others; run chmod 600 on it"
+  elif [[ "$(head -c 3 "$credential")" == $'\xef\xbb\xbf' ]]; then
+    echo "$credential is not UTF-8 without a byte order mark"
   elif ! "$jq" -e '[.endpoint, .instance_id, .token] | all(type == "string" and length > 0)' "$credential" >/dev/null 2>&1; then
     echo "$credential is not JSON with endpoint, instance_id and token strings"
   elif ! "$jq" -e '.endpoint | startswith("https://")' "$credential" >/dev/null 2>&1; then

@@ -26,8 +26,6 @@ report() {
     origin="$(GIT_OPTIONAL_LOCKS=0 git -C "$cwd" remote get-url origin)" || origin=""
     name="$(repository_name "$origin")"
   fi
-  [[ -n "$name" || -n "$kind" ]] || return
-
   # shellcheck disable=SC2016 # the $names in the program are jq variables.
   body="$("$jq" -n -c \
     --arg event "$event" \
