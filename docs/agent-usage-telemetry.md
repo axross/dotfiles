@@ -1078,7 +1078,7 @@ a hook for that run on the command line, with a subagent, and with compactions:
 for each thread its token totals equal those of Codex's own telemetry.
 
 The mod was run on macOS by a live Claude Code 2.1.354 session at commit
-`471a57d`, against a local receiver: the phases came in the order
+`45dad2f`, against a local receiver: the phases came in the order
 `planning_research`, `implementation`, `review`, `implementation`, a reviewer
 ran during planning, and a skill's body and reference file were each sent once.
 
