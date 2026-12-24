@@ -29,6 +29,15 @@ export type TuiPanesNoticeRow = {
   isLeftOut?: true
 }
 
+/** what the main conversation and its subagents told of one artifact page. */
+export type TuiPanesArtifactPage = {
+  slug: string
+  /** at most 200 characters; absent until a call gave one. */
+  title?: string
+  /** the newest call of the main conversation that wrote the page, by tool_use_id. */
+  newest?: string
+}
+
 export type TuiPanesTab = 'tasks' | 'changes' | 'agents' | 'session'
 
 export type TuiPanesTask = {
@@ -154,6 +163,8 @@ declare module 'claude-code' {
       taskLaunches: readonly TuiPanesLaunch[]
       /** in the order the rows joined; carried by a resume. */
       noticeRows: readonly TuiPanesNoticeRow[]
+      /** the page noted longest ago first; carried by a resume. */
+      artifactPages: readonly TuiPanesArtifactPage[]
       tasks: readonly TuiPanesTask[]
       agents: readonly TuiPanesAgent[]
       /** agent failures before this time no longer mark the pill. */

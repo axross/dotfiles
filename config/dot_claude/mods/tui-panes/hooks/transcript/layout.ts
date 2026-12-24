@@ -1,17 +1,22 @@
 import { shortenPath } from '../shared/path'
 import { GAP_CELLS, MARK_CELLS } from '../shared/segments'
 import { cellWidth, cut } from '../shared/text'
-import type { Card, Outcome, Target } from './tool-card'
+import type { Card, CardLink, Outcome, Target } from './tool-card'
 
 export const KIND_CELLS = 7
 const TARGET_FLOOR_CELLS = 8
 const SECOND_LINE_INDENT_CELLS = 2
+const SCHEME = 'https://'
+
+export type SecondLine = { indent: number; text: string; href?: string }
 
 export type CardLayout = {
   target: string
+  /** where the target is a link. */
+  targetHref?: string
   outcome: Outcome | null
   toggle: string | null
-  secondLine: string | null
+  secondLine: SecondLine | null
 }
 
 function outcomeText(outcome: Outcome): string {
@@ -41,7 +46,40 @@ function failedLayout(card: Card, available: number, inner: number): CardLayout 
     target: fitTarget(card.target, available),
     outcome: isOneLine ? card.outcome : null,
     toggle: null,
-    secondLine: isOneLine ? null : cut(outcome, inner - SECOND_LINE_INDENT_CELLS),
+    secondLine: isOneLine
+      ? null
+      : { indent: SECOND_LINE_INDENT_CELLS, text: cut(outcome, inner - SECOND_LINE_INDENT_CELLS) },
+  }
+}
+
+// an `https:` address loses its scheme before anything else.
+function fittedAddress(url: string, cells: number): string | undefined {
+  return [url, url.slice(SCHEME.length)].find(address => cellWidth(address) <= cells)
+}
+
+function addressLine(url: string, inner: number): SecondLine {
+  const indented = fittedAddress(url, inner - SECOND_LINE_INDENT_CELLS)
+  if (indented !== undefined) return { indent: SECOND_LINE_INDENT_CELLS, text: indented, href: url }
+  return { indent: 0, text: cut(url.slice(SCHEME.length), inner), href: url }
+}
+
+function linkedLayout(
+  target: Target,
+  link: CardLink,
+  outcome: Outcome,
+  cells: number,
+  inner: number,
+): CardLayout {
+  const inPlace = link.isTitled ? undefined : fittedAddress(link.url, cells)
+  if (inPlace !== undefined) {
+    return { target: inPlace, targetHref: link.url, outcome, toggle: null, secondLine: null }
+  }
+  return {
+    target: fitTarget(target, cells),
+    targetHref: link.isNewest ? undefined : link.url,
+    outcome,
+    toggle: null,
+    secondLine: link.isNewest ? addressLine(link.url, inner) : null,
   }
 }
 
@@ -62,6 +100,9 @@ export function cardLayout(card: Card, inner: number, isDiffOpen: boolean): Card
     GAP_CELLS -
     cellWidth(outcomeText(outcome)) -
     (toggle === null ? 0 : GAP_CELLS + cellWidth(toggle))
+  if (card.link !== undefined) {
+    return linkedLayout(card.target, card.link, outcome, room(null), inner)
+  }
 
   const full = hasDiff ? `[${arrow} diff]` : null
   const toggle = full === null || fitsByFolders(card.target, room(full)) ? full : `[${arrow}]`

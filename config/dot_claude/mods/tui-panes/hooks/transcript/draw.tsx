@@ -26,7 +26,7 @@ function markColor(state: CardState, colors: Colors): string {
 function frameColor(state: CardState, colors: Colors, isDimmed: boolean): string {
   if (isDimmed) return colors.line
   if (state === 'failed') return colors.error
-  if (state === 'running' || state === 'background' || state === 'waiting') return colors.warning
+  if (state === 'running' || state === 'background' || state === 'waiting') return colors.activeLine
   return colors.line
 }
 
@@ -66,17 +66,23 @@ export type CardDrawing = {
   isFramed?: boolean
   /** for a card with a diff. */
   diffToggle?: DiffToggle
+  /** for a card that may run or be in background, whose mark then turns. */
+  spinnerKey?: string
 }
 
 export function drawCard(
-  elements: Pick<Terminal, 'Box' | 'Text' | 'Button'>,
-  { card, width, colors, isDimmed, isFramed = true, diffToggle }: CardDrawing,
+  elements: Pick<Terminal, 'Box' | 'Text' | 'Button' | 'Link' | 'Client'>,
+  { card, width, colors, isDimmed, isFramed = true, diffToggle, spinnerKey }: CardDrawing,
 ): RenderElement {
-  const { Box, Text, Button } = elements
+  const { Box, Text, Button, Link, Client } = elements
   const inner = width - FRAME_CELLS
   const isDiffOpen = diffToggle?.isOpen ?? false
-  const { target, outcome, toggle, secondLine } = cardLayout(card, inner, isDiffOpen)
+  const { target, targetHref, outcome, toggle, secondLine } = cardLayout(card, inner, isDiffOpen)
   const outcomeColor = card.state === 'failed' ? colors.error : colors.muted
+  const isUnfinished = card.state === 'running' || card.state === 'background'
+  const turning = isUnfinished ? spinnerKey : undefined
+  const linked = (words: string, href: string | undefined) =>
+    href === undefined ? words : <Link href={href} label={words} />
   return (
     <Box
       marginTop={1}
@@ -91,10 +97,20 @@ export function drawCard(
         : { paddingX: FRAME_CELLS / 2 })}
     >
       <Box width={inner}>
-        <Text color={markColor(card.state, colors)}>{`${STATE_MARKS[card.state]} `}</Text>
+        {turning !== undefined && (
+          <Client
+            key={turning}
+            module="../client/spinner.tsx"
+            props={{ count: 1, color: markColor(card.state, colors) }}
+            width={1}
+          />
+        )}
+        <Text color={markColor(card.state, colors)}>
+          {turning === undefined ? `${STATE_MARKS[card.state]} ` : ' '}
+        </Text>
         <Text color={colors.muted}>{padEnd(card.kind, KIND_CELLS)}</Text>
-        <Text color={colors.text} wrap="truncate-end">
-          {target}
+        <Text color={targetHref === undefined ? colors.text : colors.accent} wrap="truncate-end">
+          {linked(target, targetHref)}
         </Text>
         <Box flexGrow={1} />
         {outcome?.type === 'text' && <Text color={outcomeColor}>{outcome.text}</Text>}
@@ -112,7 +128,12 @@ export function drawCard(
           </Box>
         )}
       </Box>
-      {secondLine !== null && <Text color={outcomeColor}>{`  ${secondLine}`}</Text>}
+      {secondLine !== null && (
+        <Text color={secondLine.href === undefined ? outcomeColor : colors.accent}>
+          {' '.repeat(secondLine.indent)}
+          {linked(secondLine.text, secondLine.href)}
+        </Text>
+      )}
       {isDiffOpen && card.diff.length > 0 && diffLines(elements, card.diff, inner, colors)}
     </Box>
   )

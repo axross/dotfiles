@@ -70,10 +70,10 @@ session time.
 ## The transcript
 
 Each prompt you type and each tool call has a rounded frame. A prompt's frame is
-blue; a call's is grey, yellow while the call runs and red when it failed.
-Claude's replies and messages from agents have none and stay in full.
-[Task notices](#task-notices) and [answered questions](#answered-questions) have
-rows of their own.
+blue; a call's is grey, a lighter grey while the call runs or works in the
+background, and red when it failed. Claude's replies and messages from agents
+have none and stay in full. [Task notices](#task-notices) and
+[answered questions](#answered-questions) have rows of their own.
 
 Claude Code can put pasted text between a `<pasted_content id="…">` line and its
 closing line. The mod leaves those two lines out of the drawn prompt, so a paste
@@ -97,16 +97,19 @@ the outcome. Calls are not grouped, so three reads give three cards.
 | WebFetch, WebSearch | `Web` | address or query | status or result count |
 | Agent | `Agent` | task description | agent type and tokens |
 | Skill | `Skill` | skill name | `loaded` |
-| MCP tool | `MCP` | server and tool | `done` |
+| A call that [writes an artifact page](#pages) | `Page` | page title | `created` or `updated` |
+| Any other MCP tool | `MCP` | server and tool | `done` |
 | Any other tool | `Tool` | tool name | `done` |
 
 - `ExitPlanMode` keeps Claude Code's own drawing, so the transcript keeps the
   decision.
 - `TaskCreate`, `TaskUpdate` and `TodoWrite` get no row, because the panel shows
   the tasks.
-- The marks are `▶` running or in the background, `✓` done, `✗` failed, `■`
-  interrupted or stopped, and `⊘` denied. A call counts as denied only when its
-  result says so. A command or agent sent to the background shows
+- The marks are a spinner for running or in the background, `✓` done, `✗`
+  failed, `■` interrupted or stopped, and `⊘` denied. The spinner is yellow, one
+  cell wide, and turns on its own, a frame every 120 ms; where the system asks
+  for reduced motion it stands still as `⠿`. A call counts as denied only when
+  its result says so. A command or agent sent to the background shows
   `in background` until a notice ends it; after a resume, one without such a
   notice shows as stopped. An agent that waits on its own background work has not
   ended. A task that Claude stops with `TaskStop`, or that you stop in `/tasks`,
@@ -126,6 +129,56 @@ the outcome. Calls are not grouped, so three reads give three cards.
   changes only the drawing; the stored transcript is whole.
 - With a screen reader, the transcript keeps Claude Code's own rows.
 
+### Pages
+
+A `Page` card stands for a call of `create_from_type`, `publish_files`,
+`publish_version`, `edit_version` or `copy_file` of the `claude-artifacts` MCP
+server. It says `created` for `create_from_type`, and for `publish_files` or
+`publish_version` without a `slug`, and `updated` for any other. The server's
+other tools and Claude Code's `Artifact` tool keep their usual cards, and so
+does a finished call whose result names no page with a `slug` and an `https:`
+address.
+
+The newest card of a page gives its address a second line. An earlier one takes
+one line, and its title is the link:
+
+```text
+╭────────────────────────────────────────────────────────────────────────────╮
+│ ✓ Page   Prompt box and pasted text options                        created │
+╰────────────────────────────────────────────────────────────────────────────╯
+
+╭────────────────────────────────────────────────────────────────────────────╮
+│ ✓ Page   Prompt box and pasted text options                        updated │
+│   https://claude.ai/artifact/ExamplePageId000000001                        │
+╰────────────────────────────────────────────────────────────────────────────╯
+```
+
+- Links are blue, dimmed while the drawer is open, and open the full address. A
+  title loses its end when it does not fit. An address loses `https://`, then
+  the indent of its line, then its end. In a terminal without support for links,
+  Claude Code adds the address after the text of a link, so a line can then be
+  cut or wrap.
+- The newest card of a page is that of the last successful call of the main
+  conversation that wrote it. A running, failed, denied or interrupted call and
+  a subagent's call do not move the address. While the mod knows no such call,
+  as for calls made before it kept pages, each card of the page counts as the
+  newest.
+- The title is the last one that a successful call gave, in its result or its
+  `title` input, a subagent's call and `get_artifact` included, and cards
+  already drawn follow. A card without a result, such as a running or failed
+  one, shows its own `title` input first, then the known title of the page its
+  `slug` input names, and otherwise the tool's name. The `slug` of
+  `create_from_type` names a type, so it is not looked up.
+- Where the title is unknown, a finished card shows the address in its place
+  if it fits beside the outcome. Otherwise the tool's name stands there, with
+  the address on the second line of the newest card, or as the link of an
+  earlier one.
+
+The mod keeps each page's slug, title, at most 200 characters of it, and newest
+call with the transcript, at most 50,000 characters, dropping the page that was
+noted longest ago, so a resume keeps the cards. The card of a dropped page takes
+the title of its own result or input and counts as the newest.
+
 ### Task notices
 
 A background task reports by a notice, which the mod reads from the wording of
@@ -139,7 +192,7 @@ left out. So do the notices of workflows, skills, remote and MCP tasks.
 | Command completed with another code | none | `✓ Run` | `background · exit 1: No matches found` |
 | Command failed | red | `✗ Run` | `background · exit N` |
 | Agent finished | none | `✓ Agent` | `finished · <duration>` |
-| Agent waiting | yellow | `◆ Agent` | `waiting · <duration>` |
+| Agent waiting | lighter grey | `◆ Agent` | `waiting · <duration>` |
 | Agent failed | red | `✗ Agent` | the reason |
 | Agent stopped | grey | `■ Agent` | `stopped by <who>` |
 | Command you stopped in `/tasks` | grey | `■ Run` | `stopped by the user` |
@@ -459,7 +512,8 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 ## Not checked
 
 No check of the following is recorded here: the keys and taps from Rex on an
-iPhone, whether a link opens on the device that was tapped, the task list hook on
+iPhone, whether a link opens on the device that was tapped, what `copy_file`
+returns to a [`Page` card](#pages), the task list hook on
 native Windows, the task list in the docked panel and its counts in the pill, whether
 Claude keeps one after a resume, a fork or a compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
 the answers and whether Claude keeps a task list. Four rows are
