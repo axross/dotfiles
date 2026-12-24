@@ -1,16 +1,18 @@
 ---
 type: "Procedure"
 title: "Task models"
-description: "Judge a task's complexity tier, compare it with the running session's model, propose another model and change a tier's model."
+description: "Judge a task's complexity tier, decide where the task runs and whether a request splits, compare the tier with the running model, propose another model and change a tier's model."
 ---
 
 # Task models
 
-Use this guide to choose a model for any task. The machine agreement at
-`~/.agents/AGENTS.md`, section "Task Models", says when to read it. This guide is
-the only definition of the tiers: other documents link here and repeat no tier's
-model or effort. [Child session models](./child-session-models.md) adds what only
-a child session's launch needs.
+Use this guide to choose a model for any task and the session that holds it. The
+machine agreement at `~/.agents/AGENTS.md`, section "Task Models", says when to
+read it. This guide is the only definition of the tiers: other documents link
+here and repeat no tier's model or effort.
+[Child session models](./child-session-models.md) adds what only a started
+session's launch needs, and [Rex child sessions](./rex.md) holds the launch and
+release steps.
 
 ## Tiers
 
@@ -57,6 +59,82 @@ issue launches nothing and needs no
 - When you cannot tell whether a High task meets two conditions, propose Ultra.
   The question names the undecided condition and the missing fact.
 
+## Where a task runs
+
+A **separate task** is one that follows another task without continuing or
+correcting it, also when it is related to it. The task that a session was
+started for is never separate.
+
+| Kind | When | Reports | Cleans up |
+| --- | --- | --- | --- |
+| Current session | A session's first task, a Low task, a question that one reply answers, a continuation or correction of the current or last task or, except in a child, a separate task that the session's model suits | No | Not applicable |
+| Subagent | A step inside a task that needs no dialogue with the human, such as an investigation, an implementation or a review | To its caller | Not applicable |
+| Child session | A self-contained task whose result the current work needs, such as a part split from a request | To its parent | Its parent |
+| Independent session | A self-contained task whose result the current work does not need: a separate task of Moderate or higher that the model of a session that is not fresh does not suit, any separate task of Moderate or higher given to a child, or a separate task of Moderate or higher that the human asks to run in another session | No | Itself, except its tab |
+
+A child and an independent session are **started sessions**: another session
+started them.
+
+### Decide the kind
+
+- A started session is a child when the work of the session that started it needs
+  its result, and independent when it does not.
+- The human's explicit instruction about where a task runs prevails, as does one
+  about reporting, model, effort or host. A child that the human tells not to
+  report [becomes independent](./rex.md#make-a-child-independent). A child told
+  to keep a separate task holds its end report until that task is done too.
+- Whether a separate task leaves the session is decided against the tier's row
+  [on either agent](#whether-the-model-suits).
+- A child keeps only a Low separate task and starts an independent session for
+  any other, because its parent would close it mid-task.
+- An independent session has the rights of a session that the human started,
+  including starting children.
+- Decide first which session will hold a task. That session then checks whether
+  a Moderate or higher task [splits](#split-a-request). So a separate task that
+  the model does not suit, or that a child was given, moves whole to an
+  independent session, which splits it there. A fresh session decides the split
+  first, because it proposes no switch for itself when it coordinates.
+
+### Launch
+
+- Without being asked, a session launches another only for a part of a split
+  request or for a separate task, under the rules above. A problem found during a
+  task starts no session by itself: tell the human. A subagent starts none, and a
+  role's own prohibition prevails.
+- The started session uses the tier's row as it stands, on either agent, and
+  works in its own worktree when the task is in a git repository.
+- When the task builds on work that is not merged, the starting session commits
+  nothing for it, creates the worktree from that work's branch and names the
+  branch in the brief. When that work is uncommitted or the base is unclear, ask
+  the human before launching.
+- Announce every launch in one line with its kind, tier, model and reason. No
+  launch waits for an answer except an
+  [Ultra one](./child-session-models.md#confirm-an-ultra-launch), a
+  [proposal to start over](#start-over) and the cases where these rules or
+  [Rex child sessions](./rex.md) say to ask the human.
+- Outside Rex, for a task in another repository, or where the launch steps cannot
+  create a worktree, ask the human.
+
+## Split a request
+
+- Split only when at least two parts of Moderate or higher each stand alone as a
+  task and the parts differ in tier or can run in parallel.
+- A part stands alone as a task when it has a result and either a dialogue with
+  the human or a delivery of its own. Phases of one task do not.
+- Parts that would edit the same files can be split but do not run in parallel.
+- Splitting needs no confirmation before the launches. An Ultra launch is still
+  [confirmed](./child-session-models.md#confirm-an-ultra-launch).
+
+The session that splits a request coordinates it. It:
+
+1. Starts the parallel parts together, as child sessions.
+2. Starts a dependent part after the report it depends on, and a part that would
+   edit the same files as a running one after that part's report. When the
+   earlier work is not merged, [Launch](#launch) says which branch it starts
+   from.
+3. Handles Low parts itself or through a subagent, and implements no other part.
+4. Integrates the results and gives the final summary.
+
 ## Match the running model
 
 ### When to compare
@@ -67,8 +145,9 @@ issue launches nothing and needs no
 - Midway, in any session: when the work proves harder than it first looked, judge
   the tier again. Only a running model that is now too weak is a reason to propose.
 - A Low task gets no proposal.
-- A session that another session started, such as a child, skips the comparison
-  at the start, because its model was chosen for the task.
+- A started session skips the comparison at the start, because its model was
+  chosen for the task. So does a session that coordinates a split request,
+  because the parts carry the difficulty.
 
 ### Whether the model suits
 
@@ -92,10 +171,9 @@ A proposal to change the model offers only a change within the same AI agent
 
 - When your agent has a model for the tier, offer switching to that model and
   effort, or continuing.
-- When it has none and the running model is too weak, offer starting over in a
-  session on the agent of the row's First choice, or continuing. Name the agent,
-  model and effort for the human to start. A child session does not offer this:
-  it continues and tells the human that the work needs a stronger model.
+- When it has none and the running model is too weak, offer
+  [starting over](#start-over) in a session on the agent of the row's First
+  choice, or continuing. Name the agent, model and effort.
 - When it has none and the running model is more than the task needs, continue
   without asking.
 
@@ -123,9 +201,28 @@ Do not propose:
   after the switch starts or resumes the task. Start or resume the task only
   on their next message, after reading the running model again. When it still
   does not suit, say so in one line, proceed and treat the proposal as declined.
-- When the human chooses to start over, leave the task to the new session. Midway,
-  give the human a short summary to paste there: the task, what is done and what
-  is left, and the branch and any uncommitted files.
+
+### Start over
+
+In Rex, a yes lets the session start the new session itself, under
+[Where a task runs](#where-a-task-runs): as an independent session or, from a
+child, as its own child. The yes counts as the
+[Ultra confirmation](./child-session-models.md#confirm-an-ultra-launch) when the
+question named what that confirmation requires. Outside Rex, the human starts it.
+
+- Leave the work on the task to the new session. Midway, give it a short summary,
+  in its brief or for the human to paste: the task, what is done and what is
+  left, and the branch and any uncommitted files.
+- A replacement session takes over the obligation of the one it replaces. So a
+  child starts the stronger session as its own child and passes its result to the
+  parent.
+- A session with running children does not offer to start over: it continues and
+  tells the human that the work needs a stronger model.
+- A replaced session that is not a child names at the handoff the worktree,
+  branch and brief that a launch or it created, if any.
+  [Clean up](./rex.md#clean-up) says who releases a replaced session and when.
+- When the replaced session already has a pull request open, ask the human
+  whether the replacement continues that branch, before launching.
 
 ### Find the running model
 

@@ -19,3 +19,4 @@ This entry file holds the Claude Code mechanics a session needs to meet the mach
 - `~/.claude/settings.json` holds the permission allowlist, the hooks, and the display settings.
 - The first `SessionStart` hook, `~/.claude/hooks/session-start.sh`, appends mise's shim directory to `$CLAUDE_ENV_FILE`, because the Bash tool re-exports a fixed `PATH` that omits it. When a mise-managed tool such as `node`, `npm`, or `gh` goes missing mid-session, check that hook first.
 - The second `SessionStart` hook runs Rex's session-start integration and ignores its failure.
+- The third `SessionStart` hook prints the instruction to keep a `TodoWrite` list, which fills the Tasks tab of the `tui-panes` panel.

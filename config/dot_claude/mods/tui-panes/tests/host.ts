@@ -232,7 +232,7 @@ export function agentInfo(over: Partial<AgentInfo> & { id: string }): AgentInfo 
   } as AgentInfo
 }
 
-export function turnEnd($: Engine, over: { agentId?: string; reason?: 'answer' | 'error' } = {}) {
+export function turnEnd($: Engine, over: { agentId?: string; reason?: 'answer' | 'error' | 'aborted' } = {}) {
   const fields = { reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't' }
   return $.turn.complete({ ...fields, ...over } as never)
 }

@@ -424,7 +424,7 @@ describe('compactions', () => {
     const long = boundary + filler.repeat(1600) + boundary
     const self = host(on, { files: { '/t/session.jsonl': long } })
     await start($, self)
-    expect(await session($, self)).toContain('compacted 2×')
+    expect(await session($, self)).toContain('compacted ×2')
     const size = new TextEncoder().encode(long).length
     expect(size).toBeGreaterThan(4 * 1024 * 1024)
     self.offsets.length = 0
@@ -432,7 +432,7 @@ describe('compactions', () => {
     await turnEnd($)
     await self.clock.settle()
     expect(self.offsets).toEqual([size])
-    expect(await session($, self)).toContain('compacted 3×')
+    expect(await session($, self)).toContain('compacted ×3')
   })
 
   test('are counted again after `/compact`, which ends no turn', async ($, on) => {
@@ -442,7 +442,13 @@ describe('compactions', () => {
     self.files.set('/t/session.jsonl', boundary)
     await $.classic.PostCompact({ trigger: 'manual', compact_summary: '' } as never)
     await self.clock.settle()
-    expect(await session($, self)).toContain('compacted 1×')
+    expect(await session($, self)).toContain('compacted ×1')
+  })
+
+  test('are written after the sign at ten', async ($, on) => {
+    const self = host(on, { files: { '/t/session.jsonl': boundary.repeat(10) } })
+    await start($, self)
+    expect(await session($, self)).toContain('compacted ×10')
   })
 
   test('are left out at zero', async ($, on) => {

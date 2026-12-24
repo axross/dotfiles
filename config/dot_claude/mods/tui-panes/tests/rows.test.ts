@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 import {
   cards,
@@ -204,7 +205,100 @@ const message = (kind: string, extra: Record<string, unknown> = {}, text = 'fix 
   viewport: { columns: 40, rows: 40 },
 })
 
+const PASTE_OPENING = '<pasted_content id="6a86">'
+const PASTE_CLOSING = '</pasted_content id="6a86">'
+
+/** a paste as Claude Code sends it, each tag on a line of its own. */
+const paste = (body: string, id = '6a86') =>
+  `<pasted_content id="${id}">\n${body}\n</pasted_content id="${id}">`
+
+const promptText = async ($: Engine, text: string, extra: Record<string, unknown> = {}) =>
+  textOf(await $.ui.render(message('composer', extra, text)))
+
+describe('a prompt with a paste', () => {
+  test('between typed text leaves out the tags alone', async ($, on) => {
+    stubEngine(on)
+    const sent = `Reply only ok. \n\n${paste('alpha one\n  beta two\n\ngamma')}\n\n and after short one`
+
+    expect(await promptText($, sent)).toBe(
+      '> Reply only ok. \n\nalpha one\n  beta two\n\ngamma\n\n and after short one',
+    )
+  })
+
+  test('and a second one leaves out both pairs', async ($, on) => {
+    stubEngine(on)
+    const sent = `one\n\n${paste('a\nb')}\n\ntwo\n\n${paste('c\nd')}\n\nthree`
+
+    expect(await promptText($, sent)).toBe('> one\n\na\nb\n\ntwo\n\nc\nd\n\nthree')
+  })
+
+  test('at its start begins on the mark line, the first line still indented', async ($, on) => {
+    stubEngine(on)
+    const followed = `\n\n${paste('  indented\nflat')}\n\nafter`
+    const alone = `\n\n${paste('  alpha\n\n  beta')}\n\n`
+    const two = `\n\n${paste('a')}\n\n${paste('b')}`
+
+    expect(await promptText($, followed)).toBe('>   indented\nflat\n\nafter')
+    expect(await promptText($, alone)).toBe('>   alpha\n\n  beta')
+    expect(await promptText($, two)).toBe('> a\n\nb')
+  })
+
+  test('of one line or of none loses its tags', async ($, on) => {
+    stubEngine(on)
+    const empty = `${PASTE_OPENING}\n${PASTE_CLOSING}`
+
+    expect(await promptText($, `see\n\n${paste('one line')}`)).toBe('> see\n\none line')
+    expect(await promptText($, `\n\n${paste('one line')}`)).toBe('> one line')
+    expect(await promptText($, `see\n\n${empty}\n\nthere`)).toBe('> see\n\n\nthere')
+    expect(await promptText($, `\n\n${empty}\n\n`)).toBe('> ')
+  })
+
+  for (const [name, sent] of [
+    ['an opening tag without its end', `a\n${PASTE_OPENING}\nb`],
+    ['a closing tag without its start', `a\n${PASTE_CLOSING}\nb`],
+    ['tags of two ids', `${PASTE_OPENING}\nb\n</pasted_content id="ffff">`],
+    ['tags inside lines', `see ${PASTE_OPENING}\nb\n${PASTE_CLOSING} there`],
+    ['an opening tag inside a line', `see ${PASTE_OPENING}\nb\n${PASTE_CLOSING}`],
+    ['a closing tag inside a line', `${PASTE_OPENING}\nb\n${PASTE_CLOSING} there`],
+  ] as const) {
+    test(`keeps ${name}`, async ($, on) => {
+      stubEngine(on)
+
+      expect(await promptText($, sent)).toBe(`> ${sent}`)
+    })
+  }
+
+  test('keeps a pair of another id inside it', async ($, on) => {
+    stubEngine(on)
+    const inner = paste('inner', 'ffff')
+
+    expect(await promptText($, paste(`x\n${inner}\ny`))).toBe(`> x\n${inner}\ny`)
+  })
+
+  test('shows the same with Ctrl+O, the whole paste', async ($, on) => {
+    stubEngine(on)
+    const body = Array.from({ length: 60 }, (_, index) => `line ${index + 1}`).join('\n')
+
+    expect(await promptText($, `\n\n${paste(body)}`, { isExpanded: true })).toBe(`> ${body}`)
+  })
+})
+
 describe('messages', () => {
+  test('a typed prompt is framed in blue, a tool call in grey', async ($, on) => {
+    stubEngine(on)
+    const prompt = await $.ui.render(message('composer'))
+    const call = await renderToolUse($, { tool: 'Read', input: { file_path: '/repo/a.ts' } })
+
+    expect(cards(prompt)[0]?.props?.borderColor).toBe('#9db8ff')
+    expect(cards(call)[0]?.props?.borderColor).toBe('#383b44')
+  })
+
+  test('a prompt that starts with blank lines of its own keeps them', async ($, on) => {
+    stubEngine(on)
+
+    expect(await promptText($, '\n\nfix it')).toBe('> \n\nfix it')
+  })
+
   test('a typed prompt is framed', async ($, on) => {
     stubEngine(on)
     const tree = await $.ui.render(message('composer', {}, 'fix\x1b[31m the\r\n\tbug'))
