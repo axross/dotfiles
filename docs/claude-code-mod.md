@@ -138,13 +138,14 @@ the outcome. Calls are not grouped, so three reads give three cards. An
 
 In the fullscreen renderer, a click on a folded group, where Bash, Read and
 search cards come from, opens each of its calls expanded, and a second click
-collapses them. `Ctrl+O` and `--verbose` show every call expanded. An expanded
-call is one card as wide as the collapsed one: the collapsed card's header,
-without the diff toggle and the inline diff, then a rule and the whole call, with
-no second row under it. The frame keeps the collapsed card's color. As observed
-on `axmb` on 2026-12-23 with Claude Code 2.1.354, `/export` writes collapsed
-tool cards but expanded task notices, and a click on a standalone `Write` or
-`Edit` card does nothing, so its diff is opened by the toggle or with `Ctrl+O`.
+collapses them. `Ctrl+O` and `--verbose` show every call that has a card
+expanded. An expanded call is one card as wide as the collapsed one: the
+collapsed card's header, without the diff toggle and the inline diff, then a
+rule and the whole call, with no second row under it. The frame keeps the
+collapsed card's color. As observed on `axmb` on 2026-12-23 with Claude Code
+2.1.354, `/export` writes collapsed tool cards but expanded task notices, and a
+click on a standalone `Write` or `Edit` card does nothing, so its diff is opened
+by the toggle or with `Ctrl+O`.
 
 | Tool | Under the rule |
 | --- | --- |
@@ -164,13 +165,12 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
 - Where an agent's report carries auto mode's warning, a security warning or a
   note that the review could not run, the card shows it in red above the report.
   A cut never takes it.
-- No base64 data is drawn from an image or binary block, from command output
-  that Claude Code marks as an image, from JSON, from an error, from an agent's
-  report or from the text of a result that the table's last row draws: each
-  shows as `[image, N KB]`. So does any unbroken run of 1,024 or more base64
-  characters there, whatever it holds. Base64 that is plain text in a command, a
-  prompt, a file, a diff, search matches or a command's other output is shown as
-  it is.
+- Image and binary blocks, and command output that Claude Code marks as an image,
+  show as `[image, N KB]`. So do `data:` URIs and unbroken runs of 1,024 or more
+  base64 characters in JSON, an error, an agent's report or the text of a result
+  that the table's last row draws, whatever they hold. Shorter values there, and
+  any text of a command, a prompt, a file, a diff, search matches or a command's
+  other output, are shown as they are.
 - Where Claude Code saved a long output to a file, the card says that it shows
   part of it and names the file.
 - A card holds at most 100,000 characters, which is all that Claude Code draws
@@ -180,8 +180,9 @@ tool cards but expanded task notices, and a click on a standalone `Write` or
   diff too. `Ctrl+O` shows the same cut card.
 - What Claude Code's own rows held beyond the input and the result, a permission
   note or a subagent's turn-limit note for one, is not shown.
-- `AskUserQuestion` and `ExitPlanMode` keep Claude Code's rows, as does a call
-  whose card cannot be drawn.
+- `AskUserQuestion`, `ExitPlanMode`, `TaskCreate`, `TaskUpdate` and `TodoWrite`
+  keep Claude Code's rows when expanded, as does a call whose card cannot be
+  drawn.
 - Under the pointer, the cards of a folded group turn their frames blue, all of
   one group together, and an expanded card turns its own blue. A card of a call
   that Claude Code does not fold into a group, such as a standalone `Write` or

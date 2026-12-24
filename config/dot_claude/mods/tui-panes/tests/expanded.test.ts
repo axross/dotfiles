@@ -226,6 +226,17 @@ describe('the body of each tool', () => {
     expect(code(tree)).toEqual([{ source: 'written', path: '/repo/a', startLine: 1 }])
   })
 
+  test('of an overwrite without a diff is what was written', async ($, on) => {
+    stubEngine(on)
+    const tree = await open($, {
+      tool: 'Write',
+      input: { file_path: '/repo/a', content: 'proposed\n' },
+      output: { type: 'update', content: 'written\n', userModified: true, structuredPatch: [] },
+    })
+
+    expect(code(tree)).toEqual([{ source: 'written', path: '/repo/a', startLine: 1 }])
+  })
+
   test('of a change without a diff is what was asked', async ($, on) => {
     stubEngine(on)
     const written = await open($, {
@@ -570,6 +581,17 @@ describe('a card over the limit', () => {
 
     expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
     expect(output.length).toBeGreaterThan(90_000)
+    expect(note).toBe('cut: the rest of a line left out')
+  })
+
+  test('cuts within a line that only blank lines stand before', async ($, on) => {
+    stubEngine(on)
+    const call = bash('x'.repeat(5000), { stdout: `\n${'y'.repeat(94_000)}` })
+    const tree = await card($, call)
+    const [, , output = '', note] = rest(tree)
+
+    expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
+    expect(output.length).toBeGreaterThan(80_000)
     expect(note).toBe('cut: the rest of a line left out')
   })
 

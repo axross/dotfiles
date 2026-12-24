@@ -140,17 +140,19 @@ function readParts(output: Fields, path: unknown): Part[] | undefined {
   return sourcePart(read, path, number(file.startLine) ?? 1)
 }
 
-// a result with no line to show, as when the diff timed out, leaves what was asked.
+// the person may have changed a file's content before allowing the write.
+function landedParts(call: ToolCall, output: Fields): Part[] {
+  const { content } = output
+  if (call.tool !== 'Write' || typeof content !== 'string') return inputParts(call)
+  return writtenPart(content, fields(call.input).file_path)
+}
+
+// a result with no diff, as when the diff timed out, leaves what was written or asked.
 function changeParts(call: ToolCall, output: Fields): Part[] | undefined {
-  // the person may have changed the content before allowing it.
-  if (call.tool === 'Write' && output.type === 'create') {
-    const { content } = output
-    if (typeof content !== 'string') return inputParts(call)
-    return writtenPart(content, fields(call.input).file_path)
-  }
+  if (call.tool === 'Write' && output.type === 'create') return landedParts(call, output)
   if (!Array.isArray(output.structuredPatch)) return undefined
   const hunks = patchHunks(output.structuredPatch)
-  if (hunks.length === 0) return inputParts(call)
+  if (hunks.length === 0) return landedParts(call, output)
   return [{ type: 'diff', hunks, path: cleanLine(string(fields(call.input).file_path)) }]
 }
 
@@ -259,7 +261,7 @@ function fitted(parts: readonly Part[], limit: number): Body {
         continue
       }
       // a line no card could hold, or one that would leave its part empty.
-      const isCutWithin = line.length > budget || (!isDiff && kept.length === 0)
+      const isCutWithin = line.length > budget || (!isDiff && !kept.some(Boolean))
       if (!isFull && isCutWithin && room > 0) {
         kept.push(cutWithin(line, room))
         isLineCut = true
