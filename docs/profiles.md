@@ -59,7 +59,7 @@ when hazardous or uncertain. Do not add either path to chezmoi as a symlink.
 
 ## Deployed files
 
-All three machines receive ninety files:
+All three machines receive ninety-four files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.

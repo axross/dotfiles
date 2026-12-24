@@ -142,9 +142,9 @@ collapses them. `Ctrl+O` and `--verbose` show every call expanded. An expanded
 call is one card as wide as the collapsed one: the collapsed card's header,
 without the diff toggle and the inline diff, then a rule and the whole call, with
 no second row under it. The frame keeps the collapsed card's color. As observed
-on `axmb` on 2026-12-23 with Claude Code 2.1.354, `/export` writes the collapsed
-cards, and a click on a standalone `Write` or `Edit` card does nothing, so its
-diff is opened by the toggle or with `Ctrl+O`.
+on `axmb` on 2026-12-23 with Claude Code 2.1.354, `/export` writes collapsed
+tool cards but expanded task notices, and a click on a standalone `Write` or
+`Edit` card does nothing, so its diff is opened by the toggle or with `Ctrl+O`.
 
 | Tool | Under the rule |
 | --- | --- |
@@ -165,17 +165,18 @@ diff is opened by the toggle or with `Ctrl+O`.
   note that the review could not run, the card shows it in red above the report.
   A cut never takes it.
 - No base64 data is drawn from an image or binary block, from command output
-  that Claude Code marks as an image, or from JSON: each shows as
-  `[image, N KB]`. Base64 that is plain text in a file or a command's output is
-  shown as it is.
+  that Claude Code marks as an image, from JSON, or from the text of a result
+  that the table's last row draws: each shows as `[image, N KB]`. So does any
+  unbroken run of 1,024 or more base64 characters there, whatever it holds.
+  Base64 that is plain text in a file or a command's output is shown as it is.
 - Where Claude Code saved a long output to a file, the card says that it shows
   part of it and names the file.
 - A card holds at most 100,000 characters, which is all that Claude Code draws
-  of one. A longer one is cut at a line end, or within a line that is past the
-  limit on its own, and says how many lines are left out. `Ctrl+O` shows the
-  same cut card.
+  of one. A longer one is cut at a line end and says how many lines are left
+  out. Outside a diff, a line is cut within where no line of its part would
+  otherwise show. `Ctrl+O` shows the same cut card.
 - What Claude Code's own rows held beyond the input and the result, a permission
-  note for one, is not shown.
+  note or a subagent's turn-limit note for one, is not shown.
 - `AskUserQuestion` and `ExitPlanMode` keep Claude Code's rows, as does a call
   whose card cannot be drawn.
 - Under the pointer, the cards of a folded group turn their frames blue, all of

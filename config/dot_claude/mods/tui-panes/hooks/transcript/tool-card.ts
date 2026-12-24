@@ -105,11 +105,18 @@ type Description = {
   link?: CardLink
 }
 
+/** what stands for a read result that holds pages, not lines. */
+export function documentLabel(output: Fields): string | undefined {
+  if (output.type === 'pdf') return 'PDF'
+  if (output.type !== 'parts') return undefined
+  return counted(number(fields(output.file).count) ?? 0, 'page')
+}
+
 function readOutcome(output: Fields): Outcome | undefined {
   const file = fields(output.file)
   if (output.type === 'image') return text('image')
-  if (output.type === 'pdf') return text('PDF')
-  if (output.type === 'parts') return text(counted(number(file.count) ?? 0, 'page'))
+  const label = documentLabel(output)
+  if (label !== undefined) return text(label)
   if (Array.isArray(file.cells)) return text(counted(file.cells.length, 'cell'))
   const lines = readLineCount(file)
   return lines === undefined ? undefined : text(counted(lines, 'line'))

@@ -400,6 +400,38 @@ describe('encoded data', () => {
   })
 })
 
+describe('other results', () => {
+  test('of PowerShell show the command and both streams', async ($, on) => {
+    stubEngine(on)
+    const call = {
+      tool: 'PowerShell',
+      input: { command: 'Get-ChildItem' },
+      output: { stdout: 'a.txt', stderr: 'warning' },
+    }
+
+    expect(await body($, call)).toEqual(['$ Get-ChildItem', 'a.txt\nwarning'])
+  })
+
+  test('name the file that holds the raw output', async ($, on) => {
+    stubEngine(on)
+    const call = bash('cat log', { stdout: 'start', stderr: '', rawOutputPath: '/tmp/raw/b2.txt' })
+
+    expect((await body($, call)).at(-1)).toBe('part of the output · all of it is in /tmp/raw/b2.txt')
+  })
+
+  test('hold no base64 data in their text', async ($, on) => {
+    stubEngine(on)
+    const data = 'QUJD'.repeat(400)
+    const text = `{"image":"${data}"}`
+    for (const [index, output] of [text, [{ type: 'text', text }], { result: text }].entries()) {
+      const call = { tool: 'mcp__shots__take', input: {}, output }
+      const [, shown] = await body($, call, { id: `t${index}` })
+
+      expect(shown).toBe('{"image":"[image, 1 KB]"}')
+    }
+  })
+})
+
 describe('a call without a result to show', () => {
   const error = 'Exit code 1\n\x1b[31m✗ greeting > retries five times\x1b[0m'
   const drawn = async ($: Engine, call: Call, id: string) => {
@@ -485,6 +517,28 @@ describe('a card over the limit', () => {
     expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
     expect(output.length).toBeGreaterThan(LIMIT - 4000)
     expect(note).toBe('cut: the rest of a line and 1 more line left out')
+  })
+
+  test('cuts within a line that would leave its part empty', async ($, on) => {
+    stubEngine(on)
+    const call = bash('x'.repeat(3000), { stdout: 'y'.repeat(96_000) })
+    const tree = await card($, call)
+    const [, , output = '', note] = rest(tree)
+
+    expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
+    expect(output.length).toBeGreaterThan(90_000)
+    expect(note).toBe('cut: the rest of a line left out')
+  })
+
+  test('cuts the lines of a read at a line end', async ($, on) => {
+    stubEngine(on)
+    const output = { type: 'text', file: { content: long(1500), numLines: 1500, totalLines: 1500 } }
+    const tree = await card($, { tool: 'Read', input: { file_path: '/repo/a' }, output })
+    const shown = String(code(tree)[0]?.source).split('\n')
+
+    expect(characters(tree)).toBeLessThanOrEqual(LIMIT)
+    expect(shown.every(row => row.length === 99)).toBe(true)
+    expect(rest(tree).at(-1)).toBe(`cut: ${1500 - shown.length} lines left out`)
   })
 
   test('shares one limit among its parts', async ($, on) => {

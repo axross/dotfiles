@@ -4,7 +4,7 @@ import { fields, number, optional, string, type Fields } from '../shared/values'
 import { backgroundTaskId } from './background'
 import { hunkHeader, patchHunks, type CleanHunk } from './diff'
 import { errorText } from './failure'
-import { readLineCount, type ToolCall } from './tool-card'
+import { documentLabel, readLineCount, type ToolCall } from './tool-card'
 
 /** of a tree's texts, Claude Code draws this many characters, in the order written. */
 export const CARD_CHARACTER_LIMIT = 100_000
@@ -59,13 +59,15 @@ function encodedData(block: Fields): string | undefined {
   return isEncoded && typeof block.data === 'string' ? block.data : undefined
 }
 
+function masked(text: string): string {
+  return text.replace(ENCODED_RUN, run => imageMark(decodedBytes(run)))
+}
+
 function json(value: unknown): string {
   const shown = JSON.stringify(
     value,
     (_, field: unknown) => {
-      if (typeof field === 'string') {
-        return field.replace(ENCODED_RUN, run => imageMark(decodedBytes(run)))
-      }
+      if (typeof field === 'string') return masked(field)
       const data = encodedData(fields(field))
       return data === undefined ? field : imageMark(decodedBytes(data))
     },
@@ -79,7 +81,7 @@ function blockText(value: unknown): string {
   const data =
     encodedData(block) ?? encodedData(fields(block.source)) ?? encodedData(fields(block.resource))
   if (data !== undefined) return imageMark(decodedBytes(data))
-  return block.type === 'text' && typeof block.text === 'string' ? block.text : json(value)
+  return block.type === 'text' && typeof block.text === 'string' ? masked(block.text) : json(value)
 }
 
 function isBlocks(value: unknown): value is unknown[] {
@@ -88,11 +90,11 @@ function isBlocks(value: unknown): value is unknown[] {
 
 /** a string as it is, the text of its text blocks or of `result`, else JSON. */
 function resultText(output: unknown): string {
-  if (typeof output === 'string') return output
+  if (typeof output === 'string') return masked(output)
   const { content, result } = fields(output)
   const blocks = Array.isArray(output) ? output : content
   if (isBlocks(blocks)) return blocks.map(blockText).join('\n')
-  return typeof result === 'string' ? result : json(output)
+  return typeof result === 'string' ? masked(result) : json(output)
 }
 
 function writtenPart(content: string, path: unknown): Part[] {
@@ -119,8 +121,8 @@ function readParts(output: Fields, path: unknown): Part[] | undefined {
   if (output.type === 'image') {
     return textPart(imageMark(number(file.originalSize) ?? decodedBytes(string(file.base64))))
   }
-  if (output.type === 'pdf') return textPart('PDF')
-  if (output.type === 'parts') return textPart(counted(number(file.count) ?? 0, 'page'))
+  const label = documentLabel(output)
+  if (label !== undefined) return textPart(label)
   if (Array.isArray(file.cells)) return file.cells.flatMap(cell => textPart(cellSource(cell)))
   if (typeof file.content !== 'string') return undefined
   const lines = readLineCount(file)
@@ -227,7 +229,8 @@ function fitted(parts: readonly Part[], limit: number): Body {
   let isFull = false
   let isLineCut = false
 
-  const keep = (lines: readonly string[]): string[] => {
+  // a diff is cut at line ends; other parts show a start of their first line.
+  const keep = (lines: readonly string[], isDiff = false): string[] => {
     const kept: string[] = []
     for (const line of lines) {
       if (!isFull && line.length <= room) {
@@ -235,8 +238,9 @@ function fitted(parts: readonly Part[], limit: number): Body {
         room -= line.length + 1
         continue
       }
-      // only a line that no card could hold is cut within.
-      if (!isFull && line.length > budget && room > 0) {
+      // a line no card could hold, or one that would leave its part empty.
+      const isCutWithin = line.length > budget || (!isDiff && kept.length === 0)
+      if (!isFull && isCutWithin && room > 0) {
         kept.push(cutWithin(line, room))
         isLineCut = true
       } else leftOut += 1
@@ -259,7 +263,7 @@ function fitted(parts: readonly Part[], limit: number): Body {
     const hunks = part.hunks.flatMap(hunk => {
       // a cut hunk's header is no longer than the whole one's.
       if (!isFull) room -= hunkHeader(hunk).length + 1
-      const lines = keep(hunk.lines)
+      const lines = keep(hunk.lines, true)
       return lines.length === 0 ? [] : [{ ...hunk, lines }]
     })
     const text = hunks.map(hunk => [hunkHeader(hunk), ...hunk.lines].join('\n')).join('\n')
