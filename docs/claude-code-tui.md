@@ -129,7 +129,8 @@ although the managed profile exports `MISE_SHELL` (maintainer's report,
 parent starts that way therefore does not get the profile's repaint variable. The
 maintainer decided on 2026-12-21 not to pass it, so stale text fragments in that
 child's fullscreen view are possible. That consequence is expected from the
-variable's documented purpose and is unverified: no Windows child has been run.
+variable's documented purpose and is unverified: Windows children have run since,
+but nobody looked for such fragments.
 
 ## Not covered
 

@@ -348,7 +348,7 @@ printf '%s is listed\n' "$model"
 
 `$parentPid` is the foreground PID from the current private parent identity record.
 
-On Windows a `rex run` or `rex split` command does not load the PowerShell profile, so a Claude Code child there does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, which repaints every cell on every frame. Stale text fragments in its fullscreen view are therefore possible (unverified). `--env PATH` is a precaution, because a `rex run` command there lacks the profile's mise activation. Whether `--env PATH` is needed is unverified, as are the Windows commands.
+On Windows a `rex run` or `rex split` command does not load the PowerShell profile, so a Claude Code child there does not get the profile's `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1`, which repaints every cell on every frame. Stale text fragments in its fullscreen view are therefore possible (unverified). `--env PATH` is a precaution, because a `rex run` command there lacks the profile's mise activation. Whether `--env PATH` is needed is unverified.
 
 {{ else -}}
 ```sh
@@ -575,7 +575,7 @@ The child reports only if all of these hold:
 
 If a guard or the lookup fails, the child sends nothing, and the first failure makes it tell the human in its own pane instead. Where the parent may have ended, it asks the human whether it has. A child whose parent has ended gives the human no removal command: once the human confirms both that the parent is gone and that the work is finished, it releases itself under [Release your own resources](#release-your-own-resources). After any other failed guard it lists its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run. A brief that says `independent` is not such a failure: that session releases itself.
 
-The sanitizer, its final check, these guards and the lookup run in one shell invocation (one tool call), together with the definition of {{ if eq .chezmoi.os "windows" }}`Find-Parent` and of `Test-Exit`{{ else }}`find_parent`{{ end }}, because a host's shell tool may not keep variables between calls. It prints four lines: `report:` with the checked line, `host:` with the parent's host (`claude` or `codex`), `pane:` with `yes` when the found process is the foreground program of the parent's recorded pane and `no` otherwise, and `address:` with `uds:` and the parent's messaging socket, or `none`. A failed filter, final check, guard or lookup prints nothing and sends nothing, and the child tells the human as above.
+The sanitizer, its final check, these guards and the lookup run in one shell invocation (one tool call), together with the definition of {{ if eq .chezmoi.os "windows" }}`Find-Parent` and of `Test-Exit`{{ else }}`find_parent`{{ end }}, because a host's shell tool may not keep variables between calls. It prints four lines: `report:` with the checked line, `host:` with the parent's host (`claude` or `codex`), `pane:` with `yes` when the found process is the foreground program of the parent's recorded pane{{ if eq .chezmoi.os "windows" }}, or when that program is mise's shim for it,{{ end }} and `no` otherwise, and `address:` with `uds:` and the parent's messaging socket, or `none`. A failed filter, final check, guard or lookup prints nothing and sends nothing, and the child tells the human as above.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -620,13 +620,13 @@ raw="[child-session report $REX_BLOCK] done, <what changed>, <what remains>"
 The lookup proves that a running process is the parent, also after the parent has restarted. The first rule that holds decides:
 
 1. **The recorded process.** The recorded pane's foreground program is `claude` or `codex` and its PID is `REX_PARENT_PID`. The address is `REX_PARENT_SOCKET`. A process that stayed the same is accepted whatever conversation it now shows.
-2. **A Claude Code conversation.** `REX_PARENT_CONVERSATION` is `claude:<id>`. Claude Code keeps one file per running process, `sessions/<pid>.json` in its configuration directory (`CLAUDE_CONFIG_DIR`, or else `.claude` in the home directory), and rewrites its conversation id when the process switches conversation. Files whose process is gone, is not a `claude` program or started {{ if eq .chezmoi.os "windows" }}later than the file says{{ else }}at another time than the file says{{ end }} are dropped, because a killed process leaves its file behind. Exactly one file with the id must remain, and the address is that file's socket. The pane plays no part, so this also finds a parent that was resumed in another pane, whose pane is closed, or that runs below another program. `/background` moves the conversation to a new id, so such a parent is refused until the recorded conversation is resumed.
+2. **A Claude Code conversation.** `REX_PARENT_CONVERSATION` is `claude:<id>`. Claude Code keeps one file per running process, `sessions/<pid>.json` in its configuration directory (`CLAUDE_CONFIG_DIR`, or else `.claude` in the home directory), and rewrites its conversation id when the process switches conversation. Files whose process is gone, is not a `claude` program or started {{ if eq .chezmoi.os "windows" }}later than the file says{{ else }}at another time than the file says{{ end }} are dropped, because a killed process leaves its file behind. Exactly one file with the id must remain, and the address is that file's socket. The pane plays no part, so this also finds a parent that was resumed in another pane, whose pane is closed, or that runs below another program. `/background` moves the conversation to a new id, so such a parent is refused until the recorded conversation is resumed.{{ if eq .chezmoi.os "windows" }} A typed `claude` runs mise's shim, which starts `mise.exe`, which starts Claude Code, and Rex names the shim as the pane's program. So `pane:` is `yes` when the found process has that id itself, or when its parent is `mise.exe` and that one's parent is the pane's program, a `claude.exe` in a directory named `shims`. The shim must also be the pane's first process, or have been started by it while it is not Claude Code itself, and none of them may have started later than its child, because that means a reused id. Any other chain gives `no`: a session that runs below another one is not in that pane.{{ end }}
 3. **A Codex conversation{{ if ne .chezmoi.os "windows" }} (macOS only){{ end }}.** {{ if eq .chezmoi.os "windows" }}Not covered on Windows, where the lookup does not read another process's open files: a restarted Codex parent is refused.{{ else }}`REX_PARENT_CONVERSATION` is `codex:<id>` and the recorded pane's foreground program is `codex`. A Codex process holds the record files of its conversations open for writing. The recorded one must be among them, and the first record of any other must say that its source is a subagent and that its `session_id` is the recorded id. A `forked_from_id` proves nothing, because subagents, forks and side chats can all carry it. Only a Codex parent that was started and resumed with `--no-daemon` can be found, because one on the shared daemon holds no record file. So resume a Codex parent that has children with `codex resume --no-daemon`.{{ end }}
 4. **Anything else** is refused. That covers a shell, another conversation, two processes with the recorded id, a query of the operating system that fails, a file of a running process that stays unreadable, and an empty `REX_PARENT_CONVERSATION` once the recorded pane no longer shows the recorded process.
 
-An unknown or closed pane, or a failed call to it, ends only rules 1 and 3, and prints a note. In a Codex child such a note can also mean that the sandbox blocked the Rex socket, which says nothing about the parent. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ else }}. Nothing on Windows ties it to the found process, and its form there was not observed{{ end }}; otherwise it is `none`.
+An unknown or closed pane, or a failed call to it, ends only rules 1 and 3, and prints a note. In a Codex child such a note can also mean that the sandbox blocked the Rex socket, which says nothing about the parent. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ else }}. Nothing on Windows ties it to the found process: its form there is `\\.\pipe\LOCAL\cc-msg-` and 32 hexadecimal digits{{ end }}; otherwise it is `none`.
 
-The function reads only the `.json` files, never the key files beside them,{{ if ne .chezmoi.os "windows" }} and only the first line of the record files that the process holds open,{{ end }} and prints nothing about other sessions. Do not print those files yourself, and keep conversation ids out of public text. {{ if eq .chezmoi.os "windows" }}It returns the host, the PID, the pane verdict and the address, and throws when it refuses.{{ else }}It prints one line, `<host> <pid> <yes|no> <address>`, and returns non-zero when it refuses. A Codex child's sandbox blocks `ps`, so the whole call needs an approval in the child's pane, as for the Rex socket: the human's, or that of the reviewer the human configured in Codex.{{ end }}
+The function reads only the `.json` files, never the key files beside them,{{ if ne .chezmoi.os "windows" }} and only the first line of the record files that the process holds open,{{ end }} and prints nothing about other sessions. Do not print those files yourself, and keep conversation ids out of public text. {{ if eq .chezmoi.os "windows" }}It returns the host, the PID, the pane verdict and the address, and throws when it refuses. A Codex child's sandbox blocks the Rex socket, so the whole call, the wait and the final call need an approval in the child's pane: the human's, or that of the reviewer the human configured in Codex.{{ else }}It prints one line, `<host> <pid> <yes|no> <address>`, and returns non-zero when it refuses. A Codex child's sandbox blocks `ps`, so the whole call needs an approval in the child's pane, as for the Rex socket: the human's, or that of the reviewer the human configured in Codex.{{ end }}
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
@@ -642,14 +642,35 @@ function Find-Parent {
     }
     $owner
   }
+  # Says whether the pane's program is mise's shim for this process: the shim, mise.exe, then the process, with nothing in between.
+  # A query that fails or lacks a field refuses, and only an answered query without a row means that a parent process is gone.
+  function Test-Shim($pane, [int]$processId) {
+    $rows = @(); $id = $processId
+    foreach ($name in 'claude.exe', 'mise.exe', 'claude.exe') {
+      try { $row = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction Stop } catch { throw 'the process query failed' }
+      if (-not $row -and $rows) { return $false }
+      if (-not $row.Name -or -not $row.CreationDate) { throw 'the process query failed' }
+      # A parent that started after its child reused the PID of the real one.
+      if ($row.Name -cne $name -or ($rows -and $row.CreationDate -gt $rows[-1].CreationDate)) { return $false }
+      $rows += $row; $id = [int]$row.ParentProcessId
+    }
+    $shim = $rows[-1]
+    if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
+    # The shim is the pane's first process, or that process started it and is not Claude Code, whose own children are not the parent.
+    $first = "$($pane.child.pid)"
+    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or "$($pane.child.name)" -cmatch '^claude(\.exe)?\z')) { return $false }
+    if (-not $shim.ExecutablePath) { throw 'the process query failed' }
+    # Without this, a session started without a shim that runs mise.exe itself would pass.
+    $shim.ExecutablePath -match '[\\/]shims[\\/]claude\.exe\z'
+  }
   $fgName = ''; $fgPid = ''; $paneRead = $false
   $null = rex block inspect $env:REX_PARENT_BLOCK 2>$null
   if ($LASTEXITCODE -eq 0) {
     $proc = rex block call -b $env:REX_PARENT_BLOCK process 2>$null
     if ($LASTEXITCODE -eq 0) {
       $paneRead = $true
-      try { $foreground = (($proc -join "`n") | ConvertFrom-Json -ErrorAction Stop).foreground } catch { $foreground = $null }
-      if ("$($foreground.name)" -cmatch '^(claude|codex)(\.exe)?\z') { $fgName = $Matches[1]; $fgPid = "$($foreground.pid)" }
+      try { $pane = ($proc -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { $pane = $null }
+      if ("$($pane.foreground.name)" -cmatch '^(claude|codex)(\.exe)?\z') { $fgName = $Matches[1]; $fgPid = "$($pane.foreground.pid)" }
     }
   }
   if (-not $paneRead) { [Console]::Error.WriteLine('note: the recorded pane is closed or could not be read') }
@@ -679,7 +700,8 @@ function Find-Parent {
     if (-not $owner.StartTime) { throw 'the process query failed' }
     # A process that reused the PID started after the one that wrote the file.
     if (([DateTimeOffset]$owner.StartTime).ToUnixTimeMilliseconds() -gt [long]$file.startedAt + 1000) { continue }
-    $found += [pscustomobject]@{ Host = 'claude'; ProcessId = "$processId"; Pane = $(if ($fgName -ceq 'claude' -and $fgPid -ceq "$processId") { 'yes' } else { 'no' }); Address = (Get-Address $file.messagingSocketPath) }
+    $inPane = $fgName -ceq 'claude' -and $fgPid -and ($fgPid -ceq "$processId" -or (Test-Shim $pane $processId))
+    $found += [pscustomobject]@{ Host = 'claude'; ProcessId = "$processId"; Pane = $(if ($inPane) { 'yes' } else { 'no' }); Address = (Get-Address $file.messagingSocketPath) }
   }
   if ($found.Count -ne 1) { throw "$($found.Count) running processes have the parent's conversation" }
   $found[0]
@@ -774,7 +796,7 @@ The route follows the child's own host and the parent's host that the [report bl
 | Claude Code | `codex` | [Rex route](#rex-route) |
 | Codex | `claude` or `codex` | [Rex route](#rex-route) |
 
-The Rex route needs `pane: yes`. With `pane: no` the found parent is not in the recorded pane, so nothing is ever typed there: wherever the steps below go to the Rex route, the child instead types nothing and tells the human, as for a failed guard.
+The Rex route needs `pane: yes`. With `pane: no` the found parent is not in the recorded pane{{ if eq .chezmoi.os "windows" }}, or it was started there through something other than mise's shim, such as a typed `mise exec -- claude`{{ end }}, so nothing is ever typed there: wherever the steps below go to the Rex route, the child instead types nothing and tells the human, as for a failed guard.
 
 `SendMessage` never touches the parent's input box, so a report sent that way cannot land in a message the human is typing. The Rex route types into that box, so it waits and checks first.
 
@@ -1428,7 +1450,7 @@ New with the routes:
 - A draft whose first line is empty and is followed by a line that bounds the box, with the cursor moved back to the first line, reads as empty, so the report would be typed into that draft: in a shaded Codex box a blank line, in a ruled box a pasted line of 20 or more `─`.
 - A Codex or Claude Code release that changes its prompt mark or box border, or never shows its cursor, makes the Rex route find no box: it fails safe, but no report is delivered by that route until this guide is updated. A release that stops hiding its cursor at a prompt is caught only by the border check and the `blocked` refusal, and so is a Rex release that places another sequence before the modes, which ends the leading run early so that a hide sequence behind it is not seen. Observed with Claude Code 2.1.354 and Codex 0.179.0.
 - A `blocked` record left behind (for example by an ended subagent) would refuse every Rex report from that parent until its status changes. That fails safe, and the `not-sent` message names the record's kind when it is `permission`, `question` or `auth`.
-- On Windows the cursor-hidden gate and the cursor position under ConPTY are unobserved. The Windows Rex route is written to rely on them, with the `blocked` refusal and the border check as the other guards.
+{{ if eq .chezmoi.os "windows" }}- The cursor position under ConPTY was observed only at an empty Claude Code input box and with a report typed into it. The cursor-hidden gate is unobserved here. The Rex route relies on both, with the `blocked` refusal and the border check as the other guards.{{ else }}- On Windows the cursor-hidden gate and the cursor position under ConPTY are unobserved. The Windows Rex route is written to rely on them, with the `blocked` refusal and the border check as the other guards.{{ end }}
 - Each finder read makes the Rex server hold the parent's whole formatted screen and scrollback (up to its 64 MiB limit) for about five minutes. A report makes at least five reads, and about fifteen at most.
 - The check after Enter can raise a false alarm. A transcript echo of the submitted report can itself be a row that starts with the prompt mark at column 0 (observed for Codex: echo rows like `› <message>`), so when a dialog replaces the box within the two seconds, the call can report `typed-not-submitted` although the report was submitted. The child then tells the human that the report may sit in the parent's input box, which costs a look and nothing else. It never reports `submitted` for a report that was not submitted.
 - The finder's snapshot temporary directory (mode 0700 under `TMPDIR`) holds the parent's whole formatted screen, any draft the human is typing included, while the finder runs. A `trap` removes it on a normal exit and on `HUP`, `INT` and `TERM`, but not after a `SIGKILL` of the call, which no trap can catch, so the directory and the screen it holds outlive such a call until it is removed or `TMPDIR` is cleared. The Windows finder keeps the snapshot in memory only.
@@ -1437,14 +1459,14 @@ New with the routes:
 
 New with [the lookup](#find-the-parent), which finds a parent that has restarted. Every other case that it cannot settle sends nothing and tells the human:
 
-- {{ if eq .chezmoi.os "windows" }}The lookup is written from macOS observations and was not run on Windows, the launch and report blocks that changed with it included.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
+- {{ if eq .chezmoi.os "windows" }}The lookup trusts Rex to name the program that the pane shows. When the pane's shell has started two of them, for example one in the background, and Rex names the wrong one, a report could be typed into the other session. How Rex chooses is not documented. A changed mise that starts programs in another way makes the lookup say `pane: no`, so nothing is typed.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
 - A restarted Codex parent that shows one of its subagents is accepted, so the report could be typed into that subagent's view. A parent that has not restarted has this risk too. Whether that view takes typing is unverified.
 - After `/fork`, `/side` or an in-session `/resume`, a restarted Codex parent is refused while its process still holds the other record file. In one run it let go of the files once it was back in the recorded conversation and the side chat was archived.{{ end }}
 - The recorded conversation can be resumed later, in another process, for another purpose. A child reports there once the recorded pane no longer shows the recorded process.
 - A Claude Code child's message reaches the conversation although the recorded pane shows a shell or an editor, or the parent is suspended. A suspended parent reads it when it continues.
 - When a parent has used `/clear` and then restarted, the children it launched before the `/clear` are refused, because their conversation runs nowhere.
 - The child transcribes the lookup from this guide on every report, as it does the finder.
-- The lookup relies on files that the hosts do not document. An update that changes their form stops reports after a restart. An update that keeps the form, but no longer keeps the id or the open file in step with the conversation, could send a report to another conversation of the same process. Observed with Claude Code 2.1.354{{ if ne .chezmoi.os "windows" }} and Codex 0.179.0{{ end }}.
+- The lookup relies on files that the hosts do not document. An update that changes their form stops reports after a restart. An update that keeps the form, but no longer keeps the id or the open file in step with the conversation, could send a report to another conversation of the same process. Observed with Claude Code {{ if eq .chezmoi.os "windows" }}2.1.357{{ else }}2.1.354 and Codex 0.179.0{{ end }}.
 
 ## Launch failure
 
@@ -1667,8 +1689,18 @@ Restarted parents, observed on macOS on 2026-12-24 with rex 1.0.1, Claude Code 2
 - Claude Code asked for permission for an earlier form of the lookup that used here-documents, also in auto mode, because it could not parse the command, and would have blocked an unattended child. Keep here-documents out of it.
 
 Observed on Windows with rex 1.0.1, PowerShell 7.6.6 and git 2.56.1, on 2026-12-23, without a live agent: a pane that `rex run` started from another pane had none of that pane's `REX_PARENT_BLOCK`, `REX_PARENT_PID` and `REX_SESSION_BRIEF` unless `--env` passed them, and `--env NAME=` gave the new pane a variable that was set and empty. `git worktree remove`, run while a PowerShell process had its working directory in that worktree, removed the files and the registration, failed with `Permission denied` and status 255 and left an empty directory; `git branch -D` then succeeded.
+{{- if eq .chezmoi.os "windows" }}
 
-Unverified until a run shows otherwise: the Windows commands, the `SendMessage` address form on Windows, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate and the cursor position under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
+Observed on Windows on 2026-12-24 with rex 1.0.1, PowerShell 7.6.6, mise 2026.12.6, Claude Code 2.1.357 and codex-cli 0.180.0, in throwaway panes:
+
+- A Claude Code parent launched a Claude Code child and a Codex child with this guide's blocks. After a restart it updated its record and cleaned up the Claude Code child, whose report arrived through `SendMessage`.
+- For a typed `claude`, Rex named the shim, with its path, as the pane's program and the shell as the pane's first process. For a `claude` started with `rex run`, or by the installed program's path, it named the process that Claude Code's file names. For a typed `mise exec -- claude` it named `mise.exe`. With the parent's conversation running below another session, it named the outer session's program.
+- Through the Rex route, a report reached a Claude Code parent that had not restarted, one that restarted through the shim and one that restarted by the program's path, each in its recorded pane, and ended with `outcome: submitted`. The input box read as empty before each.
+- With the conversation running elsewhere, the lookup said `pane: no` and nothing was typed when the recorded pane showed a shell, another conversation started through the shim or without it, or either kind of session with the conversation running below it.
+- A Codex child reached a Claude Code parent that had restarted through the shim. Its sandbox had first blocked the Rex socket, which printed the note about a closed pane. With Codex's configured `auto_review` approving the calls, the report arrived. `mise` was not found in that child's shell, while `rex` and `jq` were. A new Codex child first showed Codex's folder trust prompt.
+{{- end }}
+
+Unverified until a run shows otherwise: {{ if eq .chezmoi.os "windows" }}the start check, adding a pane to a shared tab, recovering a crowded tab, reading the state of a pull request, the removal of the root and a Codex parent on Windows{{ else }}the Windows commands, the `SendMessage` address form on Windows{{ end }}, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate{{ if ne .chezmoi.os "windows" }} and the cursor position{{ end }} under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
 
 Also unverified: a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
 

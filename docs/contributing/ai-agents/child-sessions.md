@@ -134,13 +134,14 @@ report from a shell or a stranger's session. Under
   it asks the human first.
 - Clean-up takes the parent's place from its current record and the child's from
   that child's launch record.
-- Windows has the Claude Code part, written from macOS observations and not run
-  there. A restarted Codex parent on Windows is refused.
+- Windows has the Claude Code part. It was written from macOS observations, and
+  has run there since, with the [shim rule](#shim-decision-of-2026-12-24) added. A
+  restarted Codex parent on Windows is refused.
 
 | Parent | Child | After a restart, macOS | After a restart, Windows |
 | --- | --- | --- | --- |
-| Claude Code | Claude Code | `SendMessage`, in any pane; the Rex route only in the recorded pane | Same, not run |
-| Claude Code | Codex | Rex route, in the recorded pane | Same, not run |
+| Claude Code | Claude Code | `SendMessage`, in any pane; the Rex route only in the recorded pane | Same |
+| Claude Code | Codex | Rex route, in the recorded pane | Same |
 | Codex, `--no-daemon` | Either | Rex route, in the recorded pane | Refused, the human is told |
 | Codex, shared daemon | Either | Refused, the human is told | Refused, the human is told |
 
@@ -160,6 +161,41 @@ Alternatives considered:
 
 The deployed guide's residual risks list what is new. A child launched before
 this change has no conversation id and behaves as before.
+
+### Shim decision of 2026-12-24
+
+On Windows a typed `claude` runs mise's shim, which starts `mise.exe`, which starts
+Claude Code. Rex names the shim as the pane's program and Claude Code's file names
+the last process, so the lookup never placed a restarted parent in its pane and the
+Rex route typed nothing. Under
+[the approved plan](https://github.com/axross/dotfiles/issues/161), the lookup on
+Windows also accepts that exact chain:
+
+- The found process, one `mise.exe` and the pane's program follow each other with
+  nothing in between. A shim holds no conversation and starts one program.
+- The pane's program runs from a directory named `shims`. Without this, a session
+  started without a shim that runs `mise.exe` itself would pass.
+- The shim is the pane's first process, or that process started it and is not Claude
+  Code. A session below the pane's shell therefore cannot pass, even if Rex named
+  its shim.
+- No process started later than its child, because Windows reuses process ids.
+- A failed or partial query refuses the report. A broken chain only gives
+  `pane: no`, so `SendMessage` still works.
+
+One dependency on Rex remains: which of two programs that the pane's own shell
+started it names. The deployed guide lists it as a residual risk.
+
+Alternatives considered:
+
+- Accept any descendant of the pane's program. A session can run another `claude`
+  below it, and the report would be typed into the outer one.
+- Rely on Rex alone to name the outer program. The pane's first process lets the
+  lookup check it.
+- Record the shim's process id at launch. A restart starts a new shim.
+
+A parent started some other way, such as a typed `mise exec -- claude`, still gets
+`pane: no`. macOS needs no such rule: there the pane's program and Claude Code's
+file named the same process in every session checked.
 
 ### Routing decisions of 2026-12-21
 
@@ -556,8 +592,8 @@ to hide its cursor or report `blocked` whenever its box does not take typing (a
 text field inside a dialog, the `/` and `@` menus and similar states were not
 checked), a draft whose first line is empty and is followed by a line that bounds
 the box, a TUI release that changes its prompt mark, border or cursor behaviour,
-a `blocked` record left behind, the cursor behaviour under ConPTY on Windows
-(unobserved), the screen held by the Rex server for each read, the finder being
+a `blocked` record left behind, the hidden cursor under ConPTY on Windows
+(unobserved; the cursor's position was observed at an empty input box), the screen held by the Rex server for each read, the finder being
 transcribed by the child on every report, and a permission prompt for each wait
 call in a manual-mode child.
 
@@ -723,9 +759,9 @@ in a TUI mode the run did not record; a status line or an agent panel below a
 Claude Code parent's input line can push it out of the last four lines; the
 input-box finder of 2026-12-23 replaced that check), and a
 Claude Code child in an untrusted repository first shows the folder trust
-prompt. The tracking issue's run state records the case list. The Windows
-round trip on `axpc` and the cases the deployed document lists as untested
-remain unverified.
+prompt. The tracking issue's run state records the case list. The cases
+the deployed document lists as untested remain unverified. The Windows round trip
+ran on `axpc` on 2026-12-24, as recorded below.
 
 Fullscreen children and parent, observed on `axmb` on 2026-12-21 with rex 1.0.1,
 Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
@@ -845,5 +881,24 @@ codex-cli 0.179.0, in throwaway sessions:
   after about two minutes without an answer. The lookup therefore has none.
 
 The deployed guide's observations list the live cases.
+
+Restarted parents on Windows, observed on `axpc` on 2026-12-24 with rex 1.0.1,
+PowerShell 7.6.6, mise 2026.12.6, Claude Code 2.1.357 and codex-cli 0.180.0, in
+throwaway panes. The evidence is in
+[#159](https://github.com/axross/dotfiles/issues/159#issuecomment-8042905919) and in
+[#161](https://github.com/axross/dotfiles/issues/161) and its pull request:
+
+- The messaging socket was a named pipe, `\\.\pipe\LOCAL\cc-msg-` and 32
+  hexadecimal digits, which does not name the process. `SendMessage` delivered to a
+  restarted parent.
+- The Rex route delivered to a Claude Code parent that restarted through the shim
+  and to one that restarted by the program's path. It typed nothing when the
+  conversation ran in another pane or below another session.
+- A Codex child's sandbox blocked the Rex socket, so its first lookup read the
+  parent's pane as closed. With the calls approved by the configured `auto_review`,
+  its report reached the restarted parent. `mise` was not found in that child's
+  shell, so a trust check there fails; why was not examined.
+- A new Codex child stopped at Codex's folder trust prompt in a repository that
+  Codex did not know.
 
 Back to [Development agents](./index.md).
