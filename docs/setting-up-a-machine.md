@@ -253,7 +253,7 @@ Check the Claude Code TUI with `/tui` in Claude Code, which prints the active
 renderer: fullscreen, inside Rex and outside it
 ([why](./claude-code-tui.md#why)).
 
-Start a new Claude session and verify both SessionStart hooks, mise-managed
+Start a new Claude session and verify the three SessionStart hooks, mise-managed
 commands, the status bar and pill of [the tui-panes mod](./claude-code-mod.md)
 and global skill discovery. A machine that applied an earlier version then
 [deletes the old status line script](./claude-code-mod.md#files-checks-and-the-old-status-line-script). Compare

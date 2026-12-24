@@ -23,6 +23,10 @@ The managed `~/.claude/settings.json` turns it on with four values:
 | `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-lists) that fill the tasks tab. |
 | `env.CLAUDE_CODE_ENABLE_TASKS` = `0` | Picks the kind of task tool for which Claude Code [draws no list of its own](#the-task-tools-and-claude-codes-own-lists). |
 
+A `SessionStart` hook in the same settings
+[asks Claude to keep the list](#why-a-hook-asks-for-the-list) that the tasks tab
+shows.
+
 The panel docks beside the transcript, and takes clicks, only in Claude Code's
 [fullscreen renderer](./claude-code-tui.md), which the same settings select. The
 mod draws for the terminal; other surfaces, such as the desktop app, keep Claude
@@ -305,6 +309,41 @@ two lists turned off:
 either kind of tool only to Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
 ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability),
 read 2026-12-23), and the tasks tab stays empty on a newer one.
+
+### Why a hook asks for the list
+
+Having the tool is not enough. `TodoWrite` is a deferred tool: Claude sees only
+its name until it loads it with `ToolSearch`. On `axmb`, 32 sessions of at least
+20 tool calls that had it made 8,519 tool calls and never used it. So the third
+`SessionStart` hook in the settings prints one line, which Claude Code adds to
+the session's context at startup and again after a resume, `/clear` or a
+compaction:
+
+```text
+For work with three or more steps, load TodoWrite with ToolSearch, write the steps before starting, and update it as each step starts and ends.
+```
+
+The instruction makes a list likely, not certain. A question or a job of one or
+two steps gets none. A `claude -p` run gets the instruction too, though it has no
+panel. The extra calls cost money: a six-file test job on Opus 5.6 cost $0.56 to
+$0.64 with the hook and $0.42 in one run without it.
+
+The other ways were tested on 2026-12-23 with Claude Code 2.1.354, Opus 5.6 and
+Sonnet 5.6, on small jobs of several steps
+([measurements](https://github.com/axross/dotfiles/issues/132#issuecomment-8013404781)):
+
+| Way | Runs that wrote a list |
+| --- | --- |
+| Environment variables only: either kind of task tool, or `ENABLE_TOOL_SEARCH=false`, which loads every tool at startup (Opus only) | 0 of 6 |
+| One bullet in `CLAUDE.md` | 1 of 4 |
+| A section of its own in `CLAUDE.md` | 4 of 5, with only one or two updates |
+| The hook | 5 of 5, with an update at each step |
+
+Claude Code's [hooks documentation](https://code.claude.com/docs/en/hooks)
+advises otherwise: `CLAUDE.md` for an instruction that never changes, and facts
+rather than orders in a hook's text, because Claude can take an order for a
+prompt injection and show it instead of following it. No test run did that. If
+the tasks tab stays empty again or Claude quotes the line, test the wording first.
 
 ## Colors
 
