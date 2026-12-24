@@ -339,7 +339,7 @@ They were `claude -p` runs without the user settings or the mod. In the
 
 | Way | Runs that wrote a list |
 | --- | --- |
-| Environment variables only, all runs on Opus: either kind of task tool, or `ENABLE_TOOL_SEARCH=false`, which loads every tool at startup | 0 of 6 |
+| Environment variables only, all runs on Opus: either kind of task tool, or `ENABLE_TOOL_SEARCH=false`, which loads every tool at startup, whose two runs stopped at the budget limit after writing the files | 0 of 6 |
 | One bullet in `CLAUDE.md` | 1 of 4 |
 | A section of its own in `CLAUDE.md` | 4 of 5, with only one or two `TodoWrite` calls |
 | The hook | 5 of 5, with an update at each step |
@@ -348,8 +348,9 @@ Claude Code's
 [hooks documentation](https://code.claude.com/docs/en/hooks#add-context-for-claude),
 read 2026-12-23, advises otherwise: `CLAUDE.md` for an instruction that never changes, and facts
 rather than orders in a hook's text, because Claude can take an order for a
-prompt injection and show it instead of following it. No reply in the hook's test
-runs quoted the line. If the tasks tab stays empty again or Claude quotes the
+prompt injection and show it instead of following it. No reply in the
+hook's `claude -p` test runs
+[quoted the line](https://github.com/axross/dotfiles/issues/132#issuecomment-8014538435). If the tasks tab stays empty again or Claude quotes the
 line, test the wording first.
 
 The line is not printed by the first hook, `session-start.sh`, because that script
@@ -448,8 +449,8 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 
 No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, the task list hook on
-native Windows, whether Claude keeps a task list after a resume, a fork or a
-compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
+native Windows, the task list in the docked panel and its counts in the pill, whether
+Claude keeps one after a resume, a fork or a compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
 the answers and whether Claude keeps a task list. Four rows are
 covered by tests alone: the notices of a failed agent, of a failed monitor and of
 a command stopped and reported after a resume, and an answer with a note.
