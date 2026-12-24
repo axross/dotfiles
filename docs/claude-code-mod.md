@@ -23,6 +23,10 @@ The managed `~/.claude/settings.json` turns it on with four values:
 | `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-lists) that fill the tasks tab. |
 | `env.CLAUDE_CODE_ENABLE_TASKS` = `0` | Picks the kind of task tool for which Claude Code [draws no list of its own](#the-task-tools-and-claude-codes-own-lists). |
 
+A `SessionStart` hook in the same settings
+[asks Claude to keep the list](#why-a-hook-asks-for-the-list) that the tasks tab
+shows.
+
 The panel docks beside the transcript, and takes clicks, only in Claude Code's
 [fullscreen renderer](./claude-code-tui.md), which the same settings select. The
 mod draws for the terminal; other surfaces, such as the desktop app, keep Claude
@@ -65,9 +69,20 @@ session time.
 
 ## The transcript
 
-Each prompt you type and each tool call has a rounded frame. Claude's replies and
-messages from agents have none and stay in full. [Task notices](#task-notices) and
-[answered questions](#answered-questions) have rows of their own.
+Each prompt you type and each tool call has a rounded frame. A prompt's frame is
+blue; a call's is grey, yellow while the call runs and red when it failed.
+Claude's replies and messages from agents have none and stay in full.
+[Task notices](#task-notices) and [answered questions](#answered-questions) have
+rows of their own.
+
+Claude Code can put pasted text between a `<pasted_content id="…">` line and its
+closing line. The mod leaves those two lines out of the drawn prompt, so a paste
+reads like typed text. A prompt that starts with a paste starts beside its `>`,
+and the blank line between typed text and a paste stays. Only a pair with the
+same `id` goes: an unpaired tag, a tag inside a line and tags with another `id`
+inside a paste stay. A paste that itself holds a closing line with its own `id`
+is paired too early, and tag lines then show. The tags are undocumented, so a
+Claude Code update can change them, and they then show.
 
 A tool call is one card with one line: a state mark, the kind, the target and
 the outcome. Calls are not grouped, so three reads give three cards.
@@ -306,6 +321,53 @@ either kind of tool only to Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier models
 ([Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability),
 read 2026-12-23), and the tasks tab stays empty on a newer one.
 
+### Why a hook asks for the list
+
+Having the tool is not enough. `TodoWrite` is a deferred tool: Claude sees only
+its name until it loads it with `ToolSearch`. On `axmb`, counted on 2026-12-23,
+32 sessions of at least 20 tool calls that had it made 8,519 tool calls and never
+used it. So the third `SessionStart` hook in the settings prints one line, which
+Claude Code adds to the session's context at startup and again after a resume, a
+fork, `/clear` or a compaction:
+
+```text
+For work with three or more steps, load TodoWrite with ToolSearch, write the steps before starting, and update it as each step starts and ends.
+```
+
+The instruction makes a list likely, not certain. It asks for none for a question
+or a job of one or two steps. A `claude -p` run gets the instruction too, though it has no
+panel. The extra calls cost money: a six-file test job on Opus 5.6 cost $0.56 to
+$0.64 with the hook and $0.42 in one run without it.
+
+The hook and the other ways were compared on 2026-12-23 with Claude Code 2.1.354,
+Opus 5.6 and Sonnet 5.6. Every run did the same six-file job, so the samples are
+small and of one kind
+([measurements](https://github.com/axross/dotfiles/issues/132#issuecomment-8013404781)
+and [their correction](https://github.com/axross/dotfiles/issues/132#issuecomment-8013628500)).
+They were `claude -p` runs without the user settings or the mod. In the
+`CLAUDE.md` and hook runs, a copy of the machine agreement and of
+`~/.claude/CLAUDE.md` was the test folder's own `CLAUDE.md`:
+
+| Way | Runs that wrote a list |
+| --- | --- |
+| Environment variables only, all runs on Opus: either kind of task tool, or `ENABLE_TOOL_SEARCH=false`, which loads every tool at startup, whose two runs stopped at the budget limit after writing the files | 0 of 6 |
+| One bullet in `CLAUDE.md` | 1 of 4 |
+| A section of its own in `CLAUDE.md` | 4 of 5, with only one or two `TodoWrite` calls |
+| The hook | 5 of 5, with an update at each step |
+
+Claude Code's
+[hooks documentation](https://code.claude.com/docs/en/hooks#add-context-for-claude),
+read 2026-12-23, advises otherwise: `CLAUDE.md` for an instruction that never changes, and facts
+rather than orders in a hook's text, because Claude can take an order for a
+prompt injection and show it instead of following it. No reply in the
+hook's `claude -p` test runs
+[quoted the line](https://github.com/axross/dotfiles/issues/132#issuecomment-8014538435). If the tasks tab stays empty again or Claude quotes the
+line, test the wording first.
+
+The line is not printed by the first hook, `session-start.sh`, because that script
+exits early when mise or Claude Code's environment file is missing, and the
+instruction would go with it.
+
 ## Colors
 
 There is one dark palette, drawn on the terminal's own background. Claude Code
@@ -397,8 +459,10 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 ## Not checked
 
 No check of the following is recorded here: the keys and taps from Rex on an
-iPhone, whether a link opens on the device that was tapped, and the Powerline
-glyphs, the task notices and the answers on `pbmb` and `axpc`. Four rows are
+iPhone, whether a link opens on the device that was tapped, the task list hook on
+native Windows, the task list in the docked panel and its counts in the pill, whether
+Claude keeps one after a resume, a fork or a compaction, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
+the answers and whether Claude keeps a task list. Four rows are
 covered by tests alone: the notices of a failed agent, of a failed monitor and of
 a command stopped and reported after a resume, and an answer with a note.
 When one is checked, record the result here with the machine, date and Claude
@@ -414,3 +478,7 @@ Checked on 2026-12-23:
   `stopped by user`. A command launched before `/clear` reports to the
   conversation after it, under the summary's title. A resumed session draws a
   dismissed question as before.
+- `axmb`, Claude Code 2.1.354, Sonnet 5.6, in a 42-column drawer: with the task
+  list hook, a job of five steps filled the tasks tab before its first step and
+  counted up as it went, from 1 to 3 and then to 5 of 5, also after `/clear`. A question and a job of two
+  steps left it empty, and Claude Code drew no list of its own.

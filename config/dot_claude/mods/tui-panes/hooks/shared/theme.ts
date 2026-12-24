@@ -23,6 +23,7 @@ export type Colors = {
   text: string
   muted: string
   line: string
+  promptFrame: string
   accent: string
   ok: string
   error: string
@@ -33,6 +34,7 @@ const BRIGHT: Colors = {
   text: PALETTE.text,
   muted: PALETTE.muted,
   line: PALETTE.line,
+  promptFrame: PALETTE.accent,
   accent: PALETTE.accent,
   ok: PALETTE.ok,
   error: PALETTE.error,
@@ -43,6 +45,7 @@ const DIMMED: Colors = {
   text: PALETTE.dimmedText,
   muted: PALETTE.dimmedText,
   line: PALETTE.dimmedLine,
+  promptFrame: PALETTE.dimmedLine,
   accent: PALETTE.dimmedText,
   ok: PALETTE.dimmedText,
   error: PALETTE.dimmedText,

@@ -12,6 +12,8 @@ type Terminal = Elements['terminal']
 
 const PROMPT_MARK = '> '
 const REPLY_MARK = '● '
+// the line Claude Code puts before a paste; the one after it repeats the id.
+const PASTE_OPENING = /^<pasted_content id="([^"]+)">$/
 
 function markColor(state: CardState, colors: Colors): string {
   if (state === 'done') return colors.ok
@@ -116,6 +118,22 @@ export function drawCard(
   )
 }
 
+function withoutPasteTags(text: string): string {
+  const lines = text.split('\n')
+  const dropped = new Set<number>()
+  for (let at = 0; at < lines.length; at += 1) {
+    const id = PASTE_OPENING.exec(lines[at] ?? '')?.[1]
+    const end = id === undefined ? -1 : lines.indexOf(`</pasted_content id="${id}">`, at + 1)
+    if (end === -1) continue
+    // Claude Code starts a prompt that begins with a paste with blank lines.
+    const isAtStart = lines.slice(0, at).every(line => line.trim() === '')
+    if (isAtStart) for (let above = 0; above < at; above += 1) dropped.add(above)
+    dropped.add(at).add(end)
+    at = end
+  }
+  return lines.filter((_, index) => !dropped.has(index)).join('\n')
+}
+
 export function drawPrompt(
   { Box, Text }: Pick<Terminal, 'Box' | 'Text'>,
   prompt: string,
@@ -123,10 +141,16 @@ export function drawPrompt(
   colors: Colors,
 ): RenderElement {
   return (
-    <Box marginTop={1} width={width} borderStyle="round" borderColor={colors.line} paddingX={1}>
+    <Box
+      marginTop={1}
+      width={width}
+      borderStyle="round"
+      borderColor={colors.promptFrame}
+      paddingX={1}
+    >
       <Text color={colors.accent}>{PROMPT_MARK}</Text>
       <Box width={width - FRAME_CELLS - cellWidth(PROMPT_MARK)}>
-        <Text color={colors.text}>{clean(prompt).trimEnd()}</Text>
+        <Text color={colors.text}>{withoutPasteTags(clean(prompt)).trimEnd()}</Text>
       </Box>
     </Box>
   )
