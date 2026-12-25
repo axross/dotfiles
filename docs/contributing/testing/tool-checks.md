@@ -240,6 +240,7 @@ echo '--- a file that cannot be read'; chmod 000 "$prefs"; start; chmod 600 "$pr
 echo '--- old login service'; : > "$service"; start; rm "$service"
 echo '--- paused'; : > "$stand/.simlock/paused"; start; rm "$stand/.simlock/paused"
 echo '--- SSH session'; start SSH_CONNECTION=1
+echo '--- no Node'; chmod -x "$tools/node/latest/bin/node"; start; chmod +x "$tools/node/latest/bin/node"
 echo '--- success'; start
 ```
 

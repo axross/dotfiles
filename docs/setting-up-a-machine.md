@@ -97,7 +97,8 @@ Inspect `managed` before applying. Compare its file list with the
 already contains a Git checkout, check its origin and revision.
 
 On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
-before applying.
+before applying. They need Xcode and the agents' terminal app, so install both
+first.
 
 Check `diff` for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.

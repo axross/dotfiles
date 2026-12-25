@@ -63,7 +63,8 @@ starts nothing:
 3. Refuses in an SSH session, where Simlock cannot turn the clipboard sync off.
 4. Refuses if it cannot read DeviceHub's preference file within 10 seconds. If the
    file does not exist, open DeviceHub once.
-5. Starts Simlock from your home folder with a fixed set of variables. Nothing
+5. Refuses if mise's Node or Simlock is not installed.
+6. Starts Simlock from your home folder with a fixed set of variables. Nothing
    else from the calling session, such as a project's variables or secrets,
    reaches Simlock.
 
@@ -167,7 +168,9 @@ Stop before the apply if any of the following checks fails:
 
 ### Check DeviceHub and Simulator.app
 
-Do these two checks before you set up or switch a Mac.
+Do these two checks before you set up or switch a Mac. They need Xcode, which
+brings DeviceHub, and the terminal app that the agents run in. On a new Mac,
+install both first.
 
 **DeviceHub's settings.** Open DeviceHub once if it was never opened, because its
 settings file does not exist before that. Then, in the terminal app that the
@@ -285,8 +288,8 @@ current time in the same form, milliseconds since 1970. Note that number at each
 check: a match with a larger `timestamp` than your last note is newer.
 
 On a clipboard warning, or a match that is newer than your last check, delete the
-iOS copies and prepare them again when no session uses or waits for a device. The
-first command removes every prepared iOS copy and cancels waiting requests on
+iOS copies and prepare them again when no session uses or waits for a device. This
+command removes every prepared iOS copy and cancels waiting requests on
 both platforms:
 
 ```sh
@@ -371,7 +374,7 @@ On a Mac that ran the old service, do the following:
    line of the second command must say `No such file or directory`:
 
    ```sh
-   rm ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
+   rm -f ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
    ls -ld ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
    ```
 
@@ -383,6 +386,10 @@ On a Mac that ran the old service, do the following:
    rm ~/.simlock/paused &&
      ~/.config/simlock/start.sh
    ```
+
+   If `simlock doctor` now shows no `Unavailable [ios]` line, the old device set
+   is already empty. Then skip step 6, and also step 7 if the three iOS models
+   were already prepared in Xcode's set.
 
 6. Delete the old prepared iOS copies. This removes every prepared iOS copy and
    cancels waiting requests on both platforms. The command asks for confirmation;

@@ -93,8 +93,8 @@ This runs the guide's Maestro block with stand-ins for `maestro` and
 `agent-device`, so it uses no device. Run it from the repository root:
 
 ```bash
-stand=$(mktemp -d)
-printf '#!/bin/sh\nsleep 600 &\nwait\n' > "$stand/maestro"
+stand=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-maestro.XXXXXXXX") && printf 'Scratch directory: %s\n' "$stand"
+printf '#!/bin/sh\nsleep 597 &\nwait\n' > "$stand/maestro"
 printf '#!/bin/sh\n[ ! -e "$0.fail" ]\n' > "$stand/agent-device"
 chmod +x "$stand/maestro" "$stand/agent-device"
 awk '/^ *```bash$/{b="";f=1;next} /^ *```$/{if(f&&b~/flow=\$!/)printf "%s",b;f=0} f{b=b $0 "\n"}' \
@@ -103,12 +103,13 @@ PATH="$stand:$PATH" bash "$stand/block.sh"
 PATH="$stand:$PATH" zsh -f "$stand/block.sh"
 touch "$stand/agent-device.fail"
 PATH="$stand:$PATH" bash "$stand/block.sh"
-pgrep -fl "$stand/maestro"
+pgrep -fl 'sleep 597'
 ```
 
-The first two runs print `stopping Maestro: it still ran after 14 waits`, and the
+The first two runs print `stopping Maestro: it still ran after the last wait`, and the
 third prints `stopping Maestro: a wait failed`. Each ends with `maestro exit 137`,
-and the last command prints nothing. Then
+and the last command prints nothing. If it prints a process, the block left
+Maestro's child running: end that process, and fix the block. Then
 [remove the scratch directory](./verification-commands.md#remove-a-scratch-directory).
 
 ## Restore and verify mobile devices

@@ -298,7 +298,7 @@ Do the following:
    export AGENT_DEVICE_SESSION=YOUR_NAME
    MAESTRO_CLI_NO_ANALYTICS=1 maestro --device IDENTIFIER test FLOW &
    flow=$!
-   why='it still ran after 14 waits'
+   why='it still ran after the last wait'
    for i in {1..14}; do
      kill -0 "$flow" 2>/dev/null || break
      agent-device wait 60000 || { why='a wait failed'; break; }
