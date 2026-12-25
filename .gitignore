@@ -1,6 +1,15 @@
 config/universal/agents/skills/
-config/dot_agents/skills/
-config/dot_claude/skills/
+# Of the global skill directories, only the pm command and its Claude Code
+# link are tracked. Every other body or link there stays ignored.
+config/dot_agents/skills/*
+!config/dot_agents/skills/pm/
+config/dot_agents/skills/pm/*
+!config/dot_agents/skills/pm/SKILL.md
+!config/dot_agents/skills/pm/agents/
+config/dot_agents/skills/pm/agents/*
+!config/dot_agents/skills/pm/agents/openai.yaml
+config/dot_claude/skills/*
+!config/dot_claude/skills/symlink_pm
 # .claude/settings.local.json holds a contributor's own overrides and stays out
 # of version control (see docs/contributing/ai-agents/sessions.md).
 /.claude/settings.local.json

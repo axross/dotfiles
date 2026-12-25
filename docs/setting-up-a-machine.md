@@ -97,13 +97,16 @@ Inspect `managed` before applying. Compare its file list with the
 already contains a Git checkout, check its origin and revision.
 
 On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
+before applying. On `axmb`, also do
+[the `pm` command's path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb)
 before applying.
 
 Check `diff` for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.
 If the selected machine is wrong, run `chezmoi init --prompt`, inspect the new
 diff and confirm the identity before applying. Global skill installations are
-managed separately through explicit CLI commands.
+managed separately through explicit CLI commands. The one exception is the `pm`
+command on `axmb`, which the apply itself deploys.
 
 ## Install tools and global skills
 

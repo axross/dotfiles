@@ -124,6 +124,8 @@ After that check, ask the maintainer one question for the merge. It names:
 - the machines where Codex must be stopped first;
 - for a Mac whose apply first places Simlock's service file, that the next login
   or restart loads that service;
+- when the apply first places the `pm` command on `axmb`, that it installs `pm`
+  there;
 - as separate requests, which of installing Simlock's tool, loading, reloading or
   restarting its service and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
@@ -439,7 +441,10 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. Before the apply that first places
+   it until its owner reconciles the conflict. On `axmb`, before the apply that
+   first places the `pm` command, do
+   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+   and stop on any result but `clear`. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -878,7 +883,9 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. With writers still paused, note
+there says. On `axmb`, when this apply first places the `pm` command, do
+[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+too. With writers still paused, note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
 global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
@@ -947,6 +954,9 @@ maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
+On `axmb`, when this apply first places the `pm` command, do
+[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+now too.
 Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply, or [the
 switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks

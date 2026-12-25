@@ -8,7 +8,9 @@ description: "Refresh the locked project set, handle upstream renames, verify lo
 
 The [project skill conventions](./skill-conventions.md) describe the canonical
 installation, host links, and how to resolve local deviations. [Skill sets](./skill-sets.md)
-says which skills each set holds, including the four in both. The machine owner,
+says which skills each set holds, including the four in both. The `pm` command
+that [dotfiles owns](./skill-sets.md#the-command-dotfiles-owns) is in neither
+set, so no procedure here installs, updates, switches or removes it. The machine owner,
 or an authorized agent, runs global commands from home or the checkout.
 Run every project-scope add, update and remove from this repository's checkout
 so the CLI updates this project's bodies and lockfile. Authenticate Git to the

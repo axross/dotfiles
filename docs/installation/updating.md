@@ -8,6 +8,9 @@ description: Update Homebrew and WinGet packages, mise tools and global skills w
 
 The machine owner chooses when to update installed packages. Inspect and apply
 new configuration first. Chezmoi applies files without upgrading software.
+On `axmb`, when that apply first places the `pm` command, do
+[its path checks](./install-command.md#check-the-pm-command-paths-on-axmb)
+before it.
 
 On macOS, update entries from the home Brewfile:
 
