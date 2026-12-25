@@ -40,11 +40,12 @@ have shown that read.
 
 Every round named above ran without subagents. No live round with the plugin's
 subagents is recorded here. What this page says about their behavior comes from
-local trials on 2026-12-24 with Claude Code 2.1.358 on macOS, which could not
-post, and from reading the sources that it links. A local run through the Agent
-SDK, package 0.3.358 with Claude Code 2.1.358, showed a subagent receiving its
-prompt when the flag is passed as an extra argument, and the main session not
-receiving it.
+local trials on macOS, which could not post, and from reading the sources that
+it links. The trials ran on 2026-12-24 with Claude Code 2.1.358 and on
+2026-12-25 with 2.1.345. A local run through the Agent SDK, with the locked
+Action's versions, 0.3.337 and Claude Code 2.1.345, showed a subagent receiving
+its prompt when the flag is passed as an extra argument, and the main session
+not receiving it.
 
 ## Workflow request and identity checks
 
