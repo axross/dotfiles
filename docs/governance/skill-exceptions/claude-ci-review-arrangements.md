@@ -175,9 +175,8 @@ None of the arrangements above is widened or narrowed:
 - Subagents have no tool here that the main session lacks, so the author still runs
   the hash check.
 
-The locked Action does not move with this reassessment. The model of the round
-needs a later Claude Code, and the move to it calls for another reassessment,
-after [the adapter's update procedure](../../operations/ci/claude-review-adapter.md#reading-an-action-update).
+The locked Action does not move with this reassessment, because the Claude Code
+that it installs [runs the model of the round](../../operations/ci/claude-review-adapter.md#subagents-and-models).
 The reassessment takes effect only when the maintainer merges the pull request
 implementing that plan. Only local trials, which could not post, have run a
 round with subagents.

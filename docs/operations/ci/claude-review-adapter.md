@@ -312,10 +312,14 @@ In one of the first 28 trial rounds with subagents, the main session started the
 in the background and gave a short first result while it waited, so such a round
 would have posted nothing. All nine rounds with the variable set gave one result.
 
-The model needs Claude Code 2.1.354 or later, as
 [Claude Code's model documentation](https://code.claude.com/docs/en/model-config)
-asks. The [locked commit of the Action](#reading-an-action-update) sets the
-version that a round runs.
+asks for Claude Code 2.1.354 or later with this model. The
+[locked commit of the Action](#reading-an-action-update) installs 2.1.345, which
+runs it too. In two local rounds on 2026-12-25 with 2.1.345, every response came
+from `claude-sonnet-5-6`, the plugin's agents ran, and Claude Code only logged
+`unrecognized_model`. The full model name matters there: the `sonnet` alias of
+2.1.345 is Sonnet 5.5. That version also gave a subagent its prompt and refused a
+fork.
 
 The job's 30-minute limit bounds a round's cost. `--max-turns` counts the turns
 of the main session, not those of subagents. No dollar limit is set, because
@@ -525,8 +529,8 @@ Recheck also what the steps around the Action depend on:
   `subagent_type`, and the models that it ran on from `resolvedModel` and
   `modelsUsed` of the call's `tool_use_result`.
 - What the Action copies into `.claude-pr/`
-- The Claude Code version that it installs, which
-  [the model](#subagents-and-models) needs to be 2.1.354 or later
+- That the Claude Code version that it installs still runs
+  [the model](#subagents-and-models)
 - That it still passes `--append-subagent-system-prompt` and the step's
   environment to Claude Code, and still stops at the first result
 
