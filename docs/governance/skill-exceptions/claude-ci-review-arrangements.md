@@ -172,7 +172,7 @@ None of the arrangements above is widened or narrowed:
   read.
 - Subagents read the same prepared diffs and follow the same rule on the target
   checkout's copy.
-- Subagents get no tool that the main session lacks, so the author still runs
+- Subagents have no tool here that the main session lacks, so the author still runs
   the hash check.
 
 The locked Action does not move with this reassessment. The model of the round

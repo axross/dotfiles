@@ -41,12 +41,12 @@ a credential could publish or use it outside the intended review.
 
 The main session can start subagents, so that the plugin keeps
 [its division of work](../../operations/ci/claude-review-adapter.md#subagents-and-models).
-A subagent gets no tool that the main session lacks, and no token is wider for
-it. Its permissions are not wider either, unless an agent definition in the
-checkout sets a
+No token is wider for a subagent. Its tools and permissions are not wider either,
+unless an agent definition in the checkout sets `mcpServers`, which can add
+servers, or a
 [`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes),
 which can apply under the `default` mode of the main session. No definition here
-sets one. More agents now read untrusted pull request text and hold the
+sets either. More agents now read untrusted pull request text and hold the
 comment tools. No tool rule stops a subagent from posting. Only its prompt does,
 as only the prompt keeps the main session to the reviewed pull request.
 

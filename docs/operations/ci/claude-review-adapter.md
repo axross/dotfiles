@@ -341,8 +341,9 @@ main session is told to post.
 
 The intended shell set is `gh pr view`, `gh pr diff` and `gh pr comment`.
 The allowlist also names `Read`, `Grep`, `Glob`, `Task`, `Agent` and the
-inline-comment tool. Subagents work under the same tool rules, and get no tool
-that the main session lacks.
+inline-comment tool. Subagents work under the same tool rules. With the
+[agent definitions](#the-review-settings-file) here, they get no tool that the
+main session lacks.
 The system prompts name the [two diffs](#prepared-diffs), outside the
 workspace. Claude Code's permission documentation says that a
 [bare tool name](https://code.claude.com/docs/en/permissions#allow-a-file-tool-outside-the-working-directories)
@@ -376,8 +377,9 @@ that widen trusted settings, agent definitions or command permissions reopen the
 
 A definition in `.claude/agents/` can be started as a subagent. Its
 [`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes)
-can apply although the main session runs in `default`, as that documentation read
-on 2026-12-24. No definition here sets one.
+can apply although the main session runs in `default`, and its `mcpServers` can
+add servers that the main session lacks, as that documentation read on
+2026-12-24. No definition here sets either.
 
 ## What the reviewer is told
 
