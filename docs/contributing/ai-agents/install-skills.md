@@ -934,15 +934,9 @@ On `axpc`, take these steps with the printed path in place of `PRINTED_PATH`.
 
 ### Resume an interrupted switch
 
-Before choosing the first unfinished step, reconcile every settings write
-recorded as started against its original saved output and native-access
-evidence, as [Resume after a stop](../post-merge-application.md#resume-after-a-stop)
-requires. A matching fresh render or an apparently completed switch cannot
-replace missing checks. If the original evidence is missing or fails, keep the
-machine pending for the maintainer's recovery decision. Do not reapply or
-declare the switch complete. Once prior writes are reconciled, inspect the
-installed skills and applied files and continue at the first unfinished step.
-Prepare new review and comparison evidence only for writes still to be done.
+First reconcile started settings writes under
+[Resume after a stop](../post-merge-application.md#resume-after-a-stop).
+Inspect the installed skills and applied files to find the first unfinished step.
 Repeat step 5 on every resume unless run state records it as finished after
 its apply, because nothing else shows that it stopped halfway.
 

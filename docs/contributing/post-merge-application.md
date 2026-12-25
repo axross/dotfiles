@@ -161,9 +161,11 @@ needs a new one. Record the commit, the machines and the evidence in run state.
 
 Decide each machine's Codex case from the commits it would receive, in the
 run's checkout. The case controls drift and preview checks, with no shutdown
-requirement. `MACHINE_COMMIT` is the commit the
-machine's checkout holds or, when it already holds the merged change, the commit
-before that change:
+requirement. `MACHINE_COMMIT` is the machine's actual pre-update checkout
+commit, recorded before applying this update. Keep that value across
+interruption and resumption, including when intervening confirmed commits
+precede the merged change. Do not substitute the merge's parent or the
+already-updated `HEAD` when choosing the case:
 
 ```sh
 git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config'
@@ -190,7 +192,8 @@ machine's Codex case, decided in [Confirm before applying](#confirm-before-apply
   It checks Codex drift before the update and calls the update steps in its own
   order. Private snapshots are needed only before a settings write.
 
-Before settings checks, define the state functions linked from
+Before settings checks, open [one persistent native shell](#keep-one-persistent-native-shell-for-settings)
+on the confirmed machine. In that shell, define the state functions linked from
 [Hold each settings review against its input](#hold-each-settings-review-against-its-input)
 and, on Windows, [the safe command function](#run-settings-commands-safely).
 Inspection alone creates no content backup.
@@ -201,9 +204,6 @@ machine's lockfile or the checkout already holds the commit. Steps 1 and 2 of
 [Switch the global skills with the
 change](#switch-the-global-skills-with-the-change) say how, and what each result
 leads to.
-
-On a machine other than the run's own, also follow
-[Apply on another machine through Rex](#apply-on-another-machine-through-rex).
 
 These rules apply to every command:
 
@@ -285,10 +285,53 @@ function Invoke-OnOtherTargets([string[]]$Command) {
 }
 ```
 
+### Keep one persistent native shell for settings
+
+On the run's own machine, use a dedicated native shell that the host can
+keep open across calls and questions. If the shell tool starts a new process
+per call, use a named Rex session locally too. Always use Rex on another
+machine. Stop if no persistent shell is available.
+
+For Rex, follow
+[Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) and the installed
+`rex` skill for creation, inspection and recovery. Name its session, initial
+tab and pane for this application. On the run's own machine, use
+`rex new 'NAME' --window 'WINDOW_NAME' --json`; on another, use the same command
+with `-S HOST_LABEL`.
+
+In Rex, retain the returned full session, window and block IDs privately. Inspect their
+membership and purpose before sending commands. Every pane input, read or
+interrupt uses both `-s SESSION_ID` and `-b BLOCK_ID`, with `-S HOST_LABEL`
+for another machine. Never infer the target from `REX_BLOCK`, `rex whoami`
+or the focused pane.
+
+Set that shell to the verified managed checkout. Recheck its machine name,
+checkout identity, branch and commit using
+[the entry checks](#find-the-machines-the-run-can-apply). Stop on a mismatch.
+Opening this shell does not relax the driver's branch-switch limits. Keep one
+executor for the machine's apply and avoid competing applications or deliberate
+settings edits.
+
+Define the state functions, command wrappers and every retained variable in
+this same shell. Run the native commands there for every later step.
+Keep it alive across other tool calls and human questions. Do not echo setting
+values, captured state or private copies when reading terminal output. If the
+shell or its identity is lost, stop and renew the affected review and consent.
+Reconcile started writes under [Resume after a stop](#resume-after-a-stop).
+
+Close the dedicated shell after the operation, a stop or a recorded handoff.
+In Rex, record the resources created for cleanup and close only that session with
+`rex session kill SESSION_ID`, adding `-S HOST_LABEL` on another machine.
+Keep the shell open while a required settings question remains pending. Close
+no pre-existing session, tab or pane, and preserve recovery copies under the
+settings procedure.
+
 ### Apply on another machine through Rex
 
-A run reaches another machine only through a Rex session on that host, for the
-read-only check and for the confirmed apply.
+A run reaches another machine only through Rex. The following short-lived session
+serves the read-only reachability check before confirmation. For a confirmed
+apply, use [the dedicated persistent shell](#keep-one-persistent-native-shell-for-settings)
+throughout the operation. For the initial read-only check, follow these steps:
 
 1. Open a session on the host with `rex -S HOST_LABEL new NAME --json`, and name it as
    [Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) sets out
@@ -298,9 +341,10 @@ read-only check and for the confirmed apply.
 2. Run `chezmoi data --format json | jq -r .machine` there first. It MUST print
    the expected machine. If it prints anything else, stop on that machine and
    close the session.
-3. Run the machine's native commands, one at a time.
+3. Run only the machine's read-only native entry checks, one at a time, using
+   explicit `-s SESSION_ID` and `-b BLOCK_ID` targets for pane operations.
 4. Stop at a command that waits for input. Interrupt it with
-   `rex -S HOST_LABEL send-key -b BLOCK_ID ctrl+c` and type no answer.
+   `rex -S HOST_LABEL send-key -s SESSION_ID -b BLOCK_ID ctrl+c` and type no answer.
 5. Close the session the run opened, also after a stop:
    `rex -S HOST_LABEL session kill SESSION_ID`. Close no other session.
 
@@ -639,7 +683,10 @@ be relied on later, select the settings target and define
 `agent_settings_state` or `Get-AgentSettingsState` from
 [the common procedure](../installation/install-command.md#back-up-settings-before-writing).
 Defining those functions and retaining their hash and access results needs no
-content backup. Keep the shell alive and the results private.
+content backup. Run every capture and comparison in
+[the dedicated native shell](#keep-one-persistent-native-shell-for-settings),
+including on the run's own machine. Keep the same shell across questions and
+other tool calls, and keep all results private.
 
 For Codex on macOS, capture the state before the preview.
 
@@ -767,8 +814,13 @@ on that target, keeping errors private. On Windows call
 require exit 0 and inspect only its returned status names.
 
 Stop on an error, an unexplained target, an edit in the first column or an
-existing unmanaged target. The confirmed commits must explain every proposed
-change. Review their public source diff instead of printing a home-file diff.
+existing unmanaged target. If the checkout already holds the confirmed commit
+and Claude settings would change without a proven pre-update drift check for
+this update, stop before writes, keep the machine pending and hand the private
+preview to the maintainer. Even a single ` M` can include older unapplied
+changes. The confirmed commits must explain every
+proposed change. Review their public source diff instead of printing a
+home-file diff.
 After the check, compare input state again. With no proposed change, leave
 the file alone and retain the reviewed state through the final checks.
 Otherwise [apply and verify the selected settings file](#apply-and-verify-a-settings-file).
@@ -867,12 +919,23 @@ complete. Retain earlier copies for recovery.
 A skill switch also follows [Resume an interrupted switch](./ai-agents/install-skills.md#resume-an-interrupted-switch).
 Its accepted partial lockfile does not waive settings reconciliation.
 
-Once prior writes are reconciled, confirm the checkout is clean on `main` at
-the confirmed commit. Finish any outstanding initialization and repeat step 5
-of [Update the managed checkout](#update-the-managed-checkout). For settings
-still to be written, capture a new review and any consent it requires, then
-prepare new comparison evidence. Continue at the first unfinished operation
-in the machine's Codex case.
+Recover the actual recorded pre-update `MACHINE_COMMIT`, the confirmed commit
+and the listed intervening commits before choosing the Codex case. Use that
+original range even when the checkout is now updated. If the update has not
+started, verify the original commit against the confirmed checkout instead.
+If the range cannot be established, stop and hand the private review to the
+maintainer.
+
+Once prior writes are reconciled, inspect the checkout's current branch,
+status and commit. If the update has not happened, return to the first
+unfinished step of [Update the managed checkout](#update-the-managed-checkout),
+with fresh checks and any renewed confirmation its rules require. Do not
+require the confirmed commit to be checked out before that update. If the
+checkout already holds it, finish outstanding initialization and repeat step 5,
+including the Claude pre-update-evidence stop. For settings still to be
+written, capture a new review and any consent it requires, then prepare new
+comparison evidence. Continue at the first unfinished operation in the
+machine's Codex case.
 
 ### Release the mise trust and versions a run recorded
 
