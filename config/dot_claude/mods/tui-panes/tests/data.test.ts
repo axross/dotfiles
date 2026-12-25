@@ -516,6 +516,7 @@ describe('compactions', () => {
 
   for (const source of ['clear', 'resume', 'fork'] as const) {
     test(`are the new conversation's after a ${source} while the old transcript is read`, async ($, on) => {
+      on('turn.complete', () => ({ text: '' }))
       on('classic.SessionStart', () => ({}))
       const old = boundary('a') + boundary('b') + boundary('c')
       const self = host(on, { files: { '/t/session.jsonl': old, '/t/next.jsonl': boundary('d') } })
@@ -528,6 +529,9 @@ describe('compactions', () => {
       await $.classic.SessionStart({ source })
       await self.clock.settle()
       await self.clock.advance(100)
+      expect(await session($, self)).toContain('compacted ×1')
+      await turnEnd($)
+      await self.clock.settle()
       expect(await session($, self)).toContain('compacted ×1')
     })
   }
