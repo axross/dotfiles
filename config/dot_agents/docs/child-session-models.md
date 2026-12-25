@@ -28,11 +28,11 @@ Judge the tier as [Task models](./task-models.md#choose-a-tier) sets out. At a
 launch:
 
 - The starting session says the kind, tier, model and reason in one line.
-- When the human names only part of the host, model and effort, the starting
-  session takes the rest from the cell of the tier's row that matches the named
-  host and model: the First choice, or else the Fallback, which is then not a
-  fallback. When no cell matches, as with Codex for a High task, it asks the
-  human. A named effort replaces that cell's effort.
+- When the human names a host or model, the starting session takes the remaining
+  values from the matching cell of the tier's row, preserving any named effort.
+  When no cell matches, as with Codex for a High task, it asks the human.
+  When only an effort is named, it selects the provider below and uses that
+  provider's tier-row model with the named effort.
 
 ## Select a provider
 

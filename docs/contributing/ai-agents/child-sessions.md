@@ -95,17 +95,12 @@ receive the command and guides; the Macs also receive the executable wrapper
 `~/.local/bin/agent-quota`.
 
 The policy spends remaining weekly headroom on work without changing a task's
-tier. It excludes applicable exhausted short, weekly or model allowances before
-comparing usable plans, prefers confirmed availability over unknown, and asks
-when no candidate is confirmed usable. For two usable weekly plans the score
-is `(remaining percentage - percentage of the 168-hour cycle left) × capacity units`.
-The score gap divided by the larger weight must exceed five points to change
-the ordinary tier order. An exact five-point gap keeps the default. Either
-unknown weight makes both weights equal; a confirmed nonweekly plan uses the
-ordinary order after availability checks. Missing data proves no nonweekly
-account. Thus 30% with one day left beats 60% with five days left at equal
-weights, and at 50% remaining with 40% of the cycle left a ten-unit plan beats
-a one-unit plan in either provider order.
+tier. Capacity and reset time matter: 30% with one day left beats 60% with five
+days left at equal weights, and at 50% remaining with 40% of the cycle left a
+ten-unit plan beats a one-unit plan in either provider order. The deployed
+[selection procedure](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the formula, tolerance, availability checks and handling of unknown or
+nonweekly plans.
 
 The capacity basis adopted on 2026-12-25 is one monthly USD 20 personal plan
 per unit. Published weekly ratios to the provider's base take precedence over
@@ -145,15 +140,14 @@ identifiable account details, conversations or raw responses; none of these
 are printed. Each provider probe is bounded to 10 seconds and 2 MiB. There is
 no monitoring daemon, cross-machine synchronization or new dependency.
 
-Recovery is symmetric: a confirmed missing CLI, missing or inaccessible model,
-sign-in failure or usage limit permits the other eligible, untried provider
-once, in either direction. After any attempted launch, the existing Rex
-identity, all-session absence and loss-free cleanup checks must finish before
-replacement. Uncertain startup, failed cleanup, a conflicting human pin, or no
-usable untried alternative preserves work and asks. Partial human choices
-remain intact, including effort-only choices. High remains Claude Code only;
-Ultra still requires confirmation before every launch. User-started sessions,
-subagent selection, task splitting and live migration are outside this change.
+Recovery works in either provider direction so that the initial capacity
+choice does not prevent using an available alternative. The deployed
+[fallback procedure](../../../config/dot_agents/docs/child-session-models.md#fall-back)
+owns eligibility, attempt limits and pins; the
+[Rex failure steps](../../../config/dot_agents/docs/rex.md.tmpl#launch-failure)
+preserve the existing identity, absence and loss-free cleanup safeguards.
+User-started sessions, subagent selection, task splitting and live migration
+are outside this change.
 
 ### Report route decisions of 2026-12-23
 
