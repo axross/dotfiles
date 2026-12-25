@@ -97,9 +97,11 @@ following order:
    simlock doctor
    ```
 
-   If it names `devicehub-clipboard-sync` or `simulator-app-clipboard-sync`, the
-   Mac clipboard can reach the device. Install nothing, run `agent-device close`
-   and report the warning.
+   It exits 0 also when it warns, so read what it prints. If it names
+   `devicehub-clipboard-sync` or `simulator-app-clipboard-sync`, the Mac
+   clipboard can reach the device. Install nothing, run `agent-device close` and
+   report the warning. Do the same when the command itself fails, because then
+   nothing checked the clipboard, and report the error.
 
 6. Install and launch the app, then run one focused check. Run `open APP_ID`
    only while you hold the device; otherwise it can ask for another one:
@@ -287,23 +289,32 @@ Do the following:
    other failure, stop and report.
 3. Run the flow. Maestro's actions do not renew your lease, which ends about 5
    minutes after your last `agent-device` command, so this block waits beside
-   Maestro until Maestro ends:
+   Maestro until Maestro ends, for at most 14 waits of a minute:
 
    ```bash
    export AGENT_DEVICE_SESSION=YOUR_NAME
    MAESTRO_CLI_NO_ANALYTICS=1 maestro --device IDENTIFIER test FLOW &
    flow=$!
-   while kill -0 "$flow" 2>/dev/null; do
-     agent-device wait 60000 || { echo 'wait failed'; kill "$flow"; break; }
+   why='it still ran after 14 waits'
+   for i in {1..14}; do
+     kill -0 "$flow" 2>/dev/null || break
+     agent-device wait 60000 || { why='a wait failed'; break; }
    done
+   if kill -0 "$flow" 2>/dev/null; then
+     echo "stopping Maestro: $why"
+     kill -KILL "$flow" $(pgrep -P "$flow")
+   fi
    wait "$flow"
    echo "maestro exit $?"
    ```
 
    In Claude Code, run the block as a background command (`run_in_background`), so
    that Maestro and the waits both run in the background: a foreground command
-   there ends after at most 10 minutes. If a wait fails, the block stops Maestro;
-   report that.
+   there ends after at most 10 minutes. A subagent's background command can stop
+   when the subagent returns, so a subagent does not return before the block has
+   ended and it has run `agent-device close`. If the block prints
+   `stopping Maestro`, it stopped a flow that had not ended: report that line,
+   then close as in step 4.
 4. Give the device back after the block ends, because `close` fails while a wait
    runs. When Maestro ends early, the last wait delays `close` by at most a
    minute:
