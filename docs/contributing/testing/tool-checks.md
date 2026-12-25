@@ -245,7 +245,8 @@ echo '--- success'; start
 
 Each case before the last prints one `simlock start: not started:` line that
 names its reason and `rc=1`, and no `stand-in` line. The first asks to open
-DeviceHub, and the second takes about 10 seconds. The last case prints the
+DeviceHub. The second takes about 10 seconds and says `no answer within 10
+seconds`, and the third says `Permission denied`. The last case prints the
 `stand-in` line, which names the scratch home as the folder and ends in
 `daemon start`, then the variables and `rc=0`. Expect `ANDROID_HOME`, `HOME`,
 `JAVA_HOME`, `LOGNAME`, `PATH`, `SIMLOCK_HOME`, `TMPDIR` and `USER`, plus `PWD`,

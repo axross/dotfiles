@@ -27,11 +27,12 @@ fi
 
 preferences="$HOME/Library/Containers/com.apple.dt.Devices/Data/Library/Preferences/com.apple.dt.Devices.plist"
 # macOS can hold the read while it asks for a permission, and it has no
-# "timeout" command, so "read" sets the 10-second limit.
+# "timeout" command, so "read" sets the 10-second limit. A read that ends writes
+# a line, so an empty answer means that the limit passed.
 answer=
 read -r -t 10 answer < <(
   exec </dev/null 2>/dev/null
-  LC_ALL=C cat "$preferences" 2>&1 >/dev/null && echo readable
+  LC_ALL=C cat "$preferences" 2>&1 >/dev/null && echo readable || echo failed
 ) || true
 case $answer in
   readable) ;;
@@ -39,7 +40,9 @@ case $answer in
     refuse "DeviceHub has no settings file yet: $preferences. Open DeviceHub once, then run this again."
     ;;
   *)
-    refuse "DeviceHub's settings could not be read within 10 seconds, so the clipboard sync might stay on: $preferences. Do not allow a macOS permission request for this. Start it from a terminal app that may read the file, or ask the owner."
+    # the end of "cat"'s error line says why it failed.
+    why=${answer##*: }
+    refuse "DeviceHub's settings could not be read (${why:-no answer within 10 seconds}), so the clipboard sync might stay on: $preferences. Do not allow a macOS permission request for this. Start it from a terminal app that may read the file, or ask the owner."
     ;;
 esac
 
@@ -49,8 +52,6 @@ cli="$installs/npm-simlock/latest/node_modules/simlock/dist/cli/main.js"
 if [ ! -x "$node" ] || [ ! -f "$cli" ]; then
   refuse "Node or Simlock is missing under $installs. Install the mise tools first."
 fi
-# Simlock starts only when it runs by its real path, not through "latest".
-cli="$(readlink -f "$cli")"
 
 sdk="$HOME/Library/Android/sdk"
 user="$(id -un)"
