@@ -29,6 +29,11 @@ export type World = {
   during: () => Promise<unknown>
 }
 
+/** Claude Code on Windows hands the file hooks `C:\repo\a` where a test wrote `/repo/a`. */
+function asWritten(path: string): string {
+  return /^[a-z]:\\/i.test(path) ? path.slice(2).replaceAll('\\', '/') : path
+}
+
 export function world(on: On, { files = {} as { [path: string]: string }, path = '/usr/bin' } = {}): World {
   const clock = mock.clock(on, { now: STARTED_AT })
   mock.env(on, { HOME, PATH: path })
@@ -65,31 +70,36 @@ export function world(on: On, { files = {} as { [path: string]: string }, path =
   on('session.info', () => (check(), { value: { transcriptPath: '', isScreenReader: false, platform: 'macos' as const } }))
   on('session.id', () => (check(), { value: self.sessionId }))
   on('session.cwd', () => (check(), { value: REPO }))
-  on('fs.exists', (_, e) => (check(), { value: self.files.has(e.path) || isDir(e.path) }))
-  on('fs.stat', (_, e) => (check(), { value: { ...statOf(e.path), realPath: e.path } }))
+  on('fs.exists', (_, e) => {
+    check()
+    const path = asWritten(e.path)
+    return { value: self.files.has(path) || isDir(path) }
+  })
+  on('fs.stat', (_, e) => (check(), { value: { ...statOf(asWritten(e.path)), realPath: e.path } }))
   on('fs.read', (_, e) => {
     check()
-    const file = self.files.get(e.path)
+    const file = self.files.get(asWritten(e.path))
     if (!file) throw new Error('ENOENT')
     return { value: file.text }
   })
   on('fs.write', (_, e) => {
     check()
-    self.files.set(e.path, { text: String(e.text), mtimeMs: clock.now() })
+    self.files.set(asWritten(e.path), { text: String(e.text), mtimeMs: clock.now() })
     return { value: undefined }
   })
   on('fs.remove', (_, e) => {
-    self.files.delete(e.path)
+    self.files.delete(asWritten(e.path))
     return { value: undefined }
   })
   on('fs.list', (_, e) => {
     check()
+    const folder = `${asWritten(e.path)}/`
     const names = new Set(
       [...self.files.keys()]
-        .filter(path => path.startsWith(`${e.path}/`))
-        .map(path => path.slice(e.path.length + 1).split('/')[0]!),
+        .filter(path => path.startsWith(folder))
+        .map(path => path.slice(folder.length).split('/')[0]!),
     )
-    return { value: [...names].map(name => ({ name, ...statOf(`${e.path}/${name}`) })) }
+    return { value: [...names].map(name => ({ name, ...statOf(`${folder}${name}`) })) }
   })
   on('process.run', async (_, e) => {
     check()
