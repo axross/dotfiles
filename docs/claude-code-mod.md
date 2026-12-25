@@ -529,7 +529,7 @@ an interactive terminal session, and drawing never waits for them.
 | Tasks | The main conversation's `TodoWrite` calls. Where a session has the Task tools instead, their calls in the main conversation and its subagents. Kept with the transcript, so a resume brings them back. `/clear` empties the list. |
 | Agents | Each agent's start, activity and end, and Claude Code's agent list every five seconds while one is active. Kept with the transcript. `/clear` drops finished ones. |
 | Context, limits, cost, prompt cache | Claude Code's session usage. |
-| Compactions | Read from the session's transcript file after each compaction and turn, so a resume keeps the number. A count can still be missing right after `/compact` and appear only after the next turn, as recorded for 2026-12-24 under [Not checked](#not-checked). |
+| Compactions | Counted when Claude Code announces a compaction's record. Claude Code 2.1.358 on `axmb` wrote the record to the session's transcript file only afterwards, as observed on 2026-12-24. The file is read at startup, after each turn and when `/clear`, `/branch` or a resume starts another conversation, so a resume keeps the number. Each record counts once, by its ID, and a subagent's compaction does not count. |
 | Branch | `git`, every ten seconds, so a switch made elsewhere shows. |
 | Changed files | `git`, at startup, after a tool call that can change files, when a turn ends and when the branch changes. The base is the merge base with origin's default branch, else the local `main` or `master`, else `HEAD`. The runs set `GIT_OPTIONAL_LOCKS=0`, `core.fsmonitor=` and `safe.bareRepository=explicit`, so no fsmonitor hook runs, and diffs run no external diff or text conversion. A clean or process filter that the repository's own Git configuration names still runs, as with any `git diff`. |
 | Issue number | A branch named `issue-<number>-...`. On another branch, the last issue that a `gh issue create`, `edit` or `comment` in the session wrote to. |
@@ -625,6 +625,7 @@ Checked on 2026-12-24:
   counts and the session name were right. The path form that failed the mod's
   tests on Windows, with a drive letter and backslashes, did not affect the
   session.
-- `axpc`, Claude Code 2.1.357, and `axmb`, Claude Code 2.1.358: the compaction
-  count was missing right after `/compact` and appeared after the next turn. The
-  cause was not investigated.
+- `axmb`, Claude Code 2.1.358, and `axpc`, Claude Code 2.1.357, Haiku 5.5: the
+  session tab showed `compacted ×1` right after `/compact` and still after the
+  next turn. On `axmb` also after an automatic compaction in the middle of a
+  turn, `/branch` and a resume, and `/clear` removed it. `pbmb` is not checked.

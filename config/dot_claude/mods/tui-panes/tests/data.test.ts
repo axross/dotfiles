@@ -417,7 +417,15 @@ describe('github', () => {
 })
 
 describe('compactions', () => {
-  const boundary = `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain: false })}\n`
+  const boundary = (uuid: string) => `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain: false, uuid })}\n`
+  const announce = ($: Engine, uuid: string, over: { agentId?: string } = {}) =>
+    $.session.append({
+      message: { type: 'system', name: 'compact_boundary', content: [{ type: 'text', text: 'Conversation compacted' }] },
+      door: 'compaction',
+      origin: { kind: 'engine' },
+      uuid,
+      ...over,
+    } as never)
   const session = async ($: Engine, self: Host) => {
     await panel($, 'session')
     await self.clock.settle()
@@ -427,32 +435,109 @@ describe('compactions', () => {
   test('are counted from a transcript over 4 MiB, then only from what it gained', async ($, on) => {
     on('turn.complete', () => ({ text: '' }))
     const filler = `${JSON.stringify({ type: 'user', text: 'あ'.repeat(1000) })}\n`
-    const long = boundary + filler.repeat(1600) + boundary
+    const long = boundary('a') + filler.repeat(1600) + boundary('b')
     const self = host(on, { files: { '/t/session.jsonl': long } })
     await start($, self)
     expect(await session($, self)).toContain('compacted ×2')
     const size = new TextEncoder().encode(long).length
     expect(size).toBeGreaterThan(4 * 1024 * 1024)
     self.offsets.length = 0
-    self.files.set('/t/session.jsonl', long + boundary)
+    self.files.set('/t/session.jsonl', long + boundary('c'))
     await turnEnd($)
     await self.clock.settle()
     expect(self.offsets).toEqual([size])
     expect(await session($, self)).toContain('compacted ×3')
   })
 
-  test('are counted again after `/compact`, which ends no turn', async ($, on) => {
-    on('classic.PostCompact', () => ({}))
+  test('are counted before the transcript has the record, and once after it has', async ($, on) => {
+    on('turn.complete', () => ({ text: '' }))
     const self = host(on)
     await start($, self)
-    self.files.set('/t/session.jsonl', boundary)
-    await $.classic.PostCompact({ trigger: 'manual', compact_summary: '' } as never)
+    await announce($, 'a')
+    expect(await session($, self)).toContain('compacted ×1')
+    self.files.set('/t/session.jsonl', boundary('a'))
+    await turnEnd($)
     await self.clock.settle()
     expect(await session($, self)).toContain('compacted ×1')
   })
 
+  test("leave out a subagent's", async ($, on) => {
+    const self = host(on)
+    await start($, self)
+    await announce($, 'a', { agentId: 'a1' })
+    expect(await session($, self)).not.toContain('compacted')
+  })
+
+  test('leave out the other rows of a compaction', async ($, on) => {
+    const self = host(on)
+    await start($, self)
+    await $.session.append({
+      message: { type: 'user', role: 'user', content: [{ type: 'text', text: 'summary' }] },
+      door: 'compaction',
+      origin: { kind: 'engine' },
+      uuid: 's',
+    } as never)
+    expect(await session($, self)).not.toContain('compacted')
+  })
+
+  test('are kept by a read that began before the record', async ($, on) => {
+    const self = host(on, { files: { '/t/session.jsonl': boundary('a') } })
+    self.transcriptMs = 100
+    await start($, self)
+    await announce($, 'b')
+    await self.clock.advance(100)
+    expect(self.offsets).toEqual([0])
+    expect(await session($, self)).toContain('compacted ×2')
+  })
+
+  test('are kept when the transcript is read again from the start', async ($, on) => {
+    on('turn.complete', () => ({ text: '' }))
+    const self = host(on, { files: { '/t/session.jsonl': boundary('a') + '{}\n'.repeat(100) } })
+    await start($, self)
+    await announce($, 'b')
+    self.files.set('/t/session.jsonl', boundary('a'))
+    self.offsets.length = 0
+    await turnEnd($)
+    await self.clock.settle()
+    expect(self.offsets).toEqual([0])
+    expect(await session($, self)).toContain('compacted ×2')
+  })
+
+  test('announced before `/clear` are not counted after it', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const self = host(on, { files: { '/t/next.jsonl': '' } })
+    await start($, self)
+    await announce($, 'a')
+    self.transcriptPath = '/t/next.jsonl'
+    await $.classic.SessionStart({ source: 'clear' })
+    await self.clock.settle()
+    expect(await session($, self)).not.toContain('compacted')
+  })
+
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`are the new conversation's after a ${source} while the old transcript is read`, async ($, on) => {
+      on('turn.complete', () => ({ text: '' }))
+      on('classic.SessionStart', () => ({}))
+      const old = boundary('a') + boundary('b') + boundary('c')
+      const self = host(on, { files: { '/t/session.jsonl': old, '/t/next.jsonl': boundary('d') } })
+      self.transcriptMs = 100
+      await start($, self)
+      expect(self.offsets).toEqual([0])
+      // the old read ends last.
+      self.transcriptMs = 0
+      self.transcriptPath = '/t/next.jsonl'
+      await $.classic.SessionStart({ source })
+      await self.clock.settle()
+      await self.clock.advance(100)
+      expect(await session($, self)).toContain('compacted ×1')
+      await turnEnd($)
+      await self.clock.settle()
+      expect(await session($, self)).toContain('compacted ×1')
+    })
+  }
+
   test('are written after the sign at ten', async ($, on) => {
-    const self = host(on, { files: { '/t/session.jsonl': boundary.repeat(10) } })
+    const self = host(on, { files: { '/t/session.jsonl': Array.from({ length: 10 }, (_, at) => boundary(`${at}`)).join('') } })
     await start($, self)
     expect(await session($, self)).toContain('compacted ×10')
   })

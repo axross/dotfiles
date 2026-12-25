@@ -28,6 +28,9 @@ export type Host = {
   isTooSlow: boolean
   /** how long each gh call takes. */
   ghMs: number
+  transcriptPath: string
+  /** how long each read of the transcript takes. */
+  transcriptMs: number
   run: (line: string) => Run | undefined
   ran: (start: string) => number
 }
@@ -75,13 +78,15 @@ export function host(on: On, options: HostOptions = {}): Host {
     isPlacing: true,
     isTooSlow: false,
     ghMs: 0,
+    transcriptPath: '/t/session.jsonl',
+    transcriptMs: 0,
     run: line => self.runs.find(entry => words(entry.argv) === line),
     ran: start => self.runs.filter(entry => words(entry.argv).startsWith(start)).length,
   }
 
   on('session.info', () => ({
     value: {
-      transcriptPath: '/t/session.jsonl',
+      transcriptPath: self.transcriptPath,
       isScreenReader: false,
       platform: options.platform ?? 'macos',
     },
@@ -108,7 +113,7 @@ export function host(on: On, options: HostOptions = {}): Host {
     if (!self.files.has(path)) throw new Error('ENOENT')
     return { value: { kind: 'file', size: bytes(path).length, mtimeMs: 1, isLink: false } }
   })
-  on('fs.read', (_, e) => {
+  on('fs.read', async (_, e) => {
     const path = asWritten(e.path)
     if (!self.files.has(path)) throw new Error('ENOENT')
     if (e.as !== 'bytes') return { value: self.files.get(path)! }
@@ -116,6 +121,7 @@ export function host(on: On, options: HostOptions = {}): Host {
     self.offsets.push(from)
     const part = bytes(path).subarray(from, from + (e.length ?? Infinity))
     const base64 = (part as unknown as { toBase64: () => string }).toBase64()
+    if (self.transcriptMs > 0) await self.clock.sleep(self.transcriptMs)
     return { value: { base64 } }
   })
   on('fs.list', (_, e) => {

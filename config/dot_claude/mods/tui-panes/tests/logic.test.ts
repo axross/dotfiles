@@ -259,8 +259,8 @@ describe('the issue', () => {
 })
 
 test('compaction boundaries count the main conversation alone', () => {
-  const boundary = (isSidechain: boolean) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain })
-  expect(boundaries([boundary(false), boundary(true), '{"text":"compact_boundary"}', 'compact_boundary{'])).toBe(1)
+  const boundary = (uuid: string, isSidechain: boolean) => JSON.stringify({ type: 'system', subtype: 'compact_boundary', isSidechain, uuid })
+  expect(boundaries([boundary('a', false), boundary('b', true), '{"text":"compact_boundary"}', 'compact_boundary{'])).toEqual(['a'])
 })
 
 test('a session file names only its own session', () => {
