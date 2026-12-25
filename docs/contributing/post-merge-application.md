@@ -218,8 +218,10 @@ These rules apply to every command:
   input: `</dev/null` in Bash, `$null |` in PowerShell. A prompt then fails
   instead of waiting. This was observed with chezmoi 2.75.0 and, for the
   PowerShell form, PowerShell 7.6.6, both on macOS. On `axpc`, `--no-tty` alone
-  stopped such a prompt with chezmoi 2.74.2 on 2026-12-13. The `$null |` form is
-  unverified natively on Windows: a command that waits there is a stop.
+  stopped such a prompt with chezmoi 2.74.2 on 2026-12-13. An apply in
+  the `$null |` form ran natively on `axpc` in PowerShell 7.6.6 on 2026-12-24 and
+  met no prompt. Whether that form makes a prompt fail there is therefore still
+  unverified: a command that waits there is a stop.
 - An overwrite prompt or a conflict stops that machine. Never answer one, and
   never use `--force` without a new decision from the maintainer that names the
   file.
