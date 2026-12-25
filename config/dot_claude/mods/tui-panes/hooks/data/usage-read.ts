@@ -13,6 +13,7 @@ const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const BUDGET_MS = 120_000
 /** `security`, then `curl` with its own five seconds. */
 const BUDGET_TIMEOUT_MS = 15_000
+const QUOTA_TIMEOUT_MS = 10_000
 
 // lost with a reload, and learned again.
 let heldEffort: { model: string; level?: string; saved?: string } | undefined
@@ -136,6 +137,27 @@ export async function readUsage($: EngineInterface): Promise<void> {
   const usage = await $.session.usage()
   await $.state.set(USAGE, usageOf(usage, usage.startedAt))
   await checkBudget($)
+}
+
+/** Only a new model response supplies the observation time, never a display read. */
+export async function observeQuota($: EngineInterface, observedAt: number): Promise<void> {
+  try {
+    const usage = await $.session.usage()
+    const { accountId } = await $.session.identity()
+    const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+    if (accountId === undefined || home === undefined) return
+    const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
+      kind,
+      percentUsed,
+      resetsAt,
+    }))
+    await $.process.run(['node', `${home}/.agents/bin/agent-quota.mjs`, 'observe-claude'], {
+      stdin: JSON.stringify({ accountId, observedAt, limits }),
+      timeoutMs: QUOTA_TIMEOUT_MS,
+    })
+  } catch {
+    // Missing identity, script or runtime leaves quota availability unknown.
+  }
 }
 
 export async function measured($: EngineInterface, usage: SessionMeasureInput): Promise<void> {

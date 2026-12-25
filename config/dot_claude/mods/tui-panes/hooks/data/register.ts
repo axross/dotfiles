@@ -18,6 +18,7 @@ import {
   checkBudget,
   forgetBudget,
   measured,
+  observeQuota,
   readModel,
   readUsage,
   requested,
@@ -264,6 +265,10 @@ export function registerData(on: On): void {
     const result = yield* next(e)
     if (isCollecting && e.agentId === undefined) {
       await $.clock.after(0, () => void readUsage($))
+      if (result.usage != null && result.stopReason != null) {
+        const observedAt = await $.clock.now()
+        await $.clock.after(0, () => void observeQuota($, observedAt))
+      }
     }
     return result
   }).catch(async function* ($, e, next) {

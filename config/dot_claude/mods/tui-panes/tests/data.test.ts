@@ -638,6 +638,151 @@ describe('the effort of the model', () => {
   })
 })
 
+describe('local quota observations', () => {
+  const ACCOUNT = '00000000-0000-4000-8000-000000000001'
+  const SCRIPT = 'node /home/u/.agents/bin/agent-quota.mjs observe-claude'
+  const limits = [
+    { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(START + 3_600_000).toISOString() },
+    { kind: 'seven_day', percentUsed: 21, resetsAt: new Date(START + 86_400_000).toISOString() },
+  ]
+  const runs = (self: Host) => self.runs.filter(run => words(run.argv) === SCRIPT)
+
+  function identity(on: Parameters<typeof host>[0]): void {
+    on('session.identity', () => ({ value: { kind: 'claude.ai', accountId: ACCOUNT, email: 'PRIVATE_EMAIL' } }))
+  }
+
+  function response(on: Parameters<typeof host>[0], { hasUsage = true, hasStop = true } = {}): void {
+    on('turn.step', async function* (_, e) {
+      return {
+        turnId: e.turnId, index: e.index, answer: 'PRIVATE_ANSWER', toolUses: [],
+        stopReason: hasStop ? 'end_turn' : null,
+        usage: hasUsage ? { model: e.model, input_tokens: 1, output_tokens: 1 } : null,
+      } as never
+    })
+  }
+
+  async function step($: Engine, agentId?: string): Promise<void> {
+    for await (const _ of $.turn.step({
+      model: 'claude-opus-5-6', turnId: 'quota', index: 0, messageCount: 1, agentId,
+    })) {
+      // consume the response before checking its deferred observation.
+    }
+  }
+
+  test('does not renew startup limits from measurements, drawing or turn completion', async ($, on) => {
+    identity(on)
+    on('session.measure', () => ({ changed: [] }))
+    on('turn.complete', () => ({ text: '' }))
+    const self = host(on)
+    self.usage.rateLimits = limits
+    await start($, self)
+    await $.session.measure({ context: { window: 200_000 }, rateLimits: limits, changed: ['rateLimits'] })
+    await renderStatus($, 160)
+    await turnEnd($)
+    await self.clock.advance(16 * 60_000)
+    expect(runs(self)).toHaveLength(0)
+  })
+
+  for (const { platform, env, path } of [
+    { platform: 'macos', env: { HOME: '/home/u' }, path: '/home/u/.agents/bin/agent-quota.mjs' },
+    { platform: 'windows', env: { USERPROFILE: 'C:\\Users\\u' }, path: 'C:\\Users\\u/.agents/bin/agent-quota.mjs' },
+  ] as const) {
+    test(`records a fresh ${platform} response with only quota fields on stdin`, async ($, on) => {
+      identity(on)
+      response(on)
+      const self = host(on, { platform, env })
+      const observations = () => self.runs.filter(run => run.argv[2] === 'observe-claude')
+      self.usage.rateLimits = limits
+      self.usage.private = 'PRIVATE_USAGE'
+      await start($, self)
+      await self.clock.advance(16 * 60_000)
+      await step($)
+      // Waiting for the external command is deferred past the model response.
+      expect(observations()).toHaveLength(0)
+      await self.clock.settle()
+      expect(observations()).toHaveLength(1)
+      expect(observations()[0]).toEqual({
+        argv: ['node', path, 'observe-claude'],
+        init: {
+          stdin: JSON.stringify({ accountId: ACCOUNT, observedAt: START + 16 * 60_000, limits }),
+          timeoutMs: 10_000,
+        },
+      })
+    })
+  }
+
+  test('refreshes unchanged limits only after another new response', async ($, on) => {
+    identity(on)
+    response(on)
+    on('session.measure', () => ({ changed: [] }))
+    const self = host(on)
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    await self.clock.settle()
+    await self.clock.advance(16 * 60_000)
+    await $.session.measure({ context: { window: 200_000 }, rateLimits: limits, changed: ['context'] })
+    await renderStatus($, 160)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(JSON.parse(runs(self)[1].init!.stdin!).observedAt).toBe(START + 16 * 60_000)
+  })
+
+  for (const missing of ['usage', 'stop'] as const) {
+    test(`ignores a request with no response ${missing}`, async ($, on) => {
+      identity(on)
+      response(on, { hasUsage: missing !== 'usage', hasStop: missing !== 'stop' })
+      const self = host(on)
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(0)
+    })
+  }
+
+  test('does not attribute a subagent response to the main session', async ($, on) => {
+    identity(on)
+    response(on)
+    const self = host(on)
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($, 'worker')
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+  })
+
+  test('leaves missing identity unknown without starting the command', async ($, on) => {
+    on('session.identity', () => ({ value: { kind: 'none' } }))
+    response(on)
+    const self = host(on)
+    await start($, self)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+  })
+
+  test('keeps processing after the quota command cannot start or times out', async ($, on) => {
+    identity(on)
+    response(on)
+    const self = host(on)
+    self.usage.rateLimits = limits
+    await start($, self)
+    self.isTooSlow = true
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    self.isTooSlow = false
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(textOf(await renderStatus($, 160))).toContain('34%')
+  })
+})
+
 describe('the monthly budget', () => {
   const SCRIPT = '/home/u/.claude/monthly-budget.sh'
   const limits = (...kinds: string[]) => kinds.map(kind => ({ kind, percentUsed: 1 }))

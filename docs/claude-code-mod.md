@@ -521,8 +521,9 @@ A failing part never blocks Claude's work.
 
 ## Where the figures come from
 
-The mod makes no model calls. It runs `git`, `gh` and the budget script only in
-an interactive terminal session, and drawing never waits for them.
+The mod makes no model calls. It runs `git`, `gh`, the budget script and
+`agent-quota` only in an interactive terminal session, and drawing never waits
+for them.
 
 | Figure | Source and timing |
 | --- | --- |
@@ -539,6 +540,22 @@ an interactive terminal session, and drawing never waits for them.
 
 Every string from outside the mod is stripped of ANSI sequences and control
 characters before it is drawn.
+
+### Local quota observations
+
+After a new main-conversation model response reports usage and a stop reason,
+the mod sends its limit windows to `~/.agents/bin/agent-quota.mjs observe-claude`
+through Node. Standard input carries only the account ID from Claude Code's
+session identity, the response's observation time and each limit's kind,
+percentage used and reset time. The command isolates the local record by
+account and login profile and stores opaque keys, never the account ID or raw
+responses. No credentials, conversation or email are passed to it.
+
+Startup, resume, display reads, initial measurements and failed requests without
+a response cannot refresh this record. A later response can refresh unchanged
+limits so stale data can recover. Missing identity, Node or the command, and a
+command failure or timeout after ten seconds, leave the display and Claude's
+work running. The observation command makes no remote request.
 
 ### The monthly budget
 

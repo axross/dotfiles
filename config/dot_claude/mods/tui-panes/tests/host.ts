@@ -8,7 +8,7 @@ export const HOME = '/home/u'
 export const START = 1_800_000_000_000
 
 type Ran = { exitCode?: number; stdout?: string; stderr?: string }
-type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number } }
+type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; stdin?: string; timeoutMs?: number } }
 
 export type Host = {
   model: string
@@ -37,6 +37,7 @@ export type Host = {
 
 export type HostOptions = {
   platform?: 'macos' | 'windows'
+  env?: Record<string, string>
   store?: Record<string, unknown>
   /** by the argv joined with spaces, Git's two protections left out. */
   commands?: Record<string, Ran>
@@ -56,7 +57,7 @@ function asWritten(path: string): string {
 export function host(on: On, options: HostOptions = {}): Host {
   const clock = mock.clock(on, { now: START })
   mock.store(on, options.store ?? {})
-  mock.env(on, { HOME })
+  mock.env(on, options.env ?? { HOME })
   const self: Host = {
     clock,
     runs: [],
