@@ -1171,6 +1171,14 @@ records arrive.
   entries that `hook-add` writes. Their per-thread token totals matched
   Codex's totals. See the [mod and registration record](https://github.com/axross/dotfiles/issues/116#issuecomment-8018673377)
   and the [usage hook record](https://github.com/axross/dotfiles/issues/116#issuecomment-8019387728).
+- On 2026-12-24, three sessions on `axpc` with Claude Code 2.1.357 opened the
+  files of a skill installed in the home folder, with a local receiver in place
+  of Alloy. The mod recognized `Read`, the `Skill` tool, Bash with a `~/`, a
+  `/c/` and a `C:\` path, and PowerShell's `Get-Content` with a `C:\` path. It
+  recorded each file once per session, also when the file was opened again
+  another way or through the junction in `~/.claude/skills`, and recorded no
+  refused read. The sizes, the reference totals and the repository were right.
+  See the [Windows skill record](https://github.com/axross/dotfiles/issues/170#issuecomment-8050929052).
 - The issue job under `launchd` found its `gh` login and recorded new issue
   and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
 - The guide's queries ran against real records at their stated starting ranges
@@ -1184,6 +1192,9 @@ records arrive.
 
 - The `delivery` phase, a resumed session and a phase change caused by
   `git commit` for the mod and the usage hook. The mod across `/clear`.
+- For the mod's skill files on Windows: a path with a lowercase drive letter, a
+  PowerShell path that starts with `$HOME`, a typed skill command, a subagent, a
+  skill of a repository or a plugin, and a file opened again after a compaction.
 - Alloy and the issue job after a new login.
 - Connector action names, a model failure and a denied Codex call.
 - Whether the Windows logon task opens a console window or restarts Alloy
