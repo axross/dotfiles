@@ -1176,11 +1176,12 @@ Claude Code 2.1.354 and Codex 0.179.0. Both tools' token totals matched their
 sources, as did Claude Code's cost. Synthetic records in Grafana Cloud also
 exercised the two index labels and records that differ only in `event_id`.
 
-The content of the CI review's records is checked only with the workflow's
-[regression check](./operations/ci/claude-review-adapter.md#checking-the-workflow),
-against synthetic rounds and a local receiver. The collector's checker does not
-read them, and [the live check](#live-checks) shows only that a real round's
-records arrive.
+No check in this repository covers the content of the CI review's records. The
+collector's checker does not read them, and [the live check](#live-checks) shows
+only that a real round's records arrive. After a change to the workflow's usage
+step, compare a round's records with its totals, as
+[Checking the workflow](./operations/ci/claude-review-adapter.md#checking-the-workflow)
+says.
 
 ### Live checks
 

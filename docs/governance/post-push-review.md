@@ -245,7 +245,7 @@ and publication failures.
 Resolving a trigger failure can start a review. Findings and required checks
 still determine readiness. The adapter's
 [Checking the workflow](../operations/ci/claude-review-adapter.md#checking-the-workflow)
-section gives the local regression checks. A successful job supplies no review
+section gives the local checks. A successful job supplies no review
 completion evidence unless it posted a qualifying result.
 
 ### Alternative Claude Code review subagent

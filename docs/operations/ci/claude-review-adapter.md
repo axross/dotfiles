@@ -12,12 +12,9 @@ App. A round counts only when its source and published result meet the
 [post-push review policy](../../governance/post-push-review.md#claude-ci-review).
 This page owns the workflow contract in this repository.
 
-Two files hold no value of this repository, so that another repository can
-copy them as they are:
-
-- The workflow, with the two system prompts that say how the reviewer and its
-  subagents work
-- The [regression check](../../../.github/scripts/test-claude-review.sh)
+The workflow holds no value of this repository, so that another repository can
+copy it as it is. It includes the two system prompts that say how the reviewer
+and its subagents work.
 
 Use [request checks](#workflow-request-and-identity-checks) to diagnose admission,
 [the prepared diffs](#prepared-diffs) for what the job prepares,
@@ -547,39 +544,25 @@ Recheck also what the steps around the Action depend on:
 
 ## Checking the workflow
 
-From the repository root, on macOS or Linux, run
-`bash .github/scripts/test-claude-review.sh` with
-Mike Farah's `yq`, `jq`, Git and Python 3 installed under the machine's tool
-rules, and `/usr/bin/curl` and `/usr/bin/jq` present. It parses the YAML and
-checks invocation, admission, target validation, permissions, isolation, the
-model, the environment of the Claude step, the sentences that both prompts must
-hold, the tool lists and the lockfile's entries. It exercises trusted and refused
-synthetic PR responses without contacting GitHub. An optional workflow path lets
-a mutation copy be checked. Run `bash -n .github/scripts/test-claude-review.sh`, and
-run ShellCheck and actionlint when available.
+The repository has no test of the workflow. Before a change to it is pushed:
 
-A local server in the script stands in for GitHub's Git endpoint, which it
-serves only with the fixture token, and for the usage destination. Against it
-the script checks:
+1. Run actionlint on the workflow, with ShellCheck installed so that it also
+   checks the scripts of the steps.
+2. Read the diff against the tables and rules on this page: invocation,
+   admission, permissions, the credentials that each step holds, the model, the
+   tool lists and both prompts.
+3. Run a changed step's script on its own with synthetic input, in a scratch
+   directory and with no real token. For the usage step, send to a local receiver
+   and compare the tokens and cost with the round's totals.
 
-- The content of both diffs, for a fixture whose target has moved past the merge
-  base
-- Each failure that stops the job
-- The files left behind, and the workspace, which must stay unchanged
-- The credentials that the fetch could use, and where the token appears
-- The records that the usage step sends for synthetic rounds with and without
-  subagents, and each case in which it sends none
-
-It also runs the read counts on synthetic execution files.
-
-Inspect both system prompts and argument quoting as well. The Action splits
-`claude_args` like a shell. Preserve quoted values and keep shell expansion or
+Inspect the argument quoting as well. The Action splits `claude_args` like a
+shell. Preserve quoted values and keep shell expansion or
 comment syntax out of the argument text. Trace accepted, retargeted, partial
 and failed publication examples against the
 [review completion policy](../../governance/post-push-review.md#review-coverage-evidence).
 
-Local regression checks establish the properties they assert. They cannot show
-the live App permission scope, effective model behavior or delivery on GitHub.
+These checks establish only what they exercise. They cannot show the live App
+permission scope, effective model behavior or delivery on GitHub.
 After a real run, compare request and source evidence with every page of posts.
 Keep failed, ambiguous or incomplete rounds unresolved. Workflow changes become
 active only after merge, so a PR that changes the workflow supplies no live
