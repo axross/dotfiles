@@ -9,13 +9,13 @@ const SESSION_NAME = { plugin: 'tui-panes', key: 'sessionName' } as const
 
 const NEWLINE_BYTE = 10
 
-// where the last read got to; a reload starts over.
-let transcript = { path: '', offset: 0, count: 0 }
-let isCounting = false
+// where the last read got to and the compactions seen, by id; a reload starts over.
+const unread = () => ({ path: '', offset: 0, ids: new Set<string>(), isReading: false })
+let transcript = unread()
 let sessionFile: string | undefined
 
 export function forgetSession(): void {
-  transcript = { path: '', offset: 0, count: 0 }
+  transcript = unread()
   sessionFile = undefined
 }
 
@@ -45,16 +45,22 @@ export async function readName($: EngineInterface): Promise<void> {
   await $.state.set(SESSION_NAME, name ?? null)
 }
 
+/** Claude Code announces a compaction's record before it writes it to the transcript. */
+export async function compacted($: EngineInterface, id: string): Promise<void> {
+  transcript.ids.add(id)
+  await $.state.set(COMPACTIONS, transcript.ids.size)
+}
+
 export async function readCompactions($: EngineInterface): Promise<void> {
-  if (isCounting) return
-  isCounting = true
+  // another conversation may start meanwhile: this read then ends on the old one's record.
+  const reading = transcript
+  if (reading.isReading) return
+  reading.isReading = true
   try {
     const { transcriptPath: path } = await $.session.info()
     if (!path) return
     const { size } = await $.fs.stat(path)
-    let { offset, count } = transcript.path === path && transcript.offset <= size
-      ? transcript
-      : { offset: 0, count: 0 }
+    let offset = reading.path === path && reading.offset <= size ? reading.offset : 0
     const decoder = new TextDecoder()
     while (offset < size) {
       const { base64 } = await $.fs.read(path, { as: 'bytes', offset, length: READ_BYTES })
@@ -67,14 +73,17 @@ export async function readCompactions($: EngineInterface): Promise<void> {
         offset += bytes.length
         continue
       }
-      count += boundaries(decoder.decode(bytes.subarray(0, end)).split('\n'))
+      for (const id of boundaries(decoder.decode(bytes.subarray(0, end)).split('\n'))) {
+        reading.ids.add(id)
+      }
       offset += end + 1
     }
-    transcript = { path, offset, count }
-    await $.state.set(COMPACTIONS, count)
+    reading.path = path
+    reading.offset = offset
+    if (reading === transcript) await $.state.set(COMPACTIONS, reading.ids.size)
   } catch {
     // no transcript yet: the last count stays.
   } finally {
-    isCounting = false
+    reading.isReading = false
   }
 }

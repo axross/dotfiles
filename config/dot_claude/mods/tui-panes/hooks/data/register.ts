@@ -12,7 +12,7 @@ import { acted, ended, spawned, synced } from './agents'
 import { touchesGitHub } from './commands'
 import { forgetBranchName, readBranch, readChanges } from './git-read'
 import { askGitHub, askIfStale, forgetAsks, noteCommand, refreshWhileInView } from './github-read'
-import { forgetSession, readCompactions, readName } from './session-read'
+import { compacted, forgetSession, readCompactions, readName } from './session-read'
 import { created, replaced, updated, type Todo } from './tasks'
 import {
   checkBudget,
@@ -296,11 +296,18 @@ export function registerData(on: On): void {
   on('classic.PostCompact', async ($, e, next) => {
     const passed = await next(e)
     if (isCollecting) {
-      await $.clock.after(0, async () => {
-        await Promise.all([readCompactions($), readUsage($)])
-      })
+      await $.clock.after(0, () => void readUsage($))
     }
     return passed
+  }).catch(($, e, next) => next(e))
+
+  // `classic.PostCompact` comes before this record, and the transcript file has it only later.
+  on('session.append', { door: 'compaction' }, async ($, e, next) => {
+    const kept = await next(e)
+    if (isCollecting && e.agentId === undefined && e.message.name === 'compact_boundary') {
+      await compacted($, e.uuid)
+    }
+    return kept
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: ['rename', 'model', 'effort'] }, async ($, e, next) => {
