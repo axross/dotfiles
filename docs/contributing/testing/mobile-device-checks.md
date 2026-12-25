@@ -40,9 +40,11 @@ rendered guide:
   and each `simlock` command and flag in the current Simlock package's usage
   text. Do not run `simlock` for this: a command can start a stopped daemon.
 - An agent may run only `simlock daemon status` and, while the daemon runs,
-  `catalog`, `doctor` without options, `adb` and `simctl`. No step tells an agent
-  to start the daemon, and only the section on targets outside Simlock unsets
-  `AGENT_DEVICE_DAEMON_BASE_URL`.
+  `catalog`, `doctor` without options, `adb` and `simctl`. It starts a stopped
+  Simlock only with the start script, and only the section on targets outside
+  Simlock unsets `AGENT_DEVICE_DAEMON_BASE_URL`.
+- Every step that leases an iPhone or iPad is followed by the clipboard check,
+  and every Maestro command names the leased device's identifier.
 - The waiting limits match the
   [device queue exception](../../governance/skill-exceptions/device-queue-waits.md).
 - The index's links into the guide resolve, and no deployed document tells an
@@ -62,9 +64,17 @@ are the following:
 - While one session holds a device, queue two more, one of them in Codex.
   Confirm that they get it in order of arrival and that no second device starts
   meanwhile.
-- Have the owner stop the daemon, then give an agent in each host device work.
-  Confirm that it reports the stopped daemon and leaves it stopped. Then have the
-  owner run `simlock daemon start`, and confirm with `simlock daemon status`.
+- Have the owner stop Simlock without a pause, then give an agent in each host
+  device work. Confirm that it starts Simlock with the start script, once. After
+  each such start, lease an iPhone and confirm that `simlock doctor` shows no
+  clipboard warning.
+- Have the owner [pause Simlock and stop it](../../installation/simlock.md#pause-simlock),
+  then give an agent in each host device work. Confirm that it reports the
+  refusal and leaves Simlock stopped. Then have the owner end the pause and start
+  Simlock, and confirm with `simlock daemon status`.
+- On a leased iPhone, follow the guide's Maestro steps with a flow longer than 5
+  minutes. Confirm that the flow passes, that the session keeps the device and
+  that `close` works afterwards.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
 - Leave a session idle until it loses its device, then recover by the guide.
