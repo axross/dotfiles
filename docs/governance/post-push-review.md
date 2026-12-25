@@ -145,7 +145,7 @@ Claude each reported unchecked item, treating unobserved input as unknown.
 
 The default route runs Anthropic's official code-review plugin synchronously
 with comments enabled through [`claude-review.yaml`](../../.github/workflows/claude-review.yaml).
-The reviewer follows the workflow's system prompt and the verified target's
+The reviewer follows the workflow's system prompts and the verified target's
 review rules. Only the default branch currently
 qualifies as a trusted merge target. The checkout and the Action's restored
 configuration must agree with that target. Missing policy, changed source
