@@ -138,8 +138,8 @@ jobs:
         env:
           # the Action takes 0 as opted out of subprocess isolation.
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
-          # the plugin's agents that ask for Opus run on Sonnet.
-          ANTHROPIC_DEFAULT_OPUS_MODEL: claude-sonnet-5-6
+          # every subagent runs on the model that --model names.
+          CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1"
           # the Action stops at the first result, so every agent ends before it.
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:

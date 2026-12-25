@@ -50,7 +50,7 @@ jq -e '
     ([.steps[] | select(.id == "target" or .name == "Verify the review source stayed unchanged") | .env.EXPECTED_HEAD == "${{ steps.guard.outputs.head_sha }}" and .env.CHECKOUT_SHA == "${{ steps.checkout.outputs.commit }}" and .env.PR_NUMBER == "${{ github.event.issue.number }}"] == [true, true]) and
     (.steps[] | select(.id == "claude") | .uses == "anthropics/claude-code-action@v1" and
       .env == {CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "${{ runner.environment == '\''github-hosted'\'' && '\''1'\'' || '\''0'\'' }}",
-        ANTHROPIC_DEFAULT_OPUS_MODEL: "claude-sonnet-5-6", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"} and
+        CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"} and
       (.with | keys) == ["additional_permissions", "base_branch", "claude_args", "claude_code_oauth_token", "plugin_marketplaces", "plugins", "prompt"] and
       .with.base_branch == "${{ env.REVIEW_BRANCH }}" and
       .with.claude_code_oauth_token == "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" and

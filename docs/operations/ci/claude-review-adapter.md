@@ -296,7 +296,7 @@ subagent and sets these:
 | `--allowedTools` | Holds `Task` and `Agent` | The plugin can start its subagents. |
 | `--disallowedTools` | Holds `Agent(fork)` | Every subagent receives the subagents' prompt, which a fork would not. |
 | `--model` | `claude-sonnet-5-6` | The main session's model decides whether the division happens. In the trials, a Sonnet 5.6 main session used the plugin's agents in every round without being told to. Sonnet 5.5 and Haiku 5.5 main sessions, one or two rounds each, used none. |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-sonnet-5-6` | The plugin's Opus agents run on Sonnet. In the trials, this setup found no less than the plugin's default with Opus and cost less. |
+| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | `1` | Every subagent runs on the main session's model, whatever model the plugin asks for, so `--model` is the only place that names one. In the trials, Sonnet for the bug agents found no less than the plugin's default with Opus and cost less. |
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | `1` | Every agent ends inside the one result that the Action waits for. |
 
 A [forked subagent](https://code.claude.com/docs/en/sub-agents#fork-the-current-conversation)
@@ -318,9 +318,18 @@ asks for Claude Code 2.1.354 or later with this model. The
 [locked commit of the Action](#reading-an-action-update) installs 2.1.345, which
 runs it too. In two local rounds on 2026-12-25 with 2.1.345, every response came
 from `claude-sonnet-5-6`, the plugin's agents ran, and Claude Code only logged
-`unrecognized_model`. The full model name matters there: the `sonnet` alias of
-2.1.345 is Sonnet 5.5. That version also gave a subagent its prompt and refused a
+`unrecognized_model`. That version also gave a subagent its prompt and refused a
 fork.
+
+The full model name goes stale when a newer Sonnet is out, but the `sonnet` alias
+cannot replace it yet: in 2.1.345 it is Sonnet 5.5.
+[#178](https://github.com/axross/dotfiles/issues/178) changes to the alias after
+the Action's next release. `ANTHROPIC_DEFAULT_OPUS_MODEL` is no way around the
+full name, because it does not take an alias: with `sonnet`, the plugin's Opus
+agents failed to start in 2.1.345 and in 2.1.358. With
+[`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` alone](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model),
+only the built-in Explore agent can run on another model. In two local rounds on
+2026-12-25 with 2.1.345 and that variable, every subagent ran on Sonnet 5.6.
 
 The job's 30-minute limit bounds a round's cost. `--max-turns` counts the turns
 of the main session, not those of subagents. No dollar limit is set, because
@@ -329,9 +338,8 @@ reaching one ends a round without a result. The job sets no effort override.
 Two other choices were set aside:
 
 - Haiku for every subagent cost about a quarter in the trials and usually found
-  one defect fewer. It needs `CLAUDE_CODE_SUBAGENT_MODEL` and
-  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` in place of the Opus variable, and is the
-  first step to try if the cost proves too high.
+  one defect fewer. It needs only `CLAUDE_CODE_SUBAGENT_MODEL` in addition, and
+  is the first step to try if the cost proves too high.
 - Leaving the main session on the default model was set aside, because a later
   default could stop the division of work or raise the cost unnoticed.
 
