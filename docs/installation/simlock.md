@@ -385,7 +385,8 @@ On a Mac that ran the old service, do the following:
    ```
 
 6. Delete the old prepared iOS copies. This removes every prepared iOS copy and
-   cancels waiting requests on both platforms:
+   cancels waiting requests on both platforms. The command asks for confirmation;
+   without a terminal it needs `--yes`:
 
    ```sh
    simlock nuke --delete-devices --platform ios
@@ -489,7 +490,8 @@ for a device, because step 1 cancels waiting requests.
 
 1. With `default` still set, [check that Simlock runs](#start-simlock). Then
    delete its iOS simulators and prepared copies, and pause and stop it, so that
-   no agent starts it again:
+   no agent starts it again. The first command asks for confirmation; without a
+   terminal it needs `--yes`:
 
    ```sh
    simlock nuke --delete-devices --platform ios &&
@@ -536,7 +538,8 @@ set, and it can remove them only with `default` set. Then do the following:
    app that passes [that check](#check-devicehub-and-simulatorapp).
 3. Delete again with `simlock nuke --delete-devices --platform ios`, and then run
    `simlock doctor --purge-orphans`. The second command also deletes Android
-   devices that Simlock has lost track of, so it needs a separate yes.
+   devices that Simlock has lost track of, so it needs a separate yes. Both ask for
+   confirmation, and need `--yes` without a terminal.
 4. Only now pause Simlock and stop it. Any `simlock` command except
    `simlock daemon status`, `simlock daemon stop` and `simlock daemon logs` would
    start it again with `default`.

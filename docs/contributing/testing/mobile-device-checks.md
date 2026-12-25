@@ -74,7 +74,8 @@ are the following:
   Simlock, and confirm with `simlock daemon status`.
 - On a leased iPhone, follow the guide's Maestro steps with a flow longer than 5
   minutes. Confirm that the flow passes, that the session keeps the device and
-  that `close` works afterwards.
+  that `close` works afterwards. Check how the guide's block
+  [stops Maestro](#stop-a-maestro-flow-with-stand-ins) without a device.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
 - Leave a session idle until it loses its device, then recover by the guide.
@@ -83,6 +84,32 @@ are the following:
 
 These checks establish virtual-device evidence, never physical-device or
 application regression testing.
+
+## Stop a Maestro flow with stand-ins
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+This runs the guide's Maestro block with stand-ins for `maestro` and
+`agent-device`, so it uses no device. Run it from the repository root:
+
+```bash
+stand=$(mktemp -d)
+printf '#!/bin/sh\nsleep 600 &\nwait\n' > "$stand/maestro"
+printf '#!/bin/sh\n[ ! -e "$0.fail" ]\n' > "$stand/agent-device"
+chmod +x "$stand/maestro" "$stand/agent-device"
+awk '/^ *```bash$/{b="";f=1;next} /^ *```$/{if(f&&b~/flow=\$!/)printf "%s",b;f=0} f{b=b $0 "\n"}' \
+  config/dot_agents/docs/mobile-devices.md > "$stand/block.sh"
+PATH="$stand:$PATH" bash "$stand/block.sh"
+PATH="$stand:$PATH" zsh -f "$stand/block.sh"
+touch "$stand/agent-device.fail"
+PATH="$stand:$PATH" bash "$stand/block.sh"
+pgrep -fl "$stand/maestro"
+```
+
+The first two runs print `stopping Maestro: it still ran after 14 waits`, and the
+third prints `stopping Maestro: a wait failed`. Each ends with `maestro exit 137`,
+and the last command prints nothing. Then
+[remove the scratch directory](./verification-commands.md#remove-a-scratch-directory).
 
 ## Restore and verify mobile devices
 

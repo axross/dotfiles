@@ -70,8 +70,8 @@ following order:
 1. Build for a generic simulator destination
    (`-destination 'generic/platform=iOS Simulator'`) or with Gradle. Never use
    `expo run:ios`.
-2. Check Simlock: `simlock daemon status`. If it prints `Daemon stopped`, or a
-   `Service:` line other than `Service: not installed`, follow
+2. Check Simlock: `simlock daemon status`. Unless it shows a running daemon and
+   `Service: not installed`, follow
    [When the service is down](#when-the-service-is-down).
 3. Connect to Simlock. The profile holds a token; do not print or copy it. Add
    `--force` if this session's last use was on the other platform, because the
@@ -315,7 +315,8 @@ Do the following:
    that Maestro and the waits both run in the background: a foreground command
    there ends after at most 10 minutes. A subagent's background command can stop
    when the subagent returns, so a subagent does not return before the block has
-   ended and it has run `agent-device close`. If the block prints
+   ended and it has run `agent-device close`. Read the `maestro exit` line for the
+   flow's result: the block itself always ends with 0. If the block prints
    `stopping Maestro`, it stopped a flow that had not ended: report that line,
    then close as in step 4.
 4. Give the device back after the block ends, because `close` fails while a wait
@@ -326,7 +327,8 @@ Do the following:
    agent-device close
    ```
 
-The limit of 15 minutes for [one use](#one-use) applies to Maestro too.
+The limit of 15 minutes for [one use](#one-use) applies to Maestro too, and counts
+from your `open`. If minutes passed before the block, lower its 14 by as many.
 
 ## Simlock commands
 

@@ -524,6 +524,11 @@ after the apply, so that Simlock does not stay paused. Without it, or while a
 step before the apply is not done, the apply on that Mac waits and the machine
 stays `pending`.
 
+Record each finished step of the switch in run state, because the two files are
+gone after its third step and no longer show that a switch began. Before you
+record the machine as `applied and verified`, also after a resume, do the steps
+that are left and check that `~/.simlock/paused` is gone.
+
 ### Apply and verify the other files
 
 Both Codex cases use these steps for every changed target except the Codex
