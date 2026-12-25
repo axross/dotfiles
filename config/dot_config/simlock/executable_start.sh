@@ -1,7 +1,7 @@
 #!/bin/bash
-# The one way to start Simlock. A login service cannot do it: launchd may not
+# the one way to start Simlock. a login service cannot do it: launchd may not
 # read DeviceHub's settings, so Simlock could not turn the clipboard sync off.
-# Run this from a terminal app that may. A running daemon stays as it is.
+# run this from a terminal app that may. a running daemon stays as it is.
 set -euo pipefail
 # only macOS's own commands, whatever the caller's PATH holds.
 PATH=/usr/bin:/bin
@@ -27,7 +27,7 @@ fi
 
 preferences="$HOME/Library/Containers/com.apple.dt.Devices/Data/Library/Preferences/com.apple.dt.Devices.plist"
 # macOS can hold the read while it asks for a permission, and it has no
-# "timeout" command, so "read" sets the 10-second limit. A read that ends writes
+# "timeout" command, so "read" sets the 10-second limit. a read that ends writes
 # a line, so an empty answer means that the limit passed.
 answer=
 read -r -t 10 answer < <(
@@ -57,8 +57,7 @@ sdk="$HOME/Library/Android/sdk"
 user="$(id -un)"
 tmpdir="$(getconf DARWIN_USER_TEMP_DIR)"
 cd "$HOME"
-# Nothing else of the caller's reaches Simlock. launchd gave the first line's
-# variables to the old login service by itself; that service set the rest.
+# nothing else of the caller's reaches Simlock.
 # JAVA_HOME holds the version that the mise configuration pins.
 exec env -i HOME="$HOME" USER="$user" LOGNAME="$user" TMPDIR="$tmpdir" \
   SIMLOCK_HOME="$HOME/.simlock" \
