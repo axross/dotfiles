@@ -241,7 +241,7 @@ describe('review rounds', () => {
     assert.equal(record.inline_comments, 0)
     assert.equal(record.review_requests, undefined)
     assert.equal(record.first_round_required, 1)
-    assert.equal(record.last_round_reported, 0)
+    assert.equal(record.last_round_required, 0)
   })
 
   test('one round and no formal review (#125)', async () => {
@@ -251,7 +251,7 @@ describe('review rounds', () => {
     assert.equal(record.pr_rounds, 1)
     assert.equal(record.review_requests, 1)
     assert.equal(record.first_round_required, 0)
-    assert.equal(record.last_round_reported, 0)
+    assert.equal(record.last_round_required, 0)
   })
 
   test("a Codex result comment is a round, and its summary and a notice that none ran are not", async () => {
@@ -283,7 +283,7 @@ describe('review rounds', () => {
     assert.equal(record.unqualified_rounds, 1)
     assert.equal(record.inline_comments, 4)
     assert.equal(record.first_round_required, undefined)
-    assert.equal(record.last_round_reported, 3)
+    assert.equal(record.last_round_required, 2)
   })
 
   test('inline findings with no number have no record', async () => {
@@ -291,7 +291,7 @@ describe('review rounds', () => {
     assert.equal(record.pr_rounds, 1)
     assert.equal(record.inline_comments, 2)
     assert.equal(record.first_round_required, undefined)
-    assert.equal(record.last_round_reported, undefined)
+    assert.equal(record.last_round_required, undefined)
     assert.deepEqual(assessment(SAYS.claudeClean, 1), {})
   })
 
@@ -302,13 +302,13 @@ describe('review rounds', () => {
     const known = await app(issues, [first, link(4, [review('claude', SAYS.claudeTally(2, 0), 5)]), link(5, [])])
     assert.equal(known.issue(2).pr_rounds, 3)
     assert.equal(known.issue(2).first_round_required, 3)
-    assert.equal(known.issue(2).last_round_reported, 3)
+    assert.equal(known.issue(2).last_round_required, 2)
     assert.equal(known.issue(2).review_requests, 3)
 
     const unknown = await app(issues, [first, link(4, [review('claude', 'Prose with no number. never', 5)])])
     assert.equal(unknown.issue(2).pr_rounds, 3)
     assert.equal(unknown.issue(2).first_round_required, undefined)
-    assert.equal(unknown.issue(2).last_round_reported, undefined)
+    assert.equal(unknown.issue(2).last_round_required, undefined)
   })
 
   test('a pull request without a review has zero rounds and no record of findings', async () => {
@@ -316,7 +316,7 @@ describe('review rounds', () => {
     assert.equal(record.pr_rounds, 0)
     assert.equal(record.review_requests, 0)
     assert.equal(record.first_round_required, undefined)
-    assert.equal(record.last_round_reported, undefined)
+    assert.equal(record.last_round_required, undefined)
   })
 
   test("the forms of a reviewer's comment", () => {
@@ -333,9 +333,98 @@ describe('review rounds', () => {
       ['axross', SAYS.claudeClean, 'other'],
     ]
     for (const [login, body, kind] of kinds) assert.equal(commentKind(login, body), kind, `${login}: ${body}`)
-    assert.deepEqual(assessment('## Code review\n\nI read the whole diff and the pages it links.\n\nTally: 1 important, 2 nits.'), { required: 1, reported: 3 })
-    assert.deepEqual(assessment('**Important: 0 · Nit: 1**'), { required: 0, reported: 1 })
-    assert.deepEqual(assessment('1 nit, 0 important'), { required: 0, reported: 1 })
+    assert.deepEqual(assessment('## Code review\n\nI read the whole diff and the pages it links.\n\nTally: 1 important, 2 nits.'), { required: 1 })
+    assert.deepEqual(assessment('**Important: 0 · Nit: 1**'), { required: 0 })
+    assert.deepEqual(assessment('1 nit, 0 important'), { required: 0 })
+  })
+})
+
+// findings that a reviewer left as inline comments, without a summary.
+describe('rounds without a summary', () => {
+  const ask = (day, hour) => comment('axross', SAYS.request, day, hour)
+  const clean = (day, hour, login = 'claude') => comment(login, SAYS.claudeClean, day, hour)
+  const found = (day, hour, extra) => review('claude', '', day, { hour, inline: 1, ...extra })
+
+  test('inline findings are a round, and the clean result after the fix is another (#168)', async () => {
+    const record = await single({
+      comments: [ask(5, 0), ask(5, 3), clean(5, 4)],
+      reviews: [found(5, 1), review('axross', '', 5, { hour: 2, replies: 1 })],
+    })
+    assert.equal(record.pr_rounds, 2)
+    assert.equal(record.review_requests, 2)
+    assert.equal(record.inline_comments, 1)
+    // the round that found something says no number.
+    assert.equal(record.first_round_required, undefined)
+    assert.equal(record.last_round_required, 0)
+  })
+
+  test('a summary of the same run takes them, posted before, between or after', async () => {
+    const summary = comment('claude', SAYS.claudeTally(1, 0), 5, 4)
+    for (const hours of [[2, 3], [5, 6], [3, 5]]) {
+      const record = await single({ comments: [ask(5, 1), summary], reviews: hours.map((hour) => found(5, hour)) })
+      assert.equal(record.pr_rounds, 1, `findings at ${hours}`)
+      assert.equal(record.first_round_required, 1)
+    }
+  })
+
+  test("a later summary ends the run; an earlier formal one takes its commit's alone", async () => {
+    const formal = (hour, head) => single({ reviews: [found(5, hour, { head }), review('claude', SAYS.claudeTally(0, 0), 5, { hour: 2 })] })
+    assert.equal((await formal(1, 'h2')).pr_rounds, 1)
+    assert.equal((await formal(3, 'h1')).pr_rounds, 1)
+    assert.equal((await formal(3, 'h2')).pr_rounds, 2)
+  })
+
+  test("a workflow's summary comment is Claude's", async () => {
+    const workflow = await single({ comments: [clean(5, 2, 'github-actions')], reviews: [found(5, 1)] })
+    assert.equal(workflow.pr_rounds, 1)
+  })
+
+  test("another reviewer's summary takes none of them", async () => {
+    const record = await single({ comments: [comment('chatgpt-codex-connector', SAYS.codexClean, 5, 2)], reviews: [found(5, 1)] })
+    assert.equal(record.pr_rounds, 2)
+  })
+
+  test('a later run without a request is not taken by the summary before it', async () => {
+    const commits = [commit('h1', 4), commit('h2', 5, { hour: 3 })]
+    const record = await single({
+      commits,
+      comments: [clean(5, 2)],
+      reviews: [found(5, 1), found(5, 4, { head: 'h2' })],
+    })
+    assert.equal(record.pr_rounds, 2)
+    assert.equal(record.first_round_required, 0)
+    assert.equal(record.last_round_required, undefined)
+  })
+
+  test('one round for each account, commit and run', async () => {
+    const reviews = [found(5, 1), found(5, 2), found(5, 3, { head: 'h2' }), review('amp-for-github', '', 5, { hour: 4, inline: 2 })]
+    assert.equal((await single({ reviews })).pr_rounds, 3)
+    const split = await single({ comments: [ask(5, 2)], reviews: [found(5, 1), found(5, 3)] })
+    assert.equal(split.pr_rounds, 2)
+  })
+
+  test('a run that failed or did not run adds no round', async () => {
+    const record = await single({ comments: [ask(5, 0), comment('claude', SAYS.notRun, 5, 2)], reviews: [found(5, 1)] })
+    assert.equal(record.pr_rounds, 0)
+    assert.equal(record.failed_reviews, 1)
+    assert.equal(record.inline_comments, 1)
+  })
+
+  test("replies, and a person's review without a summary, are no round", async () => {
+    const record = await single({
+      reviews: [review('claude', '', 5, { replies: 2 }), review('amp-for-github', '', 6, { replies: 1 }), review('axross', '', 7, { inline: 3 })],
+    })
+    assert.equal(record.pr_rounds, 0)
+  })
+
+  test('every such review is asked about, in batches', async () => {
+    const reviews = Array.from({ length: 120 }, (_, index) => found(5, index))
+    const merged = pull(3, { body: 'Part of #2', reviews, comments: [] })
+    const unmerged = pull(4, { state: 'CLOSED', reviews: [found(5, 1)] })
+    const whole = await app([issue(2, { closed: 20 })], [merged, unmerged])
+    assert.equal(whole.calls.filter((name) => name === 'Inline').length, 3)
+    assert.equal(whole.issue(2).pr_rounds, 1)
+    assert.equal(whole.issue(2).inline_comments, 120)
   })
 })
 
@@ -353,7 +442,8 @@ describe('the whole pass', () => {
           body: 'Part of #2',
           commits: [commit('a', 5), commit('b', 6), commit('c', 7)],
           comments: [comment('axross', SAYS.request, 5), comment('claude', SAYS.claudeClean, 5, 1), comment('claude', 'never', 6)],
-          reviews: [review('claude', SAYS.claudeTally(1, 0), 6, { inline: 1 }), review('claude', '', 6, { inline: 2 })],
+          // the replies come first, so that a short page of comments holds no new one.
+          reviews: [review('claude', SAYS.claudeTally(1, 0), 6, { inline: 1 }), review('claude', '', 8, { inline: 2, replies: 2 })],
         }),
       ],
     },
@@ -365,6 +455,7 @@ describe('the whole pass', () => {
     assert.deepEqual(paged.items, whole.items)
     assert.ok(paged.calls.includes('More'))
     assert.equal(whole.issue(2).commits, 3)
+    assert.equal(paged.issue(2).pr_rounds, whole.issue(2).pr_rounds)
   })
 
   test('no title, description or comment reaches a record', async () => {
@@ -415,7 +506,12 @@ describe('the issue job', () => {
       gh,
       `#!${process.execPath}
 const fs = require('node:fs')
-const given = Object.fromEntries(process.argv.slice(2).filter((arg) => arg.includes('=')).map((arg) => [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]))
+const given = {}
+for (const arg of process.argv.slice(2).filter((arg) => arg.includes('='))) {
+  const name = arg.slice(0, arg.indexOf('=')), value = arg.slice(arg.indexOf('=') + 1)
+  if (name.endsWith('[]')) (given[name.slice(0, -2)] ??= []).push(value)
+  else given[name] = value
+}
 const failing = fs.readFileSync(process.env.HOME + '/failing', 'utf8')
 const isSearch = given.search !== undefined
 if (failing === (isSearch ? 'tasks' : 'work')) process.exit(1)
@@ -424,13 +520,13 @@ if (failing === 'once' && !isSearch) {
   fs.writeFileSync(process.env.HOME + '/failing', '')
   process.exit(1)
 }
-import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, session }) => {
+import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, review, session }) => {
   if (isSearch) {
     const node = { number: 2, repository: { name: 'app' }, issueFieldValues: { nodes: [{ text: 'claude-code:synthetic@axmb', field: { name: 'Agent Session ID' } }] } }
     const nodes = given.search.includes('is:open') ? [node] : []
     return console.log(JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false }, nodes } } }))
   }
-  const repositories = { app: { issues: [issue(2, { closed: 20, events: [rated('High', 2), session(3)] })], pulls: [pull(3, { body: 'Part of #2' }), pull(4)] } }
+  const repositories = { app: { issues: [issue(2, { closed: 20, events: [rated('High', 2), session(3)] })], pulls: [pull(3, { body: 'Part of #2', reviews: [review('claude', '', 5, { inline: 1 }), review('claude', '', 6, { inline: 1, head: 'h2' })] }), pull(4)] } }
   const { query, ...variables } = given
   console.log(JSON.stringify({ data: await github(repositories).gql(query, variables) }))
 })
@@ -479,6 +575,8 @@ import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, sessio
     assert.deepEqual(names(first), [TASK, ITEMS, WHOLE])
     const [, items, [pass]] = first.posts
     assert.deepEqual([pass.issue_records, pass.excluded_records], [1, 1])
+    // gh is given the reviews to ask about as a list, both of them.
+    assert.equal(items[0].pr_rounds, 2)
     assert.ok(items.every((record) => record.pass_at === pass.pass_at))
     // a query at a time between the items and the pass sees an unfinished pass.
     assert.ok(first.times[1].every((time) => time < first.times[2][0]))

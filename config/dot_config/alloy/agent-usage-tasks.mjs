@@ -215,8 +215,10 @@ function workQueries(gh, deadline) {
   return async (query, variables) => {
     const args = ['api', 'graphql', '-f', `query=${query}`]
     for (const [name, value] of Object.entries(variables)) {
-      // -F sends a number as one; -f keeps a string as it is.
-      if (value !== null) args.push(typeof value === 'number' ? '-F' : '-f', `${name}=${value}`)
+      // -F sends a number as one; -f keeps a string as it is, and a key that
+      // ends in [] adds to a list.
+      if (Array.isArray(value)) args.push(...value.flatMap((item) => ['-f', `${name}[]=${item}`]))
+      else if (value !== null) args.push(typeof value === 'number' ? '-F' : '-f', `${name}=${value}`)
     }
     const ask = () => {
       const left = deadline - Date.now()

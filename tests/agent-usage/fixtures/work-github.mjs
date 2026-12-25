@@ -44,8 +44,11 @@ export function comment(login, body, day, hour = 0) {
   return { author: { login }, body, createdAt: at(day, hour) }
 }
 
-export function review(login, body, day, { hour = 0, inline = 0 } = {}) {
-  return { author: { login }, body, state: 'COMMENTED', submittedAt: at(day, hour), comments: { totalCount: inline } }
+// "inline" counts its new comments and "replies" its answers to earlier ones;
+// "head" is the commit that it was left on.
+export function review(login, body, day, { hour = 0, inline = 0, replies = 0, head = 'h1' } = {}) {
+  const threads = [...Array(replies).fill({ replyTo: { id: 'earlier' } }), ...Array(inline).fill({ replyTo: null })]
+  return { author: { login }, body, state: 'COMMENTED', submittedAt: at(day, hour), commit: { oid: head }, comments: { totalCount: inline + replies }, threads }
 }
 
 export function closes(repository, number) {
@@ -96,7 +99,16 @@ export function github(repositories, { pageSize = 100, merged = {}, change = (an
       byId.set(id, { ...item, id })
       return byId.get(id)
     }
-    return { name, issues: issues.map(identify('issue')), pulls: pulls.map(identify('pull')) }
+    const held = pulls.map(identify('pull')).map((pull) => {
+      const reviews = pull.reviews.map(({ threads, ...review }, index) => {
+        const id = `${pull.id}/review/${index}`
+        byId.set(id, { comments: threads })
+        return { ...review, id }
+      })
+      pull.reviews = reviews
+      return pull
+    })
+    return { name, issues: issues.map(identify('issue')), pulls: held }
   })
   const page = (list, after) => {
     const start = Number(after ?? 0)
@@ -118,6 +130,7 @@ export function github(repositories, { pageSize = 100, merged = {}, change = (an
     }
     if (name === 'Issues') return { repository: { issues: items(repository.issues, variables.after, LISTS.Issues) } }
     if (name === 'Pulls') return { repository: { pullRequests: items(repository.pulls, variables.after, LISTS.Pulls) } }
+    if (name === 'Inline') return { nodes: variables.ids.map((id) => ({ id, comments: page(byId.get(id).comments, null) })) }
     if (name === 'Merged') return { repository: { pullRequest: { mergedAt: merged[`${variables.name}#${variables.number}`] ?? null } } }
     const list = /\{ (\w+)\(first: 100/.exec(query)[1]
     return { node: { [list]: page(byId.get(variables.id)[list], variables.after) } }
