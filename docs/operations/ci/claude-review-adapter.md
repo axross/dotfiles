@@ -328,8 +328,10 @@ the Action's next release. `ANTHROPIC_DEFAULT_OPUS_MODEL` is no way around the
 full name, because it does not take an alias: with `sonnet`, the plugin's Opus
 agents failed to start in 2.1.345 and in 2.1.358. With
 [`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` alone](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model),
-only the built-in Explore agent can run on another model. In two local rounds on
-2026-12-25 with 2.1.345 and that variable, every subagent ran on Sonnet 5.6.
+the one documented exception, the built-in Explore agent, takes another model only
+when the main session runs Fable. The plugin's Haiku preparation agents run on
+Sonnet too. In two local rounds on 2026-12-25 with 2.1.345 and that variable,
+every subagent ran on Sonnet 5.6.
 
 The job's 30-minute limit bounds a round's cost. `--max-turns` counts the turns
 of the main session, not those of subagents. No dollar limit is set, because
