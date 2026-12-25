@@ -199,8 +199,8 @@ Run these against a rendered copy of each mod that the change touches: the sourc
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
 and `agent-usage` also renders its core from a template. A mod's files are the
 same on every machine that receives it, so one rendered `axmb` home is enough;
-`pbmb` has no `agent-usage`. Some `tui-panes` changes also need the
-[native Windows test run](#native-windows-tests-of-tui-panes). In the shell that ran the
+`pbmb` has no `agent-usage`. Some changes to either mod also need the
+[native Windows test run](#native-windows-tests-of-a-mod). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
@@ -255,17 +255,31 @@ show only in a real session, started on a copy as in step 2 with
 as unchecked. A render on a substituted OS is not evidence of behavior on
 Windows.
 
-### Native Windows tests of tui-panes
+### Native Windows tests of a mod
 
 A change to `tui-panes` that touches its test host, a test's own file hook, or
 how the mod builds, lists or reads file paths also needs its tests run natively
-on `axpc`. Other changes to the mod need no native run of these tests. Claude
-Code 2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a
-drive letter and backslashes, so a test that passes on a Mac can fail there.
-Without access to `axpc`, report the Windows tests as unchecked.
+on `axpc`. A change to `agent-usage` needs that run when it touches any of these:
 
-The run uses a temporary copy and applies nothing to a real home. `NAME` below is
-a name of your choice. Run steps 5 and 6 after a failure too.
+- the mod's test host
+- a test's own file hook
+- how the mod builds, lists or reads file paths
+- how the rules that the mod shares with the Codex hook do so
+
+Other changes to either mod need no native run of these tests. Claude Code
+2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a drive
+letter and backslashes, so a test that passes on a Mac can fail there. Without
+access to `axpc`, report the Windows tests as unchecked.
+
+For `agent-usage`, a pass on `axpc` does not show that the mod's Windows rules
+work, because its tests always present the machine as a Mac. Of the Windows rules
+it shares with the Codex hook, `tests/agent-usage/` covers only PowerShell paths
+and finding `git` and `gh`. The others, and the mod's own Windows branches, are
+checked, if at all, only by [real sessions](../../agent-usage-telemetry.md#live-checks).
+
+The run uses a temporary copy and applies nothing to a real home. `MOD` below is
+`tui-panes` or `agent-usage`, and `NAME` is a name of your choice. Run steps 5
+and 6 after a failure too.
 
 1. Render and apply `axpc`
    [in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home),
@@ -284,7 +298,7 @@ a name of your choice. Run steps 5 and 6 after a failure too.
 3. In the shell that ran the render, copy the mod to `axpc`:
 
    ```bash
-   rex cp -r "$check_home/.claude/mods/tui-panes" axpc:AppData/Local/Temp/NAME
+   rex cp -r "$check_home/.claude/mods/MOD" axpc:AppData/Local/Temp/NAME
    ```
 
 4. In the session on `axpc`, run the tests with a scratch configuration
