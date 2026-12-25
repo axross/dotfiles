@@ -84,11 +84,19 @@ neither.
 The guard records the head SHA. The checkout explicitly selects the event
 repository's default branch with credential persistence disabled. The target
 check requires the same PR identity, trusted repositories, author,
-default-branch target and head SHA. Its base SHA must equal the checkout
-commit, and these files must exist and hold text:
+default-branch target and head SHA. These files must exist in the checkout and
+hold text:
 
 - `AGENTS.md`, `CLAUDE.md` and `REVIEW.md`
 - The `code-review` and `software-development` skills under `.claude/skills/`
+
+The PR's own `base.sha` is not compared. GitHub leaves it unchanged when the
+default branch moves on after the PR's last push, as
+[a failed round on 2026-12-25](https://github.com/axross/dotfiles/actions/runs/51716780279)
+showed, so a comparison would refuse every such PR. The round does not need it:
+the review policy comes from the checkout, and the diffs start at the
+[merge base](#prepared-diffs) of the checkout and the head. The base that the job
+logs is the checkout commit.
 
 Before and after the Action, the PR response's `base.repo.default_branch` must
 match the event's default branch. A missing or changed value fails the job. It
