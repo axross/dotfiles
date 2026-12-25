@@ -468,6 +468,18 @@ describe('compactions', () => {
     expect(await session($, self)).not.toContain('compacted')
   })
 
+  test('leave out the other rows of a compaction', async ($, on) => {
+    const self = host(on)
+    await start($, self)
+    await $.session.append({
+      message: { type: 'user', role: 'user', content: [{ type: 'text', text: 'summary' }] },
+      door: 'compaction',
+      origin: { kind: 'engine' },
+      uuid: 's',
+    } as never)
+    expect(await session($, self)).not.toContain('compacted')
+  })
+
   test('are kept by a read that began before the record', async ($, on) => {
     const self = host(on, { files: { '/t/session.jsonl': boundary('a') } })
     self.transcriptMs = 100
@@ -480,7 +492,7 @@ describe('compactions', () => {
 
   test('announced before `/clear` are not counted after it', async ($, on) => {
     on('classic.SessionStart', () => ({}))
-    const self = host(on)
+    const self = host(on, { files: { '/t/next.jsonl': '' } })
     await start($, self)
     await announce($, 'a')
     self.transcriptPath = '/t/next.jsonl'
@@ -497,6 +509,8 @@ describe('compactions', () => {
       self.transcriptMs = 100
       await start($, self)
       expect(self.offsets).toEqual([0])
+      // the old read ends last.
+      self.transcriptMs = 0
       self.transcriptPath = '/t/next.jsonl'
       await $.classic.SessionStart({ source })
       await self.clock.settle()

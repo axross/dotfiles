@@ -16,5 +16,5 @@ function boundaryId(line: string): string | undefined {
 
 /** the ids of the main conversation's compaction boundaries. */
 export function boundaries(lines: readonly string[]): string[] {
-  return lines.map(boundaryId).filter(id => id !== undefined)
+  return lines.map(boundaryId).filter((id): id is string => id !== undefined)
 }
