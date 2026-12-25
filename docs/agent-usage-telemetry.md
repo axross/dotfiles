@@ -132,9 +132,10 @@ The records of the mod, the usage hook and the issue job add these:
 - **Work per issue.** The repository names, including those of private
   repositories, issue and pull request numbers, issue types, Complexity values,
   dates and counts that [the work records](#work-records) list. To count them,
-  the six-hour pass reads pull request descriptions and the text of comments and
-  reviews, keeps it in memory only and sends none of it. It asks GitHub for no
-  title and no commit message.
+  the six-hour pass reads pull request descriptions, the text of the comments
+  and reviews of the pull requests that it counts, and the Agent Session ID
+  values of issues. It keeps them in memory only and sends none of them, only
+  counts. It asks GitHub for no title and no commit message.
 - **Skills.** A skill's name, whether a file is its body or a reference, the
   file's name and its size, and the number and total size of the skill's
   reference files. No path and no content.
@@ -145,8 +146,8 @@ what it posts goes through the same allowlist. From a sender, Alloy accepts only
 seven events, the fields that the schema lists for each, and in each text field a
 value of that field's form: a session ID cannot hold an address, nor a file
 name a path. A name in the right form passes, so `skill_name`, `file_name`,
-`repository` and `task_repository` can say something about your work, as the
-names above do.
+`repository`, `task_repository`, `pull_numbers` and `issue_numbers` can say
+something about your work, as the names above do.
 
 ## Log schema, version 1
 
@@ -211,28 +212,33 @@ schema version 1.
 | `event` | One record for each | Source | Added fields beside `pass_at` |
 | --- | --- | --- | --- |
 | `work.issue` | open issue, and completed issue in scope | `agent_usage.work_issue` | the fields below |
-| `work.excluded` | [excluded pull request](#work-per-issue) | `agent_usage.work_excluded` | `task_repository`, `pull_number`, `exclusion_reason` (`shared` or `unlinked`), `merged_at` |
+| `work.excluded` | [excluded pull request](#work-per-issue) | `agent_usage.work_excluded` | `task_repository`, `pull_number`, `exclusion_reason` (`shared` or `unlinked`), `merged_at`, and on a shared one `issue_numbers` |
 | `work.pass` | finished pass, sent after its other records | `agent_usage.work_pass` | `issue_records` and `excluded_records`, the counts of those |
 
 Times are milliseconds since the Unix epoch. A value that is not known is left
-out, so it never reads as zero.
+out, so it never reads as zero. `issue_numbers` lists the issues that a shared
+pull request links, such as `2,3`; one of another repository of the account
+reads as `name#8`, and one of another account is left out. The first 20.
 
 | Field of `work.issue` | Meaning |
 | --- | --- |
 | `task_repository`, `task_number` | the issue |
 | `issue_state` | `completed` or `open` |
 | `started` | `1` when the issue has or had an Agent Session ID, or a linked merged pull request, else `0` |
-| `issue_type` | the Issue Type, left out without one |
+| `session_count` | the different Agent Session ID values that the issue has had |
+| `unmeasured_sessions` | those of them that are no `claude-code` or `codex` session on `axmb` or `axpc`, so that no usage can exist for them |
+| `issue_type` | the Issue Type: `Task`, `Bug`, `Feature` or `Epic`. Left out without one; Alloy also drops a type that is not one of these |
 | `complexity_first`, `complexity` | the first and the current Complexity, left out of an issue that has none |
 | `rated_at` | when the first Complexity was set |
 | `rule_version` | the [version of the rating rules](#rule-versions) |
 | `created_at`, `session_at`, `completed_at` | when the issue was made, first got an Agent Session ID, and was completed |
 | `completion_month` | the month of completion, `YYYY-MM`, in the time zone of `axmb` |
-| `merged_pulls` | the linked merged pull requests that count. Left out when there is none, as are `pull_numbers` and the measures of these pull requests below |
+| `merged_pulls` | the linked merged pull requests that count. Left out when there is none, as is `pull_numbers` |
 | `unmerged_pulls`, `shared_pulls` | the linked pull requests closed without a merge, and the merged ones excluded as shared. Always present |
 | `pull_numbers` | the merged pull requests, such as `127,137`; one of another repository reads as `name#8`. The first 20 |
-| `commits`, `elapsed_ms` | their commits without merge commits, and the time from the first of these to the last merge |
+| `commits`, `elapsed_ms` | their commits without merge commits, and the time from the first of these to the last merge. This field and those below describe completed issues with a merged pull request only |
 | `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
+| `max_pull_rounds` | the most rounds on one of the pull requests |
 | `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
 | `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of a review account that fit no known form |
 | `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
@@ -570,7 +576,9 @@ These records join [`task.session`](#tasks) by repository and number.
 **Scope.** A repository of the account is in scope when an issue of it that is
 not an Epic has had a Complexity value. There, every open issue counts, and
 every issue closed as completed at or after the repository's first rating. Epics
-are left out, because by rule they have no Complexity.
+are left out, because by rule they have no Complexity. Open issues are only
+counted, not compared, so the pass reads no commit, comment or review for them,
+and their records have no measure of these.
 
 **First rating.** An issue's first Complexity is the earliest value that the
 field's events show. A value with no event that added it counts from the
@@ -612,10 +620,10 @@ at the last merge and includes waiting.
 
 A run ends at the next review request, or at the account's next result. Inline
 comments add no round when the same account posted a result, or a notice that no
-review ran, after them in the same run. One posted before them covers them too,
-unless it is a formal review of another commit, or their commit was authored
-later than it. A person's review without a text is never a round, and neither is
-a reply.
+review ran, at or after their time in the same run. A result posted before them
+covers them too, unless it is a formal review of another commit, or their commit
+was authored later than it. A notice posted before them does not. A person's
+review without a text is never a round, and neither is a reply.
 
 A notice that no review ran, such as a skipped draft, a usage limit or a diff
 that could not be read, is a failed attempt and no round. Another comment of one
@@ -624,11 +632,13 @@ of these accounts counts in `unrecognized_comments`.
 **Findings.** A review states its findings as important findings and nits, such
 as "1 important, 2 nits", near its start or at the start of a line of its own.
 The important ones are what requires changes, and nits do not count. A review
-that states no number gives zero when it says that it found nothing and has no
-inline comment. A partial review, and one with findings and
-no number, give no record. With several pull requests, the first rounds add up
-and so do the last ones; one unknown value leaves the sum out. A pull request
-without a round adds nothing to either.
+that states no number gives zero when it says that it found nothing, such as
+"No issues found", or opens with "0 findings" or "0 issues", and has no inline
+comment. Such a count of zero gives nothing where the review also names
+important findings that are left or carried forward. A partial review, and one
+with findings and no number, give no record. With several pull requests, the
+first rounds add up and so do the last ones; one unknown value leaves the sum
+out. A pull request without a round adds nothing to either.
 
 #### Rule versions
 
@@ -657,8 +667,25 @@ than 13 minutes, it sends nothing and writes the reason to `tasks.log`, and the
 next attempt comes six hours later. The 15-minute pass runs first and does not
 depend on it.
 
-A pass on 2026-12-25 read 193 pages for 278 issues, cost 193 points of the
-5,000 that GitHub's GraphQL API allows in an hour, and took about seven minutes.
+A pass on 2026-12-25 made 132 requests for its 279 issue records, cost 132 of
+the 5,000 points that GitHub's GraphQL API allows in an hour, and took 185
+seconds: 114 for the issues, 50 for the lists of pull requests and 14 for the
+commits, comments and reviews of the 119 pull requests that it counted.
+
+Every pass reads all of this again:
+
+- every issue of every repository of the account that has one, 2,858 then;
+- every closed pull request of the repositories in scope, for its description
+  and closing references;
+- the commits, comments and reviews of the pull requests of every completed
+  issue in scope, which stays in scope for good.
+
+In the 30 days before, the account gained about 600 issues and closed about 660
+pull requests. At that rate, the two lists add about 30 seconds a month, and the
+pull requests that are counted at most about 65 more, if every new one is. The
+13-minute limit would then be reached after six months at the earliest. A pass
+that reaches it logs `out of time` and sends nothing, and after 14 days without
+a pass the records age out.
 
 #### Coverage and retention
 
@@ -944,19 +971,7 @@ those under [Cost by repository and phase](#cost-by-repository-and-phase) and
 ### Work of each issue
 
 These queries have not run against real records. A figure comes from one pass,
-the newest whole one, so that sending the records again changes no total:
-
-1. An issue belongs to a pass when it was seen both at or before it and at or
-   after it: the lowest `pass_at` of its records is at most that of the pass, and
-   the highest is at least that.
-2. A pass is whole when its `work.pass` record is there and as many issues
-   belong to it as `issue_records` says, and as many excluded pull requests as
-   `excluded_records`.
-3. Take the newest whole pass, and each of its issues with the values of its
-   latest record.
-
-Loki cannot join these itself. Run the queries as instant queries, and join
-their results in a Grafana SQL expression.
+the newest whole one, so that sending the records again changes no total.
 
 The passes, with `issue_records` as the value:
 
@@ -964,35 +979,49 @@ The passes, with `issue_records` as the value:
 max_over_time({service_name="agent-usage-tasks"} | event="work.pass" | keep pass_at, issue_records, excluded_records | unwrap issue_records [14d]) by (pass_at, excluded_records)
 ```
 
-The first pass of each issue, in the first of ten parts by the last digit of the
-number, `.*0$` to `.*9$`. The same query with `max_over_time` gives the last:
+The records of the issues, in the first of ten parts by the last digit of the
+number, `.*0$` to `.*9$`. Each series is one set of values that an issue had,
+and its value is the last pass that sent that set. The same query with
+`min_over_time` gives the first such pass:
 
 ```logql
-min_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at | unwrap pass_at [14d]) by (task_repository, task_number)
+max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required)
 ```
 
-The latest record of each issue of the same part:
+For excluded pull requests, both use `event="work.excluded"` and `pull_number`:
 
 ```logql
-topk by (task_repository, task_number) (1,
-  max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required)
-)
+max_over_time({service_name="agent-usage-tasks"} | event="work.excluded" | pull_number=~".*0$" | keep task_repository, pull_number, pass_at, exclusion_reason, issue_numbers, merged_at | unwrap pass_at [14d]) by (task_repository, pull_number, exclusion_reason, issue_numbers, merged_at)
 ```
 
-For excluded pull requests, the first and last passes and the latest record use
-`event="work.excluded"` with `pull_number` in place of `task_number`:
+Loki cannot join these itself. Run the queries as instant queries, and join the
+two results of each part, on all their labels, in a Grafana SQL expression.
+Then:
 
-```logql
-topk by (task_repository, pull_number) (1,
-  max_over_time({service_name="agent-usage-tasks"} | event="work.excluded" | pull_number=~".*0$" | keep task_repository, pull_number, pass_at, exclusion_reason, merged_at | unwrap pass_at [14d]) by (task_repository, pull_number, exclusion_reason, merged_at)
-)
-```
+1. An issue belongs to a pass when the lowest first pass of its series is at
+   most that pass, and the highest last pass is at least that. The same holds
+   for an excluded pull request.
+2. A pass is whole when its `work.pass` record is there and as many issues
+   belong to it as `issue_records` says, and as many excluded pull requests as
+   `excluded_records`.
+3. Take the newest whole pass. For each issue that belongs to it, leave out the
+   series whose first pass is after it, which a newer unfinished pass sent, and
+   take the one with the highest last pass of those that remain.
+
+Step 3 takes a wrong series in one case: a newer unfinished pass gave an issue a
+value that it had before the taken pass, and no longer had then.
+
+What a record joins from telemetry, such as a session's cost, is the sum over
+the issue's sessions in [`task.session`](#tasks). Show "no record" instead of a
+sum that lacks a session: when `session_count` is 0, when `unmeasured_sessions`
+is above 0, or when `task.session` holds fewer different `session_id` values for
+the issue than `session_count`.
 
 A part holds one series for each issue, and one more for each time that an
 issue's values changed within 14 days. Ten parts reach [Loki's series
 limit](#limits) at about 5,000 issues with unchanged values. Split by the last
 two digits, in 100 parts, before a pass sends 3,000 issue records; on
-2026-12-25 it sent 278.
+2026-12-25 it sent 279.
 
 ### Repository, subagent type and session
 
@@ -1357,9 +1386,10 @@ The records and the counts made from them have these limits:
   rounds. Without a request between two runs, a later run's result comment also
   covers the earlier run's inline comments.
 - A work pass makes a request for every 50 issues of each repository of the
-  account, every 25 pull requests of each repository in scope and every 50
-  reviews without a text that a review account left there. Its time grows with
-  them, and past 13 minutes it sends nothing.
+  account, every 100 closed pull requests of each repository in scope, every 20
+  pull requests that it counts and every 50 of their reviews without a text that
+  a review account left. [Its time grows with them](#when-a-pass-runs), and past
+  13 minutes it sends nothing.
 - Records from before the mod and the usage hook have no `phase`, no skill file
   and no attributed Codex usage. They age out after 14 days.
 - A person's merge is learned only from `gh`, as [Phases](#phases) says. On
