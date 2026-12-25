@@ -7,6 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { workPass } from '../../config/dot_config/alloy/agent-usage-work.mjs'
+import { closes, github, issue, OWNER, pull, rated, SAYS, comment, session } from './fixtures/work-github.mjs'
+
 const [hookDir, modDir, world] = process.argv.slice(2)
 const home = process.env.HOME
 const repo = path.join(world, 'sample-repo')
@@ -98,5 +101,27 @@ async function runMod() {
   await handlers['session.end']($, {}, async () => ({}))
 }
 
+// the issue job's six-hour pass over invented answers, posted as the job posts it.
+async function runJob() {
+  const core = await import(pathToFileURL(path.join(hookDir, 'agent-usage-core.mjs')).href)
+  const { gql } = github({
+    app: {
+      issues: [issue(2, { closed: 20, type: 'Task', events: [rated('High', 2), session(3)] }), issue(3, {})],
+      pulls: [
+        pull(4, { body: 'Part of #2', comments: [comment('axross', SAYS.request, 5), comment('claude', SAYS.claudeTally(1, 2), 6)] }),
+        pull(5, { body: '' }),
+        pull(6, { body: 'Part of #2', closing: [closes('app', 3)] }),
+      ],
+    },
+  })
+  const { items, pass } = await workPass({ gql, owner: OWNER, passAt: Date.now() })
+  for (const records of [items, [pass]]) {
+    const body = core.batchLogRequest(records.map(record => ({ ...record, loggedAt: Date.now() })))
+    const url = core.logsUrl(process.env.AGENT_USAGE_PORT)
+    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  }
+}
+
 await runHook()
 await runMod()
+await runJob()

@@ -283,7 +283,8 @@ unchecked.
 Then check the rendered files. `plutil -lint` accepts both `.plist` files under
 `.config/alloy` on `axmb`, `bash -n` accepts `.config/alloy/agent-usage.sh` and
 `.codex/hooks/report-repository.sh`, `node --check` accepts
-`.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-core.mjs`,
+`.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-work.mjs`,
+`.config/alloy/agent-usage-core.mjs`,
 `.codex/hooks/report-usage.mjs` and `.codex/hooks/agent-usage-core.mjs`, and the two `.ps1` files on `axpc` parse
 under [the parser rules](./verification-commands.md#powershell-parser-availability).
 `pbmb` has no file under `.config/alloy`, `.codex/hooks` or

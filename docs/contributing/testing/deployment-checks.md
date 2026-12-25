@@ -20,7 +20,7 @@ additional files on Windows, and the telemetry files (seventeen on `axmb`,
 fourteen on `axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has one hundred and twenty entries on `axmb`, one hundred and eleven on `axpc` and
+list has one hundred and twenty-one entries on `axmb`, one hundred and eleven on `axpc` and
 one hundred and three on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json`,
 `~/Library/LaunchAgents/com.callstack.simlock.worker.plist` and
@@ -87,6 +87,7 @@ mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
 `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
+`.config/alloy/agent-usage-work.mjs`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`,
