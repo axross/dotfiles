@@ -235,6 +235,10 @@ the `claude-review.yaml` job, which can:
   `Read`, `Grep`, `Glob`, `gh pr view` and `gh pr diff`. The only permitted
   writes are advisory output through `gh pr comment` with a literal body and
   inline findings through the inline comment tool on the requested pull request
+- let Claude use read-only subagents in the round, as
+  [the adapter](../operations/ci/claude-review-adapter.md#subagents-and-models)
+  describes. They are read-only by instruction: they hold the main session's
+  tools, and only their prompt keeps them from posting
 - pass the repository secret `CLAUDE_CODE_OAUTH_TOKEN` to the Anthropic action
 - let the action request a GitHub OpenID Connect identity token through the
   job's `id-token: write` permission, and exchange it for the Claude GitHub App

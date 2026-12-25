@@ -39,6 +39,16 @@ workflow's inputs, the Git origin URL. Its best-effort revocation can fail.
 The job does not revoke the OAuth credential. A prompt injection that reaches
 a credential could publish or use it outside the intended review.
 
+The main session can start subagents, so that the plugin keeps
+[its division of work](../../operations/ci/claude-review-adapter.md#subagents-and-models).
+No token is wider for a subagent. Its tools and permissions are not wider either,
+unless an agent definition in the checkout sets a
+[`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes),
+which can apply under the `default` mode of the main session. No definition here
+sets one. More agents now read untrusted pull request text and hold the
+comment tools. No tool rule stops a subagent from posting. Only its prompt does,
+as only the prompt keeps the main session to the reviewed pull request.
+
 The job has three further exposures.
 
 - A Dependabot pull request carries release notes that third parties wrote into
@@ -76,11 +86,17 @@ The workflow reduces this exposure through the following controls.
 - It logs nothing from the execution file but the read counts. The usage records
   that it sends hold no content of the round.
 - It gives the usage credential to one step, which starts after Claude has ended.
-- It explicitly denies sensitive reads, file-editing tools, Git, delegation,
-  additional plugin commands, comment file bodies and attachments, comment edits
-  and deletions, and `gh pr` with `--web`.
+- It explicitly denies sensitive reads, file-editing tools, Git, additional
+  plugin commands, comment file bodies and attachments, comment edits and
+  deletions, and `gh pr` with `--web`. These rules bind subagents too.
 - It instructs the reviewer to write only advisory output and inline findings
-  on the assigned PR and forbids every other write.
+  on the assigned PR and forbids every other write. It instructs every subagent
+  to post and write nothing.
+- It denies `Agent(fork)`. A forked subagent would take the main session's
+  prompt, which lets that session post, instead of the subagents' prompt. This
+  rule was added after the approved plan, following the pre-push review.
+- It turns background tasks off, so that every subagent ends before the round's
+  result.
 
 Tool patterns and prompts constrain behavior without changing the credential's
 permissions. Built-in shell permissions, alternative command spellings, process
@@ -148,6 +164,19 @@ on 2026-12-24, fetched the revisions with the job token, used the lockfile and
 sent its usage records. No round has shown a Dependabot pull request, the
 runner variable or a refused comment edit or deletion.
 
+The maintainer approved the plan in
+[dotfiles #153](https://github.com/axross/dotfiles/issues/153), at SHA-256
+`2de56de6e972d7015f95fd1d61613fe84d1aaa533645c9503a70b74357e88e41`, on
+2026-12-25. It lets the job start subagents, which
+[dotfiles #14](https://github.com/axross/dotfiles/pull/14) denied and
+[#55](https://github.com/axross/dotfiles/issues/55) kept denied. The denial had
+two recorded reasons: a round finishes synchronously, and the denial counted
+among the limits on exposure. Turning background tasks off now keeps a round
+synchronous. The exposure that this adds is the one above: more agents that only
+their prompts keep from posting. The decision takes effect only when the
+maintainer merges its delivering PR. Only local trials, which could not post,
+have run a round with subagents.
+
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).
 Source inspection and synthetic tests establish no live App scope or plugin
 publication evidence for the revised workflow.
@@ -165,7 +194,8 @@ Reassess this arrangement when any of the following changes.
   associations and authors, source guard, target checks or trusted configuration
   source.
 - The runner or `CLAUDE_REVIEW_RUNNER`, subprocess isolation or the trusted
-  settings, hooks, skills and commands that affect reviewer permissions.
+  settings, hooks, skills, commands and agent definitions that affect reviewer
+  permissions.
 - The preparation step's fetch or output, what the read counts and the usage
   step read from the execution file, log or send, or what the usage credential
   can do.

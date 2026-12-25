@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Claude CI review adapter"
-description: "Trusted request and merge-target checks, the prepared diffs, runner choice, tools, credential exposure, usage records and local verification for the Claude CI workflow."
+description: "Trusted request and merge-target checks, the prepared diffs, runner choice, subagents and models, tools, credential exposure, usage records and local verification for the Claude CI workflow."
 ---
 
 # Claude CI review adapter
@@ -12,15 +12,14 @@ App. A round counts only when its source and published result meet the
 [post-push review policy](../../governance/post-push-review.md#claude-ci-review).
 This page owns the workflow contract in this repository.
 
-Two files hold no value of this repository, so that another repository can
-copy them as they are:
-
-- The workflow, with the system prompt that says how the reviewer works
-- The [regression check](../../../.github/scripts/test-claude-review.sh)
+The workflow holds no value of this repository, so that another repository can
+copy it as it is. It includes the two system prompts that say how the reviewer
+and its subagents work.
 
 Use [request checks](#workflow-request-and-identity-checks) to diagnose admission,
 [the prepared diffs](#prepared-diffs) for what the job prepares,
-[the system prompt](#what-the-reviewer-is-told) for the assignment,
+[subagents and models](#subagents-and-models) for who does a round's work,
+[the system prompts](#what-the-reviewer-is-told) for the assignment,
 [usage records](#usage-records) for what a round reports, and
 [local checks](#checking-the-workflow) before changing the workflow. The
 credential and Action behavior below was read from source on 2026-12-16. The
@@ -35,6 +34,15 @@ result, logged the read counts and sent its usage records, which
 It made no `Read` call on the whole-file diff. Only rounds of the earlier
 workflow, such as [one on the same day](https://github.com/axross/dotfiles/actions/runs/51519489495),
 have shown that read.
+
+Every round named above ran without subagents. No live round with the plugin's
+subagents is recorded here. What this page says about their behavior comes from
+local trials on macOS, which could not post, and from reading the sources that
+it links. The trials ran on 2026-12-24 with Claude Code 2.1.358 and on
+2026-12-25 with 2.1.345. A local run through the Agent SDK, with the locked
+Action's versions, 0.3.337 and Claude Code 2.1.345, showed a subagent receiving
+its prompt when the flag is passed as an extra argument, and the main session
+not receiving it.
 
 ## Workflow request and identity checks
 
@@ -178,8 +186,9 @@ The step prints `unknown` in place of the two numbers in any of these cases:
 
 The step runs whatever the review's outcome, once the Claude step started, and
 does not fail the job. It discards error text, because the file holds tool
-results. It does not count `Grep` calls, and the numbers do not show which lines
-the reviewer read.
+results. It counts the reads of subagents with those of the main session. It
+does not count `Grep` calls, and the numbers do not show which lines the
+reviewer read.
 
 ## Runner and subprocess isolation
 
@@ -271,31 +280,99 @@ that failure. Apply these cases when comparing logs and actual comments.
 | A nonempty buffer and `Posted 2/2` | Block. Record that all replay candidates posted after the session and check for duplicates before another round. |
 | A nonempty buffer with filtered, unposted, failed or uncertain results | Block and identify each missing or unconfirmed finding. |
 
+## Subagents and models
+
+The workflow keeps the plugin's own division of work. The plugin's command hands
+its steps to subagents: Haiku agents for the preparation, Sonnet agents for the
+summary and the project rules, Opus agents for bugs, and further agents that
+validate the findings, as its command read on 2026-12-24. The workflow forces no
+subagent and sets these:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `--allowedTools` | Holds `Task` and `Agent` | The plugin can start its subagents. |
+| `--disallowedTools` | Holds `Agent(fork)` | Every subagent receives the subagents' prompt, which a fork would not. |
+| `--model` | `claude-sonnet-5-6` | The main session's model decides whether the division happens. In the trials, a Sonnet 5.6 main session used the plugin's agents in every round without being told to. Sonnet 5.5 and Haiku 5.5 main sessions, one or two rounds each, used none. |
+| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | `1` | Every subagent runs on the main session's model, whatever model the plugin asks for, so `--model` is the only place that names one. In the trials, Sonnet for the bug agents found no less than the plugin's default with Opus and cost less. |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | `1` | Every agent ends inside the one result that the Action waits for. |
+
+A [forked subagent](https://code.claude.com/docs/en/sub-agents#fork-the-current-conversation)
+reuses the conversation's own system prompt, which says that the main session
+posts, and does not receive the text of `--append-subagent-system-prompt`. Claude
+can start one by itself while fork mode is on, which it is by default from Claude
+Code 2.1.302, as that documentation read on 2026-12-24. The workflow denies
+`Agent(fork)` so that every subagent is told to post nothing. In a local trial
+with 2.1.358, that rule refused a fork, and a `general-purpose` agent still ran.
+This rule was added after the approved plan, following the pre-push review.
+
+The Action [stops at the first result](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/run-claude-sdk.ts).
+In one of the first 28 trial rounds with subagents, the main session started them
+in the background and gave a short first result while it waited, so such a round
+would have posted nothing. All nine rounds with the variable set gave one result.
+
+[Claude Code's model documentation](https://code.claude.com/docs/en/model-config)
+asks for Claude Code 2.1.354 or later with this model. The
+[locked commit of the Action](#reading-an-action-update) installs 2.1.345, which
+runs it too. In two local rounds on 2026-12-25 with 2.1.345, every response came
+from `claude-sonnet-5-6`, the plugin's agents ran, and Claude Code only logged
+`unrecognized_model`. That version also gave a subagent its prompt and refused a
+fork.
+
+The full model name goes stale when a newer Sonnet is out, but the `sonnet` alias
+cannot replace it yet: in 2.1.345 it is Sonnet 5.5.
+[#178](https://github.com/axross/dotfiles/issues/178) changes to the alias after
+the Action's next release. `ANTHROPIC_DEFAULT_OPUS_MODEL` is no way around the
+full name, because it does not take an alias: with `sonnet`, the plugin's Opus
+agents failed to start in 2.1.345 and in 2.1.358. With
+[`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` alone](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model),
+the one documented exception, the built-in Explore agent, takes another model only
+when the main session runs Fable. The plugin's Haiku preparation agents run on
+Sonnet too. In two local rounds on 2026-12-25 with 2.1.345 and that variable,
+every subagent ran on Sonnet 5.6.
+
+The job's 30-minute limit bounds a round's cost. `--max-turns` counts the turns
+of the main session, not those of subagents. No dollar limit is set, because
+reaching one ends a round without a result. The job sets no effort override.
+
+Two other choices were set aside:
+
+- Haiku for every subagent cost about a quarter in the trials and usually found
+  one defect fewer. It needs only `CLAUDE_CODE_SUBAGENT_MODEL` in addition, and
+  is the first step to try if the cost proves too high.
+- Leaving the main session on the default model was set aside, because a later
+  default could stop the division of work or raise the cost unnoticed.
+
 ## What the reviewer can run
 
 The Action runs `/code-review:code-review <PR URL> --comment` from the official
-`code-review@claude-code-plugins` marketplace plugin. The fixed system prompt
-overrides conflicting plugin instructions with
-[its own](#what-the-reviewer-is-told). Review passes and publication finish
-synchronously. The job sets no effort override.
+`code-review@claude-code-plugins` marketplace plugin. The fixed system prompts
+override conflicting plugin instructions with
+[their own](#what-the-reviewer-is-told). Every
+[subagent](#subagents-and-models) ends before the round's result, and only the
+main session is told to post.
 
 The intended shell set is `gh pr view`, `gh pr diff` and `gh pr comment`.
-The allowlist also names `Read`, `Grep`, `Glob` and the inline-comment tool.
-The system prompt names the [two diffs](#prepared-diffs), outside the
+The allowlist also names `Read`, `Grep`, `Glob`, `Task`, `Agent` and the
+inline-comment tool. Subagents work under the same tool rules. With the
+[agent definitions](#the-review-settings-file) here, they get no tool that the
+main session lacks.
+The system prompts name the [two diffs](#prepared-diffs), outside the
 workspace. Claude Code's permission documentation says that a
 [bare tool name](https://code.claude.com/docs/en/permissions#allow-a-file-tool-outside-the-working-directories)
 in an allow rule covers paths outside the working directories, as of
 2026-12-23. A [round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51676759030),
 with Claude Code 2.1.345, read from the normal diff there. `gh pr diff` stays allowed for a diff file that
 cannot be read.
-Explicit denials cover Git, delegation, file editing, web tools, the plugin's
-extra `gh` commands, reads of `.git` and `/proc`, comment file bodies or
-attachments, editing or deleting the last comment, and `gh pr` with `--web`.
+Explicit denials cover Git, file editing, web tools,
+[forked subagents](#subagents-and-models), the plugin's extra `gh` commands,
+reads of `.git` and `/proc`, comment file bodies or attachments, editing or
+deleting the last comment, and `gh pr` with `--web`.
 The workflow explicitly selects `--permission-mode default`.
 Without that flag, the Action can select auto mode for this configuration.
 
-These tool patterns and the system prompt constrain behavior. They do not
+These tool patterns and the system prompts constrain behavior. They do not
 reduce the App token's scope or bind `gh pr comment` mechanically to one PR.
+No tool rule stops a subagent from posting. Only its prompt does.
 Claude Code's [permission rules](https://code.claude.com/docs/en/permissions#read-only-commands)
 can also permit built-in read-only shell commands, and an alternate executable
 spelling can escape a command pattern. Do not infer a complete
@@ -305,17 +382,29 @@ security boundary from the allowlist or denylist.
 
 The Action loads settings from `user`, `project` and `local` unless overridden,
 as [its SDK options](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/parse-sdk-options.ts)
-show. Project settings, hooks and skills therefore come from the verified
-target. The workflow writes no extra review settings file. Changes that widen
-trusted settings or command permissions reopen the
+show. Project settings, hooks, skills and agent definitions therefore come from
+the verified target. The workflow writes no extra review settings file. Changes
+that widen trusted settings, agent definitions or command permissions reopen the
 [credential arrangement](../../governance/skill-exceptions/claude-ci-credentials.md).
+
+A definition in `.claude/agents/` can be started as a subagent. Its
+[`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes)
+can apply although the main session runs in `default`. Claude Code skips its
+inline `mcpServers` until the folder is trusted, which no step of this workflow
+does, as that documentation read on 2026-12-24. No definition here sets either.
 
 ## What the reviewer is told
 
-The system prompt in the workflow says how this reviewer works: which pull
-requests to review although the plugin would skip them, how to read the two
-diffs, where head content comes from, and how to post. It holds only what every
-repository with this workflow needs.
+The workflow passes two prompts, because a subagent does not receive the main
+session's system prompt:
+
+| Flag | Read by | Says |
+| --- | --- | --- |
+| `--append-system-prompt` | The main session | Which pull requests to review although the plugin would skip them, what to check, what the two diffs hold and where head content comes from, and how to post. Only the main session posts. |
+| `--append-subagent-system-prompt` | Each subagent | To post and write nothing and return its result, with the same rules on trust, head content and coverage. |
+
+The main session's prompt leaves to the reviewer how to read the diffs. Both
+prompts hold only what every repository with this workflow needs.
 [`REVIEW.md`](../../../REVIEW.md) says what to review and report, for every
 reviewer, with the rule for the delivery driver's or manual author's hash
 evidence and for [findings that could not be posted](../../../REVIEW.md#reporting).
@@ -327,7 +416,8 @@ Taking head content from the target checkout's copy is a
 After the Claude step, `Send Usage Records` reads the execution file and posts
 one OTLP log request in the schema of
 [agent usage telemetry](../../agent-usage-telemetry.md), which says what each
-record holds. It runs whatever the review's outcome, once the Claude step
+record holds, also for [a round with subagents](../../agent-usage-telemetry.md#records-of-the-claude-ci-review).
+It runs whatever the review's outcome, once the Claude step
 started, and never fails the job. Its three settings are in
 [Secrets](./secrets.md):
 
@@ -384,6 +474,7 @@ The following exposure was read from
 and [Action steps](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/action.yml).
 
 - The reviewer inherits the App token as `GH_TOKEN` and `GITHUB_TOKEN`.
+  Its subagents have the same tools and the same tokens in reach.
   The Action also holds the OAuth credential, job token and runtime tokens.
 - On a GitHub-hosted runner the job enables `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`
   and installs `bubblewrap` and `socat` before Claude. This reduces secret
@@ -403,9 +494,9 @@ and [Action steps](https://github.com/anthropics/claude-code-action/blob/bbf0250
   uses `curl -q` to skip user curl configuration. Failure is tolerated, so the
   token can remain valid until expiry. The job does not revoke the OAuth token.
 
-The prompt confines writes to this PR, but the App credential can authorize
-other PR and issue writes. A leaked wider token can also threaten code and
-workflows. The [credential exception](../../governance/skill-exceptions/claude-ci-credentials.md)
+The prompts confine writes to this PR and keep subagents from writing, but the
+App credential can authorize other PR and issue writes. A leaked wider token can
+also threaten code and workflows. The [credential exception](../../governance/skill-exceptions/claude-ci-credentials.md)
 records the accepted residual risk and reassessment conditions. Repository
 protection and the interaction limit are recorded in [Secrets](./secrets.md).
 
@@ -441,43 +532,37 @@ Recheck also what the steps around the Action depend on:
 
 - The name of the `execution_file` output, for the
   [read counts](#prepared-diffs) and the [usage records](#usage-records)
-- The format of the file that output points to, for both
+- The format of the file that output points to, for both. The usage records take
+  a subagent's thread and type from `parent_tool_use_id`, `agent_id` and
+  `subagent_type`, and the models that it ran on from `resolvedModel` and
+  `modelsUsed` of the call's `tool_use_result`.
 - What the Action copies into `.claude-pr/`
+- That the Claude Code version that it installs still runs
+  [the model](#subagents-and-models)
+- That it still passes `--append-subagent-system-prompt` and the step's
+  environment to Claude Code, and still stops at the first result
 
 ## Checking the workflow
 
-From the repository root, on macOS or Linux, run
-`bash .github/scripts/test-claude-review.sh` with
-Mike Farah's `yq`, `jq`, Git and Python 3 installed under the machine's tool
-rules, and `/usr/bin/curl` and `/usr/bin/jq` present. It parses the YAML and
-checks invocation, admission, target validation, permissions, isolation, the
-tool lists and the lockfile's entries. It exercises trusted and refused
-synthetic PR responses without contacting GitHub. An optional workflow path lets
-a mutation copy be checked. Run `bash -n .github/scripts/test-claude-review.sh`, and
-run ShellCheck and actionlint when available.
+The repository has no test of the workflow. Before a change to it is pushed:
 
-A local server in the script stands in for GitHub's Git endpoint, which it
-serves only with the fixture token, and for the usage destination. Against it
-the script checks:
+1. Run actionlint on the workflow, with ShellCheck installed so that it also
+   checks the scripts of the steps.
+2. Read the diff against the tables and rules on this page: invocation,
+   admission, permissions, the credentials that each step holds, the model, the
+   tool lists and both prompts.
+3. Run a changed step's script on its own with synthetic input, in a scratch
+   directory and with no real token. For the usage step, send to a local receiver
+   and compare the tokens and cost with the round's totals.
 
-- The content of both diffs, for a fixture whose target has moved past the merge
-  base
-- Each failure that stops the job
-- The files left behind, and the workspace, which must stay unchanged
-- The credentials that the fetch could use, and where the token appears
-- The records that the usage step sends for a synthetic round, and each case in
-  which it sends none
-
-It also runs the read counts on synthetic execution files.
-
-Inspect the system prompt and argument quoting as well. The Action splits
-`claude_args` like a shell. Preserve quoted values and keep shell expansion or
+Inspect the argument quoting as well. The Action splits `claude_args` like a
+shell. Preserve quoted values and keep shell expansion or
 comment syntax out of the argument text. Trace accepted, retargeted, partial
 and failed publication examples against the
 [review completion policy](../../governance/post-push-review.md#review-coverage-evidence).
 
-Local regression checks establish the properties they assert. They cannot show
-the live App permission scope, effective model behavior or delivery on GitHub.
+These checks establish only what they exercise. They cannot show the live App
+permission scope, effective model behavior or delivery on GitHub.
 After a real run, compare request and source evidence with every page of posts.
 Keep failed, ambiguous or incomplete rounds unresolved. Workflow changes become
 active only after merge, so a PR that changes the workflow supplies no live
