@@ -96,7 +96,7 @@ done
 [[ $args != *'--settings'* && $args != *'--effort'* ]] || fail 'The reviewer takes extra settings'
 [[ $args == *'--allowedTools "mcp__github_inline_comment__create_inline_comment,Read,Grep,Glob,Task,Agent,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"'* ]] ||
   fail 'The allowed tools changed'
-denied='WebFetch,WebSearch,Edit,Write,NotebookEdit,Read(./.git/**),Read(//proc/**),Bash(gh pr comment *--body-file*),Bash(gh pr comment -F*),Bash(gh pr comment * -F*),Bash(gh pr comment *--attach*),Bash(gh pr comment *--edit-last*),Bash(gh pr comment *--delete-last*),Bash(gh pr *--web*),Bash(git:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),Bash(gh pr list:*)'
+denied='WebFetch,WebSearch,Agent(fork),Edit,Write,NotebookEdit,Read(./.git/**),Read(//proc/**),Bash(gh pr comment *--body-file*),Bash(gh pr comment -F*),Bash(gh pr comment * -F*),Bash(gh pr comment *--attach*),Bash(gh pr comment *--edit-last*),Bash(gh pr comment *--delete-last*),Bash(gh pr *--web*),Bash(git:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),Bash(gh pr list:*)'
 [[ $args == *"--disallowedTools \"$denied\""* ]] || fail 'The denied tools changed'
 
 jq -er '.jobs.review.steps[] | select(.name == "Install Subprocess Isolation Dependencies") | .run | contains("bubblewrap socat")' "$scratch/workflow.json" > /dev/null
@@ -808,20 +808,48 @@ run_usage sent 1 'round that ended in an error'
 received | jq -e '[.records[] | .body, .fields.outcome] == ["model.request", "success"]' > /dev/null ||
   fail 'An error round reports a failure'
 
-# a round with subagents. the stream leaves out the final response of each, so
-# alpha, gamma, delta and beta hold tokens that no response shows. alpha and
-# gamma answered the main session too, beta and delta answered subagents alone,
-# zeta answered the main session alone, and no one is seen to answer epsilon.
-round '
+# rounds with subagents. the stream leaves out the final response of each.
+subagent_round_defs='
   def of($agent; $type): . + {parent_tool_use_id: "toolu_\($agent)", agent_id: $agent, subagent_type: $type};
   def answer($id; $name; $second; $block): part($id; "claude-\($name)-5-5"; usage(1; 10; 100); $second; $block);
   def returned($call; $model; $second): result($call; $second) + {tool_use_result: {agentId: "SECRET", resolvedModel: $model, content: "SECRET", prompt: "SECRET"}};
   def spawn($agent): use("toolu_\($agent)"; "Agent"; {prompt: "SECRET", subagent_type: "general-purpose"});
+'
+# the expected records of such a round.
+subagent_record_defs='
+  def of($agent; $type): {request_origin: "subagent", thread_id: $agent, subagent_type: $type};
+  def response($second; $id; $model; $fields): request($second; {event_id: $id, outcome: "success", model: "claude-\($model)-5-5"} + inputs(1; 10; 100) + $fields);
+  def rest($second; $model; $uncached; $read; $written; $fields): request($second; {outcome: "unknown", model: "claude-\($model)-5-5"} + inputs($uncached; $read; $written) + $fields);
+  def spent($output; $cost): {tokens_output: $output, cost_usd: $cost};
+  # a record that holds totals of both has no origin.
+  def both: del(.fields.request_origin);
+  # a remainder that is not of the main session alone has no thread.
+  def unthreaded: del(.fields.thread_id);
+  def worker($agent; $type): {thread_id: $agent, subagent_type: $type};
+  def spawned($second; $id; $outcome): call($second; $id; "Agent"; $outcome; tool("agent"; "agent.spawn"; "agent"; "none"));
+'
+# what the last round sent, against its expected records and totals.
+check_subagent_round() {
+  local label="$1" totals="$2" records="$3"
+  if jq -r '.body' "$scratch/server/request-0.json" | grep -qE 'SECRET|gh (pr|api)'; then fail "Text of a $label left"; fi
+  jq -n "$record_defs$subagent_record_defs"'
+    {resource: {"service.name": "agent-usage-claude-code", "service.instance.id": "github-actions"}, records: '"$records"'} | stamped' \
+    > "$scratch/expected-records"
+  diff -u <(jq -S . "$scratch/expected-records") <(received | jq -S .) >&2 || fail "The records of a $label differ"
+  [[ $(sums) == "$totals" ]] || fail "The sums of a $label differ from the totals"
+}
+
+# alpha, gamma, delta, eta and beta hold tokens that no response shows. alpha,
+# gamma and eta answered the main session too, beta and delta answered
+# subagents alone, zeta answered the main session alone, and no one is seen to
+# answer epsilon. the first subagent starts on beta and ends on eta.
+round "$subagent_round_defs"'
   [init,
     answer("msg_1"; "alpha"; 1; spawn("one")),
     answer("msg_1"; "alpha"; 1; spawn("two")),
     answer("msg_2"; "gamma"; 2; spawn("three")),
     answer("msg_3"; "zeta"; 3; spawn("four")),
+    answer("msg_8"; "eta"; 3; text),
     (answer("msg_4"; "beta"; 4; use("toolu_read"; "Read"; {file_path: "/SECRET"})) | of("one"; "general-purpose")),
     result("toolu_read"; 5),
     (answer("msg_5"; "alpha"; 6; use("toolu_grep"; "Grep"; {pattern: "SECRET"})) | of("two"; "code-review:bugs")),
@@ -830,7 +858,7 @@ round '
     failed("toolu_merge"; 9),
     # an ID and a type of another form are left out, and the round keeps its own out.
     (answer("msg_7"; "beta"; 10; text) | of("SECRET id"; "SECRET type")),
-    returned("toolu_one"; "claude-beta-5-5"; 11),
+    (returned("toolu_one"; "claude-beta-5-5"; 11) | .tool_use_result.modelsUsed = ["claude-beta-5-5", "claude-eta-5-5", 7, null]),
     returned("toolu_two"; "claude-alpha-5-5"; 12),
     returned("toolu_three"; "claude-gamma-5-5"; 13),
     returned("toolu_four"; "claude-delta-5-5[1m]"; 14),
@@ -842,42 +870,77 @@ round '
         "claude-gamma-5-5": totals(4; 40; 400; 50; 0.125; "claude-gamma-5-5"),
         "claude-delta-5-5[1m]": totals(6; 60; 600; 40; 0.0625; "claude-delta-5-5"),
         "claude-epsilon-5-5": totals(2; 20; 200; 30; 0.5; "claude-epsilon-5-5"),
-        "claude-zeta-5-5": totals(3; 30; 300; 20; 0.25; "claude-zeta-5-5")}}]'
+        "claude-zeta-5-5": totals(3; 30; 300; 20; 0.25; "claude-zeta-5-5"),
+        "claude-eta-5-5": totals(8; 80; 800; 10; 0.125; "claude-eta-5-5")}}]'
 run_usage sent 1 'round with subagents'
-if jq -r '.body' "$scratch/server/request-0.json" | grep -qE 'SECRET|gh (pr|api)'; then fail 'Text of a round with subagents left'; fi
-jq -n "$record_defs"'
-  def of($agent; $type): {request_origin: "subagent", thread_id: $agent, subagent_type: $type};
-  def response($second; $id; $model; $fields): request($second; {event_id: $id, outcome: "success", model: "claude-\($model)-5-5"} + inputs(1; 10; 100) + $fields);
-  def rest($model; $uncached; $read; $written; $fields): request(14; {outcome: "unknown", model: "claude-\($model)-5-5"} + inputs($uncached; $read; $written) + $fields);
-  def spent($output; $cost): {tokens_output: $output, cost_usd: $cost};
-  # a record that holds totals of both has no origin.
-  def both: del(.fields.request_origin);
-  def worker($agent; $type): {thread_id: $agent, subagent_type: $type};
-  {resource: {"service.name": "agent-usage-claude-code", "service.instance.id": "github-actions"}, records: [
+check_subagent_round 'round with subagents' \
+  '[[5,50,500,70,0.5],[7,70,700,60,0.25],[6,60,600,40,0.0625],[2,20,200,30,0.5],[8,80,800,10,0.125],[4,40,400,50,0.125],[3,30,300,20,0.25]]' '[
     response(1; "msg_1"; "alpha"; {}),
     (response(2; "msg_2"; "gamma"; spent(50; 0.125)) | both),
     response(3; "msg_3"; "zeta"; spent(20; 0.25)),
+    (response(3; "msg_8"; "eta"; spent(10; 0.125)) | both),
     response(4; "msg_4"; "beta"; of("one"; "general-purpose")),
     (response(6; "msg_5"; "alpha"; of("two"; "code-review:bugs") + spent(70; 0.5)) | both),
     response(8; "msg_6"; "beta"; of("one"; "general-purpose")),
-    (response(10; "msg_7"; "beta"; {request_origin: "subagent"} + spent(60; 0.25)) | del(.fields.thread_id)),
-    (rest("alpha"; 3; 30; 300; {}) | both),
-    rest("beta"; 4; 40; 400; {request_origin: "subagent"}),
-    (rest("gamma"; 3; 30; 300; {}) | both),
-    rest("delta"; 6; 60; 600; {request_origin: "subagent"} + spent(40; 0.0625)),
-    (rest("epsilon"; 2; 20; 200; spent(30; 0.5)) | both),
-    rest("zeta"; 2; 20; 200; {}),
-    call(11; "toolu_one"; "Agent"; "success"; tool("agent"; "agent.spawn"; "agent"; "none")),
-    call(12; "toolu_two"; "Agent"; "success"; tool("agent"; "agent.spawn"; "agent"; "none")),
-    call(13; "toolu_three"; "Agent"; "success"; tool("agent"; "agent.spawn"; "agent"; "none")),
-    call(14; "toolu_four"; "Agent"; "success"; tool("agent"; "agent.spawn"; "agent"; "none")),
+    (response(10; "msg_7"; "beta"; {request_origin: "subagent"} + spent(60; 0.25)) | unthreaded),
+    (rest(14; "alpha"; 3; 30; 300; {}) | both | unthreaded),
+    (rest(14; "beta"; 4; 40; 400; {request_origin: "subagent"}) | unthreaded),
+    (rest(14; "gamma"; 3; 30; 300; {}) | both | unthreaded),
+    (rest(14; "delta"; 6; 60; 600; {request_origin: "subagent"} + spent(40; 0.0625)) | unthreaded),
+    (rest(14; "epsilon"; 2; 20; 200; spent(30; 0.5)) | both | unthreaded),
+    rest(14; "zeta"; 2; 20; 200; {}),
+    (rest(14; "eta"; 7; 70; 700; {}) | both | unthreaded),
+    spawned(11; "toolu_one"; "success"),
+    spawned(12; "toolu_two"; "success"),
+    spawned(13; "toolu_three"; "success"),
+    spawned(14; "toolu_four"; "success"),
     call(5; "toolu_read"; "Read"; "success"; tool("file"; "file.read"; "file"; "inspect") + worker("one"; "general-purpose")),
     call(7; "toolu_grep"; "Grep"; "failure"; tool("search"; "code.search"; "code"; "inspect") + worker("two"; "code-review:bugs")),
     refusal(9; "toolu_merge"; "Bash"; tool("shell"; "other"; null; "unknown") + worker("one"; "general-purpose"))
-  ]} | stamped' > "$scratch/expected-records"
-diff -u <(jq -S . "$scratch/expected-records") <(received | jq -S .) >&2 || fail 'The records of a round with subagents differ'
-[[ $(sums) == '[[5,50,500,70,0.5],[7,70,700,60,0.25],[6,60,600,40,0.0625],[2,20,200,30,0.5],[4,40,400,50,0.125],[3,30,300,20,0.25]]' ]] ||
-  fail 'The sums of a round with subagents differ from the totals'
+  ]'
+
+# the one call failed, so no result names a model: the entries of its subagent
+# alone show that the round used one.
+round "$subagent_round_defs"'
+  [init,
+    answer("msg_1"; "alpha"; 1; spawn("one")),
+    (answer("msg_2"; "beta"; 2; use("toolu_read"; "Read"; {file_path: "/SECRET"})) | of("one"; "general-purpose")),
+    result("toolu_read"; 3),
+    (failed("toolu_one"; 4) + {tool_use_result: "Error: SECRET"}),
+    {type: "result", subtype: "success", permission_denials: [],
+      modelUsage: {
+        "claude-alpha-5-5": totals(2; 20; 200; 70; 0.5; "claude-alpha-5-5"),
+        "claude-beta-5-5": totals(3; 30; 300; 60; 0.25; "claude-beta-5-5"),
+        "claude-gamma-5-5": totals(4; 40; 400; 50; 0.125; "claude-gamma-5-5")}}]'
+run_usage sent 1 'round with a failed subagent'
+check_subagent_round 'round with a failed subagent' '[[2,20,200,70,0.5],[3,30,300,60,0.25],[4,40,400,50,0.125]]' '[
+    response(1; "msg_1"; "alpha"; spent(70; 0.5)),
+    response(2; "msg_2"; "beta"; of("one"; "general-purpose") + spent(60; 0.25)),
+    rest(4; "alpha"; 1; 10; 100; {}),
+    (rest(4; "beta"; 2; 20; 200; {request_origin: "subagent"}) | unthreaded),
+    (rest(4; "gamma"; 4; 40; 400; spent(50; 0.125)) | both | unthreaded),
+    spawned(4; "toolu_one"; "failure"),
+    call(3; "toolu_read"; "Read"; "success"; tool("file"; "file.read"; "file"; "inspect") + worker("one"; "general-purpose"))
+  ]'
+
+# the subagent answers only in its final response: the result of its call alone
+# shows that the round used one.
+round "$subagent_round_defs"'
+  [init,
+    answer("msg_1"; "alpha"; 1; spawn("one")),
+    returned("toolu_one"; "claude-beta-5-5"; 2),
+    {type: "result", subtype: "success", permission_denials: [],
+      modelUsage: {
+        "claude-alpha-5-5": totals(1; 10; 100; 70; 0.5; "claude-alpha-5-5"),
+        "claude-beta-5-5": totals(3; 30; 300; 60; 0.25; "claude-beta-5-5"),
+        "claude-gamma-5-5": totals(4; 40; 400; 50; 0.125; "claude-gamma-5-5")}}]'
+run_usage sent 1 'round with unseen subagents'
+check_subagent_round 'round with unseen subagents' '[[1,10,100,70,0.5],[3,30,300,60,0.25],[4,40,400,50,0.125]]' '[
+    response(1; "msg_1"; "alpha"; spent(70; 0.5)),
+    (rest(2; "beta"; 3; 30; 300; {request_origin: "subagent"} + spent(60; 0.25)) | unthreaded),
+    (rest(2; "gamma"; 4; 40; 400; spent(50; 0.125)) | both | unthreaded),
+    spawned(2; "toolu_one"; "success")
+  ]'
 
 USAGE_ENDPOINT='' run_usage 'not sent, the destination is not set up' 0 'no endpoint'
 USAGE_INSTANCE_ID='' run_usage 'not sent, the destination is not set up' 0 'no instance ID'
