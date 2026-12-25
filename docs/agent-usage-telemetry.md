@@ -107,8 +107,8 @@ noted again, so usage from before then is not sent.
 
 The Claude CI review runs on no machine of yours. It sends the fields of
 [its records](#records-of-the-claude-ci-review), which include the repository
-name, MCP server and tool names, and session and call IDs, and no prompt,
-response, tool output, command text or file path.
+name, MCP server, tool and subagent type names, and session, subagent, response
+and call IDs, and no prompt, response, tool output, command text or file path.
 
 From a machine, Alloy sends only the fields of [the log schema](#log-schema-version-1), and only
 for the events that it lists. Every other source event is dropped, and so is an
@@ -177,9 +177,9 @@ Each event comes from these source events and adds these fields:
 | `usage.attributed` | the same Codex request as the usage hook saw it, with what Codex's own records lack | none | the usage hook's `agent_usage.request` | `request_origin`, `request_at`, `subagent_type`, `phase`, `model`, `effort`, `tokens_input_uncached`, `tokens_input_cache_read`, `tokens_input_cache_write`, `tokens_output`, `tokens_output_reasoning`, `cost_usd`, `cost_basis` |
 | `model.error` | a failure to get a response | `api_error` | failed `api_request` and `websocket_connect`, and a completed `sse_event` with an error | `model`, `effort`, `error_scope`, `status_code`; Claude Code only: `attempts`, `request_origin`, `subagent_type`; Codex only: `error_phase` |
 | `usage.cost` | a cost reported apart from its request | none | `turn_cost` | `model`, `effort`, `cost_usd` |
-| `tool.call` | a tool call that returned | `tool_result` | `tool_result` | `outcome`, `tool_name`, `tool_kind`, `action`, `action_area`, `action_impact`, `program`, `mcp_server`, `mcp_tool`; Claude Code only: `phase`; Codex only: `process_id` |
+| `tool.call` | a tool call that returned | `tool_result` | `tool_result` | `outcome`, `tool_name`, `tool_kind`, `action`, `action_area`, `action_impact`, `program`, `mcp_server`, `mcp_tool`; Claude Code only: `phase`, and on the CI review's records `subagent_type`; Codex only: `process_id` |
 | `tool.wrapper` | a call that only carries other calls | `tool_result` of `REPL` and `Poll` | `tool_result` of the built-in `exec` and `wait` | `outcome`, `tool_name` |
-| `tool.approval` | a decision on a call | `tool_decision` | `tool_decision` | `tool_name`, `decision`, `decision_source`; Claude Code only: the `tool.call` fields from `tool_kind` to `mcp_tool` |
+| `tool.approval` | a decision on a call | `tool_decision` | `tool_decision` | `tool_name`, `decision`, `decision_source`; Claude Code only: the `tool.call` fields from `tool_kind` to `mcp_tool`, and on the CI review's records `subagent_type` |
 | `skill.use` | a skill was used | `skill_activated` | `skill_invocation` | `skill_name`; Claude Code only: `phase` |
 | `skill.file` | a file of a skill was opened | the mod's `agent_usage.skill_file` | the usage hook's `agent_usage.skill_file` | `request_at`, `phase`, `skill_name`, `file_kind`, `file_name`, `file_bytes`, `compaction_count`; on a body also `reference_count` and `reference_bytes` |
 | `subagent.run` | one subagent | `subagent_completed`, when it finishes | the hook's `SubagentStart`, when it starts | `subagent_type`; Claude Code only: `phase` |
@@ -198,15 +198,22 @@ session's.
 ### Records of the Claude CI review
 
 The CI review's records have `agent` `claude-code`, the session ID of the round as
-both `session_id` and `thread_id`, and `agent_version` when the execution file
+`session_id`, and `agent_version` when the execution file
 gives it. `phase` is `review` on `model.request` and `tool.call`, and absent from
-`tool.approval`, as on a machine. Each event comes from a part of that file:
+`tool.approval`, as on a machine.
+
+A round can use [subagents](./operations/ci/claude-review-adapter.md#subagents-and-models).
+The record of a subagent's response or call has the subagent's ID as `thread_id`
+and its `subagent_type`. One that the execution file gives in another form is
+left out, and the record does not take the session ID in its place. Every other
+record has the session ID as `thread_id`. Each event comes from a part of that
+file:
 
 | `event` | `source_event` | One record for | Added fields |
 | --- | --- | --- | --- |
-| `model.request` | `assistant` | each distinct response | `event_id`, `outcome` `success`, `model`, `tokens_input_uncached`, `tokens_input_cache_read`, `tokens_input_cache_write`, `request_origin` `main`, `phase`; on the model's last response also `tokens_output` and `cost_usd` |
-| `tool.call` | `tool_result` | each call with a result that was not refused | `event_id`, `outcome` `success` or `failure`, `tool_name`, `tool_kind`, `action`, `action_area`, `action_impact`, `phase`, and `mcp_server` and `mcp_tool` for an MCP tool |
-| `tool.approval` | `permission_denials` | each refused call | `event_id`, `tool_name`, `decision` `denied`, `decision_source` `policy`, `tool_kind`, `action`, `action_area`, `action_impact`, and `mcp_server` and `mcp_tool` for an MCP tool |
+| `model.request` | `assistant` | each distinct response | `event_id`, `outcome` `success`, `model`, `tokens_input_uncached`, `tokens_input_cache_read`, `tokens_input_cache_write`, `request_origin` `main` or `subagent`, `phase`, and `subagent_type` of a subagent; on the model's last response also `tokens_output` and `cost_usd` |
+| `tool.call` | `tool_result` | each call with a result that was not refused | `event_id`, `outcome` `success` or `failure`, `tool_name`, `tool_kind`, `action`, `action_area`, `action_impact`, `phase`, `mcp_server` and `mcp_tool` for an MCP tool, and `subagent_type` of a subagent |
+| `tool.approval` | `permission_denials` | each refused call | `event_id`, `tool_name`, `decision` `denied`, `decision_source` `policy`, `tool_kind`, `action`, `action_area`, `action_impact`, `mcp_server` and `mcp_tool` for an MCP tool, and `subagent_type` of a subagent |
 
 These records differ from a machine's in these ways:
 
@@ -215,17 +222,27 @@ These records differ from a machine's in these ways:
 - The execution file gives output tokens and cost only as totals for each model.
   The model's last response carries both, so their sums are right for a round
   and the values of one record are not.
+- The execution file leaves out the final response of each subagent, so that
+  response shows only in the totals of its model.
 - When a model's responses hold fewer input tokens than its totals, or it has
   totals and no response, one more record carries the rest. It has `outcome`
   `unknown` and no `event_id`. Without a response, it also carries
   `tokens_output` and `cost_usd`. It can cover several requests, so a figure for
-  context size or for the number of requests is right only without it.
+  context size or for the number of requests is right only without it. It has
+  the session ID as `thread_id`, also when it holds tokens of subagents.
+- A record that carries the totals of a model, or the rest of them, has
+  `request_origin` `subagent` when the model answered subagents alone. It has
+  none when the model answered both the main session and subagents, and none
+  when a round used subagents and shows no one whom the model answered. The
+  cost and output tokens of a CI round therefore cannot be split by origin. The
+  last response of a model keeps its own `thread_id` and `subagent_type`, so
+  they cannot be split by thread or subagent type either.
 - A round that ends in an error does not show that a request failed, so no record
   is a `model.error` or has `outcome` `failure` for `model.request`.
 - A refused call that Claude Code leaves out of its `permission_denials` list, as
   reported for file calls in some versions, is recognized by the text of its
   error result. That text is not sent.
-- No record has `effort`, `duration_ms`, `ttft_ms`, `subagent_type` or `program`.
+- No record has `effort`, `duration_ms`, `ttft_ms` or `program`.
 
 ### Values
 
@@ -250,7 +267,9 @@ These fields hold the same values for both tools, except where a tool is named:
 - **`request_origin`** comes from Claude Code's `query_source`, and the first
   match wins: `compact` (`compact`), `internal` (`model_validation`,
   `quota_check`, `verify_api_key`), `subagent` (a record with an `agent_id`),
-  `main` (`sdk` and values that start with `repl_main_thread`) or `other`.
+  `main` (`sdk` and values that start with `repl_main_thread`) or `other`. The
+  CI review has no `query_source` and follows
+  [its own rule](#records-of-the-claude-ci-review).
 - **`outcome` of `tool.call`.** The source's own failure is always `failure`. A
   Codex shell command that still runs is `running`, as is a Claude Code Bash or
   PowerShell call that starts in the background. A shell result that gives
@@ -1189,6 +1208,7 @@ records arrive.
 - Whether the Windows logon task opens a console window or restarts Alloy
   after an error.
 - Monthly log volume, interactive use and the desktop apps.
+- The records of a CI review round that used subagents, in Grafana Cloud.
 
 ## Remove it
 

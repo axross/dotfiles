@@ -49,8 +49,9 @@ If a separate PR checkout is independently available, Claude may inspect it only
 as data outside the workspace and every instruction path. This narrow exception permits reading
 that copy. It permits no loading of PR rules, hooks, settings or skills, and
 no execution of PR code, builds, lint or tests.
-[`REVIEW.md`](../../../REVIEW.md#reading-beyond-the-diff) and the system prompt
-in the [workflow](../../../.github/workflows/claude-review.yaml) state those
+[`REVIEW.md`](../../../REVIEW.md#reading-beyond-the-diff) and the system prompts
+in the [workflow](../../../.github/workflows/claude-review.yaml), for the main
+session and for its subagents, state those
 boundaries.
 
 ## Prepared diffs instead of the platform's diff
@@ -102,9 +103,9 @@ The exception does not cover:
 - Any other reviewer.
 
 The sign of such a rename is a path that the head diff changes, neither as a new
-nor as a deleted file, and that the checkout lacks. The system prompt in the
-[workflow](../../../.github/workflows/claude-review.yaml) applies this exception
-and has the reviewer report a gap there.
+nor as a deleted file, and that the checkout lacks. Both system prompts in the
+[workflow](../../../.github/workflows/claude-review.yaml) apply this exception
+and have the reviewer report a gap there.
 
 The maintainer approved the plan in [dotfiles #124](https://github.com/axross/dotfiles/issues/124) at SHA-256
 `a2f7159d6df1bedc4979783c558e8e01aaeb486612d560fba4c3168d0ef4a9c1` on
@@ -152,3 +153,31 @@ changes, the workflow's trust or tool boundaries change, or a live run
 contradicts these assumptions. Reassess also if the author-side hash check
 changes or the maintainer withdraws the decision. A passing local check or
 an unobserved live result supplies no authority to widen an exception.
+
+### Reassessment for subagents
+
+The arrangements were reassessed on 2026-12-25, because the plan in
+[dotfiles #153](https://github.com/axross/dotfiles/issues/153) at SHA-256
+`2de56de6e972d7015f95fd1d61613fe84d1aaa533645c9503a70b74357e88e41` changes the
+tool boundary. A round can now start
+[subagents](../../operations/ci/claude-review-adapter.md#subagents-and-models),
+as the plugin's own steps do.
+
+None of the arrangements above is widened or narrowed:
+
+- The plugin's presentation and reporting filter stay, and only the main session
+  is told to post.
+- The required context stays the complete diff, the necessary context and every
+  assigned check. Each prompt has its reader report a needed part that was not
+  read.
+- Subagents read the same prepared diffs and follow the same rule on the target
+  checkout's copy.
+- Subagents get no tool that the main session lacks, so the author still runs
+  the hash check.
+
+The locked Action does not move with this reassessment. The model of the round
+needs a later Claude Code, and the move to it calls for another reassessment,
+after [the adapter's update procedure](../../operations/ci/claude-review-adapter.md#reading-an-action-update).
+The reassessment takes effect only when the maintainer merges the pull request
+implementing that plan. Only local trials, which could not post, have run a
+round with subagents.
