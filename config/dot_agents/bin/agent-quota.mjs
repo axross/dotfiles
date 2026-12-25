@@ -1,0 +1,425 @@
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const FRESH_MS = 15 * 60 * 1000;
+const WEEK_MS = 168 * 60 * 60 * 1000;
+const MAX_BYTES = 2 * 1024 * 1024;
+const PROBE_MS = 10_000;
+const PROVIDERS = ['codex', 'claude'];
+const TIERS = ['low', 'moderate', 'high', 'ultra'];
+const hash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const unknown = (provider, reason) => ({ provider, status: 'unknown', reason });
+const unavailable = (provider, reason) => ({ provider, status: 'unavailable', reason });
+const validPercent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+
+export function epoch(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  if (typeof value !== 'string') return NaN;
+  const match = value.match(/^(\d{4})-(\d\d)-(\d\d)T\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/);
+  if (!match) return NaN;
+  const calendar = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (calendar.getUTCFullYear() !== Number(match[1]) || calendar.getUTCMonth() !== Number(match[2]) - 1 || calendar.getUTCDate() !== Number(match[3])) return NaN;
+  return Date.parse(value);
+}
+
+export function planWeight(provider, plan) {
+  const weights = provider === 'claude'
+    ? { pro: 1, max: 5, max_5x: 5, ultra: 10, max_20x: 10 }
+    : { plus: 1, prolite: 5, pro: 10, promax: 25 };
+  const key = typeof plan === 'string' ? plan.toLowerCase() : '';
+  return Object.hasOwn(weights, key) ? weights[key] : null;
+}
+
+export function stateDirectory(env = process.env, home = homedir(), platform = process.platform) {
+  const base = env.XDG_STATE_HOME || (platform === 'win32'
+    ? env.LOCALAPPDATA || join(home, 'AppData', 'Local')
+    : join(home, '.local', 'state'));
+  return join(base, 'agent-quota');
+}
+
+async function readJson(file) {
+  try {
+    if ((await stat(file)).size > MAX_BYTES) return null;
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch { return null; }
+}
+
+async function atomicWrite(file, value) {
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
+    await rename(temporary, file);
+  } finally { await rm(temporary, { force: true }); }
+}
+
+async function locked(file, action) {
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  const lock = `${file}.lock`;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try { await mkdir(lock); break; }
+    catch (error) {
+      if (error.code !== 'EEXIST' || attempt === 19) throw error;
+      await new Promise(resolveWait => setTimeout(resolveWait, 10));
+    }
+  }
+  try { return await action(); }
+  finally { await rm(lock, { recursive: true, force: true }); }
+}
+
+export function runJson(command, args, { env = process.env, timeout = PROBE_MS } = {}) {
+  return new Promise((resolveResult, reject) => {
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let output = '';
+    let size = 0;
+    let done = false;
+    const finish = (error, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (error) { child.kill('SIGKILL'); reject(error); } else resolveResult(value);
+    };
+    const timer = setTimeout(() => finish(new Error('provider probe timed out')), timeout);
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
+      if (done) return;
+      size += chunk.length;
+      if (size > MAX_BYTES) return finish(new Error('provider probe exceeded output bound'));
+      if (stream === child.stdout) output += chunk;
+    });
+    child.on('error', () => finish(new Error('provider CLI unavailable')));
+    child.on('close', code => {
+      if (code !== 0) return finish(new Error('provider sign-in or CLI probe failed'));
+      try { finish(null, JSON.parse(output)); }
+      catch { finish(new Error('provider returned invalid data')); }
+    });
+  });
+}
+
+export function codexExchange({ env = process.env, timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'] } = {}) {
+  return new Promise((resolveResult, reject) => {
+    const child = spawn(command, commandArgs, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let pending = '';
+    let size = 0;
+    let done = false;
+    const results = {};
+    const finish = (error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      child.stdin.end();
+      child.kill('SIGKILL');
+      if (error) reject(error); else resolveResult({ account: results[2], limits: results[3] });
+    };
+    const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
+    const timer = setTimeout(() => finish(new Error('Codex probe timed out')), timeout);
+    child.stdin.on('error', () => finish(new Error('Codex probe failed')));
+    child.on('error', () => finish(new Error('Codex CLI unavailable')));
+    child.on('close', () => { if (!done) finish(new Error('Codex probe ended before a complete response')); });
+    child.stderr.on('data', chunk => {
+      if (done) return;
+      size += chunk.length;
+      if (size > MAX_BYTES) finish(new Error('Codex probe exceeded output bound'));
+    });
+    child.stdout.on('data', chunk => {
+      if (done) return;
+      size += chunk.length;
+      if (size > MAX_BYTES) return finish(new Error('Codex probe exceeded output bound'));
+      pending += chunk;
+      while (!done && pending.includes('\n')) {
+        const newline = pending.indexOf('\n');
+        const line = pending.slice(0, newline);
+        pending = pending.slice(newline + 1);
+        let message;
+        try { message = JSON.parse(line); }
+        catch { return finish(new Error('Codex returned invalid data')); }
+        if (!message || typeof message !== 'object' || Array.isArray(message)) return finish(new Error('Codex returned invalid data'));
+        if (![1, 2, 3].includes(message.id)) continue;
+        if (message.error || !Object.hasOwn(message, 'result')) return finish(new Error('Codex account probe failed'));
+        if (message.id === 1) {
+          send({ method: 'initialized' });
+          send({ id: 2, method: 'account/read', params: { refreshToken: false } });
+          send({ id: 3, method: 'account/rateLimits/read' });
+        } else results[message.id] = message.result;
+        if (results[2] && results[3]) finish();
+      }
+    });
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agent-quota', version: '1.0.0' }, capabilities: { experimentalApi: true } } });
+  });
+}
+
+function usableWindow(window, now) {
+  if (!window || !validPercent(window.percentUsed)) return false;
+  const reset = epoch(window.resetsAt);
+  return Number.isFinite(reset) && reset > now;
+}
+
+function fresh(observedAt, now) {
+  return Number.isFinite(observedAt) && observedAt <= now && now - observedAt <= FRESH_MS;
+}
+
+export async function observeClaude(input, { env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home) } = {}) {
+  if (!input || typeof input.accountId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.accountId) ||
+      !Number.isSafeInteger(input.observedAt) || !fresh(input.observedAt, now) ||
+      !Array.isArray(input.limits) || input.limits.length === 0 || input.limits.length > 20) return false;
+  const kindNames = { five_hour: 'session', seven_day: 'weekly', seven_day_sonnet: 'sonnet', seven_day_opus: 'opus', spend_limit: 'spend', session: 'session', weekly: 'weekly', sonnet: 'sonnet', opus: 'opus' };
+  const kinds = new Set();
+  const limits = [];
+  for (const limit of input.limits) {
+    const kind = Object.hasOwn(kindNames, limit?.kind) ? kindNames[limit.kind] : null;
+    if (!kind || kinds.has(kind) || !usableWindow(limit, now)) return false;
+    kinds.add(kind);
+    limits.push({ kind, percentUsed: limit.percentUsed, resetsAt: epoch(limit.resetsAt) });
+  }
+  const profile = resolve(env.CLAUDE_CONFIG_DIR || join(home, '.claude'));
+  const file = join(state, `claude-${hash(profile, input.accountId)}.json`);
+  try {
+    return await locked(file, async () => {
+      const previous = await readJson(file);
+      if (previous && previous.observedAt >= input.observedAt) return false;
+      await atomicWrite(file, { version: 1, observedAt: input.observedAt, limits });
+      return true;
+    });
+  } catch { return false; }
+}
+
+async function claudeIdentity(env, home) {
+  const profile = resolve(env.CLAUDE_CONFIG_DIR || join(home, '.claude'));
+  const file = env.CLAUDE_CONFIG_DIR ? join(profile, '.claude.json') : join(home, '.claude.json');
+  return { profile, oauth: (await readJson(file))?.oauthAccount };
+}
+
+export async function probeClaude({ env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home), run = runJson, model } = {}) {
+  let auth;
+  try { auth = await run('claude', ['auth', 'status', '--json'], { env }); }
+  catch { return unavailable('claude', 'CLI or sign-in unavailable'); }
+  if (auth?.loggedIn !== true || auth?.authMethod === 'api_key' || auth?.authMethod === 'apiKey') return unavailable('claude', 'personal sign-in unavailable');
+  const { profile, oauth } = await claudeIdentity(env, home);
+  if (!oauth?.accountUuid || !oauth.organizationUuid || !oauth.emailAddress ||
+      auth?.orgId !== oauth.organizationUuid || auth?.email !== oauth.emailAddress) {
+    return unknown('claude', 'login/profile identity cannot be matched');
+  }
+  const observation = await readJson(join(state, `claude-${hash(profile, oauth.accountUuid)}.json`));
+  if (observation?.version !== 1 || !fresh(observation.observedAt, now) || !Array.isArray(observation.limits)) {
+    const notice = join(state, `claude-notice-${hash(profile, oauth.accountUuid)}.json`);
+    let remind = false;
+    try {
+      await locked(notice, async () => {
+        const previous = await readJson(notice);
+        if (!Number.isFinite(previous?.remindedAt) || now < previous.remindedAt || now - previous.remindedAt >= WEEK_MS) {
+          remind = true;
+          await atomicWrite(notice, { version: 1, remindedAt: now });
+        }
+      });
+    } catch { /* A failed reminder must not imply fresh allowance. */ }
+    return unknown('claude', remind ? 'fresh limits missing; make one Claude response to refresh the local observation' : 'fresh limits missing; awaiting new response evidence');
+  }
+  const applicable = observation.limits.filter(limit => ['session', 'weekly', 'spend'].includes(limit.kind) ||
+    (limit.kind === 'sonnet' && model?.includes('sonnet')) || (limit.kind === 'opus' && model?.includes('opus')));
+  if (!applicable.length || applicable.some(limit => !usableWindow(limit, now))) return unknown('claude', 'applicable limits missing, invalid or expired');
+  if (applicable.some(limit => limit.percentUsed >= 100)) return unavailable('claude', 'applicable usage limit exhausted');
+  const weekly = applicable.find(limit => limit.kind === 'weekly');
+  const ultra = ['ultra', 'max_20x'].includes(auth.planTier);
+  const nonweekly = !weekly && ['enterprise', 'team'].includes(auth.planTier) && applicable.some(limit => limit.kind === 'spend');
+  if ((!weekly && !nonweekly) || (weekly && !ultra && !applicable.some(limit => limit.kind === 'session'))) {
+    return unknown('claude', 'applicable short, weekly or explicit nonweekly budget missing');
+  }
+  const display = weekly || applicable.find(limit => limit.kind === 'spend');
+  return { provider: 'claude', status: 'usable', plan: normalizedPlan('claude', auth.planTier), weight: planWeight('claude', auth.planTier), weekly: Boolean(weekly),
+    remaining: 100 - display.percentUsed, resetsAt: epoch(display.resetsAt), reason: weekly ? 'fresh applicable limits' : 'explicit nonweekly budget' };
+}
+
+function normalizedPlan(provider, plan) {
+  const labels = provider === 'claude'
+    ? { pro: 'Pro', max: 'Max', max_5x: 'Max', ultra: 'Ultra', max_20x: 'Ultra' }
+    : { plus: 'Plus', prolite: 'Pro 100', pro: 'Pro 200', promax: 'Pro 500' };
+  return typeof plan === 'string' && Object.hasOwn(labels, plan) ? labels[plan] : 'unrecognized plan';
+}
+
+export function applicableBuckets(response, model) {
+  const map = response?.rateLimitsByLimitId;
+  let shared;
+  const models = [];
+  if (map != null && (typeof map !== 'object' || Array.isArray(map))) return null;
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    for (const [key, bucket] of Object.entries(map)) {
+      if (!bucket || typeof bucket !== 'object') return null;
+      const id = bucket.limitId || key;
+      if (bucket.limitId && bucket.limitId !== key) return null;
+      if (id === 'codex') {
+        if (shared) return null;
+        shared = { id: 'codex', value: bucket };
+      } else if (bucket.normalModelSlug === model || id === model) {
+        models.push({ id, value: bucket });
+      }
+    }
+  } else if (response?.rateLimits?.limitId === 'codex') {
+    shared = { id: 'codex', value: response.rateLimits };
+  }
+  if (!shared || models.length > 1) return null;
+  return [shared, ...models];
+}
+
+export async function evaluateCodex({ account, limits }, { env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home), model } = {}) {
+  if (account?.account?.type !== 'chatgpt') return unavailable('codex', 'personal sign-in unavailable');
+  if (typeof limits?.accountId !== 'string' || !limits.accountId) return unknown('codex', 'account identity missing');
+  const profile = resolve(env.CODEX_HOME || join(home, '.codex'));
+  const accountKey = hash(profile, limits.accountId);
+  const buckets = applicableBuckets(limits, model);
+  if (!buckets) return unknown('codex', 'shared or model bucket identity is ambiguous');
+  const stateFile = join(state, `codex-${accountKey}.json`);
+  let blocked = false;
+  try {
+    blocked = await locked(stateFile, async () => {
+      const previous = await readJson(stateFile);
+      let existed = false;
+      try { await stat(stateFile); existed = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      const validState = previous?.version === 1 && previous.blocks && typeof previous.blocks === 'object' && !Array.isArray(previous.blocks) &&
+        Object.entries(previous.blocks).every(([key, value]) => /^[a-f0-9]{64}$/.test(key) && (value === null || /^[a-f0-9]{64}$/.test(value)));
+      let unknownState = (existed && !validState) || previous?.unknown === true;
+      const blocks = validState ? { ...previous.blocks } : {};
+      let allClear = true;
+      for (const bucket of buckets) {
+        const key = hash(bucket.id);
+        const denied = bucket.value.spendControlReached === true ||
+          String(bucket.value.rateLimitReachedType || '').includes('credits_depleted') ||
+          String(bucket.value.rateLimitReachedType || '').includes('usage_limit_reached') ||
+          (validPercent(bucket.value.individualLimit?.remainingPercent) && bucket.value.individualLimit.remainingPercent <= 0);
+        const cleared = limits.ordinaryUsageAllowed === true && bucket.value.spendControlReached === false &&
+          bucket.value.rateLimitReachedType == null && !denied;
+        allClear &&= cleared;
+        if (denied || limits.ordinaryUsageAllowed === false) blocks[key] = bucket.id === 'codex' ? null : hash(model);
+        else if (cleared) delete blocks[key];
+      }
+      if (allClear) unknownState = false;
+      await atomicWrite(stateFile, { version: 1, blocks, unknown: unknownState });
+      return unknownState || Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model));
+    });
+  } catch { return unknown('codex', 'local spend-control state unavailable'); }
+  if (blocked || limits.ordinaryUsageAllowed === false) return unavailable('codex', 'ordinary usage or spend control blocked');
+  if (limits.ordinaryUsageAllowed !== true) return unknown('codex', 'ordinary usage permission missing');
+  const windows = [];
+  for (const { value } of buckets) {
+    if (value.rateLimitReachedType) return unavailable('codex', 'applicable usage limit reached');
+    const bucketWindows = [value.primary, value.secondary].filter(Boolean);
+    if (!bucketWindows.length) return unknown('codex', 'applicable limit windows missing');
+    for (const window of bucketWindows) {
+      if (typeof value.spendControlReached !== 'boolean' && value.spendControlReached != null) return unknown('codex', 'invalid spend-control evidence');
+      const normalized = { percentUsed: window.usedPercent, resetsAt: window.resetsAt, duration: window.windowDurationMins };
+      if (!Number.isFinite(normalized.duration) || normalized.duration <= 0 || !usableWindow(normalized, now)) {
+        return unknown('codex', 'applicable limit windows invalid or expired');
+      }
+      if (normalized.percentUsed >= 100) return unavailable('codex', 'applicable usage limit exhausted');
+      windows.push(normalized);
+    }
+  }
+  const sharedWindows = [buckets[0].value.primary, buckets[0].value.secondary].filter(Boolean);
+  const weekly = sharedWindows.filter(window => window.windowDurationMins === 10080);
+  if (weekly.length > 1) return unknown('codex', 'weekly window is ambiguous');
+  const explicitBudget = buckets[0].value.individualLimit;
+  if (!weekly.length && (!explicitBudget || !validPercent(explicitBudget.remainingPercent) ||
+      explicitBudget.remainingPercent <= 0 || !Number.isFinite(Number(explicitBudget.limit)) || Number(explicitBudget.limit) <= 0 || !Number.isFinite(epoch(explicitBudget.resetsAt)) || epoch(explicitBudget.resetsAt) <= now)) {
+    return unknown('codex', 'weekly or explicit nonweekly budget missing');
+  }
+  const display = weekly[0] || sharedWindows[0];
+  const plan = buckets[0].value.planType || account.account.planType;
+  return { provider: 'codex', status: 'usable', plan: normalizedPlan('codex', plan), weight: planWeight('codex', plan), weekly: weekly.length === 1,
+    remaining: 100 - display.usedPercent, resetsAt: epoch(display.resetsAt), reason: weekly.length ? 'fresh ordinary-usage permission and applicable limits' : 'confirmed nonweekly windows' };
+}
+
+export async function probeCodex(options = {}) {
+  try { return await evaluateCodex(await (options.exchange || codexExchange)(options), options); }
+  catch { return unavailable('codex', 'CLI, sign-in or bounded refresh unavailable'); }
+}
+
+export function choose(candidates, { tier, host, exclude, now = Date.now() }) {
+  const eligible = tier === 'high' ? ['claude'] : tier === 'ultra' ? ['codex'] : PROVIDERS;
+  const order = host ? [host] : eligible;
+  const considered = order.filter(provider => eligible.includes(provider) && provider !== exclude)
+    .map(provider => candidates.find(candidate => candidate.provider === provider) || unknown(provider, 'no observation'));
+  const usable = considered.filter(candidate => candidate.status === 'usable');
+  if (!usable.length) return { status: 'ask', reason: host && !eligible.includes(host) ? 'host pin conflicts with tier restrictions' : 'no eligible provider has confirmed availability', considered };
+  if (usable.length === 1) return { status: 'selected', selected: usable[0], reason: host ? 'explicit host pin' : 'only confirmed usable provider', considered };
+  const [first, second] = usable;
+  if (!first.weekly || !second.weekly) return { status: 'selected', selected: first, reason: 'confirmed nonweekly plan; tier order', considered };
+  const weights = first.weight && second.weight ? [first.weight, second.weight] : [1, 1];
+  const scores = usable.map((candidate, index) => (candidate.remaining - ((candidate.resetsAt - now) / WEEK_MS * 100)) * weights[index]);
+  const gap = (scores[1] - scores[0]) / Math.max(...weights);
+  return { status: 'selected', selected: gap > 5 + 1e-9 ? second : first,
+    reason: Math.abs(gap) <= 5 + 1e-9 ? 'within five points; tier first choice' : 'greater weighted weekly headroom relative to time left', considered };
+}
+
+export function parseArgs(args) {
+  if (args[0] !== 'select') throw new Error('Usage: agent-quota select --tier Low|Moderate|High|Ultra [--host claude|codex] [--exclude claude|codex]');
+  const options = {};
+  for (let index = 1; index < args.length; index += 2) {
+    const name = args[index];
+    const value = args[index + 1]?.toLowerCase();
+    if (!['--tier', '--host', '--exclude'].includes(name) || !value || Object.hasOwn(options, name.slice(2))) throw new Error('Invalid or repeated selection option');
+    options[name.slice(2)] = value;
+  }
+  if (!TIERS.includes(options.tier) || (options.host && !PROVIDERS.includes(options.host)) ||
+      (options.exclude && !PROVIDERS.includes(options.exclude))) throw new Error('Invalid tier or provider');
+  return options;
+}
+
+export async function modelsForTier(tier, { home = homedir() } = {}) {
+  try {
+    const content = await readFile(join(home, '.agents', 'docs', 'task-models.md'), 'utf8');
+    if (Buffer.byteLength(content) > MAX_BYTES) return {};
+    const row = content.split('\n').find(line => new RegExp(`^\\|\\s*${tier}\\s*\\|`, 'i').test(line));
+    const result = {};
+    for (const cell of row?.split('|').slice(3) || []) {
+      const model = cell.match(/`([^`]+)`/);
+      if (model && /Claude Code/i.test(cell)) result.claude = model[1];
+      if (model && /Codex/i.test(cell)) result.codex = model[1];
+    }
+    return result;
+  } catch { return {}; }
+}
+
+function describe(candidate) {
+  if (candidate.status !== 'usable') return `${candidate.provider}: ${candidate.status}; ${candidate.reason}`;
+  const basis = candidate.weight === null ? 'unknown capacity; equal-weight comparison' : `${candidate.weight} capacity units`;
+  return `${candidate.provider}: ${candidate.plan}, ${basis}; ${candidate.remaining}% remaining; reset ${new Date(candidate.resetsAt).toISOString()}`;
+}
+
+export async function main(args = process.argv.slice(2), options = {}) {
+  const env = options.env || process.env;
+  const home = options.home || homedir();
+  const state = options.state || stateDirectory(env, home);
+  if (args.length === 1 && args[0] === 'observe-claude') {
+    let input = '';
+    for await (const chunk of options.stdin || process.stdin) {
+      input += chunk;
+      if (Buffer.byteLength(input) > MAX_BYTES) return 1;
+    }
+    try { return await observeClaude(JSON.parse(input), { env, home, state }) ? 0 : 1; }
+    catch { return 1; }
+  }
+  const selection = parseArgs(args);
+  const models = await modelsForTier(selection.tier, { home });
+  const providers = selection.tier === 'high' ? ['claude'] : selection.tier === 'ultra' ? ['codex'] : PROVIDERS;
+  const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
+    if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
+    return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
+  }));
+  const result = choose(candidates, { ...selection, now: options.now ?? Date.now() });
+  const output = options.output || (text => process.stdout.write(text));
+  for (const candidate of result.considered) output(`${describe(candidate)}\n`);
+  if (result.status === 'ask') { output(`Human input required: ${result.reason}.\n`); return 2; }
+  output(`Selected: ${result.selected.provider}; ${result.reason}.${selection.tier === 'ultra' ? ' Confirm this Ultra launch individually.' : ''}\n`);
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().then(code => { process.exitCode = code; }).catch(() => {
+    process.stderr.write('agent-quota: invalid arguments or local selection failure; human input required.\n');
+    process.exitCode = 2;
+  });
+}
