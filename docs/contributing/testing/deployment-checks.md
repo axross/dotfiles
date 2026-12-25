@@ -16,7 +16,7 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the ninety-four common files plus nine files on each Mac, or three
-additional files on Windows, and the telemetry files (seventeen on `axmb`,
+additional files on Windows, and the telemetry files (eighteen on `axmb`,
 fourteen on `axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
@@ -31,7 +31,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 120 for `axmb`, 111 for `axpc` and 103 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 121 for `axmb`, 111 for `axpc` and 103 for `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
