@@ -514,6 +514,25 @@ The rejected alternatives were these:
 A child launched before this change has no `REX_SESSION_BRIEF` and no `Kind:`
 line in its brief, so the report checks fail and it tells the human instead.
 
+### Unmatched report decision of 2026-12-25
+
+[The approved plan](https://github.com/axross/dotfiles/issues/181) added one
+receiving rule, for every session in Rex. A report that matches no launch record
+of the current conversation makes the session alert the human and hold release.
+The rule holds whether or not the session started anything. Such a report gives
+no role and no authority over the child, and a report that does match a record
+is handled as before.
+
+The rule is in the machine agreement, because every session loads it, and the
+detail is under `Receiving reports` in the deployed protocol. The report routes
+and their checks are unchanged.
+
+The plan also added the global `pm` command, a parent that keeps its launch
+records across compaction and resumption. A new conversation inherits none of
+them, so an old child's report can reach a conversation that holds no record of
+it. The command's source is
+[`config/dot_agents/skills/pm`](../../../config/dot_agents/skills/pm/SKILL.md).
+
 ## The report channel
 
 A child reports when its task ends, with one line that starts with
