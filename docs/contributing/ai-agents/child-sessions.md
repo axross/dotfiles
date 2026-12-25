@@ -401,8 +401,8 @@ The maintainer decided these, under
 The approved plan made these choices:
 
 - When that agent has no model for the tier and the running one is stronger than
-  the task needs, the session keeps the task without asking. So a Codex session
-  on the managed default, `gpt-6.3-astra`, keeps a High task.
+  the task needs, the session keeps the task without asking. On 2026-12-23,
+  a Codex session on the then-default `gpt-6.3-astra` would keep a High task.
 - No launch exists yet for a session that starts over, so the human starts it. A
   child does not offer it: it continues and tells the human. This interim choice
   is superseded by the [session kind decisions](#session-kind-decisions-of-2026-12-23).
@@ -412,7 +412,7 @@ procedure. It was split off from the child session model guide because that guid
 is read only before launching a child, so a session the human started never
 compared its model with its task: High work could start unnoticed on the managed
 Claude Code default, Sonnet, and Moderate work started on more than it needs on
-the managed Codex default, `gpt-6.3-astra`. The old guide keeps its path and
+the Codex default at the time, `gpt-6.3-astra`. The old guide keeps its path and
 headings, each moved heading linking to the new one, because the description of
 the GitHub issue field Complexity names that path and an apply does not remove an
 old file. Renaming it was rejected for the same reason. These decisions

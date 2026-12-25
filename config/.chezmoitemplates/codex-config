@@ -88,7 +88,7 @@
 {{- end -}}
 {{- $_ := unset $config "personality" -}}
 {{- if eq (get $config "service_tier") "default" }}{{ $_ := unset $config "service_tier" }}{{ end -}}
-{{- $_ := set $config "model" "gpt-6.3-astra" -}}
+{{- $_ := set $config "model" "gpt-6.2-sol" -}}
 {{- $_ := set $config "model_reasoning_effort" "high" -}}
 {{- $_ := set $config "approval_policy" "on-request" -}}
 {{- $_ := set $config "approvals_reviewer" "auto_review" -}}
