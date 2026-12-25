@@ -185,8 +185,11 @@ on what it prints:
   ```
 
   If it refuses or fails, stop and report the reason that it prints, also when
-  your work is on Android. Do not remove or change what it names. Do not allow a
-  macOS permission request for this start; treat such a request as a refusal.
+  your work is on Android. The owner can have paused Simlock on purpose, so do not
+  remove or change what it names, and do not wait for it. Do not allow a
+  macOS permission request for this start; treat such a request as a refusal. If
+  it starts, go on with step 3 of [One use](#one-use), and leave Simlock running
+  afterwards.
 - **No running daemon in any other case**, such as a refused handshake, or a
   Simlock that is still not running after the start: stop, report it and point to
   `~/.simlock/daemon.log`.

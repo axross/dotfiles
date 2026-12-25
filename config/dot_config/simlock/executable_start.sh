@@ -18,7 +18,7 @@ fi
 
 pause="$HOME/.simlock/paused"
 if [ -e "$pause" ] || [ -L "$pause" ]; then
-  refuse "Simlock is paused: $pause exists. Wait until the owner removes it."
+  refuse "Simlock is paused: $pause exists. Only the owner removes it."
 fi
 
 if [ -n "${SSH_CONNECTION-}${SSH_CLIENT-}${SSH_TTY-}" ]; then
