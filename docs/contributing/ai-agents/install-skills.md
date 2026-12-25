@@ -735,11 +735,17 @@ Run one command at a time, and stop on a failure or unexplained output.
    reports a difference although the folder is right: check `gh auth status`,
    then run this step again. If this step fails otherwise, see
    [Go back](#go-back).
-3. **Apply every changed target except the lockfile,** by name. An agent follows
+3. **Apply every changed target except the lockfile,** by name.
+   Every operation that can write Claude Code or Codex settings follows the
+   [common settings precautions](../../installation/install-command.md#apply-settings-while-clients-are-running).
+   Compare inputs immediately before it and saved expected output immediately
+   afterwards, even when final verification waits for step 6. An agent follows
    the Codex case of post-merge application. Every skill that the new files name
    is now installed. An apply by name skips the changes that
    [post-merge application lists](../post-merge-application.md#apply-and-verify-the-other-files);
-   a person applies those with `chezmoi apply` after step 5.
+   a person applies those with `chezmoi apply` after step 5. That full apply
+   can write both settings files again, so prepare fresh snapshots and expected
+   outputs for both and repeat the immediate comparisons for that operation.
 4. **Remove the retired skills.** A name that stays listed as `still there:` with
    no folder in `~/.agents/skills/` and no lockfile entry is left only as a link,
    which the CLI does not find. The maintainer deletes that link, or the agent
@@ -928,7 +934,11 @@ On `axpc`, take these steps with the printed path in place of `PRINTED_PATH`.
 
 Run state records each finished step. Look at which skills are installed and
 which files are applied, and continue with the first step whose result is not
-there. Every step can be repeated. Repeat step 5 on every resume unless run
+there. Resume at the first unfinished step. Before repeating a settings write,
+use fresh snapshots and comparisons under the common precautions, and obtain
+the maintainer's recovery decision if a preceding write or verification failed
+or is unknown. Do not repeat an apply merely because other switch steps are
+repeatable. Repeat step 5 on every resume unless run
 state records it as finished after its apply, because nothing else shows that it
 stopped halfway.
 

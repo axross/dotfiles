@@ -199,5 +199,10 @@ owner's yes, and leaves step 3 to the owner. When no session uses a device, do t
    from `~/.codex/config.toml`, keeping the other keys. The owner does this step
    by hand, because the file holds private values that an agent's tools would
    record. First
-   [stop Codex and back up the file](./install-command.md#pause-writers-and-back-up).
-4. Apply the reverted configuration, and restart the running agent sessions.
+   [back up and snapshot the file](./install-command.md#back-up-settings-before-writing).
+   Compare its state immediately before the edit and verify the reviewed change
+   and native access immediately afterwards. Codex may stay open. A later apply
+   uses a fresh snapshot and expected output.
+4. Apply the reverted configuration with the common settings comparisons.
+   Before another device command, use an agent session that has loaded the
+   updated environment, so it no longer sends requests to the removed service.

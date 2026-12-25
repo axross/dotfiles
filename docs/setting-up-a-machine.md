@@ -40,8 +40,9 @@ These secrets stay outside the repository. See the
 
 ## Preserve existing configuration
 
-Before inspection, [start the private Codex procedure through the backup step](./installation/install-command.md#privately-preview-codex-configuration).
-Keep writers paused until verification. Preparation applies nothing; stop if
+Claude Code and Codex may stay open. Inspect their settings in a private local
+terminal. Before the first apply, [prepare both settings files](./installation/install-command.md#apply-settings-while-clients-are-running)
+with private backups, reviewed expected output and input comparisons. Stop if
 private inspection is unavailable.
 
 Before the first apply, save independent copies of existing `~/.gitconfig`,
@@ -70,16 +71,32 @@ so an independently updated XDG copy is included in this comparison.
 ## Initialize and apply
 
 After preparation, run the commands below one at a time in the private local
-terminal. Before `diff`, [snapshot and preview](./installation/install-command.md#snapshot-and-preview).
-Before the single `apply`, [compare the destination](./installation/install-command.md#compare-immediately-before-apply).
-After apply, [verify before resuming writers](./installation/install-command.md#verify-before-resuming-writers):
+terminal.
 
 ```sh
 chezmoi cd
 chezmoi init https://github.com/axross/dotfiles.git
 chezmoi managed --include files
+```
+
+After initialization, [back up both settings files](./installation/install-command.md#back-up-settings-before-writing)
+and [capture the expected output and preview](./installation/install-command.md#snapshot-and-preview).
+
+```sh
 chezmoi diff
+```
+
+Immediately [compare both settings inputs](./installation/install-command.md#compare-immediately-before-apply).
+Only continue with unchanged input.
+
+```sh
 chezmoi apply
+```
+
+Immediately [compare settings with the saved expected output and check access](./installation/install-command.md#verify-immediately-after-apply).
+Stop on failure, then finish verification.
+
+```sh
 chezmoi verify
 ```
 

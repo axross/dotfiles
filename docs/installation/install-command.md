@@ -36,8 +36,8 @@ revision before initialization, because passing a URL does not replace it.
 These steps are for a person applying by hand. An agent applies only a merged
 change, under [post-merge application](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
 
-[Start the private Codex procedure through the backup step](#privately-preview-codex-configuration) before any real
-preview. After initialization, run `chezmoi managed` and compare its paths with
+Use a private local terminal for previews that include settings. Before an
+intended write, [prepare both affected settings files](#apply-settings-while-clients-are-running). After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
@@ -49,10 +49,10 @@ single apply is not enough: the steps of the switch take the place of `chezmoi
 apply` below.
 
 Then follow [Compare immediately before apply](#compare-immediately-before-apply).
-In a switch, do so immediately before the apply in its step 3.
+In a switch, do so before each operation that can write either settings file.
 
-Run `chezmoi apply` once in the private terminal, then follow
-[Verify before resuming writers](#verify-before-resuming-writers).
+Run `chezmoi apply` once in the private terminal, then immediately follow
+[Verify immediately after apply](#verify-immediately-after-apply).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
 instead; its pre-pull check never applies configuration.
 
@@ -109,137 +109,305 @@ When the template sets or removes another key, add it to both copies of the
 Before a real preview, follow the procedure below. For development, use only
 [synthetic scratch inputs](../contributing/testing/codex-checks.md#codex-preferences-and-local-state).
 
-## Privately preview Codex configuration
+## Apply settings while clients are running
 
-Use these phases within the calling setup or update procedure. The preparation
-and preview phases never apply configuration. The caller runs its one apply
-only after the immediate comparison, then verifies before resuming writers.
+Claude Code and Codex may stay open during an apply. Both can save settings
+while they run. Use this procedure whenever an operation can write
+`~/.claude/settings.json` or `~/.codex/config.toml`, including a full apply.
+For a targeted apply that writes neither file, these precautions add no backup
+or shutdown requirement. Inspecting a file alone needs no recovery backup.
 
-The phases serve a person applying by hand, including when an agent's run hands
-over the private preview. An agent applying a merged change doesn't run them: it
-follows the
-[two Codex cases](../contributing/post-merge-application.md#apply-when-the-merge-leaves-the-codex-config-unchanged),
-which read only exit statuses and the
-[masked comparison](#compare-codex-configuration-without-showing-values), and
-need writers stopped only when the run writes this file.
+Avoid deliberate settings changes during the short apply and verification
+window. The comparisons below detect many concurrent edits but provide no
+atomic lock. A save between the last comparison and replacement can be lost
+without detection. A backup holds only the state captured at that time.
 
-**Every apply enables memory generation and use on all three machines.**
-The modifier sets `features.memories = true` and removes both
-`memories.generate_memories` and `memories.use_memories`, even when either
-is explicitly `false`. Codex defaults both to `true`. If you need either
-disabled, stop before applying and change the shared policy first.
+For an agent, [post-merge application](../contributing/post-merge-application.md#apply-on-a-confirmed-machine)
+owns authorization, drift decisions and masked inspection. It uses the same
+snapshots and comparisons, keeping all file contents and diagnostics private.
+The steps below do not authorize an apply. A person applying by hand uses a
+private local terminal and reviews the full preview. Stop if that inspection
+cannot be done privately.
 
-The operator needs a private local terminal and editor. Keep these outside the
-inspection environment:
+### Back up settings before writing
 
-- Agent tools and transcripts.
-- Session recording and captured logs.
-- Screen sharing and diagnostics sent to others.
+Identify every settings file the caller's apply can write. A full apply includes
+both files. Complete this phase separately for each, using a new owner-only
+directory outside the checkout and captured logs. Keep every recovery copy
+until the maintainer accepts the result. Never replace an older backup on retry.
 
-An agent's tools would record raw output, so an agent hands this inspection to
-the local operator. Keep the following material private, including errors:
+On macOS, choose `settings_target="$HOME/.codex/config.toml"` with
+`settings_mode=600` for Codex, or `settings_target="$HOME/.claude/settings.json"`
+with `settings_mode=644` for Claude Code. Keep these variables and the function in the same shell through
+verification. The expected mode is `600` for Codex and `644` for the current
+Claude template. An intentional access change must be explained by the reviewed
+source before changing that expectation.
 
-- Raw TOML and full previews.
-- Verbose command output.
-- Credentials and connector IDs.
-- Individual tool approvals and hook hashes.
-- Local runtime paths.
+```sh
+settings_target="$HOME/.codex/config.toml"
+settings_mode=600
+settings_backup=$(mktemp -d "$HOME/.agent-settings.XXXXXXXX") &&
+  printf 'Backup directory: %s\n' "$settings_backup"
+agent_settings_state() {
+  local parent access
+  parent=$(dirname "$settings_target") || return 1
+  while [ ! -d "$parent" ]; do
+    { [ ! -e "$parent" ] && [ ! -L "$parent" ]; } || return 1
+    [ "$parent" != / ] || return 1
+    parent=$(dirname "$parent") || return 1
+  done
+  [ -r "$parent" ] && [ -x "$parent" ] || return 1
+  [ ! -L "$settings_target" ] || return 1
+  if [ -e "$settings_target" ]; then
+    [ -f "$settings_target" ] && [ -r "$settings_target" ] || return 1
+    access=$(ls -lde "$settings_target") || return 1
+    shasum -a 256 <"$settings_target" &&
+      stat -f '%u:%g:%Lp' "$settings_target" &&
+      printf '%s\n' "$access" | sed -n '2,$p'
+  else
+    printf 'absent\n'
+  fi
+}
+```
 
-Mask private values before capturing evidence; report only the result. A person
-applying by hand needs exclusive access, because these phases provide no atomic
-file lock. Stop without applying if private, complete inspection or exclusive
-access is unavailable. Existing stops in
-[post-merge application](../contributing/post-merge-application.md#hand-off-the-other-machines)
-still apply. Do not force an overwrite in a real home.
+Stop if directory creation failed. Verify that the directory belongs to the
+user and its mode is `700`. Save input state, bytes and access before the
+preview. Files in this directory, including expected output and diagnostics,
+must be readable only by the user. Verify that they have no unexpected ACL
+entries. Copy bytes into new files under this protection, keeping the source
+access metadata in the state file instead of copying its ACL onto a backup.
 
-### Pause writers and back up
+```sh
+if (umask 077
+  agent_settings_state >"$settings_backup/state" 2>"$settings_backup/errors" &&
+    { [ ! -e "$settings_target" ] ||
+      cat "$settings_target" >"$settings_backup/input"; }
+); then
+  echo 'backup captured'
+else
+  echo 'backup failed: stop'
+fi
+```
 
-Complete only this phase before the caller's first preview:
+On Windows, use PowerShell 7.4 or later, whose [native output redirection](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection?view=powershell-7.6)
+preserves bytes. Choose `$HOME/.claude/settings.json` for Claude Code. Keep the variables
+and function in the same shell.
 
-1. Pause every other writer to `~/.codex/config.toml`. Include Codex desktop,
-   CLI and remote sessions, sync processes and editors. Keep writers paused
-   through any pull and until verification finishes. If pausing interrupts the
-   agent driving the run, hand the remaining steps to the operator and resume
-   the agent after verification.
-2. Save an independent backup before first migration in an owner-only local
-   directory outside the checkout and captured logs. On macOS use a `0700`
-   directory and `0600` backup. On Windows inspect the directory with `Get-Acl`
-   and restrict unexpected readers before copying. Record destination presence;
-   if present, copy its bytes and preserve its permissions or ACL privately.
-   Do not overwrite the recovery backup on a retry.
+```powershell
+$settingsTarget = Join-Path $HOME '.codex/config.toml'
+$settingsBackup = Join-Path $HOME ('.agent-settings.' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $settingsBackup -ErrorAction Stop
+"Backup directory: $settingsBackup"
+(Get-Acl -LiteralPath $settingsBackup).Access |
+    ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
+```
 
-Do not apply at this phase. For an update, proceed to the caller's pre-pull
-drift check. Stop on unexplained drift; never apply to make that check pass.
+Before copying anything, inspect owner, inheritance and effective readers with
+`Get-Acl`. Stop unless only the user, `SYSTEM` and `Administrators` have access.
+Restrict unexpected readers privately and check again. Every file created here
+must inherit this protection. Then record the input. A symlink, another reparse
+point, a non-file target or an unreadable target stops the operation.
+
+```powershell
+function Get-AgentSettingsState {
+    if (Test-Path -LiteralPath $settingsTarget -ErrorAction Stop) {
+        $item = Get-Item -LiteralPath $settingsTarget -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'unsupported target'
+        }
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsTarget -ErrorAction Stop).Hash
+        (Get-Acl -LiteralPath $settingsTarget -ErrorAction Stop).Sddl
+    } else { 'absent' }
+}
+try {
+    $settingsState = (Get-AgentSettingsState) -join "`n"
+    $settingsState | Set-Content -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop
+    if (Test-Path -LiteralPath $settingsTarget -ErrorAction Stop) {
+        Copy-Item -LiteralPath $settingsTarget -Destination (Join-Path $settingsBackup 'input') -ErrorAction Stop
+    }
+    'backup captured'
+} catch { 'backup failed: stop' }
+```
+
+Do not apply in this phase. For a pre-pull inspection alone, use the private
+preview without a recovery copy. After a pull, source correction, interruption
+or conflict, prepare a fresh snapshot for the write and retain earlier backups.
 
 ### Snapshot and preview
 
-Run this phase for each preview. For an update, run it before the pre-pull
-drift check and repeat it after the pull, while writers remain paused:
+For read-only inspection, review the private diff and return to the caller.
+The following steps prepare a write and require the protected directory above.
 
-1. Save a separate snapshot with the backup's private protection. Record
-   whether the destination is present or absent. On Windows save its current
-   ACL privately for the before/after comparison; for an absent file record the
-   private user directory's expected readers. Read the existing file locally
-   in full if it exists. If TOML is invalid, stop and repair it privately. If
-   `default_permissions` is selected, stop and report the conflict privately;
-   explicitly resolve the selection before retrying because it overrides the
-   requested sandbox. Do not silently discard the selection.
-2. Inspect the entire `chezmoi diff` locally. Include all Codex removals and
-   retained integration values. Inspect a dry-run privately if needed. Keep
-   stdout and stderr outside agent tools. Check trust filtering against the
-   [eligible locations](../profiles.md#codex-preferences-and-local-state),
-   including trust granted since the last apply. Stop if inspection is
-   incomplete, unsafe or unexplained.
+1. Capture the expected output from the current source into the protected
+   directory with this macOS block.
 
-A successful preview writes nothing. Before a pull, return to the caller's
-clean-home and checkout checks; keep writers paused over the pull. After a
-pull or a source correction, take a new snapshot and repeat this phase. Proceed
-to comparison only when the caller's checks permit apply.
+   ```sh
+   if (umask 077
+     chezmoi cat "$settings_target" >"$settings_backup/expected" 2>"$settings_backup/errors"
+   ); then
+     echo 'expected output saved'
+   else
+     echo 'render failed: stop'
+   fi
+   ```
+
+   Check that both files remain owner-only, without unexpected ACL entries.
+   Rendering and access checks must succeed. On Windows keep native output
+   as bytes with this block.
+
+   ```powershell
+   $settingsExpected = Join-Path $settingsBackup 'expected'
+   $settingsErrors = Join-Path $settingsBackup 'errors'
+   chezmoi cat $settingsTarget > $settingsExpected 2> $settingsErrors
+   "render rc=$LASTEXITCODE"
+   ```
+
+2. Compare the live input with the captured state using
+   [Compare immediately before apply](#compare-immediately-before-apply).
+   Also compare the backup's bytes with the live file when it was present.
+   A change while copying or rendering invalidates this preview. Stop and
+   reconcile privately before taking another snapshot.
+3. Review the proposed output and the caller's complete diff. A person reads
+   them privately. An agent follows its masked checks and never prints these
+   copies. Do not regenerate `expected` after the input comparison to make it
+   match a newer state. If source or destination changes, start a fresh snapshot.
+
+For a full apply, repeat preparation and rendering for both settings files,
+recording each target and backup directory. Compare both after preview and
+again immediately before the caller's apply. Restore each file's variables
+when using the commands. Do not place a directory or a full apply outside these
+checks merely because a preceding targeted apply passed.
 
 ### Compare immediately before apply
 
-Compare destination presence and bytes with the latest reviewed snapshot:
+On macOS, compare presence, bytes, owner, group and mode with the captured input.
+An absent input must still be absent. Stop on an unreadable file or comparison
+failure.
 
-- If the snapshot was absent, confirm the destination is still absent.
-- If the snapshot was present, confirm the destination still exists and compare
-  its bytes with `cmp -s` on macOS or compare `Get-FileHash -Algorithm SHA256`
-  values locally in PowerShell.
-- If comparison or reading fails, stop without applying.
+```sh
+if settings_now=$(agent_settings_state 2>/dev/null) &&
+  settings_before=$(cat "$settings_backup/state") &&
+  [ "$settings_now" = "$settings_before" ] &&
+  { { [ "$settings_before" = absent ] && [ ! -e "$settings_backup/input" ]; } ||
+    cmp -s "$settings_backup/input" "$settings_target"; }; then
+  echo 'input unchanged'
+else
+  echo 'input changed or unreadable: stop'
+fi
+```
 
-On changed presence or content, investigate the writer and repeat
-[Snapshot and preview](#snapshot-and-preview). With unchanged input, return
-to the caller's apply command and execute it exactly once, with writers paused.
-Do not restart the calling procedure or run another apply from this section.
-In a [switch of the global
-skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
-that command is the apply of step 3, and step 5's apply of the lockfile alone
-belongs to the switch.
+On Windows, the state includes the native ACL.
 
-### Verify before resuming writers
+```powershell
+try {
+    $settingsBefore = (Get-Content -Raw -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop).TrimEnd("`r", "`n")
+    $settingsNow = (Get-AgentSettingsState) -join "`n"
+    $settingsCopy = Join-Path $settingsBackup 'input'
+    $sameBytes = if ($settingsBefore -ceq 'absent') {
+        -not (Test-Path -LiteralPath $settingsCopy -ErrorAction Stop)
+    } else {
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsCopy -ErrorAction Stop).Hash -ceq
+            (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsTarget -ErrorAction Stop).Hash
+    }
+    if ($settingsNow -cne $settingsBefore -or -not $sameBytes) { throw 'changed input' }
+    'input unchanged'
+} catch { 'input changed or unreadable: stop' }
+```
 
-After the caller's single apply, or its switch, keep writers paused and run these checks in
-the same private local terminal, one command at a time:
+Only `input unchanged` permits the caller's single apply. With multiple files,
+every comparison must pass. Avoid any other work between this check and apply.
+A mismatch, overwrite prompt, failure or unknown result stops the machine.
+Never answer a conflict prompt or use `--force` to bypass it. Report any files
+already written. A new attempt needs private reconciliation and a fresh
+snapshot, with the caller's authorization still valid.
 
-1. Run `chezmoi verify`, then `chezmoi diff`, keeping errors local. Expect
-   verification to succeed and the final diff to be empty.
-2. Check native access. On macOS `stat -f '%Lp' "$HOME/.codex/config.toml"`
-   must print `600`. On Windows compare `Get-Acl "$HOME/.codex/config.toml"`
-   before and after apply, inspecting owner, inheritance and effective readers.
-   For a new file compare with the private user directory's expected readers.
-   Keep the machine pending if readers broadened, access is unexpected or the
-   ACL cannot be verified; Git Bash POSIX bits are insufficient.
-3. Resume writers only after successful verification. Retain the recovery
-   backup until migration is accepted. Remove preview snapshots and private
-   output files locally. Record only sanitized results with the machine and
-   final diff outcome.
+### Verify immediately after apply
 
-If a check fails, leave writers paused while investigating. Do not repeatedly
-overwrite local edits. For recovery, compare the original backup with the
-current file privately and preserve newer local changes before restoring
-intended values. Correct source or destination as appropriate, then repeat
-[Snapshot and preview](#snapshot-and-preview). Restoring a backup can restore
-revoked approvals: inspect them explicitly and never restore blindly or copy
-the backup into public source.
+Immediately after each write, including a skill switch's apply, compare each
+settings file with the expected output saved before the write. Run the following on macOS.
+
+```sh
+if [ -f "$settings_target" ] && [ ! -L "$settings_target" ] &&
+  cmp -s "$settings_backup/expected" "$settings_target" &&
+  [ "$(stat -f '%Lp' "$settings_target")" = "$settings_mode" ]; then
+  echo 'output and mode match'
+else
+  echo 'output or access differs: stop'
+fi
+```
+
+Also compare the owner and group with the captured state for an existing file.
+A new file must belong to the user. Inspect any native ACL and reject unexpected
+readers. On Windows, compare bytes and, for an existing file, the complete saved
+ACL. A new file must allow only the user, `SYSTEM` and `Administrators`.
+
+```powershell
+try {
+    $settingsNow = @(Get-AgentSettingsState)
+    $expectedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsExpected -ErrorAction Stop).Hash
+    if ($settingsNow.Count -ne 2 -or $settingsNow[0] -cne $expectedHash) { throw 'unexpected output' }
+    if ($settingsBefore -cne 'absent' -and
+        $settingsNow[1] -cne ($settingsBefore -split "`n", 2)[1]) { throw 'changed ACL' }
+    if ($settingsBefore -ceq 'absent') {
+        $acl = Get-Acl -LiteralPath $settingsTarget -ErrorAction Stop
+        $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $allowedSids = @($userSid, 'S-1-5-18', 'S-1-5-32-544')
+        $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+        if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $userSid -or
+            @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and
+                $_.IdentityReference.Value -notin $allowedSids }).Count -gt 0) {
+            throw 'unexpected access'
+        }
+    }
+    'output and ACL match'
+} catch { 'output or access differs: stop' }
+```
+
+Then finish the caller's `chezmoi verify`, final diff and rendered-file checks.
+Those later checks must also succeed. A fresh render of Codex's current file
+alone cannot establish that retained local data survived the write.
+
+Keep recovery backups on success until the maintainer accepts the result.
+The maintainer removes private comparison copies and diagnostics locally.
+Report only sanitized results and the backup directories. Success verifies
+the files on disk. It does not mean a running client has loaded every change,
+and it starts no restart or wait for a restart.
+
+On failure, keep the machine pending and the copies intact. The maintainer
+compares the backup, expected output and current file privately, preserving
+newer edits before restoring intended values. Never blindly restore a backup
+or automatically retry. Restoring a Codex backup can restore revoked approvals.
+After reconciliation, take a fresh snapshot before another authorized apply.
+
+## Privately preview Codex configuration
+
+A person reads Codex's complete input and proposed output only in a private
+local terminal and editor. Keep raw TOML, full previews, verbose output,
+credentials, connector IDs, approvals, hook hashes and local runtime paths out
+of agent tools, recordings, shared screens and captured logs. Mask values
+before reporting evidence. An agent uses
+[post-merge application](../contributing/post-merge-application.md#apply-on-a-confirmed-machine)
+and the [masked comparison](#compare-codex-configuration-without-showing-values).
+A file that needs a full private inspection is handed to the maintainer.
+Running clients alone never require that handoff.
+
+Before an intended write, follow
+[Apply settings while clients are running](#apply-settings-while-clients-are-running).
+For an inspection alone, no backup is needed. Read existing TOML in full
+privately. Invalid TOML stops replacement. An explicit `default_permissions`
+selection also stops the modifier, because it overrides the requested sandbox.
+Resolve it privately before retrying. Check all removals, retained integration
+values and [eligible trust locations](../profiles.md#codex-preferences-and-local-state),
+including trust granted since the last apply. Stop on unsafe, unexplained or
+incomplete inspection. Use only
+[synthetic inputs](../contributing/testing/codex-checks.md#codex-preferences-and-local-state)
+during development.
+
+**Every apply enables memory generation and use on all three machines.**
+The modifier sets `features.memories = true` and removes both
+`memories.generate_memories` and `memories.use_memories`, even when either is
+explicitly `false`. Codex defaults both to `true`. If either must stay
+disabled, stop before applying and change the shared policy first.
 
 ## Compare Codex configuration without showing values
 
