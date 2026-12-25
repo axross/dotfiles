@@ -1192,9 +1192,13 @@ records arrive.
 
 - The `delivery` phase, a resumed session and a phase change caused by
   `git commit` for the mod and the usage hook. The mod across `/clear`.
-- For the mod's skill files on Windows: a path with a lowercase drive letter, a
-  PowerShell path that starts with `$HOME`, a typed skill command, a subagent, a
-  skill of a repository or a plugin, and a file opened again after a compaction.
+- These cases of the mod's skill files on Windows:
+  - a path with a lowercase drive letter
+  - a PowerShell path that starts with `$HOME`
+  - a typed skill command
+  - a subagent
+  - a skill of a repository or a plugin
+  - a file opened again after a compaction
 - Alloy and the issue job after a new login.
 - Connector action names, a model failure and a denied Codex call.
 - Whether the Windows logon task opens a console window or restarts Alloy

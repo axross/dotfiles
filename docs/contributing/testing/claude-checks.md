@@ -259,13 +259,17 @@ Windows.
 
 A change to `tui-panes` that touches its test host, a test's own file hook, or
 how the mod builds, lists or reads file paths also needs its tests run natively
-on `axpc`. A change to `agent-usage` needs that run when it touches the mod's
-test host, a test's own file hook, or how the mod, or the rules it shares with
-the Codex hook, build, list or read file paths. Other changes to either mod need
-no native run of these tests. Claude Code 2.1.357 on `axpc` rewrote a path before
-the hooks saw it, to one with a drive letter and backslashes, so a test that
-passes on a Mac can fail there. Without access to `axpc`, report the Windows
-tests as unchecked.
+on `axpc`. A change to `agent-usage` needs that run when it touches any of these:
+
+- the mod's test host
+- a test's own file hook
+- how the mod builds, lists or reads file paths
+- how the rules that the mod shares with the Codex hook do so
+
+Other changes to either mod need no native run of these tests. Claude Code
+2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a drive
+letter and backslashes, so a test that passes on a Mac can fail there. Without
+access to `axpc`, report the Windows tests as unchecked.
 
 For `agent-usage`, a pass on `axpc` does not show that the mod's Windows rules
 work, because its tests always present the machine as a Mac. Of the Windows rules
