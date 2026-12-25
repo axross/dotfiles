@@ -545,11 +545,16 @@ characters before it is drawn.
 
 After a new main-conversation model response reports usage and a stop reason,
 the mod sends its limit windows to `~/.agents/bin/agent-quota.mjs observe-claude`
-through Node. Standard input carries only the account ID from Claude Code's
-session identity, the response's observation time and each limit's kind,
-percentage used and reset time. The command isolates the local record by
-account and login profile and stores opaque keys, never the account ID or raw
-responses. No credentials, conversation or email are passed to it.
+through Node. Standard input carries the account ID and optional managed
+organization ID from Claude Code's session identity. It also carries the
+response's observation time and each limit's kind, percentage used and reset
+time. The command isolates the local record by account, organization and local
+login profile and stores opaque keys, never these IDs or raw responses. No
+credentials, conversation or email are passed to it.
+
+A gateway or another identity without an account ID cannot supply this record.
+Its availability stays unknown, even when the display shows limits without a
+weekly window. Missing identity does not establish a nonweekly allowance.
 
 Startup, resume, display reads, initial measurements and failed requests without
 a response cannot refresh this record. A later response can refresh unchanged

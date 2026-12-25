@@ -139,11 +139,11 @@ export async function readUsage($: EngineInterface): Promise<void> {
   await checkBudget($)
 }
 
-/** Only a new model response supplies the observation time, never a display read. */
+// display reads can replay limits; only a new model response supplies observedAt.
 export async function observeQuota($: EngineInterface, observedAt: number): Promise<void> {
   try {
     const usage = await $.session.usage()
-    const { accountId } = await $.session.identity()
+    const { accountId, organizationId } = await $.session.identity()
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     if (accountId === undefined || home === undefined) return
     const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
@@ -152,11 +152,11 @@ export async function observeQuota($: EngineInterface, observedAt: number): Prom
       resetsAt,
     }))
     await $.process.run(['node', `${home}/.agents/bin/agent-quota.mjs`, 'observe-claude'], {
-      stdin: JSON.stringify({ accountId, observedAt, limits }),
+      stdin: JSON.stringify({ accountId, organizationId, observedAt, limits }),
       timeoutMs: QUOTA_TIMEOUT_MS,
     })
   } catch {
-    // Missing identity, script or runtime leaves quota availability unknown.
+    // quota recording must not interrupt the conversation.
   }
 }
 

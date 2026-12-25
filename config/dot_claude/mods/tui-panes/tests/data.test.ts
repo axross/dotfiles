@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
+import type { TurnStepResult } from 'claude-code'
 
 import { PULL_FIELDS } from '../hooks/data/github'
 import { command, host, PANE, panel, paneLines, paneProps, renderPane, renderStatus, start, START, turnEnd, words, type Host, type HostOptions } from './host'
@@ -647,8 +648,10 @@ describe('local quota observations', () => {
   ]
   const runs = (self: Host) => self.runs.filter(run => words(run.argv) === SCRIPT)
 
-  function identity(on: Parameters<typeof host>[0]): void {
-    on('session.identity', () => ({ value: { kind: 'claude.ai', accountId: ACCOUNT, email: 'PRIVATE_EMAIL' } }))
+  function identity(on: Parameters<typeof host>[0], organizationId?: string): void {
+    on('session.identity', () => ({
+      value: { kind: 'claude.ai', accountId: ACCOUNT, organizationId, email: 'PRIVATE_EMAIL', isVerified: false },
+    }))
   }
 
   function response(on: Parameters<typeof host>[0], { hasUsage = true, hasStop = true } = {}): void {
@@ -656,17 +659,18 @@ describe('local quota observations', () => {
       return {
         turnId: e.turnId, index: e.index, answer: 'PRIVATE_ANSWER', toolUses: [],
         stopReason: hasStop ? 'end_turn' : null,
-        usage: hasUsage ? { model: e.model, input_tokens: 1, output_tokens: 1 } : null,
-      } as never
+        usage: hasUsage ? {
+          model: e.model, input_tokens: 1, output_tokens: 1,
+          cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
+        } : null,
+      } satisfies TurnStepResult
     })
   }
 
   async function step($: Engine, agentId?: string): Promise<void> {
     for await (const _ of $.turn.step({
       model: 'claude-opus-5-6', turnId: 'quota', index: 0, messageCount: 1, agentId,
-    })) {
-      // consume the response before checking its deferred observation.
-    }
+    })) {}
   }
 
   test('does not renew startup limits from measurements, drawing or turn completion', async ($, on) => {
@@ -697,7 +701,6 @@ describe('local quota observations', () => {
       await start($, self)
       await self.clock.advance(16 * 60_000)
       await step($)
-      // Waiting for the external command is deferred past the model response.
       expect(observations()).toHaveLength(0)
       await self.clock.settle()
       expect(observations()).toHaveLength(1)
@@ -728,7 +731,7 @@ describe('local quota observations', () => {
     await step($)
     await self.clock.settle()
     expect(runs(self)).toHaveLength(2)
-    expect(JSON.parse(runs(self)[1].init!.stdin!).observedAt).toBe(START + 16 * 60_000)
+    expect(JSON.parse(runs(self)[1]?.init?.stdin ?? '{}').observedAt).toBe(START + 16 * 60_000)
   })
 
   for (const missing of ['usage', 'stop'] as const) {
@@ -755,15 +758,33 @@ describe('local quota observations', () => {
     expect(runs(self)).toHaveLength(0)
   })
 
-  test('leaves missing identity unknown without starting the command', async ($, on) => {
-    on('session.identity', () => ({ value: { kind: 'none' } }))
+  test('passes the managed organization to isolate the local login profile', async ($, on) => {
+    const organizationId = '00000000-0000-4000-8000-000000000002'
+    identity(on, organizationId)
     response(on)
     const self = host(on)
+    self.usage.rateLimits = limits
     await start($, self)
     await step($)
     await self.clock.settle()
-    expect(runs(self)).toHaveLength(0)
+    expect(runs(self)).toHaveLength(1)
+    expect(JSON.parse(runs(self)[0]?.init?.stdin ?? '{}')).toEqual({
+      accountId: ACCOUNT, organizationId, observedAt: START, limits,
+    })
   })
+
+  for (const kind of ['none', 'gateway']) {
+    test(`leaves a ${kind} identity without an account ID unknown`, async ($, on) => {
+      on('session.identity', () => ({ value: { kind, isVerified: false } }))
+      response(on)
+      const self = host(on)
+      self.usage.rateLimits = [{ kind: 'five_hour', percentUsed: 5 }]
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(0)
+    })
+  }
 
   test('keeps processing after the quota command cannot start or times out', async ($, on) => {
     identity(on)
