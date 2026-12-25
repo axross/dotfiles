@@ -177,6 +177,11 @@ their prompts keep from posting. The decision takes effect only when the
 maintainer merges its delivering PR. Only local trials, which could not post,
 have run a round with subagents.
 
+The arrangement was reassessed on 2026-12-25, when the target check
+[stopped comparing the PR's recorded base](../../operations/ci/claude-review-adapter.md#workflow-request-and-identity-checks)
+with the checkout. It holds unchanged: no permission, credential, admitted author
+or source of trusted configuration changes.
+
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).
 Source inspection and synthetic tests establish no live App scope or plugin
 publication evidence for the revised workflow.
