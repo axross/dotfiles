@@ -84,7 +84,7 @@ jobs:
               if .number == $pr and .state == "open" and
                 .base.repo.full_name == $repository and .head.repo.full_name == $repository and
                 .base.repo.default_branch == $branch and .base.ref == $branch and
-                .base.sha == $checkout and .head.sha == $head and
+                .head.sha == $head and
                 ($checkout | length == 40 and test("^[0-9a-f]{40}$")) and
                 ($head | length == 40 and test("^[0-9a-f]{40}$")) and
                 (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or
@@ -233,12 +233,12 @@ jobs:
           restored="$(git rev-parse --verify "refs/remotes/origin/${REVIEW_BRANCH}^{commit}")"
           [[ $restored == "$CHECKOUT_SHA" ]] || { echo "Review configuration source changed during the run" >&2; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
-            jq -se --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "$REVIEW_BRANCH" --arg checkout "$CHECKOUT_SHA" --arg head "$EXPECTED_HEAD" '
+            jq -se --arg repository "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" --arg branch "$REVIEW_BRANCH" --arg head "$EXPECTED_HEAD" '
               if length == 1 then .[0] else error("Expected one PR response") end |
               .number == $pr and .state == "open" and .base.repo.full_name == $repository and
               .head.repo.full_name == $repository and
               .base.repo.default_branch == $branch and .base.ref == $branch and
-              .base.sha == $checkout and .head.sha == $head
+              .head.sha == $head
             '
           printf 'Review source verified: PR %s, target %s, base %s, head %s\n' "$PR_NUMBER" "$REVIEW_BRANCH" "$CHECKOUT_SHA" "$EXPECTED_HEAD"
 

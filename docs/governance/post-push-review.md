@@ -202,9 +202,10 @@ The delivery agent or manual PR author MUST verify publication for every round.
 
 1. Identify the matching `issue_comment` job by the PR and request time. Require
    a successful Review job and read its logged PR, target, base and head.
-   Compare them with the saved values and the current PR. Inspect intervening
-   pushes, retargets and criteria edits. A retarget can invalidate review even
-   at an unchanged head.
+   Compare them with the saved values and the current PR. The logged base is the
+   target branch's commit at the time of the job, which can be later than the
+   base that the PR records. Inspect intervening pushes, retargets and criteria
+   edits. A retarget can invalidate review even at an unchanged head.
 2. Inspect the Action's normal
    [buffering and replay logs](../operations/ci/claude-review-adapter.md#inspect-publication-logs-for-every-round).
    Any nonempty buffer, failed replay or partial or uncertain publication
