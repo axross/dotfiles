@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Child session models"
-description: "Choose a started session's host, model and effort at launch, confirm the Ultra tier and fall back when the first choice is unavailable."
+description: "Choose a started session's provider from fresh capacity observations, preserve the tier and human choices, confirm Ultra and recover a failed launch."
 ---
 
 # Child session models
@@ -34,6 +34,63 @@ launch:
   fallback. When no cell matches, as with Codex for a High task, it asks the
   human. A named effort replaces that cell's effort.
 
+## Select a provider
+
+Before starting either a child or an independent session, run the local
+selector with the chosen tier. On macOS, the wrapper is
+`~/.local/bin/agent-quota`; `agent-quota select --tier Moderate` works when that
+directory is on `PATH`. The direct command
+`node "$HOME/.agents/bin/agent-quota.mjs" select --tier Moderate` works in both
+POSIX shells and PowerShell with the existing Node runtime.
+
+Tier names are case-insensitive. Read the provider and reason, plan basis,
+remaining percentage and reset time from the output. Then read the selected
+provider's model and effort from the [tier row](./task-models.md#tiers).
+The command selects a provider, not a model or effort. Include its reason in
+the launch announcement. When it requests human input, stop and ask; do not
+turn unknown availability into permission to launch.
+
+Preserve everything the human named, including a partial choice. Pass
+`--host claude` or `--host codex` when the named host or model pins that
+provider; a named effort alone stays in effect with either eligible provider.
+If no tier cell matches the named host or model, ask as above. A pin never
+authorizes paid overflow, a change of tier or a conflicting replacement.
+If the pinned provider is unavailable or unconfirmed, ask rather than choosing
+the other one. High has only Claude Code, asking when it is unavailable;
+Ultra's selection does not replace [individual confirmation](#confirm-an-ultra-launch).
+
+For Low and Moderate the selector follows these rules:
+
+1. Exclude confirmed unavailable candidates first, including applicable short,
+   weekly and model limits or explicit exhaustion. A confirmed usable provider
+   beats unknown availability. If none is confirmed usable, ask.
+2. When both are usable weekly plans, score each as
+   `(remaining percentage - percentage of the 168-hour cycle left) × capacity units`.
+   Divide the absolute score gap by the larger capacity weight. A gap of five
+   points or less, including exactly five, uses the row's First choice;
+   otherwise choose the higher score. When either weight is unknown, compare
+   with equal weights. Time is measured to each plan's own reset.
+3. A confirmed nonweekly plan uses the row's ordinary order after availability
+   checks. Missing weekly data alone never establishes a nonweekly plan.
+
+The selector estimates capacity automatically from the account's plan. One
+capacity unit is a monthly USD 20 personal plan: use a published weekly ratio
+to that provider's base when available, otherwise monthly USD divided by 20.
+This estimate compares headroom, not tokens or guaranteed throughput, and
+authorizes no spending. Recognized plan changes need no manual weight update;
+ambiguous or unverified plan identifiers have unknown weight.
+
+Observations stay local to the login/profile. Claude uses fresh response limit
+observations from its display mod; Codex refreshes through its CLI. Missing,
+corrupt, stale (over 15 minutes), future or expired observations do not create
+an allowance. Follow the output's refresh instructions; a missing Claude
+observation needs a new response, not another display read. The command gives
+manual refresh guidance once and reminds weekly while data stays missing.
+Reconsider selection on fresh evidence. Codex also needs explicit ordinary
+usage permission; credits, a reset or a sparse update never clear a spend
+block. Only explicit clearance for the same account and applicable bucket can
+do so. Do not enable paid use to make a candidate usable.
+
 ## Confirm an Ultra launch
 
 Before launching an Ultra session of either kind, the starting session MUST ask
@@ -45,16 +102,23 @@ named all of these.
 
 ## Fall back
 
-- Use the fallback only when the first choice is unavailable for any reason, such
-  as a missing CLI, an unlisted model, a sign-in failure or a usage limit. The
-  starting session says that it fell back and why. A wish for a cheaper or faster
-  model is not a reason.
-- The row's fallback replaces only the row's own first choice and never changes
-  anything the human named. If it would, ask the human.
+- For a confirmed unavailable provider, such as a missing CLI, a missing or
+  inaccessible model, a sign-in failure or a usage limit, try the other
+  eligible, untried provider once. This applies in both directions: Claude Code
+  to Codex and Codex to Claude Code, regardless of the row's column order.
+  Record attempted providers and say which failed and why. A wish for another
+  price or speed is not a startup failure.
 - If a launch was already attempted, first reconcile it under the Rex guide's
-  [launch failure](./rex.md#launch-failure) steps, so that the task never runs
-  twice.
-- When the fallback is also unavailable, or the row has none, ask the human.
+  [launch failure](./rex.md#launch-failure) steps. Prove it is gone and complete
+  those cleanup checks before selecting or launching a replacement. An
+  interrupted, timed-out or uncertain start is not proof of unavailability.
+- Rerun selection with `--exclude claude` or `--exclude codex` for the failed
+  provider, keeping the tier and any `--host` pin. Take the model and effort
+  from the alternative's cell and preserve any named effort. Never retry an
+  already attempted provider automatically.
+- If state is ambiguous, cleanup fails, a replacement conflicts with anything
+  the human named, or no eligible confirmed usable alternative remains,
+  preserve the work and ask. High and Ultra have no automatic alternative.
 
 ## Change a model
 

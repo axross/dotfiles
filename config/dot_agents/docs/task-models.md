@@ -27,6 +27,16 @@ Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
 and an Ultra task runs at the effort in the row's cell unless the human names
 another.
 
+For a new child or independent session, both cells of a Low or Moderate row
+are eligible. Their order is the default when capacity does not distinguish
+them; it does not reserve the second provider for failure. Before launching,
+run `agent-quota select --tier <tier>` as
+[Child session models](./child-session-models.md#select-a-provider) sets out,
+then take the model and effort from the selected provider's cell. High remains
+Claude Code only, and Ultra still requires a yes to each launch. Selection
+changes neither a human-started session nor a subagent, and never changes the
+task's tier, where it runs or whether it splits.
+
 ## Ultra conditions
 
 Judge these before the work starts, by writing down what the second column asks
@@ -102,7 +112,9 @@ started them.
   task starts no session by itself: tell the human. A subagent starts none, and a
   role's own prohibition prevails.
 - The started session uses the tier's row as it stands, on either agent, and
-  works in its own worktree when the task is in a git repository.
+  [selects its provider](./child-session-models.md#select-a-provider) before
+  either kind of launch. It works in its own worktree when the task is in a git
+  repository.
 - When the task builds on work that is not merged, the starting session commits
   nothing for it, creates the worktree from that work's branch and names the
   branch in the brief. When that work is uncommitted or the base is unclear, ask
