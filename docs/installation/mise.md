@@ -91,8 +91,8 @@ version = "latest"
 node = "latest"
 ```
 
-Simlock runs as a login service, which [Simlock on the Macs](./simlock.md) sets
-up. After `mise upgrade` changes Node, Simlock or agent-device,
+Simlock starts from a managed script, as [Simlock on the Macs](./simlock.md)
+describes. After `mise upgrade` changes Node, Simlock or agent-device,
 [restart and check Simlock](./simlock.md#after-an-update), because a new
 agent-device can be incompatible with it. The last tested
 pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`

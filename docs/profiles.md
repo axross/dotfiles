@@ -57,7 +57,7 @@ pre-start check on both paths, including dangling links and legacy backups,
 for Android work too, before an agent starts agent-device outside Simlock. Stop
 for owner reconciliation and leave both untouched when hazardous or uncertain.
 Do not add either path to chezmoi as a symlink. Simlock starts agent-device's
-daemon at login without that check, so the owner checks the folder once on each
+daemon without that check, so the owner checks the folder once on each
 Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-on-a-mac).
 
 ## Deployed files
@@ -92,20 +92,19 @@ The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
-Both Macs also receive `~/.agents/docs/mobile-devices.md` and three files of
+Both Macs also receive `~/.agents/docs/mobile-devices.md` and two files of
 [Simlock](./installation/simlock.md), the queue that shares simulators and
 emulators between agent sessions:
 
 - `~/.simlock/config.json`, its settings, in a private folder.
-- `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
-- `~/.config/simlock/daemon.mjs`, the start script that the service runs.
+- `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these four files, each Mac has one hundred and three common and macOS files
+With these three files, each Mac has one hundred and two common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
 link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
-the guide and the three files, preserving any unrelated file already at those
+the guide and the two files, preserving any unrelated file already at those
 paths. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
@@ -151,8 +150,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-With these files, `axmb` has one hundred and twenty managed files and `axpc`
-has one hundred and eleven, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
+With these files, `axmb` has one hundred and nineteen managed files and `axpc`
+has one hundred and eleven, while `pbmb` stays at one hundred and two. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
