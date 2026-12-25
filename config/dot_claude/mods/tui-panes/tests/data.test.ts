@@ -490,6 +490,19 @@ describe('compactions', () => {
     expect(await session($, self)).toContain('compacted ×2')
   })
 
+  test('are kept when the transcript is read again from the start', async ($, on) => {
+    on('turn.complete', () => ({ text: '' }))
+    const self = host(on, { files: { '/t/session.jsonl': boundary('a') + '{}\n'.repeat(100) } })
+    await start($, self)
+    await announce($, 'b')
+    self.files.set('/t/session.jsonl', boundary('a'))
+    self.offsets.length = 0
+    await turnEnd($)
+    await self.clock.settle()
+    expect(self.offsets).toEqual([0])
+    expect(await session($, self)).toContain('compacted ×2')
+  })
+
   test('announced before `/clear` are not counted after it', async ($, on) => {
     on('classic.SessionStart', () => ({}))
     const self = host(on, { files: { '/t/next.jsonl': '' } })

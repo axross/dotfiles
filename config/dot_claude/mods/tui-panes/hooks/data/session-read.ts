@@ -10,12 +10,12 @@ const SESSION_NAME = { plugin: 'tui-panes', key: 'sessionName' } as const
 const NEWLINE_BYTE = 10
 
 // where the last read got to and the compactions seen, by id; a reload starts over.
-const unread = () => ({ path: '', offset: 0, ids: new Set<string>(), isReading: false })
-let transcript = unread()
+const freshTranscript = () => ({ path: '', offset: 0, ids: new Set<string>(), isReading: false })
+let transcript = freshTranscript()
 let sessionFile: string | undefined
 
 export function forgetSession(): void {
-  transcript = unread()
+  transcript = freshTranscript()
   sessionFile = undefined
 }
 
@@ -45,14 +45,13 @@ export async function readName($: EngineInterface): Promise<void> {
   await $.state.set(SESSION_NAME, name ?? null)
 }
 
-/** Claude Code announces a compaction's record before it writes it to the transcript. */
 export async function compacted($: EngineInterface, id: string): Promise<void> {
   transcript.ids.add(id)
   await $.state.set(COMPACTIONS, transcript.ids.size)
 }
 
 export async function readCompactions($: EngineInterface): Promise<void> {
-  // another conversation may start meanwhile: this read then ends on the old one's record.
+  // another conversation may start meanwhile: this read then fills the old object and publishes nothing.
   const reading = transcript
   if (reading.isReading) return
   reading.isReading = true
