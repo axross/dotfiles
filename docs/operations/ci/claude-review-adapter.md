@@ -377,9 +377,9 @@ that widen trusted settings, agent definitions or command permissions reopen the
 
 A definition in `.claude/agents/` can be started as a subagent. Its
 [`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes)
-can apply although the main session runs in `default`, and its `mcpServers` can
-add servers that the main session lacks, as that documentation read on
-2026-12-24. No definition here sets either.
+can apply although the main session runs in `default`. Claude Code skips its
+inline `mcpServers` until the folder is trusted, which no step of this workflow
+does, as that documentation read on 2026-12-24. No definition here sets either.
 
 ## What the reviewer is told
 
