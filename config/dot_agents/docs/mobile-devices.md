@@ -179,8 +179,34 @@ The following points apply when you test an app on a leased device:
 
 - **First-run screens:** before checking, close first-run screens, permission prompts and the Expo
   developer menu. Confirm with a screenshot, because `wait` can find hidden text.
-- **Japanese input:** report it as not tested. Testing it on a leased device has
-  not been tried and is not available yet.
+- **Japanese input:** test conversion in an empty field on a leased iPhone 18 Pro,
+  iPhone Duo or iPad (A16) running iOS 27.3. Use the current screen for each tap.
+
+  Focus the field and wait for the keyboard. Find the globe key in a snapshot
+  or screenshot. Run `agent-device longpress <x> <y>` at its center.
+  In `agent-device snapshot --json`, find the `日本語ローマ字` cell and press
+  its center with `agent-device press <x> <y>`.
+
+  Take a new `agent-device snapshot --json`. Find the `Key` nodes labelled
+  `n`, `i`, `h` and `o` and press the centers of their rectangles in the
+  order `n i h o n n`.
+
+  Take a screenshot and check for underlined `にほん` and visible candidates.
+  In a fresh `agent-device snapshot --json`, find the `日本` candidate cell.
+  Its label can start with `日本,`. If the label is empty, match the cell's
+  rectangle to `日本` in the screenshot. Press the center of the cell.
+
+  Read the focused field with `agent-device snapshot -i` and confirm in a
+  screenshot that `日本` appears without the composition underline. Report
+  the composition, selected candidate and committed text separately. Mark
+  any missing stage as unverified.
+
+  If the keyboard or candidate is missing, stop at that stage. `fill`, `type`,
+  paste and adb text insert finished text and bypass conversion.
+  On Android, report Japanese input as not tested. With Simlock 0.12.0 and
+  agent-device 0.22.7 on a leased Pixel 10 Pro (Android 37.0), Gboard showed
+  kana but no kanji candidate in about a minute while its language pack was
+  pending.
 
 ## Simlock commands
 
