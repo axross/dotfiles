@@ -78,7 +78,7 @@ A task with no repository, such as a topic-only investigation, runs in its own d
 - MUST write in the brief `Kind: child`, `Worktree:` with the `work` path, `Branch: none` and `Root existed: no`, that the task uses no Git, and the identity, readiness and reporting rules.
 - MUST tell the child in the brief that if it becomes independent or loses its parent, it keeps the brief and directory and asks the user.
 - MUST preserve the brief and directory and ask the user when the launch is refused, fails or is interrupted, the parent disappears, the child becomes independent or anything else is uncertain.
-- MUST close the pane and prove it absent under the Rex guide before removing only your brief and empty directories. When a file is unexpected, keep everything and ask the user. Never delete child output.
+- MUST close the pane and prove it absent under the Rex guide before removing only your brief and empty directories. When the root holds a file besides your brief, keep everything and ask the user. Never delete child output.
 
 ## Route work outside the scope
 
