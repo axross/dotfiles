@@ -199,10 +199,17 @@ owner's yes, and leaves step 3 to the owner. When no session uses a device, do t
    from `~/.codex/config.toml`, keeping the other keys. The owner does this step
    by hand, because the file holds private values that an agent's tools would
    record. First
-   [back up and snapshot the file](./install-command.md#back-up-settings-before-writing).
-   Compare its state immediately before the edit and verify the reviewed change
-   and native access immediately afterwards. Codex may stay open. A later apply
-   uses a fresh snapshot and expected output.
+   [back up the file](./install-command.md#back-up-settings-before-writing).
+   Codex may stay open. If the key is present, make a private copy of
+   `input` named `expected` in the backup directory with mode `600`. Edit
+   only that copy. The managed render cannot predict this manual deletion.
+   Review the full difference privately and require only the intended removal.
+   Capture `settings_evidence=$(agent_settings_evidence 2>/dev/null)` in
+   the same shell. Stop on failure. [Compare the live input](./install-command.md#compare-immediately-before-apply)
+   immediately before saving the reviewed bytes to the live file once.
+   Immediately [verify the saved result and native access](./install-command.md#verify-immediately-after-apply).
+   Leave the managed verification for step 4, which uses a fresh backup and
+   preview.
 4. Apply the reverted configuration with the common settings comparisons.
    Before another device command, use an agent session that has loaded the
    updated environment, so it no longer sends requests to the removed service.

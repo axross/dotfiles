@@ -160,6 +160,8 @@ limit to report. Run these checks:
    - Simulate an access-only change and require the input or output access
      check to reject it. Leave failed or unknown writes pending, preserving
      the input, expected output and current data without an automatic restore.
+   - On macOS, repeat a targeted write under `umask 077`. Expect both files
+     to have mode `600`. Restore the scratch procedure's `umask 022` afterwards.
    - Confirm the final file retains the marker and sanitized evidence excludes it.
 
    Check both presence transitions and the inspection stop:

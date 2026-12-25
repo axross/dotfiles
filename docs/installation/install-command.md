@@ -137,11 +137,15 @@ both files. Complete this phase separately for each, using a new owner-only
 directory outside the checkout and captured logs. Keep every recovery copy
 until the maintainer accepts the result. Never replace an older backup on retry.
 
-On macOS, choose `settings_target="$HOME/.codex/config.toml"` with
-`settings_mode=600` for Codex, or `settings_target="$HOME/.claude/settings.json"`
-with `settings_mode=644` for Claude Code. Keep the variables and function in
-the same shell through verification. Only a reviewed source change can
-justify a different expected mode.
+On macOS, choose `settings_target="$HOME/.codex/config.toml"` for Codex or
+`settings_target="$HOME/.claude/settings.json"` for Claude Code. Before
+writing, set `settings_mode` from the reviewed source permissions after
+removing the bits masked by the effective chezmoi umask. Check the shell's
+`umask` and any chezmoi override. With the current templates, masks `022`,
+`027` and `077` give Claude Code `644`, `640` and `600` respectively. Codex's
+private file requires `600` with all three. Stop before writing if access is
+unsafe or the expected mode is unknown. Keep the same shell and mask through
+verification. The example selects Codex.
 
 ```sh
 settings_target="$HOME/.codex/config.toml"
