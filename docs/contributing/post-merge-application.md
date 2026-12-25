@@ -122,10 +122,12 @@ After that check, ask the maintainer one question for the merge. It names:
 - for each machine, any other commits the update would bring, listed by
   `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
 - the machines where Codex must be stopped first;
-- for a Mac whose apply first places Simlock's service file, that the next login
-  or restart loads that service;
-- as separate requests, which of installing Simlock's tool, loading, reloading or
-  restarting its service and preparing the models the merge calls for;
+- for a Mac that [still has Simlock's old login service](#a-mac-with-simlocks-old-login-service),
+  each step of [the switch](../installation/simlock.md#switch-a-mac) that is left
+  for that Mac, before and after the apply. The apply there waits while one is
+  declined, or one that comes before it is not done;
+- as separate requests, which of installing Simlock's tool, starting or restarting
+  Simlock and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
 - for each machine that [switches its global skills](#switch-the-global-skills-with-the-change),
   every effect outside the standing delivery grant: installing and removing
@@ -372,9 +374,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac, then continue at step 5, where every difference has to be
-   explained by the confirmed commits.
+   applies, do Simlock's checks that step 4 names on a Mac, then continue at step
+   5, where every difference has to be explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
    contents of an edit made at home stay out of the agent's output. A letter in
@@ -469,6 +470,9 @@ checkout.
    machine choice. If the changed template adds a prompt, it fails: hand that
    machine to the maintainer.
 
+   On a Mac, then do the check in [A Mac with Simlock's old login
+   service](#a-mac-with-simlocks-old-login-service), before any apply.
+
 5. List the targets to apply, those with a letter in the second column:
 
    ```sh
@@ -500,6 +504,25 @@ checkout.
    type change or a file they do not mention.
 
 Apply nothing yet: return to the machine's Codex case.
+
+### A Mac with Simlock's old login service
+
+An apply does not delete the two files of the login service that Simlock no
+longer uses, and the next login would still load it. On each Mac, check for them
+when you prepare [the question](#confirm-before-applying), and again after the
+update of the checkout and before the apply:
+
+```sh
+ls -ld ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
+```
+
+Each line MUST say `No such file or directory`. If either file exists, do not
+apply yet. Follow [Switch a Mac](../installation/simlock.md#switch-a-mac), whose
+steps the maintainer does, or the run with the maintainer's yes, when no session
+uses or waits for a device. The yes covers every step that is left, also those
+after the apply, so that Simlock does not stay paused. Without it, or while a
+step before the apply is not done, the apply on that Mac waits and the machine
+stays `pending`.
 
 ### Apply and verify the other files
 
@@ -560,11 +583,9 @@ a real home. A switch's apply of the lockfile is a step of the same application,
 not a second apply. Report any failure and leave the machine as it is; do not
 retry by overwriting local edits.
 
-An apply only places Simlock's service file and settings, but the next login or
-restart of the Mac loads a newly placed service file, as
-[the question before the apply](#confirm-before-applying) says. Installing its
-tool, loading or reloading the service, restarting it and preparing device
-models are separate operations in
+An apply only places Simlock's settings and start script, and starts nothing.
+Installing its tool, switching a Mac, starting or restarting Simlock and
+preparing device models are separate operations in
 [Simlock on the Macs](../installation/simlock.md). The apply confirmation does
 not cover them: run one only with the maintainer's own yes, when no session uses
 a device.
@@ -878,7 +899,10 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. With writers still paused, note
+there says. A Mac with either file of [Simlock's old login
+service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
+come before the apply after the pull below, and applies only when both files are
+gone. With writers still paused, note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
 global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
@@ -946,8 +970,10 @@ Stop unless the checkout is clean on `main` at the named commit and the
 maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
-[its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
-Then run `chezmoi init` if the run left it to do, continue at the
+[its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now. A
+Mac with either file of [Simlock's old login
+service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
+come before the apply now, and applies only when both files are gone. Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply, or [the
 switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks
 above.

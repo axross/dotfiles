@@ -41,6 +41,8 @@ preview. After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
+A Mac that still has Simlock's old login service follows
+[Switch a Mac](./simlock.md#switch-a-mac), which has steps before the apply.
 
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
