@@ -228,7 +228,7 @@ function workQueries(gh, deadline) {
     try {
       return await ask()
     } catch {
-      // a pass makes some two hundred requests, and one lost connection would
+      // a pass makes over a hundred requests, and one lost connection would
       // cost all of them. they only read, so one is safe to repeat.
       return ask()
     }
@@ -250,7 +250,8 @@ async function sixHourPass(now) {
   writeState(workStateFile, { attemptedAt: now })
   // loaded here, so that a fault in it cannot stop the tasks.
   const { workPass } = await import('./agent-usage-work.mjs')
-  const { items, pass } = await workPass({ gql: workQueries(findGh(), now + WORK_TIME_LIMIT_MS), owner: OWNER, passAt: now })
+  const gql = workQueries(findGh(), now + WORK_TIME_LIMIT_MS)
+  const { items, pass } = await workPass({ gql, owner: OWNER, passAt: now, measured: SESSION })
   const post = (records) => {
     const loggedAt = Date.now()
     return send(JSON.stringify(batchLogRequest(records.map((record) => ({ ...record, loggedAt })))))

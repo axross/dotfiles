@@ -114,7 +114,7 @@ async function runJob() {
       ],
     },
   })
-  const { items, pass } = await workPass({ gql, owner: OWNER, passAt: Date.now() })
+  const { items, pass } = await workPass({ gql, owner: OWNER, passAt: Date.now(), measured: /@(?:axmb|axpc)$/ })
   for (const records of [items, [pass]]) {
     const body = core.batchLogRequest(records.map(record => ({ ...record, loggedAt: Date.now() })))
     const url = core.logsUrl(process.env.AGENT_USAGE_PORT)

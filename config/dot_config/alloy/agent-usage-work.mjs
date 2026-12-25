@@ -1,7 +1,8 @@
 // the issue job's six-hour pass, for the dashboard's Complexity Analysis tab. it
 // reads the repositories that have a rated issue, and makes one record per
 // issue and per excluded pull request. descriptions, comments and reviews are
-// read in memory only: a record holds counts, times, fixed words, repository
+// read in memory only, and comments and reviews only of the pull requests whose
+// work a record counts: a record holds counts, times, fixed words, repository
 // names and numbers. any failure throws, so that a partial pass is never sent.
 
 // each version of the rating rules, with the pull request that introduced it. a
@@ -39,6 +40,11 @@ const PARTIAL = [
   /\bnon-qualifying\b|\bdoes not count as (?:a|the) round\b/i,
 ]
 const CLEAN = /\bno (?:(?:actionable|substantive) )?(?:issues|findings)\b(?! (?:were )?anchored)|\bdidn['’]t find any major issues\b/i
+// a count of zero findings, stated as what the review opens with. anywhere else
+// it may count an earlier round or a check.
+const ZERO_FIRST = /^(?:#{1,6}\s*)?(?:(?:code review|review summary|review of [0-9a-f]{7,40})\b[\s:—–.-]*)?(?:\(?round \d+\)?[\s:—–.-]*)?(?:tally[\s:—–-]*)?0 (?:(?:actionable|substantive) )?(?:issues|findings)\b/i
+// findings that are left from before, which a count of new ones does not hold.
+const LEFT_OVER = /\b[1-9]\d* (?:new )?important\b|\bcarried (?:forward|over)\b/i
 // a result that opens with its outcome and has no heading.
 const OUTCOME_FIRST = /^no (?:(?:actionable|substantive) )?(?:issues|findings)\b/i
 const COUNT = String.raw`(\d{1,4}|\bno)`
@@ -90,7 +96,8 @@ export function assessment(body, inline = 0) {
   if (PARTIAL.some((pattern) => pattern.test(lead))) return { unqualified: true }
   const counted = tally(lead) ?? lineTally(body)
   if (counted) return { required: counted.required }
-  return CLEAN.test(lead) && inline === 0 ? { required: 0 } : {}
+  const isClean = CLEAN.test(lead) || (ZERO_FIRST.test(lead) && !LEFT_OVER.test(lead))
+  return isClean && inline === 0 ? { required: 0 } : {}
 }
 
 function codexKind(text) {
@@ -122,16 +129,18 @@ export function commentKind(login, body) {
   if (REQUEST.test(text)) return 'request'
   if (login === CODEX) return codexKind(text)
   if (login === CLAUDE) return claudeKind(text)
-  if (login === ACTIONS && claudeKind(text) !== 'unrecognized') return claudeKind(text)
-  return 'other'
+  if (login !== ACTIONS) return 'other'
+  const kind = claudeKind(text)
+  return kind === 'unrecognized' ? 'other' : kind
 }
 
 // the rounds of the inline findings that have no summary: one per account,
 // commit and run, where a run ends at the next review request. they are no round
 // of their own when the same account posted a summary, or a notice that the
 // review did not run, in the same run. one posted after them ends their run, so it
-// covers them. one posted before them covers them too, unless it is a formal
-// review of another commit, or their commit was made after it.
+// covers them. a summary posted before them covers them too, unless it is a
+// formal review of another commit, or their commit was made after it. a notice
+// posted before them says nothing about them.
 function inlineRounds(findings, summaries, requests, commits) {
   const authoredAt = new Map(commits.map(({ commit }) => [commit.oid, Date.parse(commit.authoredDate)]))
   const runOf = (time) => requests.filter((request) => request <= time).length
@@ -143,7 +152,8 @@ function inlineRounds(findings, summaries, requests, commits) {
       (summary) =>
         account(summary.by) === account(found.by) &&
         runOf(summary.at) === run &&
-        (summary.at >= found.at || (summary.head ? summary.head === found.head : !(authoredAt.get(found.head) > summary.at))),
+        (summary.at >= found.at ||
+          (!summary.isFailed && (summary.head ? summary.head === found.head : !(authoredAt.get(found.head) > summary.at)))),
     )
     const key = `${account(found.by)} ${found.head} ${run}`
     if (!isCovered && !rounds.has(key)) rounds.set(key, { at: found.at })
@@ -167,7 +177,7 @@ export function reviewRecord(pull) {
     if (kind === 'failed') record.failed++
     if (kind === 'unrecognized') record.unrecognized++
     if (kind === 'round') record.rounds.push({ at, ...assessment(comment.body) })
-    if (kind === 'round' || kind === 'failed') summaries.push({ by, at })
+    if (kind === 'round' || kind === 'failed') summaries.push({ by, at, isFailed: kind === 'failed' })
   }
   record.requests = requests.length
   for (const review of pull.reviews.nodes) {
@@ -184,8 +194,9 @@ export function reviewRecord(pull) {
       continue
     }
     record.inline += inline
-    summaries.push({ by, at, head })
-    if (isNotRun(plain(review.body))) record.failed++
+    const isFailed = isNotRun(plain(review.body))
+    summaries.push({ by, at, head, isFailed })
+    if (isFailed) record.failed++
     else record.rounds.push({ at, ...assessment(review.body, inline) })
   }
   record.rounds.push(...inlineRounds(findings, summaries, requests, pull.commits.nodes))
@@ -289,6 +300,8 @@ function reviewMeasures(pulls) {
   const rounds = records.flatMap((record) => record.rounds)
   return {
     pr_rounds: rounds.length,
+    // the most rounds of one pull request, which a review limit is set for.
+    max_pull_rounds: Math.max(...records.map((record) => record.rounds.length)),
     unqualified_rounds: rounds.filter((round) => round.unqualified).length,
     // a route without request comments has no record of its requests.
     review_requests: reviewed.some((record) => !record.requests) ? undefined : sum(records.map((record) => record.requests)),
@@ -300,41 +313,52 @@ function reviewMeasures(pulls) {
   }
 }
 
-function linkList(repository, pulls) {
-  const names = pulls
+// numbers as one field, those of another repository under its name.
+function linkList(repository, links) {
+  const names = links
     .toSorted((a, b) => a.repository.localeCompare(b.repository) || a.number - b.number)
-    .map((pull) => (pull.repository === repository ? `${pull.number}` : `${pull.repository}#${pull.number}`))
+    .map((link) => (link.repository === repository ? `${link.number}` : `${link.repository}#${link.number}`))
   return names.slice(0, LINKS_KEPT).join(',') || undefined
 }
 
+// the Agent Session ID values that an issue has had: how many, and how many of
+// them name no session that sends usage. a value never leaves this function.
+function sessionCounts(issue, events, measured) {
+  const values = [...events.flatMap((event) => [event.value, event.previousValue, event.newValue]), fieldValue(issue, 'Agent Session ID')]
+  const sessions = new Set(values.map((value) => value?.trim()).filter(Boolean))
+  return { session_count: sessions.size, unmeasured_sessions: [...sessions].filter((value) => !measured.test(value)).length }
+}
+
 // an issue without a merged pull request of its own has no measure, not a zero.
-function issueRecord(issue, repository, links, starts) {
+// nor has an open issue, which is compared with none.
+function issueRecord({ issue, repository, links }, { starts, measured }) {
   const rating = firstRating(issue)
   const createdAt = Date.parse(issue.createdAt)
-  const sessionEvent = fieldEvents(issue, 'Agent Session ID')[0]
-  const merged = links.merged
+  const sessionEvents = fieldEvents(issue, 'Agent Session ID')
+  const merged = links.merged.map((link) => link.pull)
   const isCompleted = issue.state === 'CLOSED'
   const completedAt = isCompleted ? Date.parse(issue.closedAt) : undefined
-  const hasSession = Boolean(sessionEvent || fieldValue(issue, 'Agent Session ID'))
+  const hasSession = Boolean(sessionEvents.length || fieldValue(issue, 'Agent Session ID'))
   return {
     task_repository: repository,
     task_number: issue.number,
     issue_state: isCompleted ? 'completed' : 'open',
     started: Number(hasSession || merged.length > 0 || links.shared > 0),
+    ...sessionCounts(issue, sessionEvents, measured),
     issue_type: issue.issueType?.name,
     complexity_first: rating?.value,
     complexity: fieldValue(issue, 'Complexity'),
     rated_at: rating?.at,
     rule_version: ruleVersion(starts, rating?.at ?? createdAt),
     created_at: createdAt,
-    session_at: sessionEvent ? Date.parse(sessionEvent.createdAt) : undefined,
+    session_at: sessionEvents[0] ? Date.parse(sessionEvents[0].createdAt) : undefined,
     completed_at: completedAt,
     completion_month: isCompleted ? monthOf(completedAt) : undefined,
     merged_pulls: merged.length || undefined,
     unmerged_pulls: links.unmerged,
     shared_pulls: links.shared,
-    pull_numbers: linkList(repository, merged),
-    ...(merged.length ? { ...commitMeasures(merged), ...reviewMeasures(merged) } : {}),
+    pull_numbers: linkList(repository, links.merged.map((link) => ({ repository: link.repository, number: link.pull.number }))),
+    ...(isCompleted && merged.length ? { ...commitMeasures(merged), ...reviewMeasures(merged) } : {}),
   }
 }
 
@@ -371,11 +395,11 @@ function linkPulls(repositories, owner) {
       const keys = [...new Set(named.map((link) => issueKey(owner, link)))].filter(isIssue)
       const isMerged = pull.state === 'MERGED'
       if (keys.length === 1) {
-        if (isMerged) linksOf(keys[0]).merged.push({ ...pull, repository: name })
+        if (isMerged) linksOf(keys[0]).merged.push({ repository: name, pull })
         else linksOf(keys[0]).unmerged++
       } else if (isMerged) {
         for (const key of keys) linksOf(key).shared++
-        excluded.push({ repository: name, pull, reason: keys.length ? 'shared' : 'unlinked' })
+        excluded.push({ repository: name, pull, keys })
       }
     }
   }
@@ -387,29 +411,48 @@ function ratedSince(issues) {
   return Math.min(...issues.filter((issue) => !isEpic(issue)).map((issue) => firstRating(issue)?.at ?? Infinity), Infinity)
 }
 
-// the records of a pass, from repositories that each have a rated issue.
-export function workRecords(repositories, { owner, starts = [] }) {
+// which issues get a record, each with the pull requests linked to it, and
+// which pull requests are excluded. it needs no commit, comment or review.
+function workScope(repositories, owner) {
   const { linksOf, excluded } = linkPulls(repositories, owner)
   const since = new Map(repositories.map(({ name, issues }) => [name, ratedSince(issues)]))
-  const records = []
-  for (const { name, issues } of repositories) {
-    for (const issue of issues) {
+  const issues = []
+  for (const { name, issues: list } of repositories) {
+    for (const issue of list) {
       if (isEpic(issue)) continue
       const isCompletedSince = issue.stateReason === 'COMPLETED' && Date.parse(issue.closedAt) >= since.get(name)
       if (issue.state !== 'OPEN' && !isCompletedSince) continue
-      records.push(issueRecord(issue, name, linksOf(`${name}#${issue.number}`), starts))
+      issues.push({ issue, repository: name, links: linksOf(`${name}#${issue.number}`) })
     }
   }
+  return { issues, excluded: excluded.filter(({ repository, pull }) => Date.parse(pull.mergedAt) >= since.get(repository)) }
+}
+
+// the pull requests whose commits and reviews a record counts.
+function countedPulls({ issues }) {
+  return issues.filter(({ issue }) => issue.state === 'CLOSED').flatMap(({ links }) => links.merged.map((link) => link.pull))
+}
+
+// the issues of this account that an excluded pull request links. one of another
+// account is left out, so that its owner's name is not sent.
+function issueList(repository, keys) {
+  const own = keys.filter((key) => !key.includes('/')).map((key) => key.split('#'))
+  return linkList(repository, own.map(([name, number]) => ({ repository: name, number: Number(number) })))
+}
+
+// the records of a pass, from repositories that each have a rated issue.
+// "measured" matches the Agent Session ID of a session that sends usage.
+export function workRecords(repositories, { owner, starts = [], measured }) {
+  const { issues, excluded } = workScope(repositories, owner)
   return {
-    issues: records,
-    excluded: excluded
-      .filter(({ repository, pull }) => Date.parse(pull.mergedAt) >= since.get(repository))
-      .map(({ repository, pull, reason }) => ({
-        task_repository: repository,
-        pull_number: pull.number,
-        exclusion_reason: reason,
-        merged_at: Date.parse(pull.mergedAt),
-      })),
+    issues: issues.map((item) => issueRecord(item, { starts, measured })),
+    excluded: excluded.map(({ repository, pull, keys }) => ({
+      task_repository: repository,
+      pull_number: pull.number,
+      exclusion_reason: keys.length ? 'shared' : 'unlinked',
+      issue_numbers: issueList(repository, keys),
+      merged_at: Date.parse(pull.mergedAt),
+    })),
   }
 }
 
@@ -426,18 +469,24 @@ const ISSUE_LISTS = {
   timelineItems: {
     first: 50,
     args: ', itemTypes: [ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]',
-    nodes: `... on IssueFieldAddedEvent { createdAt value ${EVENT_FIELD} } ... on IssueFieldChangedEvent { createdAt previousValue ${EVENT_FIELD} } ... on IssueFieldRemovedEvent { createdAt ${EVENT_FIELD} }`,
+    nodes: `... on IssueFieldAddedEvent { createdAt value ${EVENT_FIELD} } ... on IssueFieldChangedEvent { createdAt previousValue newValue ${EVENT_FIELD} } ... on IssueFieldRemovedEvent { createdAt ${EVENT_FIELD} }`,
   },
 }
-const PULL_LISTS = {
+// what linking and exclusion need of a closed pull request.
+const LINK_LISTS = {
   closingIssuesReferences: { first: 10, nodes: 'number repository { name owner { login } }' },
+}
+// what a record counts of one, read only for those that it counts.
+const DETAIL_LISTS = {
   commits: { first: 100, nodes: 'commit { oid authoredDate parents { totalCount } }' },
   comments: { first: 100, nodes: 'author { login } body createdAt' },
   reviews: { first: 100, nodes: 'id author { login } body state submittedAt commit { oid } comments { totalCount }' },
 }
 
 const INLINE_COMMENT = 'replyTo { id }'
-// reviews that one request for their comments asks about.
+// pull requests that one request for their detail asks about, and reviews that
+// one request for their comments asks about.
+const PULLS_ASKED = 20
 const REVIEWS_ASKED = 50
 
 const nested = (lists) =>
@@ -448,7 +497,8 @@ const nested = (lists) =>
 export const QUERIES = {
   repositories: `query Repositories($owner: String!, $after: String) { rateLimit { cost } repositoryOwner(login: $owner) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { ${PAGE} nodes { name issues { totalCount } } } } }`,
   issues: `query Issues($owner: String!, $name: String!, $after: String) { rateLimit { cost } repository(owner: $owner, name: $name) { issues(first: 50, after: $after) { ${PAGE} nodes { id number state stateReason createdAt closedAt issueType { name } ${nested(ISSUE_LISTS)} } } } }`,
-  pulls: `query Pulls($owner: String!, $name: String!, $after: String) { rateLimit { cost } repository(owner: $owner, name: $name) { pullRequests(first: 25, after: $after, states: [MERGED, CLOSED]) { ${PAGE} nodes { id number state mergedAt body ${nested(PULL_LISTS)} } } } }`,
+  pulls: `query Pulls($owner: String!, $name: String!, $after: String) { rateLimit { cost } repository(owner: $owner, name: $name) { pullRequests(first: 100, after: $after, states: [MERGED, CLOSED]) { ${PAGE} nodes { id number state mergedAt body ${nested(LINK_LISTS)} } } } }`,
+  details: `query Details($ids: [ID!]!) { rateLimit { cost } nodes(ids: $ids) { ... on PullRequest { id ${nested(DETAIL_LISTS)} } } }`,
   inline: `query Inline($ids: [ID!]!) { rateLimit { cost } nodes(ids: $ids) { ... on PullRequestReview { id comments(first: 100) { ${PAGE} nodes { ${INLINE_COMMENT} } } } } }`,
   merged: 'query Merged($owner: String!, $name: String!, $number: Int!) { rateLimit { cost } repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergedAt } } }',
 }
@@ -491,22 +541,34 @@ function isBareReview(review) {
   return review.state !== 'PENDING' && !plain(review.body) && INLINE_AUTHORS.has(review.author?.login) && (review.comments?.totalCount ?? 0) > 0
 }
 
-// marks each such review of a merged pull request that holds a comment which is
-// not a reply. asked apart from the pull requests, because the comments of every
-// review in a page of them would cost many times more.
-async function readNewComments(gql, pulls) {
-  const bare = pulls.filter((pull) => pull.state === 'MERGED').flatMap((pull) => pull.reviews.nodes.filter(isBareReview))
-  const query = listQuery('PullRequestReview', 'comments', { nodes: INLINE_COMMENT })
-  for (let start = 0; start < bare.length; start += REVIEWS_ASKED) {
-    const batch = bare.slice(start, start + REVIEWS_ASKED)
-    const { nodes } = await gql(QUERIES.inline, { ids: batch.map((review) => review.id) })
-    for (const review of batch) {
-      const found = nodes.find((node) => node?.id === review.id)
-      if (!found) throw new Error('a review has no comments to read')
-      const ask = async (after) => (await gql(query, { id: review.id, after })).node.comments
-      review.hasNewComment = (await everyNode(ask, found.comments)).some((comment) => !comment.replyTo)
+// the node of each item that one query for several of them gives, in batches.
+async function eachNode(gql, query, items, size, take) {
+  for (let start = 0; start < items.length; start += size) {
+    const batch = items.slice(start, start + size)
+    const { nodes } = await gql(query, { ids: batch.map((item) => item.id) })
+    for (const item of batch) {
+      const found = nodes.find((node) => node?.id === item.id)
+      if (!found) throw new Error('an item that was listed cannot be read')
+      await take(item, found)
     }
   }
+}
+
+// adds to each pull request its commits, comments and reviews, and to each of its
+// reviews without a summary whether it holds a comment that is not a reply. the
+// comments are asked apart from the reviews, because those of every review in a
+// page of them would cost many times more.
+async function readDetails(gql, pulls) {
+  await eachNode(gql, QUERIES.details, pulls, PULLS_ASKED, async (pull, found) => {
+    Object.assign(pull, found)
+    await completeLists(gql, 'PullRequest', DETAIL_LISTS, pull)
+  })
+  const query = listQuery('PullRequestReview', 'comments', { nodes: INLINE_COMMENT })
+  const bare = pulls.flatMap((pull) => pull.reviews.nodes.filter(isBareReview))
+  await eachNode(gql, QUERIES.inline, bare, REVIEWS_ASKED, async (review, found) => {
+    const ask = async (after) => (await gql(query, { id: review.id, after })).node.comments
+    review.hasNewComment = (await everyNode(ask, found.comments)).some((comment) => !comment.replyTo)
+  })
 }
 
 // each repository of the owner that has a rated issue, with all of its issues
@@ -518,8 +580,7 @@ async function readRepositories(gql, owner) {
     const variables = { owner, name: repository.name }
     const issues = await readList(gql, QUERIES.issues, variables, 'issues', 'Issue', ISSUE_LISTS)
     if (ratedSince(issues) === Infinity) continue
-    const pulls = await readList(gql, QUERIES.pulls, variables, 'pullRequests', 'PullRequest', PULL_LISTS)
-    await readNewComments(gql, pulls)
+    const pulls = await readList(gql, QUERIES.pulls, variables, 'pullRequests', 'PullRequest', LINK_LISTS)
     rated.push({ name: repository.name.toLowerCase(), issues, pulls })
   }
   return rated
@@ -537,9 +598,11 @@ async function readStarts(gql, owner, versions) {
 
 // the events of one pass, each record with the pass's time. "gql" answers one
 // query with its data, or throws.
-export async function workPass({ gql, owner, passAt, versions = RULE_VERSIONS }) {
+export async function workPass({ gql, owner, passAt, measured, versions = RULE_VERSIONS }) {
   const starts = await readStarts(gql, owner, versions)
-  const { issues, excluded } = workRecords(await readRepositories(gql, owner), { owner, starts })
+  const repositories = await readRepositories(gql, owner)
+  await readDetails(gql, countedPulls(workScope(repositories, owner)))
+  const { issues, excluded } = workRecords(repositories, { owner, starts, measured })
   const event = (name, fields) => ({ event: name, fields: { pass_at: passAt, ...fields } })
   return {
     items: [

@@ -50,8 +50,9 @@ SENDER_FIELDS = {
     "work.issue": "pass_at task_repository task_number issue_state started issue_type complexity_first complexity "
     "rated_at rule_version created_at session_at completed_at completion_month commits merged_pulls unmerged_pulls "
     "shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests failed_reviews inline_comments "
-    "unrecognized_comments first_round_required last_round_required pull_numbers",
-    "work.excluded": "pass_at task_repository pull_number exclusion_reason merged_at",
+    "unrecognized_comments first_round_required last_round_required pull_numbers session_count unmeasured_sessions "
+    "max_pull_rounds",
+    "work.excluded": "pass_at task_repository pull_number exclusion_reason merged_at issue_numbers",
     "work.pass": "pass_at issue_records excluded_records",
 }
 
@@ -82,6 +83,7 @@ VALUES = {
     "complexity": {"Low", "Moderate", "High", "Ultra"},
     "complexity_first": {"Low", "Moderate", "High", "Ultra"},
     "issue_state": {"completed", "open"},
+    "issue_type": {"Task", "Bug", "Feature", "Epic"},
     "exclusion_reason": {"shared", "unlinked"},
     "task_machine": {"axmb", "axpc"},
     "error_scope": {"request", "attempt"},
@@ -165,7 +167,7 @@ NUMBERS = set(
     "task_number session_tasks pass_at started rated_at rule_version created_at session_at completed_at "
     "commits merged_pulls unmerged_pulls shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests "
     "failed_reviews inline_comments unrecognized_comments first_round_required last_round_required "
-    "pull_number merged_at issue_records excluded_records".split()
+    "pull_number merged_at issue_records excluded_records session_count unmeasured_sessions max_pull_rounds".split()
 ) | set(TOKEN_FIELDS.split())
 
 ID = r"[A-Za-z0-9_.:|-]{1,128}"
@@ -183,9 +185,9 @@ PATTERNS = {
     "file_name": r"[A-Za-z0-9_.-]{1,125}\.(?i:md)",
     "request_at": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     "program": r"[A-Za-z0-9._][A-Za-z0-9._-]{0,31}",
-    "issue_type": r"[A-Za-z][A-Za-z ]{0,31}",
     "completion_month": r"[0-9]{4}-[0-9]{2}",
     "pull_numbers": r"(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}",
+    "issue_numbers": r"(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}",
 }
 
 

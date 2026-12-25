@@ -11,15 +11,17 @@ import { after, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { assessment, commentKind, firstRating, partOfLinks, workPass } from '../../config/dot_config/alloy/agent-usage-work.mjs'
-import { at, closes, comment, commit, github, issue, OWNER, pull, rated, rerated, review, SAYS, session } from './fixtures/work-github.mjs'
+import { at, closes, comment, commit, github, issue, OWNER, pull, rated, rerated, resession, review, SAYS, session } from './fixtures/work-github.mjs'
 
 process.env.TZ = 'UTC'
 
 const PASS_AT = Date.parse(at(30))
+// the job's own pattern is checked where the job runs.
+const MEASURED = /@(?:axmb|axpc)$/
 
 async function run(repositories, { versions, ...options } = {}) {
   const fake = github(repositories, options)
-  const { items, pass } = await workPass({ gql: fake.gql, owner: OWNER, passAt: PASS_AT, versions })
+  const { items, pass } = await workPass({ gql: fake.gql, owner: OWNER, passAt: PASS_AT, measured: MEASURED, versions })
   const fields = (name) => items.filter((item) => item.event === name).map((item) => item.fields)
   const issues = fields('agent_usage.work_issue')
   return {
@@ -28,6 +30,7 @@ async function run(repositories, { versions, ...options } = {}) {
     issues,
     excluded: fields('agent_usage.work_excluded'),
     calls: fake.calls,
+    asked: fake.asked,
     issue: (number, repository = 'app') => issues.find((record) => record.task_number === number && record.task_repository === repository),
   }
 }
@@ -58,6 +61,22 @@ describe('scope and ratings', () => {
     assert.equal(found[0].rated_at, Date.parse(at(2)))
     assert.equal(found[0].session_at, Date.parse(at(4)))
     assert.deepEqual((await app([edited])).items, first.items)
+  })
+
+  test('each session that an issue has had counts once, and those without usage apart', async () => {
+    const events = [
+      session(2, 'claude-code:never-one@axmb'),
+      resession('claude-code:never-one@axmb', 'codex:never-two@pbmb', 3),
+      resession('codex:never-two@pbmb', 'codex:never-three@axpc', 4),
+      // a value that was there before any event added it.
+      resession('never a session', 'claude-code:never-one@axmb', 5),
+    ]
+    const found = await app([issue(2, { closed: 20, events, sessionNow: true }), issue(3, {}), issue(4, { sessionNow: true })])
+    const counts = (number) => [found.issue(number).session_count, found.issue(number).unmeasured_sessions]
+    assert.deepEqual(counts(2), [5, 2])
+    assert.deepEqual(counts(3), [0, 0])
+    assert.deepEqual(counts(4), [1, 0])
+    assert.doesNotMatch(JSON.stringify(found.items), /never/)
   })
 
   test('a value that no event added has been there since the issue was made', () => {
@@ -224,9 +243,47 @@ describe('linking', () => {
     assert.equal(found.issue(2).unmerged_pulls, 1)
     assert.equal(found.issue(3).unmerged_pulls, 0)
 
+    assert.deepEqual(found.excluded.map((record) => record.issue_numbers), ['2,3', undefined, undefined, undefined])
+
     const linked = await app(issues, pulls('Part of #3'))
     assert.ok(!linked.excluded.some((record) => record.pull_number === 6))
     assert.equal(linked.issue(3).merged_pulls, 1)
+  })
+
+  test("a shared pull request names the issues of this account that it links", async () => {
+    const other = { number: 4, repository: { name: 'elsewhere', owner: { login: 'never' } } }
+    const found = await run({
+      app: { issues: [anchor, issue(2, {})], pulls: [pull(9, { closing: [closes('tools', 5), closes('app', 2), other] })] },
+      tools: { issues: [issue(5, { events: [rated('Low', 2)] })] },
+    })
+    assert.equal(found.excluded[0].issue_numbers, '2,tools#5')
+  })
+
+  test('only the pull requests that a record counts are read in detail', async () => {
+    const issues = [issue(2, { closed: 20 }), issue(3, {}), issue(4, { closed: 1 }), issue(5, { closed: 20, reason: 'NOT_PLANNED' })]
+    const reviewed = (number, body, more) => pull(number, { body, reviews: [review('claude', SAYS.claudeTally(1, 0), 5)], ...more })
+    const found = await app(issues, [
+      reviewed(12, 'Part of #2'),
+      reviewed(13, 'Part of #3'),
+      reviewed(14, 'Part of #4'),
+      reviewed(15, 'Part of #5'),
+      reviewed(16, ''),
+      reviewed(17, 'Part of #2', { state: 'CLOSED' }),
+    ])
+    const ids = found.asked.filter((call) => call.name === 'Details').flatMap((call) => call.ids)
+    assert.deepEqual(ids, ['app/pull/12'])
+    assert.equal(found.issue(2).pr_rounds, 1)
+    // an open issue says that it has one, and nothing that needs its detail.
+    const open = found.issue(3)
+    assert.deepEqual([open.started, open.merged_pulls, open.pull_numbers], [1, 1, '13'])
+    for (const name of ['commits', 'elapsed_ms', 'pr_rounds', 'max_pull_rounds', 'inline_comments']) assert.equal(open[name], undefined, name)
+    assert.deepEqual(found.excluded.map((record) => record.pull_number), [16])
+  })
+
+  test('elapsed time does not start at a merge commit', async () => {
+    const record = await single({ merged: 12, commits: [commit('m', 2, { parents: 2 }), commit('a', 4)] })
+    assert.equal(record.elapsed_ms, Date.parse(at(12)) - Date.parse(at(4)))
+    assert.equal(record.commits, 1)
   })
 })
 
@@ -301,6 +358,7 @@ describe('review rounds', () => {
     const first = link(3, [review('claude', SAYS.claudeTally(1, 2), 5), review('claude', SAYS.claudeTally(0, 1), 6)])
     const known = await app(issues, [first, link(4, [review('claude', SAYS.claudeTally(2, 0), 5)]), link(5, [])])
     assert.equal(known.issue(2).pr_rounds, 3)
+    assert.equal(known.issue(2).max_pull_rounds, 2)
     assert.equal(known.issue(2).first_round_required, 3)
     assert.equal(known.issue(2).last_round_required, 2)
     assert.equal(known.issue(2).review_requests, 3)
@@ -317,6 +375,58 @@ describe('review rounds', () => {
     assert.equal(record.review_requests, 0)
     assert.equal(record.first_round_required, undefined)
     assert.equal(record.last_round_required, undefined)
+  })
+
+  test('a review that opens with no finding at all is clean', () => {
+    const read = (text, inline) => assessment(`## Code review\n\n${text}`, inline)
+    for (const text of ['0 findings. Checked for bugs. never', '0 findings. Round 2, reviewed head abc1234.', 'Round 3: 0 issues.']) {
+      assert.deepEqual(read(text), { required: 0 }, text)
+      assert.deepEqual(read(text, 1), {}, text)
+    }
+    for (const text of [
+      '0 new issues this round; 1 important item carried forward, already tracked.',
+      '0 findings this round; the last one is carried over.',
+      '0 issues. 2 important ones remain from before.',
+      'The earlier ones are fixed, and the linter reports 0 issues.',
+      '10 findings, listed inline.',
+    ]) {
+      assert.deepEqual(read(text), {}, text)
+    }
+  })
+
+  test('each mark of a partial review', () => {
+    for (const mark of [
+      'Review incomplete for one file.',
+      'Status (incomplete).',
+      'Coverage is partial.',
+      'This is not a complete assessment.',
+      'No findings were confirmed.',
+      'This does not count as a round.',
+    ]) {
+      assert.deepEqual(assessment(`## Code review\n\n${mark} 0 important, 0 nits.`), { unqualified: true }, mark)
+    }
+  })
+
+  test('only the opening of a review is read for its outcome', () => {
+    const after = (text) => `## Code review\n\n${'Checked the loader. '.repeat(25)}\n\n${text}`
+    assert.deepEqual(assessment(after('No findings.')), {})
+    assert.deepEqual(assessment(after('Coverage is partial.\n\n1 important, 0 nits')), { required: 1 })
+    assert.equal(commentKind('claude', after('The last one had 1 important, 0 nits.').replace('## Code review', 'Note.')), 'unrecognized')
+    assert.equal(commentKind('claude', after('A draft was skipped: no review performed.')), 'round')
+    // further down, lines of their own that disagree give no number.
+    assert.deepEqual(assessment(after('1 important, 0 nits\n\n0 important, 0 nits')), {})
+    assert.deepEqual(assessment(after('1 important, 0 nits\n\n1 important, 2 nits')), { required: 1 })
+  })
+
+  test('a review that was never submitted is nothing', async () => {
+    const pending = (item) => ({ ...item, state: 'PENDING' })
+    const found = await app(
+      [issue(2, { closed: 20 })],
+      [pull(3, { body: 'Part of #2', reviews: [pending(review('claude', SAYS.claudeTally(1, 0), 5)), pending(review('claude', '', 6, { inline: 2 }))] })],
+    )
+    assert.equal(found.issue(2).pr_rounds, 0)
+    assert.equal(found.issue(2).inline_comments, 0)
+    assert.ok(!found.calls.includes('Inline'))
   })
 
   test("the forms of a reviewer's comment", () => {
@@ -408,6 +518,15 @@ describe('rounds without a summary', () => {
     assert.equal(record.pr_rounds, 0)
     assert.equal(record.failed_reviews, 1)
     assert.equal(record.inline_comments, 1)
+  })
+
+  test('a failed attempt covers no findings that were posted after it', async () => {
+    const notice = await single({ comments: [comment('claude', SAYS.notRun, 5, 1)], reviews: [found(5, 2)] })
+    assert.deepEqual([notice.pr_rounds, notice.failed_reviews], [1, 1])
+    const formal = await single({ reviews: [review('claude', SAYS.notRun, 5, { hour: 1 }), found(5, 2)] })
+    assert.deepEqual([formal.pr_rounds, formal.failed_reviews], [1, 1])
+    const atOnce = await single({ comments: [comment('claude', SAYS.notRun, 5, 2)], reviews: [found(5, 2)] })
+    assert.equal(atOnce.pr_rounds, 0)
   })
 
   test("replies, and a person's review without a summary, are no round", async () => {
@@ -520,23 +639,34 @@ if (failing === 'once' && !isSearch) {
   fs.writeFileSync(process.env.HOME + '/failing', '')
   process.exit(1)
 }
-import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, review, session }) => {
+// the pass's time runs out once it has asked for something.
+if (failing === 'slow' && !isSearch) fs.writeFileSync(process.env.HOME + '/late', '')
+import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, resession, review, session }) => {
   if (isSearch) {
     const node = { number: 2, repository: { name: 'app' }, issueFieldValues: { nodes: [{ text: 'claude-code:synthetic@axmb', field: { name: 'Agent Session ID' } }] } }
     const nodes = given.search.includes('is:open') ? [node] : []
     return console.log(JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false }, nodes } } }))
   }
-  const repositories = { app: { issues: [issue(2, { closed: 20, events: [rated('High', 2), session(3)] })], pulls: [pull(3, { body: 'Part of #2', reviews: [review('claude', '', 5, { inline: 1 }), review('claude', '', 6, { inline: 1, head: 'h2' })] }), pull(4)] } }
+  const events = [rated('High', 2), session(3), resession('claude-code:never-session@axmb', 'claude-code:never-work@pbmb', 4)]
+  const repositories = { app: { issues: [issue(2, { closed: 20, events })], pulls: [pull(3, { body: 'Part of #2', reviews: [review('claude', '', 5, { inline: 1 }), review('claude', '', 6, { inline: 1, head: 'h2' })] }), pull(4)] } }
   const { query, ...variables } = given
   console.log(JSON.stringify({ data: await github(repositories).gql(query, variables) }))
 })
 `,
     )
     chmodSync(gh, 0o755)
+    writeFileSync(
+      join(home, 'clock.cjs'),
+      `const fs = require('node:fs')
+const now = Date.now
+Date.now = () => now() + (fs.existsSync(process.env.HOME + '/late') ? 14 * 60 * 1000 : 0)
+`,
+    )
     return home
   }
 
-  async function runJob(home, failing = '') {
+  // "refused" is an event whose records Alloy does not take.
+  async function runJob(home, failing = '', { refused } = {}) {
     writeFileSync(join(home, 'failing'), failing)
     const posts = []
     const receiver = http.createServer((request, response) => {
@@ -544,12 +674,13 @@ import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, review
       request.on('data', (chunk) => (body += chunk))
       request.on('end', () => {
         posts.push(JSON.parse(body).resourceLogs[0].scopeLogs[0].logRecords)
+        if (refused && body.includes(refused)) response.statusCode = 500
         response.end('{}')
       })
     })
     await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve))
     const env = { HOME: home, PATH: '/usr/bin:/bin', AGENT_USAGE_PORT: String(receiver.address().port) }
-    const child = spawn(process.execPath, [join(home, 'job/agent-usage-tasks.mjs')], { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    const child = spawn(process.execPath, ['--require', join(home, 'clock.cjs'), join(home, 'job/agent-usage-tasks.mjs')], { env, stdio: ['ignore', 'ignore', 'pipe'] })
     let stderr = ''
     child.stderr.on('data', (chunk) => (stderr += chunk))
     const code = await new Promise((resolve) => child.on('close', resolve))
@@ -577,6 +708,9 @@ import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, review
     assert.deepEqual([pass.issue_records, pass.excluded_records], [1, 1])
     // gh is given the reviews to ask about as a list, both of them.
     assert.equal(items[0].pr_rounds, 2)
+    // the work Mac's session counts as one without usage.
+    assert.deepEqual([items[0].session_count, items[0].unmeasured_sessions], [2, 1])
+    assert.doesNotMatch(JSON.stringify(items), /never/)
     assert.ok(items.every((record) => record.pass_at === pass.pass_at))
     // a query at a time between the items and the pass sees an unfinished pass.
     assert.ok(first.times[1].every((time) => time < first.times[2][0]))
@@ -605,6 +739,18 @@ import(${JSON.stringify(fake)}).then(async ({ github, issue, pull, rated, review
     const run = await runJob(world(), 'once')
     assert.equal(run.stderr, '')
     assert.deepEqual(names(run), [TASK, ITEMS, WHOLE])
+  })
+
+  test('a pass whose items are refused is not said to be whole', async () => {
+    const run = await runJob(world(), '', { refused: 'agent_usage.work_issue' })
+    assert.match(run.stderr, /the work pass failed: HTTP 500/)
+    assert.deepEqual(names(run), [TASK, ITEMS])
+  })
+
+  test('a pass that runs out of time sends nothing', async () => {
+    const run = await runJob(world(), 'slow')
+    assert.match(run.stderr, /the work pass failed: out of time/)
+    assert.deepEqual(names(run), [TASK])
   })
 
   test('a fault in the work module leaves the tasks', async () => {

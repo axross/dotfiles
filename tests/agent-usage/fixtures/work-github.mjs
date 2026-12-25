@@ -15,8 +15,12 @@ export function rerated(previousValue, day) {
   return { createdAt: at(day), previousValue, issueField: field('Complexity') }
 }
 
-export function session(day) {
-  return { createdAt: at(day), value: 'claude-code:never-session@axmb', issueField: field('Agent Session ID') }
+export function session(day, value = 'claude-code:never-session@axmb') {
+  return { createdAt: at(day), value, issueField: field('Agent Session ID') }
+}
+
+export function resession(previousValue, newValue, day) {
+  return { createdAt: at(day), previousValue, newValue, issueField: field('Agent Session ID') }
 }
 
 export function issue(number, { created = 1, closed, reason = 'COMPLETED', type, complexity, events = [], sessionNow } = {}) {
@@ -85,7 +89,8 @@ export const SAYS = {
 
 const LISTS = {
   Issues: ['issueFieldValues', 'timelineItems'],
-  Pulls: ['closingIssuesReferences', 'commits', 'comments', 'reviews'],
+  Pulls: ['closingIssuesReferences'],
+  Details: ['commits', 'comments', 'reviews'],
 }
 
 // answers the pass's queries from {name: {issues, pulls}}. "pageSize" splits
@@ -116,10 +121,16 @@ export function github(repositories, { pageSize = 100, merged = {}, change = (an
     const hasNextPage = end < list.length
     return { pageInfo: { hasNextPage, endCursor: hasNextPage ? String(end) : null }, nodes: list.slice(start, end) }
   }
+  // an item as a query that asks for these lists gives it. a list that the query
+  // does not ask for is not there.
+  const cut = (item, names) => {
+    const asked = Object.fromEntries(names.map((list) => [list, page(item[list], null)]))
+    const others = Object.values(LISTS).flat().filter((list) => !names.includes(list))
+    return { ...Object.fromEntries(Object.entries(item).filter(([key]) => !others.includes(key))), ...asked }
+  }
   const items = (list, after, names) => {
     const found = page(list, after)
-    const cut = (item) => ({ ...item, ...Object.fromEntries(names.map((list) => [list, page(item[list], null)])) })
-    return { ...found, nodes: found.nodes.map(cut) }
+    return { ...found, nodes: found.nodes.map((item) => cut(item, names)) }
   }
 
   const answer = (name, query, variables) => {
@@ -130,15 +141,19 @@ export function github(repositories, { pageSize = 100, merged = {}, change = (an
     }
     if (name === 'Issues') return { repository: { issues: items(repository.issues, variables.after, LISTS.Issues) } }
     if (name === 'Pulls') return { repository: { pullRequests: items(repository.pulls, variables.after, LISTS.Pulls) } }
+    if (name === 'Details') return { nodes: variables.ids.map((id) => cut(byId.get(id), LISTS.Details)) }
     if (name === 'Inline') return { nodes: variables.ids.map((id) => ({ id, comments: page(byId.get(id).comments, null) })) }
     if (name === 'Merged') return { repository: { pullRequest: { mergedAt: merged[`${variables.name}#${variables.number}`] ?? null } } }
     const list = /\{ (\w+)\(first: 100/.exec(query)[1]
     return { node: { [list]: page(byId.get(variables.id)[list], variables.after) } }
   }
+  // the variables of each call, under the query's name.
+  const asked = []
   const gql = async (query, variables) => {
     const name = /^query (\w+)/.exec(query)[1]
     calls.push(name)
+    asked.push({ name, ...variables })
     return change(answer(name, query, variables), name, calls.length)
   }
-  return { gql, calls }
+  return { gql, calls, asked }
 }
