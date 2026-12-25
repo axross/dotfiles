@@ -40,8 +40,11 @@ have shown that read.
 
 Every round named above ran without subagents. No live round with the plugin's
 subagents is recorded here. What this page says about their behavior comes from
-local trials on 2026-12-24 with Claude Code 2.1.358 on macOS, which could not post, and from
-reading the sources that it links.
+local trials on 2026-12-24 with Claude Code 2.1.358 on macOS, which could not
+post, and from reading the sources that it links. A local run through the Agent
+SDK, package 0.3.358 with Claude Code 2.1.358, showed a subagent receiving its
+prompt when the flag is passed as an extra argument, and the main session not
+receiving it.
 
 ## Workflow request and identity checks
 
@@ -290,9 +293,19 @@ subagent and sets these:
 | Setting | Value | Why |
 | --- | --- | --- |
 | `--allowedTools` | Holds `Task` and `Agent` | The plugin can start its subagents. |
+| `--disallowedTools` | Holds `Agent(fork)` | Every subagent receives the subagents' prompt, which a fork would not. |
 | `--model` | `claude-sonnet-5-6` | The main session's model decides whether the division happens. In the trials, a Sonnet 5.6 main session used the plugin's agents in every round without being told to. Sonnet 5.5 and Haiku 5.5 main sessions, one or two rounds each, used none. |
 | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `claude-sonnet-5-6` | The plugin's Opus agents run on Sonnet. In the trials, this setup found no less than the plugin's default with Opus and cost less. |
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | `1` | Every agent ends inside the one result that the Action waits for. |
+
+A [forked subagent](https://code.claude.com/docs/en/sub-agents#fork-the-current-conversation)
+reuses the conversation's own system prompt, which says that the main session
+posts, and does not receive the text of `--append-subagent-system-prompt`. Claude
+can start one by itself while fork mode is on, which it is by default from Claude
+Code 2.1.302, as that documentation read on 2026-12-24. The workflow denies
+`Agent(fork)` so that every subagent is told to post nothing. In a local trial
+with 2.1.358, that rule refused a fork, and a `general-purpose` agent still ran.
+This rule was added after the approved plan, following the pre-push review.
 
 The Action [stops at the first result](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/run-claude-sdk.ts).
 In one of the first 28 trial rounds with subagents, the main session started them
@@ -337,9 +350,10 @@ in an allow rule covers paths outside the working directories, as of
 2026-12-23. A [round on 2026-12-24](https://github.com/axross/dotfiles/actions/runs/51676759030),
 with Claude Code 2.1.345, read from the normal diff there. `gh pr diff` stays allowed for a diff file that
 cannot be read.
-Explicit denials cover Git, file editing, web tools, the plugin's
-extra `gh` commands, reads of `.git` and `/proc`, comment file bodies or
-attachments, editing or deleting the last comment, and `gh pr` with `--web`.
+Explicit denials cover Git, file editing, web tools,
+[forked subagents](#subagents-and-models), the plugin's extra `gh` commands,
+reads of `.git` and `/proc`, comment file bodies or attachments, editing or
+deleting the last comment, and `gh pr` with `--web`.
 The workflow explicitly selects `--permission-mode default`.
 Without that flag, the Action can select auto mode for this configuration.
 
@@ -355,10 +369,15 @@ security boundary from the allowlist or denylist.
 
 The Action loads settings from `user`, `project` and `local` unless overridden,
 as [its SDK options](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/parse-sdk-options.ts)
-show. Project settings, hooks and skills therefore come from the verified
-target. The workflow writes no extra review settings file. Changes that widen
-trusted settings or command permissions reopen the
+show. Project settings, hooks, skills and agent definitions therefore come from
+the verified target. The workflow writes no extra review settings file. Changes
+that widen trusted settings, agent definitions or command permissions reopen the
 [credential arrangement](../../governance/skill-exceptions/claude-ci-credentials.md).
+
+A definition in `.claude/agents/` can be started as a subagent. Its
+[`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes)
+can apply although the main session runs in `default`, as that documentation read
+on 2026-12-24. No definition here sets one.
 
 ## What the reviewer is told
 
@@ -501,8 +520,8 @@ Recheck also what the steps around the Action depend on:
   [read counts](#prepared-diffs) and the [usage records](#usage-records)
 - The format of the file that output points to, for both. The usage records take
   a subagent's thread and type from `parent_tool_use_id`, `agent_id` and
-  `subagent_type`, and the model that it ran on from `resolvedModel` of the
-  call's `tool_use_result`.
+  `subagent_type`, and the models that it ran on from `resolvedModel` and
+  `modelsUsed` of the call's `tool_use_result`.
 - What the Action copies into `.claude-pr/`
 - The Claude Code version that it installs, which
   [the model](#subagents-and-models) needs to be 2.1.354 or later

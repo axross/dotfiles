@@ -41,8 +41,12 @@ a credential could publish or use it outside the intended review.
 
 The main session can start subagents, so that the plugin keeps
 [its division of work](../../operations/ci/claude-review-adapter.md#subagents-and-models).
-A subagent gets no tool that the main session lacks, and no token or permission
-is wider for it. More agents now read untrusted pull request text and hold the
+A subagent gets no tool that the main session lacks, and no token is wider for
+it. Its permissions are not wider either, unless an agent definition in the
+checkout sets a
+[`permissionMode`](https://code.claude.com/docs/en/sub-agents#permission-modes),
+which can apply under the `default` mode of the main session. No definition here
+sets one. More agents now read untrusted pull request text and hold the
 comment tools. No tool rule stops a subagent from posting. Only its prompt does,
 as only the prompt keeps the main session to the reviewed pull request.
 
@@ -89,6 +93,9 @@ The workflow reduces this exposure through the following controls.
 - It instructs the reviewer to write only advisory output and inline findings
   on the assigned PR and forbids every other write. It instructs every subagent
   to post and write nothing.
+- It denies `Agent(fork)`. A forked subagent would take the main session's
+  prompt, which lets that session post, instead of the subagents' prompt. This
+  rule was added after the approved plan, following the pre-push review.
 - It turns background tasks off, so that every subagent ends before the round's
   result.
 
@@ -188,7 +195,8 @@ Reassess this arrangement when any of the following changes.
   associations and authors, source guard, target checks or trusted configuration
   source.
 - The runner or `CLAUDE_REVIEW_RUNNER`, subprocess isolation or the trusted
-  settings, hooks, skills and commands that affect reviewer permissions.
+  settings, hooks, skills, commands and agent definitions that affect reviewer
+  permissions.
 - The preparation step's fetch or output, what the read counts and the usage
   step read from the execution file, log or send, or what the usage credential
   can do.

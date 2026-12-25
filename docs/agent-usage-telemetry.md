@@ -206,8 +206,9 @@ A round can use [subagents](./operations/ci/claude-review-adapter.md#subagents-a
 The record of a subagent's response or call has the subagent's ID as `thread_id`
 and its `subagent_type`. One that the execution file gives in another form is
 left out, and the record does not take the session ID in its place. Every other
-record has the session ID as `thread_id`. Each event comes from a part of that
-file:
+record has the session ID as `thread_id`, except a record of the rest of a
+model's tokens that is not the main session's alone, which has none. Each event
+comes from a part of that file:
 
 | `event` | `source_event` | One record for | Added fields |
 | --- | --- | --- | --- |
@@ -227,9 +228,10 @@ These records differ from a machine's in these ways:
 - When a model's responses hold fewer input tokens than its totals, or it has
   totals and no response, one more record carries the rest. It has `outcome`
   `unknown` and no `event_id`. Without a response, it also carries
-  `tokens_output` and `cost_usd`. It can cover several requests, so a figure for
-  context size or for the number of requests is right only without it. It has
-  the session ID as `thread_id`, also when it holds tokens of subagents.
+  `tokens_output` and `cost_usd`. It can cover several requests, so leave it out
+  of a figure for context size or for the number of requests. Such a count still
+  misses each subagent's final response. The record has the session ID as
+  `thread_id` when its `request_origin` is `main`, and no `thread_id` otherwise.
 - A record that carries the totals of a model, or the rest of them, has
   `request_origin` `subagent` when the model answered subagents alone. It has
   none when the model answered both the main session and subagents, and none
@@ -798,9 +800,10 @@ context. The queries below read the tools' own records.
 
 The usage queries look up Codex context over 14 days. The tool-call query
 looks up both tools over 24 hours because neither reports the subagent type
-on its calls. If Loki hits the series limit after you shorten the selected
-range, shorten the fixed lookup in the query too. Missing values and context
-outside the lookup appear as `unattributed`.
+on its calls, apart from the records of the
+[Claude CI review](#records-of-the-claude-ci-review). If Loki hits the series
+limit after you shorten the selected range, shorten the fixed lookup in the query
+too. Missing values and context outside the lookup appear as `unattributed`.
 
 The three usage attribution queries sum `tokens_output`. For another token
 field, or for the tools' own cost in `cost_usd`, replace it in both `keep` and
