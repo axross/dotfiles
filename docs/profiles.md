@@ -236,7 +236,7 @@ The modifier uses `includeTemplate` to pass the existing TOML and machine data t
 helper `.chezmoitemplates/codex-config`, where named machine blocks are defined and
 called in the same parse context. Only repository templates supply executable
 template text. `private_` makes the file `0600` on macOS; Windows requires a
-[native ACL check](./installation/install-command.md#privately-preview-codex-configuration).
+[native ACL check](./installation/install-command.md#verify-immediately-after-apply).
 The machine agreement `~/.codex/AGENTS.md` is also managed, as the deployment
 inventory records. Other Codex files remain unmanaged, including logs and
 session state.

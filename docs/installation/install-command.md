@@ -146,8 +146,27 @@ justify a different expected mode.
 ```sh
 settings_target="$HOME/.codex/config.toml"
 settings_mode=600
-settings_backup=$(mktemp -d "$HOME/.agent-settings.XXXXXXXX") &&
+settings_backup=$(mktemp -d "$HOME/.agent-settings.XXXXXXXX" 2>/dev/null) &&
   printf 'Backup directory: %s\n' "$settings_backup"
+agent_settings_private() {
+  local details owner acl
+  owner=$(id -u) && [ ! -L "$1" ] && [ -r "$1" ] &&
+    [ "$(stat -f '%u:%Lp' "$1")" = "$owner:$2" ] &&
+    details=$(ls -lde "$1") && acl=$(printf '%s\n' "$details" | sed -n '2,$p') &&
+    [ -z "$acl" ]
+}
+agent_settings_evidence() {
+  local copy
+  [ -d "$settings_backup" ] && agent_settings_private "$settings_backup" 700 || return 1
+  for copy in state expected input; do
+    if [ "$copy" = input ] && [ ! -e "$settings_backup/input" ] &&
+      [ ! -L "$settings_backup/input" ]; then continue; fi
+    [ -f "$settings_backup/$copy" ] &&
+      agent_settings_private "$settings_backup/$copy" 600 &&
+      shasum -a 256 <"$settings_backup/$copy" || return 1
+  done
+  [ -s "$settings_backup/expected" ]
+}
 agent_settings_state() {
   local parent access
   parent=$(dirname "$settings_target") || return 1
@@ -179,7 +198,8 @@ access metadata in the state file instead of copying its ACL onto a backup.
 
 ```sh
 if (umask 077
-  agent_settings_state >"$settings_backup/state" &&
+  agent_settings_private "$settings_backup" 700 &&
+    agent_settings_state >"$settings_backup/state" &&
     { [ ! -e "$settings_target" ] ||
       cat "$settings_target" >"$settings_backup/input"; }
 ) 2>/dev/null; then
@@ -196,13 +216,35 @@ the variables and function in the same shell.
 ```powershell
 $settingsTarget = Join-Path $HOME '.codex/config.toml'
 $settingsBackup = Join-Path $HOME ('.agent-settings.' + [guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $settingsBackup -ErrorAction Stop
-"Backup directory: $settingsBackup"
-(Get-Acl -LiteralPath $settingsBackup).Access |
-    ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
+function Assert-SettingsAccess([string]$Path, [bool]$Directory) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($item.PSIsContainer -ne $Directory -or
+        ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe type' }
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $allowed = @($userSid, 'S-1-5-18', 'S-1-5-32-544')
+    $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $userSid -or
+        @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and
+            $_.IdentityReference.Value -notin $allowed }).Count -gt 0) { throw 'unsafe access' }
+}
+function Get-SettingsEvidence {
+    Assert-SettingsAccess $settingsBackup $true
+    foreach ($name in 'state', 'expected', 'input') {
+        $copy = Join-Path $settingsBackup $name
+        if ($name -eq 'input' -and -not (Test-Path -LiteralPath $copy -ErrorAction Stop)) { continue }
+        Assert-SettingsAccess $copy $false
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $copy -ErrorAction Stop).Hash
+    }
+}
+try {
+    $null = New-Item -ItemType Directory -Path $settingsBackup -ErrorAction Stop
+    Assert-SettingsAccess $settingsBackup $true
+    "Backup directory: $settingsBackup"
+} catch { 'backup directory unsafe or unavailable: stop' }
 ```
 
-Before copying anything, inspect owner, inheritance and effective readers with
+Before copying anything, privately check owner, inheritance and effective readers with
 `Get-Acl`. Stop unless only the user, `SYSTEM` and `Administrators` have access.
 Restrict unexpected readers privately and check again. Every file created here
 must inherit this protection. Then record the input. A symlink, another reparse
@@ -243,8 +285,9 @@ Before writing, use the protected backup directory for the following checks:
 
    ```sh
    if (umask 077
+     agent_settings_private "$settings_backup" 700 &&
      chezmoi cat "$settings_target" >"$settings_backup/expected"
-   ) 2>/dev/null; then
+   ) 2>/dev/null && settings_evidence=$(agent_settings_evidence 2>/dev/null); then
      echo 'expected output saved'
    else
      echo 'render failed: stop'
@@ -256,19 +299,23 @@ Before writing, use the protected backup directory for the following checks:
 
    ```powershell
    $settingsExpected = Join-Path $settingsBackup 'expected'
-   & {
-       $ErrorActionPreference = 'Stop'
-       try {
+   try {
+       $settingsEvidence = & {
+           $ErrorActionPreference = 'Stop'
+           Assert-SettingsAccess $settingsBackup $true
            chezmoi cat --output $settingsExpected $settingsTarget *> $null
            if (-not $? -or $LASTEXITCODE -ne 0) { throw 'render failed' }
            if ((Get-Item -LiteralPath $settingsExpected -Force).Length -le 0) { throw 'empty output' }
-           'expected output saved'
-       } catch { 'render failed or unavailable: stop' }
-   }
+           (Get-SettingsEvidence) -join "`n"
+       }
+       'expected output saved'
+   } catch { 'render failed or unavailable: stop' }
    ```
 
    On either platform, require `expected output saved` and check that every
-   copy still has the private access required above. Stop on any failure.
+   copy still has the private access required above. Keep the captured hashes
+   (`settings_evidence` or `$settingsEvidence`) private and separate for each
+   target. Never replace the hashes during review. Stop on any failure.
 
 2. Compare the live input with the captured state using
    [Compare immediately before apply](#compare-immediately-before-apply).
@@ -282,20 +329,25 @@ Before writing, use the protected backup directory for the following checks:
    copies. If source or destination changes, start a fresh snapshot and review
    the changes again. Never regenerate `expected` to accept a newer state.
 
-For a full apply, repeat preparation and rendering for both settings files,
-recording each target and backup directory. Compare both after preview and
-again immediately before the caller's apply. Restore each file's variables
-when using the commands. Do not place a directory or a full apply outside these
-checks merely because a preceding targeted apply passed.
+For a full apply, prepare both files. Keep a separate set of variables for
+each target, including its backup directory, expected mode on macOS and
+captured hashes. Restore the matching set before each comparison. Compare
+both files after preview and again immediately before apply. A previous
+targeted apply does not cover a later directory or full apply.
 
 ### Compare immediately before apply
 
+Recheck the directory and all copies for private access, including inherited
+permissions. Require the saved hashes and every original file. A missing or
+altered copy, unsafe access or lost evidence stops the write.
 On macOS, compare presence, bytes, owner, group and mode with the captured input.
 An absent input must still be absent. Stop on an unreadable file or comparison
 failure.
 
 ```sh
-if settings_now=$(agent_settings_state 2>/dev/null) &&
+if evidence_now=$(agent_settings_evidence 2>/dev/null) &&
+  [ "$evidence_now" = "$settings_evidence" ] &&
+  settings_now=$(agent_settings_state 2>/dev/null) &&
   settings_before=$(cat "$settings_backup/state") &&
   [ "$settings_now" = "$settings_before" ] &&
   { { [ "$settings_before" = absent ] && [ ! -e "$settings_backup/input" ]; } ||
@@ -310,6 +362,7 @@ On Windows, the state includes the native ACL.
 
 ```powershell
 try {
+    if (((Get-SettingsEvidence) -join "`n") -cne $settingsEvidence) { throw 'changed backup' }
     $settingsBefore = (Get-Content -Raw -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop).TrimEnd("`r", "`n")
     $settingsNow = (Get-AgentSettingsState) -join "`n"
     $settingsCopy = Join-Path $settingsBackup 'input'
@@ -337,7 +390,9 @@ Immediately after each write, including a skill switch's apply, compare each
 settings file with the expected output saved before the write. Run the following on macOS.
 
 ```sh
-if [ -f "$settings_target" ] && [ ! -L "$settings_target" ] &&
+if evidence_now=$(agent_settings_evidence 2>/dev/null) &&
+  [ "$evidence_now" = "$settings_evidence" ] &&
+  [ -f "$settings_target" ] && [ ! -L "$settings_target" ] &&
   cmp -s "$settings_backup/expected" "$settings_target" &&
   [ "$(stat -f '%Lp' "$settings_target")" = "$settings_mode" ]; then
   echo 'output and mode match'
@@ -353,6 +408,7 @@ ACL. A new file must allow only the user, `SYSTEM` and `Administrators`.
 
 ```powershell
 try {
+    if (((Get-SettingsEvidence) -join "`n") -cne $settingsEvidence) { throw 'changed backup' }
     $settingsBefore = (Get-Content -Raw -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop).TrimEnd("`r", "`n")
     $settingsExpected = Join-Path $settingsBackup 'expected'
     $settingsNow = @(Get-AgentSettingsState)
@@ -361,15 +417,7 @@ try {
     if ($settingsBefore -cne 'absent' -and
         $settingsNow[1] -cne ($settingsBefore -split "`n", 2)[1]) { throw 'changed ACL' }
     if ($settingsBefore -ceq 'absent') {
-        $acl = Get-Acl -LiteralPath $settingsTarget -ErrorAction Stop
-        $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $allowedSids = @($userSid, 'S-1-5-18', 'S-1-5-32-544')
-        $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
-        if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $userSid -or
-            @($rules | Where-Object { $_.AccessControlType -eq 'Allow' -and
-                $_.IdentityReference.Value -notin $allowedSids }).Count -gt 0) {
-            throw 'unexpected access'
-        }
+        Assert-SettingsAccess $settingsTarget $false
     }
     'output and ACL match'
 } catch { 'output or access differs: stop' }
@@ -397,10 +445,14 @@ After reconciliation, take a fresh snapshot before another authorized apply.
 ## Privately preview Codex configuration
 
 A person reads Codex's complete input and proposed output only in a private
-local terminal and editor. Keep raw TOML, full previews, verbose output,
-credentials, connector IDs, approvals, hook hashes and local runtime paths out
-of agent tools, recordings, shared screens and captured logs. Mask values
-before reporting evidence. An agent uses
+local terminal and editor. Keep the following out of agent tools, recordings,
+shared screens and captured logs:
+
+- Raw TOML, full previews and verbose output.
+- Credentials, connector IDs and approvals.
+- Hook hashes and local runtime paths.
+
+Mask values before reporting evidence. An agent uses
 [post-merge application](../contributing/post-merge-application.md#apply-on-a-confirmed-machine)
 and the [masked comparison](#compare-codex-configuration-without-showing-values).
 A file that needs a full private inspection is handed to the maintainer.

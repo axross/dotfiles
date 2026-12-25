@@ -70,8 +70,17 @@ so an independently updated XDG copy is included in this comparison.
 
 ## Initialize and apply
 
-After preparation, run the commands below one at a time in the private local
-terminal.
+Run the commands below one at a time in the private local terminal. Choose the
+[machine](./profiles.md) when prompted. If the source directory already contains
+a Git checkout, check its origin and revision before initialization.
+
+The default checkout is `~/.local/share/chezmoi`, and `.chezmoiroot` selects
+`config/` within it. The leading `chezmoi cd` is optional on a fresh machine.
+It starts a child shell in the working tree, and `exit` returns to the original
+shell. Chezmoi 2.75.0 was checked with an absent source directory: `cd` creates
+the directory and opens the shell, then `init` can clone into it. The official
+hosted-repository setup can also start directly with `chezmoi init <URL>`,
+which owns repository initialization. See [chezmoi setup](https://www.chezmoi.io/user-guide/setup/).
 
 ```sh
 chezmoi cd
@@ -79,12 +88,25 @@ chezmoi init https://github.com/axross/dotfiles.git
 chezmoi managed --include files
 ```
 
-After initialization, [back up both settings files](./installation/install-command.md#back-up-settings-before-writing)
+Compare the managed file list with the [deployment inventory](./profiles.md#deployed-files)
+for the selected machine. On a Mac, complete
+[Simlock's prerequisites](./installation/simlock.md#before-the-first-apply-on-a-mac)
+before proceeding.
+
+[Back up both settings files](./installation/install-command.md#back-up-settings-before-writing)
 and [capture the expected output and preview](./installation/install-command.md#snapshot-and-preview).
 
 ```sh
 chezmoi diff
 ```
+
+Check the diff for existing local changes, machine identity, permissions and
+type changes. Preserve intended local settings before allowing replacement.
+If the selected machine is wrong, run `chezmoi init --prompt` and repeat the
+inventory and prerequisite checks. Then take fresh backups, render new expected
+output and review the new preview. Keep earlier recovery copies. Confirm the
+correct identity before continuing. Global skill installations use separate,
+explicit CLI commands.
 
 Immediately [compare both settings inputs](./installation/install-command.md#compare-immediately-before-apply).
 Only continue with unchanged input.
@@ -98,29 +120,10 @@ Stop on failure. After both checks pass, finish verification.
 
 ```sh
 chezmoi verify
+chezmoi diff
 ```
 
-Choose the [machine](./profiles.md) when prompted. The default checkout is
-`~/.local/share/chezmoi`, and `.chezmoiroot` selects `config/` within it.
-The leading `chezmoi cd` is optional on a fresh machine. It starts a child
-shell in the working tree; `exit` returns to the original shell. Chezmoi 2.75.0
-was checked with an absent source directory: `cd` creates the directory and
-opens the shell, then `init` can clone into it. The official hosted-repository
-setup can also start directly with `chezmoi init <URL>`, which owns repository
-initialization. See [chezmoi setup](https://www.chezmoi.io/user-guide/setup/).
-
-Inspect `managed` before applying. Compare its file list with the
-[deployment inventory](./profiles.md#deployed-files). If the source directory
-already contains a Git checkout, check its origin and revision.
-
-On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
-before applying.
-
-Check `diff` for existing local changes, machine identity, permissions and
-type changes. Preserve intended local settings before allowing replacement.
-If the selected machine is wrong, run `chezmoi init --prompt`, inspect the new
-diff and confirm the identity before applying. Global skill installations are
-managed separately through explicit CLI commands.
+Require a successful verification and an empty final diff.
 
 ## Install tools and global skills
 

@@ -168,6 +168,9 @@ limit to report. Run these checks:
    - Absent-to-present input requires a new preview.
    - Unavailable private inspection, unreadable data, an unsafe backup or an
      unexpected file type stops without apply.
+   - After preview, broaden access to the backup, remove the expected output
+     or change its bytes. Each case blocks the write even with unchanged input.
+     A failed Windows ACL lookup or an unexpected reader must reveal no identity.
    - A targeted apply of an unrelated file leaves both settings files alone.
    - Change the value of a differing Codex preference during a simulated
      confirmation. Even if the public key names and counts match, the private

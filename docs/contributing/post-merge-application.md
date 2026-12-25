@@ -325,8 +325,13 @@ machine at a time, under the machine's Codex case:
 4. Apply the other files as the machine's Codex case says, naming every listed
    target except `.agents/.skill-lock.json`. Leave
    [its verification](#apply-and-verify-the-other-files) for step 6 below, because
-   the lockfile stays open until then. In the changed case, [write and verify the
-   Codex config](#write-the-codex-config) here too, before step 5.
+   the lockfile stays open until then. Before step 5 in the changed Codex case,
+   use the same safe discarded-output `verify` decision as
+   [the changed-case apply](#apply-when-the-merge-changes-the-codex-config).
+   Exit 0 leaves Codex untouched. Exit 1 proceeds to
+   [Write the Codex config](#write-the-codex-config), including its immediate
+   saved-output and access checks. Any other result stops the machine before
+   step 5.
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
@@ -1043,7 +1048,7 @@ Before declaring a machine applied and verified, reconcile all started
 settings writes under [Resume after a stop](#resume-after-a-stop). Missing
 checks cannot be replaced by a fresh render or a completed skill switch.
 Record the outcome per machine in an append-only run-state comment on the
-tracking issue, using one of the following four statuses.
+tracking issue, using one of the following four statuses:
 
 - `applied and verified`, with the date and the outcome that allowed it, when the
   run applied the machine or the maintainer reported it. A Codex config that the
