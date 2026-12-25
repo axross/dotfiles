@@ -147,7 +147,7 @@ confirmation. The effect covers, on each confirmed machine:
 - backing up `~/.claude/settings.json` and `~/.codex/config.toml` into private
   directories under that home when a confirmed application can write them,
   together with temporary private input, expected-output and access-metadata
-  copies used by that procedure. This covers those two files only and takes
+  copies used by that procedure. This grant covers only those two files and takes
   effect on adoption of this amendment. Restoration and deletion of recovery
   copies stay with the maintainer. Applying the Codex file when it differs on
   its own, without a change from the merge, still needs the maintainer's yes

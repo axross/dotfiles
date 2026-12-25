@@ -169,6 +169,12 @@ limit to report. Run these checks:
    - Unavailable private inspection, unreadable data, an unsafe backup or an
      unexpected file type stops without apply.
    - A targeted apply of an unrelated file leaves both settings files alone.
+   - Change the value of a differing Codex preference during a simulated
+     confirmation. Even if the public key names and counts match, the private
+     digest must invalidate the decision.
+   - Interrupt a write before verification. On resume, require the original
+     expected output and access checks even if a fresh render matches.
+     Missing evidence leaves the machine pending.
    - A full apply or an additional skill-switch apply prepares and checks both
      files. A resumed write takes a fresh snapshot. Running simulated clients
      alone never block the procedure.

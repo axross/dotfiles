@@ -94,7 +94,7 @@ chezmoi apply
 ```
 
 Immediately [compare settings with the saved expected output and check access](./installation/install-command.md#verify-immediately-after-apply).
-Stop on failure, then finish verification.
+Stop on failure. After both checks pass, finish verification.
 
 ```sh
 chezmoi verify
@@ -293,12 +293,13 @@ and global skill discovery. A machine that applied an earlier version then
 machine agreements. Check the `CLAUDE.md` import. See the repository's
 [verification gates](./contributing/testing/verification-commands.md).
 
-For Codex, check mode `0600` on macOS and [compare native ACLs](./installation/install-command.md#privately-preview-codex-configuration)
-on Windows. A broadened or unverified Windows ACL keeps setup pending.
+For both settings files, [check native access](./installation/install-command.md#verify-immediately-after-apply).
+A broadened or unverified Windows ACL keeps setup pending.
 
 ## Recover from a failure
 
-For Codex, use the [private backup recovery steps](./installation/install-command.md#privately-preview-codex-configuration); do not restore approvals blindly.
+For Claude Code and Codex, follow the [private recovery steps](./installation/install-command.md#verify-immediately-after-apply).
+Do not restore approvals blindly.
 A failed template or machine check requires correcting selection or source
 before retrying. A destination conflict requires comparing and preserving the
 local change before replacement. A tool or skill command may fail after files

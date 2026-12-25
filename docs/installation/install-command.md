@@ -37,7 +37,8 @@ These steps are for a person applying by hand. An agent applies only a merged
 change, under [post-merge application](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
 
 Use a private local terminal for previews that include settings. Before an
-intended write, [prepare both affected settings files](#apply-settings-while-clients-are-running). After initialization, run `chezmoi managed` and compare its paths with
+intended write, [prepare the affected settings files](#apply-settings-while-clients-are-running).
+After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
@@ -138,10 +139,9 @@ until the maintainer accepts the result. Never replace an older backup on retry.
 
 On macOS, choose `settings_target="$HOME/.codex/config.toml"` with
 `settings_mode=600` for Codex, or `settings_target="$HOME/.claude/settings.json"`
-with `settings_mode=644` for Claude Code. Keep these variables and the function in the same shell through
-verification. The expected mode is `600` for Codex and `644` for the current
-Claude template. An intentional access change must be explained by the reviewed
-source before changing that expectation.
+with `settings_mode=644` for Claude Code. Keep the variables and function in
+the same shell through verification. Only a reviewed source change can
+justify a different expected mode.
 
 ```sh
 settings_target="$HOME/.codex/config.toml"
@@ -172,26 +172,26 @@ agent_settings_state() {
 
 Stop if directory creation failed. Verify that the directory belongs to the
 user and its mode is `700`. Save input state, bytes and access before the
-preview. Files in this directory, including expected output and diagnostics,
+preview. Files in this directory, including expected output,
 must be readable only by the user. Verify that they have no unexpected ACL
 entries. Copy bytes into new files under this protection, keeping the source
 access metadata in the state file instead of copying its ACL onto a backup.
 
 ```sh
 if (umask 077
-  agent_settings_state >"$settings_backup/state" 2>"$settings_backup/errors" &&
+  agent_settings_state >"$settings_backup/state" &&
     { [ ! -e "$settings_target" ] ||
       cat "$settings_target" >"$settings_backup/input"; }
-); then
+) 2>/dev/null; then
   echo 'backup captured'
 else
   echo 'backup failed: stop'
 fi
 ```
 
-On Windows, use PowerShell 7.4 or later, whose [native output redirection](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection?view=powershell-7.6)
-preserves bytes. Choose `$HOME/.claude/settings.json` for Claude Code. Keep the variables
-and function in the same shell.
+On Windows, use Windows PowerShell 5.1 during first setup if PowerShell 7
+is not yet installed. Choose `.claude/settings.json` for Claude Code. Keep
+the variables and function in the same shell.
 
 ```powershell
 $settingsTarget = Join-Path $HOME '.codex/config.toml'
@@ -235,42 +235,52 @@ or conflict, prepare a fresh snapshot for the write and retain earlier backups.
 
 ### Snapshot and preview
 
-For read-only inspection, review the private diff and return to the caller.
-The following steps prepare a write and require the protected directory above.
+For a read-only inspection, review the private diff and return to the caller.
+Before writing, use the protected backup directory for the following checks:
 
 1. Capture the expected output from the current source into the protected
    directory with this macOS block.
 
    ```sh
    if (umask 077
-     chezmoi cat "$settings_target" >"$settings_backup/expected" 2>"$settings_backup/errors"
-   ); then
+     chezmoi cat "$settings_target" >"$settings_backup/expected"
+   ) 2>/dev/null; then
      echo 'expected output saved'
    else
      echo 'render failed: stop'
    fi
    ```
 
-   Check that both files remain owner-only, without unexpected ACL entries.
-   Rendering and access checks must succeed. On Windows keep native output
-   as bytes with this block.
+   On Windows, let chezmoi write the bytes directly so the shell cannot
+   change the encoding. Use the same command during first setup.
 
    ```powershell
    $settingsExpected = Join-Path $settingsBackup 'expected'
-   $settingsErrors = Join-Path $settingsBackup 'errors'
-   chezmoi cat $settingsTarget > $settingsExpected 2> $settingsErrors
-   "render rc=$LASTEXITCODE"
+   & {
+       $ErrorActionPreference = 'Stop'
+       try {
+           chezmoi cat --output $settingsExpected $settingsTarget *> $null
+           if (-not $? -or $LASTEXITCODE -ne 0) { throw 'render failed' }
+           if ((Get-Item -LiteralPath $settingsExpected -Force).Length -le 0) { throw 'empty output' }
+           'expected output saved'
+       } catch { 'render failed or unavailable: stop' }
+   }
    ```
+
+   On either platform, require `expected output saved` and check that every
+   copy still has the private access required above. Stop on any failure.
 
 2. Compare the live input with the captured state using
    [Compare immediately before apply](#compare-immediately-before-apply).
    Also compare the backup's bytes with the live file when it was present.
    A change while copying or rendering invalidates this preview. Stop and
    reconcile privately before taking another snapshot.
-3. Review the proposed output and the caller's complete diff. A person reads
-   them privately. An agent follows its masked checks and never prints these
-   copies. Do not regenerate `expected` after the input comparison to make it
-   match a newer state. If source or destination changes, start a fresh snapshot.
+3. For a manual apply, review the captured input, expected output and complete
+   diff privately. For Codex, complete the [private Codex inspection](#privately-preview-codex-configuration),
+   including trust, retained integrations and the memory policy. An agent
+   follows the masked checks in post-merge application and never prints the
+   copies. If source or destination changes, start a fresh snapshot and review
+   the changes again. Never regenerate `expected` to accept a newer state.
 
 For a full apply, repeat preparation and rendering for both settings files,
 recording each target and backup directory. Compare both after preview and
@@ -343,6 +353,8 @@ ACL. A new file must allow only the user, `SYSTEM` and `Administrators`.
 
 ```powershell
 try {
+    $settingsBefore = (Get-Content -Raw -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop).TrimEnd("`r", "`n")
+    $settingsExpected = Join-Path $settingsBackup 'expected'
     $settingsNow = @(Get-AgentSettingsState)
     $expectedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsExpected -ErrorAction Stop).Hash
     if ($settingsNow.Count -ne 2 -or $settingsNow[0] -cne $expectedHash) { throw 'unexpected output' }
@@ -368,12 +380,15 @@ Those later checks must also succeed. A fresh render of Codex's current file
 alone cannot establish that retained local data survived the write.
 
 Keep recovery backups on success until the maintainer accepts the result.
-The maintainer removes private comparison copies and diagnostics locally.
+The maintainer removes private comparison copies locally.
 Report only sanitized results and the backup directories. Success verifies
 the files on disk. It does not mean a running client has loaded every change,
 and it starts no restart or wait for a restart.
 
-On failure, keep the machine pending and the copies intact. The maintainer
+On failure or interruption, keep the machine pending and the copies intact.
+Before accepting an interrupted write, check the result against its original
+saved output and access evidence. Missing evidence requires a recovery decision.
+The maintainer
 compares the backup, expected output and current file privately, preserving
 newer edits before restoring intended values. Never blindly restore a backup
 or automatically retry. Restoring a Codex backup can restore revoked approvals.
@@ -391,10 +406,9 @@ and the [masked comparison](#compare-codex-configuration-without-showing-values)
 A file that needs a full private inspection is handed to the maintainer.
 Running clients alone never require that handoff.
 
-Before an intended write, follow
-[Apply settings while clients are running](#apply-settings-while-clients-are-running).
-For an inspection alone, no backup is needed. Read existing TOML in full
-privately. Invalid TOML stops replacement. An explicit `default_permissions`
+Read the existing TOML in full privately. During a write preview, inspect the
+captured input and saved output. For inspection alone, no backup is needed.
+Invalid TOML stops replacement. An explicit `default_permissions`
 selection also stops the modifier, because it overrides the requested sandbox.
 Resolve it privately before retrying. Check all removals, retained integration
 values and [eligible trust locations](../profiles.md#codex-preferences-and-local-state),
@@ -408,6 +422,8 @@ The modifier sets `features.memories = true` and removes both
 `memories.generate_memories` and `memories.use_memories`, even when either is
 explicitly `false`. Codex defaults both to `true`. If either must stay
 disabled, stop before applying and change the shared policy first.
+Return to the caller after inspection. A later write still requires the
+[shared checks](#apply-settings-while-clients-are-running).
 
 ## Compare Codex configuration without showing values
 

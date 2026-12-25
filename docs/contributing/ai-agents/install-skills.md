@@ -738,8 +738,10 @@ Run one command at a time, and stop on a failure or unexplained output.
 3. **Apply every changed target except the lockfile,** by name.
    Every operation that can write Claude Code or Codex settings follows the
    [common settings precautions](../../installation/install-command.md#apply-settings-while-clients-are-running).
-   Compare inputs immediately before it and saved expected output immediately
-   afterwards, even when final verification waits for step 6. An agent follows
+   Record each write as started with its original input, expected-output and
+   access evidence. Compare inputs immediately before it and saved expected
+   output and access immediately afterwards, recording successful checks before
+   continuing, even when final verification waits for step 6. An agent follows
    the Codex case of post-merge application. Every skill that the new files name
    is now installed. An apply by name skips the changes that
    [post-merge application lists](../post-merge-application.md#apply-and-verify-the-other-files);
@@ -932,15 +934,17 @@ On `axpc`, take these steps with the printed path in place of `PRINTED_PATH`.
 
 ### Resume an interrupted switch
 
-Run state records each finished step. Look at which skills are installed and
-which files are applied, and continue with the first step whose result is not
-there. Resume at the first unfinished step. Before repeating a settings write,
-use fresh snapshots and comparisons under the common precautions, and obtain
-the maintainer's recovery decision if a preceding write or verification failed
-or is unknown. Do not repeat an apply merely because other switch steps are
-repeatable. Repeat step 5 on every resume unless run
-state records it as finished after its apply, because nothing else shows that it
-stopped halfway.
+Before choosing the first unfinished step, reconcile every settings write
+recorded as started against its original saved output and native-access
+evidence, as [Resume after a stop](../post-merge-application.md#resume-after-a-stop)
+requires. A matching fresh render or an apparently completed switch cannot
+replace missing checks. If the original evidence is missing or fails, keep the
+machine pending for the maintainer's recovery decision. Do not reapply or
+declare the switch complete. Once prior writes are reconciled, inspect the
+installed skills and applied files and continue at the first unfinished step.
+Prepare new review and comparison evidence only for writes still to be done.
+Repeat step 5 on every resume unless run state records it as finished after
+its apply, because nothing else shows that it stopped halfway.
 
 During the sequence, a home lockfile that the CLI rewrote is expected, so it is
 not drift, even when chezmoi's own record of the file is older. It is expected
