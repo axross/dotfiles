@@ -235,7 +235,7 @@ out, so it never reads as zero.
 | `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
 | `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
 | `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of a review account that fit no known form |
-| `first_round_required`, `last_round_reported` | the findings that require changes in the first round, and all the findings in the last one. Left out when the record does not give them |
+| `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
 
 ### Records of the Claude CI review
 
@@ -605,17 +605,27 @@ at the last merge and includes waiting.
   `chatgpt-codex-connector`, it starts with `Codex Review`, with a
   `Review result`, `outcome` or `finding` heading, with "No findings", or with
   such a number. Its summary comment, which it edits in place, is no round.
+- Inline comments that a review account left in reviews without a text, when at
+  least one of them is new and not a reply: one round for each account, commit
+  and run. The review accounts are these two, `github-actions`, which counts as
+  `claude` here, and `amp-for-github`.
+
+A run ends at the next review request, or at the account's next result. Inline
+comments add no round when the same account posted a result, or a notice that no
+review ran, after them in the same run. One posted before them covers them too,
+unless it is a formal review of another commit, or their commit was authored
+later than it. A person's review without a text is never a round, and neither is
+a reply.
 
 A notice that no review ran, such as a skipped draft, a usage limit or a diff
 that could not be read, is a failed attempt and no round. Another comment of one
-of these accounts counts in `unrecognized_comments`. Replies and inline comments
-add no round.
+of these accounts counts in `unrecognized_comments`.
 
 **Findings.** A review states its findings as important findings and nits, such
 as "1 important, 2 nits", near its start or at the start of a line of its own.
-The first count is what requires changes, and both together are what was
-reported. A review that states no number gives zero when it says that it found
-nothing and has no inline comment. A partial review, and one with findings and
+The important ones are what requires changes, and nits do not count. A review
+that states no number gives zero when it says that it found nothing and has no
+inline comment. A partial review, and one with findings and
 no number, give no record. With several pull requests, the first rounds add up
 and so do the last ones; one unknown value leaves the sum out. A pull request
 without a round adds nothing to either.
@@ -965,7 +975,7 @@ The latest record of each issue of the same part:
 
 ```logql
 topk by (task_repository, task_number) (1,
-  max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_reported | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_reported)
+  max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required)
 )
 ```
 
@@ -1341,11 +1351,15 @@ The records and the counts made from them have these limits:
   and no work pass succeeds.
 - [Work records](#work-per-issue) depend on the form of a comment or review. A
   result in a new form counts as unrecognized or, if it states no number, has no
-  record of findings. A review whose findings are all inline comments, with no
-  summary, adds its comments but no round; the Claude CI review can end so.
+  record of findings. A round made of inline comments states no number.
+- Only the review requests separate the runs of [inline comments](#work-per-issue).
+  A request posted while a review is still writing them splits it into two
+  rounds. Without a request between two runs, a later run's result comment also
+  covers the earlier run's inline comments.
 - A work pass makes a request for every 50 issues of each repository of the
-  account and every 25 pull requests of each repository in scope. Its time grows
-  with them, and past 13 minutes it sends nothing.
+  account, every 25 pull requests of each repository in scope and every 50
+  reviews without a text that a review account left there. Its time grows with
+  them, and past 13 minutes it sends nothing.
 - Records from before the mod and the usage hook have no `phase`, no skill file
   and no attributed Codex usage. They age out after 14 days.
 - A person's merge is learned only from `gh`, as [Phases](#phases) says. On
