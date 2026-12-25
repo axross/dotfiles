@@ -759,8 +759,8 @@ Run one command at a time, and stop on a failure or unexplained output.
    (Get-Item -LiteralPath (Join-Path $claudeSkills 'NAME') -Force).Delete()
    ```
 
-   A listed name whose folder is still there is another case. Delete any leftover
-   link and run this step again first, then see
+   A listed name whose folder is still there is another case. Clear any leftover
+   link as above and run this step again first, then see
    [When Hermes Agent holds a retired skill](#when-hermes-agent-holds-a-retired-skill).
 
 5. **Record the lockfile.** The command checks that the CLI's lockfile names the

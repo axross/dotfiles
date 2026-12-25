@@ -219,9 +219,9 @@ These rules apply to every command:
   instead of waiting. This was observed with chezmoi 2.75.0 and, for the
   PowerShell form, PowerShell 7.6.6, both on macOS. On `axpc`, `--no-tty` alone
   stopped such a prompt with chezmoi 2.74.2 on 2026-12-13. Applies in the
-  `$null |` form ran natively on `axpc` on 2026-12-24 and met no prompt, so
-  whether a prompt fails there is unverified: a command that waits there is a
-  stop.
+  `$null |` form ran natively on `axpc` in PowerShell 7.6.6 on 2026-12-24 and met
+  no prompt. Whether that form makes a prompt fail there is therefore still
+  unverified: a command that waits there is a stop.
 - An overwrite prompt or a conflict stops that machine. Never answer one, and
   never use `--force` without a new decision from the maintainer that names the
   file.
