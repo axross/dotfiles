@@ -60,7 +60,7 @@ The guides `task-models.md`, `child-session-models.md`, `rex-naming.md` and `rex
 **Guidelines:**
 
 - MUST read the applicable guides before a launch. When one is unavailable or your identity as parent cannot be verified, stop and ask.
-- MUST ask which target to use before dispatch when several active targets fit a task.
+- MUST ask which target to use before dispatch when several repositories or topics in scope fit a task.
 - MUST confirm the checkout with the user before the first launch in each repository of this conversation. Check that mapping again before reuse and ask on a mismatch. Run the Rex launch steps for Git work from that checkout, in a dedicated worktree.
 - MUST keep the assignment when a launch or a report fails, follow the Rex launch failure rules for Git work, and never take the task over. After an interrupted launch, check for an existing one and ask before you retry.
 - MUST keep a child that ends without a report tracked and unreleased, and ask the user.
@@ -73,12 +73,12 @@ A task with no repository, such as a topic-only investigation, runs in its own d
 **Guidelines:**
 
 - MUST describe the isolated directory, the adjacent brief and the cleanup, and get the user's approval for each such task before creating them.
-- MUST create a private root holding a `work` directory, the child's working directory, and beside it the brief `task.brief.md`. Record the paths and this exception privately.
-- MUST apply the Rex guide's identity, model, trust, naming, launch, readiness and report checks. Skip every Git preparation and cleanup step.
+- MUST create a private root, outside every checkout and every automatically cleaned directory, holding a `work` directory, the child's working directory, and beside it the brief `task.brief.md`. Record the paths and this exception privately.
+- MUST apply the Rex guide's identity, model, trust, naming, launch, readiness and report checks, and create the pane with its creation command and every `--env` value. Skip every Git preparation and cleanup step.
 - MUST write in the brief `Kind: child`, `Worktree:` with the `work` path, `Branch: none` and `Root existed: no`, that the task uses no Git, and the identity, readiness and reporting rules.
 - MUST tell the child in the brief that if it becomes independent or loses its parent, it keeps the brief and directory and asks the user.
 - MUST preserve the brief and directory and ask the user when the launch is refused, fails or is interrupted, the parent disappears, the child becomes independent or anything else is uncertain.
-- MUST close the pane and prove it absent under the Rex guide before removing only your brief and empty directories. When the root holds a file besides your brief, keep everything and ask the user. Never delete child output.
+- MUST look through the whole root, `work` included, before closing the pane. When it holds anything besides your brief and empty directories, keep the pane, brief and directories and ask the user. Otherwise close the pane, prove it absent under the Rex guide and remove only your brief and the empty directories. Never delete child output.
 
 ## Route work outside the scope
 

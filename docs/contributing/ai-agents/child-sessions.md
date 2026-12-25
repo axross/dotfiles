@@ -747,8 +747,9 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the required reads of the model guides, the Ultra
-confirmation and the worktree rule stay in the section. The separate
+never-the-human rule, the rule for a report that matches no launch record, the
+required reads of the model guides, the Ultra confirmation and the worktree rule
+stay in the section. The separate
 `Task Models` section, which applies to every session, is held to at most 1,536
 bytes.
 
