@@ -827,7 +827,10 @@ deciding the Codex case, and that the drift check passed. Then:
    Codex config.
 4. Repeat step 5 of [Update the managed checkout](#update-the-managed-checkout).
    Its stops apply unchanged.
-5. Continue with the machine's Codex case after its update.
+5. On a Mac, check for the files of [Simlock's old login
+   service](#a-mac-with-simlocks-old-login-service) before any apply, as that
+   section says.
+6. Continue with the machine's Codex case after its update.
 
 ### Release the mise trust and versions a run recorded
 
@@ -901,8 +904,8 @@ On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when th
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
 there says. A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
-come before the apply after the pull below, and applies only when both files are
-gone. With writers still paused, note
+come before the apply after the pull below, applies only when both files are
+gone, and does the remaining steps after the apply. With writers still paused, note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
 global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
@@ -973,7 +976,8 @@ preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now. A
 Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
-come before the apply now, and applies only when both files are gone. Then run `chezmoi init` if the run left it to do, continue at the
+come before the apply now, applies only when both files are gone, and does the
+remaining steps after the apply. Then run `chezmoi init` if the run left it to do, continue at the
 comparison immediately before apply, and finish with the single apply, or [the
 switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks
 above.

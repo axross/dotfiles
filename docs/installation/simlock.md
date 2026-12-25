@@ -275,8 +275,14 @@ With Simlock running, run `doctor` and search its log:
 
 ```sh
 simlock doctor
-grep 'could not disable DeviceHub clipboard sync' ~/.simlock/daemon.log
+grep 'could not disable DeviceHub clipboard sync' ~/.simlock/daemon.log*
+date +%s000
 ```
+
+Simlock moves a full log to `daemon.log.1` at 5 MB, so the search covers both
+files. Each match holds its `timestamp`, and the last command prints the
+current time in the same form, milliseconds since 1970. Note that number at each
+check: a match with a larger `timestamp` than your last note is newer.
 
 On a clipboard warning, or a match that is newer than your last check, delete the
 iOS copies and prepare them again when no session uses or waits for a device. The
@@ -336,9 +342,19 @@ stop on the deleted files. Later, a login or a crash could start the old service
 with the new setting, which is the unsafe combination.
 
 If a Mac only received the files of the old service, and Simlock was never set up
-there, follow [Set up a Mac](#set-up-a-mac) instead. Between the update of the
-checkout and the apply, unload the service if it is loaded and delete both files,
-as in steps 2 and 3.
+there, follow [Set up a Mac](#set-up-a-mac) instead of the steps below. Before the
+apply, [check DeviceHub and Simulator.app](#check-devicehub-and-simulatorapp),
+and, after the update of the checkout, unload the service and delete both files.
+`bootout` fails if the service is not loaded, which is fine. Each line of the last
+command must say `No such file or directory`:
+
+```sh
+launchctl bootout gui/$(id -u)/com.callstack.simlock.worker
+rm -f ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
+ls -ld ~/Library/LaunchAgents/com.callstack.simlock.worker.plist ~/.config/simlock/daemon.mjs
+```
+
+On a Mac that ran the old service, do the following:
 
 1. [Check DeviceHub and Simulator.app](#check-devicehub-and-simulatorapp), and
    that at least 20 GB of disk is free.
@@ -483,12 +499,17 @@ for a device, because step 1 cancels waiting requests.
 
 2. Put the old setting, the login service file and `daemon.mjs` back, by applying
    the revert or, before a merge, from the source on `main`. Then delete the start
-   script and the pause file, check that the daemon is stopped, and load the
-   service:
+   script and the pause file, and check that the daemon is stopped:
 
    ```sh
    rm -f ~/.config/simlock/start.sh ~/.simlock/paused
    simlock daemon status
+   ```
+
+   If it runs, run `simlock daemon stop` and check again. Only after `status`
+   shows it stopped, load the service:
+
+   ```sh
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.callstack.simlock.worker.plist
    ```
 
