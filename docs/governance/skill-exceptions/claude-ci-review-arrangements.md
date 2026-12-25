@@ -126,7 +126,7 @@ Reassess this exception when any of the following happens:
 - The maintainer withdraws the decision.
 
 It was reassessed on 2026-12-25, when the target verification
-[stopped comparing the PR's recorded base](../../operations/ci/claude-review-adapter.md#workflow-request-and-identity-checks)
+[stopped comparing the PR's recorded base](../../operations/ci/claude-review-adapter.md#pull-request-source-guard)
 with the checkout. The exception holds unchanged: its reason already covers a
 target that moved past the merge base. Rounds on such a target now run, so a
 rename by the target can occur more often, and both system prompts still have the
