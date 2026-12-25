@@ -117,8 +117,9 @@ with `jq`:
   for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" \
     ${CODEX_HOME:+"$CODEX_HOME/skills"}; do
     if [ -d "$dir" ]; then
-      hits=$(find -L "$dir" -name SKILL.md \
-        -exec grep -qE "^name:[[:space:]]*[\"']?pm[\"']?[[:space:]]*\$" {} \; -print) ||
+      hits=$(find -L "$dir" -name SKILL.md \( -path '*/pm/SKILL.md' -print -o \
+        -exec grep -qE "^name:[[:space:]]*[\"']?pm[\"']?[[:space:]]*(#.*)?\$" {} \; -print \)) &&
+        find -L "$dir" -name SKILL.md -exec cat {} + >/dev/null ||
         stop "cannot search $dir"
       [ -z "$hits" ] || stop "a skill named pm: $hits"
     fi

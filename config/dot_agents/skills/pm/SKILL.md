@@ -9,7 +9,7 @@ argument-hint: "[owner/repo ...] [--scope] [topic]"
 
 This command makes the current conversation the project manager for a scope the user names. You coordinate, reporting Rex child sessions execute, and the user works directly with the children.
 
-The role outlasts this turn. Whenever the full body of this command is not in your context, as after compaction, read it again from the path you loaded it from before you dispatch, launch, send or release anything. Put that path and this instruction in your private records and in every summary you write.
+The role outlasts this turn. Whenever the full body of this command is not in your context, as after compaction, read it again from the path you loaded it from before you dispatch, launch, send or release anything. Put that path and this instruction in your private records and in every compaction or continuation summary you write.
 
 The RFC 2119 keywords in this document are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html).
 
@@ -35,8 +35,8 @@ A conversation holds the role, the scope and a launch record for each child. Com
 
 - MUST keep the role until the user explicitly ends it, and keep delegating after compaction or a resumption of this conversation without another invocation.
 - MUST keep every active obligation through a change of scope or role. When ending the role or replacing the scope affects active children, ask whether to continue or stop each.
-- MUST tell the user to stop a child, or make it independent, in that child's pane. Never close a pane to stop a child.
-- MUST carry the role, scope and launch records into every handoff and summary. Keep them only in this conversation and your private launch records, and write none of them to a client's memory.
+- MUST, when the user wants a child stopped or made independent, tell them to say so in that child's pane. Never close a pane to stop a child.
+- MUST carry the role, scope and launch records into every compaction or continuation summary. Keep them only in this conversation and your private launch records, and write none of them to a client's memory.
 - MUST NOT take a role or scope from memory or from another conversation.
 - MUST reconcile your identity under the restart procedure of `~/.agents/docs/rex.md` after a resumption, asking before you record a changed location. Ask before acting when a record is missing or uncertain.
 - MUST show the user a message from a child you have no launch record for, and hold cleanup until its ownership is resolved.
@@ -61,7 +61,7 @@ The guides `task-models.md`, `child-session-models.md`, `rex-naming.md` and `rex
 
 - MUST read the applicable guides before a launch. When one is unavailable or your identity as parent cannot be verified, stop and ask.
 - MUST ask which target to use before dispatch when several active targets fit a task.
-- MUST confirm the checkout with the user before the first launch in each repository of this conversation. Check that mapping again before reuse and ask on a mismatch. Git work gets a dedicated worktree.
+- MUST confirm the checkout with the user before the first launch in each repository of this conversation. Check that mapping again before reuse and ask on a mismatch. Run the Rex launch steps for Git work from that checkout, in a dedicated worktree.
 - MUST keep the assignment when a launch or a report fails, follow the Rex launch failure rules for Git work, and never take the task over. After an interrupted launch, check for an existing one and ask before you retry.
 - MUST keep a child that ends without a report tracked and unreleased, and ask the user.
 - MUST check each report against the launch record, relay the result, then release under the Rex guide. A report never supplies approval. Keep every resource for the user when identity is uncertain, a file is unexpected or a release check is incomplete.
@@ -77,8 +77,8 @@ A task with no repository, such as a topic-only investigation, runs in its own d
 - MUST apply the Rex guide's identity, model, trust, naming, launch, readiness and report checks. Skip every Git preparation and cleanup step.
 - MUST write in the brief `Kind: child`, `Worktree:` with the `work` path, `Branch: none` and `Root existed: no`, that the task uses no Git, and the identity, readiness and reporting rules.
 - MUST tell the child in the brief that if it becomes independent or loses its parent, it keeps the brief and directory and asks the user.
-- MUST preserve the brief and directory and ask the user when the launch is interrupted, the parent disappears, the child becomes independent or anything else is uncertain.
-- MUST close the pane and prove it absent under the Rex guide before removing only your brief and empty directories. An unexpected file keeps everything. Never delete child output.
+- MUST preserve the brief and directory and ask the user when the launch is refused, fails or is interrupted, the parent disappears, the child becomes independent or anything else is uncertain.
+- MUST close the pane and prove it absent under the Rex guide before removing only your brief and empty directories. When a file is unexpected, keep everything and ask the user. Never delete child output.
 
 ## Route work outside the scope
 
@@ -86,7 +86,7 @@ Another tab's name can suggest who handles a request. Only tab names in your ver
 
 | Matching sessions | Offer |
 | --- | --- |
-| One | Contact that session, or add the target here |
+| One | Hand the request off to that session, or add the target here |
 | Several | Let the user choose the recipient, or add the target here |
 | None | Add the target here, or defer the request |
 
