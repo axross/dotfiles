@@ -199,7 +199,8 @@ Run these against a rendered copy of each mod that the change touches: the sourc
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
 and `agent-usage` also renders its core from a template. A mod's files are the
 same on every machine that receives it, so one rendered `axmb` home is enough;
-`pbmb` has no `agent-usage`. In the shell that ran the
+`pbmb` has no `agent-usage`. Some `tui-panes` changes also need the
+[native Windows test run](#native-windows-tests-of-tui-panes). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
@@ -253,5 +254,60 @@ show only in a real session, started on a copy as in step 2 with
 `--settings '{"theme":"custom:tui-panes:dark","env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}'`. Report what was not tried there
 as unchecked. A render on a substituted OS is not evidence of behavior on
 Windows.
+
+### Native Windows tests of tui-panes
+
+A change to `tui-panes` that touches its test host, a test's own file hook, or
+how the mod builds, lists or reads file paths also needs its tests run natively
+on `axpc`. Other changes to the mod need no native run of these tests. Claude
+Code 2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a
+drive letter and backslashes, so a test that passes on a Mac can fail there.
+Without access to `axpc`, report the Windows tests as unchecked.
+
+The run uses a temporary copy and applies nothing to a real home. `NAME` below is
+a name of your choice. Run steps 5 and 6 after a failure too.
+
+1. Render and apply `axpc`
+   [in a scratch home](./verification-commands.md#render-a-machine-in-a-scratch-home),
+   with `machine=axpc` and `target_os=windows`.
+2. Open a session on `axpc` with `rex -S axpc new SESSION_NAME --json`, and name
+   it as [Rex naming](../../../config/dot_agents/docs/rex-naming.md.tmpl) sets
+   out (deployed as `~/.agents/docs/rex-naming.md`). In that session, check that
+   the name is free, because a copy into an existing directory lands inside it
+   and the old copy is tested too:
+
+   ```powershell
+   Test-Path "$HOME\AppData\Local\Temp\NAME", "$HOME\AppData\Local\Temp\NAME-config"
+   ```
+
+   Expect `False` twice. Otherwise choose another name.
+3. In the shell that ran the render, copy the mod to `axpc`:
+
+   ```bash
+   rex cp -r "$check_home/.claude/mods/tui-panes" axpc:AppData/Local/Temp/NAME
+   ```
+
+4. In the session on `axpc`, run the tests with a scratch configuration
+   directory:
+
+   ```powershell
+   $env:CLAUDE_CONFIG_DIR = "$HOME\AppData\Local\Temp\NAME-config"
+   New-Item -ItemType Directory $env:CLAUDE_CONFIG_DIR | Out-Null
+   claude --version
+   claude plugin test "$HOME\AppData\Local\Temp\NAME"; "test rc=$LASTEXITCODE"
+   ```
+
+   Expect `0 fail` and `test rc=0`.
+5. Remove both directories on `axpc`:
+
+   ```powershell
+   Remove-Item -Recurse -Force "$HOME\AppData\Local\Temp\NAME", "$HOME\AppData\Local\Temp\NAME-config"
+   Test-Path "$HOME\AppData\Local\Temp\NAME", "$HOME\AppData\Local\Temp\NAME-config"
+   ```
+
+   Expect `False` twice.
+6. Close the session with `rex -S axpc session kill SESSION_ID`, using the ID
+   that step 2 printed, and [remove the scratch
+   home](./verification-commands.md#remove-a-scratch-directory).
 
 Back to [Testing](./index.md).

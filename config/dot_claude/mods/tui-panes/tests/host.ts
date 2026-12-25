@@ -45,6 +45,11 @@ export function words(argv: readonly string[]): string {
   return argv.join(' ').replace('-c core.fsmonitor= -c safe.bareRepository=explicit ', '')
 }
 
+/** Claude Code on Windows hands the file hooks `C:\repo\a` where a test wrote `/repo/a`. */
+function asWritten(path: string): string {
+  return /^[a-z]:\\/i.test(path) ? path.slice(2).replaceAll('\\', '/') : path
+}
+
 export function host(on: On, options: HostOptions = {}): Host {
   const clock = mock.clock(on, { now: START })
   mock.store(on, options.store ?? {})
@@ -99,26 +104,31 @@ export function host(on: On, options: HostOptions = {}): Host {
   })
   const bytes = (path: string) => new TextEncoder().encode(self.files.get(path) ?? '')
   on('fs.stat', (_, e) => {
-    if (!self.files.has(e.path)) throw new Error('ENOENT')
-    return { value: { kind: 'file', size: bytes(e.path).length, mtimeMs: 1, isLink: false } }
+    const path = asWritten(e.path)
+    if (!self.files.has(path)) throw new Error('ENOENT')
+    return { value: { kind: 'file', size: bytes(path).length, mtimeMs: 1, isLink: false } }
   })
   on('fs.read', (_, e) => {
-    if (!self.files.has(e.path)) throw new Error('ENOENT')
-    if (e.as !== 'bytes') return { value: self.files.get(e.path)! }
+    const path = asWritten(e.path)
+    if (!self.files.has(path)) throw new Error('ENOENT')
+    if (e.as !== 'bytes') return { value: self.files.get(path)! }
     const from = e.offset ?? 0
     self.offsets.push(from)
-    const part = bytes(e.path).subarray(from, from + (e.length ?? Infinity))
+    const part = bytes(path).subarray(from, from + (e.length ?? Infinity))
     const base64 = (part as unknown as { toBase64: () => string }).toBase64()
     return { value: { base64 } }
   })
-  on('fs.list', (_, e) => ({
-    value: [...self.files.keys()]
-      .filter(path => path.startsWith(`${e.path}/`))
-      .map(path => {
-        const name = path.slice(e.path.length + 1)
-        return { name, kind: 'file' as const, size: 1, mtimeMs: 1, isLink: false }
-      }),
-  }))
+  on('fs.list', (_, e) => {
+    const folder = `${asWritten(e.path)}/`
+    return {
+      value: [...self.files.keys()]
+        .filter(path => path.startsWith(folder))
+        .map(path => {
+          const name = path.slice(folder.length)
+          return { name, kind: 'file' as const, size: 1, mtimeMs: 1, isLink: false }
+        }),
+    }
+  })
   on('ui.open', (_, e) => {
     self.opened.push({ ...e })
     self.panes.set(e.id, { isPlaced: self.isPlacing })
