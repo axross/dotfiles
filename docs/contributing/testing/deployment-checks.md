@@ -15,13 +15,13 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Check the ninety-four common files plus nine files on each Mac, or three
+Check the 95 common files plus ten files on each Mac, or three
 additional files on Windows, and the telemetry files (seventeen on `axmb`,
 fourteen on `axpc`, none on `pbmb`), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has one hundred and twenty entries on `axmb`, one hundred and eleven on `axpc` and
-one hundred and three on `pbmb`.
+list has 122 entries on `axmb`, 112 on `axpc` and
+105 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json`,
 `~/Library/LaunchAgents/com.callstack.simlock.worker.plist` and
 `~/.config/simlock/daemon.mjs`. macOS also creates the
@@ -31,7 +31,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 120 for `axmb`, 111 for `axpc` and 103 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 122 for `axmb`, 112 for `axpc` and 105 for `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
@@ -85,7 +85,7 @@ check that its directory is `0700` and that both Claude scripts,
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
-`.codex/hooks/report-repository.sh`,
+`.local/bin/agent-quota`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,

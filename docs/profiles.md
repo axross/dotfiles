@@ -62,10 +62,11 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive ninety-four files:
+All three machines receive 95 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
+- `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
@@ -89,7 +90,8 @@ The two copies of `AGENTS.md` are regular files and must match byte for byte.
 with `includeTemplate`. Machine and OS branches describe that machine's tools, identity and installed skill set.
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
-macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
+macOS adds `~/.local/bin/agent-quota` (a shortcut to the Node command),
+`~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
 Both Macs also receive `~/.agents/docs/mobile-devices.md` and three files of
@@ -100,7 +102,7 @@ emulators between agent sessions:
 - `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
 - `~/.config/simlock/daemon.mjs`, the start script that the service runs.
 
-With these four files, each Mac has one hundred and three common and macOS files
+With these four files, each Mac has 105 common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
@@ -121,7 +123,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the ninety-four common payloads, making ninety-seven common
+PowerShell 5.1), to the 95 common payloads, making 98 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -151,8 +153,8 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-With these files, `axmb` has one hundred and twenty managed files and `axpc`
-has one hundred and eleven, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
+With these files, `axmb` has 122 managed files and `axpc`
+has 112, while `pbmb` stays at 105. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local

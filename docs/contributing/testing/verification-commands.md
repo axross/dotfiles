@@ -62,6 +62,7 @@ Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
+| The agent-quota command, its tests or its launch rules | All three | [Agent quota](#agent-quota). |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
@@ -229,6 +230,27 @@ Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity).
 ### Claude settings, hooks and budget script
 
 Follow [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script).
+
+### Agent quota
+
+Run `node --test tests/agent-quota/*.test.mjs` from the checkout in Bash.
+Expect zero failures. Use the fixtures to exercise the providers without
+contacting a live account. Check that the rendered command matches the
+source on each machine. On both Macs, check that `~/.local/bin/agent-quota`
+has mode `0755` and passes `sh -n`. On Windows only the direct Node invocation
+in the child session guide applies.
+
+Trace these cases through the rendered task, child model and Rex guides
+for both a child and an independent session.
+
+- For Low and Moderate, reverse which plan has spare capacity. The choice
+  follows the weighted difference outside the tolerance and the tier order
+  inside it. Keep any explicit host, model or effort.
+- Start with either provider. A confirmed limit, model or sign-in error
+  permits one attempt on the other eligible provider after verified cleanup.
+  An ambiguous start, failed cleanup or conflicting choice stops the retry.
+- With Claude exhausted, High asks. Ultra always waits for confirmation.
+  No quota choice changes a running session or subagent.
 
 ### Claude mod
 
