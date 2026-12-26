@@ -26,7 +26,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/dot_agents/skills/pm/`, `config/dot_claude/skills/symlink_pm` | The global `pm` command and its Claude Code link, deployed on `axmb` alone |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device and Simlock with bound Node and `android-cli`, and Windows additions, deployed as mise's global config |
-| `config/private_dot_simlock/`, `config/private_Library/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings, login service and start script on the Macs |
+| `config/private_dot_simlock/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings and start script on the Macs |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` | The [agent usage telemetry](../agent-usage-telemetry.md) Alloy configuration, owner scripts, issue job and Codex hooks |
 | `tests/agent-quota/` | Provider, protocol and selection checks for `agent-quota` |

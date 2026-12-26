@@ -46,7 +46,7 @@ Follow these routes from the index and their original agreement callers:
 - Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index: the owner scope, who writes, the read of definitions before choosing, creation, start and takeover, progress, the Project status without moving it backwards, the Ultra rating and a failed or unpermitted write. Follow its link to the Ultra conditions.
 - Check mise eligibility, the child worktree exclusion, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
-- Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the allowed `simlock` commands and the route outside Simlock.
+- Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the start of a stopped Simlock, the clipboard check, Maestro, the allowed `simlock` commands and the route outside Simlock.
 - Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
 Open each external citation from the delivered guide and verify its pinned

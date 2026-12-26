@@ -32,7 +32,7 @@ moment:
 
 - Android Studio is closed and no emulator is running.
 - The owner runs the steps, or an agent with the owner's yes, while no other agent session is doing device work.
-- Simlock has no lease active, its devices are shut down and its service is stopped, as [Android SDK and Xcode updates](./simlock.md#android-sdk-and-xcode-updates) describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server).
+- Simlock has no lease active, its devices are shut down, and it is paused and stopped, as [Android SDK and Xcode updates](./simlock.md#android-sdk-and-xcode-updates) describes, from before the copy step until the last check has ended and the owner has [restarted the adb server](#restart-the-adb-server).
 
 A Mac with no SDK yet has no devices, so it needs neither the Simlock steps nor
 a pause in other work.
@@ -211,9 +211,9 @@ adb kill-server
 ```
 
 Agents do not run this command. An agent that ran the update asks the owner to run
-it before the agent starts Simlock again. The next `adb` command starts the new
-server. Simlock runs a separate adb server, which stops with its service once its
-devices are shut down.
+it before the agent ends the pause and starts Simlock again. The next `adb`
+command starts the new server. Simlock runs a separate adb server, which stops
+with Simlock once its devices are shut down.
 
 ## Go back to the earlier versions
 
@@ -286,8 +286,8 @@ Replace `<home>` with the home directory:
 The tool paths hold no version. The Java path holds the version that
 `config/dot_config/mise/config.toml.tmpl` pins. When that pin changes, change the
 version in this table, in the script under [Check the values](#check-the-values)
-and in `config/private_Library/private_LaunchAgents/com.callstack.simlock.worker.plist.tmpl`,
-the source of Simlock's service file. Do not use the `java/latest` link instead: it can point at
+and in `config/dot_config/simlock/executable_start.sh`,
+the source of Simlock's start script. Do not use the `java/latest` link instead: it can point at
 another installed Java. `avdmanager` needs Java 17 or later, and macOS has none of its
 own. `sdkmanager` 24.0 and `android` need no Java.
 

@@ -197,44 +197,71 @@ store.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-In each Mac's scratch home, check the service file, the settings and the start
-script. These commands start no daemon and no service:
+In each Mac's scratch home, check the settings and the start script. These
+commands start nothing:
 
 ```bash
-plutil -lint "$check_home/Library/LaunchAgents/com.callstack.simlock.worker.plist"
-plutil -convert json -o - "$check_home/Library/LaunchAgents/com.callstack.simlock.worker.plist" | jq .
 jq . "$check_home/.simlock/config.json"
-node --check "$check_home/.config/simlock/daemon.mjs"
+jq -e '.drivers.ios == {"deviceSet": "default"}' "$check_home/.simlock/config.json"
+bash -n "$check_home/.config/simlock/start.sh"
 ```
 
-Read the printed paths. Each path under a home starts with the real home
-directory, because the templates use chezmoi's `homeDir`. A tool path goes
-through mise's `latest` link, except `JAVA_HOME`, which holds the Java version
-that the mise configuration pins. Neither file holds a token or an
-`AGENT_DEVICE_*` variable.
+The second command prints `true`: the iOS setting is `default`, with no device
+root. Each path under a home in the settings starts with the real home directory,
+because the template uses chezmoi's `homeDir`, and the agent-device path goes
+through mise's `latest` link. The script's `JAVA_HOME` holds the Java version that
+the mise configuration pins. Neither file holds a token or an `AGENT_DEVICE_*`
+variable.
 
-Run the start script against a stand-in through a symlinked folder:
+Then exercise each refusal of the start script, and a run that succeeds, in a
+scratch home with stand-in programs. Run the whole block in the setup shell. The
+stand-in `node` is a shell script, so no daemon can start:
 
 ```bash
-stand="$check_tmp/start-script"
-mkdir -p "$stand/real"
-printf '%s\n' 'import { pathToFileURL } from "node:url";' \
-  'console.log(import.meta.url === pathToFileURL(process.argv[1]).href, process.argv.length);' \
-  > "$stand/real/main.mjs"
-ln -s real "$stand/latest"
-node "$stand/latest/main.mjs"
-node "$check_home/.config/simlock/daemon.mjs" "$stand/latest/main.mjs"
+stand="$check_tmp/start script"
+tools="$stand/.local/share/mise/installs"
+prefs="$stand/Library/Containers/com.apple.dt.Devices/Data/Library/Preferences/com.apple.dt.Devices.plist"
+service="$stand/Library/LaunchAgents/com.callstack.simlock.worker.plist"
+mkdir -p "$tools/node/latest/bin" "$tools/npm-simlock/latest/node_modules/simlock/dist/cli" \
+  "$(dirname "$prefs")" "$(dirname "$service")" "$stand/.simlock"
+printf '%s\n' '#!/bin/sh' 'echo "stand-in in $(pwd): $*"' '/usr/bin/env | /usr/bin/sort' \
+  > "$tools/node/latest/bin/node"
+chmod +x "$tools/node/latest/bin/node"
+: > "$tools/npm-simlock/latest/node_modules/simlock/dist/cli/main.js"
+start() {
+  env -i HOME="$stand" CALLER_SECRET=1 "$@" "$check_home/.config/simlock/start.sh"
+  echo "rc=$?"
+}
+
+echo '--- no settings file'; start
+echo '--- a read that does not end'; mkfifo "$prefs"; start
+exec 3<>"$prefs"; exec 3>&-; rm "$prefs"; : > "$prefs"
+echo '--- a file that cannot be read'; chmod 000 "$prefs"; start; chmod 600 "$prefs"
+echo '--- old login service'; : > "$service"; start; rm "$service"
+echo '--- paused'; : > "$stand/.simlock/paused"; start; rm "$stand/.simlock/paused"
+echo '--- SSH session'; start SSH_CONNECTION=1
+echo '--- no Node'; chmod -x "$tools/node/latest/bin/node"; start; chmod +x "$tools/node/latest/bin/node"
+echo '--- success'; start
 ```
 
-The first `node` command prints `false 2`, which shows that the stand-in notices a
-symlinked path as Simlock's daemon does. The second `node` command prints `true 2`: the program
-runs by its real path and sees no extra argument.
+Each case before the last prints one `simlock start: not started:` line that
+names its reason and `rc=1`, and no `stand-in` line. The first asks to open
+DeviceHub. The second takes about 10 seconds and says `no answer within 10
+seconds`, and the third says `Permission denied`. The last case prints the
+`stand-in` line, which names the scratch home as the folder and ends in
+`daemon start`, then the variables and `rc=0`. Expect `ANDROID_HOME`, `HOME`,
+`JAVA_HOME`, `LOGNAME`, `PATH`, `SIMLOCK_HOME`, `TMPDIR` and `USER`, plus `PWD`,
+`SHLVL` and `_`, which the stand-in's own shell adds, and no `CALLER_SECRET`.
 
-Simlock reads and validates both files, so after a change to either, compare the
-keys with the current Simlock package: the service keys with `plistFor` in
-`dist/ports/service/service-manager.js`, and the settings with the validators in
-`dist/core/config/`. An unknown settings key only logs a warning. These checks do
-not load the service or lease a device.
+Stand-ins do not show that macOS refuses the read for a program that launchd
+starts; report that as unchecked unless it ran on a real Mac.
+
+Simlock reads and validates the settings, so after a change to them, compare the
+keys with the validators in `dist/core/config/` and, for `drivers.ios`, with
+`dist/drivers/ios/driver-options.js` of the current Simlock package. An unknown
+settings key only logs a warning. These checks do not lease a device;
+[mobile-device checks](./mobile-device-checks.md#exercise-the-guide) run the
+guide's steps, its Maestro steps included, on a leased iPhone.
 
 ## Git and SSH identity
 

@@ -91,7 +91,8 @@ chezmoi managed --include files
 Compare the managed file list with the [deployment inventory](./profiles.md#deployed-files)
 for the selected machine. On a Mac, complete
 [Simlock's prerequisites](./installation/simlock.md#before-the-first-apply-on-a-mac)
-before proceeding. On `axmb`, also do
+before proceeding. They need Xcode and the agents' terminal app, so install both
+first. On `axmb`, also do
 [the `pm` command's path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
 [Prepare one settings file at a time](./installation/install-command.md#back-up-settings-before-writing).
