@@ -194,3 +194,136 @@ test('parallel observation writers keep the newest valid evidence', async t => {
   assert.equal(files.length, 1);
   assert.equal(JSON.parse(await readFile(join(options.state, files[0]), 'utf8')).observedAt, now + 12);
 });
+
+test('identifiable account and every model denial survive ambiguous snapshots without clearance', async t => {
+  const options = await fixture(t);
+  const ambiguous = { codex: bucket(), a: { limitId: 'a', normalModelSlug: model, primary: window() }, b: { limitId: 'b', normalModelSlug: model, primary: window() } };
+  assert.equal((await evaluateCodex({ account, limits: limits({ ordinaryUsageAllowed: false, rateLimitsByLimitId: ambiguous }) }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits({ ordinaryUsageAllowed: null }) }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }) } }) }, options)).status, 'usable');
+  const otherModel = 'gpt-other';
+  const outside = { limitId: 'outside', normalModelSlug: otherModel, primary: window(), spendControlReached: true };
+  await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { ...ambiguous, outside } }) }, options);
+  assert.equal((await evaluateCodex({ account, limits: limits() }, { ...options, model: otherModel })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { ...ambiguous, outside: { ...outside, spendControlReached: false } } }) }, options)).status, 'unknown');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, { ...options, model: otherModel })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket(), outside: { ...outside, spendControlReached: false } } }) }, { ...options, model: otherModel })).status, 'usable');
+});
+
+test('Codex profile serialization orders refresh and persistence, and bounded contention remains unknown', async t => {
+  const options = await fixture(t);
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const order = [];
+  const slow = probeCodex({ ...options, exchange: async () => {
+    order.push('old-clear-start');
+    entered();
+    await new Promise(resolve => { release = resolve; });
+    order.push('old-clear-end');
+    return { account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }) } }) };
+  } });
+  await started;
+  const denial = probeCodex({ ...options, exchange: async () => {
+    order.push('new-denial');
+    return { account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: true }) } }) };
+  } });
+  release();
+  assert.equal((await slow).status, 'usable');
+  assert.equal((await denial).status, 'unavailable');
+  assert.deepEqual(order, ['old-clear-start', 'old-clear-end', 'new-denial']);
+  assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
+  let heldRelease;
+  let heldEntered;
+  const heldStarted = new Promise(resolve => { heldEntered = resolve; });
+  const held = probeCodex({ ...options, exchange: async () => { heldEntered(); await new Promise(resolve => { heldRelease = resolve; }); return { account, limits: limits() }; } });
+  await heldStarted;
+  let competingCalls = 0;
+  const contender = await probeCodex({ ...options, exchange: async () => { competingCalls++; return { account, limits: limits() }; } });
+  assert.equal(contender.status, 'unknown');
+  assert.equal(competingCalls, 0);
+  heldRelease();
+  await held;
+});
+
+test('new attributable invalid Claude evidence supersedes allowance and future corrupt timestamps recover', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(), options);
+  for (const invalid of [[], null, [null], [...observation().limits, observation().limits[0]]]) {
+    const later = now + 1;
+    assert.equal(await observeClaude(observation({ observedAt: later, limits: invalid }), { ...options, now: later }), false);
+    assert.equal((await probeClaude({ ...options, now: later })).status, 'unknown');
+    const records = (await readdir(options.state)).filter(file => file.startsWith('claude-') && !file.startsWith('claude-notice-'));
+    for (const file of records) await writeFile(join(options.state, file), JSON.stringify({ version: 1, observedAt: now + 999999, limits: [] }));
+    assert.equal(await observeClaude(observation(), options), true);
+    assert.equal((await probeClaude(options)).status, 'usable');
+  }
+});
+
+test('malformed cached Claude arrays and expired windows use the same bounded refresh reminder', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(), options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
+  for (const invalid of [[null], [{ kind: 'weekly', percentUsed: 10, resetsAt: now + 1 }, { kind: 'weekly', percentUsed: 10, resetsAt: now + 1 }], [{ kind: 'weekly', percentUsed: 10, resetsAt: now }]]) {
+    await writeFile(join(options.state, file), JSON.stringify({ version: 1, observedAt: now, limits: invalid }));
+    const result = await probeClaude(options);
+    assert.equal(result.status, 'unknown');
+    assert.match(result.reason, /refresh the local observation|awaiting new response evidence/);
+  }
+});
+
+test('Claude observation requires matching local account and organization and cannot cross organizations', async t => {
+  const options = await fixture(t);
+  assert.equal(await observeClaude(observation({ organizationId: 'wrong-org' }), options), false);
+  assert.equal(await observeClaude(observation({ accountId: '11111111-1111-4111-8111-111111111111' }), options), false);
+  assert.equal(await observeClaude(observation({ organizationId: 'ORG-MARKER' }), options), true);
+  await writeFile(join(options.home, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid, organizationUuid: 'OTHER-ORG', emailAddress: secret } }));
+  assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'OTHER-ORG', email: secret, planTier: 'max_20x' }) })).status, 'unknown');
+  assert.equal(await observeClaude(observation({ organizationId: 'ORG-MARKER', observedAt: now + 1 }), { ...options, now: now + 1 }), false);
+  const content = await persisted(options.state);
+  assert.ok(!content.includes('ORG-MARKER'));
+  assert.ok(!content.includes('OTHER-ORG'));
+});
+
+test('Codex rejects malformed falsey windows and incomplete or coercible nonweekly budgets', async t => {
+  const options = await fixture(t);
+  for (const invalid of [false, 0, '', []]) {
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ primary: invalid, secondary: window() }) } }) }, options)).status, 'unknown');
+  }
+  const budget = { limit: '100.5', used: '30.25', remainingPercent: 70, resetsAt: now / 1000 + 86400, unit: 'usd' };
+  for (const invalid of [{}, { ...budget, used: undefined }, { ...budget, limit: true }, { ...budget, limit: ' 100' }, { ...budget, used: 'NaN' }, { ...budget, used: -1 }, { ...budget, remainingPercent: 1.5 }, { ...budget, resetsAt: '2026-12-26T12:00:00Z' }, { ...budget, unit: 'token' }]) {
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ primary: window(300), individualLimit: invalid }) } }) }, options)).status, 'unknown');
+  }
+  const result = await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ primary: window(300, 90, now / 1000 + 300), individualLimit: budget }) } }) }, options);
+  assert.equal(result.status, 'usable');
+  assert.equal(result.remaining, 70);
+  assert.equal(result.resetsAt, budget.resetsAt * 1000);
+  assert.equal(result.validUntil, now + 300000);
+});
+
+test('a slow other-provider probe cannot leave an expired Claude candidate selected', async t => {
+  const options = await fixture(t);
+  await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
+  await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| Moderate | steps | Claude Code, `claude-sonnet-5-6`, `high` | Codex, `gpt-6.2-sol`, `high` |');
+  await observeClaude(observation({ limits: [
+    { kind: 'five_hour', percentUsed: 20, resetsAt: now + 1000 },
+    observation().limits[1],
+  ] }), options);
+  let clock = now;
+  let output = '';
+  const liveOptions = { ...options, get now() { return clock; }, exchange: async () => {
+    clock = now + 1001;
+    return { account, limits: limits({ ordinaryUsageAllowed: false }) };
+  }, output: text => { output += text; } };
+  assert.equal(await main(['select', '--tier', 'Moderate'], liveOptions), 2);
+  assert.match(output, /limits expired before selection/);
+});
+
+test('a denial in either legacy or keyed view dominates explicit clearance in the other view', async t => {
+  const options = await fixture(t);
+  for (const [legacy, keyed] of [[true, false], [false, true]]) {
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimits: bucket({ spendControlReached: legacy }), rateLimitsByLimitId: { codex: bucket({ spendControlReached: keyed }) } }) }, options)).status, 'unavailable');
+    assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }) } }) }, options)).status, 'usable');
+  }
+});

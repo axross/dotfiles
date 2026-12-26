@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -45,5 +47,51 @@ test('App Server malformed, denied, incomplete, excessive and timed-out exchange
     ["setTimeout(()=>{},10000)", /timed out/, 30],
   ]) {
     await assert.rejects(exchange(t, body, timeout), error => expected.test(error.message) && !error.message.includes('PRIVATE-MARKER'));
+  }
+});
+
+test('App Server rejects responses before initialize and duplicate responses', async t => {
+  for (const body of [
+    "process.stdout.write('{\"id\":2,\"result\":{}}\\n');setTimeout(()=>{},10000)",
+    "process.stdout.write('{\"id\":1,\"result\":{}}\\n{\"id\":1,\"result\":{}}\\n');setTimeout(()=>{},10000)",
+    "process.stdout.write('{\"id\":1,\"result\":{}}\\n{\"id\":2,\"result\":{}}\\n{\"id\":2,\"result\":{}}\\n');setTimeout(()=>{},10000)",
+    "process.stdout.write('{\"id\":99,\"result\":{}}\\n');setTimeout(()=>{},10000)",
+  ]) await assert.rejects(exchange(t, body), /unsolicited or duplicate response/);
+});
+
+test('actual selector stdout, stderr and persisted state omit sensitive fake CLI payloads', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'agent-quota-privacy-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fake = join(directory, 'fake-cli.mjs');
+  const runner = join(directory, 'runner.mjs');
+  const marker = 'PRIVATE-EMAIL-ACCOUNT-RAW-RESPONSE-MARKER';
+  const moduleUrl = new URL('../../config/dot_agents/bin/agent-quota.mjs', import.meta.url).href;
+  await writeFile(fake, `
+    import {createInterface} from 'node:readline';
+    const send=message=>process.stdout.write(JSON.stringify(message)+'\\n');
+    createInterface({input:process.stdin}).on('line',line=>{
+      const request=JSON.parse(line);
+      process.stderr.write(${JSON.stringify(marker)}+'\\n');
+      if(request.id===1)send({id:1,result:{}});
+      if(request.id===2)send({id:2,result:{account:{type:'chatgpt',planType:'pro',email:${JSON.stringify(marker)}}}});
+      if(request.id===3)send({id:3,result:{accountId:${JSON.stringify(marker)},ordinaryUsageAllowed:true,rateLimits:{limitId:'codex',planType:'pro',spendControlReached:false,primary:{usedPercent:40,windowDurationMins:10080,resetsAt:1798286400}},private:${JSON.stringify(marker)}}});
+    });
+  `);
+  await writeFile(runner, `
+    import {mkdir,writeFile} from 'node:fs/promises';
+    import {join} from 'node:path';
+    import {main,codexExchange} from ${JSON.stringify(moduleUrl)};
+    const home=${JSON.stringify(directory)};
+    await mkdir(join(home,'.agents','docs'),{recursive:true});
+    await writeFile(join(home,'.agents','docs','task-models.md'),'| Moderate | steps | Codex, \\x60gpt-6.2-sol\\x60, \\x60high\\x60 | Claude Code, \\x60claude-sonnet-5-6\\x60, \\x60high\\x60 |');
+    process.exitCode=await main(['select','--tier','Moderate','--host','codex'],{home,state:join(home,'state'),now:1798200000000,exchange:()=>codexExchange({command:process.execPath,commandArgs:[${JSON.stringify(fake)}]})});
+  `);
+  const result = await promisify(execFile)(process.execPath, [runner]);
+  assert.match(result.stdout, /Selected: codex/);
+  assert.equal(result.stderr, '');
+  assert.ok(!result.stdout.includes(marker));
+  for (const file of await readdir(join(directory, 'state'))) {
+    assert.ok(!file.includes(marker));
+    assert.ok(!(await readFile(join(directory, 'state', file), 'utf8')).includes(marker));
   }
 });

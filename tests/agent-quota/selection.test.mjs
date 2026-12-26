@@ -70,3 +70,17 @@ test('ISO and epoch seconds/milliseconds normalize without accepting malformed d
   assert.equal(epoch('2026-12-25T12:00:00Z'), now);
   for (const value of [undefined, null, 'tomorrow', '', -10, Infinity]) assert.ok(Number.isNaN(epoch(value)));
 });
+
+test('decision-time expiry covers earliest applicable reset and observation freshness', () => {
+  for (const validUntil of [now - 1, now]) {
+    assert.equal(select([{ ...usable('codex', 80, 3), validUntil }, { provider: 'claude', status: 'unknown' }]).status, 'ask');
+  }
+  assert.equal(select([{ ...usable('codex', 80, 3), validUntil: now + 1 }]).status, 'selected');
+  assert.equal(select([usable('codex', 40, 0)]).status, 'ask');
+});
+
+test('current tier-row provider order controls equal scores and nonweekly choice', () => {
+  const candidates = [usable('codex', 50, 3), usable('claude', 50, 3)];
+  assert.equal(select(candidates, { order: ['claude', 'codex'] }).selected.provider, 'claude');
+  assert.equal(select(candidates, { order: ['codex', 'claude'] }).selected.provider, 'codex');
+});
