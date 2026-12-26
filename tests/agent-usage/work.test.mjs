@@ -147,6 +147,22 @@ describe('scope and ratings', () => {
     assert.equal((await found(4)).excluded[0].issue_numbers, '2,planning#4')
   })
 
+  test('the three-tier rules begin when dotfiles#199 merges', async () => {
+    const issues = [
+      issue(2, { closed: 20, events: [rated('Ultra', 9), rerated('Ultra', 11)] }),
+      issue(3, { closed: 20, events: [rated('High', 10)] }),
+      issue(4, { closed: 20, events: [rated('Moderate', 11)] }),
+      issue(5, { created: 9, closed: 20 }),
+      issue(6, { created: 10, closed: 20 }),
+    ]
+    const versionsAt = async (mergedAt) => {
+      const found = await app(issues, [], { merged: { 'dotfiles#199': mergedAt } })
+      return issues.map(({ number }) => found.issue(number).rule_version)
+    }
+    assert.deepEqual(await versionsAt(null), [1, 1, 1, 1, 1])
+    assert.deepEqual(await versionsAt(at(10)), [1, 2, 2, 1, 2])
+  })
+
   test('the rule version is that of the first rating, or of the creation when unrated', async () => {
     const versions = [{ version: 1 }, { version: 2, repository: 'app', pull: 40 }]
     const merged = { 'app#40': at(10) }

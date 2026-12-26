@@ -6,9 +6,11 @@
 // names and numbers. any failure throws, so that a partial pass is never sent.
 
 // each version of the rating rules, with the pull request that introduced it. a
-// version starts when that pull request merged. the change of the rules adds its
-// own line, as { version: 2, repository: 'dotfiles', pull: <its number> }.
-const RULE_VERSIONS = [{ version: 1 }]
+// version starts when that pull request merged. each rule change adds its own line.
+const RULE_VERSIONS = [
+  { version: 1 },
+  { version: 2, repository: 'dotfiles', pull: 199 },
+]
 
 // accounts that review. only their comments are read as review results, and only
 // their reviews without a summary count as inline findings.
