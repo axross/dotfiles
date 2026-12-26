@@ -682,7 +682,8 @@ Run the whole block in one shell call. In Bash or Zsh, with `jq`:
 ```sh
 codex="$HOME/.codex/config.toml"
 public='
-model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+model model_reasoning_effort model_context_window model_auto_compact_token_limit
+approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
@@ -757,7 +758,8 @@ On `axpc`, in PowerShell 7.5 or later, with the same list:
     $OutputEncoding = [Console]::OutputEncoding
     $codex = Join-Path $HOME '.codex/config.toml'
     $public = -split @'
-model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+model model_reasoning_effort model_context_window model_auto_compact_token_limit
+approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality

@@ -261,6 +261,7 @@ The modifier manages these common preferences:
 | Group | Managed values |
 | --- | --- |
 | Model and memory | `gpt-6.2-sol`, high reasoning and memories enabled. |
+| Context | `model_context_window = 272000` and `model_auto_compact_token_limit = 244800` on all three machines. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | agent-device address | `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL = "http://127.0.0.1:4701/v1/agent-device"`, only on Macs, which sends agent-device to [Simlock](./installation/simlock.md). Other keys of the table and of `set` stay local. Claude Code gets the same value from `env` in `~/.claude/settings.json`. It is not set in the zsh files, so the owner's terminal keeps driving local devices. |
@@ -271,6 +272,13 @@ The modifier manages these common preferences:
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 | Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
+
+The window matches the [GPT-6.2 Sol API short-context input boundary](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
+The threshold is 90% of that window, the [default ratio in Codex CLI 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/protocol/src/openai_models.rs#L583-L594).
+Both values apply across model switches, subject to the model's limits and
+higher-priority overrides. The [compaction scope](https://learn.chatgpt.com/docs/config-file/config-reference)
+stays local. By default Codex counts the full active context. With
+`body_after_prefix`, it counts growth after the carried prefix.
 
 Prior work-Mac font overrides and Windows theme and link overrides are removed.
 The enabled plugins come from these sources:
