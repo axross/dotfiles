@@ -543,22 +543,26 @@ characters before it is drawn.
 
 ### Local quota observations
 
-After a new main-conversation model response reports usage and a stop reason,
-the mod sends its limit windows to `~/.agents/bin/agent-quota.mjs observe-claude`
-through Node. Standard input carries the account ID and optional managed
-organization ID from Claude Code's session identity. It also carries the
-response's observation time and each limit's kind, percentage used and reset
-time. The command isolates the local record by account, organization and local
-login profile and stores opaque keys, never these IDs or raw responses. No
-credentials, conversation or email are passed to it.
+A user mod cannot rely on Claude Code granting access to session identity.
+At interactive startup the mod runs `agent-quota.mjs begin-claude` through
+Node and keeps a random, session-specific binding in memory. The local
+command derives it from the login profile, account and organization. It
+returns no account fields to the mod.
 
-A gateway or another identity without an account ID cannot supply this record.
-Its availability stays unknown, even when the display shows limits without a
-weekly window. Missing identity does not establish a nonweekly allowance.
+After a new main-conversation model response reports usage and a stop reason,
+the mod sends the binding, observation time and limit windows to
+`~/.agents/bin/agent-quota.mjs observe-claude` on standard input. The command
+checks the local login again. A missing binding or a different login prevents
+recording. The local record uses an opaque key and excludes the binding,
+account details, credentials, conversation and raw response.
+
+This compares two local login snapshots. It cannot attest which credential
+served the response or detect a switch away and back between snapshots.
+A gateway's spending estimate cannot establish a weekly allowance.
 
 Startup, resume, display reads, initial measurements and failed requests without
 a response cannot refresh this record. A later response can refresh unchanged
-limits so stale data can recover. Missing identity, Node or the command, and a
+limits so stale data can recover. A missing login, Node or command, and a
 command failure or timeout after ten seconds, leave the display and Claude's
 work running. The observation command makes no remote request.
 
