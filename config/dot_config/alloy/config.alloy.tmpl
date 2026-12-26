@@ -325,6 +325,12 @@
 {{- $repository := `^[a-z0-9_.-]{1,100}$` -}}
 {{- $model := `^[A-Za-z0-9._:\[\]-]{1,100}$` -}}
 {{- $phase := `^(?:planning_research|implementation|review|delivery)$` -}}
+{{- /*
+  up to twenty numbers, each with a repository's name or none. the list is in two
+  parts because RE2 refuses a count of 100 inside one of more than 10.
+*/ -}}
+{{- $numbered := `(?:[a-z0-9_.-]{1,100}#)?[0-9]{1,7}` -}}
+{{- $numbers := printf "^%s(?:,%s){0,9}(?:,%s){0,10}$" $numbered $numbered $numbered -}}
 
 {{- $senderEvents := list
   (list "agent_usage.request" "usage.attributed")
@@ -378,9 +384,9 @@
   (list "complexity" `^(?:Low|Moderate|High|Ultra)$` $isIssue)
   (list "complexity_first" `^(?:Low|Moderate|High|Ultra)$` $isIssue)
   (list "completion_month" `^[0-9]{4}-[0-9]{2}$` $isIssue)
-  (list "pull_numbers" `^(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}$` $isIssue)
+  (list "pull_numbers" $numbers $isIssue)
   (list "exclusion_reason" `^(?:shared|unlinked)$` $isExcluded)
-  (list "issue_numbers" `^(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}$` $isExcluded)
+  (list "issue_numbers" $numbers $isExcluded)
 -}}
 {{- $senderCounts := list
   (list "tokens_input_uncached" $isRequest)

@@ -171,6 +171,8 @@ NUMBERS = set(
 ) | set(TOKEN_FIELDS.split())
 
 ID = r"[A-Za-z0-9_.:|-]{1,128}"
+NUMBERED = r"(?:[a-z0-9_.-]{1,100}#)?[0-9]{1,7}"
+NUMBER_LIST = NUMBERED + "(?:," + NUMBERED + "){0,19}"
 PATTERNS = {
     "thread_id": ID,
     "session_id": ID,
@@ -186,8 +188,8 @@ PATTERNS = {
     "request_at": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     "program": r"[A-Za-z0-9._][A-Za-z0-9._-]{0,31}",
     "completion_month": r"[0-9]{4}-[0-9]{2}",
-    "pull_numbers": r"(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}",
-    "issue_numbers": r"(?:[a-z0-9_.-]+#)?[0-9]{1,7}(?:,(?:[a-z0-9_.-]+#)?[0-9]{1,7}){0,19}",
+    "pull_numbers": NUMBER_LIST,
+    "issue_numbers": NUMBER_LIST,
 }
 
 
