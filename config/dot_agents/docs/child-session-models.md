@@ -125,7 +125,7 @@ The command gives this guidance once and reminds weekly while data is missing.
 The selector cannot confirm availability for Claude accounts with only a
 monthly budget. The displayed budget does not establish weekly capacity.
 Another response cannot add a weekly
-window to such a plan. High and explicit Claude pins therefore require human
+window to such a plan. Unpinned High and explicit Claude pins therefore require human
 input. Low and Moderate can use a confirmed Codex candidate.
 
 Reconsider selection on fresh evidence. Codex also needs explicit ordinary

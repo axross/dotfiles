@@ -336,8 +336,8 @@ export async function probeClaude({ env = process.env, home = homedir(), now: fi
   let auth;
   try { auth = await run('claude', ['auth', 'status', '--json'], { env, home }); }
   catch { return unknown('claude', 'CLI or sign-in status could not be confirmed'); }
-  if (auth?.loggedIn === false || auth?.authMethod === 'api_key' || auth?.authMethod === 'apiKey') return unavailable('claude', 'personal sign-in unavailable');
-  if (auth?.loggedIn !== true) return unknown('claude', 'sign-in status missing or invalid');
+  if (typeof auth?.loggedIn !== 'boolean') return unknown('claude', 'sign-in status missing or invalid');
+  if (!auth.loggedIn || auth.authMethod === 'api_key' || auth.authMethod === 'apiKey') return unavailable('claude', 'personal sign-in unavailable');
   const { profile, oauth } = await claudeIdentity(env, home);
   if (!oauth?.accountUuid || !oauth.organizationUuid || !oauth.emailAddress || auth?.orgId !== oauth.organizationUuid || auth?.email !== oauth.emailAddress) {
     return unknown('claude', 'login/profile identity cannot be matched');

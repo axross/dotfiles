@@ -89,6 +89,8 @@ test('High asks on Claude authentication uncertainty and uses Codex only on conf
     [async () => { throw new Error('provider probe timed out'); }, 'unknown'],
     [async () => { throw new Error('provider returned invalid data'); }, 'unknown'],
     [async () => ({ orgId: 'ORG-MARKER', email: secret, planTier: 'max_20x' }), 'unknown'],
+    [async () => ({ authMethod: 'api_key' }), 'unknown'],
+    [async () => ({ loggedIn: true, authMethod: 'api_key' }), 'unavailable'],
     [async () => ({ loggedIn: false }), 'unavailable'],
   ]) {
     assert.equal((await probeClaude({ ...options, run })).status, expected);
