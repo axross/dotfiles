@@ -91,7 +91,8 @@ chezmoi managed --include files
 Compare the managed file list with the [deployment inventory](./profiles.md#deployed-files)
 for the selected machine. On a Mac, complete
 [Simlock's prerequisites](./installation/simlock.md#before-the-first-apply-on-a-mac)
-before proceeding.
+before proceeding. On `axmb`, also do
+[the `pm` command's path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
 [Prepare one settings file at a time](./installation/install-command.md#back-up-settings-before-writing).
 Back up, render and save the first file's variables before starting the second.
@@ -107,7 +108,8 @@ If the selected machine is wrong, run `chezmoi init --prompt` and repeat the
 inventory and prerequisite checks. Repeat the preparation one file at a time
 and review the new preview. Keep earlier recovery copies. Confirm the
 correct identity before continuing. Global skill installations use separate,
-explicit CLI commands.
+explicit CLI commands. The one exception is the `pm` command on `axmb`, which
+the apply itself deploys.
 
 Immediately [compare both settings inputs](./installation/install-command.md#compare-immediately-before-apply).
 Only continue with unchanged input.

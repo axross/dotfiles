@@ -42,6 +42,8 @@ After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
+On `axmb`, before the first apply that places the `pm` command, do
+[its path checks](#check-the-pm-command-paths-on-axmb).
 
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
@@ -69,6 +71,90 @@ The deployed Claude `.sh` files run when Claude invokes them. Chezmoi's
 `.chezmoiscripts/` directory holds entries with `run_` that are executed by chezmoi during apply. This repository uses explicit commands for
 Homebrew, WinGet, mise tool installation and skill installation. See [setup](../setting-up-a-machine.md)
 for their order and prerequisites.
+
+## Check the pm command paths on axmb
+
+Chezmoi owns one global command, `pm`, on `axmb`: two files under
+`~/.agents/skills/pm` and the relative link `~/.claude/skills/pm`. The other
+entries beside them belong to the skills CLI. Run this check before the first
+apply that places `pm` there, because an apply would replace, or silently adopt,
+a file or link that something else put at those paths. A file whose content
+already matches shows in no diff.
+
+The check also stops on anything that would compete with the command or change
+a directory the CLI fills:
+
+- another `pm` in the Claude Code personal commands, or in the personal skills
+  or Codex prompts;
+- a `pm` entry in a global CLI lockfile;
+- a `CLAUDE_CONFIG_DIR` that points away from `~/.claude`;
+- `~/.agents/skills` or `~/.claude/skills` as a link, a non-directory or a mode
+  other than `755`, or a umask other than `022`. Chezmoi manages both
+  directories from this command's first apply and would reset their mode.
+
+Run it in the environment that launches Claude Code and Codex, in Bash or Zsh
+with `jq`:
+
+```sh
+(
+  found=0
+  stop() { found=1; printf 'stop: %s\n' "$*"; }
+
+  for target in "$HOME/.agents/skills/pm" "$HOME/.claude/skills/pm"; do
+    if [ -e "$target" ] || [ -L "$target" ]; then stop "$target exists"; fi
+  done
+
+  for codex in "$HOME/.codex" ${CODEX_HOME:+"$CODEX_HOME"}; do
+    for target in "$codex/skills/pm" "$codex/prompts/pm.md"; do
+      if [ -e "$target" ] || [ -L "$target" ]; then stop "$target exists"; fi
+    done
+  done
+
+  if [ -d "$HOME/.claude/commands" ]; then
+    hits=$(find -L "$HOME/.claude/commands" -name pm.md) || stop "cannot search $HOME/.claude/commands"
+    [ -z "$hits" ] || stop "a personal Claude Code command is named pm: $hits"
+  fi
+
+  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" \
+    ${CODEX_HOME:+"$CODEX_HOME/skills"}; do
+    if [ -d "$dir" ]; then
+      hits=$(find -L "$dir" -name SKILL.md \( -path '*/pm/SKILL.md' -print -o \
+        -exec grep -qE "^name:[[:space:]]*[\"']?pm[\"']?[[:space:]]*(#.*)?\$" {} \; -print \)) &&
+        find -L "$dir" -name SKILL.md -exec cat {} + >/dev/null ||
+        stop "cannot search $dir"
+      [ -z "$hits" ] || stop "a skill named pm: $hits"
+    fi
+  done
+
+  for lock in "$HOME/.agents/.skill-lock.json" \
+    ${XDG_STATE_HOME:+"$XDG_STATE_HOME/skills/.skill-lock.json"}; do
+    if [ -e "$lock" ] || [ -L "$lock" ]; then
+      jq -e '.skills | has("pm") | not' "$lock" >/dev/null ||
+        stop "$lock records pm or cannot be read"
+    fi
+  done
+
+  if [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "$HOME/.claude" ]; then
+    stop "CLAUDE_CONFIG_DIR is $CLAUDE_CONFIG_DIR"
+  fi
+
+  case $(umask) in 022 | 0022) ;; *) stop "umask is $(umask)" ;; esac
+  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+    if [ -L "$dir" ] || { [ -e "$dir" ] &&
+      { [ ! -d "$dir" ] || [ "$(/usr/bin/stat -f '%Lp' "$dir")" != 755 ]; }; }; then
+      stop "$dir is not a plain directory of mode 755"
+    fi
+  done
+
+  if [ "$found" = 0 ]; then echo clear; fi
+)
+```
+
+Go on only when it prints `clear` and nothing else. Any other line, including an
+error, stops the rollout on this machine. Do not move, delete or re-mode anything
+to make the check pass. The owner decides what the existing content is and
+reconciles it, and then the check runs again. Once chezmoi has placed `pm`, the
+files and link at its two paths are its own.
 
 ## Edit configuration
 

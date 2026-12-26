@@ -173,8 +173,8 @@ application, which waits for the maintainer's confirmation of a commit and machi
 ## The agent skill set
 
 [Configuration safeguards](./docs/contributing/configuration-safety.md#the-agent-skill-set) owns the two sets'
-obligations, including keeping global bodies out of this public repository and recording CLI-generated
-lockfiles.
+obligations, including keeping CLI-managed global bodies out of this public repository, owning the one `pm`
+command outside that set and recording CLI-generated lockfiles.
 
 ## Subagents
 

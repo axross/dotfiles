@@ -1,6 +1,6 @@
 # dotfiles
 
-My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
+My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands. One global command, `pm`, is part of the configuration on `axmb`.
 
 ## Set up a new machine
 
@@ -111,6 +111,8 @@ setup, or to apply only a local source edit, skip to step 3:
 
    Check any unexpected removals before applying. When the preview adds Simlock's files on a Mac, first do
    [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
+   On `axmb`, before the first apply that places the `pm` command, also do
+   [its path checks](./docs/installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
 4. **Apply and verify.**
 

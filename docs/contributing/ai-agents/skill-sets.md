@@ -40,6 +40,17 @@ With `XDG_STATE_HOME` set, the CLI uses
 home lockfile, so [resolve and reconcile the CLI path](./install-skills.md#select-the-global-cli-lockfile)
 before installation and when collecting generated output.
 
+## The command dotfiles owns
+
+One global command is in neither set. This repository owns `pm`, keeps its
+source under [`config/dot_agents/skills/pm/`](../../../config/dot_agents/skills/pm/SKILL.md),
+and deploys it with chezmoi to `~/.agents/skills/pm/` and, as a relative link,
+to `~/.claude/skills/pm` on `axmb` alone. No lockfile records it, and the skills
+CLI never installs, refreshes or removes it. Its source is tracked because it is
+written for this public repository. The maintainer's decision, its boundaries
+and what reopens it are in the
+[register entry](../../governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles).
+
 ## The project set
 
 The project set holds sixteen skills, all from `axross/skills`. Their bodies,
@@ -105,8 +116,9 @@ rules say which of the two a session reads.
 - A skill MAY be in both sets. This repository's former rule against installing
   one skill in both sets is retired, because the project set carries the rules
   a checkout needs to be worked on without the maintainer's global state.
-- MUST NOT commit a global skill body. Only the CLI-generated machine lockfiles
-  are tracked. The decision is recorded as the
+- MUST NOT commit the body of a global skill that the CLI manages. Only the
+  CLI-generated machine lockfiles are tracked for the set. The decision is
+  recorded as the
   [global skill bodies exception](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
 - MUST link a project skill from `AGENTS.md` and from these pages by its path,
   `./.agents/skills/<name>/SKILL.md`, never by name alone, and a session that
