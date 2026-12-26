@@ -139,8 +139,8 @@ human to investigate. Do not enable paid use to make a candidate usable.
 ## Confirm an Ultra launch
 
 This heading remains for earlier links. Ultra launches and their special
-confirmation question are retired. Choose a current tier and follow its
-availability, pin and recovery rules above.
+confirmation question are retired. Choose a current tier, then follow
+[Select a provider](#select-a-provider) and [Fall back](#fall-back).
 
 ## Fall back
 
