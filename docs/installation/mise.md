@@ -95,8 +95,9 @@ Simlock starts from a managed script, as [Simlock on the Macs](./simlock.md)
 describes. After `mise upgrade` changes Node, Simlock or agent-device,
 [restart and check Simlock](./simlock.md#after-an-update), because a new
 agent-device can be incompatible with it. The last tested
-pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`
-([axross/dotfiles#128](https://github.com/axross/dotfiles/issues/128)).
+pair is Simlock 0.12.0 and agent-device 0.22.11, tried on `axmb` with Maestro
+2.14.0 and Xcode 27.3
+([axross/dotfiles#165](https://github.com/axross/dotfiles/issues/165)).
 
 The shared `node` declaration remains `latest`. mise's embedded npm installer
 binds the CLI executable to an absolute mise-managed Node path at installation;

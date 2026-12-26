@@ -303,8 +303,11 @@ time, [switch the Mac back](#switch-a-mac-back).
 
 Recover in this order:
 
-1. If the warning names Simulator.app, close it and turn off its automatic sync.
-   If nothing else was reported, stop here.
+1. If the warning names Simulator.app, check whether its automatic sync is on.
+   Then turn the sync off and close the app. If the sync was already off and
+   nothing else was reported, stop here. If it was on, or you cannot tell, delete
+   the iOS copies and prepare them again, as
+   [Check for clipboard warnings](#check-for-clipboard-warnings) says.
 2. [Pause Simlock and stop it](#pause-simlock), then end the pause and start it.
 3. Search the log as in [Check for clipboard warnings](#check-for-clipboard-warnings).
    If a failure happened while a copy was prepared or improved, or if that is
@@ -445,11 +448,12 @@ lease active. Do the following in order:
 4. Run `simlock daemon stop`.
 5. Update. For the Android SDK, follow [Android SDK](./android-sdk.md) through its
    last check and the restart of the adb server.
-6. End the pause, and start Simlock:
+6. After an Xcode update, first
+   [check DeviceHub and Simulator.app](#check-devicehub-and-simulatorapp). Then end
+   the pause, and start Simlock:
    `rm ~/.simlock/paused && ~/.config/simlock/start.sh`.
 7. [Prepare the models](#prepare-the-models) again. After an Xcode or iOS runtime
-   update, also [check for clipboard warnings](#check-for-clipboard-warnings), and
-   after an Xcode update [look for Simulator.app](#check-devicehub-and-simulatorapp).
+   update, also [check for clipboard warnings](#check-for-clipboard-warnings).
 
 ## Remove Simlock
 
