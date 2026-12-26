@@ -38,6 +38,11 @@ const PARTIAL = [
   /\bnot a (?:complete|clean|full[\w-]*) (?:assessment|review|result)\b/i,
   /\bno findings were confirmed\b|\bin (?:the (?:parts?|files|code)|what) I (?:reviewed|read|checked)\b/i,
   /\bnon-qualifying\b|\bdoes not count as (?:a|the) round\b/i,
+  // a clean outcome that holds only for what was read or could be done. the whole
+  // diff is all that there is to read, so it limits nothing.
+  /\bno (?:issues|findings)(?: (?:were )?found)? (?:in|on|within) (?!(?:the |this )?(?:(?:whole|full|entire) )?(?:diff|change|pull request)\b)[^.;:()]{0,60}?\bI (?:could |was able to )?(?:read|reviewed|checked|check|complete|inspected|inspect|opened|open)\b/i,
+  /\bnot (?:a )?(?:full|complete) coverage\b/i,
+  /\bthis is a partial (?:\w{1,12} )?(?:review|round|pass|assessment)\b/i,
 ]
 // a review's statement about itself that it is incomplete or does not count,
 // wherever its own words make it. a list of what it did not read, or of coverage
@@ -49,6 +54,8 @@ const PARTIAL_ANYWHERE = [
   /\bbefore this is (?:treated|counted) as reviewed\b/i,
   /\bthis (?:review|round|pass) (?:does|should|must) not (?:be )?count(?:ed)?\b/i,
   /\bthis is not a complete (?:assessment|review)\b(?! of\b)/i,
+  /\bthis is not (?:a )?(?:full|complete) coverage of (?:the|this) (?:diff|change|pull request)\b/i,
+  /\bthis is a partial (?:\w{1,12} )?(?:review|round|pass|assessment)\b/i,
 ]
 const CLEAN = /\bno (?:(?:actionable|substantive) )?(?:issues|findings)\b(?! (?:were )?anchored)|\bdidn['’]t find any major issues\b/i
 // a count of zero findings, stated as what the review opens with. anywhere else
@@ -72,8 +79,52 @@ const TALLIES = [
 // a result states its outcome at its start; what follows may quote another one.
 const LEAD_LENGTH = 400
 
+// a body without its HTML comments. in code, fenced or inline, "<!--" is text and
+// opens none. one pass reads the body, however it is made.
+function withoutComments(body) {
+  const text = String(body ?? '')
+  if (!text.includes('<!--')) return text
+  // where the backtick runs of each length start, and where paragraphs end.
+  const runs = new Map()
+  for (const { 0: run, index } of text.matchAll(/`+/g)) {
+    if (!runs.has(run.length)) runs.set(run.length, { starts: [], next: 0 })
+    runs.get(run.length).starts.push(index)
+  }
+  const ends = [...text.matchAll(/\n(?=[ \t\r]*\n)/g)].map((match) => match.index)
+  let end = 0
+  const marks = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})|(`+)|<!--/gm
+  let kept = ''
+  let from = 0
+  let canClose = true
+  for (let mark = marks.exec(text); mark; mark = marks.exec(text)) {
+    const [, fence, ticks] = mark
+    if (fence) {
+      // code up to the line that closes the fence, or to the end.
+      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t\\r]*$`, 'gm')
+      close.lastIndex = text.indexOf('\n', mark.index) + 1 || text.length
+      marks.lastIndex = close.test(text) ? close.lastIndex : text.length
+    } else if (ticks) {
+      // inline code closes at the next run of as many backticks in its paragraph.
+      while (ends[end] < mark.index) end++
+      const same = runs.get(ticks.length)
+      while (same && same.starts[same.next] <= mark.index) same.next++
+      const close = same?.starts[same.next]
+      if (close < (ends[end] ?? text.length)) marks.lastIndex = close + ticks.length
+    } else if (canClose) {
+      const close = text.indexOf('-->', mark.index + 4)
+      // where one opener finds no end, no later one does.
+      if (close < 0) canClose = false
+      else {
+        kept += text.slice(from, mark.index)
+        from = marks.lastIndex = close + 3
+      }
+    }
+  }
+  return kept + text.slice(from)
+}
+
 function plain(body) {
-  return String(body ?? '').replace(/<!--[\s\S]*?-->/g, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim()
+  return withoutComments(body).replace(/[*`]/g, '').replace(/\s+/g, ' ').trim()
 }
 
 function tally(text) {
@@ -90,8 +141,7 @@ function tally(text) {
 // line is. lines that disagree give none, and no count of findings reported when
 // they agree on the Important ones only.
 function lineTally(body) {
-  const found = String(body ?? '')
-    .replace(/<!--[\s\S]*?-->/g, '')
+  const found = withoutComments(body)
     .replace(/[*`]/g, '')
     .split('\n')
     .map((line) => tally(line.replace(/^[\s#>|-]*(?:tally[\s:—–-]*(?=\d|no\b))?/i, '')))
@@ -107,7 +157,7 @@ function isNotRun(text) {
 }
 
 // what a review says in its own words, without what it quotes or shows as code.
-const spoken = (body) => plain(ownLines(body).join('\n').replace(/`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g, ' '))
+const spoken = (body) => plain(ownLines(body).join('\n').replace(/`[^`\n]*`|"[^"\n]*"|“[^“”\n]*”/g, ' '))
 
 // what one round found. "required" counts the findings that require changes, and
 // "reported" those and the nits; each is absent where the round does not say.
@@ -243,7 +293,7 @@ function ownLines(body) {
   const lines = []
   let fence = null
   let isQuoted = false
-  for (const line of String(body ?? '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+  for (const line of withoutComments(body).split(/\r?\n/)) {
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
     if (fence) {
       if (marker?.startsWith(fence) && line.trim() === marker) fence = null

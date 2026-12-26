@@ -467,6 +467,36 @@ describe('review rounds', () => {
     }
   })
 
+  test('a clean outcome that holds only for what was read is partial', () => {
+    const read = (text) => assessment(`## Code review\n\n${text}`)
+    for (const text of [
+      'No findings on the parts I checked. This is not full coverage of the diff.',
+      'No issues found in the checks I could complete. Scope of this pass: the plan.',
+      'No issues found in the material I read. never',
+      'No issues found in the changed loader and wiring I read (the login item).',
+      'No findings in what I could check.',
+      '0 important, 0 nits. This is not full coverage.',
+      '2 important, 1 nit. Coverage limitation: this is a partial first round.',
+    ]) {
+      assert.deepEqual(read(text), { unqualified: true }, text)
+    }
+    const late = `0 important, 0 nits.\n\n${'Checked the loader. '.repeat(25)}\n\n`
+    for (const text of ['This is a partial second pass.', 'This is not full coverage of the diff.']) {
+      assert.deepEqual(read(late + text), { unqualified: true }, text)
+    }
+    // the whole diff is all that there is to read, and a list of what was not
+    // checked takes nothing from the outcome.
+    for (const text of [
+      'No issues found. Not checked: the parts I could not run.',
+      'No issues found in the diff I read. Coverage gap: the tests were not run.',
+      'No issues found in the whole change that I reviewed.',
+      'No issues found in the changed code that I could substantiate.',
+      `${late}The loader has no partial coverage of errors, which is not full coverage in my view.`,
+    ]) {
+      assert.equal(read(text).required, 0, text)
+    }
+  })
+
   test('only the opening of a review is read for its outcome', () => {
     const after = (text) => `## Code review\n\n${'Checked the loader. '.repeat(25)}\n\n${text}`
     assert.deepEqual(assessment(after('No findings.')), {})
@@ -529,6 +559,64 @@ describe('review rounds', () => {
     assert.deepEqual(assessment('## Code review\n\nI read the whole diff and the pages it links.\n\nTally: 1 important, 2 nits.'), { required: 1, reported: 3 })
     assert.deepEqual(assessment('**Important: 0 · Nit: 1**'), { required: 0, reported: 1 })
     assert.deepEqual(assessment('1 nit, 0 important'), { required: 0, reported: 1 })
+  })
+})
+
+describe('text of any shape', () => {
+  test('a comment opener in code opens nothing, in links and in reviews', () => {
+    const numbers = (body) => partOfLinks(body, OWNER, 'app').map((link) => link.number)
+    for (const code of [
+      'Hidden notes start with `<!--` here.',
+      'Two ticks: `` a ` <!-- `` here.',
+      '```\n<!--\n```',
+      '~~~md\n<!-- ai-agent\n~~~',
+      '````\n```\n<!--\n````',
+    ]) {
+      const body = `${code}\n\nPart of #5\n\n<!-- a real one -->\nPart of #6`
+      assert.deepEqual(numbers(body), [5, 6], code)
+      assert.deepEqual(assessment(`## Code review\n\n${code}\n\n2 important, 0 nits\n\n--> <!-- ai-agent -->`), { required: 2, reported: 2 }, code)
+    }
+    // outside code a comment still hides what it holds, code and all.
+    for (const [body, linked] of [
+      ['<!-- `\nPart of #5\n` -->\nPart of #6', [6]],
+      ['<!--\n```\nPart of #5\n-->\nPart of #6', [6]],
+      ['One ` alone <!-- Part of #5\n -->\nPart of #6', [6]],
+      ['A `tick in one paragraph.\n\n<!--\nPart of #5\n-->\n\nAnd `another.\nPart of #6', [6]],
+      ['Part of #5\n<!-- never closed\nPart of #6', [5, 6]],
+    ]) {
+      assert.deepEqual(numbers(body), linked, body)
+    }
+    assert.equal(commentKind('claude', '<!-- ai-agent -->\n## Code review'), 'round')
+  })
+
+  test('no body takes long to read, however it is made', () => {
+    const length = 65536
+    const fill = (piece, start = '') => (start + piece.repeat(Math.ceil(length / piece.length))).slice(0, length)
+    const starts = ['', '## Code review\n\n', '1 important, 1 nit ', 'important: 1, nits', 'tally', '0', 'part of ', '@claude', 'no ', 'review of ']
+    const pieces = [
+      ' ', '\t', '\n', '\r\n', '0', '1 ', '-', '—', '.', ':', ',', '#', '|', '>', '> ', '(', '[', '/', '_', 'a', '*', '`', '``', '` ',
+      '``` ', '```\n', '~~~\n', '"', '“', '<', '<!', '<!--', '<!-- ', '-->', '`<!--', '<!--`', 'no ', 'new ', ' important', '1 important ',
+      '1 nit ', 'important: 1 nits ', 'tally important ', 'not ', 'review ', 'this review ', 'No issues in ', 'incomplete ', 'codex ',
+    ]
+    const bodies = [...starts.flatMap((start) => pieces.map((piece) => fill(piece, start))), ...Array.from({ length: 300 }, (_, i) => '`'.repeat(i + 1) + ' ').join('').repeat(2).slice(0, length)]
+    const reads = [
+      (body) => ['claude', 'chatgpt-codex-connector', 'github-actions'].map((login) => commentKind(login, body)),
+      (body) => assessment(body),
+      (body) => partOfLinks(body, OWNER, 'app'),
+    ]
+    // a pattern that reads a body in quadratic time takes seconds for one.
+    let slowest = { milliseconds: 0 }
+    const began = performance.now()
+    for (const body of bodies) {
+      for (const read of reads) {
+        const start = performance.now()
+        read(body)
+        const milliseconds = performance.now() - start
+        if (milliseconds > slowest.milliseconds) slowest = { milliseconds, body: JSON.stringify(body.slice(0, 40)), read: String(read) }
+        assert.ok(milliseconds < 1000, `${Math.round(milliseconds)} ms for ${JSON.stringify(body.slice(0, 40))}`)
+      }
+    }
+    assert.ok(performance.now() - began < 60000)
   })
 })
 
