@@ -139,7 +139,7 @@ named all of these.
 
 ## Recover an interrupted quota check
 
-If a provider stays unavailable after fresh observations, check for a lock
+If a provider stays `unknown` after fresh observations, check for a lock
 left by an interrupted `agent-quota` process. Local state lives in
 `$XDG_STATE_HOME/agent-quota` when the variable is an absolute path, otherwise in
 `~/.local/state/agent-quota` on macOS or `%LOCALAPPDATA%\agent-quota` on

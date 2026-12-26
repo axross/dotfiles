@@ -187,7 +187,7 @@ for `axpc`) printed them in this order:
 
 - `axmb`: `.codex/hooks/report-repository.ps1`, `.config/alloy/agent-usage.ps1`, `.config/alloy/report-usage.cmd`, `Documents`, `configuration.winget`.
 - `pbmb`: `.claude/mods/agent-usage`, `.codex/hooks`, `.config/alloy`, `Documents`, `configuration.winget`.
-- `axpc`: `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.local/bin/agent-quota`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library`, `Repositories`.
+- `axpc`: `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library`, `Repositories`.
 
 A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name

@@ -85,7 +85,7 @@ check that its directory is `0700` and that both Claude scripts,
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
-`.local/bin/agent-quota`, `.codex/hooks/report-repository.sh`,
+`.local`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,

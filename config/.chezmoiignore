@@ -10,7 +10,7 @@ Brewfile
 .zshenv
 .config/karabiner
 .claude/monthly-budget.sh
-.local/bin/agent-quota
+.local
 Repositories
 {{ end }}
 {{ if ne .chezmoi.os "windows" }}
