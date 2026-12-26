@@ -36,7 +36,8 @@ Publishing needs GitHub credentials. While the reviewer works, the App token is
 in the Claude process, in the inline comment server and in the helper that runs
 [the reviewer's `gh`](../../operations/ci/claude-review-adapter.md#the-reviewers-gh).
 The environment of the reviewer's shell commands does not hold it, and neither
-does the checkout's Git config. With this workflow's inputs, the Action writes
+does the checkout's Git config. This holds when the helper's start hook works.
+When it does not, the job fails at its end, after the round has run. With this workflow's inputs, the Action writes
 the token into the origin URL, the helper's start hook takes it out before the
 reviewer works, and the Action puts it back when it restores that config after
 the session. The Action also holds the model-access OAuth token, job token and

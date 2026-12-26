@@ -3,11 +3,13 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 const folder = process.env.STATE_folder
-const lines = name => existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8').split('\n').filter(Boolean) : []
+if (!folder) process.exit() // the setup failed, and so did the job
+const read = name => existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : ''
 const counts = {}
-for (const line of lines('calls')) counts[line] = (counts[line] ?? 0) + 1
+for (const line of read('calls').split('\n').filter(Boolean)) counts[line] = (counts[line] ?? 0) + 1
 console.log('gh calls of the review:', counts)
-for (const pid of lines('pids')) try { process.kill(Number(pid)) } catch { console.log('The helper was not running.') }
+if (counts['hook failed']) console.log(read('hook-error'))
+try { process.kill(Number(read('pid')) || NaN) } catch { console.log('The helper was not running.') }
 rmSync(folder, { recursive: true })
 
 const problem = counts['hook failed'] ? 'the start hook failed'

@@ -423,16 +423,16 @@ session or a subagent finds the App token in its environment. The step before
 Claude runs the local action
 [`reviewer-gh`](../../../.github/actions/reviewer-gh/action.yaml), which has no
 dependencies and runs with the runner's Node.js. It is a JavaScript action,
-because only such an action runs a step of its own at the end of a job. A
-composite action would need a second step in the workflow, and Node.js on the
-runner.
+because only such an action runs a step of its own at the end of a job.
 
 Claude Code receives the settings file with `--settings`. The file holds these:
 
 - A `SessionStart` hook.
 - `disableAllHooks: false`, so that the checkout cannot turn the hook off.
 - `sandbox.credentials.envVars` entries that deny `GH_TOKEN` and `GITHUB_TOKEN`
-  to isolated commands.
+  to isolated commands. They are needed besides the hook, which changes only the
+  shell itself.
+- A `sandbox.filesystem.denyWrite` entry for the action's folder.
 
 The hook takes these steps and records a failure of any:
 
@@ -442,9 +442,7 @@ The hook takes these steps and records a failure of any:
 3. Start the background process, which receives the App token through a pipe,
    and give the shell its port.
 
-The hook runs again after a compaction, as the
-[hooks documentation](https://code.claude.com/docs/en/hooks) read on 2026-12-26.
-The end of the job stops every process that it started.
+The hook runs once, when the session starts. A compaction keeps what it set.
 
 The background process listens on a local port. It checks the arguments of each
 call, runs the runner's `gh` with its own environment and returns the output and
@@ -482,8 +480,9 @@ The session changed files that later steps trust, so they were restored: .git/co
 It is expected. A warning that names another file is a reason to look.
 
 The token still exists in the Claude process, the inline comment server and the
-background process. On a GitHub-hosted runner the isolation of commands hides
-these processes. On a self-hosted runner only Claude Code's permission rules do.
+background process. On a GitHub-hosted runner the isolation hides these processes
+from shell commands. Claude Code's own tools are held back by its permission
+rules, on any runner, and on a self-hosted runner so are the shell commands.
 The background process also answers any process on the runner that reaches its
 port, within the accepted calls.
 
@@ -502,11 +501,11 @@ is noticed:
 
 | Error says | Meaning |
 | --- | --- |
-| `the start hook failed` | A step of the hook failed. |
+| `the start hook failed` | A step of the hook failed. The log shows the error. |
 | `the shell had a token` | A `gh` call found `GH_TOKEN` or `GITHUB_TOKEN` in its environment. |
 | `no gh call went through the helper` | No call was done. The settings or the hook did not take effect, every call was refused or failed, or Claude did not get that far. |
 
-The review is posted by then, but a failed job does not count as a round. To
+A review may already be posted, but a failed job does not count as a round. To
 recover, check the Claude step first and then the counts, and correct the cause
 before another request. When the cause is in the workflow or the action, a round
 for the pull request that corrects it still runs the default branch's version and

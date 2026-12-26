@@ -6,6 +6,7 @@ import { quote } from './helper.mjs'
 const { RUNNER_TEMP, GITHUB_STATE, GITHUB_OUTPUT, INPUT_REPOSITORY: repository } = process.env
 const pullRequest = process.env['INPUT_PULL-REQUEST']
 const folder = mkdtempSync(join(RUNNER_TEMP, 'reviewer-gh-'))
+appendFileSync(GITHUB_STATE, `folder=${folder}\n`)
 const node = (file, ...args) => [process.execPath, join(import.meta.dirname, file), ...args].map(quote).join(' ')
 
 mkdirSync(join(folder, 'bin'))
@@ -14,9 +15,12 @@ const start = node('helper.mjs', 'start', folder, repository, pullRequest)
 const deny = name => ({ name, mode: 'deny' })
 writeFileSync(join(folder, 'settings.json'), JSON.stringify({
   disableAllHooks: false, // the checkout cannot turn the hook off
-  hooks: { SessionStart: [{ hooks: [{ type: 'command', command: start }] }] },
-  // a second layer under the hook's unset, for isolated commands
-  sandbox: { credentials: { envVars: [deny('GH_TOKEN'), deny('GITHUB_TOKEN')] } },
+  hooks: { SessionStart: [{ matcher: 'startup', hooks: [{ type: 'command', command: start }] }] },
+  sandbox: {
+    // needed besides the hook's unset, which does not cover the processes that isolate a command
+    credentials: { envVars: [deny('GH_TOKEN'), deny('GITHUB_TOKEN')] },
+    // finish.mjs runs from here after the session
+    filesystem: { denyWrite: [import.meta.dirname] },
+  },
 }))
-appendFileSync(GITHUB_STATE, `folder=${folder}\n`)
 appendFileSync(GITHUB_OUTPUT, `settings=${join(folder, 'settings.json')}\n`)

@@ -1,7 +1,7 @@
 // runs the review's gh calls outside the reviewer's shell, which therefore holds no token.
 // "start" is the SessionStart hook, and "serve" is the process that it leaves running.
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { join } from 'node:path'
 
@@ -29,9 +29,10 @@ function check(args) {
   let target
   while (rest.length) {
     let option = rest.shift(), value
+    const typed = option
     const attached = /^(--[^=]+)=(.*)$/s.exec(option) ?? /^(-[Rqtbe])(?=.)=?(.*)$/s.exec(option)
     if (attached) [, option, value] = attached
-    option = LONG_FORMS[option] ?? option
+    if (Object.hasOwn(LONG_FORMS, option)) option = LONG_FORMS[option]
     if (VALUE_OPTIONS[command].includes(option)) {
       value ??= rest.shift()
       if (value === undefined) throw `${option} has no value`
@@ -39,7 +40,7 @@ function check(args) {
       // --repo and --body are added below, and the client applies --jq
       if (!['--repo', '--jq', '--body'].includes(option)) passed.push(`${option}=${value}`)
     } else if (FLAGS[command].includes(option) && value === undefined) passed.push(option)
-    else if (option.startsWith('-')) throw `${option} is not available`
+    else if (option.startsWith('-')) throw `${typed} is not available`
     else if (target === undefined && (/^\d+$/.test(option) || PR_URL.test(option))) target = option
     else throw 'name one pull request by number or URL'
   }
@@ -68,7 +69,7 @@ function serve(token) {
       if (exposed) record('token in shell')
       if (Object.hasOwn(VALUE_OPTIONS, args[1])) command = args[1]
       const checked = check(args)
-      const options = { env: { ...process.env, GH_TOKEN: token }, cwd: folder, encoding: 'buffer', maxBuffer: 2 ** 28 }
+      const options = { env: { ...process.env, GH_TOKEN: token }, cwd: folder, encoding: 'buffer', maxBuffer: 2 ** 26 }
       execFile('gh', checked.args, options, (error, stdout, stderr) => {
         const code = error ? (Number.isInteger(error.code) ? error.code : 1) : 0
         record(`${command} ${code === 0 ? 'done' : 'failed'}`)
@@ -98,11 +99,13 @@ async function start() {
       helper.once('message', resolve).once('error', reject).once('exit', reject)
       helper.send(token)
     })
-    // this hook runs again after a compaction, and each run leaves a process to stop
-    appendFileSync(join(folder, 'pids'), `${helper.pid}\n`)
+    writeFileSync(join(folder, 'pid'), `${helper.pid}`)
     appendFileSync(envFile, `export REVIEWER_GH_PORT=${Number(port)}\n`)
     helper.unref()
-  } catch { record('hook failed') }
+  } catch (error) {
+    record('hook failed')
+    writeFileSync(join(folder, 'hook-error'), `${error?.message ?? error}`)
+  }
 }
 
 if (mode === 'serve') process.once('message', serve)
