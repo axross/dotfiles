@@ -46,7 +46,8 @@ that templates include: `config/.powershell/profile.ps1` is included by the two
 profile templates under `config/Documents/`. Its leading `.` keeps chezmoi from
 deploying it, as with `.skill-locks/`. Reusable machine validation and the Codex modifier templates belong in
 `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
-installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
+installed by the CLI. One global command, `pm`, is the exception: this repository
+owns it. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
 ownership.
 
 Keep `~/Library/Developer/XCTestDevices` outside symlink management. agent-device
@@ -152,8 +153,21 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-With these files, `axmb` has one hundred and twenty-one managed files and `axpc`
-has one hundred and eleven, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
+`axmb` alone also receives [the `pm` command](./contributing/ai-agents/skill-sets.md#the-command-dotfiles-owns),
+which Claude Code runs as `/pm` and Codex as `$pm`:
+
+- `~/.agents/skills/pm/SKILL.md`, the body that both hosts load.
+- `~/.agents/skills/pm/agents/openai.yaml`, which keeps Codex from invoking it on its own.
+- `~/.claude/skills/pm`, a relative link to that folder, for Claude Code. A link is not a file, so the counts list it apart.
+
+Chezmoi manages `~/.agents/skills` and `~/.claude/skills` there as ordinary
+directories, and every other entry in them stays with the skills CLI. Before the
+first apply, follow
+[the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
+
+With the telemetry files and the command's two files, `axmb` has one hundred and
+twenty-three managed files and one managed link, and `axpc` has one hundred and
+eleven managed files, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
@@ -237,7 +251,7 @@ The modifier uses `includeTemplate` to pass the existing TOML and machine data t
 helper `.chezmoitemplates/codex-config`, where named machine blocks are defined and
 called in the same parse context. Only repository templates supply executable
 template text. `private_` makes the file `0600` on macOS; Windows requires a
-[native ACL check](./installation/install-command.md#privately-preview-codex-configuration).
+[native ACL check](./installation/install-command.md#verify-immediately-after-apply).
 The machine agreement `~/.codex/AGENTS.md` is also managed, as the deployment
 inventory records. Other Codex files remain unmanaged, including logs and
 session state.

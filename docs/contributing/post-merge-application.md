@@ -115,23 +115,30 @@ from that commit.
 
 ### Confirm before applying
 
-After that check, ask the maintainer one question for the merge. It names:
+First establish each machine's actual pre-update `MACHINE_COMMIT`. If its
+checkout already holds the confirmed commit and that earlier commit is unknown,
+hand it to the maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout).
+State that the update range is unknown and offer no agent apply for that
+machine. Do not substitute the merge's parent.
+
+For the remaining machines, ask the maintainer one question for the merge. It names:
 
 - the commit to apply;
 - each affected machine and whether it is reachable;
 - for each machine, any other commits the update would bring, listed by
   `git log --oneline MACHINE_COMMIT..COMMIT` in the run's checkout;
-- the machines where Codex must be stopped first;
 - for a Mac whose apply first places Simlock's service file, that the next login
   or restart loads that service;
+- when the apply first places the `pm` command on `axmb`, that it installs `pm`
+  there;
 - as separate requests, which of installing Simlock's tool, loading, reloading or
   restarting its service and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
 - for each machine that [switches its global skills](#switch-the-global-skills-with-the-change),
   every effect outside the standing delivery grant: installing and removing
   skills, replacing the lockfile, and starting an agent session there to check
-  loading. Say that sessions already running there keep the old agreement and
-  must be restarted.
+  loading. Say that sessions already running there keep the old agreement.
+  A fresh session loads that agreement separately from applying settings files.
 
 Name those effects for each machine whose recorded lockfile differs between
 `MACHINE_COMMIT` and the commit, `MACHINE_COMMIT` being defined below, unless
@@ -139,16 +146,15 @@ the change records that machine's own CLI run. When the comparison later finds a
 skill to install or remove on a machine whose effects were not named, ask before
 installing or removing anything.
 
-The maintainer chooses all the machines, some or none. For a machine where Codex
-must be stopped, choosing it also states that Codex is stopped there. That
-statement covers only the work that follows at once: after an interruption or a
-delay, ask again before the backup.
+The maintainer chooses all the machines, some or none. Claude Code and Codex
+may stay open. Avoid deliberate settings changes during the short write and
+verification window. The [live-settings precautions](../installation/install-command.md#apply-settings-while-clients-are-running)
+reduce concurrent-write risk without an atomic lock.
 
 An instruction given after the merge to apply it to named machines, or to all of
 them, is the confirmation for the commit merged at that time. It replaces the
 question for what it covers. Ask only about what it did not cover, such as other
-commits the update would bring, stopping Codex, the Simlock
-points above or the skill effects: an
+commits the update would bring, the Simlock points above or the skill effects: an
 instruction that does not name the skill effects does not cover them. An effect
 the maintainer leaves out is handed to them, and the run takes no step that
 depends on it until they report it done and the run has checked it.
@@ -161,10 +167,13 @@ The confirmation holds for that commit on those machines until each is applied,
 also in a resumed session when run state records its evidence. A later commit
 needs a new one. Record the commit, the machines and the evidence in run state.
 
-To know where Codex must be stopped, decide each machine's case from the commits
-it would receive, in the run's checkout. `MACHINE_COMMIT` is the commit the
-machine's checkout holds or, when it already holds the merged change, the commit
-before that change:
+Decide each machine's Codex case from the commits it would receive, in the
+run's checkout. The case controls drift and preview checks, with no shutdown
+requirement. `MACHINE_COMMIT` is the machine's actual pre-update checkout
+commit, recorded before applying this update. Keep that value across
+interruption and resumption, including when intervening confirmed commits
+precede the merged change. Do not substitute the merge's parent or the
+already-updated `HEAD` when choosing the case:
 
 ```sh
 git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config'
@@ -179,9 +188,6 @@ the agreement copy `~/.codex/AGENTS.md` alone is the unchanged case, as is any
 other change. If the command fails, for example because the run's checkout lacks
 the machine's commit, stop for that machine.
 
-A Codex-hosted run hands over a machine where stopping Codex would stop the run
-itself.
-
 ### Apply on a confirmed machine
 
 Before any backup, preview or apply, MUST complete the
@@ -191,8 +197,14 @@ machine's Codex case, decided in [Confirm before applying](#confirm-before-apply
 - Unchanged: work through [Update the managed checkout](#update-the-managed-checkout),
   then [the unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged).
 - Changed: start at [the changed case](#apply-when-the-merge-changes-the-codex-config).
-  It backs up and checks the Codex config before the update, and calls the update
-  steps in its own order.
+  It checks Codex drift before the update and calls the update steps in its own
+  order. Private snapshots are needed only before a settings write.
+
+Before settings checks, open [one persistent native shell](#keep-one-persistent-native-shell-for-settings)
+on the confirmed machine. In that shell, define the state functions from
+[Load settings helpers](../installation/install-command.md#load-settings-helpers)
+and, on Windows, [the safe command function](#run-settings-commands-safely).
+Inspection alone creates no content backup.
 
 In either case, compare the installed global skills on every confirmed machine,
 after the preview and before any apply, even when the change does not touch the
@@ -200,9 +212,6 @@ machine's lockfile or the checkout already holds the commit. Steps 1 and 2 of
 [Switch the global skills with the
 change](#switch-the-global-skills-with-the-change) say how, and what each result
 leads to.
-
-On a machine other than the run's own, also follow
-[Apply on another machine through Rex](#apply-on-another-machine-through-rex).
 
 These rules apply to every command:
 
@@ -225,29 +234,32 @@ These rules apply to every command:
 - An overwrite prompt or a conflict stops that machine. Never answer one, and
   never use `--force` without a new decision from the maintainer that names the
   file.
-- Never run `chezmoi diff` without naming targets, and never name the Codex
-  config in one. Commands that list changes, check drift, compare, apply and
-  verify the other files name their targets, and name neither the Codex config
-  nor a directory that contains it. The one exception is a missing `~/.codex`,
-  which `apply --recursive=false` on that directory creates without evaluating the
-  config. This also keeps them working when that file
-  cannot be evaluated. `chezmoi managed` alone takes no target: it lists paths
+- Never run `chezmoi diff` without naming targets. Exclude both
+  `~/.claude/settings.json` and `~/.codex/config.toml` from the other-files
+  commands and handle them separately below. Never name a containing directory
+  recursively. A missing `~/.claude` or `~/.codex` may be created with
+  `apply --recursive=false` on that directory without evaluating its files. `chezmoi managed` alone takes no target: it lists paths
   without evaluating a file.
-- A command that evaluates or parses the Codex config discards its error output
-  and reports only the exit status or the
+- A command that evaluates or parses either settings file discards its error output
+  and reports only the exit status, target names and status flags, or the
   [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values).
   Error text can contain the file's keys and values. An unexpected status is a
   stop, never "unchanged".
-- Never print, read or diff `~/.codex/config.toml` or a backup of it. Compare them
-  only by hash, by `cmp -s` or with the masked comparison.
+- Never print, read or diff either live settings file or its private copies.
+  Compare only by hash, by `cmp -s`, by native access metadata or with the Codex
+  masked comparison. Redirect rendering to a protected local file as the
+  [common procedure](../installation/install-command.md#snapshot-and-preview) describes.
 - A stop is reported and does not block the other machines. Report file names and
   statuses, and never copy lines of a home file or a diff into an issue or a pull
   request.
-- Report every Codex config backup the run made, whatever the outcome, and say
-  whether Codex can start again. After a stop before the file is written, it can.
+- Report every settings backup the run made, whatever the outcome. Leave both
+  clients running unless a separate, explicitly authorized operation needs a
+  restart. A successful disk update does not establish runtime reload.
 
-To name every target except the Codex config, define this function in the same
-shell call that uses it. It takes the targets from `chezmoi managed` and refuses
+To handle other files, define the following function in the same shell call
+that uses it. It excludes both settings files and the Codex directory. The
+Claude directory itself remains eligible for non-recursive application.
+The function takes the targets from `chezmoi managed` and refuses
 to run without any:
 
 ```sh
@@ -257,7 +269,7 @@ chezmoi_others() {
   list=$(chezmoi managed --include=files,dirs,symlinks </dev/null) || return 70
   while IFS= read -r target; do
     case "$target" in
-      '' | .codex | .codex/config.toml) ;;
+      '' | .claude/settings.json | .codex | .codex/config.toml) ;;
       *) targets+=("$HOME/$target") ;;
     esac
   done <<<"$list"
@@ -273,17 +285,61 @@ function Invoke-OnOtherTargets([string[]]$Command) {
     $list = chezmoi managed --include=files,dirs,symlinks
     if ($LASTEXITCODE -ne 0) { throw 'listing failed: stop' }
     $targets = @($list |
-        Where-Object { $_ -and $_ -cne '.codex' -and $_ -cne '.codex/config.toml' } |
+        Where-Object { $_ -and $_ -cne '.claude/settings.json' -and
+            $_ -cne '.codex' -and $_ -cne '.codex/config.toml' } |
         ForEach-Object { Join-Path $HOME $_ })
     if ($targets.Count -eq 0) { throw 'no targets: stop' }
     $null | chezmoi @Command --recursive=false @targets
 }
 ```
 
+### Keep one persistent native shell for settings
+
+On the run's own machine, use a dedicated native shell that the host can
+keep open across calls and questions. If the shell tool starts a new process
+per call, use a named Rex session locally too. Always use Rex on another
+machine. Stop if no persistent shell is available.
+
+For Rex, follow
+[Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) and the installed
+`rex` skill for creation, inspection and recovery. Name its session, initial
+tab and pane for this application. On the run's own machine, use
+`rex new 'NAME' --window 'WINDOW_NAME' --json`; on another, use the same command
+with `-S HOST_LABEL`.
+
+In Rex, retain the returned full session, window and block IDs privately. Inspect their
+membership and purpose before sending commands. Every pane input, read or
+interrupt uses both `-s SESSION_ID` and `-b BLOCK_ID`, with `-S HOST_LABEL`
+for another machine. Never infer the target from `REX_BLOCK`, `rex whoami`
+or the focused pane.
+
+Set that shell to the verified managed checkout. Recheck its machine name,
+checkout identity, branch and commit using
+[the entry checks](#find-the-machines-the-run-can-apply). Stop on a mismatch.
+Opening this shell does not relax the driver's branch-switch limits. Keep one
+executor for the machine's apply and avoid competing applications or deliberate
+settings edits.
+
+Define the state functions, command wrappers and every retained variable in
+this same shell. Run the native commands there for every later step.
+Keep it alive across other tool calls and human questions. Do not echo setting
+values, captured state or private copies when reading terminal output. If the
+shell or its identity is lost, stop and renew the affected review and consent.
+Reconcile started writes under [Resume after a stop](#resume-after-a-stop).
+
+Close the dedicated shell after the operation, a stop or a recorded handoff.
+In Rex, record the resources created for cleanup and close only that session with
+`rex session kill SESSION_ID`, adding `-S HOST_LABEL` on another machine.
+Keep the shell open while a required settings question remains pending. Close
+no pre-existing session, tab or pane, and preserve recovery copies under the
+settings procedure.
+
 ### Apply on another machine through Rex
 
-A run reaches another machine only through a Rex session on that host, for the
-read-only check and for the confirmed apply.
+A run reaches another machine only through Rex. The following short-lived session
+serves the read-only reachability check before confirmation. For a confirmed
+apply, use [the dedicated persistent shell](#keep-one-persistent-native-shell-for-settings)
+throughout the operation. For the initial read-only check, follow these steps:
 
 1. Open a session on the host with `rex -S HOST_LABEL new NAME --json`, and name it as
    [Rex naming](../../config/dot_agents/docs/rex-naming.md.tmpl) sets out
@@ -293,9 +349,10 @@ read-only check and for the confirmed apply.
 2. Run `chezmoi data --format json | jq -r .machine` there first. It MUST print
    the expected machine. If it prints anything else, stop on that machine and
    close the session.
-3. Run the machine's native commands, one at a time.
+3. Run only the machine's read-only native entry checks, one at a time, using
+   explicit `-s SESSION_ID` and `-b BLOCK_ID` targets for pane operations.
 4. Stop at a command that waits for input. Interrupt it with
-   `rex -S HOST_LABEL send-key -b BLOCK_ID ctrl+c` and type no answer.
+   `rex -S HOST_LABEL send-key -s SESSION_ID -b BLOCK_ID ctrl+c` and type no answer.
 5. Close the session the run opened, also after a stop:
    `rex -S HOST_LABEL session kill SESSION_ID`. Close no other session.
 
@@ -306,7 +363,7 @@ A change of the recorded global skills reaches a machine through the sequence in
 which owns its commands, its interruption rule and the way back. It runs one
 machine at a time, under the machine's Codex case:
 
-1. Work through the case's backup, drift checks, update and preview as usual.
+1. Work through the case's drift checks, update and preview as usual.
 2. On the machine, [define the switch's
    commands](./ai-agents/install-skills.md#define-the-commands), which MUST NOT
    report that `XDG_STATE_HOME` is set, and run the comparison. It runs when the
@@ -320,8 +377,15 @@ machine at a time, under the machine's Codex case:
 4. Apply the other files as the machine's Codex case says, naming every listed
    target except `.agents/.skill-lock.json`. Leave
    [its verification](#apply-and-verify-the-other-files) for step 6 below, because
-   the lockfile stays open until then. In the changed case, [write and verify the
-   Codex config](#write-the-codex-config) here too, before step 5.
+   the lockfile stays open until then. Before the Codex check in the changed
+   case, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows.
+   Before step 5, use the same safe discarded-output `verify` decision as
+   [the changed-case apply](#apply-when-the-merge-changes-the-codex-config).
+   Exit 0 leaves Codex untouched. Exit 1 proceeds to
+   [Write the Codex config](#write-the-codex-config), including its immediate
+   saved-output and access checks. Any other result stops the machine before
+   step 5.
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
@@ -373,8 +437,11 @@ checkout.
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
    applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac, then continue at step 5, where every difference has to be
-   explained by the confirmed commits.
+   places its files on a Mac and, on `axmb`, before the apply that first places the
+   `pm` command, do
+   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+   and stop on any result but `clear`. Then continue at step 5, where every
+   difference has to be explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
    contents of an edit made at home stay out of the agent's output. A letter in
@@ -396,7 +463,11 @@ checkout.
    applied, and the apply would overwrite it. Stop. The maintainer adopts such
    edits first, as [Bring machine changes back into
    dotfiles](../../README.md#bring-machine-changes-back-into-dotfiles) describes.
-   The Codex config has its own rules in the two Codex cases.
+   Before checking Claude settings separately, [retain its input state](#hold-each-settings-review-against-its-input).
+   Run `chezmoi status --recursive=false` on its full target path, discarding
+   errors, then compare state again. The command must succeed and list no
+   drift. Retain the same input evidence across the update. The Codex config has its own rules in
+   the two Codex cases.
 
    Two lockfile differences are allowed. First, the global skills CLI writes
    `~/.agents/.skill-lock.json` directly, so when the merged pull request
@@ -439,7 +510,10 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. Before the apply that first places
+   it until its owner reconciles the conflict. On `axmb`, before the apply that
+   first places the `pm` command, do
+   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+   and stop on any result but `clear`. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -485,7 +559,14 @@ checkout.
      unmanaged file already exists there and an apply would replace it without
      asking.
 
-   Then read what the update changes:
+   Compare Claude settings with their retained input. If the checkout was
+   already current and step 3 did not run, capture the input now. Perform
+   only the [Claude status check](#apply-claude-code-settings) at this stage.
+   Repeat the comparison after status and retain that evidence through other
+   work. Use the same first-column, newly managed target and confirmed-commit
+   checks. Do not print a home-file diff.
+
+   Then read what the update changes to the other files:
 
    ```sh
    chezmoi_others diff --no-pager
@@ -503,21 +584,22 @@ Apply nothing yet: return to the machine's Codex case.
 
 ### Apply and verify the other files
 
-Both Codex cases use these steps for every changed target except the Codex
-config. The [unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged)
-runs the apply inside its own before-and-after comparison. Name every target
+Both Codex cases use these steps for changed targets other than the two
+settings files. First complete [Apply Claude Code settings](#apply-claude-code-settings)
+with its immediate comparison and verification. The Codex case
+owns the Codex config's separate write. Name every target
 `status` listed, including new directories, so that the apply creates them; a
 [switch of the global skills](#switch-the-global-skills-with-the-change) leaves
 the lockfile out here and verifies later. For example:
 
 ```sh
-chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
+chezmoi apply --no-tty --recursive=false "$HOME/.gitignore_global" </dev/null
 ```
 
 On `axpc`:
 
 ```powershell
-$null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
+$null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.gitignore_global')
 ```
 
 An apply by path skips these, and `verify` by path does not notice. If the
@@ -530,7 +612,8 @@ confirmed commits bring one, hand the machine to the maintainer:
 On 2026-12-22 the source has no such removal or script.
 
 Never run `apply` without naming targets. If `status` lists nothing, there is
-nothing else to apply.
+nothing else to apply. Still handle a listed Claude settings change through
+[its own steps](#apply-claude-code-settings).
 
 After the apply, verify the other files. `verify` MUST exit 0 and the diff MUST
 be empty:
@@ -547,9 +630,20 @@ Invoke-OnOtherTargets 'verify'
 Invoke-OnOtherTargets 'diff', '--no-pager'
 ```
 
+The commands above exclude both settings files. For Claude settings that
+needed no write, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows,
+then compare the retained review state again. Also run the
+[safe settings verification](#apply-and-verify-a-settings-file) on
+`~/.claude/settings.json` and require exit 0. The Codex
+case covers its own verification. For a skill switch, [restore each written
+file's variables](../installation/install-command.md#keep-both-targets-for-a-full-apply)
+and repeat its saved-output and native access checks before selecting the
+next file. Missing evidence or a mismatch leaves the machine pending.
+
 Then run only the applicable safe, read-only checks of the rendered files,
 selected through the [verification entry](./testing/verification-commands.md#choose-checks-for-the-changed-surface),
-such as `jq empty "$HOME/.claude/settings.json"`, `bash -n` on a changed script
+such as `jq empty "$HOME/.claude/settings.json" 2>/dev/null`, `bash -n` on a changed script
 and `cmp "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"` after an agreement
 change. On `axpc`, add the native checks the change needs, for example SSH ACLs
 with `Get-Acl` and `ssh.exe -G <host>`, or a new Claude session for hook changes,
@@ -557,8 +651,9 @@ because a render on another OS does not establish them. See
 [Windows evidence](./testing/debugging-configuration.md#windows-evidence). Do not
 run a second apply, scratch setup, seeded rejection or executable fixture against
 a real home. A switch's apply of the lockfile is a step of the same application,
-not a second apply. Report any failure and leave the machine as it is; do not
-retry by overwriting local edits.
+not a second apply. The immediate settings checks happen before the switch
+continues, even when these final checks wait until its end. Report any failure
+and leave the machine as it is. Do not retry by overwriting local edits.
 
 An apply only places Simlock's service file and settings, but the next login or
 restart of the Mac loads a newly placed service file, as
@@ -569,244 +664,319 @@ models are separate operations in
 not cover them: run one only with the maintainer's own yes, when no session uses
 a device.
 
-### Apply when the merge leaves the Codex config unchanged
+### Run settings commands safely
 
-Codex keeps running. Apply the other changed targets and compare the Codex
-config's bytes and its mode or ACL from before and after. Name the changed
-targets in place of the example:
+On macOS, discard errors when checking settings and capture each command's exit
+status immediately. Only exit 0 permits an apply to continue. A verification
+decision may distinguish exits 0 and 1 as its caller specifies.
+
+On Windows, define the following function in the persistent shell used for the
+settings checks. It handles launch errors separately from native exit codes,
+keeps diagnostics private and confines its error preferences to the invocation.
+
+```powershell
+function Invoke-AgentSettingsCommand([string[]]$Command) {
+    & {
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $false
+        try {
+            $global:LASTEXITCODE = $null
+            $captured = $null | chezmoi @Command 2> $null
+            $commandExit = $LASTEXITCODE
+            if ($null -eq $commandExit) { throw 'missing exit status' }
+            [pscustomobject]@{ ExitCode = [int]$commandExit; Output = $captured }
+        } catch { throw 'settings command could not complete: stop' }
+    }
+}
+```
+
+Always assign the returned object. Print only its exit code, or the names from
+a successful `status` command. A launch error, missing status or failed command
+stops the machine. Use the same function for the Windows `verify` decisions
+below.
+
+### Hold each settings review against its input
+
+Before a Claude settings `status` check or a masked Codex comparison that will
+be relied on later, select the settings target and define
+`agent_settings_state` or `Get-AgentSettingsState` from
+[Load settings helpers](../installation/install-command.md#load-settings-helpers).
+Defining those functions and retaining their hash and access results needs no
+content backup. Run every capture and comparison in
+[the dedicated native shell](#keep-one-persistent-native-shell-for-settings),
+including on the run's own machine. Keep the same shell across questions and
+other tool calls, and keep all results private.
+
+For Codex on macOS, capture the state before the preview.
 
 ```sh
-codex="$HOME/.codex/config.toml"
-codex_state() {
-  if [ -e "$codex" ]; then shasum -a 256 <"$codex" && stat -f '%Lp' "$codex"; else echo absent; fi
-}
-if before=$(codex_state); then
-  chezmoi apply --no-tty --recursive=false "$HOME/.claude/settings.json" </dev/null
-  echo "apply rc=$?"
-  if after=$(codex_state) && [ "$after" = "$before" ]; then
-    echo 'Codex config unchanged'
-  else
-    echo 'Codex config changed or unreadable'
-  fi
+settings_target="$HOME/.codex/config.toml"
+if codex_review_state=$(agent_settings_state 2>/dev/null); then
+  echo 'review input captured'
 else
-  echo 'Codex config unreadable: stop'
+  echo 'review input unreadable: stop'
 fi
 ```
 
-On `axpc`:
+On Windows, select Codex explicitly and capture the same evidence.
 
 ```powershell
-$codex = Join-Path $HOME '.codex/config.toml'
-function Get-CodexState {
-    if (Test-Path -LiteralPath $codex) {
-        (Get-FileHash -Algorithm SHA256 -LiteralPath $codex -ErrorAction Stop).Hash
-        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl
-    } else { 'absent' }
-}
+$settingsTarget = Join-Path $HOME '.codex/config.toml'
 try {
-    $before = (Get-CodexState) -join "`n"
-    $null | chezmoi apply --no-tty --recursive=false (Join-Path $HOME '.claude/settings.json')
-    "apply rc=$LASTEXITCODE"
-    if (((Get-CodexState) -join "`n") -ceq $before) { 'Codex config unchanged' } else { 'Codex config changed' }
-} catch { 'Codex config unreadable: stop' }
+    $codexReviewState = (Get-AgentSettingsState) -join "`n"
+    'review input captured'
+} catch { 'review input unreadable: stop' }
 ```
 
-[Verify the other files](#apply-and-verify-the-other-files); that MUST succeed. Then verify the Codex config, reading only the status:
+For Claude, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows.
+Use that literal selection in each capture and comparison example and retain
+the result separately in
+`claude_review_state` or `$claudeReviewState`. Before a later status check,
+compare with the retained state instead of capturing it again. Work, a question
+or a source update does not replace earlier review evidence.
+
+Immediately after the preview, compare the live state with the captured result.
+Repeat the comparison after other work, after an answer and before preparing a
+backup. Restore the target's literal selection first whenever another settings
+file was selected, and use that target's retained variable.
 
 ```sh
-chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "verify rc=$?"
+if settings_now=$(agent_settings_state 2>/dev/null) &&
+  [ "$settings_now" = "$codex_review_state" ]; then
+  echo 'review input unchanged'
+else
+  echo 'review input changed or unavailable: stop'
+fi
 ```
-
-On `axpc`:
 
 ```powershell
-$null | chezmoi verify (Join-Path $HOME '.codex/config.toml') *> $null
-"verify rc=$LASTEXITCODE"
+try {
+    if (((Get-AgentSettingsState) -join "`n") -cne $codexReviewState) { throw 'changed input' }
+    'review input unchanged'
+} catch { 'review input changed or unavailable: stop' }
 ```
 
-- Exit 0: the machine is applied and verified. If the comparison above reported a
-  change, Codex wrote the file itself: report that.
-- Exit 1: the file differs or cannot be evaluated. Run the
-  [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
-  with its full list.
-  - If both versions evaluate, ask the maintainer whether to apply the file,
-    showing the setting names that differ, the number of other changes and, on a
-    Mac, the mode that `stat -f '%Lp' "$HOME/.codex/config.toml"` prints when it
-    is not `600`, which other users may be able to read. Say that a
-    yes also states that Codex is stopped on that machine. Ask after everything
-    else on the machine is applied. Until there is an answer the machine stays
-    `pending`. "Leave it" completes the machine; record the difference. "Apply
-    it" applies the file also when other changes are counted. Codex is stopped,
-    then:
-    1. [Back up the file](#write-the-codex-config).
-    2. Run the masked comparison again. It MUST equal the one shown.
-    3. [Compare with the backup, apply and verify](#write-the-codex-config).
-  - If it cannot be evaluated, offer no apply. Report that, and hand the file to
-    the maintainer.
-- Any other exit status: stop.
+A mismatch invalidates the relied-on preview, even when the next masked result
+has the same names and counts. Stop and repeat the applicable drift and preview
+review, including any consent based on it. Lost state or a lost shell has the
+same result. Capture a new state only when starting that renewed review.
+After a checkout update, use the
+[updated-checkout handoff](#hand-off-an-updated-checkout) if the earlier drift
+review can no longer be established. Do not copy file contents merely to ask
+about unrelated Codex drift.
+
+### Apply and verify a settings file
+
+Once the write is authorized and the input still matches, follow these steps:
+
+1. Prepare the target's [private backup and expected output](../installation/install-command.md#back-up-settings-before-writing).
+   Immediately [save this target's variables](../installation/install-command.md#keep-both-targets-for-a-full-apply)
+   in the persistent shell. Restore that set before any later check of the write.
+   Compare the backup's saved `state` with the retained review state for that
+   target. On macOS capture `cat "$settings_backup/state"` into a variable and
+   compare it with `claude_review_state` or `codex_review_state`. On Windows
+   read the saved state privately, trim only its final line ending and compare
+   it with `$claudeReviewState` or `$codexReviewState`. Require equality and
+   compare the live input after rendering. A change restarts the review and
+   any associated consent.
+2. Record the target and that its write is starting, identifying the original
+   input, expected-output and access evidence without publishing their contents.
+   [Compare the input immediately before apply](../installation/install-command.md#compare-immediately-before-apply).
+   Record a withheld write if the comparison fails. Otherwise apply only the
+   selected target once. Run the following on macOS.
+
+   ```sh
+   chezmoi apply --no-tty --recursive=false "$settings_target" </dev/null >/dev/null 2>&1
+   settings_apply_rc=$?
+   printf 'apply rc=%s\n' "$settings_apply_rc"
+   ```
+
+   Run the following on Windows.
+
+   ```powershell
+   try {
+       $settingsResult = Invoke-AgentSettingsCommand -Command @('apply', '--no-tty', '--recursive=false', $settingsTarget)
+       "apply rc=$($settingsResult.ExitCode)"
+       if ($settingsResult.ExitCode -ne 0) { throw 'apply failed' }
+   } catch { 'apply failed or outcome unknown: stop' }
+   ```
+
+3. Immediately [compare with the original saved expected output and check native access](../installation/install-command.md#verify-immediately-after-apply).
+   Record each successful check before proceeding. Then verify the selected
+   target, requiring exit 0. A fresh render alone does not establish that local
+   state survived. Run the following on macOS.
+
+   ```sh
+   chezmoi verify "$settings_target" </dev/null >/dev/null 2>&1
+   settings_verify_rc=$?
+   printf 'verify rc=%s\n' "$settings_verify_rc"
+   ```
+
+   Run the following on Windows.
+
+   ```powershell
+   try {
+       $settingsResult = Invoke-AgentSettingsCommand -Command @('verify', $settingsTarget)
+       "verify rc=$($settingsResult.ExitCode)"
+       if ($settingsResult.ExitCode -ne 0) { throw 'verify failed' }
+   } catch { 'verification failed or unavailable: stop' }
+   ```
+
+Keep every recovery copy, expected output and access record until the
+maintainer accepts the result. Successful verification does not release those
+copies. Only the maintainer deletes or restores them. Report their directories
+on every outcome.
+A failure or unknown result leaves the machine pending and stops further
+writes on it. Use the maintainer's
+[private recovery](../installation/install-command.md#verify-immediately-after-apply)
+before another attempt. Never replace missing evidence with a new snapshot or
+blindly restore a backup.
+
+### Apply Claude Code settings
+
+Before a Claude operation, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows.
+Then [retain its review state](#hold-each-settings-review-against-its-input)
+before each relied-on status check. Check `chezmoi status --recursive=false`
+on that target, keeping errors private. On Windows call
+`Invoke-AgentSettingsCommand -Command @('status', '--recursive=false', $settingsTarget)`,
+require exit 0 and inspect only its returned status names.
+
+Stop on an error, an unexplained target, an edit in the first column or an
+existing unmanaged target. If the checkout already holds the confirmed commit
+and Claude settings would change without a proven pre-update drift check for
+this update, stop before writes, keep the machine pending and hand the private
+preview to the maintainer. Even a single ` M` can include older unapplied
+changes. The confirmed commits must explain every
+proposed change. Review their public source diff instead of printing a
+home-file diff.
+After the check, compare input state again. With no proposed change, leave
+the file alone and retain the reviewed state through the final checks.
+Otherwise [apply and verify the selected settings file](#apply-and-verify-a-settings-file).
+
+### Apply when the merge leaves the Codex config unchanged
+
+Before applying unrelated targets, select `~/.codex/config.toml` and capture
+its state privately with the common state function. Retain the result in
+`codex_before_others` or `$codexBeforeOthers`, separately from any review
+evidence. Then complete [Apply and verify the other files](#apply-and-verify-the-other-files),
+including the separate Claude settings path. Before comparing Codex state,
+set `settings_target="$HOME/.codex/config.toml"` on macOS or
+`$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+Compare with the captured result. Report any change without attributing it to a process.
+An unreadable state stops the machine. A detected change proceeds to the same
+final verification decision as an unchanged file.
+
+Keep Codex selected for the discarded-output `verify` command from
+[Apply and verify a settings file](#apply-and-verify-a-settings-file). For this
+decision only, exits 0 and 1 are expected. On Windows, inspect the numeric result
+from `Invoke-AgentSettingsCommand` directly before choosing the branch. A
+launch error stops the machine. Handle the returned exit code as follows:
+
+- Exit 0 completes Codex's final verification without writing it.
+- Exit 1 requires a [retained review state](#hold-each-settings-review-against-its-input)
+  around the full masked comparison. If both versions evaluate, ask whether to
+  apply the file. Show the differing public setting names, the number of other
+  changes and an unexpected Mac mode. Ask after the other files are applied.
+  No content backup is authorized for this unrelated drift before the answer.
+  Keep the machine pending until the maintainer decides. After the answer,
+  compare the retained input again. A changed or unavailable state requires
+  a new preview and decision, even if the names and counts match. `Leave it`
+  completes the machine with the difference recorded. `Apply it` authorizes
+  [Write the Codex config](#write-the-codex-config), including other counted
+  changes. If evaluation fails, offer no apply and hand the private preview
+  to the maintainer.
+- Any other exit status stops the machine.
 
 ### Apply when the merge changes the Codex config
 
-Codex MUST be stopped, as the maintainer's [confirmation](#confirm-before-applying)
-states. Work in this order:
+Both clients may stay open. Work in the following order:
 
-1. [Back up the Codex config](#write-the-codex-config).
-2. Check for drift: steps 1 to 3 of [Update the managed
-   checkout](#update-the-managed-checkout) for the other files. For the Codex
-   config, run the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values)
-   with its full list, before the update:
-   - No setting name and `other changes: 0` is no drift: continue. Only the
-     layout, comments or file mode differ, for example after Codex added a
-     setting that chezmoi keeps.
-   - Any other difference is drift: stop before updating, show the comparison and
-     leave the machine `pending`. The maintainer resolves the difference on that
-     machine or takes the private preview. Once they say it is resolved, ask
-     again that Codex is stopped and start again from step 1 with a new backup.
-   - When a version cannot be evaluated, hand the machine's private preview to
-     the maintainer.
+1. Check for drift with steps 1 to 3 of
+   [Update the managed checkout](#update-the-managed-checkout). For Codex,
+   [capture its review state](#hold-each-settings-review-against-its-input),
+   run the masked comparison with the full public list and compare state
+   immediately afterwards. Act on the comparison result:
+   - With no setting name and `other changes: 0`, continue. Layout, comments
+     or file mode can still differ.
+   - With any other difference, stop before updating and leave the machine
+     pending. The maintainer resolves the drift or takes the private preview.
+     Reconciliation requires a new captured state and drift review.
+   - With an unevaluable version, hand the private preview to the maintainer.
 
-   When the checkout already holds the confirmed commit, the backup and step 4's
-   comparison take the place of the drift check for this file.
-3. Do steps 4 and 5 of [Update the managed checkout](#update-the-managed-checkout). Apply nothing yet.
-4. Run the [masked comparison](../installation/install-command.md#compare-codex-configuration-without-showing-values),
-   with its list narrowed to what the confirmed commits change. If it counts any
-   other change, or a version cannot be evaluated, stop: apply nothing on this
-   machine and hand its private preview to the maintainer.
-5. [Apply and verify the other files](#apply-and-verify-the-other-files), then
-   [compare the backup, apply the Codex config and verify it](#write-the-codex-config).
+   If the checkout already holds the confirmed commit, begin with a new
+   captured state and the post-update comparison instead of a pre-update
+   drift check.
+2. Do steps 4 and 5 of [Update the managed checkout](#update-the-managed-checkout).
+   Before comparing Codex's retained input after the update,
+   set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+   Compare before the next preview.
+   For Claude, the separately guarded status checks cover both sides of the
+   update. A changed input invalidates the earlier review.
+3. Run the masked comparison with the public list narrowed to the confirmed
+   commits. Compare input state again after the preview. Any other counted
+   change or unevaluable version stops the machine before application and
+   hands the private preview to the maintainer.
+4. [Apply and verify the other files](#apply-and-verify-the-other-files),
+   including Claude settings. For each subsequent Codex input comparison and
+   `verify` decision, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+   Recheck the retained input, then use the decision described in the unchanged
+   case. Exit 0 leaves Codex untouched. Exit 1 proceeds to
+   [Write the Codex config](#write-the-codex-config). Other results stop.
 
 ### Write the Codex config
 
-Both Codex cases that write the file use these steps. Codex, and anything else
-that writes `~/.codex/config.toml`, MUST be stopped from the backup until
-verification ends. A Codex-hosted run that would stop itself hands the machine
-over instead.
-
-Back up into a new owner-only directory outside the checkout, without changing
-the shell's umask:
-
-```sh
-codex="$HOME/.codex/config.toml"
-backup=$(mktemp -d "$HOME/.codex-backup.XXXXXXXX") &&
-  printf 'Backup directory: %s\n' "$backup" &&
-  { [ ! -e "$codex" ] || cp -p "$codex" "$backup/config.toml"; }
-echo "backup rc=$?"
-```
-
-On `axpc`, create the directory and read who can access it:
-
-```powershell
-$backup = Join-Path $HOME ('.codex-backup.' + [guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $backup -ErrorAction Stop
-"Backup directory: $backup"
-(Get-Acl -LiteralPath $backup).Access | ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
-```
-
-Stop unless only that user, `SYSTEM` and `Administrators` are listed. Then copy
-the file and save its ACL, with the printed path in place of `BACKUP_DIRECTORY`:
-
-```powershell
-$codex = Join-Path $HOME '.codex/config.toml'
-$backup = 'BACKUP_DIRECTORY'
-try {
-    if (Test-Path -LiteralPath $codex) {
-        Copy-Item -LiteralPath $codex -Destination (Join-Path $backup 'config.toml') -ErrorAction Stop
-        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl |
-            Set-Content -LiteralPath (Join-Path $backup 'acl.sddl') -ErrorAction Stop
-    }
-    'backup done'
-} catch { 'backup failed: stop' }
-```
-
-Just before applying, compare the file with the backup, and apply it only when
-they are byte-identical. Write the printed path in place of `BACKUP_DIRECTORY`:
-
-```sh
-codex="$HOME/.codex/config.toml"
-backup='BACKUP_DIRECTORY'
-if { [ ! -e "$codex" ] && [ ! -e "$backup/config.toml" ]; } || cmp -s "$backup/config.toml" "$codex"; then
-  chezmoi apply --no-tty --recursive=false "$codex" </dev/null >/dev/null 2>&1
-  echo "apply rc=$?"
-else
-  echo 'changed since the backup: stop'
-fi
-```
-
-On `axpc`:
-
-```powershell
-$codex = Join-Path $HOME '.codex/config.toml'
-$copy = Join-Path 'BACKUP_DIRECTORY' 'config.toml'
-try {
-    $same = if (Test-Path -LiteralPath $codex) {
-        (Get-FileHash -Algorithm SHA256 -LiteralPath $codex -ErrorAction Stop).Hash -ceq
-            (Get-FileHash -Algorithm SHA256 -LiteralPath $copy -ErrorAction Stop).Hash
-    } else { -not (Test-Path -LiteralPath $copy) }
-    if ($same) {
-        $null | chezmoi apply --no-tty --recursive=false $codex *> $null
-        "apply rc=$LASTEXITCODE"
-    } else { 'changed since the backup: stop' }
-} catch { 'comparison failed: stop' }
-```
-
-Then verify the file and check its access. `verify` MUST exit 0, and on a Mac
-`stat` MUST print `600`:
-
-```sh
-chezmoi verify "$HOME/.codex/config.toml" </dev/null >/dev/null 2>&1; echo "verify rc=$?"
-stat -f '%Lp' "$HOME/.codex/config.toml"
-```
-
-On `axpc`, the ACL MUST equal the saved one. When there was no file before, only
-the user, `SYSTEM` and `Administrators` may be listed:
-
-```powershell
-$codex = Join-Path $HOME '.codex/config.toml'
-$null | chezmoi verify $codex *> $null
-"verify rc=$LASTEXITCODE"
-try {
-    $savedPath = Join-Path 'BACKUP_DIRECTORY' 'acl.sddl'
-    if (-not (Test-Path -LiteralPath $savedPath)) {
-        'new file, readable by:'
-        (Get-Acl -LiteralPath $codex -ErrorAction Stop).Access | ForEach-Object { "$($_.IdentityReference)" } | Sort-Object -Unique
-        return
-    }
-    $saved = Get-Content -Raw -LiteralPath $savedPath -ErrorAction Stop
-    if ((Get-Acl -LiteralPath $codex -ErrorAction Stop).Sddl -ceq $saved.Trim()) { 'ACL unchanged' } else { 'ACL changed: stop' }
-} catch { 'ACL not verified: stop' }
-```
-
-On success, keep the backup, report its directory and tell the maintainer that
-Codex can start again; the maintainer removes the backup once they accept the
-result. If the apply, the verification or the access check fails, keep the
-machine `pending`, ask the maintainer to keep Codex stopped and do not apply
-again. [Recovering from the backup](../installation/install-command.md#verify-before-resuming-writers)
-is the maintainer's.
+Before writing Codex, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+`$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows.
+Compare its live state with the retained
+review state. Follow [Apply and verify a settings file](#apply-and-verify-a-settings-file).
+After its backup and rendering step, repeat the masked comparison and the
+input-state check before proceeding to apply. Both the approved masked result
+and the retained reviewed input must still match. Reuse that backup and
+expected output for the write and verification.
 
 ### Resume after a stop
 
-A run that was interrupted after updating a checkout continues from there,
-without starting over, under the recorded [confirmation](#confirm-before-applying).
-A machine that waits for the maintainer continues only after they decide. When an
-apply, its verification or its access check failed, never apply again without
-their decision.
+Resume under the recorded [confirmation](#confirm-before-applying), preserving
+completed work. An actual apply, saved-output, access or final-check failure
+requires the maintainer's recovery decision before continuing, even if a later
+comparison matches. Before any new preview, write or completion decision,
+reconcile every settings write recorded as started.
 
-A switch of the global skills also follows [Resume an interrupted
-switch](./ai-agents/install-skills.md#resume-an-interrupted-switch). A lockfile
-that its check accepts does not stop step 4 below.
+For each started write without recorded success for the original saved-output
+and native-access checks, compare the current file with that write's original
+expected output and access evidence. A fresh render, `verify` alone or a new
+snapshot cannot supply the missing checks. Record success only when the
+original checks can still be established. If evidence is missing, a comparison
+fails or the result remains unknown, keep the machine pending and request the
+maintainer's private recovery decision. Do not reapply or declare the machine
+complete. Retain earlier copies for recovery.
 
-Run state holds the commit before the update, which is `MACHINE_COMMIT` when
-deciding the Codex case, and that the drift check passed. Then:
+A skill switch also follows [Resume an interrupted switch](./ai-agents/install-skills.md#resume-an-interrupted-switch).
+Its accepted partial lockfile does not waive settings reconciliation.
 
-1. Check that the checkout is still clean on `main` at the confirmed commit.
-2. Run `chezmoi init` if step 4 of [Update the managed
-   checkout](#update-the-managed-checkout) calls for it and it has not run.
-3. In the changed Codex case, ask again that Codex is stopped and take a new
-   backup. It and the masked comparison take the place of the drift check for the
-   Codex config.
-4. Repeat step 5 of [Update the managed checkout](#update-the-managed-checkout).
-   Its stops apply unchanged.
-5. Continue with the machine's Codex case after its update.
+Recover the actual recorded pre-update `MACHINE_COMMIT`, the confirmed commit
+and the listed intervening commits before choosing the Codex case. Use that
+original range even when the checkout is now updated. If the update has not
+started, verify the original commit against the confirmed checkout instead.
+If the range cannot be established, stop and hand the machine to the
+maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout)
+when it is already updated. State the unknown range and withhold agent apply
+and skill-switch rollback commands.
+
+Once prior writes are reconciled, inspect the checkout's current branch,
+status and commit. If the update has not happened, return to the first
+unfinished step of [Update the managed checkout](#update-the-managed-checkout),
+with fresh checks and any renewed confirmation its rules require. Do not
+require the confirmed commit to be checked out before that update. If the
+checkout already holds it, finish outstanding initialization and repeat step 5,
+including the Claude pre-update-evidence stop. For settings still to be
+written, capture a new review and any consent it requires, then prepare new
+comparison evidence. Continue at the first unfinished operation in the
+machine's Codex case.
 
 ### Release the mise trust and versions a run recorded
 
@@ -831,10 +1001,11 @@ must act:
 
 - the maintainer declined it in the [confirmation](#confirm-before-applying);
 - the Codex config needs a private preview;
+- the checkout is already updated and its actual pre-update `MACHINE_COMMIT`
+  is unknown;
 - `chezmoi init` has a new prompt;
 - the confirmed commits make a change that an
   [apply by path skips](#apply-and-verify-the-other-files);
-- a Codex-hosted run would have to stop itself;
 - the run's session is in a second clone or is a cloud session, which hands over
   every affected machine;
 - the confirmation left out a skill effect that the machine needs.
@@ -850,8 +1021,9 @@ update, and give only the [steps for an updated checkout](#hand-off-an-updated-c
 
 Include the [mandatory entry checks](#mandatory-entry-checks) and the
 [private Codex preflight](../installation/install-command.md#privately-preview-codex-configuration)
-with every handoff, covering backup, paused writers, full private preview,
-immediate presence/content comparison, recovery and sanitized reporting. A person
+with every handoff, together with the [common settings precautions](../installation/install-command.md#apply-settings-while-clients-are-running)
+for both files. Cover private backups, full preview, immediate input and output
+comparisons, native access, recovery and sanitized reporting. A person
 applying by hand reads the whole diff, including the Codex config, in a private
 terminal outside agent logs. Every handoff also gives the comparison and [switch
 of the global skills](#hand-off-a-switch-of-the-global-skills), which ends in the
@@ -861,9 +1033,8 @@ installing and removing skills and replacing the lockfile.
 Require the maintainer to run one command at a time and check its output and
 immediate exit status after each: `$?` in Bash, `$LASTEXITCODE` for native
 PowerShell commands and `$?` for PowerShell cmdlets. Do not hand over whole
-blocks to paste. The maintainer pauses writers, backs up and
-[snapshots and previews](../installation/install-command.md#snapshot-and-preview),
-then checks the checkout:
+blocks to paste. The maintainer checks the checkout and reads the diff in
+private. This inspection alone needs no recovery backup:
 
 ```sh
 chezmoi git -- status -sb
@@ -878,11 +1049,14 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. With writers still paused, note
+there says. On `axmb`, when this apply first places the `pm` command, do
+[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+too. Note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
-global skills has to [go back](./ai-agents/install-skills.md#go-back). Then pull and
-[snapshot and preview](../installation/install-command.md#snapshot-and-preview)
-again. In Bash:
+global skills has to [go back](./ai-agents/install-skills.md#go-back). After
+the pull, before the final `chezmoi diff` below, [prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing).
+Back up, render and save each file's variables before starting the next.
+In Bash:
 
 ```bash
 chezmoi git -- rev-parse HEAD
@@ -908,20 +1082,26 @@ The `diff` of the two lists exits 1 when targets were added or removed, and
 unless the diff shows only changes the merged pull request explains and the Codex
 config difference already accepted. If the merge
 changed `config/.chezmoi.toml.tmpl`, run `chezmoi init` first, answering a new
-prompt, and re-check the diff. Then
+prompt, and repeat the snapshot, render and preview with the new configuration. Then
 [compare the destination immediately before apply](../installation/install-command.md#compare-immediately-before-apply)
 and run the single apply, or [the switch](#hand-off-a-switch-of-the-global-skills)
-in its place:
+in its place.
 
 ```sh
 chezmoi apply
+```
+
+Immediately [compare both settings files with their saved expected output and
+check native access](../installation/install-command.md#verify-immediately-after-apply).
+Stop on failure before these final checks.
+
+```sh
 chezmoi verify
 chezmoi diff
 jq empty "$HOME/.claude/settings.json"
 ```
 
-`verify` MUST succeed and the final diff MUST be empty. Complete
-[native access checks before resuming writers](../installation/install-command.md#verify-before-resuming-writers).
+`verify` MUST succeed and the final diff MUST be empty.
 No machine is applied and verified until these checks finish. On Windows, add the
 native checks the change needs, for example SSH ACLs with `Get-Acl` and
 `ssh.exe -G <host>`, or a new Claude session for hook changes. Do not infer
@@ -931,10 +1111,12 @@ render.
 #### Hand off an updated checkout
 
 The checkout already holds the confirmed commit, so there is nothing to pull and
-the diff is not empty. When no drift check passed before the update, the diff can
-also show edits made at home. With writers paused, a backup taken
-and a [snapshot and preview](../installation/install-command.md#snapshot-and-preview)
-made:
+the diff is not empty. State whether the actual pre-update `MACHINE_COMMIT`
+is known. An unknown range is a handoff reason, not a value to guess. The
+maintainer privately reviews and accepts all unapplied changes. When no drift check passed before the update, the diff can
+also show edits made at home. [Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
+saving each set of variables before starting the next. Then review the private
+[snapshot and preview](../installation/install-command.md#snapshot-and-preview):
 
 ```sh
 chezmoi git -- status -sb
@@ -947,8 +1129,12 @@ maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
-Then run `chezmoi init` if the run left it to do, continue at the
-comparison immediately before apply, and finish with the single apply, or [the
+On `axmb`, when this apply first places the `pm` command, do
+[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+now too.
+If the run left `chezmoi init` to do, run it and repeat the snapshot, render
+and preview. Continue at the comparison immediately before apply and finish
+with the single apply, or [the
 switch](#hand-off-a-switch-of-the-global-skills) in its place, and the checks
 above.
 
@@ -958,30 +1144,37 @@ After the preview, the maintainer [defines the switch's
 commands](./ai-agents/install-skills.md#define-the-commands) in the same shell and
 runs the comparison. When it lists a skill to install or remove, they replace the
 single apply with [steps 2 to 6 of the
-switch](./ai-agents/install-skills.md#run-the-switch), keeping writers paused as
-the handoff requires and comparing the destination immediately before the apply in
-step 3. When only the lockfile's bytes differ, they run step 5 and then the
+switch](./ai-agents/install-skills.md#run-the-switch), applying the common settings
+checks immediately before and after every write in that switch, including any
+additional full apply and a resumed step. When only the lockfile's bytes differ, they run step 5 and then the
 single apply. When the skills match, they run the single apply.
 When the run had already updated the checkout, the handoff names the commit it
 held before as `MACHINE_COMMIT`, which [going
-back](./ai-agents/install-skills.md#go-back) needs.
+back](./ai-agents/install-skills.md#go-back) needs. If that commit is unknown,
+provide only the read-only comparison and report the missing rollback basis.
+Do not start the switch or supply its rollback commands until the maintainer
+resolves that basis.
 
 ### Record each machine's status
 
 Before recording a post-integration status, MUST complete the
 [mandatory entry checks](#mandatory-entry-checks).
 
+Before declaring a machine applied and verified, reconcile all started
+settings writes under [Resume after a stop](#resume-after-a-stop). Missing
+checks cannot be replaced by a fresh render or a completed skill switch.
 Record the outcome per machine in an append-only run-state comment on the
-tracking issue, using one of these four statuses:
+tracking issue, using one of the following four statuses:
 
 - `applied and verified`, with the date and the outcome that allowed it, when the
   run applied the machine or the maintainer reported it. A Codex config that the
-  maintainer chose to leave as it is, or that Codex wrote itself and that still
+  maintainer chose to leave as it is, or that changed independently and still
   verifies, is recorded with it;
 - `not affected`, with the reason;
 - `handed to the maintainer`, with the commands listed for it, when the
   maintainer declined it or a person must act: a private Codex preview, a new
-  `chezmoi init` prompt, a change that an apply by path skips, a Codex-hosted run, a second clone or a cloud session;
+  `chezmoi init` prompt, an unknown pre-update commit on an updated checkout,
+  a change that an apply by path skips, a second clone or a cloud session;
 - `pending`, when the question is unanswered, the machine is unreachable or a
   stop waits for the maintainer's decision, including on a remaining Codex
   difference. Before the maintainer reports integration, every affected machine
