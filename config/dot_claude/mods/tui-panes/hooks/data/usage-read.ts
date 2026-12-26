@@ -139,19 +139,41 @@ export async function readUsage($: EngineInterface): Promise<void> {
   await checkBudget($)
 }
 
+function windowsRoot(value: string | undefined): string | undefined {
+  if (value === undefined || !/^[a-z]:[\\/]/i.test(value)) return undefined
+  if (/[<>:"|?*\x00-\x1f\x7f]/.test(value.slice(2))) return undefined
+  const parts = value.slice(3).split(/[\\/]/)
+  if (parts.some(part => /[. ]$/.test(part))) return undefined
+  return value.replaceAll('/', '\\').replace(/\\+$/, '')
+}
+
 // display reads can replay limits; only a new model response supplies observedAt.
 export async function observeQuota($: EngineInterface, observedAt: number): Promise<void> {
   try {
     const usage = await $.session.usage()
     const { accountId, organizationId } = await $.session.identity()
-    const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-    if (accountId === undefined || home === undefined) return
+    if (accountId === undefined) return
+    const { platform } = await $.session.info()
+    let node = 'node'
+    let script: string
+    if (platform === 'windows') {
+      const local = windowsRoot(await $.env.get('LOCALAPPDATA'))
+      const home = windowsRoot(await $.env.get('USERPROFILE'))
+      if (local === undefined || home === undefined) return
+      // an executable in the session's repository must never satisfy this lookup.
+      node = `${local}\\mise\\installs\\node\\latest\\node.exe`
+      script = `${home}\\.agents\\bin\\agent-quota.mjs`
+    } else {
+      const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+      if (home === undefined) return
+      script = `${home}/.agents/bin/agent-quota.mjs`
+    }
     const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
       kind,
       percentUsed,
       resetsAt,
     }))
-    await $.process.run(['node', `${home}/.agents/bin/agent-quota.mjs`, 'observe-claude'], {
+    await $.process.run([node, script, 'observe-claude'], {
       stdin: JSON.stringify({ accountId, organizationId, observedAt, limits }),
       timeoutMs: QUOTA_TIMEOUT_MS,
     })

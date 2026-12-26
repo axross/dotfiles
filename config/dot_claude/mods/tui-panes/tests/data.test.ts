@@ -687,9 +687,14 @@ describe('local quota observations', () => {
     expect(runs(self)).toHaveLength(0)
   })
 
-  for (const { platform, env, path } of [
-    { platform: 'macos', env: { HOME: '/home/u' }, path: '/home/u/.agents/bin/agent-quota.mjs' },
-    { platform: 'windows', env: { USERPROFILE: 'C:\\Users\\u' }, path: 'C:\\Users\\u/.agents/bin/agent-quota.mjs' },
+  for (const { platform, env, node, path } of [
+    { platform: 'macos', env: { HOME: '/home/u' }, node: 'node', path: '/home/u/.agents/bin/agent-quota.mjs' },
+    {
+      platform: 'windows',
+      env: { HOME: 'untrusted-home', USERPROFILE: 'C:\\Users\\a user', LOCALAPPDATA: 'C:/Users/a user/AppData/Local/' },
+      node: 'C:\\Users\\a user\\AppData\\Local\\mise\\installs\\node\\latest\\node.exe',
+      path: 'C:\\Users\\a user\\.agents\\bin\\agent-quota.mjs',
+    },
   ] as const) {
     test(`records a fresh ${platform} response with only quota fields on stdin`, async ($, on) => {
       identity(on)
@@ -705,13 +710,38 @@ describe('local quota observations', () => {
       await self.clock.settle()
       expect(observations()).toHaveLength(1)
       expect(observations()[0]).toEqual({
-        argv: ['node', path, 'observe-claude'],
+        argv: [node, path, 'observe-claude'],
         init: {
           stdin: JSON.stringify({ accountId: ACCOUNT, observedAt: START + 16 * 60_000, limits }),
           timeoutMs: 10_000,
         },
       })
     })
+  }
+
+  for (const root of ['LOCALAPPDATA', 'USERPROFILE']) {
+    for (const [label, value] of [
+      ['missing', undefined], ['empty', ''], ['relative', 'repo'], ['drive-relative', 'C:repo'],
+      ['rooted without drive', '\\repo'], ['parent traversal', 'C:\\Users\\..\\repo'],
+      ['normalized traversal', 'C:\\Users\\.. \\repo'],
+      ['UNC', '\\\\server\\share'], ['invalid characters', 'C:\\Users\\u:repo'],
+    ] as const) {
+      test(`does not record on Windows with ${label} ${root}`, async ($, on) => {
+        identity(on)
+        response(on)
+        const env: Record<string, string> = {
+          HOME: '/fallback', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', USERPROFILE: 'C:\\Users\\u',
+        }
+        if (value === undefined) delete env[root]
+        else env[root] = value
+        const self = host(on, { platform: 'windows', env })
+        self.usage.rateLimits = limits
+        await start($, self)
+        await step($)
+        await self.clock.settle()
+        expect(self.runs.filter(run => run.argv[2] === 'observe-claude')).toHaveLength(0)
+      })
+    }
   }
 
   test('refreshes unchanged limits only after another new response', async ($, on) => {
