@@ -622,8 +622,9 @@ at the last merge and includes waiting.
   `Review of <commit>` heading or with "No issues" or "No findings", or states a
   number of important findings and nits near its start. For
   `chatgpt-codex-connector`, it starts with `Codex Review`, with a
-  `Review result`, `outcome` or `finding` heading, with "No findings", or with
-  such a number. Its summary comment, which it edits in place, is no round.
+  `Review result`, `outcome` or `finding` heading, with "No issues" or "No
+  findings", or with such a number. Its summary comment, which it edits in
+  place, is no round.
 - Inline comments that a review account left in reviews without a text, when at
   least one of them is new and not a reply: one round for each account, commit
   and run. The review accounts are these two, `github-actions`, which counts as
