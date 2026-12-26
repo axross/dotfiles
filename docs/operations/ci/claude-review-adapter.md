@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Claude CI review adapter"
-description: "Trusted request and merge-target checks, the prepared diffs, runner choice, subagents and models, tools, credential exposure, usage records and local verification for the Claude CI workflow."
+description: "Trusted request and merge-target checks, the prepared diffs, runner choice, subagents and models, tools, the reviewer's gh, credential exposure, usage records and local verification for the Claude CI workflow."
 ---
 
 # Claude CI review adapter
@@ -12,13 +12,16 @@ App. A round counts only when its source and published result meet the
 [post-push review policy](../../governance/post-push-review.md#claude-ci-review).
 This page owns the workflow contract in this repository.
 
-The workflow holds no value of this repository, so that another repository can
-copy it as it is. It includes the two system prompts that say how the reviewer
-and its subagents work.
+The workflow and its local action,
+[`reviewer-gh`](../../../.github/actions/reviewer-gh/action.yaml), hold no value
+of this repository, so that another repository can copy the two as they are. The
+workflow includes the two system prompts that say how the reviewer and its
+subagents work.
 
 Use [request checks](#workflow-request-and-identity-checks) to diagnose admission,
 [the prepared diffs](#prepared-diffs) for what the job prepares,
 [subagents and models](#subagents-and-models) for who does a round's work,
+[the reviewer's `gh`](#the-reviewers-gh) for how its `gh` calls run,
 [the system prompts](#what-the-reviewer-is-told) for the assignment,
 [usage records](#usage-records) for what a round reports, and
 [local checks](#checking-the-workflow) before changing the workflow. The
@@ -43,6 +46,11 @@ it links. The trials ran on 2026-12-24 with Claude Code 2.1.358 and on
 Action's versions, 0.3.337 and Claude Code 2.1.345, showed a subagent receiving
 its prompt when the flag is passed as an extra argument, and the main session
 not receiving it.
+
+No live round with [the reviewer's `gh`](#the-reviewers-gh) is recorded here. Its
+trials on 2026-12-26 used dummy tokens and no model, and ran neither the Claude
+Action nor its inline comment server: on macOS with Claude Code 2.1.345 and
+2.1.358, and, in an earlier form, on a GitHub-hosted runner with 2.1.345.
 
 ## Workflow request and identity checks
 
@@ -248,10 +256,12 @@ For a missing, failed or incomplete round, diagnose these layers in order.
    command with the fixed assignment.
 8. Check the [read counts](#prepared-diffs). Failed calls with no
    successful one mean that `Read` did not open that diff.
-9. Check the final source audit and
-   [publication logs](#inspect-publication-logs-for-every-round), then correlate
-   every page of review and conversation comments with the round. A cancelled
-   or failed job leaves review unmet even when some comments appeared.
+9. Check the job's last steps for a failure of
+   [the reviewer's `gh`](#when-the-reviewers-gh-fails-the-job).
+10. Check the final source audit and
+    [publication logs](#inspect-publication-logs-for-every-round), then correlate
+    every page of review and conversation comments with the round. A cancelled
+    or failed job leaves review unmet even when some comments appeared.
 
 Keep `show_full_output` and `ACTIONS_STEP_DEBUG` disabled. Detailed messages and
 tool results can expose credentials in this public repository's logs. Correct
@@ -359,7 +369,8 @@ override conflicting plugin instructions with
 [subagent](#subagents-and-models) ends before the round's result, and only the
 main session is told to post.
 
-The intended shell set is `gh pr view`, `gh pr diff` and `gh pr comment`.
+The intended shell set is `gh pr view`, `gh pr diff` and `gh pr comment`, which
+[the reviewer's `gh`](#the-reviewers-gh) runs.
 The allowlist also names `Read`, `Grep`, `Glob`, `Task`, `Agent` and the
 inline-comment tool. Subagents work under the same tool rules. With the
 [agent definitions](#the-review-settings-file) here, they get no tool that the
@@ -374,13 +385,16 @@ cannot be read.
 Explicit denials cover Git, file editing, web tools,
 [forked subagents](#subagents-and-models), the plugin's extra `gh` commands,
 reads of `.git` and `/proc`, comment file bodies or attachments, editing or
-deleting the last comment, and `gh pr` with `--web`.
+deleting the last comment, `gh pr` with `--web`, and `ps`, `pgrep`, `du` and
+`tree`, which no recorded review used.
 The workflow explicitly selects `--permission-mode default`.
 Without that flag, the Action can select auto mode for this configuration.
 
 These tool patterns and the system prompts constrain behavior. They do not
-reduce the App token's scope or bind `gh pr comment` mechanically to one PR.
-No tool rule stops a subagent from posting. Only its prompt does.
+reduce the App token's scope. The helper binds `gh pr comment` to the reviewed
+PR, and [the inline comment server](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/mcp/github-inline-comment-server.ts)
+takes its PR from the Action. No rule stops a subagent from posting there. Only
+its prompt does.
 Claude Code's [permission rules](https://code.claude.com/docs/en/permissions#read-only-commands)
 can also permit built-in read-only shell commands, and an alternate executable
 spelling can escape a command pattern. Do not infer a complete
@@ -391,8 +405,9 @@ security boundary from the allowlist or denylist.
 The Action loads settings from `user`, `project` and `local` unless overridden,
 as [its SDK options](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/base-action/src/parse-sdk-options.ts)
 show. Project settings, hooks, skills and agent definitions therefore come from
-the verified target. The workflow writes no extra review settings file. Changes
-that widen trusted settings, agent definitions or command permissions reopen the
+the verified target. The workflow adds one settings file with `--settings`, which
+[the reviewer's `gh`](#the-reviewers-gh) writes. Changes that widen trusted
+settings, agent definitions or command permissions reopen the
 [credential arrangement](../../governance/skill-exceptions/claude-ci-credentials.md).
 
 A definition in `.claude/agents/` can be started as a subagent. Its
@@ -400,6 +415,113 @@ A definition in `.claude/agents/` can be started as a subagent. Its
 can apply although the main session runs in `default`. Claude Code skips its
 inline `mcpServers` until the folder is trusted, which no step of this workflow
 does, as that documentation read on 2026-12-24. No definition here sets either.
+
+## The reviewer's `gh`
+
+The reviewer's `gh` runs outside its shell, so that no shell command of the main
+session or a subagent finds the App token in its environment. The step before
+Claude runs the local action
+[`reviewer-gh`](../../../.github/actions/reviewer-gh/action.yaml), which has no
+dependencies and runs with the runner's Node.js:
+
+| File in `.github/actions/reviewer-gh/` | Purpose |
+| --- | --- |
+| `action.yaml` | Inputs, the output and the two entry points |
+| `setup.mjs` | Writes the settings file and the `gh` command into a new folder under `runner.temp` |
+| `helper.mjs` | The start hook, and the background process that checks and runs the calls |
+| `client.mjs` | What `gh` starts in the reviewer's shell |
+| `finish.mjs` | Runs by itself at the end of the job: logs, checks and cleans up |
+
+It is a JavaScript action, because only such an action runs a step of its own at
+the end of a job. A composite action would need a second step in the workflow,
+and Node.js on the runner.
+
+Claude Code receives the settings file with `--settings`. The file holds these:
+
+- A `SessionStart` hook.
+- `disableAllHooks: false`, so that the checkout cannot turn the hook off.
+- `sandbox.credentials.envVars` entries that deny `GH_TOKEN` and `GITHUB_TOKEN`
+  to isolated commands.
+
+The hook takes these steps and records a failure of any:
+
+1. Write to the shell's environment file the lines that remove both variables
+   and put the action's `gh` first on `PATH`.
+2. Set the URL of `origin` to one without a credential.
+3. Start the background process, which receives the App token through a pipe,
+   and give the shell its port.
+
+The hook runs again after a compaction, as the
+[hooks documentation](https://code.claude.com/docs/en/hooks) read on 2026-12-26.
+The end of the job stops every process that it started.
+
+The background process listens on a local port. It checks the arguments of each
+call, runs the runner's `gh` with its own environment and returns the output and
+exit code. The client sends only the arguments, so the caller's environment does
+not change what that `gh` does, and the only `GH_` variable that it gets is the
+`GH_TOKEN` of the hook. The client applies a `--jq` filter itself with `jq`,
+where there is no token.
+
+These calls are accepted:
+
+| Call | Accepted |
+| --- | --- |
+| `gh pr view` | One pull request by number or github.com URL, `--comments`, `--json`, `--jq`, `--template`, `--repo` |
+| `gh pr diff` | One pull request, `--name-only`, `--patch`, `--color`, `--exclude`, `--repo` |
+| `gh pr comment` | The reviewed pull request only, with `--body`, and `--repo` for this repository |
+
+The short forms of these options work one at a time, and `--help` works alone. A
+refusal says what is available, so that the reviewer can go on. A review that
+needs another option of `gh` shows a refused call, and the option then needs to
+be added to `helper.mjs`.
+
+The output differs from that of `gh` itself in these ways:
+
+- `jq` formats some `--jq` results differently: long decimals are not rounded,
+  and keys of new objects keep their order.
+- The output of a call arrives when it is complete.
+
+The Action restores `.git/config` after the session, because the hook changed it,
+and [logs this warning](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/github/operations/session-guard.ts):
+
+```text
+The session changed files that later steps trust, so they were restored: .git/config
+```
+
+It is expected. A warning that names another file is a reason to look.
+
+The token still exists in the Claude process, the inline comment server and the
+background process. On a GitHub-hosted runner the isolation of commands hides
+these processes. On a self-hosted runner only Claude Code's permission rules do.
+The background process also answers any process on the runner that reaches its
+port, within the accepted calls.
+
+### When the reviewer's `gh` fails the job
+
+At the end of the job, the step `Post Prepare the reviewer's gh` logs the counts
+of the calls by command and result, stops the background process and deletes the
+folder:
+
+```text
+gh calls of the review: { 'view done': 3, 'diff done': 1, 'comment done': 1 }
+```
+
+It then fails the job in each of these cases, so that a setup that does not work
+is noticed:
+
+| Error says | Meaning |
+| --- | --- |
+| `the start hook failed` | A step of the hook failed. |
+| `the shell had a token` | A `gh` call found `GH_TOKEN` or `GITHUB_TOKEN` in its environment. |
+| `no gh call went through the helper` | No call was done. The settings or the hook did not take effect, every call was refused or failed, or Claude did not get that far. |
+
+The review is posted by then, but a failed job does not count as a round. To
+recover, check the Claude step first and then the counts, and correct the cause
+before another request. When the cause is in the workflow or the action, a round
+for the pull request that corrects it still runs the default branch's version and
+fails in the same way, so the maintainer selects the
+[subagent review](../../governance/post-push-review.md#the-post-push-review) for
+it.
 
 ## What the reviewer is told
 
@@ -481,18 +603,21 @@ The following exposure was read from
 [Git setup](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/github/operations/git-config.ts)
 and [Action steps](https://github.com/anthropics/claude-code-action/blob/bbf0250c9672175517039bce8e01e0ec1dfc7b23/action.yml).
 
-- The reviewer inherits the App token as `GH_TOKEN` and `GITHUB_TOKEN`.
-  Its subagents have the same tools and the same tokens in reach.
+- Claude Code receives the App token as `GH_TOKEN` and `GITHUB_TOKEN`.
+  [The reviewer's `gh`](#the-reviewers-gh) removes both from the shell of the main
+  session and its subagents and passes the token to its background process.
   The Action also holds the OAuth credential, job token and runtime tokens.
 - On a GitHub-hosted runner the job enables `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`
   and installs `bubblewrap` and `socat` before Claude. This reduces secret
-  exposure in shell subprocesses while leaving GitHub tokens available to `gh`,
-  as the
+  exposure in shell subprocesses. It leaves the GitHub tokens, which the
+  reviewer's `gh` removes, as the
   [environment scrub documentation](https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes)
   describes. It does not prove that other process environments or token copies
   are unreadable.
 - Checkout sets `persist-credentials: false`. With this workflow's inputs,
-  the Action's Git setup places the App token in the origin remote URL.
+  the Action's Git setup places the App token in the origin remote URL. The start
+  hook takes it out before the reviewer works, and the Action puts it back after
+  the session.
   The credential-helper path for allowed non-write users or bots is unused.
 - The inline-comment server receives the App token, including through its MCP
   configuration. The token can exist in process arguments and environments.
@@ -501,10 +626,13 @@ and [Action steps](https://github.com/anthropics/claude-code-action/blob/bbf0250
   At the locked commit it passes `APP_TOKEN` through the environment and
   uses `curl -q` to skip user curl configuration. Failure is tolerated, so the
   token can remain valid until expiry. The job does not revoke the OAuth token.
+  The background process of the reviewer's `gh` keeps the App token until the end
+  of the job.
 
-The prompts confine writes to this PR and keep subagents from writing, but the
-App credential can authorize other PR and issue writes. A leaked wider token can
-also threaten code and workflows. The [credential exception](../../governance/skill-exceptions/claude-ci-credentials.md)
+The prompts confine writes to this PR and keep subagents from writing, and the
+reviewer's `gh` writes nowhere else, but the App credential can authorize other
+PR and issue writes. A leaked wider token can also threaten code and workflows.
+The [credential exception](../../governance/skill-exceptions/claude-ci-credentials.md)
 records the accepted residual risk and reassessment conditions. Repository
 protection and the interaction limit are recorded in [Secrets](./secrets.md).
 
@@ -526,7 +654,9 @@ point now, `gh actions-lock --no-narrow` locks a newly added action, and
 `gh actions-lock --no-fix` checks the result. `--no-narrow` keeps the major tags.
 Application Security's
 [CI Action identity rules](../../../.agents/skills/application-security/references/supply-chain.md#ci-action-identity-and-exposure)
-cover the choice of tags. The marketplace separately locates
+cover the choice of tags. The local `reviewer-gh` action comes from the
+checkout, so the lockfile has no entry for it, and `gh actions-lock --no-fix`
+notes that it cannot follow it. The marketplace separately locates
 `anthropics/claude-plugins-official`, `plugins/code-review`, on `main`, so plugin
 prompts and permissions can change without an Action update.
 
@@ -549,10 +679,15 @@ Recheck also what the steps around the Action depend on:
   [the model](#subagents-and-models)
 - That it still passes `--append-subagent-system-prompt` and the step's
   environment to Claude Code, and still stops at the first result
+- For [the reviewer's `gh`](#the-reviewers-gh), that it still passes `--settings`
+  to Claude Code, gives Claude the App token as `GH_TOKEN`, needs the credential
+  in the checkout's Git config only before Claude starts, and restores that
+  config with the warning quoted there
 
 ## Checking the workflow
 
-The repository has no test of the workflow. Before a change to it is pushed:
+The repository has no test of the workflow or of its local action. Before a
+change to either is pushed:
 
 1. Run actionlint on the workflow, with ShellCheck installed so that it also
    checks the scripts of the steps.
@@ -562,6 +697,24 @@ The repository has no test of the workflow. Before a change to it is pushed:
 3. Run a changed step's script on its own with synthetic input, in a scratch
    directory and with no real token. For the usage step, send to a local receiver
    and compare the tokens and cost with the round's totals.
+
+A change to [the reviewer's `gh`](#the-reviewers-gh) also needs a run of its
+files in a scratch directory, with dummy tokens and a script in place of `gh`,
+first on `PATH`:
+
+1. Run `node --check` on each script.
+2. Run `setup.mjs` with `RUNNER_TEMP`, `GITHUB_STATE`, `GITHUB_OUTPUT`,
+   `INPUT_REPOSITORY` and `INPUT_PULL-REQUEST` set as a runner sets them.
+3. Run a Claude Code session with the settings file that `setup.mjs` named, the
+   workflow's tool rules, dummy `GH_TOKEN` and `GITHUB_TOKEN`, and a Git
+   repository whose `origin` URL holds a dummy credential. A scripted stand-in
+   for the Messages API can play the tool calls, so that no model runs.
+4. Check that an accepted call of the main session and of a subagent reaches the
+   stand-in `gh` with the token, that other calls are refused, that no file of
+   the action holds the token and that `origin` holds no credential.
+5. Run `finish.mjs` with `STATE_folder` set to the folder that `setup.mjs` saved.
+   It fails when no call was done, when the shell had a token and when the hook
+   failed, and passes with one done call.
 
 Inspect the argument quoting as well. The Action splits `claude_args` like a
 shell. Preserve quoted values and keep shell expansion or
