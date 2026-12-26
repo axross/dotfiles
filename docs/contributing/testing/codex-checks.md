@@ -140,24 +140,52 @@ limit to report. Run these checks:
    not gate the rejection apply on preview success. Stop if the path listing,
    rejection or byte-preservation assertions fail. Do not capture real errors.
 
-6. Exercise the [private preview procedure](../../installation/install-command.md#privately-preview-codex-configuration)
-   in scratch with a synthetic MCP environment marker. Complete each phase in
-   the documented order:
+6. Exercise the [common live-settings procedure](../../installation/install-command.md#apply-settings-while-clients-are-running)
+   and [private Codex preview](../../installation/install-command.md#privately-preview-codex-configuration)
+   in scratch with a synthetic MCP environment marker. Repeat the applicable
+   comparisons for synthetic Claude settings JSON with its expected mode.
+   Complete each phase in the documented order:
 
-   - Save a private backup and preview snapshot.
+   - Save private input bytes, native access and expected output. Confirm that
+     the backup and comparison copies have no unexpected readers.
    - Capture raw output only inside the private scratch directory.
    - Remove an approval after preview; confirm the immediate byte comparison
      fails and apply is withheld.
    - Take a new snapshot and repeat preview.
    - Compare immediately before applying once; confirm the approval stays absent.
-   - Verify before resuming simulated writers.
+   - Compare the result with the saved expected output immediately, then
+     verify native access and the final rendered state.
+   - Simulate a save after the write. Require the saved-output comparison to
+     reject it even if a new Codex render and `verify` accept the altered state.
+   - Simulate an access-only change and require the input or output access
+     check to reject it. Leave failed or unknown writes pending, preserving
+     the input, expected output and current data without an automatic restore.
+   - On macOS, repeat a targeted write under `umask 077`. Expect both files
+     to have mode `600`. Restore the scratch procedure's `umask 022` afterwards.
    - Confirm the final file retains the marker and sanitized evidence excludes it.
 
    Check both presence transitions and the inspection stop:
 
    - Present-to-absent input requires a new preview.
    - Absent-to-present input requires a new preview.
-   - Unavailable private inspection or exclusive access stops without apply.
+   - Unavailable private inspection, unreadable data, an unsafe backup or an
+     unexpected file type stops without apply.
+   - After preview, broaden access to the backup, remove the expected output
+     or change its bytes. Each case blocks the write even with unchanged input.
+     A failed Windows ACL lookup or an unexpected reader must reveal no identity.
+   - A targeted apply of an unrelated file leaves both settings files alone.
+   - Change the value of a differing Codex preference during a simulated
+     confirmation. Even if the public key names and counts match, the private
+     digest must invalidate the decision.
+   - Interrupt a write before verification. On resume, require the original
+     expected output and access checks even if a fresh render matches.
+     Missing evidence leaves the machine pending.
+   - A full apply or an additional skill-switch apply prepares and checks both
+     files. A resumed write takes a fresh snapshot. Running simulated clients
+     alone never block the procedure.
+
+   The tests detect controlled edits before and after a write. They do not prove
+   atomicity or rule out an undetected save in the final comparison/write gap.
 
 When the template sets or removes another key, check that both copies of the
 [public list](../../installation/install-command.md#compare-codex-configuration-without-showing-values)
