@@ -144,10 +144,14 @@ confirmation. The effect covers, on each confirmed machine:
   modified `config/.chezmoi.toml.tmpl` and added no new prompt to it, by
   following
   [Apply a merged change to each machine](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine)
-- backing up `~/.codex/config.toml` into a private directory under that home,
-  where that procedure calls for it. Applying that file when it differs on its
-  own, without a change from the merge, also needs the maintainer's yes for that
-  file
+- backing up `~/.claude/settings.json` and `~/.codex/config.toml` into private
+  directories under that home when a confirmed application can write them,
+  together with temporary private input, expected-output and access-metadata
+  copies used by that procedure. This grant covers only those two files and takes
+  effect on adoption of this amendment. Restoration and deletion of recovery
+  copies stay with the maintainer. Applying the Codex file when it differs on
+  its own, without a change from the merge, still needs the maintainer's yes
+  for that file
 
 On each machine the run MUST stop where that procedure stops and report it to the
 maintainer. It stops at least:
@@ -329,9 +333,9 @@ instruction:
 - setup, settings, or secret changes to the GitHub repository, organization or
   account, including installing the Claude GitHub App, creating or rotating
   `CLAUDE_CODE_OAUTH_TOKEN`, and enabling branch protection or a ruleset. The
-  exclusion does not cover the managed files and the Codex config backup that
-  the post-merge apply writes on a confirmed machine, which the covered effect
-  above governs
+  exclusion does not cover the managed files and the two settings files' private
+  recovery and comparison copies that the post-merge apply writes on a confirmed
+  machine, which the covered effect above governs
 - applying a change before the merge, or applying to a machine or a commit that
   the maintainer has not confirmed
 - any apply that a stop in the procedure holds back, and `chezmoi apply --force`
