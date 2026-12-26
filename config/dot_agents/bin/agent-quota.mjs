@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, win32 } from 'node:path';
@@ -12,6 +12,8 @@ const LOCK_ATTEMPTS = 20;
 const LOCK_RETRY_MS = 10;
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_CLAUDE_LIMITS = 20;
+const CLAUDE_BINDING_SALT_BYTES = 16;
+const CLAUDE_BINDING_PATTERN = /^[a-f0-9]{32}\.[a-f0-9]{64}$/;
 const EPOCH_MS_THRESHOLD = 1e12; // smaller numeric timestamps use epoch seconds.
 const PROBE_MS = 10_000;
 const COMPARISON_TOLERANCE = 5;
@@ -246,20 +248,55 @@ function claudeLimits(limits, now, normalize = false) {
   return result;
 }
 
+function subscriptionAuth(env) {
+  const credentials = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_FOUNDRY_BASE_URL'];
+  const providers = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+  return !credentials.some(key => typeof env[key] === 'string' && env[key].trim()) &&
+    !providers.some(key => typeof env[key] === 'string' && env[key].trim() && !['0', 'false'].includes(env[key].trim().toLowerCase()));
+}
+
+async function bindingLogin(env, home) {
+  if (!subscriptionAuth(env)) return null;
+  const identity = await claudeIdentity(env, home);
+  if (typeof identity.oauth?.accountUuid !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(identity.oauth.accountUuid) ||
+      typeof identity.oauth.organizationUuid !== 'string' || !identity.oauth.organizationUuid) return null;
+  return identity;
+}
+
+function bindingDigest(salt, { profile, oauth }) {
+  return hash(salt, profile, oauth.accountUuid, oauth.organizationUuid);
+}
+
+export async function beginClaude({ env = process.env, home = homedir() } = {}) {
+  const identity = await bindingLogin(env, home);
+  if (!identity) return null;
+  const salt = randomBytes(CLAUDE_BINDING_SALT_BYTES).toString('hex');
+  return `${salt}.${bindingDigest(salt, identity)}`;
+}
+
+async function boundLogin(binding, env, home) {
+  if (typeof binding !== 'string' || !CLAUDE_BINDING_PATTERN.test(binding)) return null;
+  const identity = await bindingLogin(env, home);
+  if (!identity) return null;
+  const [salt, digest] = binding.split('.');
+  return timingSafeEqual(Buffer.from(digest, 'hex'), Buffer.from(bindingDigest(salt, identity), 'hex')) ? identity : null;
+}
+
 export async function observeClaude(input, { env = process.env, home = homedir(), now, clock = Date.now, state = stateDirectory(env, home) } = {}) {
   const initialNow = now ?? clock();
-  if (!input || typeof input.accountId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.accountId) ||
+  if (!isObject(input) || Object.keys(input).some(key => !['binding', 'observedAt', 'limits'].includes(key)) ||
       !Number.isSafeInteger(input.observedAt) || !fresh(input.observedAt, initialNow)) return false;
-  const { profile, oauth } = await claudeIdentity(env, home);
-  if (oauth?.accountUuid !== input.accountId || typeof oauth.organizationUuid !== 'string' || !oauth.organizationUuid ||
-      (input.organizationId !== undefined && input.organizationId !== oauth.organizationUuid)) return false;
-  const file = join(state, `claude-${hash(profile, input.accountId, oauth.organizationUuid)}.json`);
+  const identity = await boundLogin(input.binding, env, home);
+  if (!identity) return false;
+  const { profile, oauth } = identity;
+  const file = join(state, `claude-${hash(profile, oauth.accountUuid, oauth.organizationUuid)}.json`);
   try {
     return await locked(file, async () => {
+      const previous = await readJson(file);
+      if (!await boundLogin(input.binding, env, home)) return false;
       const lockNow = now ?? clock();
       if (!fresh(input.observedAt, lockNow)) return false;
       const limits = claudeLimits(input.limits, lockNow, true);
-      const previous = await readJson(file);
       if (previous?.version === 1 && Number.isSafeInteger(previous.observedAt) && previous.observedAt <= lockNow && previous.observedAt >= input.observedAt) return false;
       const unsupportedNonweekly = Array.isArray(input.limits) && input.limits.length > 0 && input.limits.every(limit => limit?.kind === 'spend_limit');
       await atomicWrite(file, { version: 1, observedAt: input.observedAt, limits: limits || [], unknown: !limits, unsupportedNonweekly });
@@ -293,6 +330,7 @@ async function claudeUnknown({ profile, oauth, state, now, refreshable = true },
 }
 
 export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
+  if (!subscriptionAuth(env)) return unavailable('claude', 'local subscription auth cannot be established');
   let auth;
   try { auth = await run('claude', ['auth', 'status', '--json'], { env, home }); }
   catch { return unavailable('claude', 'CLI or sign-in unavailable'); }
@@ -559,6 +597,14 @@ export async function main(args = process.argv.slice(2), options = {}) {
   const env = options.env || process.env;
   const home = options.home || homedir();
   const state = options.state || stateDirectory(env, home);
+  if (args.length === 1 && args[0] === 'begin-claude') {
+    try {
+      const binding = await beginClaude({ env, home });
+      if (!binding) return 1;
+      (options.output || (text => process.stdout.write(text)))(`${binding}\n`);
+      return 0;
+    } catch { return 1; }
+  }
   if (args.length === 1 && args[0] === 'observe-claude') {
     let input = '';
     for await (const chunk of options.stdin || process.stdin) {

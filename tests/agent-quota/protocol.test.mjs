@@ -134,3 +134,52 @@ test('actual adapter process exits with inherited descendant pipes on success an
     assert.equal(result.stderr, '');
   }
 });
+
+test('Claude internal commands expose only opaque startup binding and silent observation outcomes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'agent-quota-binding-cli-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const runner = join(directory, 'runner.mjs');
+  const login = join(directory, '.claude.json');
+  const state = join(directory, 'state');
+  const moduleUrl = new URL('../../config/dot_agents/bin/agent-quota.mjs', import.meta.url).href;
+  const accountId = '11111111-1111-4111-8111-111111111111';
+  const orgId = '33333333-3333-4333-8333-333333333333';
+  const marker = 'PRIVATE-CLAUDE-EMAIL-FIXTURE';
+  await writeFile(login, JSON.stringify({ oauthAccount: { accountUuid: accountId, organizationUuid: orgId, emailAddress: marker } }));
+  await writeFile(runner, `
+    import {main} from ${JSON.stringify(moduleUrl)};
+    const env=process.env.QUOTA_ALTERNATE_AUTH?{ANTHROPIC_API_KEY:process.env.QUOTA_ALTERNATE_AUTH}:{};
+    process.exitCode=await main(process.argv.slice(2),{home:${JSON.stringify(directory)},state:${JSON.stringify(state)},env});
+  `);
+  const capture = (command, input = '', env = process.env) => new Promise(resolve => {
+    const child = execFile(process.execPath, [runner, command], { env }, (error, stdout, stderr) => resolve({ code: error?.code || 0, stdout, stderr }));
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+  const start = await capture('begin-claude');
+  assert.equal(start.code, 0);
+  assert.match(start.stdout, /^[a-f0-9]{32}\.[a-f0-9]{64}\n$/);
+  assert.equal(start.stderr, '');
+  const binding = start.stdout.trim();
+  const next = await capture('begin-claude');
+  assert.notEqual(next.stdout, start.stdout);
+  assert.deepEqual(await readdir(state).catch(() => []), []);
+  const observation = { binding, observedAt: Date.now(), limits: [{ kind: 'seven_day', percentUsed: 20, resetsAt: new Date(Date.now() + 86400000).toISOString() }] };
+  const accepted = await capture('observe-claude', JSON.stringify(observation));
+  assert.deepEqual(accepted, { code: 0, stdout: '', stderr: '' });
+  const files = await readdir(state);
+  const saved = await Promise.all(files.map(file => readFile(join(state, file), 'utf8')));
+  for (const sensitive of [accountId, orgId, marker]) assert.ok(!start.stdout.includes(sensitive));
+  for (const sensitive of [binding, binding.split('.')[0], accountId, orgId, marker]) {
+    assert.ok(!files.join('\n').includes(sensitive));
+    assert.ok(!saved.join('\n').includes(sensitive));
+  }
+  const oldRoute = await capture('observe-claude', JSON.stringify({ ...observation, binding: undefined, accountId, organizationId: orgId }));
+  assert.deepEqual(oldRoute, { code: 1, stdout: '', stderr: '' });
+  await writeFile(login, JSON.stringify({ oauthAccount: { accountUuid: '22222222-2222-4222-8222-222222222222', organizationUuid: orgId, emailAddress: marker } }));
+  assert.deepEqual(await capture('observe-claude', JSON.stringify({ ...observation, observedAt: Date.now() })), { code: 1, stdout: '', stderr: '' });
+  assert.deepEqual(await capture('begin-claude', '', { ...process.env, QUOTA_ALTERNATE_AUTH: marker }), { code: 1, stdout: '', stderr: '' });
+  await rm(login);
+  assert.deepEqual(await capture('begin-claude'), { code: 1, stdout: '', stderr: '' });
+  assert.deepEqual(await Promise.all(files.map(file => readFile(join(state, file), 'utf8'))), saved);
+});

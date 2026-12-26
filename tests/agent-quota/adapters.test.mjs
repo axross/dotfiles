@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applicableBuckets, evaluateCodex, FRESH_MS, main, managedExecutable, stateDirectory, tierConfiguration, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
+import { beginClaude, applicableBuckets, evaluateCodex, FRESH_MS, main, managedExecutable, stateDirectory, tierConfiguration, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
 
 const now = Date.parse('2026-12-25T12:00:00Z');
 const secret = 'SENSITIVE-ACCOUNT-EMAIL-RAW-MARKER';
@@ -17,7 +17,7 @@ const usageBased = extra => {
   const value = bucket({ ...extra, planType: 'self_serve_business_usage_based' });
   return { account: { account: { ...account.account, planType: 'self_serve_business_usage_based' } }, limits: limits({ rateLimits: value, rateLimitsByLimitId: { codex: value } }) };
 };
-const observation = (extra = {}) => ({ accountId: accountUuid, observedAt: now, limits: [
+const observation = (options, extra = {}) => ({ binding: options.binding, observedAt: now, limits: [
   { kind: 'five_hour', percentUsed: 30, resetsAt: new Date(now + 3600000).toISOString() },
   { kind: 'seven_day', percentUsed: 40, resetsAt: new Date(now + 86400000).toISOString() },
 ], ...extra });
@@ -29,7 +29,9 @@ async function fixture(t) {
   const env = { XDG_STATE_HOME: join(home, 'xdg-state') };
   const options = { home, state, env, now, model };
   await writeFile(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid, organizationUuid: 'ORG-MARKER', emailAddress: secret } }));
-  return { ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'max_20x' }) };
+  const binding = await beginClaude(options);
+  assert.match(binding, /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
+  return { ...options, binding, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'max_20x' }) };
 }
 
 async function persisted(state) {
@@ -39,12 +41,12 @@ async function persisted(state) {
 
 test('fresh Claude real-response evidence works, replay and initial timestamps cannot refresh it', async t => {
   const options = await fixture(t);
-  assert.equal(await observeClaude(observation(), options), true);
+  assert.equal(await observeClaude(observation(options), options), true);
   assert.equal((await probeClaude(options)).status, 'usable');
   assert.equal((await probeClaude(options)).weight, 10);
-  assert.equal(await observeClaude(observation(), { ...options, now: now + FRESH_MS + 1 }), false);
+  assert.equal(await observeClaude(observation(options), { ...options, now: now + FRESH_MS + 1 }), false);
   assert.equal((await probeClaude({ ...options, now: now + FRESH_MS + 1 })).status, 'unknown');
-  assert.equal(await observeClaude(observation({ observedAt: now + FRESH_MS + 2, limits: observation().limits.map(limit => ({ ...limit, resetsAt: new Date(now + 86400000).toISOString() })) }), { ...options, now: now + FRESH_MS + 2 }), true);
+  assert.equal(await observeClaude(observation(options, { observedAt: now + FRESH_MS + 2, limits: observation(options).limits.map(limit => ({ ...limit, resetsAt: new Date(now + 86400000).toISOString() })) }), { ...options, now: now + FRESH_MS + 2 }), true);
   assert.equal((await probeClaude({ ...options, now: now + FRESH_MS + 2 })).status, 'usable');
   assert.ok(!(await persisted(options.state)).includes(secret));
   assert.ok(!(await persisted(options.state)).includes(accountUuid));
@@ -53,10 +55,10 @@ test('fresh Claude real-response evidence works, replay and initial timestamps c
 test('Claude missing, corrupt, future, expired, malformed and sparse evidence remains unknown', async t => {
   const options = await fixture(t);
   assert.equal((await probeClaude(options)).status, 'unknown');
-  for (const input of [null, {}, observation({ observedAt: now + 1 }), observation({ observedAt: now - FRESH_MS - 1 }), observation({ observedAt: null }), observation({ limits: [] }), observation({ limits: [{ kind: 'weekly', percentUsed: -1, resetsAt: now + 1000 }] }), observation({ limits: [{ kind: 'weekly', percentUsed: 1, resetsAt: now }] })]) {
+  for (const input of [null, {}, observation(options, { observedAt: now + 1 }), observation(options, { observedAt: now - FRESH_MS - 1 }), observation(options, { observedAt: null }), observation(options, { limits: [] }), observation(options, { limits: [{ kind: 'weekly', percentUsed: -1, resetsAt: now + 1000 }] }), observation(options, { limits: [{ kind: 'weekly', percentUsed: 1, resetsAt: now }] })]) {
     assert.equal(await observeClaude(input, options), false);
   }
-  assert.equal(await observeClaude(observation({ observedAt: now + 2, limits: [observation().limits[1]] }), { ...options, now: now + 2 }), true);
+  assert.equal(await observeClaude(observation(options, { observedAt: now + 2, limits: [observation(options).limits[1]] }), { ...options, now: now + 2 }), true);
   const stored = (await readdir(options.state)).find(file => file.startsWith('claude-') && !file.startsWith('claude-notice-'));
   assert.equal(JSON.parse(await readFile(join(options.state, stored), 'utf8')).observedAt, now + 2);
   assert.equal((await probeClaude({ ...options, now: now + 2, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'pro' }) })).status, 'unknown');
@@ -66,7 +68,7 @@ test('Claude missing, corrupt, future, expired, malformed and sparse evidence re
 
 test('Claude identity, profile and applicable model limits cannot cross-contaminate', async t => {
   const options = await fixture(t);
-  const withModel = observation({ limits: [...observation().limits, { kind: 'seven_day_opus', percentUsed: 100, resetsAt: now + 3600000 }] });
+  const withModel = observation(options, { limits: [...observation(options).limits, { kind: 'seven_day_opus', percentUsed: 100, resetsAt: now + 3600000 }] });
   await observeClaude(withModel, options);
   assert.equal((await probeClaude({ ...options, model: 'claude-opus-5-6' })).status, 'unavailable');
   assert.equal((await probeClaude({ ...options, model: 'claude-sonnet-5-6' })).status, 'usable');
@@ -164,10 +166,10 @@ test('main prints provider details/reason without identifiers and reads model on
 
 test('Claude Ultra weekly-only allowance excludes gateway spend observations', async t => {
   const options = await fixture(t);
-  await observeClaude(observation({ limits: [observation().limits[1]] }), options);
+  await observeClaude(observation(options, { limits: [observation(options).limits[1]] }), options);
   assert.equal((await probeClaude(options)).status, 'usable');
   assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'max' }) })).status, 'unknown');
-  await observeClaude(observation({ observedAt: now + 1, limits: [{ kind: 'spend_limit', percentUsed: 25, resetsAt: now + 3600000 }] }), { ...options, now: now + 1 });
+  await observeClaude(observation(options, { observedAt: now + 1, limits: [{ kind: 'spend_limit', percentUsed: 25, resetsAt: now + 3600000 }] }), { ...options, now: now + 1 });
   const enterprise = await probeClaude({ ...options, now: now + 1, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'enterprise' }) });
   assert.equal(enterprise.status, 'unknown');
   assert.equal((await probeClaude({ ...options, now: now + 1 })).status, 'unknown');
@@ -193,7 +195,7 @@ test('Codex explicit nonweekly period is required when no weekly window exists',
 
 test('parallel observation writers keep the newest valid evidence', async t => {
   const options = await fixture(t);
-  await Promise.all([10, 8, 12, 4].map(offset => observeClaude(observation({ observedAt: now + offset }), { ...options, now: now + 20 })));
+  await Promise.all([10, 8, 12, 4].map(offset => observeClaude(observation(options, { observedAt: now + offset }), { ...options, now: now + 20 })));
   const files = (await readdir(options.state)).filter(file => file.startsWith('claude-'));
   assert.equal(files.length, 1);
   assert.equal(JSON.parse(await readFile(join(options.state, files[0]), 'utf8')).observedAt, now + 12);
@@ -252,21 +254,21 @@ test('Codex profile serialization orders refresh and persistence, and bounded co
 
 test('new attributable invalid Claude evidence supersedes allowance and future corrupt timestamps recover', async t => {
   const options = await fixture(t);
-  await observeClaude(observation(), options);
-  for (const invalid of [[], null, [null], [...observation().limits, observation().limits[0]]]) {
+  await observeClaude(observation(options), options);
+  for (const invalid of [[], null, [null], [...observation(options).limits, observation(options).limits[0]]]) {
     const later = now + 1;
-    assert.equal(await observeClaude(observation({ observedAt: later, limits: invalid }), { ...options, now: later }), false);
+    assert.equal(await observeClaude(observation(options, { observedAt: later, limits: invalid }), { ...options, now: later }), false);
     assert.equal((await probeClaude({ ...options, now: later })).status, 'unknown');
     const records = (await readdir(options.state)).filter(file => file.startsWith('claude-') && !file.startsWith('claude-notice-'));
     for (const file of records) await writeFile(join(options.state, file), JSON.stringify({ version: 1, observedAt: now + 999999, limits: [] }));
-    assert.equal(await observeClaude(observation(), options), true);
+    assert.equal(await observeClaude(observation(options), options), true);
     assert.equal((await probeClaude(options)).status, 'usable');
   }
 });
 
 test('malformed cached Claude arrays and expired windows use the same bounded refresh reminder', async t => {
   const options = await fixture(t);
-  await observeClaude(observation(), options);
+  await observeClaude(observation(options), options);
   const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
   for (const invalid of [[null], [{ kind: 'weekly', percentUsed: 10, resetsAt: now + 1 }, { kind: 'weekly', percentUsed: 10, resetsAt: now + 1 }], [{ kind: 'weekly', percentUsed: 10, resetsAt: now }]]) {
     await writeFile(join(options.state, file), JSON.stringify({ version: 1, observedAt: now, limits: invalid }));
@@ -278,12 +280,12 @@ test('malformed cached Claude arrays and expired windows use the same bounded re
 
 test('Claude observation requires matching local account and organization and cannot cross organizations', async t => {
   const options = await fixture(t);
-  assert.equal(await observeClaude(observation({ organizationId: 'wrong-org' }), options), false);
-  assert.equal(await observeClaude(observation({ accountId: '11111111-1111-4111-8111-111111111111' }), options), false);
-  assert.equal(await observeClaude(observation({ organizationId: 'ORG-MARKER' }), options), true);
+  assert.equal(await observeClaude(observation(options, { organizationId: 'wrong-org' }), options), false);
+  assert.equal(await observeClaude(observation(options, { accountId: '11111111-1111-4111-8111-111111111111' }), options), false);
+  assert.equal(await observeClaude(observation(options), options), true);
   await writeFile(join(options.home, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid, organizationUuid: 'OTHER-ORG', emailAddress: secret } }));
   assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'OTHER-ORG', email: secret, planTier: 'max_20x' }) })).status, 'unknown');
-  assert.equal(await observeClaude(observation({ organizationId: 'ORG-MARKER', observedAt: now + 1 }), { ...options, now: now + 1 }), false);
+  assert.equal(await observeClaude(observation(options, { organizationId: 'ORG-MARKER', observedAt: now + 1 }), { ...options, now: now + 1 }), false);
   const content = await persisted(options.state);
   assert.ok(!content.includes('ORG-MARKER'));
   assert.ok(!content.includes('OTHER-ORG'));
@@ -309,9 +311,9 @@ test('a slow other-provider probe cannot leave an expired Claude candidate selec
   const options = await fixture(t);
   await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
   await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| Moderate | steps | Claude Code, `claude-sonnet-5-6`, `high` | Codex, `gpt-6.2-sol`, `high` |');
-  await observeClaude(observation({ limits: [
+  await observeClaude(observation(options, { limits: [
     { kind: 'five_hour', percentUsed: 20, resetsAt: now + 1000 },
-    observation().limits[1],
+    observation(options).limits[1],
   ] }), options);
   let clock = now;
   let output = '';
@@ -359,14 +361,14 @@ test('ordinary legacy exhaustion overrides positive keyed view without persistin
 
 test('delayed Claude writer samples time after locking and preserves newer denial', async t => {
   const options = await fixture(t);
-  await observeClaude(observation(), options);
+  await observeClaude(observation(options), options);
   const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
   const path = join(options.state, file);
   await mkdir(`${path}.lock`);
   let sampled;
   const initialSample = new Promise(resolve => { sampled = resolve; });
   let clock = now + 1;
-  const delayed = observeClaude(observation({ observedAt: now + 1 }), { ...options, now: undefined, clock: () => { sampled(); return clock; } });
+  const delayed = observeClaude(observation(options, { observedAt: now + 1 }), { ...options, now: undefined, clock: () => { sampled(); return clock; } });
   await initialSample;
   const denial = { version: 1, observedAt: now + 2, limits: [{ kind: 'weekly', percentUsed: 100, resetsAt: now + 86400000 }], unknown: false };
   await writeFile(path, JSON.stringify(denial));
@@ -393,7 +395,7 @@ test('persisted digest arrays and nonboolean unknown flags fail closed; Claude k
     await writeFile(join(options.state, file), JSON.stringify(badState));
     assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
   }
-  assert.equal(await observeClaude(observation({ limits: [{ kind: ['seven_day'], percentUsed: 10, resetsAt: now + 10000 }] }), options), false);
+  assert.equal(await observeClaude(observation(options, { limits: [{ kind: ['seven_day'], percentUsed: 10, resetsAt: now + 10000 }] }), options), false);
   assert.equal((await probeClaude(options)).status, 'unknown');
 });
 
@@ -408,7 +410,7 @@ test('a closed successful JSON probe never signals its former process group', as
 
 test('a malformed Claude unknown flag cannot turn a fresh valid snapshot into allowance', async t => {
   const options = await fixture(t);
-  assert.equal(await observeClaude(observation(), options), true);
+  assert.equal(await observeClaude(observation(options), options), true);
   const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
   const snapshot = JSON.parse(await readFile(join(options.state, file), 'utf8'));
   await writeFile(join(options.state, file), JSON.stringify({ ...snapshot, unknown: 'false' }));
@@ -503,14 +505,14 @@ test('malformed, incomplete and expired clearances preserve earlier denial until
 
 test('Claude evidence expiring during lock contention becomes unknown', async t => {
   const options = await fixture(t);
-  await observeClaude(observation(), options);
+  await observeClaude(observation(options), options);
   const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
   const lock = `${join(options.state, file)}.lock`;
   await mkdir(lock);
   let sampled;
   const started = new Promise(resolve => { sampled = resolve; });
   let clock = now + 1;
-  const delayed = observeClaude(observation({ observedAt: now + 1, limits: [{ kind: 'seven_day', percentUsed: 1, resetsAt: now + 2 }] }), { ...options, now: undefined, clock: () => { sampled(); return clock; } });
+  const delayed = observeClaude(observation(options, { observedAt: now + 1, limits: [{ kind: 'seven_day', percentUsed: 1, resetsAt: now + 2 }] }), { ...options, now: undefined, clock: () => { sampled(); return clock; } });
   await started;
   clock = now + 3;
   await rm(lock, { recursive: true });
@@ -528,7 +530,7 @@ test('enterprise without weekly evidence fails closed without spending a refresh
   }
   assert.deepEqual(await readdir(options.state).catch(() => []), []);
   assert.match((await probeClaude(options)).reason, /make one Claude response/);
-  await observeClaude(observation(), options);
+  await observeClaude(observation(options), options);
   const enterprise = { ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'enterprise' }) };
   assert.equal((await probeClaude(enterprise)).status, 'usable');
   const stale = await probeClaude({ ...enterprise, now: now + FRESH_MS + 1 });
@@ -538,7 +540,7 @@ test('enterprise without weekly evidence fails closed without spending a refresh
 
 test('attributable spend-only evidence suppresses refresh until a real weekly observation replaces it', async t => {
   const options = await fixture(t);
-  assert.equal(await observeClaude(observation({ limits: [{ kind: 'spend_limit', percentUsed: 20, resetsAt: now + 86400000 }] }), options), false);
+  assert.equal(await observeClaude(observation(options, { limits: [{ kind: 'spend_limit', percentUsed: 20, resetsAt: now + 86400000 }] }), options), false);
   for (const time of [now, now + 7 * 86400000]) {
     const result = await probeClaude({ ...options, now: time });
     assert.equal(result.status, 'unknown');
@@ -546,18 +548,18 @@ test('attributable spend-only evidence suppresses refresh until a real weekly ob
     assert.doesNotMatch(result.reason, /make one Claude response|awaiting new response evidence/);
   }
   assert.equal((await readdir(options.state)).some(file => file.startsWith('claude-notice-')), false);
-  assert.equal(await observeClaude(observation({ observedAt: now + 1 }), { ...options, now: now + 1 }), true);
+  assert.equal(await observeClaude(observation(options, { observedAt: now + 1 }), { ...options, now: now + 1 }), true);
   assert.equal((await probeClaude({ ...options, now: now + 1 })).status, 'usable');
   assert.match((await probeClaude({ ...options, now: now + FRESH_MS + 2 })).reason, /make one Claude response/);
 });
 
 test('Claude response recorded during the auth probe is fresh when its cache is read', async t => {
   const options = await fixture(t);
-  await observeClaude(observation(), options);
+  await observeClaude(observation(options), options);
   let clock = now;
   const result = await probeClaude({ ...options, now: undefined, clock: () => clock, run: async () => {
     clock = now + 2;
-    assert.equal(await observeClaude(observation({ observedAt: now + 1, limits: observation().limits.map(limit => limit.kind === 'seven_day' ? { ...limit, percentUsed: 80 } : limit) }), { ...options, now: clock }), true);
+    assert.equal(await observeClaude(observation(options, { observedAt: now + 1, limits: observation(options).limits.map(limit => limit.kind === 'seven_day' ? { ...limit, percentUsed: 80 } : limit) }), { ...options, now: clock }), true);
     return options.run();
   } });
   assert.equal(result.status, 'usable');
@@ -633,4 +635,95 @@ test('a declared model equal to its bucket id is not mistaken for an unnamed pla
   assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
   assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target, spendControlReached: false }) }, { ...options, model: target })).status, 'usable');
   assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'usable');
+});
+
+test('Claude startup issues fresh opaque bindings without writing identity or binding state', async t => {
+  const options = await fixture(t);
+  const second = await beginClaude(options);
+  assert.match(second, /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
+  assert.notEqual(second, options.binding);
+  assert.deepEqual(await readdir(options.state).catch(() => []), []);
+  assert.equal(await observeClaude(observation(options), options), true);
+  const state = await persisted(options.state);
+  for (const sensitive of [options.binding, second, options.binding.split('.')[0], accountUuid, 'ORG-MARKER', secret]) assert.ok(!state.includes(sensitive));
+});
+
+test('Claude observations reject invalid bindings and every former explicit identity input', async t => {
+  const options = await fixture(t);
+  for (const binding of [undefined, null, '', [], options.binding.toUpperCase(), options.binding.slice(1), `${'0'.repeat(32)}.${'0'.repeat(64)}`]) {
+    assert.equal(await observeClaude(observation(options, { binding }), options), false);
+  }
+  assert.equal(await observeClaude({ accountId: accountUuid, organizationId: 'ORG-MARKER', observedAt: now, limits: observation(options).limits }, options), false);
+  assert.equal(await observeClaude(observation(options, { accountId: accountUuid }), options), false);
+  assert.equal(await observeClaude(observation(options, { organizationId: 'ORG-MARKER' }), options), false);
+  assert.deepEqual(await readdir(options.state).catch(() => []), []);
+});
+
+test('missing or invalid local login prevents binding startup and observations', async t => {
+  const options = await fixture(t);
+  const file = join(options.home, '.claude.json');
+  await rm(file);
+  assert.equal(await beginClaude(options), null);
+  assert.equal(await observeClaude(observation(options), options), false);
+  for (const source of ['{partial', 'null', '{}', JSON.stringify({ oauthAccount: { accountUuid: 7, organizationUuid: 'ORG-MARKER' } }), JSON.stringify({ oauthAccount: { accountUuid, organizationUuid: '' } }), JSON.stringify({ oauthAccount: { accountUuid: 'invalid', organizationUuid: 'ORG-MARKER' } })]) {
+    await writeFile(file, source);
+    assert.equal(await beginClaude(options), null);
+    assert.equal(await observeClaude(observation(options), options), false);
+  }
+  assert.deepEqual(await readdir(options.state).catch(() => []), []);
+});
+
+test('Claude bindings isolate login switches and profiles while matching-login quota can recover', async t => {
+  const options = await fixture(t);
+  const file = join(options.home, '.claude.json');
+  const original = await readFile(file);
+  assert.equal(await observeClaude(observation(options), options), true);
+  await writeFile(file, JSON.stringify({ oauthAccount: { accountUuid: '11111111-1111-4111-8111-111111111111', organizationUuid: 'OTHER-ORG', emailAddress: secret } }));
+  assert.equal(await observeClaude(observation(options, { observedAt: now + 1 }), { ...options, now: now + 1 }), false);
+  const switched = { ...options, binding: await beginClaude(options), now: now + 1, run: async () => ({ loggedIn: true, orgId: 'OTHER-ORG', email: secret, planTier: 'max_20x' }) };
+  assert.notEqual(switched.binding, options.binding);
+  assert.equal(await observeClaude(observation(switched, { observedAt: now + 1, limits: observation(switched).limits.map(limit => limit.kind === 'seven_day' ? { ...limit, percentUsed: 80 } : limit) }), switched), true);
+  assert.equal((await probeClaude(switched)).remaining, 20);
+  await writeFile(file, original);
+  assert.equal((await probeClaude(options)).remaining, 60);
+  const profile = join(options.home, 'separate-profile');
+  await mkdir(profile);
+  await writeFile(join(profile, '.claude.json'), original);
+  const isolated = { ...options, env: { CLAUDE_CONFIG_DIR: profile } };
+  assert.equal(await observeClaude(observation(options), isolated), false);
+  isolated.binding = await beginClaude(isolated);
+  assert.equal(await observeClaude(observation(isolated), isolated), true);
+});
+
+test('login switch while observation waits for its lock prevents stale-session attribution', async t => {
+  const options = await fixture(t);
+  const login = join(options.home, '.claude.json');
+  const original = await readFile(login);
+  await observeClaude(observation(options), options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
+  const lock = `${join(options.state, file)}.lock`;
+  await mkdir(lock);
+  let queued;
+  const waiting = new Promise(resolve => { queued = resolve; });
+  const originalTimer = globalThis.setTimeout;
+  const timer = t.mock.method(globalThis, 'setTimeout', (...args) => { queued(); return originalTimer(...args); });
+  const delayed = observeClaude(observation(options, { observedAt: now + 1, limits: observation(options).limits.map(limit => ({ ...limit, percentUsed: 90 })) }), { ...options, now: now + 1 });
+  await waiting;
+  await writeFile(login, JSON.stringify({ oauthAccount: { accountUuid: '11111111-1111-4111-8111-111111111111', organizationUuid: 'OTHER-ORG', emailAddress: secret } }));
+  await rm(lock, { recursive: true });
+  assert.equal(await delayed, false);
+  timer.mock.restore();
+  await writeFile(login, original);
+  assert.equal((await probeClaude(options)).remaining, 60);
+});
+
+test('alternate explicit auth cannot use local-subscription bindings or probe its allowance', async t => {
+  const options = await fixture(t);
+  for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_FOUNDRY_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY']) {
+    const alternate = { ...options, env: { ...options.env, [key]: 'explicit-alternate' }, run: async () => { assert.fail('alternate auth must not probe local subscription'); } };
+    assert.equal(await beginClaude(alternate), null);
+    assert.equal(await observeClaude(observation(options), alternate), false);
+    assert.equal((await probeClaude(alternate)).status, 'unavailable');
+  }
+  assert.match(await beginClaude({ ...options, env: { ...options.env, CLAUDE_CODE_USE_BEDROCK: '0', CLAUDE_CODE_USE_VERTEX: 'false' } }), /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
 });
