@@ -18,10 +18,12 @@ import {
   checkBudget,
   forgetBudget,
   measured,
+  observeQuota,
   readModel,
   readUsage,
   requested,
   setReplied,
+  startQuota,
 } from './usage-read'
 
 const AGENTS = { plugin: 'tui-panes', key: 'agents' } as const
@@ -114,6 +116,7 @@ export async function shown($: EngineInterface, tab: TuiPanesTab): Promise<void>
 export function registerData(on: On): void {
   on('session.start', async ($, e, next) => {
     isCollecting = e.surface === 'terminal' && e.isInteractive !== false
+    startQuota($, isCollecting)
     if (!isCollecting) return next(e)
     loadedAt = await $.clock.now()
     await $.clock.every(TICK_MS, () => {
@@ -135,6 +138,7 @@ export function registerData(on: On): void {
   // process. each starts the state over but for what lasts with the transcript.
   on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
     if (isCollecting) {
+      startQuota($, true)
       forgetAsks()
       if (e.source === 'clear') {
         await update($, AGENTS, agents => (agents ?? []).filter(isActiveAgent), { lasts: 'transcript' })
@@ -264,6 +268,10 @@ export function registerData(on: On): void {
     const result = yield* next(e)
     if (isCollecting && e.agentId === undefined) {
       await $.clock.after(0, () => void readUsage($))
+      if (result.usage != null && result.stopReason != null) {
+        const observedAt = await $.clock.now()
+        await $.clock.after(0, observeQuota($, observedAt))
+      }
     }
     return result
   }).catch(async function* ($, e, next) {

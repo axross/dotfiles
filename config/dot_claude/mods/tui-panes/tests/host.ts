@@ -8,7 +8,7 @@ export const HOME = '/home/u'
 export const START = 1_800_000_000_000
 
 type Ran = { exitCode?: number; stdout?: string; stderr?: string }
-type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number } }
+type Run = { argv: string[]; init?: { cwd?: string; env?: Record<string, string>; stdin?: string; timeoutMs?: number } }
 
 export type Host = {
   model: string
@@ -37,6 +37,11 @@ export type Host = {
 
 export type HostOptions = {
   platform?: 'macos' | 'windows'
+  env?: Record<string, string>
+  quota?: {
+    stdout: string; exitCode: number; begins: number; observeFails: boolean; wait: boolean
+    pending: Array<() => void>; argv: string[]; timeoutMs: number
+  }
   store?: Record<string, unknown>
   /** by the argv joined with spaces, Git's two protections left out. */
   commands?: Record<string, Ran>
@@ -56,7 +61,7 @@ function asWritten(path: string): string {
 export function host(on: On, options: HostOptions = {}): Host {
   const clock = mock.clock(on, { now: START })
   mock.store(on, options.store ?? {})
-  mock.env(on, { HOME })
+  mock.env(on, options.env ?? { HOME })
   const self: Host = {
     clock,
     runs: [],
@@ -103,8 +108,19 @@ export function host(on: On, options: HostOptions = {}): Host {
     if (e.argv[0] === 'gh' && self.ghMs > 0) await self.clock.sleep(self.ghMs)
     self.runs.push({ argv: [...e.argv], init: e.init })
     if (self.isTooSlow) throw new Error('timed out')
+    const quota = options.quota
+    if (quota !== undefined && e.argv[2] === 'begin-claude') {
+      quota.begins += 1
+      quota.argv = [...e.argv]
+      quota.timeoutMs = e.init?.timeoutMs ?? 0
+      const { stdout, exitCode } = quota
+      if (quota.wait) await new Promise<void>(resolve => quota.pending.push(resolve))
+      return { value: { stdout, exitCode, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     const ran = self.commands.get(words(e.argv)) ?? { exitCode: 1 }
-    const { exitCode = 0, stdout = '', stderr = '' } = ran
+    const { stdout = '', stderr = '' } = ran
+    const exitCode = quota !== undefined && e.argv[2] === 'observe-claude'
+      ? (quota.observeFails ? 1 : 0) : (ran.exitCode ?? 0)
     return { value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } }
   })
   const bytes = (path: string) => new TextEncoder().encode(self.files.get(path) ?? '')

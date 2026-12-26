@@ -521,8 +521,9 @@ A failing part never blocks Claude's work.
 
 ## Where the figures come from
 
-The mod makes no model calls. It runs `git`, `gh` and the budget script only in
-an interactive terminal session, and drawing never waits for them.
+The mod makes no model calls. It runs `git`, `gh`, the budget script and
+`agent-quota` only in an interactive terminal session, and drawing never waits
+for them.
 
 | Figure | Source and timing |
 | --- | --- |
@@ -539,6 +540,41 @@ an interactive terminal session, and drawing never waits for them.
 
 Every string from outside the mod is stripped of ANSI sequences and control
 characters before it is drawn.
+
+### Local quota observations
+
+A user mod cannot rely on Claude Code granting access to session identity.
+At interactive startup the mod runs `agent-quota.mjs begin-claude` through
+Node and keeps a random, session-specific binding in memory. The local
+command derives it from the login profile, account and organization. It
+returns no account fields to the mod.
+
+After a new main-conversation model response reports usage and a stop reason,
+the mod sends the binding, observation time and limit windows to
+`~/.agents/bin/agent-quota.mjs observe-claude` on standard input. The command
+checks the local login again. A missing binding or a different login prevents
+recording. The local record uses an opaque key and excludes the binding,
+account details, credentials, conversation and raw response.
+
+This compares two local login snapshots. It cannot attest which credential
+served the response or detect a switch away and back between snapshots.
+A gateway's spending estimate cannot establish a weekly allowance.
+
+After a failed startup check or a login change, start a new interactive
+Claude Code session with the intended login and get one response. Clearing,
+resuming or forking a conversation also repeats the login check.
+
+Startup, resume, display reads, initial measurements and failed requests without
+a response cannot refresh this record. A later response can refresh unchanged
+limits so stale data can recover. A missing login, Node or command, and a
+command failure or timeout after ten seconds, leave the display and Claude's
+work running. The observation command makes no remote request.
+
+On macOS, one interactive response wrote a fresh weekly observation using
+a temporary copy of the rendered mod with only its command path redirected.
+Tests used fixtures for model-specific windows. To verify the Windows path,
+check that one interactive response on native Windows updates the local
+record through the deployed command.
 
 ### The monthly budget
 
@@ -593,7 +629,8 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, what `copy_file`
 returns to a [`Page` card](#pages), the task list hook on
-native Windows, the task list in the docked panel and its counts in the pill, whether
+native Windows, [quota recording](#local-quota-observations) on native Windows,
+the task list in the docked panel and its counts in the pill, whether
 Claude keeps one after a resume, a fork or a compaction, whether PowerShell
 calls fold into a group as Bash calls do, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
 the answers, the expanded cards and whether Claude keeps a task list. Four rows are

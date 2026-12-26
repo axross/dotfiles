@@ -27,6 +27,12 @@ Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
 and an Ultra task runs at the effort in the row's cell unless the human names
 another.
 
+For a new child or independent session, follow
+[Select a provider](./child-session-models.md#select-a-provider) before launch,
+then take the model and effort from the selected cell. Selection leaves the
+tier, placement and split unchanged. It does not apply to human-started
+sessions or subagents.
+
 ## Ultra conditions
 
 Judge these before the work starts, by writing down what the second column asks
@@ -101,8 +107,10 @@ started them.
   request or for a separate task, under the rules above. A problem found during a
   task starts no session by itself: tell the human. A subagent starts none, and a
   role's own prohibition prevails.
-- The started session uses the tier's row as it stands, on either agent, and
-  works in its own worktree when the task is in a git repository.
+- Before either kind of launch, the starting session
+  [selects a provider](./child-session-models.md#select-a-provider) from the
+  tier's row. The started session works in its own worktree when the task
+  is in a git repository.
 - When the task builds on work that is not merged, the starting session commits
   nothing for it, creates the worktree from that work's branch and names the
   branch in the brief. When that work is uncommitted or the base is unclear, ask
@@ -237,7 +245,12 @@ question named what that confirmation requires. Outside Rex, the human starts it
 ## Change a model
 
 Edit the First choice or Fallback cell of the tier's row: host, model ID and
-effort. `codex debug models` lists the Codex model IDs and the efforts each one
+effort. To change the eligible hosts for High or Ultra, including adding a
+fallback, update `eligibleProviders` in the source of `~/.agents/bin/agent-quota.mjs`
+and the [launch rules](./child-session-models.md#select-a-provider) together
+with the row.
+
+`codex debug models` lists the Codex model IDs and the efforts each one
 supports. `claude --help` lists Claude Code's effort levels and says that
 `--model` takes a model's full name. For Claude model IDs, read
 https://code.claude.com/docs/en/model-config, which explains full model names and

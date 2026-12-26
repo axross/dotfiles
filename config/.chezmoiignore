@@ -22,6 +22,7 @@ Brewfile
 .zshenv
 .config/karabiner
 .claude/monthly-budget.sh
+.local
 Repositories
 {{ end }}
 {{ if ne .chezmoi.os "windows" }}

@@ -29,6 +29,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/private_dot_simlock/`, `config/private_Library/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings, login service and start script on the Macs |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` | The [agent usage telemetry](../agent-usage-telemetry.md) Alloy configuration, owner scripts, issue job and Codex hooks |
+| `tests/agent-quota/` | Provider, protocol and selection checks for `agent-quota` |
 | `tests/agent-usage/` | The checks for that telemetry |
 | `docs/` | Checkout-only living documentation in OKF format |
 | `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |

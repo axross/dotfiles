@@ -63,10 +63,11 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive ninety-four files:
+All three machines receive 95 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
+- `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
@@ -77,7 +78,7 @@ All three machines receive ninety-four files:
 - `~/.agents/docs/rex.md`, the protocol for child and independent sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/task-models.md`, the complexity tiers with each tier's host, model, effort and fallback, and the procedure for comparing them with the running session's model, choosing where a task runs and splitting a request. It is not a template and renders the same on every machine. The agreement's "Task Models" section makes reading it mandatory.
-- `~/.agents/docs/child-session-models.md`, what only a started session's launch adds to the tiers: the Ultra confirmation, a partly named choice and the fallback.
+- `~/.agents/docs/child-session-models.md`, capacity-based provider selection, partial choices, Ultra confirmation and fallback for a new session.
 - `~/.agents/docs/visual-deliverables.md`, the host-neutral core of the procedure for publishing a visual deliverable (a design option, an interactive report, a diagram or a chart) as a private artifact page: when it applies, what may go on a page, which route guide each host reads, how to give the URL in a plain message and the local-file fallback. The agreement's "Showing Visual Deliverables" section makes reading it mandatory. It is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
@@ -90,7 +91,8 @@ The two copies of `AGENTS.md` are regular files and must match byte for byte.
 with `includeTemplate`. Machine and OS branches describe that machine's tools, identity and installed skill set.
 The first line of `CLAUDE.md` imports `@~/.agents/AGENTS.md`.
 
-macOS adds `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
+macOS adds `~/.local/bin/agent-quota` (a shortcut to the Node command),
+`~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
 Both Macs also receive `~/.agents/docs/mobile-devices.md` and three files of
@@ -101,7 +103,7 @@ emulators between agent sessions:
 - `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
 - `~/.config/simlock/daemon.mjs`, the start script that the service runs.
 
-With these four files, each Mac has one hundred and three common and macOS files
+With these four files, each Mac has 105 common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
@@ -122,7 +124,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the ninety-four common payloads, making ninety-seven common
+PowerShell 5.1), to the 95 common payloads, making 98 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -165,9 +167,7 @@ directories, and every other entry in them stays with the skills CLI. Before the
 first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-With the telemetry files and the command's two files, `axmb` has one hundred and
-twenty-three managed files and one managed link, and `axpc` has one hundred and
-eleven managed files, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
+With the telemetry files and the command's two files, `axmb` has 125 managed files and one managed link, and `axpc` has 112 managed files, while `pbmb` stays at 105. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
