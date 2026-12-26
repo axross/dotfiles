@@ -145,8 +145,11 @@ Probes use managed mise shims from the user's home directory, so a provider
 executable in the project cannot take precedence. Local state uses opaque
 isolation keys and contains no secrets,
 identifiable account details, conversations or raw responses; none of these
-are printed. Each provider probe is bounded to 10 seconds and 2 MiB. There is
-no monitoring daemon, cross-machine synchronization or new dependency.
+are printed. Each provider probe is bounded to 10 seconds and 2 MiB.
+On macOS the selector stops the probe's process group. On Windows it closes
+the pipes and stops only the direct child, so a wrapper's descendants may
+keep running. There is no monitoring daemon, cross-machine synchronization
+or new dependency.
 
 Recovery works in either provider direction so that the initial capacity
 choice does not prevent using an available alternative. The deployed

@@ -570,6 +570,12 @@ limits so stale data can recover. A missing login, Node or command, and a
 command failure or timeout after ten seconds, leave the display and Claude's
 work running. The observation command makes no remote request.
 
+On macOS, one interactive response wrote a fresh weekly observation using
+a temporary copy of the rendered mod with only its command path redirected.
+Tests used fixtures for model-specific windows. To verify the Windows path,
+check that one interactive response on native Windows updates the local
+record through the deployed command.
+
 ### The monthly budget
 
 Claude Code's usage figures have no monthly budget, which an enterprise account
@@ -623,7 +629,8 @@ machine shows the status bar, the pill and the theme, delete the file by hand.
 No check of the following is recorded here: the keys and taps from Rex on an
 iPhone, whether a link opens on the device that was tapped, what `copy_file`
 returns to a [`Page` card](#pages), the task list hook on
-native Windows, the task list in the docked panel and its counts in the pill, whether
+native Windows, [quota recording](#local-quota-observations) on native Windows,
+the task list in the docked panel and its counts in the pill, whether
 Claude keeps one after a resume, a fork or a compaction, whether PowerShell
 calls fold into a group as Bash calls do, and on `pbmb` and `axpc` the Powerline glyphs, the task notices,
 the answers, the expanded cards and whether Claude keeps a task list. Four rows are
