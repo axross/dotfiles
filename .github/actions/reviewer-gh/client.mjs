@@ -17,7 +17,8 @@ const request = http.request({ host: '127.0.0.1', port, method: 'POST' }, async 
     // gh prints null as an empty line
     const filter = `(${reply.filter}\n) | if . == null then "" else . end`
     const jq = spawnSync('jq', ['-rc', filter], { input: out, maxBuffer: 2 ** 28, stdio: ['pipe', 'pipe', 'inherit'] })
-    out = jq.stdout; code = jq.status === 0 ? 0 : 1
+    if (jq.error) console.error(`gh: jq did not run: ${jq.error.message}`)
+    out = jq.stdout ?? ''; code = jq.status === 0 ? 0 : 1
   }
   process.exitCode = code
   process.stdout.write(out)
