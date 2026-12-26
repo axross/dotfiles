@@ -676,8 +676,8 @@ adds nothing to either.
 
 `RULE_VERSIONS` in the job lists each version of the Complexity rating rules.
 Version 1 has no pull request. Version 2 starts with the pull request for
-[three tiers](https://github.com/axross/dotfiles/issues/179). Each change to
-the rules registers its own repository and pull request number in the table.
+[three tiers](https://github.com/axross/dotfiles/pull/199). Each change to
+the rules adds a `RULE_VERSIONS` entry with its repository and pull request number.
 
 The job reads that pull request's merge time from GitHub. An issue first rated
 at or after that time, or unrated and made at or after it, has the new version,

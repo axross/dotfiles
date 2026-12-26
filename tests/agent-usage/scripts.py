@@ -469,7 +469,6 @@ import json, os, sys
 home = os.environ["HOME"]
 args = sys.argv[1:]
 given = dict(item.split("=", 1) for item in args[3::2])
-# the work pass checks rule changes before listing the account's repositories.
 if given.get("query", "").startswith("query Merged("):
     print(json.dumps({"data": {"repository": {"pullRequest": {"mergedAt": None}}}}))
     sys.exit()

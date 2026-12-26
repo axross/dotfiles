@@ -144,12 +144,16 @@ test('invalid command lines show only the supported tiers and no supplied values
 });
 
 test('High asks if the last exhausted Claude window resets or its evidence expires during selection', async t => {
-  for (const [reset, elapsed, expectsAsk] of [[2000, 1000, false], [2000, 2000, true], [3600000, FRESH_MS + 1, true]]) {
+  for (const [elapsed, observedAt, expectsAsk] of [
+    [1000, now, false],
+    [2000, now, true],
+    [500, now - FRESH_MS + 499, true],
+  ]) {
     const options = await highFixture(t);
-    await observeClaude(observation(options, { limits: [
+    assert.ok(await observeClaude(observation(options, { observedAt, limits: [
       { kind: 'five_hour', percentUsed: 100, resetsAt: now + 1000 },
-      { kind: 'seven_day', percentUsed: 100, resetsAt: now + reset },
-    ] }), options);
+      { kind: 'seven_day', percentUsed: 100, resetsAt: now + 2000 },
+    ] }), options));
     let clock = now;
     let output = '';
     const result = await main(['select', '--tier', 'High'], {
@@ -158,7 +162,8 @@ test('High asks if the last exhausted Claude window resets or its evidence expir
       output: text => { output += text; },
     });
     assert.equal(result, expectsAsk ? 2 : 0);
-    assert.match(output, expectsAsk ? /limits expired before selection/ : /Selected: codex/);
+    assert.match(output, /codex: Pro/);
+    assert.match(output, expectsAsk ? /claude: unknown; limits expired before selection/ : /Selected: codex/);
   }
 });
 
@@ -175,7 +180,6 @@ test('Claude auth CLI exit 1 confirms sign-out only with valid signed-out JSON',
       return spawn(process.execPath, ['-e', script], settings);
     };
     const run = (command, args, settings) => runJson(command, args, { ...settings, launch });
-    // without the caller's explicit rule, every nonzero exit fails.
     await assert.rejects(run('claude', ['auth', 'status', '--json'], options), /provider sign-in or CLI probe failed|provider returned invalid data/);
     let output = '';
     assert.equal(await main(['select', '--tier', 'High'], {
