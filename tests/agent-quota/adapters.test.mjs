@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applicableBuckets, evaluateCodex, FRESH_MS, main, modelsForTier, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
+import { applicableBuckets, evaluateCodex, FRESH_MS, main, tierConfiguration, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
 
 const now = Date.parse('2026-12-25T12:00:00Z');
 const secret = 'SENSITIVE-ACCOUNT-EMAIL-RAW-MARKER';
@@ -52,8 +52,10 @@ test('Claude missing, corrupt, future, expired, malformed and sparse evidence re
   for (const input of [null, {}, observation({ observedAt: now + 1 }), observation({ observedAt: now - FRESH_MS - 1 }), observation({ observedAt: null }), observation({ limits: [] }), observation({ limits: [{ kind: 'weekly', percentUsed: -1, resetsAt: now + 1000 }] }), observation({ limits: [{ kind: 'weekly', percentUsed: 1, resetsAt: now }] })]) {
     assert.equal(await observeClaude(input, options), false);
   }
-  await observeClaude(observation({ limits: [observation().limits[1]] }), options);
-  assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'pro' }) })).status, 'unknown');
+  assert.equal(await observeClaude(observation({ observedAt: now + 2, limits: [observation().limits[1]] }), { ...options, now: now + 2 }), true);
+  const stored = (await readdir(options.state)).find(file => file.startsWith('claude-') && !file.startsWith('claude-notice-'));
+  assert.equal(JSON.parse(await readFile(join(options.state, stored), 'utf8')).observedAt, now + 2);
+  assert.equal((await probeClaude({ ...options, now: now + 2, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'pro' }) })).status, 'unknown');
   for (const file of await readdir(options.state)) await writeFile(join(options.state, file), '{partial');
   assert.equal((await probeClaude(options)).status, 'unknown');
 });
@@ -146,7 +148,7 @@ test('main prints provider details/reason without identifiers and reads model on
   const options = await fixture(t);
   await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
   await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| Moderate | several steps | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |\n');
-  assert.deepEqual(await modelsForTier('moderate', options), { codex: model, claude: 'claude-sonnet-5-6' });
+  assert.deepEqual(await tierConfiguration('moderate', options), { models: { codex: model, claude: 'claude-sonnet-5-6' }, order: ['codex', 'claude'] });
   let output = '';
   const code = await main(['select', '--tier', 'MODERATE', '--host', 'codex'], { ...options, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; } });
   assert.equal(code, 0);
@@ -326,4 +328,92 @@ test('a denial in either legacy or keyed view dominates explicit clearance in th
     assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
     assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }) } }) }, options)).status, 'usable');
   }
+});
+
+test('sparse repeated denial preserves model mapping and conflicts remain blocked', async t => {
+  const options = await fixture(t);
+  const alias = extra => ({ limitId: 'meter-alias', primary: window(), ...extra });
+  const withAlias = extra => limits({ rateLimitsByLimitId: { codex: bucket(), 'meter-alias': alias(extra) } });
+  assert.equal((await evaluateCodex({ account, limits: withAlias({ normalModelSlug: model, spendControlReached: true }) }, options)).status, 'unavailable');
+  const file = (await readdir(options.state)).find(file => file.startsWith('codex-'));
+  const first = JSON.parse(await readFile(join(options.state, file), 'utf8'));
+  assert.equal((await evaluateCodex({ account, limits: withAlias({ spendControlReached: true }) }, options)).status, 'unavailable');
+  const sparse = JSON.parse(await readFile(join(options.state, file), 'utf8'));
+  assert.deepEqual(sparse.blocks, first.blocks);
+  assert.equal((await evaluateCodex({ account, limits: withAlias({ normalModelSlug: 'another-model', spendControlReached: true }) }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: withAlias({ normalModelSlug: model, spendControlReached: false }) }, options)).status, 'usable');
+  const state = JSON.parse(await readFile(join(options.state, file), 'utf8'));
+  state.blocks[Object.keys(first.blocks)[0]] = 'b'.repeat(64);
+  await writeFile(join(options.state, file), JSON.stringify(state));
+  assert.equal((await evaluateCodex({ account, limits: withAlias({ normalModelSlug: model }) }, options)).status, 'unavailable');
+});
+
+test('ordinary legacy exhaustion overrides positive keyed view without persisting a spend block', async t => {
+  const options = await fixture(t);
+  for (const legacy of [bucket({ primary: window(10080, 100) }), bucket({ rateLimitReachedType: 'rate_limit_reached' })]) {
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimits: legacy }) }, options)).status, 'unavailable');
+    assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'usable');
+  }
+});
+
+test('delayed Claude writer samples time after locking and preserves newer denial', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(), options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
+  const path = join(options.state, file);
+  await mkdir(`${path}.lock`);
+  let sampled;
+  const initialSample = new Promise(resolve => { sampled = resolve; });
+  let clock = now + 1;
+  let samples = 0;
+  const delayed = observeClaude(observation({ observedAt: now + 1 }), { ...options, now: undefined, clock: () => { samples++; sampled(); return clock; } });
+  await initialSample;
+  const denial = { version: 1, observedAt: now + 2, limits: [{ kind: 'weekly', percentUsed: 100, resetsAt: now + 86400000 }], unknown: false };
+  await writeFile(path, JSON.stringify(denial));
+  clock = now + 3;
+  await rm(`${path}.lock`, { recursive: true });
+  assert.equal(await delayed, false);
+  assert.ok(samples >= 2);
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), denial);
+  assert.equal((await probeClaude({ ...options, now: clock })).status, 'unavailable');
+});
+
+test('exhausted or overdrawn nonweekly budget cannot claim usable allowance', async t => {
+  const options = await fixture(t);
+  const budget = { limit: '100', used: '40', remainingPercent: 60, resetsAt: now / 1000 + 86400 };
+  for (const used of ['100', '100.01', '200']) {
+    assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ primary: window(300), individualLimit: { ...budget, used } }) } }) }, options)).status, 'unknown');
+  }
+  assert.equal((await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket({ primary: window(300), individualLimit: budget }) } }) }, options)).status, 'usable');
+});
+
+test('persisted digest arrays and nonboolean unknown flags fail closed; Claude kind must be a string', async t => {
+  const options = await fixture(t);
+  await evaluateCodex({ account, limits: limits() }, options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('codex-'));
+  for (const badState of [{ version: 1, blocks: { ['a'.repeat(64)]: ['b'.repeat(64)] }, unknown: false }, { version: 1, blocks: {}, unknown: 'false' }]) {
+    await writeFile(join(options.state, file), JSON.stringify(badState));
+    assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
+  }
+  assert.equal(await observeClaude(observation({ limits: [{ kind: ['seven_day'], percentUsed: 10, resetsAt: now + 10000 }] }), options), false);
+  assert.equal((await probeClaude(options)).status, 'unknown');
+});
+
+test('a closed successful JSON probe never signals its former process group', async t => {
+  const signals = [];
+  const original = process.kill;
+  const mock = t.mock.method(process, 'kill', (pid, signal) => { signals.push(pid); return original(pid, signal); });
+  assert.deepEqual(await runJson(process.execPath, ['-e', 'process.stdout.write("{}")']), {});
+  mock.mock.restore();
+  assert.deepEqual(signals, []);
+});
+
+test('a malformed Claude unknown flag cannot turn a fresh valid snapshot into allowance', async t => {
+  const options = await fixture(t);
+  assert.equal(await observeClaude(observation(), options), true);
+  const file = (await readdir(options.state)).find(file => file.startsWith('claude-'));
+  const snapshot = JSON.parse(await readFile(join(options.state, file), 'utf8'));
+  await writeFile(join(options.state, file), JSON.stringify({ ...snapshot, unknown: 'false' }));
+  assert.equal((await probeClaude(options)).status, 'unknown');
 });

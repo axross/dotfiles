@@ -95,3 +95,38 @@ test('actual selector stdout, stderr and persisted state omit sensitive fake CLI
     assert.ok(!(await readFile(join(directory, 'state', file), 'utf8')).includes(marker));
   }
 });
+
+test('actual adapter process exits with inherited descendant pipes on success and timeout', { skip: process.platform === 'win32' ? 'POSIX process-group cleanup; native Windows remains separate' : false }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'agent-quota-descendants-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const moduleUrl = new URL('../../config/dot_agents/bin/agent-quota.mjs', import.meta.url).href;
+  for (const mode of ['json-timeout', 'codex-timeout', 'codex-success']) {
+    const provider = join(directory, `${mode}-provider.mjs`);
+    const runner = join(directory, `${mode}-runner.mjs`);
+    const pidFile = join(directory, `${mode}-pid`);
+    t.after(async () => {
+      try { process.kill(Number(await readFile(pidFile, 'utf8')), 'SIGKILL'); } catch {}
+    });
+    await writeFile(provider, `
+      import {spawn} from 'node:child_process';
+      import {writeFileSync} from 'node:fs';
+      const descendant=spawn(process.execPath,['-e','setInterval(()=>{},10000)'],{stdio:['ignore',process.stdout,process.stderr]});
+      writeFileSync(${JSON.stringify(pidFile)},String(descendant.pid));
+      descendant.unref();
+      if(${JSON.stringify(mode)}==='json-timeout')process.stdout.write('{}');
+      if(${JSON.stringify(mode)}==='codex-success')process.stdout.write('{"id":1,"result":{}}\\n{"id":2,"result":{}}\\n{"id":3,"result":{}}\\n');
+      process.exit(0);
+    `);
+    await writeFile(runner, `
+      import {runJson,codexExchange} from ${JSON.stringify(moduleUrl)};
+      try {
+        if(${JSON.stringify(mode)}==='json-timeout')await runJson(process.execPath,[${JSON.stringify(provider)}],{timeout:150});
+        else await codexExchange({command:process.execPath,commandArgs:[${JSON.stringify(provider)}],timeout:150});
+        console.log('finished');
+      } catch { console.log('bounded'); }
+    `);
+    const result = await promisify(execFile)(process.execPath, [runner], { timeout: 1500, killSignal: 'SIGKILL' });
+    assert.match(result.stdout, mode === 'codex-success' ? /finished/ : /bounded/);
+    assert.equal(result.stderr, '');
+  }
+});

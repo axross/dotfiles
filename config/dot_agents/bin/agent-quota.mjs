@@ -9,6 +9,8 @@ export const FRESH_MS = 15 * 60 * 1000;
 const WEEK_MS = 168 * 60 * 60 * 1000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const PROBE_MS = 10_000;
+const COMPARISON_TOLERANCE = 5;
+const SCORE_EPSILON = 1e-9;
 const PROVIDERS = ['codex', 'claude'];
 const TIERS = ['low', 'moderate', 'high', 'ultra'];
 const PLAN_INFO = {
@@ -20,6 +22,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const hash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const unknown = (provider, reason) => ({ provider, status: 'unknown', reason });
 const unavailable = (provider, reason) => ({ provider, status: 'unavailable', reason });
+const eligibleProviders = tier => tier === 'high' ? ['claude'] : tier === 'ultra' ? ['codex'] : PROVIDERS;
 const validPercent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 
 export function epoch(value) {
@@ -80,19 +83,31 @@ async function locked(file, action) {
   finally { await rm(lock, { recursive: true, force: true }); }
 }
 
+function stopProbe(child, terminate) {
+  for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.destroy();
+  if (terminate && process.platform !== 'win32' && child.pid) {
+    try { process.kill(-child.pid, 'SIGKILL'); }
+    catch { child.kill('SIGKILL'); }
+  } else if (terminate) child.kill('SIGKILL');
+  child.unref();
+}
+
 export function runJson(command, args, { env = process.env, timeout = PROBE_MS } = {}) {
   return new Promise((resolveResult, reject) => {
-    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     let output = '';
     let size = 0;
     let done = false;
+    let closed = false;
     const finish = (error, value) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      if (error) { child.kill('SIGKILL'); reject(error); } else resolveResult(value);
+      stopProbe(child, !closed);
+      if (error) reject(error); else resolveResult(value);
     };
     const timer = setTimeout(() => finish(new Error('provider probe timed out')), timeout);
+    for (const stream of [child.stdout, child.stderr]) stream.on('error', () => finish(new Error('provider probe stream failed')));
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
       if (done) return;
       size += chunk.length;
@@ -101,6 +116,7 @@ export function runJson(command, args, { env = process.env, timeout = PROBE_MS }
     });
     child.on('error', () => finish(new Error('provider CLI unavailable')));
     child.on('close', code => {
+      closed = true;
       if (code !== 0) return finish(new Error('provider sign-in or CLI probe failed'));
       try { finish(null, JSON.parse(output)); }
       catch { finish(new Error('provider returned invalid data')); }
@@ -110,25 +126,25 @@ export function runJson(command, args, { env = process.env, timeout = PROBE_MS }
 
 export function codexExchange({ env = process.env, timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'] } = {}) {
   return new Promise((resolveResult, reject) => {
-    const child = spawn(command, commandArgs, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, commandArgs, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     let pending = '';
     let size = 0;
     let done = false;
+    let closed = false;
     const results = {};
     const expected = new Set([1]);
     const finish = (error) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      child.stdin.end();
-      child.kill('SIGKILL');
+      stopProbe(child, !closed);
       if (error) reject(error); else resolveResult({ account: results[2], limits: results[3] });
     };
     const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
     const timer = setTimeout(() => finish(new Error('Codex probe timed out')), timeout);
-    child.stdin.on('error', () => finish(new Error('Codex probe failed')));
+    for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on('error', () => finish(new Error('Codex probe stream failed')));
     child.on('error', () => finish(new Error('Codex CLI unavailable')));
-    child.on('close', () => { if (!done) finish(new Error('Codex probe ended before a complete response')); });
+    child.on('close', () => { closed = true; if (!done) finish(new Error('Codex probe ended before a complete response')); });
     child.stderr.on('data', chunk => {
       if (done) return;
       size += chunk.length;
@@ -181,7 +197,7 @@ function claudeLimits(limits, now, normalize = false) {
   const kinds = new Set();
   const result = [];
   for (const limit of limits) {
-    const kind = Object.hasOwn(CLAUDE_KINDS, limit?.kind) ? CLAUDE_KINDS[limit.kind] : null;
+    const kind = typeof limit?.kind === 'string' && Object.hasOwn(CLAUDE_KINDS, limit.kind) ? CLAUDE_KINDS[limit.kind] : null;
     if (!kind || (!normalize && kind !== limit.kind) || kinds.has(kind) || !usableWindow(limit, now)) return null;
     kinds.add(kind);
     result.push({ kind, percentUsed: limit.percentUsed, resetsAt: epoch(limit.resetsAt) });
@@ -189,18 +205,21 @@ function claudeLimits(limits, now, normalize = false) {
   return result;
 }
 
-export async function observeClaude(input, { env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home) } = {}) {
+export async function observeClaude(input, { env = process.env, home = homedir(), now, clock = Date.now, state = stateDirectory(env, home) } = {}) {
+  const initialNow = now ?? clock();
   if (!input || typeof input.accountId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.accountId) ||
-      !Number.isSafeInteger(input.observedAt) || !fresh(input.observedAt, now)) return false;
+      !Number.isSafeInteger(input.observedAt) || !fresh(input.observedAt, initialNow)) return false;
   const { profile, oauth } = await claudeIdentity(env, home);
   if (oauth?.accountUuid !== input.accountId || typeof oauth.organizationUuid !== 'string' || !oauth.organizationUuid ||
       (input.organizationId !== undefined && input.organizationId !== oauth.organizationUuid)) return false;
-  const limits = claudeLimits(input.limits, now, true);
   const file = join(state, `claude-${hash(profile, input.accountId, oauth.organizationUuid)}.json`);
   try {
     return await locked(file, async () => {
+      const lockNow = now ?? clock();
+      if (!fresh(input.observedAt, lockNow)) return false;
+      const limits = claudeLimits(input.limits, lockNow, true);
       const previous = await readJson(file);
-      if (previous?.version === 1 && Number.isSafeInteger(previous.observedAt) && previous.observedAt <= now && previous.observedAt >= input.observedAt) return false;
+      if (previous?.version === 1 && Number.isSafeInteger(previous.observedAt) && previous.observedAt <= lockNow && previous.observedAt >= input.observedAt) return false;
       await atomicWrite(file, { version: 1, observedAt: input.observedAt, limits: limits || [], unknown: !limits });
       return Boolean(limits);
     });
@@ -242,7 +261,7 @@ export async function probeClaude({ env = process.env, home = homedir(), now = D
   const context = { profile, oauth, state, now };
   const observation = await readJson(join(state, `claude-${hash(profile, oauth.accountUuid, oauth.organizationUuid)}.json`));
   const limits = claudeLimits(observation?.limits, now);
-  if (observation?.version !== 1 || observation.unknown === true || !fresh(observation.observedAt, now) || !limits) {
+  if (observation?.version !== 1 || typeof observation.unknown !== 'boolean' || observation.unknown || !fresh(observation.observedAt, now) || !limits) {
     return claudeUnknown(context, 'fresh valid limits missing');
   }
   const applicable = limits.filter(limit => ['session', 'weekly', 'spend'].includes(limit.kind) ||
@@ -308,7 +327,7 @@ function spendDenied(value) {
 
 function validBudget(value, now) {
   const decimal = amount => typeof amount === 'string' && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amount) && Number.isFinite(Number(amount));
-  return isObject(value) && decimal(value.limit) && Number(value.limit) > 0 && decimal(value.used) &&
+  return isObject(value) && decimal(value.limit) && Number(value.limit) > 0 && decimal(value.used) && Number(value.used) < Number(value.limit) &&
     Number.isInteger(value.remainingPercent) && validPercent(value.remainingPercent) && value.remainingPercent > 0 &&
     (value.unit === undefined || ['credit', 'usd'].includes(value.unit)) && Number.isInteger(value.resetsAt) && epoch(value.resetsAt) > now;
 }
@@ -327,8 +346,9 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
       let existed = false;
       try { await stat(stateFile); existed = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
       const validState = previous?.version === 1 && isObject(previous.blocks) &&
-        Object.entries(previous.blocks).every(([key, value]) => /^[a-f0-9]{64}$/.test(key) && (value === null || /^[a-f0-9]{64}$/.test(value))) &&
-        (previous.ordinaryBlocked === undefined || typeof previous.ordinaryBlocked === 'boolean');
+        Object.entries(previous.blocks).every(([key, value]) => /^[a-f0-9]{64}$/.test(key) && (value === null || (typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)))) &&
+        (previous.ordinaryBlocked === undefined || typeof previous.ordinaryBlocked === 'boolean') &&
+        typeof previous.unknown === 'boolean';
       let unknownState = (existed && !validState) || previous?.unknown === true;
       const blocks = validState ? { ...previous.blocks } : {};
       let ordinaryBlocked = validState && previous.ordinaryBlocked === true;
@@ -343,19 +363,31 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
         const denied = values.some(spendDenied);
         const cleared = mayClear && !denied && values.some(value => value.spendControlReached === false) && values.every(value => value.rateLimitReachedType == null);
         allClear &&= cleared;
-        const modelNames = new Set(values.map(value => typeof value.normalModelSlug === 'string' && value.normalModelSlug ? value.normalModelSlug : id));
-        if (denied) blocks[key] = id === 'codex' || modelNames.size !== 1 ? null : hash([...modelNames][0]);
+        const modelNames = new Set(values.map(value => value.normalModelSlug).filter(value => typeof value === 'string' && value));
+        if (denied) {
+          const previousMapping = Object.hasOwn(blocks, key) ? blocks[key] : undefined;
+          const declaredMapping = modelNames.size === 1 ? hash([...modelNames][0]) : undefined;
+          const conflict = previousMapping !== undefined && declaredMapping !== undefined && previousMapping !== declaredMapping;
+          blocks[key] = id === 'codex' || previousMapping === null || modelNames.size > 1 || conflict
+            ? null : previousMapping ?? declaredMapping ?? hash(id);
+        }
         else if (cleared) delete blocks[key];
       }
       if (allClear) unknownState = false;
       await atomicWrite(stateFile, { version: 1, blocks, ordinaryBlocked, unknown: unknownState });
-      return ordinaryBlocked || unknownState || Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model));
+      return ordinaryBlocked || unknownState || buckets?.some(bucket => Object.hasOwn(blocks, hash(bucket.id))) ||
+        Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model));
     });
   } catch { return unknown('codex', 'local spend-control state unavailable'); }
   if (blocked || limits.ordinaryUsageAllowed === false) return unavailable('codex', 'ordinary usage or spend control blocked');
   if (account?.account?.type !== 'chatgpt') return unavailable('codex', 'personal sign-in unavailable');
   if (!buckets) return unknown('codex', 'shared or model bucket identity is ambiguous');
   if (limits.ordinaryUsageAllowed !== true) return unknown('codex', 'ordinary usage permission missing');
+  const applicableIds = new Set(buckets.map(bucket => bucket.id));
+  if (entries.some(entry => applicableIds.has(entry.id) && (entry.value.rateLimitReachedType ||
+      [entry.value.primary, entry.value.secondary].some(window => isObject(window) && validPercent(window.usedPercent) && window.usedPercent >= 100)))) {
+    return unavailable('codex', 'applicable usage limit exhausted');
+  }
   let validUntil = now + FRESH_MS + 1;
   for (const { value } of buckets) {
     if (value.rateLimitReachedType) return unavailable('codex', 'applicable usage limit reached');
@@ -401,7 +433,7 @@ export async function probeCodex(options = {}) {
 }
 
 export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now = Date.now() }) {
-  const eligible = tier === 'high' ? ['claude'] : tier === 'ultra' ? ['codex'] : PROVIDERS;
+  const eligible = eligibleProviders(tier);
   const preference = host ? [host] : order;
   const considered = preference.filter(provider => eligible.includes(provider) && provider !== exclude)
     .map(provider => candidates.find(candidate => candidate.provider === provider) || unknown(provider, 'no observation'))
@@ -414,8 +446,8 @@ export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now
   const weights = first.weight && second.weight ? [first.weight, second.weight] : [1, 1];
   const scores = usable.map((candidate, index) => (candidate.remaining - ((candidate.resetsAt - now) / WEEK_MS * 100)) * weights[index]);
   const gap = (scores[1] - scores[0]) / Math.max(...weights);
-  return { status: 'selected', selected: gap > 5 + 1e-9 ? second : first,
-    reason: Math.abs(gap) <= 5 + 1e-9 ? 'within five points; tier first choice' : 'greater weighted weekly headroom relative to time left', considered };
+  return { status: 'selected', selected: gap > COMPARISON_TOLERANCE + SCORE_EPSILON ? second : first,
+    reason: Math.abs(gap) <= COMPARISON_TOLERANCE + SCORE_EPSILON ? 'within five points; tier first choice' : 'greater weighted weekly headroom relative to time left', considered };
 }
 
 export function parseArgs(args) {
@@ -448,10 +480,6 @@ export async function tierConfiguration(tier, { home = homedir() } = {}) {
   } catch { return { models: {}, order: [] }; }
 }
 
-export async function modelsForTier(tier, options) {
-  return (await tierConfiguration(tier, options)).models;
-}
-
 function describe(candidate) {
   if (candidate.status !== 'usable') return `${candidate.provider}: ${candidate.status}; ${candidate.reason}`;
   const basis = candidate.weight === null ? 'unknown capacity; equal-weight comparison' : `${candidate.weight} capacity units`;
@@ -473,7 +501,7 @@ export async function main(args = process.argv.slice(2), options = {}) {
   }
   const selection = parseArgs(args);
   const { models, order } = await tierConfiguration(selection.tier, { home });
-  const providers = selection.tier === 'high' ? ['claude'] : selection.tier === 'ultra' ? ['codex'] : PROVIDERS;
+  const providers = eligibleProviders(selection.tier);
   const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
     if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
     return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
