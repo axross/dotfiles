@@ -240,7 +240,7 @@ reads as `name#8`, and one of another account is left out. The first 20.
 | `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
 | `max_pull_rounds` | the most rounds on one of the pull requests |
 | `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
-| `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of a review account that fit no known form |
+| `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of `claude` or `chatgpt-codex-connector` that fit no known form |
 | `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
 
 ### Records of the Claude CI review
@@ -591,13 +591,16 @@ or `Part of OWNER/REPOSITORY#N`. Only the first issue of such a line counts, so
 an HTML comment do not link, and neither does a list item. A link to an Epic is
 ignored. Only the pull requests of repositories in scope are read, so a link
 from another repository's pull request is missed. Open pull requests are not
-counted.
+counted. GitHub records a closing keyword only in a pull request into the
+default branch, so a stacked pull request that says "Closes #N" does not link; a
+`Part of #N` line does.
 
 **Excluded pull requests.** A merged pull request that links several issues, or
 none, counts for no issue. One merged since its repository's first rating is a
-`work.excluded` record, and each issue that it links counts it in
-`shared_pulls`. Once it is linked to one issue, it leaves the list at the next
-pass.
+`work.excluded` record, and so is a shared one of any date that links an issue
+with a record. Each issue that it links counts it in `shared_pulls`, so that the
+records, by their `issue_numbers`, show what each count holds. Once it is linked
+to one issue, it leaves the list at the next pass.
 
 **Commits and elapsed time.** A commit that two pull requests of an issue hold
 counts once. Elapsed time starts at the authored time of the first commit, ends
@@ -626,19 +629,31 @@ was authored later than it. A notice posted before them does not. A person's
 review without a text is never a round, and neither is a reply.
 
 A notice that no review ran, such as a skipped draft, a usage limit or a diff
-that could not be read, is a failed attempt and no round. Another comment of one
-of these accounts counts in `unrecognized_comments`.
+that could not be read, is a failed attempt and no round. Another comment of
+`claude` or `chatgpt-codex-connector` counts in `unrecognized_comments`. One of
+`github-actions`, which also posts other things, or of `amp-for-github` does not.
+
+**Partial reviews.** A review that its own words mark as partial counts in
+`unqualified_rounds` and states no number. Within its first 400 characters, a
+mark such as "Review incomplete", "coverage is partial" or "not a clean result"
+is enough. Further down, only a statement about the round itself is, such as
+"treat this round as incomplete for those files", "the review is partial" or
+"before this is treated as reviewed", and not one in a quote or in code. A list
+of coverage gaps or of what was not checked, without such a statement, is
+routine: the review keeps the number that it states.
 
 **Findings.** A review states its findings as important findings and nits, such
 as "1 important, 2 nits", near its start or at the start of a line of its own.
 The important ones are what requires changes, and nits do not count. A review
 that states no number gives zero when it says that it found nothing, such as
 "No issues found", or opens with "0 findings" or "0 issues", and has no inline
-comment. Such a count of zero gives nothing where the review also names
-important findings that are left or carried forward. A partial review, and one
-with findings and no number, give no record. With several pull requests, the
-first rounds add up and so do the last ones; one unknown value leaves the sum
-out. A pull request without a round adds nothing to either.
+comment, neither its own nor one of its run that it covers. Such a count of
+zero gives nothing where the review also names important findings that are left
+or carried forward. A count in a tally stays, with inline comments or without.
+A partial review, and one with findings and no number, give no record. With
+several pull requests, the first rounds add up and so do the last ones; one
+unknown value leaves the sum out. A pull request without a round adds nothing
+to either.
 
 #### Rule versions
 
@@ -994,8 +1009,16 @@ For excluded pull requests, both use `event="work.excluded"` and `pull_number`:
 max_over_time({service_name="agent-usage-tasks"} | event="work.excluded" | pull_number=~".*0$" | keep task_repository, pull_number, pass_at, exclusion_reason, issue_numbers, merged_at | unwrap pass_at [14d]) by (task_repository, pull_number, exclusion_reason, issue_numbers, merged_at)
 ```
 
-Loki cannot join these itself. Run the queries as instant queries, and join the
-two results of each part, on all their labels, in a Grafana SQL expression.
+Loki cannot join these itself. Run the queries as instant queries, and combine
+them in a Grafana SQL expression. A label that a record lacks is `NULL` there,
+and `=` matches no `NULL`, so a join on the labels with `=` drops rows: stack the
+two results of each part with `UNION ALL` and `GROUP BY` the labels, or join them
+with `<=>`. By default, Grafana refuses a SQL expression whose inputs hold more
+than 100,000 cells, which are rows times columns over every query that it reads,
+or whose text is longer than 10,000 characters. So a panel keeps in `keep` and
+`by` only the labels that it needs. Neither way of combining has been run, nor
+has a panel been tried against these limits.
+
 Then:
 
 1. An issue belongs to a pass when the lowest first pass of its series is at
@@ -1012,16 +1035,23 @@ Step 3 takes a wrong series in one case: a newer unfinished pass gave an issue a
 value that it had before the taken pass, and no longer had then.
 
 What a record joins from telemetry, such as a session's cost, is the sum over
-the issue's sessions in [`task.session`](#tasks). Show "no record" instead of a
-sum that lacks a session: when `session_count` is 0, when `unmeasured_sessions`
-is above 0, or when `task.session` holds fewer different `session_id` values for
-the issue than `session_count`.
+the issue's sessions in [`task.session`](#tasks). Show instead of a sum:
+
+- "expired" when `session_at`, or without it `created_at`, is more than 14 days
+  old, whatever else holds, because its telemetry has begun to age out;
+- else "no record" when the sum would lack a session: `session_count` is 0,
+  `unmeasured_sessions` is above 0, `task.session` holds fewer different
+  `session_id` values for the issue than `session_count`, or one of those
+  sessions has no usage record.
 
 A part holds one series for each issue, and one more for each time that an
-issue's values changed within 14 days. Ten parts reach [Loki's series
-limit](#limits) at about 5,000 issues with unchanged values. Split by the last
-two digits, in 100 parts, before a pass sends 3,000 issue records; on
-2026-12-25 it sent 279.
+issue's values changed within 14 days. The limit of the SQL expression comes
+first, since both queries give each series a row there and the parts add up:
+with all 30 labels of an issue, about 1,500 series fit, and with 10, about 3,800.
+On 2026-12-25 a pass sent 279 issue records. Past that limit, a panel asks for
+fewer labels or for one repository. Ten parts reach [Loki's series
+limit](#limits) at about 5,000 issues with unchanged values; split by the last
+two digits, in 100 parts, before a pass sends 3,000 issue records.
 
 ### Repository, subagent type and session
 
@@ -1222,13 +1252,18 @@ account with `gh auth login`. To start collecting, do these steps on `axmb` or
 The other commands of the owner script are `status`, `start`, `stop` and
 `unregister`, which on `axmb` cover the issue job too. A running Alloy does not
 reload its configuration, so after an apply that changes `config.alloy`, run
-`stop` and then `start`. After an apply that adds or changes a LaunchAgent's
-plist or the Windows task definition in `agent-usage.ps1`, run `register`
-again: what is registered keeps the old one. A machine that was set up before an
-apply added a hook also runs `hook-add` again.
-The Windows task also starts the `pwsh.exe` that ran `register`, so run it again
-after PowerShell is upgraded or reinstalled. `status` says when that file no
-longer exists.
+`stop` and then `start`. On `axmb`, after an apply that changes the events of
+the [six-hour pass](#when-a-pass-runs), delete
+`~/.local/state/alloy/work-pass.json` once Alloy has restarted. A pass that ran
+before the restart posted to the old configuration, which accepts a work record
+and drops what it does not know, so the job counts the pass as sent and waits
+six hours. Without the file, the next run starts a pass. After an apply that
+adds or changes a LaunchAgent's plist or the Windows task definition in
+`agent-usage.ps1`, run `register` again: what is registered keeps the old one.
+A machine that was set up before an apply added a hook also runs `hook-add`
+again. The Windows task also starts the `pwsh.exe` that ran `register`, so run
+it again after PowerShell is upgraded or reinstalled. `status` says when that
+file no longer exists.
 
 ### The credential file
 
