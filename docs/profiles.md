@@ -273,12 +273,11 @@ The modifier manages these common preferences:
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 | Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
 
-The window matches the [GPT-6.2 Sol API short-context input boundary](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
-The threshold is 90% of that window, the [default ratio in Codex CLI 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/protocol/src/openai_models.rs#L583-L594).
-Both values apply across model switches, subject to the model's limits and
-higher-priority overrides. The [compaction scope](https://learn.chatgpt.com/docs/config-file/config-reference)
-stays local. By default Codex counts the full active context. With
-`body_after_prefix`, it counts growth after the carried prefix.
+The owner chose 272,000 tokens to keep long Codex sessions within a shorter
+context. The compaction threshold leaves 10% of that window for growth.
+The modifier sets both preferences at the top level, so they apply across
+model switches. It preserves the local `model_auto_compact_token_limit_scope`
+setting, which controls what counts toward the threshold.
 
 Prior work-Mac font overrides and Windows theme and link overrides are removed.
 The enabled plugins come from these sources:
