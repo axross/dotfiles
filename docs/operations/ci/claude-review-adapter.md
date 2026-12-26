@@ -48,9 +48,9 @@ its prompt when the flag is passed as an extra argument, and the main session
 not receiving it.
 
 No live round with [the reviewer's `gh`](#the-reviewers-gh) is recorded here. Its
-trials on 2026-12-26 used dummy tokens and no model, and ran neither the Claude
-Action nor its inline comment server: on macOS with Claude Code 2.1.345 and
-2.1.358, and, in an earlier form, on a GitHub-hosted runner with 2.1.345.
+trials on 2026-12-26 used dummy tokens and no model: on macOS with Claude Code
+2.1.345 and 2.1.358, and on a GitHub-hosted runner with 2.1.345. They did not run
+the Claude Action, and a stand-in took the place of its inline comment server.
 
 ## Workflow request and identity checks
 
@@ -422,19 +422,10 @@ The reviewer's `gh` runs outside its shell, so that no shell command of the main
 session or a subagent finds the App token in its environment. The step before
 Claude runs the local action
 [`reviewer-gh`](../../../.github/actions/reviewer-gh/action.yaml), which has no
-dependencies and runs with the runner's Node.js:
-
-| File in `.github/actions/reviewer-gh/` | Purpose |
-| --- | --- |
-| `action.yaml` | Inputs, the output and the two entry points |
-| `setup.mjs` | Writes the settings file and the `gh` command into a new folder under `runner.temp` |
-| `helper.mjs` | The start hook, and the background process that checks and runs the calls |
-| `client.mjs` | What `gh` starts in the reviewer's shell |
-| `finish.mjs` | Runs by itself at the end of the job: logs, checks and cleans up |
-
-It is a JavaScript action, because only such an action runs a step of its own at
-the end of a job. A composite action would need a second step in the workflow,
-and Node.js on the runner.
+dependencies and runs with the runner's Node.js. It is a JavaScript action,
+because only such an action runs a step of its own at the end of a job. A
+composite action would need a second step in the workflow, and Node.js on the
+runner.
 
 Claude Code receives the settings file with `--settings`. The file holds these:
 

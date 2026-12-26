@@ -206,8 +206,8 @@ limits them to `gh pr view`, `gh pr diff` and `gh pr comment`, the last on the
 reviewed pull request only, and denies four more commands. It changes no token,
 job permission, prompt or publication identity. The decision takes effect only
 when the maintainer merges its delivering PR. Only trials with dummy tokens and
-no model have run the helper, none of them with the Claude Action or its inline
-comment server.
+no model have run the helper. None of them ran the Claude Action, and a stand-in
+took the place of its inline comment server.
 
 Setup observations and their dates remain in [Secrets](../../operations/ci/secrets.md#claude-review-route).
 Source inspection and synthetic tests establish no live App scope or plugin
