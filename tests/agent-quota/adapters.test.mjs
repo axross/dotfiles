@@ -517,3 +517,50 @@ test('Claude evidence expiring during lock contention becomes unknown', async t 
   assert.equal(await delayed, false);
   assert.equal((await probeClaude({ ...options, now: clock })).status, 'unknown');
 });
+
+test('enterprise without weekly evidence fails closed without spending a refresh reminder', async t => {
+  const options = await fixture(t);
+  for (const identity of [{ planTier: 'enterprise' }, { planTier: null, subscriptionType: 'enterprise' }]) {
+    const result = await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, ...identity }) });
+    assert.equal(result.status, 'unknown');
+    assert.match(result.reason, /human input required/);
+    assert.doesNotMatch(result.reason, /make one Claude response|awaiting new response evidence/);
+  }
+  assert.deepEqual(await readdir(options.state).catch(() => []), []);
+  assert.match((await probeClaude(options)).reason, /make one Claude response/);
+  await observeClaude(observation(), options);
+  const enterprise = { ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'enterprise' }) };
+  assert.equal((await probeClaude(enterprise)).status, 'usable');
+  const stale = await probeClaude({ ...enterprise, now: now + FRESH_MS + 1 });
+  assert.equal(stale.status, 'unknown');
+  assert.match(stale.reason, /awaiting new response evidence/);
+});
+
+test('attributable spend-only evidence suppresses refresh until a real weekly observation replaces it', async t => {
+  const options = await fixture(t);
+  assert.equal(await observeClaude(observation({ limits: [{ kind: 'spend_limit', percentUsed: 20, resetsAt: now + 86400000 }] }), options), false);
+  for (const time of [now, now + 7 * 86400000]) {
+    const result = await probeClaude({ ...options, now: time });
+    assert.equal(result.status, 'unknown');
+    assert.match(result.reason, /human input required/);
+    assert.doesNotMatch(result.reason, /make one Claude response|awaiting new response evidence/);
+  }
+  assert.equal((await readdir(options.state)).some(file => file.startsWith('claude-notice-')), false);
+  assert.equal(await observeClaude(observation({ observedAt: now + 1 }), { ...options, now: now + 1 }), true);
+  assert.equal((await probeClaude({ ...options, now: now + 1 })).status, 'usable');
+  assert.match((await probeClaude({ ...options, now: now + FRESH_MS + 2 })).reason, /make one Claude response/);
+});
+
+test('Claude response recorded during the auth probe is fresh when its cache is read', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(), options);
+  let clock = now;
+  const result = await probeClaude({ ...options, now: undefined, clock: () => clock, run: async () => {
+    clock = now + 2;
+    assert.equal(await observeClaude(observation({ observedAt: now + 1, limits: observation().limits.map(limit => limit.kind === 'seven_day' ? { ...limit, percentUsed: 80 } : limit) }), { ...options, now: clock }), true);
+    return options.run();
+  } });
+  assert.equal(result.status, 'usable');
+  assert.equal(result.remaining, 20);
+  assert.equal((await readdir(options.state)).some(file => file.startsWith('claude-notice-')), false);
+});

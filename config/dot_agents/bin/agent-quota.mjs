@@ -11,6 +11,8 @@ const WEEK_MINUTES = WEEK_MS / 60_000;
 const LOCK_ATTEMPTS = 20;
 const LOCK_RETRY_MS = 10;
 const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_CLAUDE_LIMITS = 20;
+const EPOCH_MS_THRESHOLD = 1e12; // smaller numeric timestamps use epoch seconds.
 const PROBE_MS = 10_000;
 const COMPARISON_TOLERANCE = 5;
 const SCORE_EPSILON = 1e-9;
@@ -30,7 +32,7 @@ const validPercent = value => typeof value === 'number' && Number.isFinite(value
 
 export function epoch(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return value < 1e12 ? value * 1000 : value;
+    return value < EPOCH_MS_THRESHOLD ? value * 1000 : value;
   }
   if (typeof value !== 'string') return NaN;
   const match = value.match(/^(\d{4})-(\d\d)-(\d\d)T\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/);
@@ -225,7 +227,7 @@ function fresh(observedAt, now) {
 }
 
 function claudeLimits(limits, now, normalize = false) {
-  if (!Array.isArray(limits) || limits.length === 0 || limits.length > 20) return null;
+  if (!Array.isArray(limits) || limits.length === 0 || limits.length > MAX_CLAUDE_LIMITS) return null;
   const kinds = new Set();
   const result = [];
   for (const limit of limits) {
@@ -252,7 +254,8 @@ export async function observeClaude(input, { env = process.env, home = homedir()
       const limits = claudeLimits(input.limits, lockNow, true);
       const previous = await readJson(file);
       if (previous?.version === 1 && Number.isSafeInteger(previous.observedAt) && previous.observedAt <= lockNow && previous.observedAt >= input.observedAt) return false;
-      await atomicWrite(file, { version: 1, observedAt: input.observedAt, limits: limits || [], unknown: !limits });
+      const unsupportedNonweekly = Array.isArray(input.limits) && input.limits.length > 0 && input.limits.every(limit => limit?.kind === 'spend_limit');
+      await atomicWrite(file, { version: 1, observedAt: input.observedAt, limits: limits || [], unknown: !limits, unsupportedNonweekly });
       return Boolean(limits);
     });
   } catch { return false; }
@@ -264,7 +267,8 @@ async function claudeIdentity(env, home) {
   return { profile, oauth: (await readJson(file))?.oauthAccount };
 }
 
-async function claudeUnknown({ profile, oauth, state, now }, reason) {
+async function claudeUnknown({ profile, oauth, state, now, refreshable = true }, reason) {
+  if (!refreshable) return unknown('claude', 'Claude allowance cannot be confirmed without supported weekly evidence; human input required');
   const notice = join(state, `claude-notice-${hash(profile, oauth.accountUuid, oauth.organizationUuid)}.json`);
   let remind = false;
   try {
@@ -281,7 +285,7 @@ async function claudeUnknown({ profile, oauth, state, now }, reason) {
   return unknown('claude', remind ? `${reason}; make one Claude response to refresh the local observation` : `${reason}; awaiting new response evidence`);
 }
 
-export async function probeClaude({ env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home), run = runJson, model } = {}) {
+export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
   let auth;
   try { auth = await run('claude', ['auth', 'status', '--json'], { env, home }); }
   catch { return unavailable('claude', 'CLI or sign-in unavailable'); }
@@ -290,10 +294,15 @@ export async function probeClaude({ env = process.env, home = homedir(), now = D
   if (!oauth?.accountUuid || !oauth.organizationUuid || !oauth.emailAddress || auth?.orgId !== oauth.organizationUuid || auth?.email !== oauth.emailAddress) {
     return unknown('claude', 'login/profile identity cannot be matched');
   }
-  const context = { profile, oauth, state, now };
   const observation = await readJson(join(state, `claude-${hash(profile, oauth.accountUuid, oauth.organizationUuid)}.json`));
+  const now = fixedNow ?? clock();
+  const hasWeeklyEvidence = Array.isArray(observation?.limits) && observation.limits.some(limit => limit?.kind === 'weekly');
+  const enterprise = auth.planTier === 'enterprise' || auth.subscriptionType === 'enterprise';
+  const refreshable = hasWeeklyEvidence || (!enterprise && observation?.unsupportedNonweekly !== true);
+  const context = { profile, oauth, state, now, refreshable };
   const limits = claudeLimits(observation?.limits, now);
-  if (observation?.version !== 1 || typeof observation.unknown !== 'boolean' || observation.unknown || !fresh(observation.observedAt, now) || !limits) {
+  if (observation?.version !== 1 || typeof observation.unknown !== 'boolean' || observation.unknown || observation.unsupportedNonweekly === true ||
+      (observation.unsupportedNonweekly !== undefined && typeof observation.unsupportedNonweekly !== 'boolean') || !fresh(observation.observedAt, now) || !limits) {
     return claudeUnknown(context, 'fresh valid limits missing');
   }
   const applicable = limits.filter(limit => ['session', 'weekly'].includes(limit.kind) ||
@@ -304,9 +313,8 @@ export async function probeClaude({ env = process.env, home = homedir(), now = D
   if (!weekly || (!ultra && !applicable.some(limit => limit.kind === 'session'))) {
     return claudeUnknown(context, 'applicable short or weekly budget missing');
   }
-  const display = weekly;
-  return { provider: 'claude', status: 'usable', plan: planInfo('claude', auth.planTier)[0], weight: planWeight('claude', auth.planTier), weekly: Boolean(weekly),
-    remaining: 100 - display.percentUsed, resetsAt: display.resetsAt,
+  return { provider: 'claude', status: 'usable', plan: planInfo('claude', auth.planTier)[0], weight: planWeight('claude', auth.planTier), weekly: true,
+    remaining: 100 - weekly.percentUsed, resetsAt: weekly.resetsAt,
     validUntil: Math.min(observation.observedAt + FRESH_MS + 1, ...applicable.map(limit => limit.resetsAt)),
     reason: 'fresh applicable limits' };
 }
@@ -315,10 +323,10 @@ export function applicableBuckets(response, model) {
   const map = response?.rateLimitsByLimitId;
   let shared;
   const models = [];
-  if (map != null && (typeof map !== 'object' || Array.isArray(map))) return null;
-  if (map && typeof map === 'object' && !Array.isArray(map)) {
+  if (map != null && !isObject(map)) return null;
+  if (map != null) {
     for (const [key, bucket] of Object.entries(map)) {
-      if (!bucket || typeof bucket !== 'object') return null;
+      if (!isObject(bucket)) return null;
       const id = bucket.limitId || key;
       if (bucket.limitId && bucket.limitId !== key) return null;
       if (id === 'codex') {
