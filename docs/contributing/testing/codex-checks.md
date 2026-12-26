@@ -81,8 +81,9 @@ limit to report. Run these checks:
 
    Check the two top-level integers from step 1 and confirm that the
    top-level scope remains `body_after_prefix`. Render the same synthetic
-   input for the same profile using the revision before the change. Exclude
-   the two managed context keys and confirm that all other parsed settings match.
+   input for the same profile using the revision before the change under test.
+   Apart from the keys that the change intends to set, change or remove,
+   confirm that all other parsed settings match.
 
    Give each populated input a different top-level
    `background_terminal_max_timeout`. Expect each Mac to replace it with
