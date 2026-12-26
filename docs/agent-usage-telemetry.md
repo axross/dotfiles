@@ -208,7 +208,7 @@ session's.
 
 The issue job's six-hour pass sends three more events. Each carries the
 envelope without `agent`, and `pass_at`, the time of its pass. Adding them kept
-schema version 1.
+schema version 1. These are the events:
 
 | `event` | One record for each | Source | Added fields beside `pass_at` |
 | --- | --- | --- | --- |
@@ -220,6 +220,8 @@ Times are milliseconds since the Unix epoch. A value that is not known is left
 out, so it never reads as zero. `issue_numbers` lists the issues that a shared
 pull request links, such as `2,3`; one of another repository of the account
 reads as `name#8`, and one of another account is left out. The first 20.
+
+A `work.issue` record has these fields:
 
 | Field of `work.issue` | Meaning |
 | --- | --- |

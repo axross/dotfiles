@@ -472,7 +472,7 @@ given = dict(item.split("=", 1) for item in args[3::2])
 # the work pass asks for the account's repositories first, and finds none here.
 if "search" not in given:
     repositories = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
-    print(json.dumps({"data": {"rateLimit": {"cost": 1}, "repositoryOwner": {"repositories": repositories}}}))
+    print(json.dumps({"data": {"repositoryOwner": {"repositories": repositories}}}))
     sys.exit()
 with open(os.path.join(home, "gh.calls"), "a") as handle:
     handle.write(json.dumps({"args": args[:2], "search": given.get("search"), "after": given.get("after")}) + "\\n")

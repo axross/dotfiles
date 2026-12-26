@@ -8,7 +8,7 @@
 // each version of the rating rules, with the pull request that introduced it. a
 // version starts when that pull request merged. the change of the rules adds its
 // own line, as { version: 2, repository: 'dotfiles', pull: <its number> }.
-export const RULE_VERSIONS = [{ version: 1 }]
+const RULE_VERSIONS = [{ version: 1 }]
 
 // accounts that review. only their comments are read as review results, and only
 // their reviews without a summary count as inline findings.
@@ -250,7 +250,7 @@ function inlineRounds(findings, summaries, requests, commits) {
 
 // the review record of one pull request: its rounds in time order and the counts
 // that do not add to them.
-export function reviewRecord(pull) {
+function reviewRecord(pull) {
   const record = { rounds: [], requests: 0, failed: 0, inline: 0, unrecognized: 0 }
   const requests = []
   // the results and failed attempts, and the findings left without a summary.
@@ -544,10 +544,9 @@ function issueList(repository, keys) {
   return linkList(repository, own.map(([name, number]) => ({ repository: name, number: Number(number) })))
 }
 
-// the records of a pass, from repositories that each have a rated issue.
-// "measured" matches the Agent Session ID of a session that sends usage.
-export function workRecords(repositories, { owner, starts = [], measured }) {
-  const { issues, excluded } = workScope(repositories, owner)
+// the records of a pass, from its scope with the counted pull requests read in
+// detail. "measured" matches the Agent Session ID of a session that sends usage.
+function workRecords({ issues, excluded }, { starts, measured }) {
   return {
     issues: issues.map((item) => issueRecord(item, { starts, measured })),
     excluded: excluded.map(({ repository, pull, keys }) => ({
@@ -598,18 +597,18 @@ const nested = (lists) =>
     .map(([name, list]) => `${name}(first: ${list.first}${list.args ?? ''}) { ${PAGE} nodes { ${list.nodes} } }`)
     .join(' ')
 
-export const QUERIES = {
-  repositories: `query Repositories($owner: String!, $after: String) { rateLimit { cost } repositoryOwner(login: $owner) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { ${PAGE} nodes { name issues { totalCount } } } } }`,
-  issues: `query Issues($owner: String!, $name: String!, $after: String) { rateLimit { cost } repository(owner: $owner, name: $name) { issues(first: 50, after: $after) { ${PAGE} nodes { id number state stateReason createdAt closedAt issueType { name } ${nested(ISSUE_LISTS)} } } } }`,
-  pulls: `query Pulls($owner: String!, $name: String!, $after: String) { rateLimit { cost } repository(owner: $owner, name: $name) { pullRequests(first: 100, after: $after, states: [MERGED, CLOSED]) { ${PAGE} nodes { id number state mergedAt body ${nested(LINK_LISTS)} } } } }`,
-  details: `query Details($ids: [ID!]!) { rateLimit { cost } nodes(ids: $ids) { ... on PullRequest { id ${nested(DETAIL_LISTS)} } } }`,
-  inline: `query Inline($ids: [ID!]!) { rateLimit { cost } nodes(ids: $ids) { ... on PullRequestReview { id comments(first: 100) { ${PAGE} nodes { ${INLINE_COMMENT} } } } } }`,
-  merged: 'query Merged($owner: String!, $name: String!, $number: Int!) { rateLimit { cost } repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergedAt } } }',
+const QUERIES = {
+  repositories: `query Repositories($owner: String!, $after: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $after, ownerAffiliations: OWNER) { ${PAGE} nodes { name issues { totalCount } } } } }`,
+  issues: `query Issues($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { issues(first: 50, after: $after) { ${PAGE} nodes { id number state stateReason createdAt closedAt issueType { name } ${nested(ISSUE_LISTS)} } } } }`,
+  pulls: `query Pulls($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(first: 100, after: $after, states: [MERGED, CLOSED]) { ${PAGE} nodes { id number state mergedAt body ${nested(LINK_LISTS)} } } } }`,
+  details: `query Details($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id ${nested(DETAIL_LISTS)} } } }`,
+  inline: `query Inline($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequestReview { id comments(first: 100) { ${PAGE} nodes { ${INLINE_COMMENT} } } } } }`,
+  merged: 'query Merged($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergedAt } } }',
 }
 
 // the further pages of one nested list, asked for by the node that holds it.
 function listQuery(type, name, list) {
-  return `query More($id: ID!, $after: String) { rateLimit { cost } node(id: $id) { ... on ${type} { ${name}(first: 100, after: $after${list.args ?? ''}) { ${PAGE} nodes { ${list.nodes} } } } } }`
+  return `query More($id: ID!, $after: String) { node(id: $id) { ... on ${type} { ${name}(first: 100, after: $after${list.args ?? ''}) { ${PAGE} nodes { ${list.nodes} } } } } }`
 }
 
 // every node of a paged list, from the pages that "ask" gives for a cursor.
@@ -705,8 +704,9 @@ async function readStarts(gql, owner, versions) {
 export async function workPass({ gql, owner, passAt, measured, versions = RULE_VERSIONS }) {
   const starts = await readStarts(gql, owner, versions)
   const repositories = await readRepositories(gql, owner)
-  await readDetails(gql, countedPulls(workScope(repositories, owner)))
-  const { issues, excluded } = workRecords(repositories, { owner, starts, measured })
+  const scope = workScope(repositories, owner)
+  await readDetails(gql, countedPulls(scope))
+  const { issues, excluded } = workRecords(scope, { starts, measured })
   const event = (name, fields) => ({ event: name, fields: { pass_at: passAt, ...fields } })
   return {
     items: [
