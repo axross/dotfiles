@@ -152,10 +152,16 @@ these names, so this page does not use `/tui default` or `/tui classic`.
   writes `~/.claude/settings.json`, which then shows as drift before the next apply
   and keeps the classic renderer until it is discarded. Observed on `pbmb` on
   2026-12-14 (Claude Code 2.1.340): the file held `"tui": "default"` between
-  `awaySummaryEnabled` and `theme`. Discard drift with `chezmoi diff
-  ~/.claude/settings.json` then `chezmoi apply ~/.claude/settings.json`, or adopt it
-  as [Bring machine changes back into dotfiles](../README.md#bring-machine-changes-back-into-dotfiles)
-  describes.
+  `awaySummaryEnabled` and `theme`.
+
+To keep the change, [bring it into dotfiles](../README.md#bring-machine-changes-back-into-dotfiles).
+To discard only the renderer change, review the file privately and follow the
+[settings precautions](./installation/install-command.md#apply-settings-while-clients-are-running)
+for Claude Code. Back up the input and capture the managed output. Proceed
+only if the renderer is the sole difference. Immediately after comparing the
+input, select `/tui fullscreen` in Claude Code. Verify the saved file and
+access against the expected result. If the file still differs, stop and
+reconcile privately. Never force an apply or accept an overwrite prompt.
 
 ## No recorded observation
 

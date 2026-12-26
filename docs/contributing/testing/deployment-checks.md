@@ -16,11 +16,12 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the 95 common files plus ten files on each Mac, or three
-additional files on Windows, and the telemetry files (seventeen on `axmb`,
-fourteen on `axpc`, none on `pbmb`), against the
+additional files on Windows, the telemetry files (seventeen on `axmb`,
+fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
+[the `pm` command](#pm-command), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 122 entries on `axmb`, 112 on `axpc` and
+list has 124 entries on `axmb`, 112 on `axpc` and
 105 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json`,
 `~/Library/LaunchAgents/com.callstack.simlock.worker.plist` and
@@ -31,7 +32,8 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 122 for `axmb`, 112 for `axpc` and 105 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 124 for `axmb`, 112 for `axpc` and 105 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
@@ -51,6 +53,30 @@ For Simlock's three files, check in each Mac's scratch home that `~/.simlock` is
 Seed `~/Library` and `~/Library/LaunchAgents` at `0700` before a scratch apply,
 and confirm that both keep that mode. Confirm that Windows manages none of the
 three.
+
+## pm command
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+The command's two files and one link reach `axmb` alone, inside two directories
+that the skills CLI also fills. In an `axmb` scratch home, before the first
+apply, seed a skill folder under `.agents/skills/`, its relative link and a
+`synced/` folder under `.claude/skills/`, and a `.agents/.skill-lock.json`
+identical to the source. After the apply:
+
+- `cmp` finds the deployed `SKILL.md` and `agents/openai.yaml` identical to
+  their sources, and `readlink "$check_home/.claude/skills/pm"` prints
+  `../../.agents/skills/pm`.
+- The seeded folder, link and `synced/` content are unchanged, both skill
+  directories keep mode `755`, and the lockfile holds the same bytes.
+- `diff` is empty, and a second apply changes nothing.
+
+For `pbmb` and `axpc`, `managed --include files,dirs,symlinks` prints no `pm`
+path and neither skill directory, and `ignored` lists `.agents/skills` and
+`.claude/skills`. For a change to the
+[path checks](../../installation/install-command.md#check-the-pm-command-paths-on-axmb),
+rehearse them with `HOME` set to a scratch directory: a clean home prints
+`clear`, and each case the procedure names stops.
 
 ## Deployed lockfile bytes
 
@@ -84,13 +110,13 @@ check that its directory is `0700` and that both Claude scripts,
 (`stat -f '%Lp %N' <path>`). Parse `.zshenv` and `.zshrc` with `zsh -n`, and
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
-`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
-`.local`, `.codex/hooks/report-repository.sh`,
+`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.agents/skills`,
+`.claude/monthly-budget.sh`, `.claude/skills`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`,
-`.config/simlock`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library` and
+`.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library` and
 `Repositories`, and none of them appears in `managed`.
 
 ## Attributes and modes

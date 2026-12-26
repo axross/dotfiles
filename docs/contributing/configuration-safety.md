@@ -23,6 +23,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/.skill-locks/` | Each machine's CLI-generated global lockfile, included as literal bytes |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` and `~/.agents/docs/mise-disposable-directories.md` |
 | `config/dot_claude/` | Installed Claude settings, hook, the tui-panes and agent-usage mods, the monthly budget script and host mechanics |
+| `config/dot_agents/skills/pm/`, `config/dot_claude/skills/symlink_pm` | The global `pm` command and its Claude Code link, deployed on `axmb` alone |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device and Simlock with bound Node and `android-cli`, and Windows additions, deployed as mise's global config |
 | `config/private_dot_simlock/`, `config/private_Library/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings, login service and start script on the Macs |
@@ -50,8 +51,9 @@ Use this map to find the source that owns a configuration or repository file:
 - MUST inspect `chezmoi managed` and `diff` before applying configuration in a scratch home while developing. Inspect and
   apply in the real home only as [Apply a merged change to each
   machine](../../docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine) sets out.
-- MUST keep global skills and CLI-owned per-skill links outside the managed source. Preserve unmanaged directory
-  children and Claude's `synced/` directory.
+- MUST keep CLI-managed global skills and CLI-owned per-skill links outside the managed source. The one global
+  command and link that chezmoi manages are `pm`'s. Preserve unmanaged directory children and Claude's `synced/`
+  directory, and MUST NOT give either skill directory an `exact_` attribute.
 - MUST preserve executable attributes and private directory attributes when moving sources. Verify resulting destination
   modes on POSIX and native ACL requirements on Windows.
 - MUST keep individual-machine Git identity and signing choices tied to the selected machine. Check generated
@@ -69,6 +71,8 @@ Use this map to find the source that owns a configuration or repository file:
 
 The global set is installed through the skills CLI in `~/.agents/skills/`. Its bodies can contain private content and
 stay outside this public repository; only the CLI-generated machine lockfiles are tracked under `config/.skill-locks/`.
+One global command, `pm`, is not part of that set: this repository owns it, and chezmoi deploys it beside the set on
+`axmb`.
 The project set's bodies, links and `skills-lock.json` are committed. [Skill
 sets](../../docs/contributing/ai-agents/skill-sets.md) owns both sets.
 
@@ -77,8 +81,11 @@ sets](../../docs/contributing/ai-agents/skill-sets.md) owns both sets.
 - MUST load [Agent Skill Management](../../.agents/skills/agent-skill-management/SKILL.md) before changing a skill installation or routing a defect in an installed skill.
 - MUST pass `--agent claude-code universal` on every add, and repeat `--skill` for multiple names.
 - MUST fix a distributable skill in its upstream and reinstall. An installed copy is overwritten by a later install.
-- MUST NOT commit global skill content; [the register
+- MUST NOT commit the content of a CLI-managed global skill; [the register
   entry](../../docs/governance/skill-exceptions/global-skill-bodies.md) records this departure.
+- MUST edit the `pm` command in its chezmoi source, and MUST NOT install, refresh or remove it with the skills CLI;
+  [its register entry](../../docs/governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles)
+  records the departure and when to reassess it.
 - MAY install a skill in both sets. The project set follows the maintainer's other project's set without its
   application-specific skills, so it overlaps the global set; read the project copy by path as [Response
   Approach](../../AGENTS.md#response-approach) requires.

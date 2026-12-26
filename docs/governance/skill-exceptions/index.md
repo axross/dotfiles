@@ -13,5 +13,5 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 | Reviewing a Dependabot pull request, which states no acceptance criteria | [Dependabot acceptance criteria](./dependabot-acceptance-criteria.md) |
 | Writing an issue's type, fields or Project status through `gh` | [Issue metadata writes](./github-issue-metadata-writes.md) |
 | Linking a pull request that affects a machine to its tracking issue | [Machine-affecting pull request links](./machine-change-issue-links.md) |
-| Committing or installing skills, or recording a skill set's lockfile | [Global skill bodies](./global-skill-bodies.md) |
+| Committing or installing skills, recording a skill set's lockfile, or changing who owns the `pm` command | [Global skill bodies](./global-skill-bodies.md) |
 | Recording or releasing a worktree's mise trust or the tool versions a run installed | [mise trust and installed versions](./mise-trust-and-install-release.md) |

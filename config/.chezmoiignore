@@ -1,9 +1,21 @@
 {{- template "check-machine" (dict "machines" .machines "machine" .machine "os" .chezmoi.os) -}}
 # This directory can contain local copies of private agent skills.
 universal
-# The skills CLI owns global bodies and per-agent links.
+# The skills CLI owns global bodies and per-agent links. Chezmoi owns only the
+# pm command and its Claude Code link, on axmb. Never use exact_ there.
+{{ if eq .machine "axmb" }}
+.agents/skills/*
+.claude/skills/*
+!.agents/skills/pm
+.agents/skills/pm/**
+!.agents/skills/pm/SKILL.md
+!.agents/skills/pm/agents
+!.agents/skills/pm/agents/openai.yaml
+!.claude/skills/pm
+{{ else }}
 .agents/skills
 .claude/skills
+{{ end }}
 {{ if ne .chezmoi.os "darwin" }}
 Brewfile
 .zshrc
