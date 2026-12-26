@@ -136,6 +136,17 @@ describe('scope and ratings', () => {
     for (const value of ['Low', 'Moderate', 'High', 'Ultra', 'constructor']) assert.equal(read(rated(value, 3)).value, value)
   })
 
+  test('a link to an Epic in an unrated repository is ignored, and one to an issue there is not', async () => {
+    const other = { issues: [issue(3, { closed: 5, type: 'Epic' }), issue(4, {})] }
+    const linked = (number) => pull(9, { body: `Part of #2\nPart of o/planning#${number}` })
+    const found = async (number) => run({ app: { issues: [anchor, issue(2, { closed: 20 })], pulls: [linked(number)] }, planning: other })
+    const epic = await found(3)
+    assert.equal(epic.issue(2).pull_numbers, '9')
+    assert.deepEqual(epic.excluded, [])
+    assert.equal(epic.issue(4, 'planning'), undefined)
+    assert.equal((await found(4)).excluded[0].issue_numbers, '2,planning#4')
+  })
+
   test('the rule version is that of the first rating, or of the creation when unrated', async () => {
     const versions = [{ version: 1 }, { version: 2, repository: 'app', pull: 40 }]
     const merged = { 'app#40': at(10) }
@@ -802,7 +813,8 @@ describe('the whole pass', () => {
   })
 })
 
-describe('the issue job', () => {
+// the job runs on macOS only, and its stand-in for gh is a script with a "#!" line.
+describe('the issue job', { skip: process.platform === 'win32' }, () => {
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const folders = []
   after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })))

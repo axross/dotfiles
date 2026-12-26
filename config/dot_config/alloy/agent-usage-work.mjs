@@ -519,6 +519,7 @@ function workScope(repositories, owner) {
   const since = new Map(repositories.map(({ name, issues }) => [name, ratedSince(issues)]))
   const issues = []
   for (const { name, issues: list } of repositories) {
+    if (since.get(name) === Infinity) continue
     for (const issue of list) {
       if (isEpic(issue)) continue
       const isCompletedSince = issue.stateReason === 'COMPLETED' && Date.parse(issue.closedAt) >= since.get(name)
@@ -674,19 +675,20 @@ async function readDetails(gql, pulls) {
   })
 }
 
-// each repository of the owner that has a rated issue, with all of its issues
-// and its closed pull requests.
+// each repository of the owner that has issues, with all of them, and with its
+// closed pull requests where an issue is rated. the issues of an unrated one tell
+// whether a link leads to an issue or to an Epic.
 async function readRepositories(gql, owner) {
   const list = await everyNode(async (after) => (await gql(QUERIES.repositories, { owner, after })).repositoryOwner.repositories)
-  const rated = []
+  const repositories = []
   for (const repository of list.filter((item) => item.issues.totalCount > 0)) {
     const variables = { owner, name: repository.name }
     const issues = await readList(gql, QUERIES.issues, variables, 'issues', 'Issue', ISSUE_LISTS)
-    if (ratedSince(issues) === Infinity) continue
-    const pulls = await readList(gql, QUERIES.pulls, variables, 'pullRequests', 'PullRequest', LINK_LISTS)
-    rated.push({ name: repository.name.toLowerCase(), issues, pulls })
+    const isRated = ratedSince(issues) !== Infinity
+    const pulls = isRated ? await readList(gql, QUERIES.pulls, variables, 'pullRequests', 'PullRequest', LINK_LISTS) : []
+    repositories.push({ name: repository.name.toLowerCase(), issues, pulls })
   }
-  return rated
+  return repositories
 }
 
 async function readStarts(gql, owner, versions) {

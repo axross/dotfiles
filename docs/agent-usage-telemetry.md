@@ -243,7 +243,7 @@ A `work.issue` record has these fields:
 | `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
 | `max_pull_rounds` | the most rounds on one of the pull requests |
 | `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
-| `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of `claude` or `chatgpt-codex-connector` that fit no known form |
+| `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran; inline comments, replies included, of reviews that have a text and of the review accounts' reviews without one; and comments of `claude` or `chatgpt-codex-connector` that fit no known form |
 | `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
 | `last_round_reported` | the findings that the last round reports, the important ones and the nits together. Left out when the record does not give them |
 
