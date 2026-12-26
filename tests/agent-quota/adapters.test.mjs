@@ -564,3 +564,48 @@ test('Claude response recorded during the auth probe is fresh when its cache is 
   assert.equal(result.remaining, 20);
   assert.equal((await readdir(options.state)).some(file => file.startsWith('claude-notice-')), false);
 });
+
+test('corrupt Codex state recovers when every identified bucket is valid and explicitly clear', async t => {
+  const options = await fixture(t);
+  await evaluateCodex({ account, limits: limits() }, options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('codex-'));
+  await writeFile(join(options.state, file), '{partial');
+  const other = { limitId: 'other-model', normalModelSlug: 'other-model', primary: window(), spendControlReached: false };
+  const complete = limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }), 'other-model': other } });
+  assert.equal((await evaluateCodex({ account, limits: complete }, options)).status, 'usable');
+  await writeFile(join(options.state, file), '{partial');
+  other.primary = window(10080, 100);
+  assert.equal((await evaluateCodex({ account, limits: complete }, options)).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: complete }, { ...options, model: 'other-model' })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'usable');
+});
+
+test('repairing uncertain state retains unrelated individual denial until applicable clearance', async t => {
+  const options = await fixture(t);
+  const other = extra => ({ limitId: 'other-model', normalModelSlug: 'other-model', primary: window(), ...extra });
+  await evaluateCodex({ account, limits: limits({ rateLimitsByLimitId: { codex: bucket(), 'other-model': other({ spendControlReached: true }) } }) }, options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('codex-'));
+  const state = JSON.parse(await readFile(join(options.state, file), 'utf8'));
+  await writeFile(join(options.state, file), JSON.stringify({ ...state, unknown: true }));
+  const clear = limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }), 'other-model': other({ spendControlReached: false }) } });
+  assert.equal((await evaluateCodex({ account, limits: clear }, options)).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, { ...options, model: 'other-model' })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: clear }, { ...options, model: 'other-model' })).status, 'usable');
+});
+
+test('invalid unrelated clearance cannot repair uncertain state before valid multi-bucket evidence', async t => {
+  const options = await fixture(t);
+  await evaluateCodex({ account, limits: limits() }, options);
+  const file = (await readdir(options.state)).find(file => file.startsWith('codex-'));
+  await writeFile(join(options.state, file), '{partial');
+  const other = extra => ({ limitId: 'other-model', normalModelSlug: 'other-model', primary: window(), ...extra });
+  const response = extra => limits({ rateLimitsByLimitId: { codex: bucket({ spendControlReached: false }), 'other-model': other(extra) } });
+  for (const invalid of [
+    { spendControlReached: false, primary: window(10080, 40, now / 1000) },
+    { spendControlReached: false, primary: null },
+    { spendControlReached: false, individualLimit: { limit: '100' } },
+    { spendControlReached: 'false' },
+    {},
+  ]) assert.equal((await evaluateCodex({ account, limits: response(invalid) }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: response({ spendControlReached: false }) }, options)).status, 'usable');
+});

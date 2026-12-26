@@ -27,6 +27,8 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const hash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const unknown = (provider, reason) => ({ provider, status: 'unknown', reason });
 const unavailable = (provider, reason) => ({ provider, status: 'unavailable', reason });
+const codexProfile = (env, home) => resolve(env.CODEX_HOME || join(home, '.codex'));
+const presentWindows = bucket => [bucket.primary, bucket.secondary].filter(window => window !== null && window !== undefined);
 const eligibleProviders = tier => tier === 'high' ? ['claude'] : tier === 'ultra' ? ['codex'] : PROVIDERS;
 const validPercent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 
@@ -57,11 +59,15 @@ function absolutePath(value, platform = process.platform) {
     : isAbsolute(value));
 }
 
+function localAppData(env, home, platform) {
+  return absolutePath(env.LOCALAPPDATA, platform) ? env.LOCALAPPDATA : win32.join(home, 'AppData', 'Local');
+}
+
 export function managedExecutable(provider, { env = process.env, home = homedir(), platform = process.platform } = {}) {
   if (!PROVIDERS.includes(provider) || !absolutePath(home, platform)) throw new Error('trusted provider CLI unavailable');
   const path = platform === 'win32' ? win32 : { join };
   const base = platform === 'win32'
-    ? absolutePath(env.LOCALAPPDATA, platform) ? env.LOCALAPPDATA : path.join(home, 'AppData', 'Local')
+    ? localAppData(env, home, platform)
     : path.join(home, '.local', 'share');
   return path.join(base, 'mise', 'shims', `${provider}${platform === 'win32' ? '.exe' : ''}`);
 }
@@ -80,7 +86,7 @@ async function trustedProbe(command, { env, home }) {
 export function stateDirectory(env = process.env, home = homedir(), platform = process.platform) {
   const path = platform === 'win32' ? win32 : { join };
   const base = absolutePath(env.XDG_STATE_HOME, platform) ? env.XDG_STATE_HOME : platform === 'win32'
-    ? absolutePath(env.LOCALAPPDATA, platform) ? env.LOCALAPPDATA : path.join(home, 'AppData', 'Local')
+    ? localAppData(env, home, platform)
     : path.join(home, '.local', 'state');
   return path.join(base, 'agent-quota');
 }
@@ -378,6 +384,14 @@ function validBudget(value, now) {
     (value.unit === undefined || ['credit', 'usd'].includes(value.unit)) && Number.isInteger(value.resetsAt) && epoch(value.resetsAt) > now;
 }
 
+function validBucketEvidence(value, now) {
+  if (!isObject(value) || (value.spendControlReached != null && typeof value.spendControlReached !== 'boolean')) return false;
+  const windows = presentWindows(value);
+  return windows.length > 0 && windows.every(window => isObject(window) && Number.isInteger(window.windowDurationMins) && window.windowDurationMins > 0 &&
+    Number.isInteger(window.usedPercent) && usableWindow({ percentUsed: window.usedPercent, resetsAt: window.resetsAt }, now)) &&
+    (value.individualLimit == null || validBudget(value.individualLimit, now));
+}
+
 function codexEvidence(account, limits, buckets, entries, now) {
   if (account?.account?.type !== 'chatgpt') return unavailable('codex', 'personal sign-in unavailable');
   if (!buckets) return unknown('codex', 'shared or model bucket identity is ambiguous');
@@ -385,25 +399,16 @@ function codexEvidence(account, limits, buckets, entries, now) {
   const applicableIds = new Set(buckets.map(bucket => bucket.id));
   const applicable = entries.filter(entry => applicableIds.has(entry.id));
   if (applicable.some(entry => entry.value.rateLimitReachedType || spendDenied(entry.value) ||
-      [entry.value.primary, entry.value.secondary].some(window => isObject(window) && validPercent(window.usedPercent) && window.usedPercent >= 100))) {
+      presentWindows(entry.value).some(window => isObject(window) && validPercent(window.usedPercent) && window.usedPercent >= 100))) {
     return unavailable('codex', 'applicable usage limit exhausted');
   }
   let validUntil = now + FRESH_MS + 1;
   for (const { value } of applicable) {
-    if (typeof value.spendControlReached !== 'boolean' && value.spendControlReached != null) return unknown('codex', 'invalid spend-control evidence');
-    const windows = [value.primary, value.secondary].filter(window => window !== null && window !== undefined);
-    if (!windows.length) return unknown('codex', 'applicable limit windows missing');
-    for (const window of windows) {
-      if (!isObject(window) || !Number.isInteger(window.windowDurationMins) || window.windowDurationMins <= 0 ||
-          !Number.isInteger(window.usedPercent) || !usableWindow({ percentUsed: window.usedPercent, resetsAt: window.resetsAt }, now)) {
-        return unknown('codex', 'applicable limit windows invalid or expired');
-      }
-      validUntil = Math.min(validUntil, epoch(window.resetsAt));
-    }
-    if (value.individualLimit != null && !validBudget(value.individualLimit, now)) return unknown('codex', 'invalid or exhausted budget');
+    if (!validBucketEvidence(value, now)) return unknown('codex', 'applicable limits or budget invalid or expired');
+    validUntil = Math.min(validUntil, ...presentWindows(value).map(window => epoch(window.resetsAt)));
   }
   const shared = buckets[0].value;
-  const sharedWindows = [shared.primary, shared.secondary].filter(window => window !== null && window !== undefined);
+  const sharedWindows = presentWindows(shared);
   const weekly = sharedWindows.filter(window => window.windowDurationMins === WEEK_MINUTES);
   if (weekly.length > 1) return unknown('codex', 'weekly window is ambiguous');
   const plan = shared.planType || account.account.planType;
@@ -411,7 +416,7 @@ function codexEvidence(account, limits, buckets, entries, now) {
   if (!weekly.length) {
     const plans = [shared.planType, account.account.planType].filter(value => value != null && value !== 'unknown');
     const usageBased = plans.length && plans.every(value => ['self_serve_business_usage_based', 'enterprise_cbp_usage_based'].includes(value));
-    const contradictoryWeekly = applicable.some(({ value }) => [value.primary, value.secondary].some(window => window?.windowDurationMins === WEEK_MINUTES));
+    const contradictoryWeekly = applicable.some(({ value }) => presentWindows(value).some(window => window?.windowDurationMins === WEEK_MINUTES));
     if (!usageBased || contradictoryWeekly || !validBudget(explicitBudget, now)) return unknown('codex', 'affirmative nonweekly entitlement or budget missing');
     validUntil = Math.min(validUntil, epoch(explicitBudget.resetsAt));
   }
@@ -423,7 +428,7 @@ function codexEvidence(account, limits, buckets, entries, now) {
 
 export async function evaluateCodex({ account, limits }, { env = process.env, home = homedir(), now = Date.now(), state = stateDirectory(env, home), model } = {}) {
   if (typeof limits?.accountId !== 'string' || !limits.accountId) return unknown('codex', 'account identity missing');
-  const profile = resolve(env.CODEX_HOME || join(home, '.codex'));
+  const profile = codexProfile(env, home);
   const accountKey = hash(profile, limits.accountId);
   const buckets = applicableBuckets(limits, model);
   const entries = identifiableBuckets(limits);
@@ -455,8 +460,9 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
       for (const [id, values] of groups) {
         const key = hash(id);
         const denied = values.some(spendDenied);
-        const cleared = mayClear && buckets.some(bucket => bucket.id === id) && !denied && values.some(value => value.spendControlReached === false) && values.every(value => value.rateLimitReachedType == null);
-        allClear &&= cleared;
+        const confirmed = mayClear && !denied && values.some(value => value.spendControlReached === false) &&
+          values.every(value => value.rateLimitReachedType == null && validBucketEvidence(value, now));
+        allClear &&= confirmed;
         const modelNames = new Set(values.map(value => value.normalModelSlug).filter(value => typeof value === 'string' && value));
         if (denied) {
           const previousMapping = Object.hasOwn(blocks, key) ? blocks[key] : undefined;
@@ -465,7 +471,7 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
           blocks[key] = id === 'codex' || previousMapping === null || modelNames.size > 1 || conflict
             ? null : previousMapping ?? declaredMapping ?? hash(id);
         }
-        else if (cleared) delete blocks[key];
+        else if (confirmed && buckets.some(bucket => bucket.id === id)) delete blocks[key];
       }
       if (allClear) unknownState = false;
       await atomicWrite(stateFile, { version: 1, blocks, ordinaryBlocked, unresolvedBlocked: Boolean(unresolvedBlocked), unknown: unknownState });
@@ -481,7 +487,7 @@ export async function probeCodex(options = {}) {
   const env = options.env || process.env;
   const home = options.home || homedir();
   const state = options.state || stateDirectory(env, home);
-  const profile = resolve(env.CODEX_HOME || join(home, '.codex'));
+  const profile = codexProfile(env, home);
   try {
     return await locked(join(state, `codex-profile-${hash(profile)}`), async () => {
       let response;
