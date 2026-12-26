@@ -136,10 +136,10 @@ function stopProbe(child, terminate) {
   child.unref();
 }
 
-async function boundedProbe(command, args, { env, home, timeout, stdin, label }, configure) {
+async function boundedProbe(command, args, { env, home, timeout, stdin, label, launch = spawn }, configure) {
   const { executable, cwd } = await trustedProbe(command, { env, home });
   return new Promise((resolveResult, reject) => {
-    const child = spawn(executable, args, { env, cwd, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+    const child = launch(executable, args, { env, cwd, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     let size = 0;
     let isDone = false;
     let isClosed = false;
@@ -171,8 +171,8 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label },
   });
 }
 
-export async function runJson(command, args, { env = process.env, home = homedir(), timeout = PROBE_MS } = {}) {
-  return boundedProbe(command, args, { env, home, timeout, stdin: 'ignore', label: 'provider' }, ({ finish }) => {
+export async function runJson(command, args, { env = process.env, home = homedir(), timeout = PROBE_MS, launch } = {}) {
+  return boundedProbe(command, args, { env, home, timeout, launch, stdin: 'ignore', label: 'provider' }, ({ finish }) => {
     let output = '';
     return {
       read: chunk => { output += chunk; },
@@ -181,8 +181,8 @@ export async function runJson(command, args, { env = process.env, home = homedir
         let value;
         try { value = JSON.parse(output); }
         catch { return finish(new Error('provider returned invalid data')); }
-        const signedOut = command === 'claude' && args.length === 3 && args[0] === 'auth' && args[1] === 'status' && args[2] === '--json' && value?.loggedIn === false;
-        if (code !== 0 && !signedOut) return finish(new Error('provider sign-in or CLI probe failed'));
+        const isSignedOut = command === 'claude' && args.length === 3 && args[0] === 'auth' && args[1] === 'status' && args[2] === '--json' && value?.loggedIn === false;
+        if (code !== 0 && !isSignedOut) return finish(new Error('provider sign-in or CLI probe failed'));
         finish(null, value);
       },
     };
@@ -355,7 +355,12 @@ export async function probeClaude({ env = process.env, home = homedir(), now: fi
   }
   const applicable = limits.filter(limit => ['session', 'weekly'].includes(limit.kind) ||
     (limit.kind === 'sonnet' && model?.includes('sonnet')) || (limit.kind === 'opus' && model?.includes('opus')));
-  if (applicable.some(limit => limit.percentUsed >= 100)) return unavailable('claude', 'applicable usage limit exhausted');
+  const freshUntil = observation.observedAt + FRESH_MS + 1;
+  const exhausted = applicable.filter(limit => limit.percentUsed >= 100);
+  if (exhausted.length) return {
+    ...unavailable('claude', 'applicable usage limit exhausted'),
+    validUntil: Math.min(freshUntil, Math.max(...exhausted.map(limit => limit.resetsAt))),
+  };
   const weekly = applicable.find(limit => limit.kind === 'weekly');
   const [plan, weight] = planInfo('claude', auth.planTier);
   if (!weekly || (plan !== 'Ultra' && !applicable.some(limit => limit.kind === 'session'))) {
@@ -363,7 +368,7 @@ export async function probeClaude({ env = process.env, home = homedir(), now: fi
   }
   return { provider: 'claude', status: 'usable', plan, weight, weekly: true,
     remaining: 100 - weekly.percentUsed, resetsAt: weekly.resetsAt,
-    validUntil: Math.min(observation.observedAt + FRESH_MS + 1, ...applicable.map(limit => limit.resetsAt)),
+    validUntil: Math.min(freshUntil, ...applicable.map(limit => limit.resetsAt)),
     reason: 'fresh applicable limits' };
 }
 
@@ -547,7 +552,8 @@ export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now
   const preference = host ? [host] : [...new Set([...order, ...PROVIDERS])];
   const considered = preference.filter(provider => eligible.includes(provider) && provider !== exclude)
     .map(provider => candidates.find(candidate => candidate.provider === provider) || unknown(provider, 'no observation'))
-    .map(candidate => candidate.status === 'usable' && (candidate.resetsAt <= now || candidate.validUntil <= now) ? unknown(candidate.provider, 'limits expired before selection') : candidate);
+    .map(candidate => candidate.validUntil <= now || (candidate.status === 'usable' && candidate.resetsAt <= now)
+      ? unknown(candidate.provider, 'limits expired before selection') : candidate);
   const usable = considered.filter(candidate => candidate.status === 'usable');
   if (tier === 'high' && !host && exclude !== 'claude') {
     const claude = considered.find(candidate => candidate.provider === 'claude');
@@ -555,7 +561,7 @@ export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now
       const codex = usable.find(candidate => candidate.provider === 'codex');
       if (claude.weekly === true && codex?.weekly === true && isValidPercent(claude.remaining) && isValidPercent(codex.remaining) &&
           claude.remaining < HIGH_CLAUDE_WEEKLY_MINIMUM && codex.remaining > claude.remaining) {
-        return { status: 'selected', selected: codex, reason: 'Claude has less than 5% weekly allowance left and Codex has more remaining', considered };
+        return { status: 'selected', selected: codex, reason: `Claude has less than ${HIGH_CLAUDE_WEEKLY_MINIMUM}% weekly allowance left and Codex has more remaining`, considered };
       }
       return { status: 'selected', selected: claude, reason: 'High tier prefers confirmed usable Claude', considered };
     }
@@ -572,17 +578,21 @@ export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now
     reason: Math.abs(gap) <= COMPARISON_TOLERANCE + SCORE_EPSILON ? 'within five points; tier first choice' : 'greater weighted weekly headroom relative to time left', considered };
 }
 
+class UsageError extends Error {}
+
+const USAGE = 'Usage: agent-quota select --tier Low|Moderate|High [--host claude|codex] [--exclude claude|codex]';
+
 export function parseArgs(args) {
-  if (args[0] !== 'select') throw new Error('Usage: agent-quota select --tier Low|Moderate|High [--host claude|codex] [--exclude claude|codex]');
+  if (args[0] !== 'select') throw new UsageError(USAGE);
   const options = {};
   for (let index = 1; index < args.length; index += 2) {
     const name = args[index];
     const value = args[index + 1]?.toLowerCase();
-    if (!['--tier', '--host', '--exclude'].includes(name) || !value || Object.hasOwn(options, name.slice(2))) throw new Error('Invalid or repeated selection option');
+    if (!['--tier', '--host', '--exclude'].includes(name) || !value || Object.hasOwn(options, name.slice(2))) throw new UsageError(USAGE);
     options[name.slice(2)] = value;
   }
   if (!TIERS.includes(options.tier) || (options.host && !PROVIDERS.includes(options.host)) ||
-      (options.exclude && !PROVIDERS.includes(options.exclude))) throw new Error('Invalid tier or provider');
+      (options.exclude && !PROVIDERS.includes(options.exclude))) throw new UsageError(USAGE);
   return options;
 }
 
@@ -604,7 +614,7 @@ export async function tierConfiguration(tier, { home = homedir() } = {}) {
 
 function describe(candidate) {
   if (candidate.status !== 'usable') return `${candidate.provider}: ${candidate.status}; ${candidate.reason}`;
-  const basis = candidate.weight === null ? 'unknown capacity; equal-weight comparison' : `${candidate.weight} capacity units`;
+  const basis = candidate.weight === null ? 'unknown capacity' : `${candidate.weight} capacity units`;
   return `${candidate.provider}: ${candidate.plan}, ${basis}; ${candidate.remaining}% remaining; reset ${new Date(candidate.resetsAt).toISOString()}`;
 }
 
@@ -637,7 +647,7 @@ export async function main(args = process.argv.slice(2), options = {}) {
     return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
   }));
   const decisionNow = options.now ?? Date.now();
-  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.status === 'usable' && candidate.validUntil <= decisionNow);
+  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.validUntil <= decisionNow);
   if (claudeIndex !== -1) {
     const identity = await claudeIdentity(env, home);
     candidates[claudeIndex] = identity.oauth?.organizationUuid
@@ -653,8 +663,8 @@ export async function main(args = process.argv.slice(2), options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().then(code => { process.exitCode = code; }).catch(() => {
-    process.stderr.write('agent-quota: invalid arguments or local selection failure; human input required.\n');
+  main().then(code => { process.exitCode = code; }).catch(error => {
+    process.stderr.write(error instanceof UsageError ? `${USAGE}\n` : 'agent-quota: local selection failure; human input required.\n');
     process.exitCode = 2;
   });
 }

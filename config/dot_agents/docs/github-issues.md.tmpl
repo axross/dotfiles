@@ -256,28 +256,10 @@ its [worked examples](./task-models.md#worked-examples). An Epic gets none.
   known when rating it. Rate each assignment separately: a parent can choose
   its tier before an issue exists, and a diagnosed fix can be a Moderate
   assignment within a High issue.
-- Low needs one task with nothing to judge and a result checkable in one command
-  or look. Otherwise start at Moderate. Choose High only when you can name a
-  choice with materially different outcomes, an interaction that changes the
-  approach, or a diagnosis needing a new way to distinguish plausible causes.
-- A missing target answer still needs clarification. Several files under one
-  procedure, a hypothesis with a decisive check, or several causes with known
-  tests and prescribed responses can stay Moderate. Reassess if a check fails
-  to decide or exposes a design problem. Doubt alone does not raise the tier.
-- Correct a mistaken issue rating in either direction when planning reveals
-  the error. A smaller assignment or finishing the hard part does not by itself
-  change the whole issue's rating. Do not rewrite historical Ultra values as
-  part of rollout; Ultra remains readable but is not a new rating.
+- Preserve historical Ultra values during rollout. Never assign Ultra as a new rating.
 - Updated machines use these criteria even while GitHub retains its former
   four-tier descriptions or higher-tier tie-break. Still read the available
   options. If the selected tier has no matching option, report the missing
   match and continue without substituting a different tier. If the task guide
   is unavailable, report that gap rather than inventing a rating. Other fields
   continue to use their GitHub descriptions.
-
-Rule version 2 begins at the merge time of the pull request registering this
-change in the issue job. The first rating time selects the version, falling
-back to creation time for an unrated issue; a time at or after merge uses version
-2. Before merge, cases remain version 1. Machine application and the separate
-GitHub wording update can happen later, so the version boundary alone does not
-prove which wording a session read.

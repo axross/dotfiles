@@ -68,7 +68,7 @@ provider; a named effort alone stays in effect with either eligible provider.
 If no tier cell matches the named host or model, ask as above. A pin never
 authorizes paid overflow, a change of tier or a conflicting replacement.
 If the pinned provider is unavailable or unconfirmed, ask rather than choosing
-the other one. Effort alone leaves the provider open. Capacity selection changes
+the other one. Capacity selection changes
 neither a running session nor a subagent; both models in the High row suit an
 existing High session. Ordinary same-host switch proposals still follow
 [Task models](./task-models.md#match-the-running-model).

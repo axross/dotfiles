@@ -80,7 +80,7 @@ Always splitting crowds unrelated work and shrinks the parent's space. Always op
 
 In [#179](https://github.com/axross/dotfiles/issues/179) the maintainer
 combined High and Ultra. The earlier two-of-three threshold had no validated
-cutoff. Both models can handle a High assignment. This supersedes the dated
+cutoff. Both models can handle a High assignment. The change supersedes the dated
 four-tier decisions below, including the separate launch confirmation and
 the restriction to one provider for High. The Claude Ultra subscription
 keeps its capacity weight.

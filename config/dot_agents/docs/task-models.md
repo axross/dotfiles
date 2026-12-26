@@ -18,12 +18,12 @@ release steps.
 
 | Complexity | Task | First choice | Fallback |
 | --- | --- | --- | --- |
-| High | Work requiring a choice with materially different outcomes, an interaction that changes the approach, or a diagnosis needing a new way to distinguish plausible causes. Name the concrete reason. | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |
+| High | Work with a [concrete reason for High](#choose-a-tier). | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |
 | Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
 High includes work formerly rated Ultra. Ultra is historical, not a new task or
-launch tier. This does not change the Claude Ultra subscription or historical
+launch tier. The change preserves the Claude Ultra subscription or historical
 telemetry. Codex's effort named `ultra` is separate from a complexity tier.
 
 For a new child or independent session, follow
@@ -46,9 +46,12 @@ choices for the assigned scope, the remaining work can be Moderate.
 - Rate the assignment's scope and facts at that time. A task with several parts
   takes the highest tier among them; an issue covers its whole scope.
 - A host, model or effort the human names takes precedence over the table.
-- Unless Low applies, start at Moderate. Raise to High only with a concrete
-  reason from its row. Doubt, file count, work volume, time and importance alone
-  do not raise the tier.
+- Unless Low applies, start at Moderate. Doubt, file count, work volume, time
+  and importance alone do not raise the tier.
+- Raise to High only when you can name one of these reasons.
+  - A choice has materially different outcomes.
+  - An interaction changes the approach.
+  - A diagnosis needs a new way to distinguish plausible causes.
 - Ask for a missing target answer. Clarification alone is not a High reason.
   Reassess when a check fails to decide or reveals a design problem.
 - Correct a mistaken rating in either direction when planning reveals the

@@ -50,12 +50,14 @@ use [Task models](../../../config/dot_agents/docs/task-models.md#choose-a-tier)
 for Complexity when the old wording conflicts. A missing option is reported
 and never replaced with another rating.
 
+Use these descriptions for the field and its options.
+
 | Description to edit | Proposed text |
 | --- | --- |
 | Complexity | Rate the whole issue, including its hardest part. Leave Epics empty. Doubt alone does not raise it. |
 | Low | One task with nothing to judge, checkable by one command or look. Otherwise at least Moderate. |
 | Moderate | Known approach, including routine clarification or a decisive test with known responses. |
-| High | Name a material choice, an interaction changing the approach, or a need for a new diagnostic test. |
+| High | Name a material choice, a changed approach due to interaction, or a new way to tell causes apart. |
 | Ultra | Historical only. Use High for new work that previously qualified as Ultra. |
 
 Under [#179](https://github.com/axross/dotfiles/issues/179), the rating
