@@ -181,13 +181,17 @@ export function startQuota($: EngineInterface, isInteractive: boolean): void {
   if (isInteractive) void bindQuota($, quota)
 }
 
-async function writeQuota($: EngineInterface, session: typeof quota, observedAt: number): Promise<void> {
-  const binding = session.binding
+async function writeQuota(
+  $: EngineInterface,
+  session: typeof quota,
+  binding: string | undefined,
+  observedAt: number,
+): Promise<void> {
   if (binding === undefined) return
   try {
     const usage = await $.session.usage()
     const command = await quotaCommand($)
-    if (command === undefined || session !== quota || session.binding !== binding) return
+    if (command === undefined || session !== quota) return
     const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
       kind,
       percentUsed,
@@ -207,8 +211,8 @@ export function observeQuota($: EngineInterface, observedAt: number): () => void
   const session = quota
   const binding = session.binding
   return () => {
-    if (session === quota && binding !== undefined && session.binding === binding) {
-      void writeQuota($, session, observedAt)
+    if (session === quota && binding !== undefined) {
+      void writeQuota($, session, binding, observedAt)
     }
   }
 }
