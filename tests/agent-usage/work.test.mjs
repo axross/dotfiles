@@ -410,7 +410,7 @@ describe('review rounds', () => {
   test('a review that opens with no finding at all is clean', () => {
     const read = (text, inline) => assessment(`## Code review\n\n${text}`, inline)
     for (const text of ['0 findings. Checked for bugs. never', '0 findings. Round 2, reviewed head abc1234.', 'Round 3: 0 issues.']) {
-      assert.deepEqual(read(text), { required: 0 }, text)
+      assert.deepEqual(read(text), { required: 0, reported: 0 }, text)
       assert.deepEqual(read(text, 1), {}, text)
     }
     for (const text of [
@@ -463,19 +463,42 @@ describe('review rounds', () => {
       '```\nthis review is partial\n```',
       '<!-- this round is incomplete -->',
     ]) {
-      assert.deepEqual(assessment(late(other)), { required: 0 }, other)
+      assert.deepEqual(assessment(late(other)), { required: 0, reported: 0 }, other)
     }
   })
 
   test('only the opening of a review is read for its outcome', () => {
     const after = (text) => `## Code review\n\n${'Checked the loader. '.repeat(25)}\n\n${text}`
     assert.deepEqual(assessment(after('No findings.')), {})
-    assert.deepEqual(assessment(after('Coverage is partial.\n\n1 important, 0 nits')), { required: 1 })
+    assert.deepEqual(assessment(after('Coverage is partial.\n\n1 important, 0 nits')), { required: 1, reported: 1 })
     assert.equal(commentKind('claude', after('The last one had 1 important, 0 nits.').replace('## Code review', 'Note.')), 'unrecognized')
     assert.equal(commentKind('claude', after('A draft was skipped: no review performed.')), 'round')
     // further down, lines of their own that disagree give no number.
     assert.deepEqual(assessment(after('1 important, 0 nits\n\n0 important, 0 nits')), {})
-    assert.deepEqual(assessment(after('1 important, 0 nits\n\n1 important, 2 nits')), { required: 1 })
+    assert.deepEqual(assessment(after('1 important, 0 nits\n\n1 important, 2 nits')), { required: 1, reported: undefined })
+    assert.deepEqual(assessment(after('1 important, 2 nits\n\n1 important, 2 nits')), { required: 1, reported: 3 })
+  })
+
+  test('the last round reports its important findings and nits together, or nothing', async () => {
+    for (const [text, reported] of [
+      ['**2 important, 3 nits**', 5],
+      ['1 nit, 0 important', 1],
+      ['**Important: 1 · Nit: 4**', 5],
+      ['No new important findings.\n\nTally: no important, 2 nits.', 2],
+      ['No issues found.', 0],
+      ['1 important finding.', undefined],
+      ['Coverage is partial. 0 important, 1 nit.', undefined],
+    ]) {
+      const record = await single({ comments: [comment('claude', `## Code review\n\n${text}`, 5)] })
+      assert.equal(record.last_round_reported, reported, text)
+    }
+    const tally = (number, important, nits) => pull(number, { body: 'Part of #2', comments: [comment('claude', SAYS.claudeTally(important, nits), 5)] })
+    const both = await app([issue(2, { closed: 20 })], [tally(3, 1, 2), tally(4, 0, 1)])
+    assert.equal(both.issue(2).last_round_reported, 4)
+    const later = { comments: [comment('claude', SAYS.claudeTally(2, 2), 5), comment('claude', SAYS.claudeTally(0, 1), 6)] }
+    assert.equal((await single(later)).last_round_reported, 1)
+    const inline = await single({ reviews: [review('claude', '', 5, { inline: 2 })] })
+    assert.deepEqual([inline.pr_rounds, inline.last_round_reported], [1, undefined])
   })
 
   test('a review that was never submitted is nothing', async () => {
@@ -503,9 +526,9 @@ describe('review rounds', () => {
       ['axross', SAYS.claudeClean, 'other'],
     ]
     for (const [login, body, kind] of kinds) assert.equal(commentKind(login, body), kind, `${login}: ${body}`)
-    assert.deepEqual(assessment('## Code review\n\nI read the whole diff and the pages it links.\n\nTally: 1 important, 2 nits.'), { required: 1 })
-    assert.deepEqual(assessment('**Important: 0 · Nit: 1**'), { required: 0 })
-    assert.deepEqual(assessment('1 nit, 0 important'), { required: 0 })
+    assert.deepEqual(assessment('## Code review\n\nI read the whole diff and the pages it links.\n\nTally: 1 important, 2 nits.'), { required: 1, reported: 3 })
+    assert.deepEqual(assessment('**Important: 0 · Nit: 1**'), { required: 0, reported: 1 })
+    assert.deepEqual(assessment('1 nit, 0 important'), { required: 0, reported: 1 })
   })
 })
 

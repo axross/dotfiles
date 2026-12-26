@@ -61,12 +61,13 @@ const OUTCOME_FIRST = /^no (?:(?:actionable|substantive) )?(?:issues|findings)\b
 const COUNT = String.raw`(\d{1,4}|\bno)`
 const NEW = String.raw`(?:\s+new)?`
 const BETWEEN = String.raw`(?:\s*\([^)]{0,120}\))?[\s,;·/|—–-]{1,5}(?:and\s+)?`
-// a tally of important findings and nits, each with the place of the Important
-// count, which is the findings that require changes, in its match.
+// a tally of important findings and nits, each with the places of the two counts
+// in its match: the Important one is the findings that require changes, and the
+// two together those that the review reports.
 const TALLIES = [
-  [new RegExp(String.raw`${COUNT}${NEW}\s+important\b${BETWEEN}${COUNT}${NEW}\s+nits?\b`, 'i'), 1],
-  [new RegExp(String.raw`${COUNT}${NEW}\s+nits?\b${BETWEEN}${COUNT}${NEW}\s+important\b`, 'i'), 2],
-  [/\b(?:important\s*:|tally:?\s*important)\s*(\d{1,4})[\s,;·/|—–-]{1,6}nits?\s*:?\s*\d{1,4}/i, 1],
+  [new RegExp(String.raw`${COUNT}${NEW}\s+important\b${BETWEEN}${COUNT}${NEW}\s+nits?\b`, 'i'), 1, 2],
+  [new RegExp(String.raw`${COUNT}${NEW}\s+nits?\b${BETWEEN}${COUNT}${NEW}\s+important\b`, 'i'), 2, 1],
+  [/\b(?:important\s*:|tally:?\s*important)\s*(\d{1,4})[\s,;·/|—–-]{1,6}nits?(?:\s*:)?\s*(\d{1,4})/i, 1, 2],
 ]
 // a result states its outcome at its start; what follows may quote another one.
 const LEAD_LENGTH = 400
@@ -76,15 +77,18 @@ function plain(body) {
 }
 
 function tally(text) {
-  for (const [pattern, important] of TALLIES) {
+  for (const [pattern, important, nits] of TALLIES) {
     const match = pattern.exec(text)
+    if (!match) continue
     // "no" is a count of zero.
-    if (match) return { required: Number(match[important]) || 0, index: match.index }
+    const required = Number(match[important]) || 0
+    return { required, reported: required + (Number(match[nits]) || 0), index: match.index }
   }
 }
 
 // a tally that a review states at the start of a line of its own, wherever the
-// line is. lines that disagree give none.
+// line is. lines that disagree give none, and no count of findings reported when
+// they agree on the Important ones only.
 function lineTally(body) {
   const found = String(body ?? '')
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -92,7 +96,9 @@ function lineTally(body) {
     .split('\n')
     .map((line) => tally(line.replace(/^[\s#>|-]*(?:tally[\s:—–-]*(?=\d|no\b))?/i, '')))
     .filter((match) => match?.index === 0)
-  return new Set(found.map((match) => match.required)).size === 1 ? found[0] : undefined
+  if (new Set(found.map((match) => match.required)).size !== 1) return undefined
+  const isOneReport = new Set(found.map((match) => match.reported)).size === 1
+  return { required: found[0].required, reported: isOneReport ? found[0].reported : undefined }
 }
 
 function isNotRun(text) {
@@ -104,15 +110,15 @@ function isNotRun(text) {
 const spoken = (body) => plain(ownLines(body).join('\n').replace(/`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g, ' '))
 
 // what one round found. "required" counts the findings that require changes, and
-// is absent where the round does not say.
+// "reported" those and the nits; each is absent where the round does not say.
 export function assessment(body, inline = 0) {
   const lead = plain(body).slice(0, LEAD_LENGTH)
   const isPartial = PARTIAL.some((pattern) => pattern.test(lead)) || PARTIAL_ANYWHERE.some((pattern) => pattern.test(spoken(body)))
   if (isPartial) return { unqualified: true }
   const counted = tally(lead) ?? lineTally(body)
-  if (counted) return { required: counted.required }
+  if (counted) return { required: counted.required, reported: counted.reported }
   const isClean = CLEAN.test(lead) || (ZERO_FIRST.test(lead) && !LEFT_OVER.test(lead))
-  return isClean && inline === 0 ? { required: 0 } : {}
+  return isClean && inline === 0 ? { required: 0, reported: 0 } : {}
 }
 
 function codexKind(text) {
@@ -343,6 +349,7 @@ function reviewMeasures(pulls) {
     unrecognized_comments: sum(records.map((record) => record.unrecognized)),
     first_round_required: sumKnown(reviewed.map((record) => record.rounds[0].required)),
     last_round_required: sumKnown(reviewed.map((record) => record.rounds.at(-1).required)),
+    last_round_reported: sumKnown(reviewed.map((record) => record.rounds.at(-1).reported)),
   }
 }
 

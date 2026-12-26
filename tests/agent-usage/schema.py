@@ -50,7 +50,7 @@ SENDER_FIELDS = {
     "work.issue": "pass_at task_repository task_number issue_state started issue_type complexity_first complexity "
     "rated_at rule_version created_at session_at completed_at completion_month commits merged_pulls unmerged_pulls "
     "shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests failed_reviews inline_comments "
-    "unrecognized_comments first_round_required last_round_required pull_numbers session_count unmeasured_sessions "
+    "unrecognized_comments first_round_required last_round_required last_round_reported pull_numbers session_count unmeasured_sessions "
     "max_pull_rounds",
     "work.excluded": "pass_at task_repository pull_number exclusion_reason merged_at issue_numbers",
     "work.pass": "pass_at issue_records excluded_records",
@@ -167,6 +167,7 @@ NUMBERS = set(
     "task_number session_tasks pass_at started rated_at rule_version created_at session_at completed_at "
     "commits merged_pulls unmerged_pulls shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests "
     "failed_reviews inline_comments unrecognized_comments first_round_required last_round_required "
+    "last_round_reported "
     "pull_number merged_at issue_records excluded_records session_count unmeasured_sessions max_pull_rounds".split()
 ) | set(TOKEN_FIELDS.split())
 
