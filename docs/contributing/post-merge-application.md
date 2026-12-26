@@ -437,8 +437,11 @@ checkout.
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
    applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac, then continue at step 5, where every difference has to be
-   explained by the confirmed commits.
+   places its files on a Mac and, on `axmb`, before the apply that first places the
+   `pm` command, do
+   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
+   and stop on any result but `clear`. Then continue at step 5, where every
+   difference has to be explained by the confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
    contents of an edit made at home stay out of the agent's output. A letter in

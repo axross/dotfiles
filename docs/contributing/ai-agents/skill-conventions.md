@@ -23,7 +23,7 @@ library and are installed with the
 its own recorded revision, as [Revision Pinning](#revision-pinning) states. This project owns no project skill of
 its own — its conventions and operating procedures are the documents you are
 reading. The one global command it owns, `pm`, is deployed to a machine and is
-[in neither set](./skill-sets.md#the-command-dotfiles-owns). Two costs come with that choice. Refreshing needs Node and network
+[in neither set](./skill-sets.md#the-command-dotfiles-owns). Two costs come with installing from the library. Refreshing needs Node and network
 access, because `npx skills` fetches from the library over the network; the
 installed skills themselves are plain Markdown, so this cost falls on
 refreshing, not on every session. The library is a separate source repository

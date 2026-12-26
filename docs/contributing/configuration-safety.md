@@ -80,7 +80,7 @@ sets](../../docs/contributing/ai-agents/skill-sets.md) owns both sets.
 - MUST load [Agent Skill Management](../../.agents/skills/agent-skill-management/SKILL.md) before changing a skill installation or routing a defect in an installed skill.
 - MUST pass `--agent claude-code universal` on every add, and repeat `--skill` for multiple names.
 - MUST fix a distributable skill in its upstream and reinstall. An installed copy is overwritten by a later install.
-- MUST NOT commit global skill content; [the register
+- MUST NOT commit the content of a CLI-managed global skill; [the register
   entry](../../docs/governance/skill-exceptions/global-skill-bodies.md) records this departure.
 - MUST edit the `pm` command in its chezmoi source, and MUST NOT install, refresh or remove it with the skills CLI;
   [its register entry](../../docs/governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles)
