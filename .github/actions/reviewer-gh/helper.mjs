@@ -5,7 +5,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { join } from 'node:path'
 
-const [mode, folder, repository, pullRequest] = process.argv.slice(2)
+const [mode, folder, repository, pullRequest, gh] = process.argv.slice(2)
 const record = line => appendFileSync(join(folder, 'calls'), `${line}\n`)
 export const quote = text => `'${text.replaceAll("'", `'\\''`)}'`
 
@@ -45,6 +45,7 @@ function check(args) {
     else throw 'name one pull request by number or URL'
   }
   if (target === undefined) throw 'name the pull request'
+  if (values['--jq'] !== undefined && values['--json'] === undefined) throw '--jq needs --json'
   const [, urlRepository, urlNumber] = PR_URL.exec(target) ?? []
   const repo = urlRepository ?? (values['--repo'] ?? repository).replace(/^(https:\/\/)?github\.com\//, '')
   if (!REPOSITORY.test(repo)) throw 'a repository is OWNER/REPO'
@@ -69,11 +70,12 @@ function serve(token) {
       if (exposed) record('token in shell')
       if (Object.hasOwn(VALUE_OPTIONS, args[1])) command = args[1]
       const checked = check(args)
-      const options = { env: { ...process.env, GH_TOKEN: token }, cwd: folder, encoding: 'buffer', maxBuffer: 2 ** 26 }
-      execFile('gh', checked.args, options, (error, stdout, stderr) => {
-        const code = error ? (Number.isInteger(error.code) ? error.code : 1) : 0
+      const options = { env: { ...process.env, GH_TOKEN: token, GH_CONFIG_DIR: join(folder, 'config') }, cwd: folder, encoding: 'buffer', maxBuffer: 2 ** 26 }
+      execFile(gh, checked.args, options, (error, stdout, stderr) => {
+        const exited = !error || Number.isInteger(error.code)
+        const code = exited ? (error?.code ?? 0) : 1
         record(`${command} ${code === 0 ? 'done' : 'failed'}`)
-        reply(code, stdout, stderr, checked.filter)
+        reply(code, stdout, exited ? stderr : `gh: ${error.message}\n`, checked.filter)
       })
     } catch (reason) {
       record(`${command} refused`)
@@ -94,7 +96,7 @@ async function start() {
     // the new process gets the token through a pipe, not in the environment that it starts with
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GH_|GITHUB_TOKEN$)/.test(name)))
     const options = { env, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }
-    const helper = spawn(process.execPath, [import.meta.filename, 'serve', folder, repository, pullRequest], options)
+    const helper = spawn(process.execPath, [import.meta.filename, 'serve', folder, repository, pullRequest, gh], options)
     const port = await new Promise((resolve, reject) => {
       helper.once('message', resolve).once('error', reject).once('exit', reject)
       helper.send(token)

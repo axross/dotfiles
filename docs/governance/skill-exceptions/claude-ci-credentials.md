@@ -104,8 +104,8 @@ The workflow reduces this exposure through the following controls.
 - It gives the usage credential to one step, which starts after Claude has ended.
 - It explicitly denies sensitive reads, file-editing tools, Git, additional
   plugin commands, comment file bodies and attachments, comment edits and
-  deletions, `gh pr` with `--web`, and `ps`, `pgrep`, `du` and `tree`. These
-  rules bind subagents too.
+  deletions, `gh pr` with `--web`, `ps`, `pgrep`, `du` and `tree`, and one
+  form of `wc`. These rules bind subagents too.
 - It instructs the reviewer to write only advisory output and inline findings
   on the assigned PR and forbids every other write. It instructs every subagent
   to post and write nothing.

@@ -385,8 +385,8 @@ cannot be read.
 Explicit denials cover Git, file editing, web tools,
 [forked subagents](#subagents-and-models), the plugin's extra `gh` commands,
 reads of `.git` and `/proc`, comment file bodies or attachments, editing or
-deleting the last comment, `gh pr` with `--web`, and `ps`, `pgrep`, `du` and
-`tree`, which no recorded review used.
+deleting the last comment, `gh pr` with `--web`, `ps`, `pgrep`, `du` and `tree`,
+and `wc` with a file that names its input. No recorded review used these.
 The workflow explicitly selects `--permission-mode default`.
 Without that flag, the Action can select auto mode for this configuration.
 
@@ -432,7 +432,8 @@ Claude Code receives the settings file with `--settings`. The file holds these:
 - `sandbox.credentials.envVars` entries that deny `GH_TOKEN` and `GITHUB_TOKEN`
   to isolated commands. They are needed besides the hook, which changes only the
   shell itself.
-- A `sandbox.filesystem.denyWrite` entry for the action's folder.
+- `sandbox.filesystem.denyWrite` entries for the action's folder and for the new
+  folder under `runner.temp`.
 
 The hook takes these steps and records a failure of any:
 
@@ -445,11 +446,12 @@ The hook takes these steps and records a failure of any:
 The hook runs once, when the session starts. A compaction keeps what it set.
 
 The background process listens on a local port. It checks the arguments of each
-call, runs the runner's `gh` with its own environment and returns the output and
-exit code. The client sends only the arguments, so the caller's environment does
-not change what that `gh` does, and the only `GH_` variable that it gets is the
-`GH_TOKEN` of the hook. The client applies a `--jq` filter itself with `jq`,
-where there is no token.
+call, runs the `gh` that the runner had before the session, with its own
+environment and an empty configuration, and returns the output and exit code.
+The client sends only the arguments, so the caller's environment does not change
+what that `gh` does, and the only `GH_` variable that it gets is the `GH_TOKEN`
+of the hook. The client applies a `--jq` filter itself with `jq`, where there is
+no token.
 
 These calls are accepted:
 
