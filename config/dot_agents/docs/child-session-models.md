@@ -39,9 +39,13 @@ launch:
 Before starting either a child or an independent session, run the local
 selector with the chosen tier. On macOS, the wrapper is
 `~/.local/bin/agent-quota`; `agent-quota select --tier Moderate` works when that
-directory is on `PATH`. The direct command
-`node "$HOME/.agents/bin/agent-quota.mjs" select --tier Moderate` works in both
-POSIX shells and PowerShell with the existing Node runtime.
+directory is on `PATH`. To run Node directly, use the command for your shell.
+
+- macOS shell — `node "$HOME/.agents/bin/agent-quota.mjs" select --tier Moderate`
+- Windows PowerShell — `& "$env:LOCALAPPDATA\mise\installs\node\latest\node.exe" "$HOME\.agents\bin\agent-quota.mjs" select --tier Moderate`
+
+On Windows use the managed executables. If a path is missing, stop and check
+the installation. Never substitute a program in the project directory.
 
 Tier names are case-insensitive. Read the provider and reason, plan basis,
 remaining percentage and reset time from the output. Then read the selected
@@ -124,9 +128,10 @@ named all of these.
 
 If a provider stays unavailable after fresh observations, check for a lock
 left by an interrupted `agent-quota` process. Local state lives in
-`$XDG_STATE_HOME/agent-quota` when set, otherwise in
+`$XDG_STATE_HOME/agent-quota` when the variable is an absolute path, otherwise in
 `~/.local/state/agent-quota` on macOS or `%LOCALAPPDATA%\agent-quota` on
-Windows. Keep the JSON files, which can include an active spending block.
+Windows. A relative or missing Windows local data path falls back to
+`AppData/Local` under the user profile. Keep the JSON files, which can include an active spending block.
 
 Stop new launches and Claude observations first. Confirm that no process
 using this state is running and that no other session can start one during
