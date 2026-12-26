@@ -583,7 +583,10 @@ and their records have no measure of these.
 
 **First rating.** An issue's first Complexity is the earliest value that the
 field's events show. A value with no event that added it counts from the
-creation of the issue.
+creation of the issue. An event keeps the option name of its time, so a first
+rating of `Medium`, the former name of `Moderate`, counts as `Moderate`. Another
+renamed option needs its old name in `FORMER_RATINGS` of `agent-usage-work.mjs`,
+or its issues look unrated.
 
 **Linking.** A pull request belongs to an issue through GitHub's closing
 references, or through a line of its description that starts with `Part of #N`
