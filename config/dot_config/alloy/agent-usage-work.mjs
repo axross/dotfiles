@@ -286,12 +286,17 @@ function fieldEvents(issue, name) {
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
 }
 
+// the names that a rating had before its option was renamed. an event keeps the
+// name of its time.
+const FORMER_RATINGS = new Map([['Medium', 'Moderate']])
+const ratingName = (name) => FORMER_RATINGS.get(name) ?? name
+
 // the first Complexity that an issue had, and when. a value that no event added
 // has been there since the issue was made.
 export function firstRating(issue) {
   for (const event of fieldEvents(issue, 'Complexity')) {
-    if (event.value) return { value: event.value, at: Date.parse(event.createdAt) }
-    if (event.previousValue) return { value: event.previousValue, at: Date.parse(issue.createdAt) }
+    if (event.value) return { value: ratingName(event.value), at: Date.parse(event.createdAt) }
+    if (event.previousValue) return { value: ratingName(event.previousValue), at: Date.parse(issue.createdAt) }
   }
   const current = fieldValue(issue, 'Complexity')
   return current ? { value: current, at: Date.parse(issue.createdAt) } : null

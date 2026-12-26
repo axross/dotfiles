@@ -128,6 +128,14 @@ describe('scope and ratings', () => {
     assert.equal((await app([issue(2, { closed: 33 })])).issue(2).completion_month, '2026-02')
   })
 
+  test('an option that was renamed counts under its new name', () => {
+    const read = (...events) => firstRating({ createdAt: at(1), issueFieldValues: { nodes: [] }, timelineItems: { nodes: events } })
+    assert.deepEqual(read(rated('Medium', 3)), { value: 'Moderate', at: Date.parse(at(3)) })
+    assert.deepEqual(read(rerated('Medium', 3)), { value: 'Moderate', at: Date.parse(at(1)) })
+    assert.deepEqual(read(rated('Medium', 3), rerated('Medium', 4)), { value: 'Moderate', at: Date.parse(at(3)) })
+    for (const value of ['Low', 'Moderate', 'High', 'Ultra', 'constructor']) assert.equal(read(rated(value, 3)).value, value)
+  })
+
   test('the rule version is that of the first rating, or of the creation when unrated', async () => {
     const versions = [{ version: 1 }, { version: 2, repository: 'app', pull: 40 }]
     const merged = { 'app#40': at(10) }

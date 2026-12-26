@@ -106,7 +106,9 @@ async function runJob() {
   const core = await import(pathToFileURL(path.join(hookDir, 'agent-usage-core.mjs')).href)
   const { gql } = github({
     app: {
-      issues: [issue(2, { closed: 20, type: 'Task', events: [rated('High', 2), session(3)] }), issue(3, {})],
+      // the second was first rated under the name that Moderate had, which Alloy
+      // would drop.
+      issues: [issue(2, { closed: 20, type: 'Task', events: [rated('High', 2), session(3)] }), issue(3, { events: [rated('Medium', 3)] })],
       pulls: [
         pull(4, { body: 'Part of #2', comments: [comment('axross', SAYS.request, 5), comment('claude', SAYS.claudeTally(1, 2), 6)] }),
         pull(5, { body: '' }),
