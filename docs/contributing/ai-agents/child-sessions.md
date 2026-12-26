@@ -135,7 +135,15 @@ Codex needs `ordinaryUsageAllowed: true` for confirmed availability and rejects
 explicit spend controls. The command retains local spend blocks across runs;
 only explicit clearance for the same account and applicable bucket clears a
 block. A reset, credits, sparse updates or another account's clearance never
-prove recovery. Local state uses opaque isolation keys and contains no secrets,
+prove recovery. If a spending denial has no bucket ID, later observations
+cannot prove a match. That account stays blocked locally and needs human
+investigation. Preserve its records. A spending cap alone cannot establish a
+nonweekly entitlement. The selector requires an explicitly usage-based Codex
+plan and a valid budget without contradictory weekly evidence.
+
+Probes use managed mise shims from the user's home directory, so a provider
+executable in the project cannot take precedence. Local state uses opaque
+isolation keys and contains no secrets,
 identifiable account details, conversations or raw responses; none of these
 are printed. Each provider probe is bounded to 10 seconds and 2 MiB. There is
 no monitoring daemon, cross-machine synchronization or new dependency.
