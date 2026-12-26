@@ -22,6 +22,7 @@ const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/
 
 // returns the arguments for the real gh and the --jq filter for the client, or throws the reason
 function check(args) {
+  if (!Array.isArray(args) || args.some(argument => typeof argument !== 'string')) throw 'the call is not readable'
   const [group, command, ...rest] = args
   if (group !== 'pr' || !Object.hasOwn(VALUE_OPTIONS, command)) throw `"gh ${[group, command].join(' ').trim()}" is not available`
   if (rest.length === 1 && rest[0] === '--help') return { args: ['pr', command, '--help'] }

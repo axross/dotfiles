@@ -449,9 +449,9 @@ The background process listens on a local port. It checks the arguments of each
 call, runs the `gh` that the runner had before the session, with its own
 environment and an empty configuration, and returns the output and exit code.
 The client sends only the arguments, so the caller's environment does not change
-what that `gh` does, and the only `GH_` variable that it gets is the `GH_TOKEN`
-of the hook. The client applies a `--jq` filter itself with `jq`, where there is
-no token.
+what that `gh` does. The only `GH_` variables that it gets are the `GH_TOKEN` of
+the hook and a `GH_CONFIG_DIR` in the new folder under `runner.temp`. The client
+applies a `--jq` filter itself with `jq`, where there is no token.
 
 These calls are accepted:
 
