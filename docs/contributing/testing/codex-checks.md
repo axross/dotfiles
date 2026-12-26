@@ -76,8 +76,10 @@ limit to report. Run these checks:
    In each populated input, set `model_context_window = 500000`,
    `model_auto_compact_token_limit = 450000` and
    `model_auto_compact_token_limit_scope = "body_after_prefix"`.
-   Expect the two integers from step 1 and the original scope. For identical
-   synthetic inputs, compare the other parsed settings with the baseline.
+   Expect the two integers from step 1 and the original scope. To verify
+   this change, render the same synthetic input for the same profile using
+   the revision before the change. Exclude the two managed context keys
+   and confirm that all other parsed settings match.
 
    Give each populated input a different top-level
    `background_terminal_max_timeout`. Expect each Mac to replace it with
