@@ -93,8 +93,9 @@ for the selected machine. On a Mac, complete
 [Simlock's prerequisites](./installation/simlock.md#before-the-first-apply-on-a-mac)
 before proceeding.
 
-[Back up both settings files](./installation/install-command.md#back-up-settings-before-writing)
-and [capture the expected output and preview](./installation/install-command.md#snapshot-and-preview).
+[Prepare one settings file at a time](./installation/install-command.md#back-up-settings-before-writing).
+Back up, render and save the first file's variables before starting the second.
+Once both are ready, [review the private preview](./installation/install-command.md#snapshot-and-preview).
 
 ```sh
 chezmoi diff
@@ -103,8 +104,8 @@ chezmoi diff
 Check the diff for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.
 If the selected machine is wrong, run `chezmoi init --prompt` and repeat the
-inventory and prerequisite checks. Then take fresh backups, render new expected
-output and review the new preview. Keep earlier recovery copies. Confirm the
+inventory and prerequisite checks. Repeat the preparation one file at a time
+and review the new preview. Keep earlier recovery copies. Confirm the
 correct identity before continuing. Global skill installations use separate,
 explicit CLI commands.
 
@@ -296,8 +297,13 @@ and global skill discovery. A machine that applied an earlier version then
 machine agreements. Check the `CLAUDE.md` import. See the repository's
 [verification gates](./contributing/testing/verification-commands.md).
 
-For both settings files, [check native access](./installation/install-command.md#verify-immediately-after-apply).
-A broadened or unverified Windows ACL keeps setup pending.
+Check current access to `~/.claude/settings.json` and `~/.codex/config.toml`
+privately. On macOS, use `stat -f '%Su:%Sg:%Lp'` and `ls -le` on each path.
+Check owner, group, ACL and the [expected modes](./installation/install-command.md#back-up-settings-before-writing),
+including `600` for Codex. On Windows, use `Get-Acl` on each path to inspect
+owner, inheritance and effective readers. Unexpected or unverified access
+keeps setup pending. The earlier byte comparison belongs immediately after
+apply. Hook approvals and new sessions can legitimately change those bytes.
 
 ## Recover from a failure
 

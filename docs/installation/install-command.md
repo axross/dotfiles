@@ -220,8 +220,12 @@ function Get-AgentSettingsState {
 
 [Load the settings helpers](#load-settings-helpers) first.
 Identify every settings file the caller's apply can write. A full apply includes
-both files. Complete this phase separately for each, using a new owner-only
-directory outside the checkout and captured logs. Keep every recovery copy
+both files. Work on one target at a time. Back up the first target, [render
+its expected output](#snapshot-and-preview), [save its variables](#keep-both-targets-for-a-full-apply)
+and check its input before selecting the next target. Repeat the sequence
+for the second file. Review the complete diff only after both sets are saved.
+Use a new owner-only directory per file outside the checkout and captured
+logs. Keep every recovery copy
 until the maintainer accepts the result. Never replace an older backup on retry.
 
 On macOS, choose `settings_target="$HOME/.codex/config.toml"` for Codex or
@@ -336,15 +340,16 @@ Before writing, use the protected backup directory for the following checks:
    On either platform, require `expected output saved` and check that every
    copy still has the private access required above. Keep the captured hashes
    (`settings_evidence` or `$settingsEvidence`) private and separate for each
-   target. For a full apply, [save each set](#keep-both-targets-for-a-full-apply)
-   before changing targets. Never replace the hashes during review. Stop on any failure.
+   target. [Save this set](#keep-both-targets-for-a-full-apply) now, before
+   changing targets. Never replace the hashes during review. Stop on any failure.
 
 2. Compare the live input with the captured state using
    [Compare immediately before apply](#compare-immediately-before-apply).
    Also compare the backup's bytes with the live file when it was present.
    A change while copying or rendering invalidates this preview. Stop and
    reconcile privately before taking another snapshot.
-3. For a manual apply, review the captured input, expected output and complete
+3. For a full apply, repeat the backup and steps 1 and 2 for the remaining
+   target first. For a manual apply, review the captured inputs, expected outputs and complete
    diff privately. For Codex, complete the [private Codex inspection](#privately-preview-codex-configuration),
    including trust, retained integrations and the memory policy. An agent
    follows the masked checks in post-merge application and never prints the
@@ -382,9 +387,9 @@ if ($settingsTarget -ceq (Join-Path $HOME '.codex/config.toml')) {
 } else { throw 'unexpected target: stop' }
 ```
 
-For a full apply, before **each** comparison, restore Codex, run the check, then restore Claude
-Code and run the same check. Run the two lines separately with the check
-between them. On macOS:
+To check one file again, run just its restore line, then the check. For
+a full apply, restore Codex and run the check, then restore Claude Code
+and run the same check. Never run the two lines together. On macOS:
 
 ```sh
 settings_target="$HOME/.codex/config.toml" settings_backup=$codex_saved_dir settings_evidence=$codex_saved_hashes settings_mode=$codex_saved_mode
@@ -398,9 +403,9 @@ $settingsTarget, $settingsBackup, $settingsEvidence = (Join-Path $HOME '.codex/c
 $settingsTarget, $settingsBackup, $settingsEvidence = (Join-Path $HOME '.claude/settings.json'), $claudeSavedDir, $claudeSavedHashes
 ```
 
-Use the [input check](#compare-immediately-before-apply) on both files after
-preview and immediately before applying. Run the [output check](#verify-immediately-after-apply)
-on both files immediately afterwards. Stop on missing variables or any failed check.
+For each file the operation can write, use the [input check](#compare-immediately-before-apply)
+after preview and immediately before applying. Run the [output check](#verify-immediately-after-apply)
+on each immediately afterwards. Stop on missing variables or any failed check.
 A previous targeted apply does not cover a later directory or full apply.
 
 ### Compare immediately before apply

@@ -101,9 +101,9 @@ setup, or to apply only a local source edit, skip to step 3:
 
 3. **Preview the changes.**
 
-   [Back up the settings that can be written](./docs/installation/install-command.md#back-up-settings-before-writing),
-   then [take a new snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
-   after the pull, or before the first apply on a new machine:
+   After the pull or on first setup, [prepare one settings file at a time](./docs/installation/install-command.md#back-up-settings-before-writing).
+   Back up, render and save the first file's variables before starting the
+   second. Once both are ready, review the [private preview](./docs/installation/install-command.md#snapshot-and-preview):
 
    ```sh
    chezmoi diff

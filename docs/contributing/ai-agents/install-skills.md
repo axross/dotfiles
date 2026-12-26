@@ -746,8 +746,8 @@ Run one command at a time, and stop on a failure or unexplained output.
    is now installed. An apply by name skips the changes that
    [post-merge application lists](../post-merge-application.md#apply-and-verify-the-other-files);
    a person applies those with `chezmoi apply` after step 5. That full apply
-   can write both settings files again, so prepare fresh snapshots and expected
-   outputs for both and repeat the immediate comparisons for that operation.
+   can write both settings files again. Back up, render and save one target's
+   variables before starting the next. Repeat the immediate comparisons for both.
 4. **Remove the retired skills.** A name that stays listed as `still there:` with
    no folder in `~/.agents/skills/` and no lockfile entry is left only as a link,
    which the CLI does not find. The maintainer deletes that link, or the agent

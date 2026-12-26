@@ -628,9 +628,10 @@ needed no write, set `settings_target="$HOME/.claude/settings.json"` on macOS or
 then compare the retained review state again. Also run the
 [safe settings verification](#apply-and-verify-a-settings-file) on
 `~/.claude/settings.json` and require exit 0. The Codex
-case covers its own verification. For a skill switch, repeat verification of
-each settings file written earlier against its saved output and native access
-before declaring success. A mismatch leaves the machine pending.
+case covers its own verification. For a skill switch, [restore each written
+file's variables](../installation/install-command.md#keep-both-targets-for-a-full-apply)
+and repeat its saved-output and native access checks before selecting the
+next file. Missing evidence or a mismatch leaves the machine pending.
 
 Then run only the applicable safe, read-only checks of the rendered files,
 selected through the [verification entry](./testing/verification-commands.md#choose-checks-for-the-changed-surface),
@@ -762,6 +763,8 @@ about unrelated Codex drift.
 Once the write is authorized and the input still matches, follow these steps:
 
 1. Prepare the target's [private backup and expected output](../installation/install-command.md#back-up-settings-before-writing).
+   Immediately [save this target's variables](../installation/install-command.md#keep-both-targets-for-a-full-apply)
+   in the persistent shell. Restore that set before any later check of the write.
    Compare the backup's saved `state` with the retained review state for that
    target. On macOS capture `cat "$settings_backup/state"` into a variable and
    compare it with `claude_review_state` or `codex_review_state`. On Windows
@@ -1041,8 +1044,8 @@ merge starts managing it, and do Simlock's checks before its first apply, as ste
 there says. Note
 the commit that `rev-parse` prints, which is `MACHINE_COMMIT` if a switch of the
 global skills has to [go back](./ai-agents/install-skills.md#go-back). After
-the pull, before the final `chezmoi diff` below, [back up both settings files](../installation/install-command.md#back-up-settings-before-writing)
-and [capture their expected output](../installation/install-command.md#snapshot-and-preview).
+the pull, before the final `chezmoi diff` below, [prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing).
+Back up, render and save each file's variables before starting the next.
 In Bash:
 
 ```bash
@@ -1101,8 +1104,8 @@ The checkout already holds the confirmed commit, so there is nothing to pull and
 the diff is not empty. State whether the actual pre-update `MACHINE_COMMIT`
 is known. An unknown range is a handoff reason, not a value to guess. The
 maintainer privately reviews and accepts all unapplied changes. When no drift check passed before the update, the diff can
-also show edits made at home. [Back up both settings files](../installation/install-command.md#back-up-settings-before-writing)
-before the private
+also show edits made at home. [Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
+saving each set of variables before starting the next. Then review the private
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview):
 
 ```sh
