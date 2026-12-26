@@ -108,7 +108,9 @@ input. Low and Moderate can use a confirmed Codex candidate.
 Reconsider selection on fresh evidence. Codex also needs explicit ordinary
 usage permission; credits, a reset or a sparse update never clear a spend
 block. Only explicit clearance for the same account and applicable bucket can
-do so. Do not enable paid use to make a candidate usable.
+do so. If a spending denial lacks a bucket ID, no later clearance can match
+it. The account stays blocked on this machine. Keep its records and ask the
+human to investigate. Do not enable paid use to make a candidate usable.
 
 ## Confirm an Ultra launch
 

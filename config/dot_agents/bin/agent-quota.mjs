@@ -18,6 +18,7 @@ const EPOCH_MS_THRESHOLD = 1e12; // smaller numeric timestamps use epoch seconds
 const PROBE_MS = 10_000;
 const COMPARISON_TOLERANCE = 5;
 const SCORE_EPSILON = 1e-9;
+const FIRST_CHOICE_CELL = 3; // after the leading empty cell, Complexity and Task in task-models.md
 const PROVIDERS = ['codex', 'claude'];
 const TIERS = ['low', 'moderate', 'high', 'ultra'];
 const PLAN_INFO = {
@@ -578,7 +579,7 @@ export async function tierConfiguration(tier, { home = homedir() } = {}) {
     const row = content.split('\n').find(line => new RegExp(`^\\|\\s*${tier}\\s*\\|`, 'i').test(line));
     const models = {};
     const order = [];
-    for (const cell of row?.split('|').slice(3) || []) {
+    for (const cell of row?.split('|').slice(FIRST_CHOICE_CELL) || []) {
       const model = cell.match(/`([^`]+)`/);
       const provider = /Claude Code/i.test(cell) ? 'claude' : /Codex/i.test(cell) ? 'codex' : null;
       if (model && provider && !Object.hasOwn(models, provider)) { models[provider] = model[1]; order.push(provider); }
