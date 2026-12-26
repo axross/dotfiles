@@ -25,6 +25,7 @@ const PLAN_INFO = {
 const CLAUDE_KINDS = { five_hour: 'session', seven_day: 'weekly', seven_day_sonnet: 'sonnet', seven_day_opus: 'opus', session: 'session', weekly: 'weekly', sonnet: 'sonnet', opus: 'opus' };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const unmappedModelKey = model => hash('unmapped', model);
 const unknown = (provider, reason) => ({ provider, status: 'unknown', reason });
 const unavailable = (provider, reason) => ({ provider, status: 'unavailable', reason });
 const codexProfile = (env, home) => resolve(env.CODEX_HOME || join(home, '.codex'));
@@ -465,18 +466,20 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
         allClear &&= confirmed;
         const modelNames = new Set(values.map(value => value.normalModelSlug).filter(value => typeof value === 'string' && value));
         if (denied) {
+          const placeholder = unmappedModelKey(id);
           const previousMapping = Object.hasOwn(blocks, key) ? blocks[key] : undefined;
+          const known = previousMapping === placeholder ? undefined : previousMapping;
           const declaredMapping = modelNames.size === 1 ? hash([...modelNames][0]) : undefined;
-          const conflict = previousMapping !== undefined && declaredMapping !== undefined && previousMapping !== declaredMapping;
-          blocks[key] = id === 'codex' || previousMapping === null || modelNames.size > 1 || conflict
-            ? null : previousMapping ?? declaredMapping ?? hash(id);
+          const conflict = known !== undefined && declaredMapping !== undefined && known !== declaredMapping;
+          blocks[key] = id === 'codex' || known === null || modelNames.size > 1 || conflict
+            ? null : known ?? declaredMapping ?? placeholder;
         }
         else if (confirmed && buckets.some(bucket => bucket.id === id)) delete blocks[key];
       }
       if (allClear) unknownState = false;
       await atomicWrite(stateFile, { version: 1, blocks, ordinaryBlocked, unresolvedBlocked: Boolean(unresolvedBlocked), unknown: unknownState });
       return ordinaryBlocked || unresolvedBlocked || unknownState || buckets?.some(bucket => Object.hasOwn(blocks, hash(bucket.id))) ||
-        Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model));
+        Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model) || modelKey === unmappedModelKey(model));
     });
   } catch { return unknown('codex', 'local spend-control state unavailable'); }
   if (blocked || limits.ordinaryUsageAllowed === false) return unavailable('codex', 'ordinary usage or spend control blocked');

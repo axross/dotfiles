@@ -609,3 +609,28 @@ test('invalid unrelated clearance cannot repair uncertain state before valid mul
   ]) assert.equal((await evaluateCodex({ account, limits: response(invalid) }, options)).status, 'unavailable');
   assert.equal((await evaluateCodex({ account, limits: response({ spendControlReached: false }) }, options)).status, 'usable');
 });
+
+test('an unnamed denied bucket can acquire a model mapping without blocking unrelated models', async t => {
+  const options = await fixture(t);
+  const aliasId = 'unknown-meter';
+  const target = 'another-model';
+  const response = extra => limits({ rateLimitsByLimitId: { codex: bucket(), [aliasId]: { limitId: aliasId, primary: window(), ...extra } } });
+  assert.equal((await evaluateCodex({ account, limits: response({ spendControlReached: true }) }, options)).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, { ...options, model: aliasId })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target, spendControlReached: true }) }, options)).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, { ...options, model: target })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target }) }, { ...options, model: target })).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target, spendControlReached: false }) }, { ...options, model: target })).status, 'usable');
+});
+
+test('a declared model equal to its bucket id is not mistaken for an unnamed placeholder', async t => {
+  const options = await fixture(t);
+  const aliasId = 'declared-model';
+  const target = 'changed-model';
+  const response = extra => limits({ rateLimitsByLimitId: { codex: bucket(), [aliasId]: { limitId: aliasId, primary: window(), ...extra } } });
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: aliasId, spendControlReached: true }) }, options)).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target, spendControlReached: true }) }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'unavailable');
+  assert.equal((await evaluateCodex({ account, limits: response({ normalModelSlug: target, spendControlReached: false }) }, { ...options, model: target })).status, 'usable');
+  assert.equal((await evaluateCodex({ account, limits: limits() }, options)).status, 'usable');
+});
