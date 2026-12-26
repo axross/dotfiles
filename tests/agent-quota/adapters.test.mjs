@@ -80,6 +80,51 @@ test('Claude identity, profile and applicable model limits cannot cross-contamin
   assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: false }) })).status, 'unavailable');
 });
 
+test('High asks on Claude authentication uncertainty and uses Codex only on confirmed unavailability', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(options), options);
+  await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
+  await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| High | judgment | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |\n');
+  for (const [run, expected] of [
+    [async () => { throw new Error('provider probe timed out'); }, 'unknown'],
+    [async () => { throw new Error('provider returned invalid data'); }, 'unknown'],
+    [async () => ({ orgId: 'ORG-MARKER', email: secret, planTier: 'max_20x' }), 'unknown'],
+    [async () => ({ loggedIn: false }), 'unavailable'],
+  ]) {
+    assert.equal((await probeClaude({ ...options, run })).status, expected);
+    let output = '';
+    assert.equal(await main(['select', '--tier', 'High'], {
+      ...options, run, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; },
+    }), expected === 'unknown' ? 2 : 0);
+    assert.match(output, expected === 'unknown' ? /Human input required: Claude availability must be confirmed/ : /Selected: codex/);
+    assert.ok(!output.includes(secret));
+  }
+  await observeClaude(observation(options, { observedAt: now + 1, limits: [{ kind: 'seven_day', percentUsed: 100, resetsAt: now + 3600000 }] }), { ...options, now: now + 1 });
+  let output = '';
+  assert.equal(await main(['select', '--tier', 'High'], {
+    ...options, now: now + 1, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; },
+  }), 0);
+  assert.match(output, /Selected: codex/);
+});
+
+test('Claude auth CLI exit 1 confirms sign-out only with valid signed-out JSON', { skip: process.platform === 'win32' && 'fixture uses a POSIX executable script' }, async t => {
+  const options = await fixture(t);
+  const shim = managedExecutable('claude', options);
+  await mkdir(join(options.home, '.local', 'share', 'mise', 'shims'), { recursive: true });
+  await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
+  await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| High | judgment | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |\n');
+  for (const [payload, exitCode, signedOut] of [['{"loggedIn":false}', 1, true], ['{malformed', 1, false], ['{"loggedIn":true}', 1, false], ['{"loggedIn":false}', 2, false]]) {
+    await writeFile(shim, `#!/bin/sh\nprintf '%s' '${payload}'\nexit ${exitCode}\n`, { mode: 0o755 });
+    if (signedOut) assert.deepEqual(await runJson('claude', ['auth', 'status', '--json'], options), { loggedIn: false });
+    else await assert.rejects(runJson('claude', ['auth', 'status', '--json'], options));
+    let output = '';
+    assert.equal(await main(['select', '--tier', 'High'], {
+      ...options, run: runJson, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; },
+    }), signedOut ? 0 : 2);
+    assert.match(output, signedOut ? /Selected: codex/ : /Human input required: Claude availability must be confirmed/);
+  }
+});
+
 test('Codex weekly primary without secondary is usable with recognized pro alias', async t => {
   const options = await fixture(t);
   const result = await evaluateCodex({ account, limits: limits() }, options);
