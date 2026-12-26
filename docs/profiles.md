@@ -261,6 +261,7 @@ The modifier manages these common preferences:
 | Group | Managed values |
 | --- | --- |
 | Model and memory | `gpt-6.2-sol`, high reasoning and memories enabled. |
+| Context | `model_context_window = 272000` and `model_auto_compact_token_limit = 244800` on all three machines. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | agent-device address | `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL = "http://127.0.0.1:4701/v1/agent-device"`, only on Macs, which sends agent-device to [Simlock](./installation/simlock.md). Other keys of the table and of `set` stay local. Claude Code gets the same value from `env` in `~/.claude/settings.json`. It is not set in the zsh files, so the owner's terminal keeps driving local devices. |
@@ -271,6 +272,12 @@ The modifier manages these common preferences:
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 | Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
+
+The owner chose 272,000 tokens to keep long Codex sessions within a shorter
+context. The compaction threshold leaves 10% of that window for growth.
+The modifier sets both preferences at the top level, so they apply across
+model switches. It preserves the local `model_auto_compact_token_limit_scope`
+setting, which controls what counts toward the threshold.
 
 Prior work-Mac font overrides and Windows theme and link overrides are removed.
 The enabled plugins come from these sources:
