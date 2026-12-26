@@ -62,14 +62,16 @@ Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
+| The agent-quota command, its tests or its launch rules | All three | [Agent quota](#agent-quota). |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization). |
-| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
+| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `.local` (the `agent-quota` wrapper), `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `config/dot_agents/skills/`, `config/dot_claude/skills/`, their rules in `.gitignore` or `config/.chezmoiignore`, or [the path check](../../installation/install-command.md#check-the-pm-command-paths-on-axmb) | All three | [pm command](./deployment-checks.md#pm-command), [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles) for the Git rules, and for the command's body the structural checks of [Agent Skill Authoring](../../../.agents/skills/agent-skill-authoring/SKILL.md). |
 | `config/dot_claude/settings.json.tmpl`, the hook or `monthly-budget.sh` | All three | [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script). |
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks, and for `agent-usage` also [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/.chezmoitemplates/agent-usage-core.mjs`, the rules that the `agent-usage` mod, the Codex hook and the issue job include | All three: it affects `axmb` and `axpc`, and `pbmb` stays unchanged | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry), whose `node --test tests/agent-usage/*.test.mjs` tests it, and [Claude mod](./claude-checks.md#claude-mod) for `agent-usage`. |
@@ -229,6 +231,27 @@ Follow [Git and SSH identity](./tool-checks.md#git-and-ssh-identity).
 ### Claude settings, hooks and budget script
 
 Follow [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script).
+
+### Agent quota
+
+Run `node --test tests/agent-quota/*.test.mjs` from the checkout in Bash.
+Expect zero failures. Use the fixtures to exercise the providers without
+contacting a live account. Check that the rendered command matches the
+source on each machine. On both Macs, check that `~/.local/bin/agent-quota`
+has mode `0755` and passes `sh -n`. On Windows only the direct Node invocation
+in the child session guide applies.
+
+Trace these cases through the rendered task, child model and Rex guides
+for both a child and an independent session.
+
+- For Low and Moderate, reverse which plan has spare capacity. The choice
+  follows the weighted difference outside the tolerance and the tier order
+  inside it. Keep any explicit host, model or effort.
+- Start with either provider. A confirmed limit, model or sign-in error
+  permits one attempt on the other eligible provider after verified cleanup.
+  An ambiguous start, failed cleanup or conflicting choice stops the retry.
+- With Claude exhausted, High asks. Ultra always waits for confirmation.
+  No quota choice changes a running session or subagent.
 
 ### Claude mod
 

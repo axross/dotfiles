@@ -1,6 +1,6 @@
 # dotfiles
 
-My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
+My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands. One global command, `pm`, is part of the configuration on `axmb`.
 
 ## Set up a new machine
 
@@ -55,15 +55,15 @@ chezmoi reads the files and templates in the local checkout's `config/` director
 
 These steps are for a person applying by hand. An agent applies only a merged change, under [Post-merge application](./docs/contributing/post-merge-application.md).
 
-Before the first preview, [start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration).
-Keep writers paused through the pull and verification. Use a private local
-terminal outside agent logs; stop if private inspection is unavailable.
-Preparation does not apply configuration. Work through these steps; on first
+Claude Code and Codex may stay open. Use a private local terminal outside agent
+logs for the full preview. Before an apply that can write either settings file,
+follow [the common snapshot and comparison procedure](./docs/installation/install-command.md#apply-settings-while-clients-are-running).
+Stop if private inspection is unavailable. Work through these steps; on first
 setup, or to apply only a local source edit, skip to step 3:
 
 1. **Check for edits on this machine.**
 
-   Before pulling, [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
+   Before pulling, [inspect the preview privately](./docs/installation/install-command.md#privately-preview-codex-configuration)
    with the checkout on `main` (step 2 says how to get there):
 
    ```sh
@@ -101,8 +101,9 @@ setup, or to apply only a local source edit, skip to step 3:
 
 3. **Preview the changes.**
 
-   [Take a new snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview)
-   after the pull, or before the first apply on a new machine:
+   After the pull or on first setup, [prepare one settings file at a time](./docs/installation/install-command.md#back-up-settings-before-writing).
+   Back up, render and save the first file's variables before starting the
+   second. Once both are ready, review the [private preview](./docs/installation/install-command.md#snapshot-and-preview):
 
    ```sh
    chezmoi diff
@@ -112,6 +113,8 @@ setup, or to apply only a local source edit, skip to step 3:
    [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
    A Mac that still has Simlock's old login service follows
    [Switch a Mac](./docs/installation/simlock.md#switch-a-mac) instead, which has steps before the apply.
+   On `axmb`, before the first apply that places the `pm` command, also do
+   [its path checks](./docs/installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
 4. **Apply and verify.**
 
@@ -120,33 +123,43 @@ setup, or to apply only a local source edit, skip to step 3:
    [Switch a machine's global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills):
    define its commands and run the comparison. When it lists a skill to install
    or remove, use its steps 2 to 6 in place of the apply below, comparing the
-   destination immediately before the apply in its step 3. When it reports only
+   affected settings immediately before and after each write in the switch.
+   When it reports only
    that the lockfile's bytes differ, run its step 5 before the apply below.
-   Installing or removing skills does not reach sessions that are already
-   running, so restart them afterwards.
+   Follow the host's [loading checks](./docs/contributing/ai-agents/install-skills.md#verify-the-skill-loaded-in-the-current-session)
+   for updated skills and agreement text. File application itself needs no
+   restart.
 
    Once the preview matches what you want,
    [compare the destination immediately before apply](./docs/installation/install-command.md#compare-immediately-before-apply).
    On changed input, stop and repeat the snapshot and preview. Run the one apply
-   for this procedure, then verify locally:
+   for this procedure.
 
    ```sh
    chezmoi apply
+   ```
+
+   Immediately [compare both settings files with their saved expected output and
+   check access](./docs/installation/install-command.md#verify-immediately-after-apply).
+   Stop on any failure before running the final checks.
+
+   ```sh
    chezmoi verify
    chezmoi diff
    ```
 
    A successful `verify` and an empty final `diff` mean the managed files match.
-   Complete [native access checks before resuming writers](./docs/installation/install-command.md#verify-before-resuming-writers).
+   Keep the recovery copies until you accept the result. A disk update does not
+   establish that either running client has loaded every change.
 
 ## Bring machine changes back into dotfiles
 
 When you or an application edits a file in your home directory, the change stays on that machine until you bring it into the checkout.
 Codex integrations and approval state stay local; follow [editing Codex configuration](./docs/installation/install-command.md#edit-codex-configuration)
 before changing public preferences. Before viewing a diff,
-[start the private Codex procedure through the backup step](./docs/installation/install-command.md#privately-preview-codex-configuration),
-then [snapshot and preview](./docs/installation/install-command.md#snapshot-and-preview).
-Neither phase applies configuration. Work through these steps:
+follow [the private preview requirements](./docs/installation/install-command.md#privately-preview-codex-configuration).
+Inspecting alone needs no backup. Before a later apply, prepare the settings
+snapshots and expected outputs with the common procedure. Work through these steps:
 
 1. **Find what changed at home.**
 

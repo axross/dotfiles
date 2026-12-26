@@ -460,6 +460,11 @@ def render(root, home, machine, system, template=TEMPLATE):
     return result.stdout
 
 
+def is_from_issue_job(event):
+    """whether the event's records are of the issue job, which posts both tools'."""
+    return event == "task.session" or str(event).startswith("work.")
+
+
 def compare(alloy, batch, impacts):
     """return the failures, each prefixed with its kind."""
     failures = []
@@ -482,7 +487,7 @@ def compare(alloy, batch, impacts):
         output = plain(record.get("attributes"))
         actual.append(output)
         agent = output.get("agent")
-        service = TASKS_SERVICE if output.get("event") == "task.session" else SERVICES.get(agent)
+        service = TASKS_SERVICE if is_from_issue_job(output.get("event")) else SERVICES.get(agent)
         want = {"service.name": service, "service.instance.id": alloy.machine}
         if plain(resource.get("attributes")) != want:
             failures.append("resource: %r" % plain(resource.get("attributes")))
@@ -588,7 +593,14 @@ def check_senders(binary, work, impacts):
         for record in post["resourceLogs"][0]["scopeLogs"][0]["logRecords"]:
             fields = plain(record["attributes"])
             name = fields.pop("event.name")
-            event = {"agent_usage.request": "usage.attributed", "agent_usage.compact": "context.compact", "agent_usage.skill_file": "skill.file"}[name]
+            event = {
+                "agent_usage.request": "usage.attributed",
+                "agent_usage.compact": "context.compact",
+                "agent_usage.skill_file": "skill.file",
+                "agent_usage.work_issue": "work.issue",
+                "agent_usage.work_excluded": "work.excluded",
+                "agent_usage.work_pass": "work.pass",
+            }[name]
             expected.append(dict(fields, event=event, schema_version=1, machine="axmb", source_event=name))
 
     alloy = Alloy(binary, work, "axmb", "darwin")
@@ -608,6 +620,7 @@ def check_senders(binary, work, impacts):
         failures += ["senders: %s: %r" % (problem, record) for problem in schema.check(record, impacts)]
     kinds = {(record.get("event"), record.get("agent")) for record in actual}
     wanted = {("usage.attributed", "codex"), ("context.compact", "codex"), ("skill.file", "codex"), ("skill.file", "claude-code")}
+    wanted |= {("work.issue", None), ("work.excluded", None), ("work.pass", None)}
     if kinds != wanted:
         failures.append("senders: records of %r" % sorted(kinds, key=repr))
     return failures
@@ -728,7 +741,7 @@ def main():
             print("missing credential: %d failures" % len(found))
             failures += found
             found = senders.result()
-            print("the hook's and the mod's own records: %d failures" % len(found))
+            print("the hook's, the mod's and the job's own records: %d failures" % len(found))
             failures += found
             failures += checked()
     finally:

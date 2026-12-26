@@ -40,8 +40,9 @@ These secrets stay outside the repository. See the
 
 ## Preserve existing configuration
 
-Before inspection, [start the private Codex procedure through the backup step](./installation/install-command.md#privately-preview-codex-configuration).
-Keep writers paused until verification. Preparation applies nothing; stop if
+Claude Code and Codex may stay open. Inspect their settings in a private local
+terminal. Before the first apply, [prepare both settings files](./installation/install-command.md#apply-settings-while-clients-are-running)
+with private backups, reviewed expected output and input comparisons. Stop if
 private inspection is unavailable.
 
 Before the first apply, save independent copies of existing `~/.gitconfig`,
@@ -69,42 +70,64 @@ so an independently updated XDG copy is included in this comparison.
 
 ## Initialize and apply
 
-After preparation, run the commands below one at a time in the private local
-terminal. Before `diff`, [snapshot and preview](./installation/install-command.md#snapshot-and-preview).
-Before the single `apply`, [compare the destination](./installation/install-command.md#compare-immediately-before-apply).
-After apply, [verify before resuming writers](./installation/install-command.md#verify-before-resuming-writers):
+Run the commands below one at a time in the private local terminal. Choose the
+[machine](./profiles.md) when prompted. If the source directory already contains
+a Git checkout, check its origin and revision before initialization.
+
+The default checkout is `~/.local/share/chezmoi`, and `.chezmoiroot` selects
+`config/` within it. The leading `chezmoi cd` is optional on a fresh machine.
+It starts a child shell in the working tree, and `exit` returns to the original
+shell. Chezmoi 2.75.0 was checked with an absent source directory: `cd` creates
+the directory and opens the shell, then `init` can clone into it. The official
+hosted-repository setup can also start directly with `chezmoi init <URL>`,
+which owns repository initialization. See [chezmoi setup](https://www.chezmoi.io/user-guide/setup/).
 
 ```sh
 chezmoi cd
 chezmoi init https://github.com/axross/dotfiles.git
 chezmoi managed --include files
-chezmoi diff
-chezmoi apply
-chezmoi verify
 ```
 
-Choose the [machine](./profiles.md) when prompted. The default checkout is
-`~/.local/share/chezmoi`, and `.chezmoiroot` selects `config/` within it.
-The leading `chezmoi cd` is optional on a fresh machine. It starts a child
-shell in the working tree; `exit` returns to the original shell. Chezmoi 2.75.0
-was checked with an absent source directory: `cd` creates the directory and
-opens the shell, then `init` can clone into it. The official hosted-repository
-setup can also start directly with `chezmoi init <URL>`, which owns repository
-initialization. See [chezmoi setup](https://www.chezmoi.io/user-guide/setup/).
+Compare the managed file list with the [deployment inventory](./profiles.md#deployed-files)
+for the selected machine. On a Mac, complete
+[Simlock's prerequisites](./installation/simlock.md#before-the-first-apply-on-a-mac)
+before proceeding. They need Xcode and the agents' terminal app, so install both
+first. On `axmb`, also do
+[the `pm` command's path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-Inspect `managed` before applying. Compare its file list with the
-[deployment inventory](./profiles.md#deployed-files). If the source directory
-already contains a Git checkout, check its origin and revision.
+[Prepare one settings file at a time](./installation/install-command.md#back-up-settings-before-writing).
+Back up, render and save the first file's variables before starting the second.
+Once both are ready, [review the private preview](./installation/install-command.md#snapshot-and-preview).
 
-On a Mac, do [Simlock's checks](./installation/simlock.md#before-the-first-apply-on-a-mac)
-before applying. They need Xcode and the agents' terminal app, so install both
-first.
+```sh
+chezmoi diff
+```
 
-Check `diff` for existing local changes, machine identity, permissions and
+Check the diff for existing local changes, machine identity, permissions and
 type changes. Preserve intended local settings before allowing replacement.
-If the selected machine is wrong, run `chezmoi init --prompt`, inspect the new
-diff and confirm the identity before applying. Global skill installations are
-managed separately through explicit CLI commands.
+If the selected machine is wrong, run `chezmoi init --prompt` and repeat the
+inventory and prerequisite checks. Repeat the preparation one file at a time
+and review the new preview. Keep earlier recovery copies. Confirm the
+correct identity before continuing. Global skill installations use separate,
+explicit CLI commands. The one exception is the `pm` command on `axmb`, which
+the apply itself deploys.
+
+Immediately [compare both settings inputs](./installation/install-command.md#compare-immediately-before-apply).
+Only continue with unchanged input.
+
+```sh
+chezmoi apply
+```
+
+Immediately [compare settings with the saved expected output and check access](./installation/install-command.md#verify-immediately-after-apply).
+Stop on failure. After both checks pass, finish verification.
+
+```sh
+chezmoi verify
+chezmoi diff
+```
+
+Require a successful verification and an empty final diff.
 
 ## Install tools and global skills
 
@@ -277,12 +300,18 @@ and global skill discovery. A machine that applied an earlier version then
 machine agreements. Check the `CLAUDE.md` import. See the repository's
 [verification gates](./contributing/testing/verification-commands.md).
 
-For Codex, check mode `0600` on macOS and [compare native ACLs](./installation/install-command.md#privately-preview-codex-configuration)
-on Windows. A broadened or unverified Windows ACL keeps setup pending.
+Check current access to `~/.claude/settings.json` and `~/.codex/config.toml`
+privately. On macOS, use `stat -f '%Su:%Sg:%Lp'` and `ls -le` on each path.
+Check owner, group, ACL and the [expected modes](./installation/install-command.md#back-up-settings-before-writing),
+including `600` for Codex. On Windows, use `Get-Acl` on each path to inspect
+owner, inheritance and effective readers. Unexpected or unverified access
+keeps setup pending. The earlier byte comparison belongs immediately after
+apply. Hook approvals and new sessions can legitimately change those bytes.
 
 ## Recover from a failure
 
-For Codex, use the [private backup recovery steps](./installation/install-command.md#privately-preview-codex-configuration); do not restore approvals blindly.
+For Claude Code and Codex, follow the [private recovery steps](./installation/install-command.md#verify-immediately-after-apply).
+Do not restore approvals blindly.
 A failed template or machine check requires correcting selection or source
 before retrying. A destination conflict requires comparing and preserving the
 local change before replacement. A tool or skill command may fail after files

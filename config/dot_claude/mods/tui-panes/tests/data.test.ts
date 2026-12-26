@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
+import type { TurnStepResult } from 'claude-code'
 
 import { PULL_FIELDS } from '../hooks/data/github'
 import { command, host, PANE, panel, paneLines, paneProps, renderPane, renderStatus, start, START, turnEnd, words, type Host, type HostOptions } from './host'
@@ -635,6 +636,300 @@ describe('the effort of the model', () => {
     await command($, 'effort', 'max')
     await self.clock.settle()
     expect(await bar($)).toContain('Opus 5.6 max')
+  })
+})
+
+describe('local quota observations', () => {
+  const BINDING = `${'a'.repeat(32)}.${'b'.repeat(64)}`
+  const SCRIPT = 'node /home/u/.agents/bin/agent-quota.mjs observe-claude'
+  const limits = [
+    { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(START + 3_600_000).toISOString() },
+    { kind: 'seven_day', percentUsed: 21, resetsAt: new Date(START + 86_400_000).toISOString() },
+  ]
+  const runs = (self: Host) => self.runs.filter(run => words(run.argv) === SCRIPT)
+
+  function binding(on: Parameters<typeof host>[0]) {
+    const state = {
+      stdout: ` ${BINDING}\n`, exitCode: 0, identityReads: 0, begins: 0,
+      observeFails: false, wait: false, pending: [] as Array<() => void>,
+      argv: [] as string[], timeoutMs: 0,
+    }
+    on('session.identity', () => {
+      state.identityReads += 1
+      return { value: { deny: 'privacy' } }
+    })
+    return state
+  }
+
+  function response(on: Parameters<typeof host>[0], { hasUsage = true, hasStop = true } = {}): void {
+    on('turn.step', async function* (_, e) {
+      return {
+        turnId: e.turnId, index: e.index, answer: 'PRIVATE_ANSWER', toolUses: [],
+        stopReason: hasStop ? 'end_turn' : null,
+        usage: hasUsage ? {
+          model: e.model, input_tokens: 1, output_tokens: 1,
+          cache_read_input_tokens: 0, cache_creation_input_tokens: 0,
+        } : null,
+      } satisfies TurnStepResult
+    })
+  }
+
+  async function step($: Engine, agentId?: string): Promise<void> {
+    for await (const _ of $.turn.step({
+      model: 'claude-opus-5-6', turnId: 'quota', index: 0, messageCount: 1, agentId,
+    })) {}
+  }
+
+  test('does not renew startup limits from measurements, drawing or turn completion', async ($, on) => {
+    const bound = binding(on)
+    on('session.measure', () => ({ changed: [] }))
+    on('turn.complete', () => ({ text: '' }))
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await $.session.measure({ context: { window: 200_000 }, rateLimits: limits, changed: ['rateLimits'] })
+    await renderStatus($, 160)
+    await turnEnd($)
+    await self.clock.advance(16 * 60_000)
+    expect(runs(self)).toHaveLength(0)
+  })
+
+  for (const { platform, env, node, path } of [
+    { platform: 'macos', env: { HOME: '/home/u' }, node: 'node', path: '/home/u/.agents/bin/agent-quota.mjs' },
+    {
+      platform: 'windows',
+      env: { HOME: 'untrusted-home', USERPROFILE: 'C:\\Users\\a user', LOCALAPPDATA: 'C:/Users/a user/AppData/Local/' },
+      node: 'C:\\Users\\a user\\AppData\\Local\\mise\\installs\\node\\latest\\node.exe',
+      path: 'C:\\Users\\a user\\.agents\\bin\\agent-quota.mjs',
+    },
+  ] as const) {
+    test(`records a fresh ${platform} response with only quota fields on stdin`, async ($, on) => {
+      const bound = binding(on)
+      response(on)
+      const self = host(on, { platform, env, quota: bound })
+      const observations = () => self.runs.filter(run => run.argv[2] === 'observe-claude')
+      self.usage.rateLimits = limits
+      self.usage.private = 'PRIVATE_USAGE'
+      await start($, self)
+      expect(bound.argv).toEqual([node, path, 'begin-claude'])
+      expect(bound.timeoutMs).toBe(10_000)
+      await self.clock.advance(16 * 60_000)
+      await step($)
+      expect(observations()).toHaveLength(0)
+      await self.clock.settle()
+      expect(observations()).toHaveLength(1)
+      expect(observations()[0]).toEqual({
+        argv: [node, path, 'observe-claude'],
+        init: {
+          stdin: JSON.stringify({ binding: BINDING, observedAt: START + 16 * 60_000, limits }),
+          timeoutMs: 10_000,
+        },
+      })
+      expect(bound.identityReads).toBe(0)
+    })
+  }
+
+  for (const root of ['LOCALAPPDATA', 'USERPROFILE']) {
+    for (const [label, value] of [
+      ['missing', undefined], ['empty', ''], ['relative', 'repo'], ['drive-relative', 'C:repo'],
+      ['rooted without drive', '\\repo'], ['parent traversal', 'C:\\Users\\..\\repo'],
+      ['normalized traversal', 'C:\\Users\\.. \\repo'],
+      ['UNC', '\\\\server\\share'], ['invalid characters', 'C:\\Users\\u:repo'],
+    ] as const) {
+      test(`does not record on Windows with ${label} ${root}`, async ($, on) => {
+        const bound = binding(on)
+        response(on)
+        const env: Record<string, string> = {
+          HOME: '/fallback', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', USERPROFILE: 'C:\\Users\\u',
+        }
+        if (value === undefined) delete env[root]
+        else env[root] = value
+        const self = host(on, { platform: 'windows', env, quota: bound })
+        self.usage.rateLimits = limits
+        await start($, self)
+        await step($)
+        await self.clock.settle()
+        expect(self.runs.filter(run => run.argv[2] === 'observe-claude')).toHaveLength(0)
+      })
+    }
+  }
+
+  test('refreshes unchanged limits only after another new response', async ($, on) => {
+    const bound = binding(on)
+    response(on)
+    on('session.measure', () => ({ changed: [] }))
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    await self.clock.settle()
+    await self.clock.advance(16 * 60_000)
+    await $.session.measure({ context: { window: 200_000 }, rateLimits: limits, changed: ['context'] })
+    await renderStatus($, 160)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(JSON.parse(runs(self)[1]?.init?.stdin ?? '{}').observedAt).toBe(START + 16 * 60_000)
+  })
+
+  for (const missing of ['usage', 'stop'] as const) {
+    test(`ignores a request with no response ${missing}`, async ($, on) => {
+      const bound = binding(on)
+      response(on, { hasUsage: missing !== 'usage', hasStop: missing !== 'stop' })
+      const self = host(on, { quota: bound })
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(0)
+    })
+  }
+
+  test('does not attribute a subagent response to the main session', async ($, on) => {
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($, 'worker')
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+  })
+
+  for (const [label, stdout, exitCode] of [
+    ['empty', '', 0], ['malformed', 'secret raw login', 0],
+    ['extra output', `${BINDING}\nprivate`, 0], ['failed', BINDING, 1],
+  ] as const) {
+    test(`never observes or rebinds after ${label} startup binding`, async ($, on) => {
+      const bound = binding(on)
+      bound.stdout = stdout
+      bound.exitCode = exitCode
+      response(on)
+      const self = host(on, { quota: bound })
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      bound.stdout = BINDING
+      bound.exitCode = 0
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(0)
+      expect(bound.begins).toBe(1)
+      expect(bound.identityReads).toBe(0)
+    })
+  }
+
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`invalidates the old binding after ${source} even when the next binding fails`, async ($, on) => {
+      on('classic.SessionStart', () => ({}))
+      const bound = binding(on)
+      response(on)
+      const self = host(on, { quota: bound })
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(1)
+      bound.exitCode = 1
+      await $.classic.SessionStart({ source })
+      await self.clock.settle()
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(1)
+      expect(bound.begins).toBe(2)
+    })
+  }
+
+  test('does not wait for binding or reuse a late result from an older session', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const bound = binding(on)
+    bound.wait = true
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+    bound.wait = false
+    bound.stdout = `${'c'.repeat(32)}.${'d'.repeat(64)}`
+    await $.classic.SessionStart({ source: 'resume' })
+    await self.clock.settle()
+    for (const resolve of bound.pending) resolve()
+    await self.clock.settle()
+    await step($)
+    await self.clock.settle()
+    expect(JSON.parse(runs(self)[0]?.init?.stdin ?? '{}').binding).toBe(bound.stdout)
+  })
+
+  test('does not apply a late startup binding to an earlier response', async ($, on) => {
+    const bound = binding(on)
+    bound.wait = true
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    for (const resolve of bound.pending) resolve()
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    expect(bound.begins).toBe(1)
+  })
+
+  test('drops a queued response when another conversation starts', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    await $.classic.SessionStart({ source: 'clear' })
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+  })
+
+  test('keeps the startup binding after a transient observation failure', async ($, on) => {
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    bound.observeFails = true
+    await step($)
+    await self.clock.settle()
+    bound.observeFails = false
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(JSON.parse(runs(self)[1]?.init?.stdin ?? '{}').binding).toBe(BINDING)
+    expect(bound.begins).toBe(1)
+  })
+
+  test('keeps processing after the quota command cannot start or times out', async ($, on) => {
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    self.isTooSlow = true
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    self.isTooSlow = false
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(textOf(await renderStatus($, 160))).toContain('34%')
   })
 })
 

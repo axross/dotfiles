@@ -52,7 +52,8 @@ turns into records of the [log schema](#log-schema-version-1):
   request with its session, repository, subagent type, phase and estimated cost,
   and reports compactions and skill files.
 - The [issue job](../config/dot_config/alloy/agent-usage-tasks.mjs), on `axmb`
-  alone, reports every 15 minutes which sessions worked on which GitHub issue.
+  alone, reports every 15 minutes which sessions worked on which GitHub issue,
+  and every six hours [what work each issue took](#work-per-issue).
 
 Only two values become Loki index labels:
 
@@ -126,8 +127,15 @@ The records of the mod, the usage hook and the issue job add these:
 
 - **Tasks.** The number, repository name and Complexity of a GitHub issue of the
   `axross` account, and the ID and machine of each session that its Agent
-  Session ID field named. The issue job does not ask GitHub for a title or a
-  body, and reads no other field's value into a record.
+  Session ID field named. This pass of the issue job does not ask GitHub for a
+  title or a body, and reads no other field's value into a record.
+- **Work per issue.** The repository names, including those of private
+  repositories, issue and pull request numbers, issue types, Complexity values,
+  dates and counts that [the work records](#work-records) list. To count them,
+  the six-hour pass reads pull request descriptions, the text of the comments
+  and reviews of the pull requests that it counts, and the Agent Session ID
+  values of issues. It keeps them in memory only and sends none of them, only
+  counts. It asks GitHub for no title and no commit message.
 - **Skills.** A skill's name, whether a file is its body or a reference, the
   file's name and its size, and the number and total size of the skill's
   reference files. No path and no content.
@@ -135,11 +143,11 @@ The records of the mod, the usage hook and the issue job add these:
 The two tools do send more than this to Alloy on loopback, including command
 text and file paths. Any process on the machine can also post to that port, and
 what it posts goes through the same allowlist. From a sender, Alloy accepts only
-four events, the fields that the schema lists for each, and in each text field a
+seven events, the fields that the schema lists for each, and in each text field a
 value of that field's form: a session ID cannot hold an address, nor a file
 name a path. A name in the right form passes, so `skill_name`, `file_name`,
-`repository` and `task_repository` can say something about your work, as the
-names above do.
+`repository`, `task_repository`, `pull_numbers` and `issue_numbers` can say
+something about your work, as the names above do.
 
 ## Log schema, version 1
 
@@ -156,7 +164,7 @@ These fields come before the ones that an event adds:
 | --- | --- | --- |
 | `schema_version` | always | `1` |
 | `event` | always | the event name, which is also the log line |
-| `agent` | always | `claude-code` or `codex`; on `task.session`, the tool of the session |
+| `agent` | always, except on [the work records](#work-records), which describe an issue and not a tool | `claude-code` or `codex`; on `task.session`, the tool of the session |
 | `machine` | always | the chezmoi machine name, stamped by Alloy; `github-actions` on the CI review's records |
 | `source_event` | always | the tool's own event name, the `agent_usage.*` name that a sender posted, or on the CI review's records `assistant`, `tool_result` or `permission_denials`, for tracing a record back |
 | `thread_id` | when known | one line of work: a main conversation or one subagent. Claude Code's `agent_id`, else its session ID; Codex's thread ID |
@@ -191,9 +199,53 @@ Each event comes from these source events and adds these fields:
 A record from the mod, the usage hook or the issue job carries only the fields
 listed for it and the envelope's
 `schema_version`, `event`, `agent`, `machine` and `source_event`, with no
-`agent_version` or `duration_ms`. `task.session` has no `thread_id`, `event_id`
+`agent_version` or `duration_ms`. [Work records](#work-records), which the issue
+job also sends, have no `agent` either. `task.session` has no `thread_id`, `event_id`
 or `repository`, and its `machine` is `axmb`, the machine that sends it, not the
 session's.
+
+### Work records
+
+The issue job's six-hour pass sends three more events. Each carries the
+envelope without `agent`, and `pass_at`, the time of its pass. Adding them kept
+schema version 1. These are the events:
+
+| `event` | One record for each | Source | Added fields beside `pass_at` |
+| --- | --- | --- | --- |
+| `work.issue` | open issue, and completed issue in scope | `agent_usage.work_issue` | the fields below |
+| `work.excluded` | [excluded pull request](#work-per-issue) | `agent_usage.work_excluded` | `task_repository`, `pull_number`, `exclusion_reason` (`shared` or `unlinked`), `merged_at`, and on a shared one `issue_numbers` |
+| `work.pass` | finished pass, sent after its other records | `agent_usage.work_pass` | `issue_records` and `excluded_records`, the counts of those |
+
+Times are milliseconds since the Unix epoch. A value that is not known is left
+out, so it never reads as zero. `issue_numbers` lists the issues that a shared
+pull request links, such as `2,3`; one of another repository of the account
+reads as `name#8`, and one of another account is left out. The first 20.
+
+A `work.issue` record has these fields:
+
+| Field of `work.issue` | Meaning |
+| --- | --- |
+| `task_repository`, `task_number` | the issue |
+| `issue_state` | `completed` or `open` |
+| `started` | `1` when the issue has or had an Agent Session ID, or a linked merged pull request, else `0` |
+| `session_count` | the different Agent Session ID values that the issue has had |
+| `unmeasured_sessions` | those of them that are no `claude-code` or `codex` session on `axmb` or `axpc`, so that no usage can exist for them |
+| `issue_type` | the Issue Type: `Task`, `Bug` or `Feature`, as an Epic gets no record. Left out without one; Alloy also drops a type that is not one of these |
+| `complexity_first`, `complexity` | the first and the current Complexity, left out of an issue that has none |
+| `rated_at` | when the first Complexity was set |
+| `rule_version` | the [version of the rating rules](#rule-versions) |
+| `created_at`, `session_at`, `completed_at` | when the issue was made, first got an Agent Session ID, and was completed |
+| `completion_month` | the month of completion, `YYYY-MM`, in the time zone of `axmb` |
+| `merged_pulls` | the linked merged pull requests that count. Left out when there is none, as is `pull_numbers` |
+| `unmerged_pulls`, `shared_pulls` | the pull requests closed without a merge that link this issue and no other, and the merged ones excluded as shared. A closed one that links several issues counts for none. Always present |
+| `pull_numbers` | the merged pull requests, such as `127,137`; one of another repository reads as `name#8`. The first 20 |
+| `commits`, `elapsed_ms` | their commits without merge commits, and the time from the first of these to the last merge. This field and those below describe completed issues with a merged pull request only |
+| `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
+| `max_pull_rounds` | the most rounds on one of the pull requests |
+| `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
+| `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran; inline comments, replies included, of reviews that have a text and of the review accounts' reviews without one; and comments of `claude` or `chatgpt-codex-connector` that fit no known form |
+| `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
+| `last_round_reported` | the findings that the last round reports, the important ones and the nits together. Left out when the record does not give them |
 
 ### Records of the Claude CI review
 
@@ -519,6 +571,163 @@ are counted as follows:
   which sends no usage. When `gh` fails, it sends the pairs that it already
   knows.
 
+### Work per issue
+
+Every six hours, the issue job counts the work of each issue from GitHub
+([`agent-usage-work.mjs`](../config/dot_config/alloy/agent-usage-work.mjs)).
+These records join [`task.session`](#tasks) by repository and number.
+
+**Scope.** A repository of the account is in scope when an issue of it that is
+not an Epic has had a Complexity value. There, every open issue counts, and
+every issue closed as completed at or after the repository's first rating. Epics
+are left out, because by rule they have no Complexity. Open issues are only
+counted, not compared, so the pass reads no commit, comment or review for them,
+and their records have no measure of these.
+
+**First rating.** An issue's first Complexity is the earliest value that the
+field's events show. A value with no event that added it counts from the
+creation of the issue. An event keeps the option name of its time, so a first
+rating of `Medium`, the former name of `Moderate`, counts as `Moderate`. Another
+renamed option needs its old name in `FORMER_RATINGS` of `agent-usage-work.mjs`,
+or its issues look unrated.
+
+**Linking.** A pull request belongs to an issue through GitHub's closing
+references, or through a line of its description that starts with `Part of #N`
+or `Part of OWNER/REPOSITORY#N`. Only the first issue of such a line counts, so
+"Part of #5, which is part of #2" links 5 alone. A quoted line, fenced code and
+an HTML comment do not link, and neither does a list item. A `<!--` in inline
+or fenced code opens no comment, here and where a review is read; in an
+indented code block it still does. A link to an Epic is ignored. Only the pull
+requests of repositories in scope are read, so a link from another repository's
+pull request is missed. Open pull requests are not counted. GitHub records a
+closing keyword only in a pull request into the default branch, so a stacked
+pull request that says "Closes #N" does not link; a `Part of #N` line does.
+
+**Excluded pull requests.** A merged pull request that links several issues, or
+none, counts for no issue. One merged since its repository's first rating is a
+`work.excluded` record, and so is a shared one of any date that links an issue
+with a record. Each issue that it links counts it in `shared_pulls`, so that the
+records, by their `issue_numbers`, show what each count holds. Once it is linked
+to one issue, it leaves the list at the next pass.
+
+**Commits and elapsed time.** A commit that two pull requests of an issue hold
+counts once. Elapsed time starts at the authored time of the first commit, ends
+at the last merge and includes waiting.
+
+**Rounds.** A round is one result of a review of a merged pull request:
+
+- A submitted formal review that has a text, from any account.
+- An ordinary comment that reads as a result. For `claude` and
+  `github-actions`, it starts with a `Code review`, `Review summary` or
+  `Review of <commit>` heading or with "No issues" or "No findings", or states a
+  number of important findings and nits near its start. For
+  `chatgpt-codex-connector`, it starts with `Codex Review`, with a
+  `Review result`, `outcome` or `finding` heading, with "No issues" or "No
+  findings", or with such a number. Its summary comment, which it edits in
+  place, is no round.
+- Inline comments that a review account left in reviews without a text, when at
+  least one of them is new and not a reply: one round for each account, commit
+  and run. The review accounts are these two, `github-actions`, which counts as
+  `claude` here, and `amp-for-github`. A review that found something can end with
+  inline comments alone. Without this item, that round would be missed, and the
+  clean result after the fix would read as the first round.
+
+A run ends at the next review request, or at the account's next result. Inline
+comments add no round when the same account posted a result, or a notice that no
+review ran, at or after their time in the same run. A result posted before them
+covers them too, unless it is a formal review of another commit, or their commit
+was authored later than it. A notice posted before them does not. A person's
+review without a text is never a round, and neither is a reply.
+
+A notice that no review ran, such as a skipped draft, a usage limit or a diff
+that could not be read, is a failed attempt and no round. Another comment of
+`claude` or `chatgpt-codex-connector` counts in `unrecognized_comments`. One of
+`github-actions`, which also posts other things, or of `amp-for-github` does not.
+
+**Partial reviews.** A review that its own words mark as partial counts in
+`unqualified_rounds` and states no number. Within its first 400 characters, a
+mark such as "Review incomplete", "coverage is partial", "not a clean result",
+"not full coverage" or "this is a partial first round" is enough. So is a clean
+outcome that holds only for what was read or could be done, such as "No issues
+found in the checks I could complete"; one that holds for the whole diff limits
+nothing. Further down, only a statement about the round itself is, such as
+"treat this round as incomplete for those files", "the review is partial",
+"this is a partial second pass" or "before this is treated as reviewed", and
+not one in a quote or in code. A list of coverage gaps or of what was not
+checked, without such a statement, is routine: the review keeps the number that
+it states.
+
+**Findings.** A review states its findings as important findings and nits, such
+as "1 important, 2 nits", near its start or at the start of a line of its own.
+The important ones are what requires changes, and nits do not count among them;
+the two together are what a review reports. A review that states no number
+gives zero, of both, when it says within its first 400 characters that it found
+nothing, such as "No issues found", or opens with "0 findings" or "0 issues", and has no inline comment,
+neither its own nor one of its run that it covers. Such a count of zero gives
+nothing where the review also names important findings that are left or carried
+forward. A count in a tally stays, with inline comments or without. Lines of
+their own that agree on the important ones and not on the nits give no count of
+findings reported. A partial review, and one with findings and no number, give
+no record. With several pull requests, the first rounds add up and so do the
+last ones; one unknown value leaves its sum out. A pull request without a round
+adds nothing to either.
+
+#### Rule versions
+
+`RULE_VERSIONS` in the job lists each version of the Complexity rating rules.
+Version 1 is the one with no pull request. The pull request that changes the
+rules, for [the planned change](https://github.com/axross/dotfiles/issues/179),
+adds the next one in the same change, with its own number:
+
+```js
+{ version: 2, repository: 'dotfiles', pull: 200 },
+```
+
+The job reads that pull request's merge time from GitHub. An issue first rated
+at or after that time, or unrated and made at or after it, has the new version,
+and every other one the earlier. Until the merge, all have the earlier version.
+A machine that applies the change later follows the old rule for that time, and
+its issues still read as the new version.
+
+#### When a pass runs
+
+A pass starts with the first run of the job that comes six hours after the last
+attempt, and notes the attempt in `~/.local/state/alloy/work-pass.json`; delete
+that file to make the next run start one. It repeats a failed request once. If a
+request still fails, a list cannot be read to its end or the pass takes more
+than 13 minutes, it sends nothing and writes the reason to `tasks.log`, and the
+next attempt comes six hours later. The 15-minute pass runs first and does not
+depend on it.
+
+A pass on 2026-12-25 made 132 requests for its 279 issue records, cost 132 of
+the 5,000 points that GitHub's GraphQL API allows in an hour, and took 185
+seconds: 114 for the issues, 50 for the lists of pull requests and 14 for the
+commits, comments and reviews of the 119 pull requests that it counted.
+
+Every pass reads all of this again:
+
+- every issue of every repository of the account that has one, 2,858 then;
+- every closed pull request of the repositories in scope, for its description
+  and closing references;
+- the commits, comments and reviews of the pull requests of every completed
+  issue in scope, which stays in scope for good.
+
+In the 30 days before, the account gained about 600 issues and closed about 660
+pull requests. At that rate, the two lists add about 30 seconds a month, and the
+pull requests that are counted at most about 65 more, if every new one is. The
+13-minute limit would then be reached after six months at the earliest. A pass
+that reaches it logs `out of time` and sends nothing, and after 14 days without
+a pass the records age out.
+
+#### Coverage and retention
+
+Each pass sends every issue in scope again with its current values, so an issue
+that was completed long ago stays visible although Loki keeps records for 14
+days. The values are those that GitHub holds at the time of the pass: an edited
+description or a deleted comment changes them. Without a pass for 14 days, the
+records age out. What a record joins from telemetry, such as a session's cost,
+covers the last 14 days only.
+
 ### Phases
 
 The main conversation starts in `planning_research` and moves as follows:
@@ -791,6 +1000,81 @@ These two queries ran in Grafana Cloud with real records on 2026-12-23, as did
 those under [Cost by repository and phase](#cost-by-repository-and-phase) and
 [Hook coverage](#hook-coverage).
 
+### Work of each issue
+
+These queries have not run against real records. A figure comes from one pass,
+the newest whole one, so that sending the records again changes no total.
+
+The passes, with `issue_records` as the value:
+
+```logql
+max_over_time({service_name="agent-usage-tasks"} | event="work.pass" | keep pass_at, issue_records, excluded_records | unwrap issue_records [14d]) by (pass_at, excluded_records)
+```
+
+The records of the issues, in the first of ten parts by the last digit of the
+number, `.*0$` to `.*9$`. Each series is one set of values that an issue had,
+and its value is the last pass that sent that set. The same query with
+`min_over_time` gives the first such pass:
+
+```logql
+max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required, last_round_reported | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required, last_round_reported)
+```
+
+For excluded pull requests, both use `event="work.excluded"` and `pull_number`:
+
+```logql
+max_over_time({service_name="agent-usage-tasks"} | event="work.excluded" | pull_number=~".*0$" | keep task_repository, pull_number, pass_at, exclusion_reason, issue_numbers, merged_at | unwrap pass_at [14d]) by (task_repository, pull_number, exclusion_reason, issue_numbers, merged_at)
+```
+
+Loki cannot join these itself. Run the queries as instant queries, and combine
+them in a Grafana SQL expression. A label that a record lacks is `NULL` there,
+and `=` matches no `NULL`, so a join on the labels with `=` drops rows: stack
+the two results of each part with `UNION ALL` and `GROUP BY` the labels, or
+join them with `<=>`. By default, Grafana refuses a SQL expression whose inputs
+hold more than 100,000 cells, which are rows times columns over every query
+that it reads, or whose text is longer than 10,000 characters, and stops one
+that runs longer than 10 seconds. So a panel keeps in `keep` and `by` only the
+labels that it needs. Neither way of combining has been run, nor has a panel
+been tried against these limits.
+
+Then:
+
+1. An issue belongs to a pass when the lowest first pass of its series is at
+   most that pass, and the highest last pass is at least that. The same holds
+   for an excluded pull request.
+2. A pass is whole when its `work.pass` record is there and as many issues
+   belong to it as `issue_records` says, and as many excluded pull requests as
+   `excluded_records`.
+3. Take the newest whole pass. For each issue that belongs to it, leave out the
+   series whose first pass is after it, which a newer unfinished pass sent, and
+   take the one with the highest last pass of those that remain.
+
+Step 3 takes a wrong series in one case: a newer unfinished pass gave an issue a
+value that it had before the taken pass, and no longer had then.
+
+What a record joins from telemetry, such as a session's cost, is the sum over
+the issue's sessions in [`task.session`](#tasks). Divide each session's tokens
+and cost by its `session_tasks`, the number of its issues, so that none counts
+twice. Reviewer runs and models cannot be divided, so an issue with a session
+of several issues shows "shared session" for them. Show instead of any value
+from telemetry:
+
+- "expired" when `session_at`, or without it `created_at`, is more than 14 days
+  old, whatever else holds, because its telemetry has begun to age out;
+- else "no record" when the sum would lack a session: `session_count` is 0,
+  `unmeasured_sessions` is above 0, `task.session` holds fewer different
+  `session_id` values for the issue than `session_count`, or one of those
+  sessions has no usage record.
+
+A part holds one series for each issue, and one more for each time that an
+issue's values changed within 14 days. The limit of the SQL expression comes
+first, since both queries give each series a row there and the parts add up:
+with all 31 labels of an issue, about 1,500 series fit, and with 10, about
+3,800. On 2026-12-25 a pass sent 279 issue records. Past that limit, a panel
+asks for fewer labels or for one repository. Ten parts reach [Loki's series
+limit](#limits) at about 5,000 issues with unchanged values; split by the last
+two digits, in 100 parts, before a pass sends 3,000 issue records.
+
 ### Repository, subagent type and session
 
 Claude Code's usage records supply their own repository and session, and its
@@ -990,13 +1274,18 @@ account with `gh auth login`. To start collecting, do these steps on `axmb` or
 The other commands of the owner script are `status`, `start`, `stop` and
 `unregister`, which on `axmb` cover the issue job too. A running Alloy does not
 reload its configuration, so after an apply that changes `config.alloy`, run
-`stop` and then `start`. After an apply that adds or changes a LaunchAgent's
-plist or the Windows task definition in `agent-usage.ps1`, run `register`
-again: what is registered keeps the old one. A machine that was set up before an
-apply added a hook also runs `hook-add` again.
-The Windows task also starts the `pwsh.exe` that ran `register`, so run it again
-after PowerShell is upgraded or reinstalled. `status` says when that file no
-longer exists.
+`stop` and then `start`. On `axmb`, after an apply that changes the events of
+the [six-hour pass](#when-a-pass-runs), delete
+`~/.local/state/alloy/work-pass.json` once Alloy has restarted. A pass that ran
+before the restart posted to the old configuration, which accepts a work record
+and drops what it does not know, so the job counts the pass as sent and waits
+six hours. Without the file, the next run starts a pass. After an apply that
+adds or changes a LaunchAgent's plist or the Windows task definition in
+`agent-usage.ps1`, run `register` again: what is registered keeps the old one.
+A machine that was set up before an apply added a hook also runs `hook-add`
+again. The Windows task also starts the `pwsh.exe` that ran `register`, so run
+it again after PowerShell is upgraded or reinstalled. `status` says when that
+file no longer exists.
 
 ### The credential file
 
@@ -1076,8 +1365,9 @@ leaves [the log schema](#log-schema-version-1), and when an event or value that 
 tool can produce has no fixture from it. It proves that it can fail by running
 with deliberately broken rules, among them one without the test that a command
 must pass to give a `program` and one that sends a value outside its set. It then
-checks the hook script, the `hooks.json` commands, the issue job against a
-stand-in for `gh`, the registration of both jobs against a stand-in for
+checks the hook script, the `hooks.json` commands, that the records of the
+hook, the mod and the issue job's work pass come out as sent, the issue job
+against a stand-in for `gh`, the registration of both jobs against a stand-in for
 `launchctl`, and that `run` refuses a bad credential. The registration check
 needs Homebrew's `grafana-alloy`, whose path the owner script names. Add
 `--pwsh <path>` to check the PowerShell scripts too, with the
@@ -1143,7 +1433,20 @@ The records and the counts made from them have these limits:
   pair while the job does not run. The job's searches give at most 1,000 open
   and 1,000 recently closed issues.
 - The job runs Node from mise's `latest` install, and `gh` from mise's install,
-  else from `PATH`. Without them, or with `gh` logged out, no new pair is learned.
+  else from `PATH`. Without them, or with `gh` logged out, no new pair is learned
+  and no work pass succeeds.
+- [Work records](#work-per-issue) depend on the form of a comment or review. A
+  result in a new form counts as unrecognized or, if it states no number, has no
+  record of findings. A round made of inline comments states no number.
+- Only the review requests separate the runs of [inline comments](#work-per-issue).
+  A request posted while a review is still writing them splits it into two
+  rounds. Without a request between two runs, a later run's result comment also
+  covers the earlier run's inline comments.
+- A work pass makes a request for every 50 issues of each repository of the
+  account, every 100 closed pull requests of each repository in scope, every 20
+  pull requests that it counts and every 50 of their reviews without a text that
+  a review account left. [Its time grows with them](#when-a-pass-runs), and past
+  13 minutes it sends nothing.
 - Records from before the mod and the usage hook have no `phase`, no skill file
   and no attributed Codex usage. They age out after 14 days.
 - A person's merge is learned only from `gh`, as [Phases](#phases) says. On
@@ -1204,8 +1507,8 @@ says.
   See the [Windows skill record](https://github.com/axross/dotfiles/issues/170#issuecomment-8050929052).
 - The issue job under `launchd` found its `gh` login and recorded new issue
   and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
-- The guide's queries ran against real records at their stated starting ranges
-  and fixed lookbacks. Independent calculations matched the attribution buckets
+- The guide's queries, except those under [Work of each issue](#work-of-each-issue),
+  ran against real records at their stated starting ranges and fixed lookbacks. Independent calculations matched the attribution buckets
   and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
 - The CI review sent the records of a real round on 2026-12-24, and the
   maintainer found CI records of this repository in Grafana Cloud. See the
@@ -1228,6 +1531,8 @@ says.
   after an error.
 - Monthly log volume, interactive use and the desktop apps.
 - The records of a CI review round that used subagents, in Grafana Cloud.
+- The work records in Grafana Cloud, the work pass under `launchd` and the
+  queries under [Work of each issue](#work-of-each-issue).
 
 ## Remove it
 
@@ -1239,7 +1544,8 @@ On the machine:
    after these.
 2. Delete `~/.config/alloy/grafana-cloud.json`. Do this only after `stop`,
    because a running Alloy keeps the token that it has read. On `axmb`, delete
-   `~/.local/state/alloy/task-sessions.json`, the pairs that the job kept.
+   `~/.local/state/alloy/task-sessions.json`, the pairs that the job kept, and
+   `~/.local/state/alloy/work-pass.json`, the time of its last work pass.
 3. Delete [what the senders keep](#what-the-senders-keep): the `agent-usage`
    state folder.
 

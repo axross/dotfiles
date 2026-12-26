@@ -13,6 +13,7 @@ const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const BUDGET_MS = 120_000
 /** `security`, then `curl` with its own five seconds. */
 const BUDGET_TIMEOUT_MS = 15_000
+const QUOTA_TIMEOUT_MS = 10_000
 
 // lost with a reload, and learned again.
 let heldEffort: { model: string; level?: string; saved?: string } | undefined
@@ -136,6 +137,83 @@ export async function readUsage($: EngineInterface): Promise<void> {
   const usage = await $.session.usage()
   await $.state.set(USAGE, usageOf(usage, usage.startedAt))
   await checkBudget($)
+}
+
+function windowsRoot(value: string | undefined): string | undefined {
+  if (value === undefined || !/^[a-z]:[\\/]/i.test(value)) return undefined
+  if (/[<>:"|?*\x00-\x1f\x7f]/.test(value.slice(2))) return undefined
+  const parts = value.slice(3).split(/[\\/]/)
+  if (parts.some(part => /[. ]$/.test(part))) return undefined
+  return value.replaceAll('/', '\\').replace(/\\+$/, '')
+}
+
+let quota: { binding?: string } = {}
+
+async function quotaCommand($: EngineInterface): Promise<string[] | undefined> {
+  const { platform } = await $.session.info()
+  if (platform === 'windows') {
+    const local = windowsRoot(await $.env.get('LOCALAPPDATA'))
+    const home = windowsRoot(await $.env.get('USERPROFILE'))
+    if (local === undefined || home === undefined) return undefined
+    // an executable in the session's repository must never satisfy this lookup.
+    return [`${local}\\mise\\installs\\node\\latest\\node.exe`, `${home}\\.agents\\bin\\agent-quota.mjs`]
+  }
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+  return home === undefined ? undefined : ['node', `${home}/.agents/bin/agent-quota.mjs`]
+}
+
+async function bindQuota($: EngineInterface, session: typeof quota): Promise<void> {
+  try {
+    const command = await quotaCommand($)
+    if (command === undefined || session !== quota) return
+    const ran = await $.process.run([...command, 'begin-claude'], { timeoutMs: QUOTA_TIMEOUT_MS })
+    const binding = ran.stdout.trim()
+    if (session === quota && ran.exitCode === 0 && /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(binding)) {
+      session.binding = binding
+    }
+  } catch {
+    // a failed startup binding stays unavailable until another session starts.
+  }
+}
+
+export function startQuota($: EngineInterface, isInteractive: boolean): void {
+  quota = {}
+  if (isInteractive) void bindQuota($, quota)
+}
+
+async function writeQuota(
+  $: EngineInterface,
+  session: typeof quota,
+  binding: string,
+  observedAt: number,
+): Promise<void> {
+  try {
+    const usage = await $.session.usage()
+    const command = await quotaCommand($)
+    if (command === undefined || session !== quota) return
+    const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
+      kind,
+      percentUsed,
+      resetsAt,
+    }))
+    await $.process.run([...command, 'observe-claude'], {
+      stdin: JSON.stringify({ binding, observedAt, limits }),
+      timeoutMs: QUOTA_TIMEOUT_MS,
+    })
+  } catch {
+    // a later response can recover from a transient command failure.
+  }
+}
+
+// capture the session before deferring work, so a resume cannot reuse its response.
+export function observeQuota($: EngineInterface, observedAt: number): () => void {
+  const session = quota
+  const binding = session.binding
+  return () => {
+    if (session === quota && binding !== undefined) {
+      void writeQuota($, session, binding, observedAt)
+    }
+  }
 }
 
 export async function measured($: EngineInterface, usage: SessionMeasureInput): Promise<void> {

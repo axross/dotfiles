@@ -17,8 +17,8 @@ request splits. Its Ultra conditions also rate a
 GitHub issue, without a launch, as [Issue metadata](./issue-metadata.md)
 records. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns what only a launch needs: the Ultra confirmation, a partly named choice and
-the fallback. The deployed protocol,
+owns what only a launch needs: capacity selection, the Ultra confirmation, a
+partly named choice and recovery in either provider direction. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
 owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
@@ -76,6 +76,89 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 - This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
 
 Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
+
+### Capacity selection decision of 2026-12-25
+
+Under [the approved plan](https://github.com/axross/dotfiles/issues/186), a new
+child or independent session uses `agent-quota select --tier <tier>` before
+launch. Low and Moderate can use either provider in their row. The existing
+First choice is the default within the comparison tolerance, rather than a
+rule that reserves the second provider for failure. This supersedes that part
+of the [routing decisions](#routing-decisions-of-2026-12-21) and
+[model default decisions](#model-default-decisions-of-2026-12-22).
+[Task models](../../../config/dot_agents/docs/task-models.md) remains the only
+owner of current model IDs and efforts; the command returns a provider and
+reason, plan basis, remaining percentage and reset time. The deployed
+[selection procedure](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the commands and decision rules on both platforms. All three profiles
+receive the command and guides; the Macs also receive the executable wrapper
+`~/.local/bin/agent-quota`.
+
+The policy spends remaining weekly headroom on work without changing a task's
+tier. Capacity and reset time matter: 30% with one day left beats 60% with five
+days left at equal weights, and at 50% remaining with 40% of the cycle left a
+ten-unit plan beats a one-unit plan in either provider order. The deployed
+[selection procedure](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the formula, tolerance, availability checks and handling of unknown or
+nonweekly plans.
+
+The capacity basis adopted on 2026-12-25 is one monthly USD 20 personal plan
+per unit. Published weekly ratios to the provider's base take precedence over
+the monthly USD price divided by 20 estimate. The plan mappings are:
+
+| Provider | Recognized plan | Capacity units and basis |
+| --- | --- | --- |
+| Claude Code | Pro, Max, Ultra | 1, 5, 10, using the published weekly ratios in [Anthropic's Ultra announcement](https://claude.com/changelog/ultra-plan). The legacy identifiers `max_5x` and `max_20x` map to Max and Ultra respectively. |
+| Codex | ChatGPT Plus; Pro 100, 200, 500 | 1; 5, 10, 25, estimated from monthly USD 20; 100, 200, 500 in [OpenAI's Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers) and [pricing](https://chatgpt.com/pricing/). On 2026-12-25, `codex-cli 0.180.0` on `axmb` reported `pro` for Pro 200. |
+
+Recognized account-plan changes update weights without manual configuration.
+Ambiguous or unverified identifiers stay unknown. These ratios estimate
+capacity: they measure neither tokens nor guaranteed throughput and authorize
+no subscription, credits or paid overflow. Comparing raw remaining percentages
+was rejected because plans can have different capacities and reset times.
+Manual weights require maintenance on every plan change, and local usage
+history misses work on other machines.
+
+Claude plan identity comes from `claude auth status --json`; its limit
+observations come from new responses seen by the tui-panes mod, scoped to the
+local login/profile. Re-reading a display or its initial measurement cannot
+refresh old data. Codex uses a bounded App Server stdio exchange with
+`account/rateLimits/read`, matching the shared bucket and applicable model
+limits by identity before selecting windows by duration, including a weekly
+primary with no secondary. Ambiguous identities stay unknown. Missing,
+corrupt, older-than-15-minute, future and expired observations create no fresh
+allowance. The command attempts a supported refresh, otherwise explains manual
+refresh once and reminds weekly while data remains missing. Fresh evidence
+allows reconsideration.
+
+Codex needs `ordinaryUsageAllowed: true` for confirmed availability and rejects
+explicit spend controls. The command retains local spend blocks across runs;
+only explicit clearance for the same account and applicable bucket clears a
+block. A reset, credits, sparse updates or another account's clearance never
+prove recovery. If a spending denial has no bucket ID, later observations
+cannot prove a match. That account stays blocked locally and needs human
+investigation. Preserve its records. A spending cap alone cannot establish a
+nonweekly entitlement. The selector requires an explicitly usage-based Codex
+plan and a valid budget without contradictory weekly evidence.
+
+Probes use managed mise shims from the user's home directory, so a provider
+executable in the project cannot take precedence. Local state uses opaque
+isolation keys and contains no secrets,
+identifiable account details, conversations or raw responses; none of these
+are printed. Each provider probe is bounded to 10 seconds and 2 MiB.
+On macOS the selector stops the probe's process group. On Windows it closes
+the pipes and stops only the direct child, so a wrapper's descendants may
+keep running. There is no monitoring daemon, cross-machine synchronization
+or new dependency.
+
+Recovery works in either provider direction so that the initial capacity
+choice does not prevent using an available alternative. The deployed
+[fallback procedure](../../../config/dot_agents/docs/child-session-models.md#fall-back)
+owns eligibility, attempt limits and pins; the
+[Rex failure steps](../../../config/dot_agents/docs/rex.md.tmpl#launch-failure)
+preserve the existing identity, absence and loss-free cleanup safeguards.
+User-started sessions, subagent selection, task splitting and live migration
+are outside this change.
 
 ### Report route decisions of 2026-12-23
 
@@ -221,7 +304,7 @@ maintainer decided:
 | Moderate (order superseded on 2026-12-22 by the [model default decisions](#model-default-decisions-of-2026-12-22)) | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low (order superseded on 2026-12-22 by the [model default decisions](#model-default-decisions-of-2026-12-22)) | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
-- A fallback is used only when the first choice is unavailable for any reason.
+- Superseded on 2026-12-25 by [capacity selection](#capacity-selection-decision-of-2026-12-25): a fallback is used only when the first choice is unavailable for any reason.
 - The guide's task definitions of all four tiers. Highest does not depend on an
   earlier failed attempt, because parents would then never choose it.
 - Models are pinned by exact ID. This replaces "latest, found by a lookup, and
@@ -324,7 +407,9 @@ recorded for either.
   `modelSettings` entries. A later Sonnet model has no entry there.
 - For the Moderate and Low tiers, Claude Code is the first choice and Codex the
   fallback. The model IDs and efforts are unchanged, and a fallback is still used
-  only when the first choice is unavailable.
+  only when the first choice is unavailable. The failure-only restriction is
+  superseded by [capacity selection](#capacity-selection-decision-of-2026-12-25);
+  the tier table owns the current default order.
 - The subagent definitions and Codex's default model are unchanged. Subagents
   without their own `model`
   [follow the session](https://code.claude.com/docs/en/sub-agents), so they now
@@ -513,6 +598,25 @@ The rejected alternatives were these:
 
 A child launched before this change has no `REX_SESSION_BRIEF` and no `Kind:`
 line in its brief, so the report checks fail and it tells the human instead.
+
+### Unmatched report decision of 2026-12-25
+
+[The approved plan](https://github.com/axross/dotfiles/issues/181) added one
+receiving rule, for every session in Rex. A report that matches no launch record
+of the current conversation makes the session alert the human and hold release.
+The rule holds whether or not the session started anything. Such a report gives
+no role and no authority over the child, and a report that does match a record
+is handled as before.
+
+The rule is in the machine agreement, because every session loads it, and the
+detail is under `Receiving reports` in the deployed protocol. The report routes
+and their checks are unchanged.
+
+The plan also added the global `pm` command, a parent that keeps its launch
+records across compaction and resumption. A new conversation inherits none of
+them, so an old child's report can reach a conversation that holds no record of
+it. The command's source is
+[`config/dot_agents/skills/pm`](../../../config/dot_agents/skills/pm/SKILL.md).
 
 ## The report channel
 
@@ -728,8 +832,9 @@ bytes so that it limits further loss, and the document carries the detail. If
 it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the required reads of the model guides, the Ultra
-confirmation and the worktree rule stay in the section. The separate
+never-the-human rule, the rule for a report that matches no launch record, the
+required reads of the model guides, the Ultra confirmation and the worktree rule
+stay in the section. The separate
 `Task Models` section, which applies to every session, is held to at most 1,536
 bytes.
 
