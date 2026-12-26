@@ -130,28 +130,15 @@ The steps below do not authorize an apply. A person applying by hand uses a
 private local terminal and reviews the full preview. Stop if that inspection
 cannot be done privately.
 
-### Back up settings before writing
+### Load settings helpers
 
-Identify every settings file the caller's apply can write. A full apply includes
-both files. Complete this phase separately for each, using a new owner-only
-directory outside the checkout and captured logs. Keep every recovery copy
-until the maintainer accepts the result. Never replace an older backup on retry.
+Define the functions for the machine's shell once. These blocks only define
+functions. Select the target separately before using them. For an inspection
+alone, return to the caller after loading the functions.
 
-On macOS, choose `settings_target="$HOME/.codex/config.toml"` for Codex or
-`settings_target="$HOME/.claude/settings.json"` for Claude Code. Before
-writing, set `settings_mode` from the reviewed source permissions after
-removing the bits masked by the effective chezmoi umask. Check the shell's
-`umask` and any chezmoi override. With the current templates, masks `022`,
-`027` and `077` give Claude Code `644`, `640` and `600` respectively. Codex's
-private file requires `600` with all three. Stop before writing if access is
-unsafe or the expected mode is unknown. Keep the same shell and mask through
-verification. The example selects Codex.
+On macOS, use Bash or Zsh.
 
 ```sh
-settings_target="$HOME/.codex/config.toml"
-settings_mode=600
-settings_backup=$(mktemp -d "$HOME/.agent-settings.XXXXXXXX" 2>/dev/null) &&
-  printf 'Backup directory: %s\n' "$settings_backup"
 agent_settings_private() {
   local details owner acl
   owner=$(id -u) && [ ! -L "$1" ] && [ -r "$1" ] &&
@@ -193,33 +180,9 @@ agent_settings_state() {
 }
 ```
 
-Stop if directory creation failed. Verify that the directory belongs to the
-user and its mode is `700`. Save input state, bytes and access before the
-preview. Files in this directory, including expected output,
-must be readable only by the user. Verify that they have no unexpected ACL
-entries. Copy bytes into new files under this protection, keeping the source
-access metadata in the state file instead of copying its ACL onto a backup.
-
-```sh
-if (umask 077
-  agent_settings_private "$settings_backup" 700 &&
-    agent_settings_state >"$settings_backup/state" &&
-    { [ ! -e "$settings_target" ] ||
-      cat "$settings_target" >"$settings_backup/input"; }
-) 2>/dev/null; then
-  echo 'backup captured'
-else
-  echo 'backup failed: stop'
-fi
-```
-
-On Windows, use Windows PowerShell 5.1 during first setup if PowerShell 7
-is not yet installed. Choose `.claude/settings.json` for Claude Code. Keep
-the variables and function in the same shell.
+On Windows, use PowerShell.
 
 ```powershell
-$settingsTarget = Join-Path $HOME '.codex/config.toml'
-$settingsBackup = Join-Path $HOME ('.agent-settings.' + [guid]::NewGuid().ToString('N'))
 function Assert-SettingsAccess([string]$Path, [bool]$Directory) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     if ($item.PSIsContainer -ne $Directory -or
@@ -241,6 +204,70 @@ function Get-SettingsEvidence {
         (Get-FileHash -Algorithm SHA256 -LiteralPath $copy -ErrorAction Stop).Hash
     }
 }
+function Get-AgentSettingsState {
+    if (Test-Path -LiteralPath $settingsTarget -ErrorAction Stop) {
+        $item = Get-Item -LiteralPath $settingsTarget -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'unsupported target'
+        }
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsTarget -ErrorAction Stop).Hash
+        (Get-Acl -LiteralPath $settingsTarget -ErrorAction Stop).Sddl
+    } else { 'absent' }
+}
+```
+
+### Back up settings before writing
+
+[Load the settings helpers](#load-settings-helpers) first.
+Identify every settings file the caller's apply can write. A full apply includes
+both files. Complete this phase separately for each, using a new owner-only
+directory outside the checkout and captured logs. Keep every recovery copy
+until the maintainer accepts the result. Never replace an older backup on retry.
+
+On macOS, choose `settings_target="$HOME/.codex/config.toml"` for Codex or
+`settings_target="$HOME/.claude/settings.json"` for Claude Code. Before
+writing, set `settings_mode` from the reviewed source permissions after
+removing the bits masked by the effective chezmoi umask. Check the shell's
+`umask` and any chezmoi override. With the current templates, masks `022`,
+`027` and `077` give Claude Code `644`, `640` and `600` respectively. Codex's
+private file requires `600` with all three. Stop before writing if access is
+unsafe or the expected mode is unknown. Keep the same shell and mask through
+verification. Set the target and mode before creating the directory, for
+example `settings_target="$HOME/.codex/config.toml"` and `settings_mode=600`.
+
+```sh
+settings_backup=$(mktemp -d "$HOME/.agent-settings.XXXXXXXX" 2>/dev/null) &&
+  printf 'Backup directory: %s\n' "$settings_backup"
+```
+
+Stop if directory creation failed. Verify that the directory belongs to the
+user and its mode is `700`. Save input state, bytes and access before the
+preview. Files in this directory, including expected output,
+must be readable only by the user. Verify that they have no unexpected ACL
+entries. Copy bytes into new files under this protection, keeping the source
+access metadata in the state file instead of copying its ACL onto a backup.
+
+```sh
+if (umask 077
+  agent_settings_private "$settings_backup" 700 &&
+    agent_settings_state >"$settings_backup/state" &&
+    { [ ! -e "$settings_target" ] ||
+      cat "$settings_target" >"$settings_backup/input"; }
+) 2>/dev/null; then
+  echo 'backup captured'
+else
+  echo 'backup failed: stop'
+fi
+```
+
+On Windows, use Windows PowerShell 5.1 during first setup if PowerShell 7
+is not yet installed. Before creating the directory, set
+`$settingsTarget = Join-Path $HOME '.codex/config.toml'` or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'`. Keep
+the variables and functions in the same shell.
+
+```powershell
+$settingsBackup = Join-Path $HOME ('.agent-settings.' + [guid]::NewGuid().ToString('N'))
 try {
     $null = New-Item -ItemType Directory -Path $settingsBackup -ErrorAction Stop
     Assert-SettingsAccess $settingsBackup $true
@@ -255,16 +282,6 @@ must inherit this protection. Then record the input. A symlink, another reparse
 point, a non-file target or an unreadable target stops the operation.
 
 ```powershell
-function Get-AgentSettingsState {
-    if (Test-Path -LiteralPath $settingsTarget -ErrorAction Stop) {
-        $item = Get-Item -LiteralPath $settingsTarget -Force -ErrorAction Stop
-        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'unsupported target'
-        }
-        (Get-FileHash -Algorithm SHA256 -LiteralPath $settingsTarget -ErrorAction Stop).Hash
-        (Get-Acl -LiteralPath $settingsTarget -ErrorAction Stop).Sddl
-    } else { 'absent' }
-}
 try {
     $settingsState = (Get-AgentSettingsState) -join "`n"
     $settingsState | Set-Content -LiteralPath (Join-Path $settingsBackup 'state') -ErrorAction Stop
@@ -319,7 +336,8 @@ Before writing, use the protected backup directory for the following checks:
    On either platform, require `expected output saved` and check that every
    copy still has the private access required above. Keep the captured hashes
    (`settings_evidence` or `$settingsEvidence`) private and separate for each
-   target. Never replace the hashes during review. Stop on any failure.
+   target. For a full apply, [save each set](#keep-both-targets-for-a-full-apply)
+   before changing targets. Never replace the hashes during review. Stop on any failure.
 
 2. Compare the live input with the captured state using
    [Compare immediately before apply](#compare-immediately-before-apply).
@@ -333,11 +351,57 @@ Before writing, use the protected backup directory for the following checks:
    copies. If source or destination changes, start a fresh snapshot and review
    the changes again. Never regenerate `expected` to accept a newer state.
 
-For a full apply, prepare both files. Keep a separate set of variables for
-each target, including its backup directory, expected mode on macOS and
-captured hashes. Restore the matching set before each comparison. Compare
-both files after preview and again immediately before apply. A previous
-targeted apply does not cover a later directory or full apply.
+### Keep both targets for a full apply
+
+For each target, save the variables **before** preparing the next file. Use
+the matching command below after a successful render. On macOS:
+
+```sh
+case "$settings_target" in
+  "$HOME/.codex/config.toml")
+    codex_saved_dir=$settings_backup
+    codex_saved_hashes=$settings_evidence
+    codex_saved_mode=$settings_mode ;;
+  "$HOME/.claude/settings.json")
+    claude_saved_dir=$settings_backup
+    claude_saved_hashes=$settings_evidence
+    claude_saved_mode=$settings_mode ;;
+  *) echo 'unexpected target: stop' ;;
+esac
+```
+
+On Windows:
+
+```powershell
+if ($settingsTarget -ceq (Join-Path $HOME '.codex/config.toml')) {
+    $codexSavedDir = $settingsBackup
+    $codexSavedHashes = $settingsEvidence
+} elseif ($settingsTarget -ceq (Join-Path $HOME '.claude/settings.json')) {
+    $claudeSavedDir = $settingsBackup
+    $claudeSavedHashes = $settingsEvidence
+} else { throw 'unexpected target: stop' }
+```
+
+For a full apply, before **each** comparison, restore Codex, run the check, then restore Claude
+Code and run the same check. Run the two lines separately with the check
+between them. On macOS:
+
+```sh
+settings_target="$HOME/.codex/config.toml" settings_backup=$codex_saved_dir settings_evidence=$codex_saved_hashes settings_mode=$codex_saved_mode
+settings_target="$HOME/.claude/settings.json" settings_backup=$claude_saved_dir settings_evidence=$claude_saved_hashes settings_mode=$claude_saved_mode
+```
+
+On Windows:
+
+```powershell
+$settingsTarget, $settingsBackup, $settingsEvidence = (Join-Path $HOME '.codex/config.toml'), $codexSavedDir, $codexSavedHashes
+$settingsTarget, $settingsBackup, $settingsEvidence = (Join-Path $HOME '.claude/settings.json'), $claudeSavedDir, $claudeSavedHashes
+```
+
+Use the [input check](#compare-immediately-before-apply) on both files after
+preview and immediately before applying. Run the [output check](#verify-immediately-after-apply)
+on both files immediately afterwards. Stop on missing variables or any failed check.
+A previous targeted apply does not cover a later directory or full apply.
 
 ### Compare immediately before apply
 
@@ -394,20 +458,32 @@ Immediately after each write, including a skill switch's apply, compare each
 settings file with the expected output saved before the write. Run the following on macOS.
 
 ```sh
+agent_settings_access_matches() {
+  local before after current
+  before=$(cat "$settings_backup/state") || return 1
+  if [ "$before" = absent ]; then
+    agent_settings_private "$settings_target" "$settings_mode"
+  else
+    current=$(agent_settings_state) || return 1
+    after=$(printf '%s\n' "$current" | sed -E '1d;2s/:[0-7]+$//') &&
+      before=$(printf '%s\n' "$before" | sed -E '1d;2s/:[0-7]+$//') &&
+      [ "$after" = "$before" ]
+  fi
+}
 if evidence_now=$(agent_settings_evidence 2>/dev/null) &&
   [ "$evidence_now" = "$settings_evidence" ] &&
   [ -f "$settings_target" ] && [ ! -L "$settings_target" ] &&
   cmp -s "$settings_backup/expected" "$settings_target" &&
-  [ "$(stat -f '%Lp' "$settings_target")" = "$settings_mode" ]; then
-  echo 'output and mode match'
+  [ "$(stat -f '%Lp' "$settings_target")" = "$settings_mode" ] &&
+  agent_settings_access_matches 2>/dev/null; then
+  echo 'output and access match'
 else
   echo 'output or access differs: stop'
 fi
 ```
 
-Also compare the owner and group with the captured state for an existing file.
-A new file must belong to the user. Inspect any native ACL and reject unexpected
-readers. On Windows, compare bytes and, for an existing file, the complete saved
+The macOS check preserves the owner, group and ACL on an existing file. A new
+file must belong to the user and have no extra ACL entries. On Windows, compare bytes and, for an existing file, the complete saved
 ACL. A new file must allow only the user, `SYSTEM` and `Administrators`.
 
 ```powershell

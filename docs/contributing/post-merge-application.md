@@ -115,7 +115,13 @@ from that commit.
 
 ### Confirm before applying
 
-After that check, ask the maintainer one question for the merge. It names:
+First establish each machine's actual pre-update `MACHINE_COMMIT`. If its
+checkout already holds the confirmed commit and that earlier commit is unknown,
+hand it to the maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout).
+State that the update range is unknown and offer no agent apply for that
+machine. Do not substitute the merge's parent.
+
+For the remaining machines, ask the maintainer one question for the merge. It names:
 
 - the commit to apply;
 - each affected machine and whether it is reachable;
@@ -193,8 +199,8 @@ machine's Codex case, decided in [Confirm before applying](#confirm-before-apply
   order. Private snapshots are needed only before a settings write.
 
 Before settings checks, open [one persistent native shell](#keep-one-persistent-native-shell-for-settings)
-on the confirmed machine. In that shell, define the state functions linked from
-[Hold each settings review against its input](#hold-each-settings-review-against-its-input)
+on the confirmed machine. In that shell, define the state functions from
+[Load settings helpers](../installation/install-command.md#load-settings-helpers)
 and, on Windows, [the safe command function](#run-settings-commands-safely).
 Inspection alone creates no content backup.
 
@@ -369,8 +375,10 @@ machine at a time, under the machine's Codex case:
 4. Apply the other files as the machine's Codex case says, naming every listed
    target except `.agents/.skill-lock.json`. Leave
    [its verification](#apply-and-verify-the-other-files) for step 6 below, because
-   the lockfile stays open until then. Before step 5 in the changed Codex case,
-   use the same safe discarded-output `verify` decision as
+   the lockfile stays open until then. Before the Codex check in the changed
+   case, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows.
+   Before step 5, use the same safe discarded-output `verify` decision as
    [the changed-case apply](#apply-when-the-merge-changes-the-codex-config).
    Exit 0 leaves Codex untouched. Exit 1 proceeds to
    [Write the Codex config](#write-the-codex-config), including its immediate
@@ -615,7 +623,9 @@ Invoke-OnOtherTargets 'diff', '--no-pager'
 ```
 
 The commands above exclude both settings files. For Claude settings that
-needed no write, compare the retained review state again. Also run the
+needed no write, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows,
+then compare the retained review state again. Also run the
 [safe settings verification](#apply-and-verify-a-settings-file) on
 `~/.claude/settings.json` and require exit 0. The Codex
 case covers its own verification. For a skill switch, repeat verification of
@@ -681,7 +691,7 @@ below.
 Before a Claude settings `status` check or a masked Codex comparison that will
 be relied on later, select the settings target and define
 `agent_settings_state` or `Get-AgentSettingsState` from
-[the common procedure](../installation/install-command.md#back-up-settings-before-writing).
+[Load settings helpers](../installation/install-command.md#load-settings-helpers).
 Defining those functions and retaining their hash and access results needs no
 content backup. Run every capture and comparison in
 [the dedicated native shell](#keep-one-persistent-native-shell-for-settings),
@@ -699,23 +709,28 @@ else
 fi
 ```
 
-On Windows, set `$settingsTarget` to Codex's path and capture the same evidence.
+On Windows, select Codex explicitly and capture the same evidence.
 
 ```powershell
+$settingsTarget = Join-Path $HOME '.codex/config.toml'
 try {
     $codexReviewState = (Get-AgentSettingsState) -join "`n"
     'review input captured'
 } catch { 'review input unreadable: stop' }
 ```
 
-For Claude, select `~/.claude/settings.json` and retain the result separately in
+For Claude, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows.
+Use that literal selection in each capture and comparison example and retain
+the result separately in
 `claude_review_state` or `$claudeReviewState`. Before a later status check,
 compare with the retained state instead of capturing it again. Work, a question
 or a source update does not replace earlier review evidence.
 
 Immediately after the preview, compare the live state with the captured result.
 Repeat the comparison after other work, after an answer and before preparing a
-backup. Use the appropriate target and its own retained variable.
+backup. Restore the target's literal selection first whenever another settings
+file was selected, and use that target's retained variable.
 
 ```sh
 if settings_now=$(agent_settings_state 2>/dev/null) &&
@@ -797,8 +812,10 @@ Once the write is authorized and the input still matches, follow these steps:
    } catch { 'verification failed or unavailable: stop' }
    ```
 
-Keep the original copies until the write has successful saved-output, access
-and final verification evidence. Report their directories on every outcome.
+Keep every recovery copy, expected output and access record until the
+maintainer accepts the result. Successful verification does not release those
+copies. Only the maintainer deletes or restores them. Report their directories
+on every outcome.
 A failure or unknown result leaves the machine pending and stops further
 writes on it. Use the maintainer's
 [private recovery](../installation/install-command.md#verify-immediately-after-apply)
@@ -807,7 +824,9 @@ blindly restore a backup.
 
 ### Apply Claude Code settings
 
-Select `~/.claude/settings.json` and [retain its review state](#hold-each-settings-review-against-its-input)
+Before a Claude operation, set `settings_target="$HOME/.claude/settings.json"` on macOS or
+`$settingsTarget = Join-Path $HOME '.claude/settings.json'` on Windows.
+Then [retain its review state](#hold-each-settings-review-against-its-input)
 before each relied-on status check. Check `chezmoi status --recursive=false`
 on that target, keeping errors private. On Windows call
 `Invoke-AgentSettingsCommand -Command @('status', '--recursive=false', $settingsTarget)`,
@@ -831,12 +850,14 @@ Before applying unrelated targets, select `~/.codex/config.toml` and capture
 its state privately with the common state function. Retain the result in
 `codex_before_others` or `$codexBeforeOthers`, separately from any review
 evidence. Then complete [Apply and verify the other files](#apply-and-verify-the-other-files),
-including the separate Claude settings path. Compare Codex state again with
-that captured result. Report any change without attributing it to a process.
+including the separate Claude settings path. Before comparing Codex state,
+set `settings_target="$HOME/.codex/config.toml"` on macOS or
+`$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+Compare with the captured result. Report any change without attributing it to a process.
 An unreadable state stops the machine. A detected change proceeds to the same
 final verification decision as an unchanged file.
 
-Run the discarded-output `verify` command on Codex from
+Keep Codex selected for the discarded-output `verify` command from
 [Apply and verify a settings file](#apply-and-verify-a-settings-file). For this
 decision only, exits 0 and 1 are expected. On Windows, inspect the numeric result
 from `Invoke-AgentSettingsCommand` directly before choosing the branch. A
@@ -877,7 +898,10 @@ Both clients may stay open. Work in the following order:
    captured state and the post-update comparison instead of a pre-update
    drift check.
 2. Do steps 4 and 5 of [Update the managed checkout](#update-the-managed-checkout).
-   Compare Codex's retained input after the update and before the next preview.
+   Before comparing Codex's retained input after the update,
+   set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+   Compare before the next preview.
    For Claude, the separately guarded status checks cover both sides of the
    update. A changed input invalidates the earlier review.
 3. Run the masked comparison with the public list narrowed to the confirmed
@@ -885,14 +909,18 @@ Both clients may stay open. Work in the following order:
    change or unevaluable version stops the machine before application and
    hands the private preview to the maintainer.
 4. [Apply and verify the other files](#apply-and-verify-the-other-files),
-   including Claude settings. Recheck Codex's retained input after that work.
-   Use the safe discarded-output `verify` decision described in the unchanged
+   including Claude settings. For each subsequent Codex input comparison and
+   `verify` decision, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+   `$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows again.
+   Recheck the retained input, then use the decision described in the unchanged
    case. Exit 0 leaves Codex untouched. Exit 1 proceeds to
    [Write the Codex config](#write-the-codex-config). Other results stop.
 
 ### Write the Codex config
 
-Before writing `~/.codex/config.toml`, compare its live state with the retained
+Before writing Codex, set `settings_target="$HOME/.codex/config.toml"` on macOS or
+`$settingsTarget = Join-Path $HOME '.codex/config.toml'` on Windows.
+Compare its live state with the retained
 review state. Follow [Apply and verify a settings file](#apply-and-verify-a-settings-file).
 After its backup and rendering step, repeat the masked comparison and the
 input-state check before proceeding to apply. Both the approved masked result
@@ -923,8 +951,10 @@ Recover the actual recorded pre-update `MACHINE_COMMIT`, the confirmed commit
 and the listed intervening commits before choosing the Codex case. Use that
 original range even when the checkout is now updated. If the update has not
 started, verify the original commit against the confirmed checkout instead.
-If the range cannot be established, stop and hand the private review to the
-maintainer.
+If the range cannot be established, stop and hand the machine to the
+maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout)
+when it is already updated. State the unknown range and withhold agent apply
+and skill-switch rollback commands.
 
 Once prior writes are reconciled, inspect the checkout's current branch,
 status and commit. If the update has not happened, return to the first
@@ -960,6 +990,8 @@ must act:
 
 - the maintainer declined it in the [confirmation](#confirm-before-applying);
 - the Codex config needs a private preview;
+- the checkout is already updated and its actual pre-update `MACHINE_COMMIT`
+  is unknown;
 - `chezmoi init` has a new prompt;
 - the confirmed commits make a change that an
   [apply by path skips](#apply-and-verify-the-other-files);
@@ -1066,7 +1098,9 @@ render.
 #### Hand off an updated checkout
 
 The checkout already holds the confirmed commit, so there is nothing to pull and
-the diff is not empty. When no drift check passed before the update, the diff can
+the diff is not empty. State whether the actual pre-update `MACHINE_COMMIT`
+is known. An unknown range is a handoff reason, not a value to guess. The
+maintainer privately reviews and accepts all unapplied changes. When no drift check passed before the update, the diff can
 also show edits made at home. [Back up both settings files](../installation/install-command.md#back-up-settings-before-writing)
 before the private
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview):
@@ -1100,7 +1134,10 @@ additional full apply and a resumed step. When only the lockfile's bytes differ,
 single apply. When the skills match, they run the single apply.
 When the run had already updated the checkout, the handoff names the commit it
 held before as `MACHINE_COMMIT`, which [going
-back](./ai-agents/install-skills.md#go-back) needs.
+back](./ai-agents/install-skills.md#go-back) needs. If that commit is unknown,
+provide only the read-only comparison and report the missing rollback basis.
+Do not start the switch or supply its rollback commands until the maintainer
+resolves that basis.
 
 ### Record each machine's status
 
@@ -1120,7 +1157,8 @@ tracking issue, using one of the following four statuses:
 - `not affected`, with the reason;
 - `handed to the maintainer`, with the commands listed for it, when the
   maintainer declined it or a person must act: a private Codex preview, a new
-  `chezmoi init` prompt, a change that an apply by path skips, a second clone or a cloud session;
+  `chezmoi init` prompt, an unknown pre-update commit on an updated checkout,
+  a change that an apply by path skips, a second clone or a cloud session;
 - `pending`, when the question is unanswered, the machine is unreachable or a
   stop waits for the maintainer's decision, including on a remaining Codex
   difference. Before the maintainer reports integration, every affected machine
