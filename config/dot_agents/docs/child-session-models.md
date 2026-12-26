@@ -97,8 +97,8 @@ an allowance. Follow the output's refresh instructions; a missing Claude
 observation needs a new response, not another display read. The command gives
 manual refresh guidance once and reminds weekly for missing weekly observations.
 
-Claude accounts with only a monthly budget, such as the one observed on
-`pbmb`, cannot confirm availability through this selector. The display budget
+The selector cannot confirm availability for Claude accounts with only a
+monthly budget. The budget shown in the display
 does not establish weekly capacity. Another response cannot add a weekly
 window to such a plan. High and explicit Claude pins therefore require human
 input. Low and Moderate can use a confirmed Codex candidate.
