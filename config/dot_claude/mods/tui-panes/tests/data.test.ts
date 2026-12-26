@@ -640,7 +640,7 @@ describe('the effort of the model', () => {
 })
 
 describe('local quota observations', () => {
-  const ACCOUNT = '00000000-0000-4000-8000-000000000001'
+  const BINDING = `${'a'.repeat(32)}.${'b'.repeat(64)}`
   const SCRIPT = 'node /home/u/.agents/bin/agent-quota.mjs observe-claude'
   const limits = [
     { kind: 'five_hour', percentUsed: 34, resetsAt: new Date(START + 3_600_000).toISOString() },
@@ -648,10 +648,17 @@ describe('local quota observations', () => {
   ]
   const runs = (self: Host) => self.runs.filter(run => words(run.argv) === SCRIPT)
 
-  function identity(on: Parameters<typeof host>[0], organizationId?: string): void {
-    on('session.identity', () => ({
-      value: { kind: 'claude.ai', accountId: ACCOUNT, organizationId, email: 'PRIVATE_EMAIL', isVerified: false },
-    }))
+  function binding(on: Parameters<typeof host>[0]) {
+    const state = {
+      stdout: ` ${BINDING}\n`, exitCode: 0, identityReads: 0, begins: 0,
+      observeFails: false, wait: false, pending: [] as Array<() => void>,
+      argv: [] as string[], timeoutMs: 0,
+    }
+    on('session.identity', () => {
+      state.identityReads += 1
+      return { value: { deny: 'privacy' } }
+    })
+    return state
   }
 
   function response(on: Parameters<typeof host>[0], { hasUsage = true, hasStop = true } = {}): void {
@@ -674,10 +681,10 @@ describe('local quota observations', () => {
   }
 
   test('does not renew startup limits from measurements, drawing or turn completion', async ($, on) => {
-    identity(on)
+    const bound = binding(on)
     on('session.measure', () => ({ changed: [] }))
     on('turn.complete', () => ({ text: '' }))
-    const self = host(on)
+    const self = host(on, { quota: bound })
     self.usage.rateLimits = limits
     await start($, self)
     await $.session.measure({ context: { window: 200_000 }, rateLimits: limits, changed: ['rateLimits'] })
@@ -697,13 +704,15 @@ describe('local quota observations', () => {
     },
   ] as const) {
     test(`records a fresh ${platform} response with only quota fields on stdin`, async ($, on) => {
-      identity(on)
+      const bound = binding(on)
       response(on)
-      const self = host(on, { platform, env })
+      const self = host(on, { platform, env, quota: bound })
       const observations = () => self.runs.filter(run => run.argv[2] === 'observe-claude')
       self.usage.rateLimits = limits
       self.usage.private = 'PRIVATE_USAGE'
       await start($, self)
+      expect(bound.argv).toEqual([node, path, 'begin-claude'])
+      expect(bound.timeoutMs).toBe(10_000)
       await self.clock.advance(16 * 60_000)
       await step($)
       expect(observations()).toHaveLength(0)
@@ -712,10 +721,11 @@ describe('local quota observations', () => {
       expect(observations()[0]).toEqual({
         argv: [node, path, 'observe-claude'],
         init: {
-          stdin: JSON.stringify({ accountId: ACCOUNT, observedAt: START + 16 * 60_000, limits }),
+          stdin: JSON.stringify({ binding: BINDING, observedAt: START + 16 * 60_000, limits }),
           timeoutMs: 10_000,
         },
       })
+      expect(bound.identityReads).toBe(0)
     })
   }
 
@@ -727,14 +737,14 @@ describe('local quota observations', () => {
       ['UNC', '\\\\server\\share'], ['invalid characters', 'C:\\Users\\u:repo'],
     ] as const) {
       test(`does not record on Windows with ${label} ${root}`, async ($, on) => {
-        identity(on)
+        const bound = binding(on)
         response(on)
         const env: Record<string, string> = {
           HOME: '/fallback', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', USERPROFILE: 'C:\\Users\\u',
         }
         if (value === undefined) delete env[root]
         else env[root] = value
-        const self = host(on, { platform: 'windows', env })
+        const self = host(on, { platform: 'windows', env, quota: bound })
         self.usage.rateLimits = limits
         await start($, self)
         await step($)
@@ -745,10 +755,10 @@ describe('local quota observations', () => {
   }
 
   test('refreshes unchanged limits only after another new response', async ($, on) => {
-    identity(on)
+    const bound = binding(on)
     response(on)
     on('session.measure', () => ({ changed: [] }))
-    const self = host(on)
+    const self = host(on, { quota: bound })
     self.usage.rateLimits = limits
     await start($, self)
     await step($)
@@ -766,9 +776,9 @@ describe('local quota observations', () => {
 
   for (const missing of ['usage', 'stop'] as const) {
     test(`ignores a request with no response ${missing}`, async ($, on) => {
-      identity(on)
+      const bound = binding(on)
       response(on, { hasUsage: missing !== 'usage', hasStop: missing !== 'stop' })
-      const self = host(on)
+      const self = host(on, { quota: bound })
       self.usage.rateLimits = limits
       await start($, self)
       await step($)
@@ -778,9 +788,9 @@ describe('local quota observations', () => {
   }
 
   test('does not attribute a subagent response to the main session', async ($, on) => {
-    identity(on)
+    const bound = binding(on)
     response(on)
-    const self = host(on)
+    const self = host(on, { quota: bound })
     self.usage.rateLimits = limits
     await start($, self)
     await step($, 'worker')
@@ -788,38 +798,127 @@ describe('local quota observations', () => {
     expect(runs(self)).toHaveLength(0)
   })
 
-  test('passes the managed organization to isolate the local login profile', async ($, on) => {
-    const organizationId = '00000000-0000-4000-8000-000000000002'
-    identity(on, organizationId)
+  for (const [label, stdout, exitCode] of [
+    ['empty', '', 0], ['malformed', 'secret raw login', 0],
+    ['extra output', `${BINDING}\nprivate`, 0], ['failed', BINDING, 1],
+  ] as const) {
+    test(`never observes or rebinds after ${label} startup binding`, async ($, on) => {
+      const bound = binding(on)
+      bound.stdout = stdout
+      bound.exitCode = exitCode
+      response(on)
+      const self = host(on, { quota: bound })
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      bound.stdout = BINDING
+      bound.exitCode = 0
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(0)
+      expect(bound.begins).toBe(1)
+      expect(bound.identityReads).toBe(0)
+    })
+  }
+
+  for (const source of ['clear', 'resume', 'fork'] as const) {
+    test(`invalidates the old binding after ${source} even when the next binding fails`, async ($, on) => {
+      on('classic.SessionStart', () => ({}))
+      const bound = binding(on)
+      response(on)
+      const self = host(on, { quota: bound })
+      self.usage.rateLimits = limits
+      await start($, self)
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(1)
+      bound.exitCode = 1
+      await $.classic.SessionStart({ source })
+      await self.clock.settle()
+      await step($)
+      await self.clock.settle()
+      expect(runs(self)).toHaveLength(1)
+      expect(bound.begins).toBe(2)
+    })
+  }
+
+  test('does not wait for binding or reuse a late result from an older session', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const bound = binding(on)
+    bound.wait = true
     response(on)
-    const self = host(on)
+    const self = host(on, { quota: bound })
     self.usage.rateLimits = limits
     await start($, self)
     await step($)
     await self.clock.settle()
-    expect(runs(self)).toHaveLength(1)
-    expect(JSON.parse(runs(self)[0]?.init?.stdin ?? '{}')).toEqual({
-      accountId: ACCOUNT, organizationId, observedAt: START, limits,
-    })
+    expect(runs(self)).toHaveLength(0)
+    bound.wait = false
+    bound.stdout = `${'c'.repeat(32)}.${'d'.repeat(64)}`
+    await $.classic.SessionStart({ source: 'resume' })
+    await self.clock.settle()
+    for (const resolve of bound.pending) resolve()
+    await self.clock.settle()
+    await step($)
+    await self.clock.settle()
+    expect(JSON.parse(runs(self)[0]?.init?.stdin ?? '{}').binding).toBe(bound.stdout)
   })
 
-  for (const kind of ['none', 'gateway']) {
-    test(`leaves a ${kind} identity without an account ID unknown`, async ($, on) => {
-      on('session.identity', () => ({ value: { kind, isVerified: false } }))
-      response(on)
-      const self = host(on)
-      self.usage.rateLimits = [{ kind: 'five_hour', percentUsed: 5 }]
-      await start($, self)
-      await step($)
-      await self.clock.settle()
-      expect(runs(self)).toHaveLength(0)
-    })
-  }
+  test('does not apply a late startup binding to an earlier response', async ($, on) => {
+    const bound = binding(on)
+    bound.wait = true
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    for (const resolve of bound.pending) resolve()
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+    expect(bound.begins).toBe(1)
+  })
+
+  test('drops a queued response when another conversation starts', async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    await step($)
+    await $.classic.SessionStart({ source: 'clear' })
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(0)
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(1)
+  })
+
+  test('keeps the startup binding after a transient observation failure', async ($, on) => {
+    const bound = binding(on)
+    response(on)
+    const self = host(on, { quota: bound })
+    self.usage.rateLimits = limits
+    await start($, self)
+    bound.observeFails = true
+    await step($)
+    await self.clock.settle()
+    bound.observeFails = false
+    await step($)
+    await self.clock.settle()
+    expect(runs(self)).toHaveLength(2)
+    expect(JSON.parse(runs(self)[1]?.init?.stdin ?? '{}').binding).toBe(BINDING)
+    expect(bound.begins).toBe(1)
+  })
 
   test('keeps processing after the quota command cannot start or times out', async ($, on) => {
-    identity(on)
+    const bound = binding(on)
     response(on)
-    const self = host(on)
+    const self = host(on, { quota: bound })
     self.usage.rateLimits = limits
     await start($, self)
     self.isTooSlow = true

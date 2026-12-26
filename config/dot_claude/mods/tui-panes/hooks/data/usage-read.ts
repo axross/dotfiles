@@ -147,38 +147,69 @@ function windowsRoot(value: string | undefined): string | undefined {
   return value.replaceAll('/', '\\').replace(/\\+$/, '')
 }
 
-// display reads can replay limits; only a new model response supplies observedAt.
-export async function observeQuota($: EngineInterface, observedAt: number): Promise<void> {
+let quota: { binding?: string } = {}
+
+async function quotaCommand($: EngineInterface): Promise<string[] | undefined> {
+  const { platform } = await $.session.info()
+  if (platform === 'windows') {
+    const local = windowsRoot(await $.env.get('LOCALAPPDATA'))
+    const home = windowsRoot(await $.env.get('USERPROFILE'))
+    if (local === undefined || home === undefined) return undefined
+    // an executable in the session's repository must never satisfy this lookup.
+    return [`${local}\\mise\\installs\\node\\latest\\node.exe`, `${home}\\.agents\\bin\\agent-quota.mjs`]
+  }
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+  return home === undefined ? undefined : ['node', `${home}/.agents/bin/agent-quota.mjs`]
+}
+
+async function bindQuota($: EngineInterface, session: typeof quota): Promise<void> {
+  try {
+    const command = await quotaCommand($)
+    if (command === undefined || session !== quota) return
+    const ran = await $.process.run([...command, 'begin-claude'], { timeoutMs: QUOTA_TIMEOUT_MS })
+    const binding = ran.stdout.trim()
+    if (session === quota && ran.exitCode === 0 && /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(binding)) {
+      session.binding = binding
+    }
+  } catch {
+    // a failed startup binding stays unavailable until another session starts.
+  }
+}
+
+export function startQuota($: EngineInterface, isInteractive: boolean): void {
+  quota = {}
+  if (isInteractive) void bindQuota($, quota)
+}
+
+async function writeQuota($: EngineInterface, session: typeof quota, observedAt: number): Promise<void> {
+  const binding = session.binding
+  if (binding === undefined) return
   try {
     const usage = await $.session.usage()
-    const { accountId, organizationId } = await $.session.identity()
-    if (accountId === undefined) return
-    const { platform } = await $.session.info()
-    let node = 'node'
-    let script: string
-    if (platform === 'windows') {
-      const local = windowsRoot(await $.env.get('LOCALAPPDATA'))
-      const home = windowsRoot(await $.env.get('USERPROFILE'))
-      if (local === undefined || home === undefined) return
-      // an executable in the session's repository must never satisfy this lookup.
-      node = `${local}\\mise\\installs\\node\\latest\\node.exe`
-      script = `${home}\\.agents\\bin\\agent-quota.mjs`
-    } else {
-      const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-      if (home === undefined) return
-      script = `${home}/.agents/bin/agent-quota.mjs`
-    }
+    const command = await quotaCommand($)
+    if (command === undefined || session !== quota || session.binding !== binding) return
     const limits = usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({
       kind,
       percentUsed,
       resetsAt,
     }))
-    await $.process.run([node, script, 'observe-claude'], {
-      stdin: JSON.stringify({ accountId, organizationId, observedAt, limits }),
+    await $.process.run([...command, 'observe-claude'], {
+      stdin: JSON.stringify({ binding, observedAt, limits }),
       timeoutMs: QUOTA_TIMEOUT_MS,
     })
   } catch {
-    // quota recording must not interrupt the conversation.
+    // a later response can recover from a transient command failure.
+  }
+}
+
+// capture the session before deferring work, so a resume cannot reuse its response.
+export function observeQuota($: EngineInterface, observedAt: number): () => void {
+  const session = quota
+  const binding = session.binding
+  return () => {
+    if (session === quota && binding !== undefined && session.binding === binding) {
+      void writeQuota($, session, observedAt)
+    }
   }
 }
 
