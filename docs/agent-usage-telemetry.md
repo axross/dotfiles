@@ -234,7 +234,7 @@ reads as `name#8`, and one of another account is left out. The first 20.
 | `created_at`, `session_at`, `completed_at` | when the issue was made, first got an Agent Session ID, and was completed |
 | `completion_month` | the month of completion, `YYYY-MM`, in the time zone of `axmb` |
 | `merged_pulls` | the linked merged pull requests that count. Left out when there is none, as is `pull_numbers` |
-| `unmerged_pulls`, `shared_pulls` | the linked pull requests closed without a merge, and the merged ones excluded as shared. Always present |
+| `unmerged_pulls`, `shared_pulls` | the pull requests closed without a merge that link this issue and no other, and the merged ones excluded as shared. A closed one that links several issues counts for none. Always present |
 | `pull_numbers` | the merged pull requests, such as `127,137`; one of another repository reads as `name#8`. The first 20 |
 | `commits`, `elapsed_ms` | their commits without merge commits, and the time from the first of these to the last merge. This field and those below describe completed issues with a merged pull request only |
 | `pr_rounds`, `unqualified_rounds` | the review rounds, and those that the review marks as partial |
@@ -242,6 +242,7 @@ reads as `name#8`, and one of another account is left out. The first 20.
 | `review_requests` | the `@claude review` comments. Left out when a reviewed pull request has none |
 | `failed_reviews`, `inline_comments`, `unrecognized_comments` | notices that no review ran, inline review comments, and comments of `claude` or `chatgpt-codex-connector` that fit no known form |
 | `first_round_required`, `last_round_required` | the findings that require changes in the first round and in the last one. Left out when the record does not give them |
+| `last_round_reported` | the findings that the last round reports, the important ones and the nits together. Left out when the record does not give them |
 
 ### Records of the Claude CI review
 
@@ -588,12 +589,13 @@ creation of the issue.
 references, or through a line of its description that starts with `Part of #N`
 or `Part of OWNER/REPOSITORY#N`. Only the first issue of such a line counts, so
 "Part of #5, which is part of #2" links 5 alone. A quoted line, fenced code and
-an HTML comment do not link, and neither does a list item. A link to an Epic is
-ignored. Only the pull requests of repositories in scope are read, so a link
-from another repository's pull request is missed. Open pull requests are not
-counted. GitHub records a closing keyword only in a pull request into the
-default branch, so a stacked pull request that says "Closes #N" does not link; a
-`Part of #N` line does.
+an HTML comment do not link, and neither does a list item. A `<!--` in inline
+or fenced code opens no comment, here and where a review is read; in an
+indented code block it still does. A link to an Epic is ignored. Only the pull
+requests of repositories in scope are read, so a link from another repository's
+pull request is missed. Open pull requests are not counted. GitHub records a
+closing keyword only in a pull request into the default branch, so a stacked
+pull request that says "Closes #N" does not link; a `Part of #N` line does.
 
 **Excluded pull requests.** A merged pull request that links several issues, or
 none, counts for no issue. One merged since its repository's first rating is a
@@ -635,25 +637,31 @@ that could not be read, is a failed attempt and no round. Another comment of
 
 **Partial reviews.** A review that its own words mark as partial counts in
 `unqualified_rounds` and states no number. Within its first 400 characters, a
-mark such as "Review incomplete", "coverage is partial" or "not a clean result"
-is enough. Further down, only a statement about the round itself is, such as
-"treat this round as incomplete for those files", "the review is partial" or
-"before this is treated as reviewed", and not one in a quote or in code. A list
-of coverage gaps or of what was not checked, without such a statement, is
-routine: the review keeps the number that it states.
+mark such as "Review incomplete", "coverage is partial", "not a clean result",
+"not full coverage" or "this is a partial first round" is enough. So is a clean
+outcome that holds only for what was read or could be done, such as "No issues
+found in the checks I could complete"; one that holds for the whole diff limits
+nothing. Further down, only a statement about the round itself is, such as
+"treat this round as incomplete for those files", "the review is partial",
+"this is a partial second pass" or "before this is treated as reviewed", and
+not one in a quote or in code. A list of coverage gaps or of what was not
+checked, without such a statement, is routine: the review keeps the number that
+it states.
 
 **Findings.** A review states its findings as important findings and nits, such
 as "1 important, 2 nits", near its start or at the start of a line of its own.
-The important ones are what requires changes, and nits do not count. A review
-that states no number gives zero when it says that it found nothing, such as
-"No issues found", or opens with "0 findings" or "0 issues", and has no inline
-comment, neither its own nor one of its run that it covers. Such a count of
-zero gives nothing where the review also names important findings that are left
-or carried forward. A count in a tally stays, with inline comments or without.
-A partial review, and one with findings and no number, give no record. With
-several pull requests, the first rounds add up and so do the last ones; one
-unknown value leaves the sum out. A pull request without a round adds nothing
-to either.
+The important ones are what requires changes, and nits do not count among them;
+the two together are what a review reports. A review that states no number
+gives zero, of both, when it says that it found nothing, such as "No issues
+found", or opens with "0 findings" or "0 issues", and has no inline comment,
+neither its own nor one of its run that it covers. Such a count of zero gives
+nothing where the review also names important findings that are left or carried
+forward. A count in a tally stays, with inline comments or without. Lines of
+their own that agree on the important ones and not on the nits give no count of
+findings reported. A partial review, and one with findings and no number, give
+no record. With several pull requests, the first rounds add up and so do the
+last ones; one unknown value leaves its sum out. A pull request without a round
+adds nothing to either.
 
 #### Rule versions
 
@@ -1000,7 +1008,7 @@ and its value is the last pass that sent that set. The same query with
 `min_over_time` gives the first such pass:
 
 ```logql
-max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required)
+max_over_time({service_name="agent-usage-tasks"} | event="work.issue" | task_number=~".*0$" | keep task_repository, task_number, pass_at, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required, last_round_reported | unwrap pass_at [14d]) by (task_repository, task_number, issue_state, started, session_count, unmeasured_sessions, issue_type, complexity_first, complexity, rated_at, rule_version, created_at, session_at, completed_at, completion_month, merged_pulls, unmerged_pulls, shared_pulls, pull_numbers, commits, elapsed_ms, pr_rounds, max_pull_rounds, unqualified_rounds, review_requests, failed_reviews, inline_comments, unrecognized_comments, first_round_required, last_round_required, last_round_reported)
 ```
 
 For excluded pull requests, both use `event="work.excluded"` and `pull_number`:
@@ -1011,13 +1019,14 @@ max_over_time({service_name="agent-usage-tasks"} | event="work.excluded" | pull_
 
 Loki cannot join these itself. Run the queries as instant queries, and combine
 them in a Grafana SQL expression. A label that a record lacks is `NULL` there,
-and `=` matches no `NULL`, so a join on the labels with `=` drops rows: stack the
-two results of each part with `UNION ALL` and `GROUP BY` the labels, or join them
-with `<=>`. By default, Grafana refuses a SQL expression whose inputs hold more
-than 100,000 cells, which are rows times columns over every query that it reads,
-or whose text is longer than 10,000 characters. So a panel keeps in `keep` and
-`by` only the labels that it needs. Neither way of combining has been run, nor
-has a panel been tried against these limits.
+and `=` matches no `NULL`, so a join on the labels with `=` drops rows: stack
+the two results of each part with `UNION ALL` and `GROUP BY` the labels, or
+join them with `<=>`. By default, Grafana refuses a SQL expression whose inputs
+hold more than 100,000 cells, which are rows times columns over every query
+that it reads, or whose text is longer than 10,000 characters, and stops one
+that runs longer than 10 seconds. So a panel keeps in `keep` and `by` only the
+labels that it needs. Neither way of combining has been run, nor has a panel
+been tried against these limits.
 
 Then:
 
@@ -1035,7 +1044,11 @@ Step 3 takes a wrong series in one case: a newer unfinished pass gave an issue a
 value that it had before the taken pass, and no longer had then.
 
 What a record joins from telemetry, such as a session's cost, is the sum over
-the issue's sessions in [`task.session`](#tasks). Show instead of a sum:
+the issue's sessions in [`task.session`](#tasks). Divide each session's tokens
+and cost by its `session_tasks`, the number of its issues, so that none counts
+twice. Reviewer runs and models cannot be divided, so an issue with a session
+of several issues shows "shared session" for them. Show instead of any value
+from telemetry:
 
 - "expired" when `session_at`, or without it `created_at`, is more than 14 days
   old, whatever else holds, because its telemetry has begun to age out;
@@ -1047,9 +1060,9 @@ the issue's sessions in [`task.session`](#tasks). Show instead of a sum:
 A part holds one series for each issue, and one more for each time that an
 issue's values changed within 14 days. The limit of the SQL expression comes
 first, since both queries give each series a row there and the parts add up:
-with all 30 labels of an issue, about 1,500 series fit, and with 10, about 3,800.
-On 2026-12-25 a pass sent 279 issue records. Past that limit, a panel asks for
-fewer labels or for one repository. Ten parts reach [Loki's series
+with all 31 labels of an issue, about 1,500 series fit, and with 10, about
+3,800. On 2026-12-25 a pass sent 279 issue records. Past that limit, a panel
+asks for fewer labels or for one repository. Ten parts reach [Loki's series
 limit](#limits) at about 5,000 issues with unchanged values; split by the last
 two digits, in 100 parts, before a pass sends 3,000 issue records.
 
