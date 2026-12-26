@@ -39,6 +39,17 @@ const PARTIAL = [
   /\bno findings were confirmed\b|\bin (?:the (?:parts?|files|code)|what) I (?:reviewed|read|checked)\b/i,
   /\bnon-qualifying\b|\bdoes not count as (?:a|the) round\b/i,
 ]
+// a review's statement about itself that it is incomplete or does not count,
+// wherever its own words make it. a list of what it did not read, or of coverage
+// gaps, is no such statement, and nor is one about another round.
+const PARTIAL_ANYWHERE = [
+  /\bthis (?:review|round|pass|assessment) is (?:partly )?(?:incomplete|partial)\b/i,
+  /(?:^|[.!?] )the review is (?:partly )?(?:incomplete|partial)\b/i,
+  /\btreat this (?:review|round|pass) as (?:incomplete|partial)\b/i,
+  /\bbefore this is (?:treated|counted) as reviewed\b/i,
+  /\bthis (?:review|round|pass) (?:does|should|must) not (?:be )?count(?:ed)?\b/i,
+  /\bthis is not a complete (?:assessment|review)\b(?! of\b)/i,
+]
 const CLEAN = /\bno (?:(?:actionable|substantive) )?(?:issues|findings)\b(?! (?:were )?anchored)|\bdidn['’]t find any major issues\b/i
 // a count of zero findings, stated as what the review opens with. anywhere else
 // it may count an earlier round or a check.
@@ -89,11 +100,15 @@ function isNotRun(text) {
   return NOT_RUN.some((pattern) => pattern.test(lead))
 }
 
+// what a review says in its own words, without what it quotes or shows as code.
+const spoken = (body) => plain(ownLines(body).join('\n').replace(/`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g, ' '))
+
 // what one round found. "required" counts the findings that require changes, and
 // is absent where the round does not say.
 export function assessment(body, inline = 0) {
   const lead = plain(body).slice(0, LEAD_LENGTH)
-  if (PARTIAL.some((pattern) => pattern.test(lead))) return { unqualified: true }
+  const isPartial = PARTIAL.some((pattern) => pattern.test(lead)) || PARTIAL_ANYWHERE.some((pattern) => pattern.test(spoken(body)))
+  if (isPartial) return { unqualified: true }
   const counted = tally(lead) ?? lineTally(body)
   if (counted) return { required: counted.required }
   const isClean = CLEAN.test(lead) || (ZERO_FIRST.test(lead) && !LEFT_OVER.test(lead))
@@ -140,7 +155,8 @@ export function commentKind(login, body) {
 // review did not run, in the same run. one posted after them ends their run, so it
 // covers them. a summary posted before them covers them too, unless it is a
 // formal review of another commit, or their commit was made after it. a notice
-// posted before them says nothing about them.
+// posted before them says nothing about them. each result that covers findings
+// counts them in "covered".
 function inlineRounds(findings, summaries, requests, commits) {
   const authoredAt = new Map(commits.map(({ commit }) => [commit.oid, Date.parse(commit.authoredDate)]))
   const runOf = (time) => requests.filter((request) => request <= time).length
@@ -148,15 +164,22 @@ function inlineRounds(findings, summaries, requests, commits) {
   const rounds = new Map()
   for (const found of findings.toSorted((a, b) => a.at - b.at)) {
     const run = runOf(found.at)
-    const isCovered = summaries.some(
+    const covering = summaries.filter(
       (summary) =>
         account(summary.by) === account(found.by) &&
         runOf(summary.at) === run &&
         (summary.at >= found.at ||
           (!summary.isFailed && (summary.head ? summary.head === found.head : !(authoredAt.get(found.head) > summary.at)))),
     )
+    if (covering.length) {
+      // the result that they belong to: the one that ends their run, else the last.
+      const results = covering.filter((summary) => !summary.isFailed).toSorted((a, b) => a.at - b.at)
+      const result = results.find((summary) => summary.at >= found.at) ?? results.at(-1)
+      if (result) result.covered++
+      continue
+    }
     const key = `${account(found.by)} ${found.head} ${run}`
-    if (!isCovered && !rounds.has(key)) rounds.set(key, { at: found.at })
+    if (!rounds.has(key)) rounds.set(key, { at: found.at })
   }
   return [...rounds.values()]
 }
@@ -176,8 +199,9 @@ export function reviewRecord(pull) {
     if (kind === 'request') requests.push(at)
     if (kind === 'failed') record.failed++
     if (kind === 'unrecognized') record.unrecognized++
-    if (kind === 'round') record.rounds.push({ at, ...assessment(comment.body) })
-    if (kind === 'round' || kind === 'failed') summaries.push({ by, at, isFailed: kind === 'failed' })
+    if (kind === 'round' || kind === 'failed') {
+      summaries.push({ by, at, isFailed: kind === 'failed', body: comment.body, inline: 0, covered: 0 })
+    }
   }
   record.requests = requests.length
   for (const review of pull.reviews.nodes) {
@@ -195,16 +219,20 @@ export function reviewRecord(pull) {
     }
     record.inline += inline
     const isFailed = isNotRun(plain(review.body))
-    summaries.push({ by, at, head, isFailed })
     if (isFailed) record.failed++
-    else record.rounds.push({ at, ...assessment(review.body, inline) })
+    summaries.push({ by, at, head, isFailed, body: review.body, inline, covered: 0 })
   }
   record.rounds.push(...inlineRounds(findings, summaries, requests, pull.commits.nodes))
+  // a result is read once it is known whether it covers inline findings: beside
+  // findings, its words alone do not say that it found none.
+  for (const { at, isFailed, body, inline, covered } of summaries) {
+    if (!isFailed) record.rounds.push({ at, ...assessment(body, inline + covered) })
+  }
   record.rounds.sort((a, b) => a.at - b.at)
   return record
 }
 
-// the lines of a description that are neither code nor quoted.
+// the lines of a body that are neither code nor quoted.
 function ownLines(body) {
   const lines = []
   let fence = null
@@ -412,7 +440,9 @@ function ratedSince(issues) {
 }
 
 // which issues get a record, each with the pull requests linked to it, and
-// which pull requests are excluded. it needs no commit, comment or review.
+// which pull requests are excluded: those merged since their repository's first
+// rating, and every shared one that such an issue lost. it needs no commit,
+// comment or review.
 function workScope(repositories, owner) {
   const { linksOf, excluded } = linkPulls(repositories, owner)
   const since = new Map(repositories.map(({ name, issues }) => [name, ratedSince(issues)]))
@@ -425,7 +455,10 @@ function workScope(repositories, owner) {
       issues.push({ issue, repository: name, links: linksOf(`${name}#${issue.number}`) })
     }
   }
-  return { issues, excluded: excluded.filter(({ repository, pull }) => Date.parse(pull.mergedAt) >= since.get(repository)) }
+  const recorded = new Set(issues.map(({ repository, issue }) => `${repository}#${issue.number}`))
+  const isListed = ({ repository, pull, keys }) =>
+    Date.parse(pull.mergedAt) >= since.get(repository) || keys.some((key) => recorded.has(key))
+  return { issues, excluded: excluded.filter(isListed) }
 }
 
 // the pull requests whose commits and reviews a record counts.

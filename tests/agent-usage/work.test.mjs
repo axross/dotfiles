@@ -259,6 +259,28 @@ describe('linking', () => {
     assert.equal(found.excluded[0].issue_numbers, '2,tools#5')
   })
 
+  test('every shared pull request that a recorded issue lost can be traced to the excluded list', async () => {
+    const shared = (number, issues, merged) => pull(number, { merged, closing: issues.map((issue) => closes('app', issue)) })
+    const found = await app(
+      [issue(2, { closed: 20 }), issue(3, {}), issue(4, { closed: 1 }), issue(5, { closed: 1 }), issue(6, {})],
+      [
+        // merged before the first rating, on day 2.
+        shared(10, [2, 3], 1),
+        shared(11, [4, 5], 1),
+        shared(12, [6, 4], 1),
+        shared(13, [4, 5], 8),
+        shared(14, [2, 6], 8),
+        pull(15, { merged: 1, body: '' }),
+      ],
+    )
+    assert.deepEqual(found.excluded.map((record) => record.pull_number), [10, 12, 13, 14])
+    for (const record of found.issues) {
+      const named = found.excluded.filter((item) => item.issue_numbers?.split(',').includes(String(record.task_number)))
+      assert.equal(record.shared_pulls, named.length, `issue ${record.task_number}`)
+    }
+    assert.equal(found.issue(2).shared_pulls, 2)
+  })
+
   test('only the pull requests that a record counts are read in detail', async () => {
     const issues = [issue(2, { closed: 20 }), issue(3, {}), issue(4, { closed: 1 }), issue(5, { closed: 20, reason: 'NOT_PLANNED' })]
     const reviewed = (number, body, more) => pull(number, { body, reviews: [review('claude', SAYS.claudeTally(1, 0), 5)], ...more })
@@ -407,6 +429,36 @@ describe('review rounds', () => {
     }
   })
 
+  test('a review that says it is incomplete is partial wherever it says so', () => {
+    const late = (text) => `## Code review\n\nNo findings were posted. 0 important, 0 nits.\n\n${'Checked the loader. '.repeat(25)}\n\n${text}`
+    for (const statement of [
+      'A later round should read the rest before this is treated as reviewed.',
+      'Because of this, treat this round as incomplete for those files.',
+      'Some commands were refused. The review is partial.',
+      'This round is **incomplete**.',
+      'This pass does not count.',
+      'So this is not a complete assessment.',
+    ]) {
+      assert.deepEqual(assessment(late(statement)), { unqualified: true }, statement)
+    }
+    for (const other of [
+      'Coverage gap: I did not read the specs in full.',
+      'Not checked: the workflows.',
+      'Unchecked, so this is a limit of the review and not a clean result for these files: the tests.',
+      'This is not a complete assessment of the rebuild.',
+      'Round 1 said that the review is partial.',
+      'The rules say that incomplete coverage blocks convergence.',
+      '> This round is incomplete.',
+      '> Earlier:\nthis round is incomplete.',
+      'The message says "this round is incomplete" and nothing else.',
+      'It prints `treat this round as incomplete` on failure.',
+      '```\nthis review is partial\n```',
+      '<!-- this round is incomplete -->',
+    ]) {
+      assert.deepEqual(assessment(late(other)), { required: 0 }, other)
+    }
+  })
+
   test('only the opening of a review is read for its outcome', () => {
     const after = (text) => `## Code review\n\n${'Checked the loader. '.repeat(25)}\n\n${text}`
     assert.deepEqual(assessment(after('No findings.')), {})
@@ -502,8 +554,29 @@ describe('rounds without a summary', () => {
       reviews: [found(5, 1), found(5, 4, { head: 'h2' })],
     })
     assert.equal(record.pr_rounds, 2)
-    assert.equal(record.first_round_required, 0)
+    // the clean result covers the findings before it, so its words give no zero.
+    assert.equal(record.first_round_required, undefined)
     assert.equal(record.last_round_required, undefined)
+  })
+
+  test('a result that covers inline findings gives no zero by its words, only by a tally', async () => {
+    const read = (body, hours) => single({ comments: [comment('claude', body, 5, 3)], reviews: hours.map((hour) => found(5, hour)) })
+    for (const body of [SAYS.claudeClean, '## Code review\n\n0 findings. never']) {
+      assert.equal((await read(body, [])).first_round_required, 0, body)
+      for (const hours of [[1], [4]]) {
+        const record = await read(body, hours)
+        assert.deepEqual([record.pr_rounds, record.first_round_required], [1, undefined], `${body} ${hours}`)
+      }
+    }
+    assert.equal((await read(SAYS.claudeTally(0, 2), [1])).first_round_required, 0)
+    const formal = await single({ reviews: [found(5, 1), review('claude', SAYS.claudeClean, 5, { hour: 2 })] })
+    assert.deepEqual([formal.pr_rounds, formal.first_round_required], [1, undefined])
+  })
+
+  test('findings belong to the result that ends their run, and another stays clean', async () => {
+    const tally = comment('claude', SAYS.claudeTally(2, 0), 5, 2)
+    const record = await single({ comments: [tally, clean(5, 3)], reviews: [found(5, 1)] })
+    assert.deepEqual([record.pr_rounds, record.first_round_required, record.last_round_required], [2, 2, 0])
   })
 
   test('one round for each account, commit and run', async () => {
