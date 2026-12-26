@@ -184,10 +184,9 @@ export function startQuota($: EngineInterface, isInteractive: boolean): void {
 async function writeQuota(
   $: EngineInterface,
   session: typeof quota,
-  binding: string | undefined,
+  binding: string,
   observedAt: number,
 ): Promise<void> {
-  if (binding === undefined) return
   try {
     const usage = await $.session.usage()
     const command = await quotaCommand($)
