@@ -183,3 +183,8 @@ test('Claude internal commands expose only opaque startup binding and silent obs
   assert.deepEqual(await capture('begin-claude'), { code: 1, stdout: '', stderr: '' });
   assert.deepEqual(await Promise.all(files.map(file => readFile(join(state, file), 'utf8'))), saved);
 });
+
+test('App Server probe bounds combined output and preserves premature-exit diagnostics', async t => {
+  await assert.rejects(exchange(t, 'process.stdout.write(JSON.stringify({method:"noise",params:"x".repeat(1100000)})+String.fromCharCode(10));process.stderr.write("e".repeat(1100000));setTimeout(()=>{},10000)'), /Codex probe exceeded output bound/);
+  await assert.rejects(exchange(t, 'process.exit(7)'), /Codex probe ended before a complete response/);
+});

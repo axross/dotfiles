@@ -754,3 +754,8 @@ test('alternate explicit auth cannot use local-subscription bindings or probe it
   }
   assert.match(await beginClaude({ ...options, env: { ...options.env, CLAUDE_CODE_USE_BEDROCK: '0', CLAUDE_CODE_USE_VERTEX: 'false' } }), /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
 });
+
+test('JSON probe bounds combined output and preserves nonzero-exit diagnostics', async () => {
+  await assert.rejects(runJson(process.execPath, ['-e', 'process.stdout.write(JSON.stringify({value:"x".repeat(1100000)}));process.stderr.write("e".repeat(1100000))']), /provider probe exceeded output bound/);
+  await assert.rejects(runJson(process.execPath, ['-e', 'process.exit(7)']), /provider sign-in or CLI probe failed/);
+});
