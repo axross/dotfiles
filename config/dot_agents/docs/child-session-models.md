@@ -74,6 +74,8 @@ For Low and Moderate the selector follows these rules:
 1. Exclude confirmed unavailable candidates first, including applicable short,
    weekly and model limits or explicit exhaustion. A confirmed usable provider
    beats unknown availability. If none is confirmed usable, ask.
+   Claude Code may omit model-specific limits from the data the mod receives.
+   If a limit surfaces at launch, follow [Fall back](#fall-back).
 2. When both are usable weekly plans, score each as
    `(remaining percentage - percentage of the 168-hour cycle left) × capacity units`.
    Divide the absolute score gap by the larger capacity weight. A gap of five
@@ -109,7 +111,8 @@ Reconsider selection on fresh evidence. Codex also needs explicit ordinary
 usage permission; credits, a reset or a sparse update never clear a spend
 block. Only explicit clearance for the same account and applicable bucket can
 do so. If a spending denial lacks a bucket ID, no later clearance can match
-it. The account stays blocked on this machine. Keep its records and ask the
+it. The block applies to that account in the same Codex profile
+(`CODEX_HOME` or `~/.codex`) on this machine. Keep its records and ask the
 human to investigate. Do not enable paid use to make a candidate usable.
 
 ## Confirm an Ultra launch

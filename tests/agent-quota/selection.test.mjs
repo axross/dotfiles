@@ -49,6 +49,8 @@ test('availability, explicit pins, exclusions and tier restrictions remain bindi
   const candidates = [usable('codex', 80, 1), usable('claude', 20, 5)];
   assert.equal(select(candidates, { tier: 'high' }).selected.provider, 'claude');
   assert.equal(select(candidates, { tier: 'ultra' }).selected.provider, 'codex');
+  assert.equal(select(candidates, { tier: 'ultra', host: 'claude' }).status, 'ask');
+  assert.equal(select(candidates, { tier: 'ultra', exclude: 'codex' }).status, 'ask');
   assert.equal(select(candidates, { host: 'claude' }).selected.provider, 'claude');
   assert.equal(select(candidates, { exclude: 'codex' }).selected.provider, 'claude');
   assert.equal(select(candidates, { tier: 'high', host: 'codex' }).status, 'ask');

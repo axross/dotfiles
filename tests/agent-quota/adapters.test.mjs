@@ -150,6 +150,22 @@ test('bounded CLI adapter rejects invalid, oversized and timed-out responses wit
   assert.deepEqual(await runJson(process.execPath, ['-e', 'process.stdout.write("{\\"loggedIn\\":true}")']), { loggedIn: true });
 });
 
+test('unpinned selection reports missing model cells even without a matching tier row', async t => {
+  const options = await fixture(t);
+  let output = '';
+  const select = () => main(['select', '--tier', 'Moderate'], {
+    ...options, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; },
+  });
+  assert.equal(await select(), 2);
+  assert.equal(output.match(/matching task-models row unavailable/g)?.length, 2);
+  await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
+  await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| Moderate | several steps | Codex, `gpt-6.2-sol`, `high` | malformed |\n');
+  output = '';
+  assert.equal(await select(), 0);
+  assert.match(output, /claude.*matching task-models row unavailable/i);
+  assert.match(output, /Selected: codex/);
+});
+
 test('main prints provider details/reason without identifiers and reads model only from matching row', async t => {
   const options = await fixture(t);
   await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });

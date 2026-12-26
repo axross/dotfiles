@@ -542,7 +542,8 @@ export async function probeCodex(options = {}) {
 
 export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now = Date.now() }) {
   const eligible = eligibleProviders(tier);
-  const preference = host ? [host] : order;
+  // Keep diagnostics for providers whose model cell could not be parsed.
+  const preference = host ? [host] : [...new Set([...order, ...PROVIDERS])];
   const considered = preference.filter(provider => eligible.includes(provider) && provider !== exclude)
     .map(provider => candidates.find(candidate => candidate.provider === provider) || unknown(provider, 'no observation'))
     .map(candidate => candidate.status === 'usable' && (candidate.resetsAt <= now || candidate.validUntil <= now) ? unknown(candidate.provider, 'limits expired before selection') : candidate);
