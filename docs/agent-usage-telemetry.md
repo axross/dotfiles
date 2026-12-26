@@ -628,7 +628,9 @@ at the last merge and includes waiting.
 - Inline comments that a review account left in reviews without a text, when at
   least one of them is new and not a reply: one round for each account, commit
   and run. The review accounts are these two, `github-actions`, which counts as
-  `claude` here, and `amp-for-github`.
+  `claude` here, and `amp-for-github`. A review that found something can end with
+  inline comments alone. Without this item, that round would be missed, and the
+  clean result after the fix would read as the first round.
 
 A run ends at the next review request, or at the account's next result. Inline
 comments add no round when the same account posted a result, or a notice that no
@@ -659,8 +661,8 @@ it states.
 as "1 important, 2 nits", near its start or at the start of a line of its own.
 The important ones are what requires changes, and nits do not count among them;
 the two together are what a review reports. A review that states no number
-gives zero, of both, when it says that it found nothing, such as "No issues
-found", or opens with "0 findings" or "0 issues", and has no inline comment,
+gives zero, of both, when it says within its first 400 characters that it found
+nothing, such as "No issues found", or opens with "0 findings" or "0 issues", and has no inline comment,
 neither its own nor one of its run that it covers. Such a count of zero gives
 nothing where the review also names important findings that are left or carried
 forward. A count in a tally stays, with inline comments or without. Lines of

@@ -667,11 +667,10 @@ async function readDetails(gql, pulls) {
     Object.assign(pull, found)
     await completeLists(gql, 'PullRequest', DETAIL_LISTS, pull)
   })
-  const query = listQuery('PullRequestReview', 'comments', { nodes: INLINE_COMMENT })
   const bare = pulls.flatMap((pull) => pull.reviews.nodes.filter(isBareReview))
   await eachNode(gql, QUERIES.inline, bare, REVIEWS_ASKED, async (review, found) => {
-    const ask = async (after) => (await gql(query, { id: review.id, after })).node.comments
-    review.hasNewComment = (await everyNode(ask, found.comments)).some((comment) => !comment.replyTo)
+    await completeLists(gql, 'PullRequestReview', { comments: { nodes: INLINE_COMMENT } }, found)
+    review.hasNewComment = found.comments.nodes.some((comment) => !comment.replyTo)
   })
 }
 
