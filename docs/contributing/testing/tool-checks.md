@@ -266,9 +266,9 @@ expect no line and `rc=1`.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Run the tests of the shared usage rules and of the Codex usage hook, which need
-Node and git, use invented data and send nothing off the
-machine:
+Run the tests of the shared usage rules, of the Codex usage hook and of the issue
+job's six-hour pass, which need Node and git, use invented data and send nothing
+off the machine:
 
 ```bash
 node --test tests/agent-usage/*.test.mjs

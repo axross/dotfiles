@@ -563,6 +563,15 @@ describe('review rounds', () => {
 })
 
 describe('text of any shape', () => {
+  test('a line that starts with inline code opens no fence, and a fence ends a quote', () => {
+    const numbers = (body) => partOfLinks(body, OWNER, 'app').map((link) => link.number)
+    assert.deepEqual(numbers('```npm test``` passes.\nPart of #5'), [5])
+    assert.deepEqual(numbers('> quoted\n```\nPart of #4\n```\nPart of #5'), [5])
+    assert.deepEqual(numbers('```sh\nPart of #4\n```\nPart of #5'), [5])
+    const body = '## Code review\n\n0 important, 0 nits.\n\n```npm test``` passes.\n\n'
+    assert.deepEqual(assessment(`${body}${'Checked the loader. '.repeat(25)}\n\nThis round is incomplete.`), { unqualified: true })
+  })
+
   test('a comment opener in code opens nothing, in links and in reviews', () => {
     const numbers = (body) => partOfLinks(body, OWNER, 'app').map((link) => link.number)
     for (const code of [
@@ -620,7 +629,6 @@ describe('text of any shape', () => {
   })
 })
 
-// findings that a reviewer left as inline comments, without a summary.
 describe('rounds without a summary', () => {
   const ask = (day, hour) => comment('axross', SAYS.request, day, hour)
   const clean = (day, hour, login = 'claude') => comment(login, SAYS.claudeClean, day, hour)

@@ -78,6 +78,13 @@ const TALLIES = [
 ]
 // a result states its outcome at its start; what follows may quote another one.
 const LEAD_LENGTH = 400
+// the title of Codex's summary comment stands within the first of these, and a
+// tally that opens a Codex result within the second.
+const SUMMARY_TITLE_LENGTH = 200
+const OPENING_TALLY_LENGTH = 40
+// a line that opens fenced code. after backticks no other one may follow on the
+// line, or it is inline code.
+const FENCE = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
 
 // a body without its HTML comments. in code, fenced or inline, "<!--" is text and
 // opens none. one pass reads the body, however it is made.
@@ -92,7 +99,7 @@ function withoutComments(body) {
   }
   const ends = [...text.matchAll(/\n(?=[ \t\r]*\n)/g)].map((match) => match.index)
   let end = 0
-  const marks = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})|(`+)|<!--/gm
+  const marks = new RegExp(`${FENCE.source}|(\`+)|<!--`, 'gm')
   let kept = ''
   let from = 0
   let canClose = true
@@ -173,13 +180,13 @@ export function assessment(body, inline = 0) {
 
 function codexKind(text) {
   // the summary comment that Codex edits in place is no round.
-  if (/codex review summary/i.test(text.slice(0, 200))) return 'ignored'
+  if (/codex review summary/i.test(text.slice(0, SUMMARY_TITLE_LENGTH))) return 'ignored'
   if (CODEX_NOT_RUN.some((pattern) => pattern.test(text))) return 'failed'
   // besides "Codex Review", the headings of a review that a mention asked for.
   const isResult =
     /^(?:#{1,6}\s*)?(?:(?:💡\s*)?codex review\b|review (?:result|outcome|findings?)\b)/iu.test(text) ||
     OUTCOME_FIRST.test(text) ||
-    tally(text.slice(0, 40))
+    tally(text.slice(0, OPENING_TALLY_LENGTH))
   return isResult ? 'round' : 'unrecognized'
 }
 
@@ -294,11 +301,12 @@ function ownLines(body) {
   let fence = null
   let isQuoted = false
   for (const line of withoutComments(body).split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    const marker = FENCE.exec(line)?.[1]
     if (fence) {
       if (marker?.startsWith(fence) && line.trim() === marker) fence = null
     } else if (marker) {
       fence = marker
+      isQuoted = false
     } else if (/^ {0,3}>/.test(line)) {
       isQuoted = true
     } else if (line.trim() === '') {
