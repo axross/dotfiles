@@ -26,12 +26,9 @@ The maintainer adopted these in
 - The rules apply only to repositories owned by `axross`, whose Issue Types and
   Issue Fields the maintainer defined. An organization's types and fields are
   outside them.
-- The GitHub descriptions define each type, field and option. The guide says when
-  to write a value and restates no definition, so a changed description needs no
-  change here. [Task models](../../../config/dot_agents/docs/task-models.md)
-  is the only definition of the Ultra conditions, and they also rate an issue. The
-  conditions [moved there](./child-sessions.md#task-model-decisions-of-2026-12-23)
-  from the child session model guide on 2026-12-23.
+- The GitHub descriptions define each type, field and option. The
+  [three-tier change](#complexity-field-wording) supersedes the former
+  higher-tier tie-break and Ultra conditions for Complexity.
 - Progress is two fields, Plan and Implementation, each In Progress or Done.
   They replace one Working Phase field, decided on 2026-12-23. A value that
   records how far the work got stays true after a merge closes the issue with no
@@ -43,6 +40,28 @@ The guide names the account `axross` and the receiving machine's own name, an
 exception to [the deployed guide naming rule](../documentation.md#choose-the-owner):
 the account is the rules' scope, and the machine name is part of the session
 identifier.
+
+## Complexity field wording
+
+The maintainer can update the GitHub descriptions separately using the text
+below. Keep the Ultra option for historical values. During rollout, agents
+with the updated [issue guide](../../../config/dot_agents/docs/github-issues.md.tmpl#rate-complexity)
+use [Task models](../../../config/dot_agents/docs/task-models.md#choose-a-tier)
+for Complexity when the old wording conflicts. A missing option is reported
+and never replaced with another rating.
+
+| Description to edit | Proposed text |
+| --- | --- |
+| Complexity | Rate the whole issue, including its hardest part. Leave Epics empty. Doubt alone does not raise it. |
+| Low | One task with nothing to judge, checkable by one command or look. Otherwise at least Moderate. |
+| Moderate | Known approach, including routine clarification or a decisive test with known responses. |
+| High | Name a material choice, an interaction changing the approach, or a need for a new diagnostic test. |
+| Ultra | Historical only. Use High for new work that previously qualified as Ultra. |
+
+Under [#179](https://github.com/axross/dotfiles/issues/179), the rating
+covers the whole issue even when a later session takes only a routine fix.
+Correct an error in either direction when planning shows the original scope
+was misjudged. Neither a model choice nor progress alone shows an error.
 
 ## Rejected alternatives
 

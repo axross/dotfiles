@@ -13,11 +13,10 @@ owns the rules for a session that another session starts. The deployed guide
 ([`config/dot_agents/docs/task-models.md`](../../../config/dot_agents/docs/task-models.md))
 owns the complexity tiers, each tier's host, model, effort and fallback, how
 a session compares them with its running model, where a task runs and when a
-request splits. Its Ultra conditions also rate a
-GitHub issue, without a launch, as [Issue metadata](./issue-metadata.md)
-records. `~/.agents/docs/child-session-models.md`
+request splits. [Issue metadata](./issue-metadata.md) explains how the same
+criteria apply to the whole issue. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns what only a launch needs: capacity selection, the Ultra confirmation, a
+owns what only a launch needs: capacity selection, a
 partly named choice and recovery in either provider direction. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
@@ -76,6 +75,24 @@ The naming and placement decisions below were adopted on 2026-12-16 in [the appr
 - This change adds no Claude Code allow rules. The protocol's `rex` and `git worktree` commands raise permission prompts, and the document says so. Even literal-form rules such as `rex split * -- claude *` would let a steered session start an agent with relaxed permissions, or any command, without asking, because `*` matches spaces. Allow rules are left to a separate issue, which a run opens only if the maintainer asks.
 
 Always splitting crowds unrelated work and shrinks the parent's space. Always opening separate tabs would prevent useful comparison of closely related children. The exception preserves that comparison while bounding a shared layout to four panes. Ordinary shells count because they use the same screen space.
+
+### Three tiers and the High reserve
+
+In [#179](https://github.com/axross/dotfiles/issues/179) the maintainer
+combined High and Ultra. The earlier two-of-three threshold had no validated
+cutoff. Both models can handle a High assignment. This supersedes the dated
+four-tier decisions below, including the separate launch confirmation and
+the restriction to one provider for High. The Claude Ultra subscription
+keeps its capacity weight.
+
+For a new High session, the maintainer prefers Claude. With both providers
+usable and no pin, Codex takes over only if Claude has less than 5% of its
+weekly allowance left and Codex has a higher weekly percentage left.
+Applying the ordinary weighted score here could
+switch providers even with plenty of Claude capacity. An inconclusive sign-in
+check could also force a switch by mistake, so it requires a human decision.
+The [launch guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the boundary cases, explicit choices and recovery.
 
 ### Capacity selection decision of 2026-12-25
 
@@ -833,7 +850,7 @@ it ever exceeds that, the Rex-session definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
 never-the-human rule, the rule for a report that matches no launch record, the
-required reads of the model guides, the Ultra confirmation and the worktree rule
+required reads of the model guides and the worktree rule
 stay in the section. The separate
 `Task Models` section, which applies to every session, is held to at most 1,536
 bytes.
