@@ -209,12 +209,12 @@ The following points apply when you test an app on a leased device:
   it right after your own successful `open`:
 
   ```bash
-  agent-device devices --platform android
+  agent-device devices --platform android --json | jq -r '.data.devices[].id'
   ```
 
-  The list shows every device leased with the shared token, not only yours. Unless
-  it shows exactly one, stop, run `agent-device close` and report. Then forward
-  the port; `open --metro-port` does not work here:
+  Without `--json` the list has no serial. It holds every device leased with the
+  shared token, not only yours. Unless the command prints exactly one serial, stop,
+  run `agent-device close` and report. Then forward the port; `open --metro-port` does not work here:
 
   ```bash
   simlock adb -s SERIAL reverse tcp:PORT tcp:PORT
@@ -272,11 +272,11 @@ Do the following:
    identifier:
 
    ```bash
-   agent-device devices --platform ios
+   agent-device devices --platform ios --json | jq -r '.data.devices[].id'
    ```
 
-   Take it only when the list shows exactly one device. Otherwise run
-   `agent-device close` and report. Never take an identifier from this list at
+   Without `--json` the list has no identifier. Take it only when the command
+   prints exactly one. Otherwise run `agent-device close` and report. Never take an identifier from this list at
    another time: it shows every device leased with the shared token, so it can
    show another session's iPhone.
 2. Before each Maestro command, confirm that your session still holds the device:
