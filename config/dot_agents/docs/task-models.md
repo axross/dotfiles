@@ -27,15 +27,11 @@ Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
 and an Ultra task runs at the effort in the row's cell unless the human names
 another.
 
-For a new child or independent session, both cells of a Low or Moderate row
-are eligible. Their order is the default when capacity does not distinguish
-them; it does not reserve the second provider for failure. Before launching,
-run `agent-quota select --tier <tier>` as
-[Child session models](./child-session-models.md#select-a-provider) sets out,
-then take the model and effort from the selected provider's cell. High remains
-Claude Code only, and Ultra still requires a yes to each launch. Selection
-changes neither a human-started session nor a subagent, and never changes the
-task's tier, where it runs or whether it splits.
+For a new child or independent session, follow
+[Select a provider](./child-session-models.md#select-a-provider) before launch,
+then take the model and effort from the selected cell. Selection leaves the
+tier, placement and split unchanged. It does not apply to human-started
+sessions or subagents.
 
 ## Ultra conditions
 

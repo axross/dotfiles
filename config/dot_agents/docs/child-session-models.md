@@ -120,6 +120,21 @@ named all of these.
   the human named, or no eligible confirmed usable alternative remains,
   preserve the work and ask. High and Ultra have no automatic alternative.
 
+## Recover an interrupted quota check
+
+If a provider stays unavailable after fresh observations, check for a lock
+left by an interrupted `agent-quota` process. Local state lives in
+`$XDG_STATE_HOME/agent-quota` when set, otherwise in
+`~/.local/state/agent-quota` on macOS or `%LOCALAPPDATA%\agent-quota` on
+Windows. Keep the JSON files, which can include an active spending block.
+
+Stop new launches and Claude observations first. Confirm that no process
+using this state is running and that no other session can start one during
+recovery. If either check is uncertain, leave the lock alone. Remove only
+the empty, abandoned `.lock` directory with a nonrecursive directory removal.
+Resume observations and retry [provider selection](#select-a-provider).
+A missing observation still requires a fresh response.
+
 ## Change a model
 
 To change a tier's model, follow [Task models](./task-models.md#change-a-model).
