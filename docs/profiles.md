@@ -141,9 +141,10 @@ The two private machines, `axmb` and `axpc`, also receive the files of
 - The owner script, `~/.config/alloy/agent-usage.sh` or `agent-usage.ps1`.
 - The Codex hook that reports the repository, `~/.codex/hooks/report-repository.sh` or `.ps1`.
 - On `axmb`, the LaunchAgent definition `~/.config/alloy/local.agent-usage-alloy.plist`.
-- On `axmb`, the issue job, `~/.config/alloy/agent-usage-tasks.mjs`, the shared
-  rules that it imports, `~/.config/alloy/agent-usage-core.mjs`, and its
-  LaunchAgent definition, `~/.config/alloy/local.agent-usage-tasks.plist`.
+- On `axmb`, the issue job, `~/.config/alloy/agent-usage-tasks.mjs`, the module
+  of its six-hour pass, `~/.config/alloy/agent-usage-work.mjs`, the shared rules
+  that it imports, `~/.config/alloy/agent-usage-core.mjs`, and its LaunchAgent
+  definition, `~/.config/alloy/local.agent-usage-tasks.plist`.
 - On `axpc`, `~/.config/alloy/report-usage.cmd`, which Codex's hooks run to start
   the usage hook.
 - The usage hook, `~/.codex/hooks/report-usage.mjs`, and the shared rules that it
@@ -165,9 +166,9 @@ first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
 With the telemetry files and the command's two files, `axmb` has one hundred and
-twenty-two managed files and one managed link, and `axpc` has one hundred and
+twenty-three managed files and one managed link, and `axpc` has one hundred and
 eleven managed files, while `pbmb` stays at one hundred and three. The credential file beside the configuration,
-`~/.codex/hooks.json` and the issue job's state file are not managed. On `axmb`
+`~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
 Alloy.

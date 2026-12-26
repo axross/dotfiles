@@ -469,6 +469,11 @@ import json, os, sys
 home = os.environ["HOME"]
 args = sys.argv[1:]
 given = dict(item.split("=", 1) for item in args[3::2])
+# the work pass asks for the account's repositories first, and finds none here.
+if "search" not in given:
+    repositories = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
+    print(json.dumps({"data": {"repositoryOwner": {"repositories": repositories}}}))
+    sys.exit()
 with open(os.path.join(home, "gh.calls"), "a") as handle:
     handle.write(json.dumps({"args": args[:2], "search": given.get("search"), "after": given.get("after")}) + "\\n")
 with open(os.path.join(home, "gh.json")) as handle:
@@ -524,13 +529,16 @@ def check_issue_job(binary, work):
     home = tempfile.mkdtemp(dir=work)
     gh = os.path.join(home, ".local/share/mise/installs/gh/latest/gh_0.0.0_test/bin/gh")
     write(gh, GH, 0o755)
-    # the job beside the core that it imports, as chezmoi puts them.
+    # the job beside the modules that it imports, as chezmoi puts them.
     job = tempfile.mkdtemp(dir=work)
-    shutil.copy(os.path.join(OWNER, "agent-usage-tasks.mjs"), job)
+    for name in ("agent-usage-tasks.mjs", "agent-usage-work.mjs"):
+        shutil.copy(os.path.join(OWNER, name), job)
     template = os.path.join(OWNER, "agent-usage-core.mjs.tmpl")
     write(os.path.join(job, "agent-usage-core.mjs"), render(job, home, "axmb", "darwin", template))
     state = os.path.join(home, ".local/state/alloy/task-sessions.json")
     receiver = Receiver()
+    # the records that say that a six-hour pass was whole.
+    passes = []
 
     def expect(condition, message):
         if not condition:
@@ -547,7 +555,11 @@ def check_issue_job(binary, work):
             timeout=60,
         )
         expect(result.returncode == 0 and not result.stdout, "exit %d, %r" % (result.returncode, result.stderr[:300]))
+        # a work pass that fails, or a module that does not load, only warns.
+        expect("the work pass failed" not in result.stderr, "%r" % result.stderr[:300])
         posted = receiver.snapshot()[before:]
+        passes.extend(post for post in posted if b"agent_usage.work_pass" in post[2])
+        posted = [post for post in posted if post not in passes]
         expect(len(posted) <= 1, "%d posts in one run" % len(posted))
         return posted[0] if posted else None
 
@@ -598,6 +610,7 @@ def check_issue_job(binary, work):
         first = task("dotfiles", 1, "claude-code", "synthetic-a", "axmb", 1, "Moderate")
         closed_since_date = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=14)).strftime("%Y-%m-%d")
         expect_records(run(answers), [first] + others, "first run")
+        expect(len(passes) == 1, "%d work passes sent by the first run" % len(passes))
         calls = [json.loads(line) for line in read(os.path.join(home, "gh.calls")).decode().splitlines()]
         wanted = [
             {"args": ["api", "graphql"], "search": "user:axross is:issue is:open", "after": after}

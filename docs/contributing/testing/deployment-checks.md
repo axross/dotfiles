@@ -16,12 +16,12 @@ are selected separately through [verification selection](./verification-commands
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Check the ninety-four common files plus nine files on each Mac, or three
-additional files on Windows, the telemetry files (seventeen on `axmb`,
+additional files on Windows, the telemetry files (eighteen on `axmb`,
 fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
 [the `pm` command](#pm-command), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has one hundred and twenty-two entries on `axmb`, one hundred and eleven on `axpc` and
+list has one hundred and twenty-three entries on `axmb`, one hundred and eleven on `axpc` and
 one hundred and three on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json`,
 `~/Library/LaunchAgents/com.callstack.simlock.worker.plist` and
@@ -32,7 +32,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 122 for `axmb`, 111 for `axpc` and 103 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 123 for `axmb`, 111 for `axpc` and 103 for `pbmb`.
 - `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
@@ -113,6 +113,7 @@ mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`,
 `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
+`.config/alloy/agent-usage-work.mjs`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`,

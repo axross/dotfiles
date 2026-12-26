@@ -8,6 +8,8 @@ read from the configuration, which owns it.
 import re
 
 ENVELOPE = ("schema_version", "event", "agent", "machine", "source_event")
+# the issue job's work records describe an issue, not a tool, so they name none.
+WORK_EVENTS = ("work.issue", "work.excluded", "work.pass")
 COMMON = set(ENVELOPE) | {"thread_id", "session_id", "event_id", "agent_version", "repository"}
 CLAUDE, CODEX = "claude-code", "codex"
 
@@ -27,6 +29,9 @@ SOURCES = {
     "hook.run": {CLAUDE: ("hook_execution_complete",)},
     "skill.file": {CLAUDE: ("agent_usage.skill_file",), CODEX: ("agent_usage.skill_file",)},
     "task.session": {CLAUDE: ("agent_usage.task",), CODEX: ("agent_usage.task",)},
+    "work.issue": {None: ("agent_usage.work_issue",)},
+    "work.excluded": {None: ("agent_usage.work_excluded",)},
+    "work.pass": {None: ("agent_usage.work_pass",)},
 }
 
 TOOL_FIELDS = "tool_kind action action_area action_impact program mcp_server mcp_tool"
@@ -42,6 +47,13 @@ SENDER_FIELDS = {
     "skill.file": "event_id request_at session_id thread_id repository phase skill_name file_kind file_name file_bytes "
     "compaction_count reference_count reference_bytes",
     "task.session": "task_repository task_number complexity session_id task_machine session_tasks",
+    "work.issue": "pass_at task_repository task_number issue_state started issue_type complexity_first complexity "
+    "rated_at rule_version created_at session_at completed_at completion_month commits merged_pulls unmerged_pulls "
+    "shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests failed_reviews inline_comments "
+    "unrecognized_comments first_round_required last_round_required last_round_reported pull_numbers session_count unmeasured_sessions "
+    "max_pull_rounds",
+    "work.excluded": "pass_at task_repository pull_number exclusion_reason merged_at issue_numbers",
+    "work.pass": "pass_at issue_records excluded_records",
 }
 
 # fields beyond the common ones: (both tools, Claude Code only, Codex only).
@@ -69,6 +81,10 @@ VALUES = {
     "file_kind": {"body", "reference"},
     "cost_basis": {"list_price"},
     "complexity": {"Low", "Moderate", "High", "Ultra"},
+    "complexity_first": {"Low", "Moderate", "High", "Ultra"},
+    "issue_state": {"completed", "open"},
+    "issue_type": {"Task", "Bug", "Feature"},
+    "exclusion_reason": {"shared", "unlinked"},
     "task_machine": {"axmb", "axpc"},
     "error_scope": {"request", "attempt"},
     "error_phase": {"connect", "request", "stream"},
@@ -106,6 +122,10 @@ CONNECTOR = set(
 
 # what each tool can produce, so that every value has a fixture from it.
 PRODUCED = {
+    None: {
+        "work.issue issue_state": "completed open",
+        "work.excluded exclusion_reason": "shared unlinked",
+    },
     CLAUDE: {
         "model.request outcome": "success failure cancelled unknown",
         "tool.call outcome": "success failure running unknown",
@@ -144,10 +164,16 @@ PRODUCED = {
 NUMBERS = set(
     "schema_version duration_ms ttft_ms status_code attempts tokens_before tokens_after blocking_count "
     "failure_count tokens_output_reasoning file_bytes compaction_count reference_count reference_bytes "
-    "task_number session_tasks".split()
+    "task_number session_tasks pass_at started rated_at rule_version created_at session_at completed_at "
+    "commits merged_pulls unmerged_pulls shared_pulls elapsed_ms pr_rounds unqualified_rounds review_requests "
+    "failed_reviews inline_comments unrecognized_comments first_round_required last_round_required "
+    "last_round_reported "
+    "pull_number merged_at issue_records excluded_records session_count unmeasured_sessions max_pull_rounds".split()
 ) | set(TOKEN_FIELDS.split())
 
 ID = r"[A-Za-z0-9_.:|-]{1,128}"
+NUMBERED = r"(?:[a-z0-9_.-]{1,100}#)?[0-9]{1,7}"
+NUMBER_LIST = NUMBERED + "(?:," + NUMBERED + "){0,19}"
 PATTERNS = {
     "thread_id": ID,
     "session_id": ID,
@@ -162,6 +188,9 @@ PATTERNS = {
     "file_name": r"[A-Za-z0-9_.-]{1,125}\.(?i:md)",
     "request_at": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     "program": r"[A-Za-z0-9._][A-Za-z0-9._-]{0,31}",
+    "completion_month": r"[0-9]{4}-[0-9]{2}",
+    "pull_numbers": NUMBER_LIST,
+    "issue_numbers": NUMBER_LIST,
 }
 
 
@@ -182,7 +211,8 @@ def check(record, shell):
     """the ways in which one output record leaves the schema."""
     problems = []
     event, agent = record.get("event"), record.get("agent")
-    if any(field not in record for field in ENVELOPE):
+    required = [field for field in ENVELOPE if field != "agent" or event not in WORK_EVENTS]
+    if any(field not in record for field in required):
         problems.append("an always-present field is missing")
     if agent not in SOURCES.get(event, {}):
         return problems + ["no such event for the tool"]

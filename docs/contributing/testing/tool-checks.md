@@ -266,9 +266,9 @@ expect no line and `rc=1`.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Run the tests of the shared usage rules and of the Codex usage hook, which need
-Node and git, use invented data and send nothing off the
-machine:
+Run the tests of the shared usage rules, of the Codex usage hook and of the issue
+job's six-hour pass, which need Node and git, use invented data and send nothing
+off the machine:
 
 ```bash
 node --test tests/agent-usage/*.test.mjs
@@ -283,7 +283,8 @@ unchecked.
 Then check the rendered files. `plutil -lint` accepts both `.plist` files under
 `.config/alloy` on `axmb`, `bash -n` accepts `.config/alloy/agent-usage.sh` and
 `.codex/hooks/report-repository.sh`, `node --check` accepts
-`.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-core.mjs`,
+`.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-work.mjs`,
+`.config/alloy/agent-usage-core.mjs`,
 `.codex/hooks/report-usage.mjs` and `.codex/hooks/agent-usage-core.mjs`, and the two `.ps1` files on `axpc` parse
 under [the parser rules](./verification-commands.md#powershell-parser-availability).
 `pbmb` has no file under `.config/alloy`, `.codex/hooks` or
