@@ -55,11 +55,12 @@ see [Global skill bodies stay out of the repository](../../governance/skill-exce
 The global skill directories in the chezmoi source track only the
 [`pm` command](../../governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles).
 After a change to their ignore rules, check in bash or zsh that Git still
-ignores everything else there. The first command names a rule for each of its
-four paths, and the second prints only `pm is not ignored`:
+ignores everything else there. The first command prints all four of its paths,
+and the second prints only `pm is not ignored`. Leave out `-v`, which also
+prints a path that a `!` rule makes trackable:
 
 ```bash
-git check-ignore --no-index -v config/dot_agents/skills/other/SKILL.md config/dot_claude/skills/symlink_other \
+git check-ignore --no-index config/dot_agents/skills/other/SKILL.md config/dot_claude/skills/symlink_other \
   config/dot_agents/skills/pm/notes.md config/dot_agents/skills/pm/agents/other.yaml
 git check-ignore --no-index config/dot_agents/skills/pm/SKILL.md config/dot_agents/skills/pm/agents/openai.yaml \
   config/dot_claude/skills/symlink_pm || echo 'pm is not ignored'
