@@ -245,7 +245,12 @@ question named what that confirmation requires. Outside Rex, the human starts it
 ## Change a model
 
 Edit the First choice or Fallback cell of the tier's row: host, model ID and
-effort. `codex debug models` lists the Codex model IDs and the efforts each one
+effort. To change the eligible hosts for High or Ultra, including adding a
+fallback, update `eligibleProviders` in `config/dot_agents/bin/agent-quota.mjs`
+and the [launch rules](./child-session-models.md#select-a-provider) together
+with the row.
+
+`codex debug models` lists the Codex model IDs and the efforts each one
 supports. `claude --help` lists Claude Code's effort levels and says that
 `--model` takes a model's full name. For Claude model IDs, read
 https://code.claude.com/docs/en/model-config, which explains full model names and

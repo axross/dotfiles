@@ -93,13 +93,15 @@ ambiguous or unverified plan identifiers have unknown weight.
 Observations stay local to the login/profile. Claude uses fresh response limit
 observations from its display mod; Codex refreshes through its CLI. Missing,
 corrupt, stale (over 15 minutes), future or expired observations do not create
-an allowance. Follow the output's refresh instructions; a missing Claude
-observation needs a new response, not another display read. The command gives
-manual refresh guidance once and reminds weekly for missing weekly observations.
+an allowance. A new Claude response refreshes the observation when the session
+still matches the login. After signing in, switching accounts or a failed
+startup check, start a new interactive Claude Code session with the intended
+login and get one response. Reading the display cannot refresh the record.
+The command gives this guidance once and reminds weekly while data is missing.
 
 The selector cannot confirm availability for Claude accounts with only a
-monthly budget. The budget shown in the display
-does not establish weekly capacity. Another response cannot add a weekly
+monthly budget. The displayed budget does not establish weekly capacity.
+Another response cannot add a weekly
 window to such a plan. High and explicit Claude pins therefore require human
 input. Low and Moderate can use a confirmed Codex candidate.
 

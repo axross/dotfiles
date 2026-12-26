@@ -177,10 +177,10 @@ test('Claude Ultra weekly-only allowance excludes gateway spend observations', a
 
 test('missing Claude refresh hint appears once, then weekly while missing', async t => {
   const options = await fixture(t);
-  assert.match((await probeClaude(options)).reason, /make one Claude response/);
-  assert.doesNotMatch((await probeClaude(options)).reason, /make one Claude response/);
-  assert.doesNotMatch((await probeClaude({ ...options, now: now + 6 * 86400000 })).reason, /make one Claude response/);
-  assert.match((await probeClaude({ ...options, now: now + 7 * 86400000 })).reason, /make one Claude response/);
+  assert.match((await probeClaude(options)).reason, /new interactive Claude Code session/);
+  assert.doesNotMatch((await probeClaude(options)).reason, /new interactive Claude Code session/);
+  assert.doesNotMatch((await probeClaude({ ...options, now: now + 6 * 86400000 })).reason, /new interactive Claude Code session/);
+  assert.match((await probeClaude({ ...options, now: now + 7 * 86400000 })).reason, /new interactive Claude Code session/);
 });
 
 test('Codex explicit nonweekly period is required when no weekly window exists', async t => {
@@ -526,10 +526,10 @@ test('enterprise without weekly evidence fails closed without spending a refresh
     const result = await probeClaude({ ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, ...identity }) });
     assert.equal(result.status, 'unknown');
     assert.match(result.reason, /human input required/);
-    assert.doesNotMatch(result.reason, /make one Claude response|awaiting new response evidence/);
+    assert.doesNotMatch(result.reason, /new interactive Claude Code session|awaiting new response evidence/);
   }
   assert.deepEqual(await readdir(options.state).catch(() => []), []);
-  assert.match((await probeClaude(options)).reason, /make one Claude response/);
+  assert.match((await probeClaude(options)).reason, /new interactive Claude Code session/);
   await observeClaude(observation(options), options);
   const enterprise = { ...options, run: async () => ({ loggedIn: true, orgId: 'ORG-MARKER', email: secret, planTier: 'enterprise' }) };
   assert.equal((await probeClaude(enterprise)).status, 'usable');
@@ -545,12 +545,12 @@ test('attributable spend-only evidence suppresses refresh until a real weekly ob
     const result = await probeClaude({ ...options, now: time });
     assert.equal(result.status, 'unknown');
     assert.match(result.reason, /human input required/);
-    assert.doesNotMatch(result.reason, /make one Claude response|awaiting new response evidence/);
+    assert.doesNotMatch(result.reason, /new interactive Claude Code session|awaiting new response evidence/);
   }
   assert.equal((await readdir(options.state)).some(file => file.startsWith('claude-notice-')), false);
   assert.equal(await observeClaude(observation(options, { observedAt: now + 1 }), { ...options, now: now + 1 }), true);
   assert.equal((await probeClaude({ ...options, now: now + 1 })).status, 'usable');
-  assert.match((await probeClaude({ ...options, now: now + FRESH_MS + 2 })).reason, /make one Claude response/);
+  assert.match((await probeClaude({ ...options, now: now + FRESH_MS + 2 })).reason, /new interactive Claude Code session/);
 });
 
 test('Claude response recorded during the auth probe is fresh when its cache is read', async t => {

@@ -560,6 +560,10 @@ This compares two local login snapshots. It cannot attest which credential
 served the response or detect a switch away and back between snapshots.
 A gateway's spending estimate cannot establish a weekly allowance.
 
+After a failed startup check or a login change, start a new interactive
+Claude Code session with the intended login and get one response. Clearing,
+resuming or forking a conversation also repeats the login check.
+
 Startup, resume, display reads, initial measurements and failed requests without
 a response cannot refresh this record. A later response can refresh unchanged
 limits so stale data can recover. A missing login, Node or command, and a

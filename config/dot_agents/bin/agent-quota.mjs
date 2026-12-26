@@ -326,7 +326,7 @@ async function claudeUnknown({ profile, oauth, state, now, refreshable = true },
   } catch {
     // a failed reminder cannot establish allowance.
   }
-  return unknown('claude', remind ? `${reason}; make one Claude response to refresh the local observation` : `${reason}; awaiting new response evidence`);
+  return unknown('claude', remind ? `${reason}; start a new interactive Claude Code session with the intended login and get one response to refresh the local observation` : `${reason}; awaiting new response evidence`);
 }
 
 export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
