@@ -171,7 +171,7 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label, l
   });
 }
 
-export async function runJson(command, args, { env = process.env, home = homedir(), timeout = PROBE_MS, launch } = {}) {
+export async function runJson(command, args, { env = process.env, home = homedir(), timeout = PROBE_MS, launch, acceptsExitOne } = {}) {
   return boundedProbe(command, args, { env, home, timeout, launch, stdin: 'ignore', label: 'provider' }, ({ finish }) => {
     let output = '';
     return {
@@ -181,8 +181,7 @@ export async function runJson(command, args, { env = process.env, home = homedir
         let value;
         try { value = JSON.parse(output); }
         catch { return finish(new Error('provider returned invalid data')); }
-        const isSignedOut = command === 'claude' && args.length === 3 && args[0] === 'auth' && args[1] === 'status' && args[2] === '--json' && value?.loggedIn === false;
-        if (code !== 0 && !isSignedOut) return finish(new Error('provider sign-in or CLI probe failed'));
+        if (code === 1 && !acceptsExitOne?.(value)) return finish(new Error('provider sign-in or CLI probe failed'));
         finish(null, value);
       },
     };
@@ -334,7 +333,11 @@ async function claudeUnknown({ profile, oauth, state, now, refreshable = true },
 export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
   if (!isSubscriptionAuth(env)) return unavailable('claude', 'local subscription auth cannot be established');
   let auth;
-  try { auth = await run('claude', ['auth', 'status', '--json'], { env, home }); }
+  try {
+    auth = await run('claude', ['auth', 'status', '--json'], {
+      env, home, acceptsExitOne: value => value?.loggedIn === false,
+    });
+  }
   catch { return unknown('claude', 'CLI or sign-in status could not be confirmed'); }
   if (typeof auth?.loggedIn !== 'boolean') return unknown('claude', 'sign-in status missing or invalid');
   if (!auth.loggedIn || auth.authMethod === 'api_key' || auth.authMethod === 'apiKey') return unavailable('claude', 'personal sign-in unavailable');

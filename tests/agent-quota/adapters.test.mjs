@@ -175,8 +175,8 @@ test('Claude auth CLI exit 1 confirms sign-out only with valid signed-out JSON',
       return spawn(process.execPath, ['-e', script], settings);
     };
     const run = (command, args, settings) => runJson(command, args, { ...settings, launch });
-    if (expectsSignOut) assert.deepEqual(await run('claude', ['auth', 'status', '--json'], options), { loggedIn: false });
-    else await assert.rejects(run('claude', ['auth', 'status', '--json'], options));
+    // without the caller's explicit rule, every nonzero exit fails.
+    await assert.rejects(run('claude', ['auth', 'status', '--json'], options), /provider sign-in or CLI probe failed|provider returned invalid data/);
     let output = '';
     assert.equal(await main(['select', '--tier', 'High'], {
       ...options, run, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; },

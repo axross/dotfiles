@@ -85,10 +85,14 @@ reset-time scoring or the Low and Moderate tolerance:
 | Claude confirmed unavailable or excluded after a verified failed start | Choose confirmed usable Codex; otherwise ask. |
 
 Compare the unrounded weekly percentages directly. At 4% Claude and 6% Codex,
-choose Codex; at 5% and 6%, 4% and 4%, or 4% and 3%, choose Claude. A timed-out
-probe, malformed response or missing sign-in flag leaves Claude unknown. A
-confirmed sign-out or exhausted applicable limit makes it unavailable. A
-nonzero probe exit confirms sign-out only when its valid response does so.
+choose Codex. At 5% and 6%, 4% and 4%, or 4% and 3%, choose Claude.
+
+If the Claude probe cannot run, including when its CLI is missing, availability
+remains unknown. Timeouts, malformed responses and missing sign-in flags also
+leave it unknown. Exit 1 confirms sign-out only with a valid signed-out response.
+A confirmed sign-out, an exhausted applicable limit, API-key authentication
+or environment overrides for credentials or providers make the personal
+subscription unavailable.
 
 For Low and Moderate the selector follows these rules:
 
@@ -144,8 +148,8 @@ confirmation question are retired. Choose a current tier, then follow
 
 ## Fall back
 
-- For a confirmed unavailable provider, such as a missing CLI, a missing or
-  inaccessible model, a sign-in failure or a usage limit, try the other
+- When a launch confirms a missing CLI, a missing or inaccessible model,
+  a sign-in failure or a usage limit, try the other
   eligible, untried provider once. This applies in both directions: Claude Code
   to Codex and Codex to Claude Code, regardless of the row's column order.
   Record attempted providers and say which failed and why. A wish for another
