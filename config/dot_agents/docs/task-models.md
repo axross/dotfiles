@@ -48,10 +48,9 @@ choices for the assigned scope, the remaining work can be Moderate.
 - A host, model or effort the human names takes precedence over the table.
 - Unless Low applies, start at Moderate. Doubt, file count, work volume, time
   and importance alone do not raise the tier.
-- High requires at least one concrete reason that affects how you do the work.
-  - A choice has materially different outcomes.
-  - An interaction changes the approach.
-  - A diagnosis needs a new way to distinguish plausible causes.
+- Name the concrete reason for High. A choice with materially different
+  outcomes or an interaction that changes the approach is enough. Diagnosis
+  also qualifies when it needs a new way to distinguish plausible causes.
 - Ask for a missing target answer. Clarification alone is not a High reason.
   Reassess when a check fails to decide or reveals a design problem.
 - Follow [GitHub issues](./github-issues.md#while-working) when planning
@@ -252,6 +251,11 @@ effort. To change the eligible hosts for a tier, update `eligibleProviders` in
 the source of `~/.agents/bin/agent-quota.mjs`
 and the [launch rules](./child-session-models.md#select-a-provider) together
 with the row.
+
+Swapping the High cells leaves the automatic preference for Claude unchanged.
+To change that preference or the weekly exception, update `choose()` and
+`HIGH_CLAUDE_WEEKLY_MINIMUM` as needed in the same source. Keep the High
+row, the launch guide's decision table and the selector tests in sync.
 
 `codex debug models` lists the Codex model IDs and the efforts each one
 supports. `claude --help` lists Claude Code's effort levels and says that
