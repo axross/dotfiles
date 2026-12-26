@@ -30,7 +30,8 @@ const NOT_RUN = [
   /\bincomplete\b.{0,40}\bcould not read the changed files\b/i,
   /\bincomplete\b.{0,40}\bno findings were produced\b/i,
 ]
-const CODEX_NOT_RUN = [/\bcodex usage limits?\b/i, /^to use codex here\b/i, /^codex review: something went wrong\b/i]
+// each opens the notice, because a result may name the same thing in its text.
+const CODEX_NOT_RUN = [/^you have reached your codex usage limits?\b/i, /^to use codex here\b/i, /^codex review: something went wrong\b/i]
 const PARTIAL = [
   /\breview (?:is )?incomplete\b/i,
   /\bincomplete (?:review|assessment|round)\b|\(incomplete\)|\b(?:round|review) is (?:partly )?incomplete\b/i,

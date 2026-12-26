@@ -552,6 +552,8 @@ describe('review rounds', () => {
       ['github-actions', 'A preview build is ready.', 'other'],
       ['chatgpt-codex-connector', '## Review result\n\nNo findings.', 'round'],
       ['chatgpt-codex-connector', 'Codex Review: Something went wrong. Try again later.', 'failed'],
+      ['chatgpt-codex-connector', 'You have reached your Codex usage limits. never', 'failed'],
+      ['chatgpt-codex-connector', "Codex Review: Didn't find any major issues. The Codex usage limit is shown correctly.", 'round'],
       ['chatgpt-codex-connector', '### Summary\n\n* Corrected a link.', 'unrecognized'],
       ['axross', SAYS.claudeClean, 'other'],
     ]

@@ -199,7 +199,8 @@ Each event comes from these source events and adds these fields:
 A record from the mod, the usage hook or the issue job carries only the fields
 listed for it and the envelope's
 `schema_version`, `event`, `agent`, `machine` and `source_event`, with no
-`agent_version` or `duration_ms`. `task.session` has no `thread_id`, `event_id`
+`agent_version` or `duration_ms`. [Work records](#work-records), which the issue
+job also sends, have no `agent` either. `task.session` has no `thread_id`, `event_id`
 or `repository`, and its `machine` is `axmb`, the machine that sends it, not the
 session's.
 
@@ -227,7 +228,7 @@ reads as `name#8`, and one of another account is left out. The first 20.
 | `started` | `1` when the issue has or had an Agent Session ID, or a linked merged pull request, else `0` |
 | `session_count` | the different Agent Session ID values that the issue has had |
 | `unmeasured_sessions` | those of them that are no `claude-code` or `codex` session on `axmb` or `axpc`, so that no usage can exist for them |
-| `issue_type` | the Issue Type: `Task`, `Bug`, `Feature` or `Epic`. Left out without one; Alloy also drops a type that is not one of these |
+| `issue_type` | the Issue Type: `Task`, `Bug` or `Feature`, as an Epic gets no record. Left out without one; Alloy also drops a type that is not one of these |
 | `complexity_first`, `complexity` | the first and the current Complexity, left out of an issue that has none |
 | `rated_at` | when the first Complexity was set |
 | `rule_version` | the [version of the rating rules](#rule-versions) |
@@ -1501,8 +1502,8 @@ says.
   See the [Windows skill record](https://github.com/axross/dotfiles/issues/170#issuecomment-8050929052).
 - The issue job under `launchd` found its `gh` login and recorded new issue
   and session pairs. See the [issue job record](https://github.com/axross/dotfiles/issues/145#issuecomment-8019684797).
-- The guide's queries ran against real records at their stated starting ranges
-  and fixed lookbacks. Independent calculations matched the attribution buckets
+- The guide's queries, except those under [Work of each issue](#work-of-each-issue),
+  ran against real records at their stated starting ranges and fixed lookbacks. Independent calculations matched the attribution buckets
   and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
 - The CI review sent the records of a real round on 2026-12-24, and the
   maintainer found CI records of this repository in Grafana Cloud. See the

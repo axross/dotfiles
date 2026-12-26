@@ -380,7 +380,7 @@
   (list "task_repository" $repository $isIssue)
   (list "task_repository" $repository $isExcluded)
   (list "issue_state" `^(?:completed|open)$` $isIssue)
-  (list "issue_type" `^(?:Task|Bug|Feature|Epic)$` $isIssue)
+  (list "issue_type" `^(?:Task|Bug|Feature)$` $isIssue)
   (list "complexity" `^(?:Low|Moderate|High|Ultra)$` $isIssue)
   (list "complexity_first" `^(?:Low|Moderate|High|Ultra)$` $isIssue)
   (list "completion_month" `^[0-9]{4}-[0-9]{2}$` $isIssue)

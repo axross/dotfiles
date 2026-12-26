@@ -83,7 +83,7 @@ VALUES = {
     "complexity": {"Low", "Moderate", "High", "Ultra"},
     "complexity_first": {"Low", "Moderate", "High", "Ultra"},
     "issue_state": {"completed", "open"},
-    "issue_type": {"Task", "Bug", "Feature", "Epic"},
+    "issue_type": {"Task", "Bug", "Feature"},
     "exclusion_reason": {"shared", "unlinked"},
     "task_machine": {"axmb", "axpc"},
     "error_scope": {"request", "attempt"},
