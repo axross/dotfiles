@@ -246,7 +246,7 @@ question named what that confirmation requires. Outside Rex, the human starts it
 
 Edit the First choice or Fallback cell of the tier's row: host, model ID and
 effort. To change the eligible hosts for High or Ultra, including adding a
-fallback, update `eligibleProviders` in `config/dot_agents/bin/agent-quota.mjs`
+fallback, update `eligibleProviders` in the source of `~/.agents/bin/agent-quota.mjs`
 and the [launch rules](./child-session-models.md#select-a-provider) together
 with the row.
 

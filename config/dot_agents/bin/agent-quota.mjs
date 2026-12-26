@@ -354,11 +354,11 @@ export async function probeClaude({ env = process.env, home = homedir(), now: fi
     (limit.kind === 'sonnet' && model?.includes('sonnet')) || (limit.kind === 'opus' && model?.includes('opus')));
   if (applicable.some(limit => limit.percentUsed >= 100)) return unavailable('claude', 'applicable usage limit exhausted');
   const weekly = applicable.find(limit => limit.kind === 'weekly');
-  const ultra = ['ultra', 'max_20x'].includes(auth.planTier);
-  if (!weekly || (!ultra && !applicable.some(limit => limit.kind === 'session'))) {
+  const [plan, weight] = planInfo('claude', auth.planTier);
+  if (!weekly || (plan !== 'Ultra' && !applicable.some(limit => limit.kind === 'session'))) {
     return claudeUnknown(context, 'applicable short or weekly budget missing');
   }
-  return { provider: 'claude', status: 'usable', plan: planInfo('claude', auth.planTier)[0], weight: planWeight('claude', auth.planTier), weekly: true,
+  return { provider: 'claude', status: 'usable', plan, weight, weekly: true,
     remaining: 100 - weekly.percentUsed, resetsAt: weekly.resetsAt,
     validUntil: Math.min(observation.observedAt + FRESH_MS + 1, ...applicable.map(limit => limit.resetsAt)),
     reason: 'fresh applicable limits' };

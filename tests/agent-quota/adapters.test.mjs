@@ -164,6 +164,17 @@ test('main prints provider details/reason without identifiers and reads model on
   assert.ok(!output.includes(model));
 });
 
+test('Claude plan aliases use the same case normalization for capacity and weekly-only eligibility', async t => {
+  const options = await fixture(t);
+  await observeClaude(observation(options, { limits: [observation(options).limits[1]] }), options);
+  const auth = await options.run();
+  for (const planTier of ['Max_20x', 'ULTRA']) {
+    const result = await probeClaude({ ...options, run: async () => ({ ...auth, planTier }) });
+    assert.deepEqual([result.status, result.plan, result.weight], ['usable', 'Ultra', 10]);
+  }
+  assert.equal((await probeClaude({ ...options, run: async () => ({ ...auth, planTier: 'Max_5x' }) })).status, 'unknown');
+});
+
 test('Claude Ultra weekly-only allowance excludes gateway spend observations', async t => {
   const options = await fixture(t);
   await observeClaude(observation(options, { limits: [observation(options).limits[1]] }), options);

@@ -108,7 +108,7 @@ the monthly USD price divided by 20 estimate. The plan mappings are:
 
 | Provider | Recognized plan | Capacity units and basis |
 | --- | --- | --- |
-| Claude Code | Pro, Max, Ultra | 1, 5, 10, using the published weekly ratios in [Anthropic's Ultra announcement](https://claude.com/changelog/ultra-plan). The legacy `max_20x` identifier maps to Ultra. |
+| Claude Code | Pro, Max, Ultra | 1, 5, 10, using the published weekly ratios in [Anthropic's Ultra announcement](https://claude.com/changelog/ultra-plan). The legacy identifiers `max_5x` and `max_20x` map to Max and Ultra respectively. |
 | Codex | ChatGPT Plus; Pro 100, 200, 500 | 1; 5, 10, 25, estimated from monthly USD 20; 100, 200, 500 in [OpenAI's Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers) and [pricing](https://chatgpt.com/pricing/). On 2026-12-25, `codex-cli 0.180.0` on `axmb` reported `pro` for Pro 200. |
 
 Recognized account-plan changes update weights without manual configuration.
