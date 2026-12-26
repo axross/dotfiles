@@ -107,10 +107,10 @@ started them.
   request or for a separate task, under the rules above. A problem found during a
   task starts no session by itself: tell the human. A subagent starts none, and a
   role's own prohibition prevails.
-- The started session uses the tier's row as it stands, on either agent, and
-  [selects its provider](./child-session-models.md#select-a-provider) before
-  either kind of launch. It works in its own worktree when the task is in a git
-  repository.
+- Before either kind of launch, the starting session
+  [selects a provider](./child-session-models.md#select-a-provider) from the
+  tier's row. The started session works in its own worktree when the task
+  is in a git repository.
 - When the task builds on work that is not merged, the starting session commits
   nothing for it, creates the worktree from that work's branch and names the
   branch in the brief. When that work is uncommitted or the base is unclear, ask

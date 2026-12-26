@@ -47,6 +47,12 @@ directory is on `PATH`. To run Node directly, use the command for your shell.
 On Windows use the managed executables. If a path is missing, stop and check
 the installation. Never substitute a program in the project directory.
 
+A Codex parent running in a workspace sandbox requests escalated execution
+for the selector on the first call and each retry. It needs network access
+for the provider CLI and write access to per-user state outside the workspace.
+If the host refuses, stop and ask the human. A restricted probe can make one
+provider appear unavailable.
+
 Tier names are case-insensitive. Read the provider and reason, plan basis,
 remaining percentage and reset time from the output. Then read the selected
 provider's model and effort from the [tier row](./task-models.md#tiers).
@@ -89,7 +95,14 @@ observations from its display mod; Codex refreshes through its CLI. Missing,
 corrupt, stale (over 15 minutes), future or expired observations do not create
 an allowance. Follow the output's refresh instructions; a missing Claude
 observation needs a new response, not another display read. The command gives
-manual refresh guidance once and reminds weekly while data stays missing.
+manual refresh guidance once and reminds weekly for missing weekly observations.
+
+Claude accounts with only a monthly budget, such as the one observed on
+`pbmb`, cannot confirm availability through this selector. The display budget
+does not establish weekly capacity. Another response cannot add a weekly
+window to such a plan. High and explicit Claude pins therefore require human
+input. Low and Moderate can use a confirmed Codex candidate.
+
 Reconsider selection on fresh evidence. Codex also needs explicit ordinary
 usage permission; credits, a reset or a sparse update never clear a spend
 block. Only explicit clearance for the same account and applicable bucket can
