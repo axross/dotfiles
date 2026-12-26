@@ -58,6 +58,21 @@ Then reproduce in the order that narrows the failure fastest:
 With a fresh scratch home, the first `diff` and the dry run report every file as
 new. That is correct and is the baseline, not a finding.
 
+## Recover an interrupted quota check
+
+If a provider stays unavailable after fresh observations, check for a lock
+left by an interrupted `agent-quota` process. Local state lives in
+`$XDG_STATE_HOME/agent-quota` when set, otherwise in
+`~/.local/state/agent-quota` on macOS or `%LOCALAPPDATA%\agent-quota` on
+Windows. Keep the JSON files, which can include an active spending block.
+
+Stop new launches and Claude observations first. Confirm that no process
+using this state is running and that no other session can start one during
+recovery. If either check is uncertain, leave the lock alone. Remove only
+the empty, abandoned `.lock` directory with a nonrecursive directory removal.
+Resume observations and retry [provider selection](../../../config/dot_agents/docs/child-session-models.md#select-a-provider).
+A missing observation still requires a fresh response.
+
 ## Debug the Codex modifier
 
 Use synthetic TOML in `$check_home/.codex/config.toml`, never a real Codex
@@ -184,7 +199,7 @@ for `axpc`) printed them in this order:
 
 - `axmb`: `.codex/hooks/report-repository.ps1`, `.config/alloy/agent-usage.ps1`, `.config/alloy/report-usage.cmd`, `Documents`, `configuration.winget`.
 - `pbmb`: `.claude/mods/agent-usage`, `.codex/hooks`, `.config/alloy`, `Documents`, `configuration.winget`.
-- `axpc`: `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library`, `Repositories`.
+- `axpc`: `.agents/docs/mobile-devices.md`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.local/bin/agent-quota`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library`, `Repositories`.
 
 A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
