@@ -81,11 +81,34 @@ test('Claude identity, profile and applicable model limits cannot cross-contamin
   assert.equal((await probeClaude({ ...options, run: async () => ({ loggedIn: false }) })).status, 'unavailable');
 });
 
-test('High asks on Claude authentication uncertainty and uses Codex only on confirmed unavailability', async t => {
+async function highFixture(t) {
   const options = await fixture(t);
-  await observeClaude(observation(options), options);
   await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
   await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| High | judgment | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |\n');
+  return options;
+}
+
+test('a reset before the High probe preserves live denials but never confirms allowance', async t => {
+  for (const weeklyUsage of [100, 40]) {
+    const options = await highFixture(t);
+    assert.ok(await observeClaude(observation(options, { limits: [
+      { kind: 'five_hour', percentUsed: 100, resetsAt: now + 1000 },
+      { kind: 'seven_day', percentUsed: weeklyUsage, resetsAt: now + 2000 },
+    ] }), options));
+    let output = '';
+    const result = await main(['select', '--tier', 'High'], {
+      ...options, now: now + 1000, exchange: async () => ({ account, limits: limits() }),
+      output: text => { output += text; },
+    });
+    assert.equal(result, weeklyUsage === 100 ? 0 : 2);
+    assert.match(output, weeklyUsage === 100 ? /Selected: codex/ : /Human input required/);
+    assert.equal((await probeClaude({ ...options, now: now + 2000 })).status, 'unknown');
+  }
+});
+
+test('High asks on Claude authentication uncertainty and uses Codex only on confirmed unavailability', async t => {
+  const options = await highFixture(t);
+  await observeClaude(observation(options), options);
   for (const [run, expected] of [
     [async () => { throw new Error('provider probe timed out'); }, 'unknown'],
     [async () => { throw new Error('provider returned invalid data'); }, 'unknown'],
@@ -122,9 +145,7 @@ test('invalid command lines show only the supported tiers and no supplied values
 
 test('High asks if the last exhausted Claude window resets or its evidence expires during selection', async t => {
   for (const [reset, elapsed, expectsAsk] of [[2000, 1000, false], [2000, 2000, true], [3600000, FRESH_MS + 1, true]]) {
-    const options = await fixture(t);
-    await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
-    await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| High | judgment | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |');
+    const options = await highFixture(t);
     await observeClaude(observation(options, { limits: [
       { kind: 'five_hour', percentUsed: 100, resetsAt: now + 1000 },
       { kind: 'seven_day', percentUsed: 100, resetsAt: now + reset },
@@ -142,12 +163,10 @@ test('High asks if the last exhausted Claude window resets or its evidence expir
 });
 
 test('Claude auth CLI exit 1 confirms sign-out only with valid signed-out JSON', async t => {
-  const options = await fixture(t);
+  const options = await highFixture(t);
   const shim = managedExecutable('claude', options);
   await mkdir(dirname(shim), { recursive: true });
   await writeFile(shim, '', { mode: 0o755 });
-  await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
-  await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| High | judgment | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |\n');
   for (const [payload, exitCode, expectsSignOut] of [['{"loggedIn":false}', 1, true], ['{malformed', 1, false], ['{"loggedIn":true}', 1, false], ['{"loggedIn":false}', 2, false]]) {
     const launch = (executable, args, settings) => {
       assert.equal(executable, shim);

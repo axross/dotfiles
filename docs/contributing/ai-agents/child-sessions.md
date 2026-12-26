@@ -85,11 +85,9 @@ four-tier decisions below, including the separate launch confirmation and
 the restriction to one provider for High. The Claude Ultra subscription
 keeps its capacity weight.
 
-For a new High session, the maintainer prefers Claude. With both providers
-usable and no pin, Codex takes over only if Claude has less than 5% of its
-weekly allowance left and Codex has a higher weekly percentage left.
-Applying the ordinary weighted score here could
-switch providers even with plenty of Claude capacity. An inconclusive sign-in
+For a new High session, the maintainer prefers Claude. The low-balance
+exception conserves the last of Claude's weekly allowance. Applying the ordinary
+weighted score here could switch providers even with plenty of Claude capacity. An inconclusive sign-in
 check could also force a switch by mistake, so it requires a human decision.
 The [launch guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
 owns the boundary cases, explicit choices and recovery.

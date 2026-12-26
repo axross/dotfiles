@@ -23,7 +23,7 @@ release steps.
 | Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
 High includes work formerly rated Ultra. Ultra is historical, not a new task or
-launch tier. The change preserves the Claude Ultra subscription or historical
+launch tier. The change preserves the Claude Ultra subscription and historical
 telemetry. Codex's effort named `ultra` is separate from a complexity tier.
 
 For a new child or independent session, follow
@@ -48,15 +48,14 @@ choices for the assigned scope, the remaining work can be Moderate.
 - A host, model or effort the human names takes precedence over the table.
 - Unless Low applies, start at Moderate. Doubt, file count, work volume, time
   and importance alone do not raise the tier.
-- Raise to High only when you can name one of these reasons.
+- High requires a concrete reason that affects how you do the work.
   - A choice has materially different outcomes.
   - An interaction changes the approach.
   - A diagnosis needs a new way to distinguish plausible causes.
 - Ask for a missing target answer. Clarification alone is not a High reason.
   Reassess when a check fails to decide or reveals a design problem.
-- Correct a mistaken rating in either direction when planning reveals the
-  error. Finishing the hard part alone does not lower the issue's rating.
-  [GitHub issues](./github-issues.md#rate-complexity) owns when to write it.
+- Follow [GitHub issues](./github-issues.md#while-working) when planning
+  reveals an incorrect issue rating.
 
 ### Worked examples
 

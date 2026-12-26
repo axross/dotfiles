@@ -348,19 +348,21 @@ export async function probeClaude({ env = process.env, home = homedir(), now: fi
   const enterprise = auth.planTier === 'enterprise' || auth.subscriptionType === 'enterprise';
   const refreshable = hasWeeklyEvidence || (!enterprise && observation?.unsupportedNonweekly !== true);
   const context = { profile, oauth, state, now, refreshable };
-  const limits = claudeLimits(observation?.limits, now);
+  // A reset cannot cancel a separate, still-active denial or establish allowance.
+  const limits = isFresh(observation?.observedAt, now) && claudeLimits(observation.limits, observation.observedAt);
   if (observation?.version !== 1 || typeof observation.unknown !== 'boolean' || observation.unknown || observation.unsupportedNonweekly === true ||
-      (observation.unsupportedNonweekly !== undefined && typeof observation.unsupportedNonweekly !== 'boolean') || !isFresh(observation.observedAt, now) || !limits) {
+      (observation.unsupportedNonweekly !== undefined && typeof observation.unsupportedNonweekly !== 'boolean') || !limits) {
     return claudeUnknown(context, 'fresh valid limits missing');
   }
   const applicable = limits.filter(limit => ['session', 'weekly'].includes(limit.kind) ||
     (limit.kind === 'sonnet' && model?.includes('sonnet')) || (limit.kind === 'opus' && model?.includes('opus')));
   const freshUntil = observation.observedAt + FRESH_MS + 1;
-  const exhausted = applicable.filter(limit => limit.percentUsed >= 100);
+  const exhausted = applicable.filter(limit => limit.percentUsed >= 100 && limit.resetsAt > now);
   if (exhausted.length) return {
     ...unavailable('claude', 'applicable usage limit exhausted'),
     validUntil: Math.min(freshUntil, Math.max(...exhausted.map(limit => limit.resetsAt))),
   };
+  if (limits.some(limit => limit.resetsAt <= now)) return claudeUnknown(context, 'fresh valid limits missing');
   const weekly = applicable.find(limit => limit.kind === 'weekly');
   const [plan, weight] = planInfo('claude', auth.planTier);
   if (!weekly || (plan !== 'Ultra' && !applicable.some(limit => limit.kind === 'session'))) {
