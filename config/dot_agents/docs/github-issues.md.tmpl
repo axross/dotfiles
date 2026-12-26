@@ -68,10 +68,10 @@ query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){
 }}'
 ```
 
-Choose from the descriptions of the types, fields and options. They define each
-value, and this guide says only when to write one. A field added later follows
-the same rules. Choose only an enabled type. A field's `fullDatabaseId` is the
-`FIELD_ID` that the commands below take.
+Choose from the descriptions of the types, fields and options. For Complexity,
+see [Rate Complexity](#rate-complexity) for the rollout exception.
+A field added later follows the same rules. Choose only an enabled type. A
+field's `fullDatabaseId` is the `FIELD_ID` that the commands below take.
 
 Read an issue's type, field values and Project item count:
 
@@ -127,8 +127,8 @@ because a wrong repository, number or ID can answer the same.
 1. Read the definitions.
 2. Choose the Issue Type, and each single-select value as its description says,
    including leaving the field empty. Plan and Implementation stay empty before
-   the work starts. [Rate Complexity](#rate-complexity) now, because an open
-   Ultra condition or a High fallback goes into the body.
+   the work starts. [Rate Complexity](#rate-complexity) now, using the facts
+   known for the whole issue.
 3. Give an Epic no Complexity and no Implementation, now or later. It uses Plan,
    for planning its breakdown.
 4. Create the issue with `--type`.
@@ -242,17 +242,23 @@ human the command they run: `gh auth refresh -h github.com -s project`.
 - A revised plan or a new finding returns the field concerned to In Progress.
 - Keep the values while waiting for a reply. When giving the work up, clear
   whichever field is In Progress.
-- Correct Complexity when planning shows it was wrong.
+- Correct Complexity in either direction when planning shows it was wrong.
+  Finishing the hard part alone does not lower the issue's rating.
 - An Epic uses Plan only.
 
 ## Rate Complexity
 
-The Complexity field's descriptions define its levels. An Epic gets none.
+Use the three tiers in [Task models](./task-models.md#choose-a-tier), including
+its [worked examples](./task-models.md#worked-examples). An Epic gets none.
 
-- The [Ultra conditions](./task-models.md#ultra-conditions) also judge
-  an issue's Ultra rating. Rating an issue needs no launch confirmation.
-- For High work, when you cannot tell whether two conditions hold, set Ultra
-  and name the open condition: in the issue body when creating the issue, or by
-  telling the human when rating it later.
-- For High work whose Ultra conditions you cannot read because that file is
-  unavailable, set High and give the reason the same way.
+- Rate the whole issue, including its hardest part, from the scope and facts
+  known when rating it. Rate each assignment separately: a parent can choose
+  its tier before an issue exists, and a diagnosed fix can be a Moderate
+  assignment within a High issue.
+- Preserve historical Ultra values during rollout. Never assign Ultra as a new rating.
+- Updated machines use these criteria even while GitHub retains its former
+  four-tier descriptions or higher-tier tie-break. Still read the available
+  options. If the selected tier has no matching option, report the missing
+  match and continue without substituting a different tier. If the task guide
+  is unavailable, report that gap rather than inventing a rating. Other fields
+  continue to use their GitHub descriptions.

@@ -18,14 +18,13 @@ release steps.
 
 | Complexity | Task | First choice | Fallback |
 | --- | --- | --- | --- |
-| Ultra | High work that also meets two or more of the [Ultra conditions](#ultra-conditions). **Ask the human before every launch.** | Codex, `gpt-6.3-astra`, `medium` | None: ask the human |
-| High | Work with design decisions, several interacting parts or an unclear cause. | Claude Code, `claude-opus-5-6`, `medium` | None: ask the human |
+| High | Work with a [concrete reason for High](#choose-a-tier). | Claude Code, `claude-opus-5-6`, `medium` | Codex, `gpt-6.3-astra`, `medium` |
 | Moderate | Work of several steps whose approach is clear. | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |
 | Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
-Ultra names a tier and sets no effort: Codex also has an effort called `ultra`,
-and an Ultra task runs at the effort in the row's cell unless the human names
-another.
+High includes work formerly rated Ultra. Ultra is historical, not a new task or
+launch tier. The change preserves the Claude Ultra subscription and historical
+telemetry. Codex's effort named `ultra` is separate from a complexity tier.
 
 For a new child or independent session, follow
 [Select a provider](./child-session-models.md#select-a-provider) before launch,
@@ -35,35 +34,41 @@ sessions or subagents.
 
 ## Ultra conditions
 
-Judge these before the work starts, by writing down what the second column asks
-for. Work volume, file count, running time and importance do not count.
-
-| Condition | What you write down |
-| --- | --- |
-| Circular dependencies | Three or more decisions, and which one forces which other to be redone. They form a loop, so none can be settled first. |
-| Known methods fall short | The closest known method, and the stated requirement it cannot meet. |
-| Errors surface late | The first check that could show the central decision is wrong, and the two or more parts that must be finished before it can run. |
-
-One example qualifies: a sync protocol whose consistency, latency, permission and
-undo decisions force each other, where established methods miss a stated
-requirement. Two do not: a mechanical migration of 200 files, and an
-authentication design that a known scheme satisfies and that a prototype can test
-early, which meets one condition at most.
-
-These conditions also judge whether a GitHub issue is rated Ultra. Rating an
-issue launches nothing and needs no
-[launch confirmation](./child-session-models.md#confirm-an-ultra-launch);
-[GitHub issues](./github-issues.md#rate-complexity) says what to write.
+This heading remains for earlier links. The former conditions no longer select
+a tier or require a launch question. A sync protocol whose consistency,
+latency, permission and undo choices force each other is now High: those
+interactions change the approach. If an established procedure settles those
+choices for the assigned scope, the remaining work can be Moderate.
 
 ## Choose a tier
 
 - MUST judge the tier before the work starts.
-- A task with several parts takes the highest tier among them.
+- Rate the assignment's scope and facts at that time. A task with several parts
+  takes the highest tier among them; an issue covers its whole scope.
 - A host, model or effort the human names takes precedence over the table.
-- A task between Low, Moderate and High takes the higher tier.
-- A High task that meets fewer than two Ultra conditions is High.
-- When you cannot tell whether a High task meets two conditions, propose Ultra.
-  The question names the undecided condition and the missing fact.
+- Unless Low applies, start at Moderate. Doubt, file count, work volume, time
+  and importance alone do not raise the tier.
+- Name the concrete reason for High. A choice with materially different
+  outcomes or an interaction that changes the approach is enough. Diagnosis
+  also qualifies when it needs a new way to distinguish plausible causes.
+- Ask for a missing target answer. Clarification alone is not a High reason.
+  Reassess when a check fails to decide or reveals a design problem.
+- Follow [GitHub issues](./github-issues.md#while-working) when planning
+  reveals an incorrect issue rating.
+
+### Worked examples
+
+Each rating uses only the facts available for that scope at that time:
+
+| Scope and known facts | Rating | Fact that changes the rating |
+| --- | --- | --- |
+| Before creating an issue, a parent assigns a multi-step migration covered by one procedure. | Moderate | High if a compatibility interaction forces a different approach; the later issue rates its whole job. |
+| The target machine is missing from the request. | Moderate; ask which machine | High if the answer exposes a choice with materially different outcomes; the missing answer itself does not. |
+| One established procedure updates 200 files. | Moderate | High if a dependency between changes makes that procedure insufficient. |
+| A hypothesis has one decisive check, or several possible causes have known tests and prescribed responses. | Moderate | High if the tests fail to distinguish the causes and a new diagnostic method is needed. |
+| A High issue required a new diagnostic method; diagnosis is complete and a smaller assignment implements the prescribed fix. | Moderate assignment; High issue | Correct the issue to Moderate only if the original High reason was mistaken, not because the hard part is finished. |
+| Planning a Moderate issue reveals incompatible choices that change the result. | Correct issue to High | Keep Moderate if clarification or an established test settles the approach without such a choice. |
+| Planning a High issue shows that the supposed interaction is fully covered by one procedure. | Correct issue to Moderate | Keep High if a material interaction remains; record missing evidence as unknown. |
 
 ## Where a task runs
 
@@ -115,10 +120,9 @@ started them.
   nothing for it, creates the worktree from that work's branch and names the
   branch in the brief. When that work is uncommitted or the base is unclear, ask
   the human before launching.
-- Announce every launch in one line with its kind, tier, model and reason. No
-  launch waits for an answer except an
-  [Ultra one](./child-session-models.md#confirm-an-ultra-launch), a
-  [proposal to start over](#start-over) and the cases where these rules or
+- Announce every launch in one line with its kind, tier, model and reason. A
+  launch waits for an answer for a [proposal to start over](#start-over) and
+  the cases where these rules or
   [Rex child sessions](./rex.md) say to ask the human.
 - Outside Rex, for a task in another repository, or where the launch steps cannot
   create a worktree, ask the human.
@@ -130,8 +134,8 @@ started them.
 - A part stands alone as a task when it has a result and either a dialogue with
   the human or a delivery of its own. Phases of one task do not.
 - Parts that would edit the same files can be split but do not run in parallel.
-- Splitting needs no confirmation before the launches. An Ultra launch is still
-  [confirmed](./child-session-models.md#confirm-an-ultra-launch).
+- Splitting needs no confirmation before the launches; the other launch rules
+  still apply.
 
 The session that splits a request coordinates it. It:
 
@@ -163,7 +167,7 @@ The session that splits a request coordinates it. It:
   as Fallback. A suffix such as `[1m]` on its ID makes no difference.
 - Otherwise it is too weak when its row is lower than the task's tier, and more
   than the task needs when its row is higher. From the lowest: Low, Moderate,
-  High, Ultra.
+  High.
 - A model in no row, or one you cannot tell, counts as suiting: make no proposal
   and say so in one line.
 
@@ -214,9 +218,7 @@ Do not propose:
 
 In Rex, a yes lets the session start the new session itself, under
 [Where a task runs](#where-a-task-runs): as an independent session or, from a
-child, as its own child. The yes counts as the
-[Ultra confirmation](./child-session-models.md#confirm-an-ultra-launch) when the
-question named what that confirmation requires. Outside Rex, the human starts it.
+child, as its own child. Outside Rex, the human starts it.
 
 - Leave the work on the task to the new session. Midway, give it a short summary,
   in its brief or for the human to paste: the task, what is done and what is
@@ -245,10 +247,15 @@ question named what that confirmation requires. Outside Rex, the human starts it
 ## Change a model
 
 Edit the First choice or Fallback cell of the tier's row: host, model ID and
-effort. To change the eligible hosts for High or Ultra, including adding a
-fallback, update `eligibleProviders` in the source of `~/.agents/bin/agent-quota.mjs`
+effort. To change the eligible hosts for a tier, update `eligibleProviders` in
+the source of `~/.agents/bin/agent-quota.mjs`
 and the [launch rules](./child-session-models.md#select-a-provider) together
 with the row.
+
+Swapping the High cells leaves the automatic preference for Claude unchanged.
+To change that preference or the weekly exception, update `choose()` and
+`HIGH_CLAUDE_WEEKLY_MINIMUM` as needed in the same source. Keep the High
+row, the launch guide's decision table and the selector tests in sync.
 
 `codex debug models` lists the Codex model IDs and the efforts each one
 supports. `claude --help` lists Claude Code's effort levels and says that

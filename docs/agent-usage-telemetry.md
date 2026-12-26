@@ -367,8 +367,8 @@ These fields hold the same values for both tools, except where a tool is named:
 - **`file_kind`** is `body` for a skill's `SKILL.md` and `reference` for another
   Markdown file of the skill. `file_bytes` is the size of the file, and
   `compaction_count` how often the thread had been compacted by then.
-- **`complexity`** is `Low`, `Moderate`, `High` or `Ultra`, the options of the
-  issue field, and is left out for an issue without one. Alloy drops an option
+- **`complexity`** accepts `Low`, `Moderate`, `High` and historical `Ultra`
+  values. It is left out for an issue without a rating. Alloy drops an option
   that the field gains later until the rules list it.
 - **`task_machine`** is `axmb` or `axpc`, the machine of the session, and
   `session_tasks` how many issues the session has.
@@ -675,19 +675,16 @@ adds nothing to either.
 #### Rule versions
 
 `RULE_VERSIONS` in the job lists each version of the Complexity rating rules.
-Version 1 is the one with no pull request. The pull request that changes the
-rules, for [the planned change](https://github.com/axross/dotfiles/issues/179),
-adds the next one in the same change, with its own number:
-
-```js
-{ version: 2, repository: 'dotfiles', pull: 200 },
-```
+Version 1 has no pull request. Version 2 starts with the pull request for
+[three tiers](https://github.com/axross/dotfiles/issues/179). Each change to
+the rules registers its own repository and pull request number in the table.
 
 The job reads that pull request's merge time from GitHub. An issue first rated
 at or after that time, or unrated and made at or after it, has the new version,
 and every other one the earlier. Until the merge, all have the earlier version.
 A machine that applies the change later follows the old rule for that time, and
-its issues still read as the new version.
+its issues still read as the new version. The separate update to GitHub
+field descriptions can also lag behind the merge.
 
 #### When a pass runs
 
