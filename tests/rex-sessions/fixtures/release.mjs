@@ -33,6 +33,13 @@ export function onGitHub(world) {
   world.git(world.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
 }
 
+// replaces the world's git by one that runs `before` and `after` around the commands that hold `pattern`.
+export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
+  await world.script(join(world.stubs, 'git'), [
+    `case " $* " in *" ${pattern} "*) ${before}`, `'${world.realGit}' "$@"; rc=$?`, after, 'exit $rc ;; esac', `exec '${world.realGit}' "$@"`,
+  ].join('\n'));
+}
+
 export function pulls(world, ...list) {
   world.update(state => { state.pulls = list.map(pull => ({ branch: BRANCH, ...pull })); });
 }

@@ -13,20 +13,20 @@ export function githubRepository(url) {
 
 const unknown = why => ({ lookup: 'unknown', pull: null, why });
 
-// the GitHub repositories of the remotes, and the owner that the branch is pushed to.
+// the GitHub repositories of the remotes, and their owners, whose copies the branch can be pushed to.
 async function hostingRemotes(repository) {
   const names = (await repository.git(['remote'])).split('\n').filter(Boolean);
   if (!names.length) return { none: true };
   if (!names.includes('origin')) return { why: 'there is no origin remote' };
   const repositories = new Map();
-  let owner;
+  const owners = new Set();
   for (const name of names) {
     const found = githubRepository((await repository.git(['remote', 'get-url', '--', name])).trim());
     if (!found) return { why: `the remote ${name} is not on GitHub` };
-    if (name === 'origin') owner = found.owner;
+    owners.add(found.owner.toLowerCase());
     repositories.set(`${found.owner}/${found.name}`.toLowerCase(), found);
   }
-  return { owner, repositories: [...repositories.keys()] };
+  return { owners, repositories: [...repositories.keys()] };
 }
 
 // { lookup: 'none' | 'read' | 'unknown', pull: null | { state, head }, why }. gh runs outside any checkout, so
@@ -46,8 +46,8 @@ export async function readPull(repository, branch, tools) {
     try { list = JSON.parse(result.stdout); }
     catch { return unknown('gh returned invalid data'); }
     if (!Array.isArray(list)) return unknown('gh returned invalid data');
-    // a fork can have a branch of the same name: only the pull requests from the owner of origin count.
-    found.push(...list.filter(pull => String(pull?.headRepositoryOwner?.login ?? '').toLowerCase() === remotes.owner.toLowerCase()));
+    // anyone's fork can have a branch of the same name: only the pull requests from the owner of a remote count.
+    found.push(...list.filter(pull => remotes.owners.has(String(pull?.headRepositoryOwner?.login ?? '').toLowerCase())));
   }
   if (!found.length) return { lookup: 'read', pull: null };
   if (found.length > 1) return unknown('several pull requests share the branch');

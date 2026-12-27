@@ -1,4 +1,5 @@
 // a stand-in for the rex command line over a world kept in one JSON file. rex-server.mjs answers with it.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { endProgram } from './world-exit.mjs';
@@ -16,11 +17,20 @@ export function rex(file, args) {
     try { respond(world, args); }
     catch (answer) {
       if (answer instanceof Error) throw answer;
+      meanwhile(world, args);
       writeFileSync(`${file}.tmp`, JSON.stringify(world));
       renameSync(`${file}.tmp`, file);
       return { ...answer, output: typeof answer.output === 'object' ? JSON.stringify(answer.output) : answer.output ?? '' };
     }
   } finally { unlock(); }
+}
+
+// what a test lets happen as rex answers a command, such as what a program writes as its pane closes.
+function meanwhile(world, args) {
+  const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
+  if (!hook) return;
+  world.processes.push(...hook.processes ?? []);
+  if (hook.run) execFileSync('/bin/sh', ['-c', hook.run]);
 }
 
 function respond(world, args) {

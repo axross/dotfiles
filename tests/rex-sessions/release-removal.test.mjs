@@ -1,11 +1,11 @@
 // how what was chosen is removed: only what the launch made, and only where it still is.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, launch, release } from './fixtures/release.mjs';
+import { answering, aroundGit, commit, launch, pulls, release, writeRecord } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 
@@ -55,7 +55,7 @@ test('a directory or a worktree that was swapped for a link is left, and so is w
 
 test('a branch that another checkout holds is not deleted', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
-  made.world.git(made.folder, 'checkout', '--quiet', '-b', 'other');
+  made.world.git(made.world.repo, 'worktree', 'remove', made.folder);
   made.world.git(made.world.repo, 'checkout', '--quiet', 'fix/retries');
   const result = await release(made.connectParent(), { resources: 'keep_branch' });
   assert.equal(result.status, 'kept', JSON.stringify(result));
@@ -99,4 +99,38 @@ test('the parent folder that the launch made goes only when it is empty', { skip
       assert.equal(existsSync(root), other);
     });
   }
+});
+
+// Windows removes what is in the folder that a session is in, and then fails on the folder itself.
+const emptied = (answer, made) => {
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(answer.kept.map(entry => entry.what), [`the empty folder ${made.folder}`]);
+  assert.deepEqual(readdirSync(made.folder), []);
+  assert.deepEqual([existsSync(made.brief), made.records()], [false, []]);
+  assert.match(answer.tell, /another working directory/);
+};
+
+test('a session that cannot delete its own worktree folder removes the rest and names the folder', { skip }, async t => {
+  const made = await launch(t, { kind: 'independent', outcome: 'merged' });
+  commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'MERGED', head: made.head() });
+  await aroundGit(made.world, 'worktree remove', { after: `mkdir '${made.folder}'; rc=255` });
+  const answer = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
+  emptied(answer, made);
+  assert.equal(made.hasBranch(), false);
+  assert.doesNotMatch(made.world.git(made.world.repo, 'worktree', 'list'), /fix-retries/);
+});
+
+test('a session that cannot delete its own directory removes what is in it and names it', { skip }, async t => {
+  const made = await launch(t, { kind: 'independent', type: 'directory' });
+  const work = dirname(made.folder);
+  writeFileSync(join(made.folder, 'notes.txt'), 'x');
+  const brief = join(made.world.root, 'brief.md');
+  renameSync(made.brief, brief);
+  made.brief = brief;
+  writeRecord(made.world, record => { record.place.brief = brief; });
+  await chmod(work, 0o500);
+  // writable again before the world is cleared away.
+  try { emptied(await release(made.connectChild({ answer: answering('remove everything named') }), { target: 'self', outcome: 'done' }), made); }
+  finally { await chmod(work, 0o700); }
 });

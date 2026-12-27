@@ -1,4 +1,5 @@
 // stands in for `gh pr list` over the pull requests that the world holds.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [file, ...args] = process.argv.slice(2);
@@ -7,6 +8,8 @@ const option = name => args[args.indexOf(name) + 1];
 writeFileSync(`${file}.gh`, `${JSON.stringify({ args, cwd: process.cwd() })}\n`, { flag: 'a' });
 if (world.behaviour.gh === 'fail') process.exit(1);
 if (world.behaviour.gh === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+// what a test lets happen while the pull request is looked up.
+if (world.behaviour.atGh) execFileSync('/bin/sh', ['-c', world.behaviour.atGh]);
 const repository = option('--repo').replace(/^github\.com\//, '');
 process.stdout.write(JSON.stringify((world.pulls ?? [])
   .filter(pull => (pull.repository ?? 'acme/widgets') === repository && pull.branch === option('--head'))

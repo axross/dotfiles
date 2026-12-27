@@ -1,6 +1,7 @@
 // removes what a launch made, one thing at a time, and only as its record says. never a remote branch, and no
 // hook or configured program runs.
-import { lstat, rm, rmdir } from 'node:fs/promises';
+import { lstat, readFile, readdir, rm, rmdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { worktrees } from './git.mjs';
 import { pathFor, realPath, samePath } from './platform.mjs';
@@ -19,11 +20,28 @@ export async function removeWorktree(git, place, force, platform) {
   else if (await exists(place.path)) await rmdir(place.path);
 }
 
-// deletes the branch only while it is at `tip` and no worktree has it checked out. false when it was left.
+// what a rebase or a bisect that is under way writes down of the branch that it comes back to.
+const HELD_IN = ['rebase-merge/head-name', 'rebase-merge/update-refs', 'rebase-apply/head-name', 'BISECT_START'];
+
+// such a checkout is detached, so that the list of worktrees does not name its branch.
+async function isHeld(repository, branch) {
+  const common = (await repository.git(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+  const linked = await readdir(join(common, 'worktrees')).catch(() => []);
+  for (const directory of [common, ...linked.map(name => join(common, 'worktrees', name))]) {
+    for (const file of HELD_IN) {
+      const lines = (await readFile(join(directory, file), 'utf8').catch(() => '')).split('\n').map(line => line.trim());
+      // a bisect writes the short name, a rebase the full one.
+      if (lines.includes(`refs/heads/${branch}`) || (file === 'BISECT_START' && lines.includes(branch))) return true;
+    }
+  }
+  return false;
+}
+
+// deletes the branch only while it is at `tip` and no checkout uses it. false when it was left.
 export async function deleteBranch(git, place, tip, platform) {
   const repository = await openRepository(git, place.main, platform);
   const ref = `refs/heads/${place.branch}`;
-  if ((await worktrees(repository)).some(tree => tree.branch === ref)) return false;
+  if ((await worktrees(repository)).some(tree => tree.branch === ref) || await isHeld(repository, place.branch)) return false;
   if ((await repository.attempt(['update-ref', '-d', ref, tip])).code !== 0) return false;
   await repository.attempt(['config', '--remove-section', `branch.${place.branch}`]);
   return true;
@@ -47,6 +65,8 @@ export async function removeDirectory(place, stateRoot, platform) {
   const isOwn = path.dirname(place.path) === work && (await lstat(place.path)).isDirectory() &&
     samePath(await realPath(place.path, platform), expected, platform);
   if (!isOwn) throw new Refusal('the directory no longer leads where it did');
-  await rm(place.path, { recursive: true, maxRetries: 3 });
+  // what is in it goes first: a folder that a program is in stays, empty, when the rest is gone.
+  for (const name of await readdir(place.path)) await rm(join(place.path, name), { recursive: true, maxRetries: 3 });
+  await rmdir(place.path);
 }
 

@@ -223,16 +223,23 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  // whether `id` is a released launch of the caller's, as its starter or its session.
-  async function releasedLaunch(id, { host, conversations }) {
+  // the first released launch that `matches`, given its entry and the digests of the caller's conversations.
+  async function releasedEntry({ host, conversations }, matches) {
     const own = conversations.map(conversation => partyDigest({ host, conversation }));
     for (const name of await readdir(released)) {
       if (!name.endsWith('.json')) continue;
       const entry = JSON.parse(await readFile(join(released, name), 'utf8'));
-      if (entry.launch_id === id) return entry.parties.some(party => own.includes(party));
+      if (matches(entry, own)) return entry;
     }
-    return false;
+    return null;
   }
 
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch };
+  // whether `id` is a released launch of the caller's, as its starter or its session.
+  const releasedLaunch = async (id, caller) => Boolean(await releasedEntry(caller,
+    (entry, own) => entry.launch_id === id && entry.parties.some(party => own.includes(party))));
+
+  // the released launch that started the caller's session, or null. its parties are the parent and then the session.
+  const releasedSession = async caller => (await releasedEntry(caller, (entry, own) => own.includes(entry.parties[1])))?.launch_id ?? null;
+
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch, releasedSession };
 }

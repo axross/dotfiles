@@ -52,7 +52,7 @@ test('a child releases itself only when its parent is open nowhere and the human
   assert.match(released.tell, /folder is gone[\s\S]*another working directory[\s\S]*Close this session's pane yourself: Rex session Main/);
 });
 
-test('an independent session releases its own worktree and branch, and its pane stays', { skip }, async t => {
+test('an independent session releases its own worktree, and its pane stays', { skip }, async t => {
   const made = await launch(t, { kind: 'independent' });
   assert.match((await release(made.connectParent())).reason, /independent session releases itself/);
   assert.match((await self(made.connectChild())).reason, /give the outcome of your own work/);
@@ -63,6 +63,17 @@ test('an independent session releases its own worktree and branch, and its pane 
   assert.equal(made.closed(), false);
   assert.deepEqual(everything(made), [true, false, true]);
   assert.match(released.tell, /folder is gone/);
+});
+
+test('an independent session removes its own branch by choice, and hears on a repeat that it was released', { skip }, async t => {
+  const made = await launch(t, { kind: 'independent' });
+  const child = made.connectChild({ answer: answering('remove everything named') });
+  const released = await self(child, { outcome: 'done', resources: 'remove_all' });
+  assert.equal(released.status, 'released', JSON.stringify(released));
+  assert.deepEqual(everything(made), [true, false, false]);
+  const again = await self(child, { outcome: 'done' });
+  assert.equal(again.status, 'released', JSON.stringify(again));
+  assert.match(again.reason, /released before/);
 });
 
 test('a session whose folder stays is not told that it is gone', { skip }, async t => {
