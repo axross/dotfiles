@@ -188,3 +188,14 @@ test('an error after the message was written answers unknown with its id, and a 
   assert.equal(world.messages().length, 1);
   assert.equal((await child.call('read_message', read(sent.message_id))).text, EXACT);
 });
+
+test('a Codex recipient that closed before it read the notice is not delivered to, and the text is taken back', { skip }, async t => {
+  const { world, parent, childSession, launchId } = await family(t, { host: 'codex', options: { readWaitMs: 1500 } });
+  const sending = parent.call('send_message', note(launchId));
+  await world.until(() => world.read().queued?.length, 'the notice');
+  world.close(childSession);
+  const sent = await sending;
+  assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
+  assert.match(sent.reason, /closed before it read the notice/);
+  assert.equal(world.messages()[0].text, undefined);
+});

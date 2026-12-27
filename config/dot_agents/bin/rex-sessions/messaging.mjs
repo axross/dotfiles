@@ -180,6 +180,8 @@ async function deliver(context, id, target, conversation) {
     const queued = await queueCodex(context, id, conversation, target.relation);
     if (queued === 'not_queued') return withdrawn('codex queue did not take the notice');
     if (await waitForRead(context, id)) return delivered;
+    // a session that closed meanwhile never reads it.
+    if (await prove(context, target) !== conversation) return withdrawn('its session closed before it read the notice');
     return queued === 'queued' ? pending : unknown;
   }
 
