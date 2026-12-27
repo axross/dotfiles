@@ -442,8 +442,10 @@ checkout.
    places its files on a Mac and, on `axmb`, before the apply that first places the
    `pm` command, do
    [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. Then continue at step 5, where every
-   difference has to be explained by the confirmed commits.
+   and stop on any result but `clear`. On a Mac, also do the check in
+   [A Mac with Simlock's old login service](#a-mac-with-simlocks-old-login-service).
+   Then continue at step 5, where every difference has to be explained by the
+   confirmed commits.
 
 3. Check for drift on the other files. The command prints names only, so that the
    contents of an edit made at home stay out of the agent's output. A letter in
