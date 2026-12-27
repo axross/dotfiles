@@ -244,29 +244,38 @@ in the child session guide applies.
 For the Mac shortcut's directory permissions, use separate scratch homes with
 `umask 022` for both `axmb` and `pbmb`. Cover these initial states:
 
-| Initial state | `~/.local` | `~/.local/bin` |
-| --- | --- | --- |
-| Fresh | Absent | Absent |
-| Both private | `0700` | `0700` |
-| Both public | `0755` | `0755` |
-| Private parent | `0700` | `0755` |
-| Private bin | `0755` | `0700` |
-| Parent only | `0700` | Absent |
+| Initial state | `~/.local` | `~/.local/bin` | Expected directory preview |
+| --- | --- | --- | --- |
+| Fresh | Absent | Absent | Both added at `0700` |
+| Both private | `0700` | `0700` | No mode changes |
+| Both public | `0755` | `0755` | Both change to `0700` |
+| Private parent | `0700` | `0755` | Only `bin` changes to `0700` |
+| Private bin | `0755` | `0700` | Only `.local` changes to `0700` |
+| Parent only | `0700` | Absent | Only `bin` added at `0700` |
 
 Seed unrelated files and nested directories only in directories that exist in
 the initial state. Compare their bytes and modes after apply. Expect both
-managed directories to reach `0700`. In the preview, an existing `0700`
-directory has no mode change, an existing `0755` directory becomes `0700`, and
-an absent directory is added at `0700`. Repeat the apply and require an empty
+managed directories to reach `0700`. Repeat the apply and require an empty
 diff.
 
-Use `dbb1641` as the old revision in
-[Compare two revisions](./debugging-configuration.md#compare-two-revisions)
-for the migration fixture. Start from that revision's applied destination with
-both directories at `0755` and the shortcut installed. Expect only the two
-directory mode changes in status and diff. Apply those directories with
-`--recursive=false`, then check their `0700` modes and the unchanged shortcut
-and unrelated entries.
+For the migration fixture on each Mac, compare only the `.local` tree:
+
+1. Export `dbb1641` with `git archive`, following the isolation setup in
+   [Compare two revisions](./debugging-configuration.md#compare-two-revisions).
+   Prepare its applied scratch destination with both directories at `0755`,
+   the shortcut installed and unrelated seed entries.
+2. Keep that destination, config, persistent state, cache and OS override.
+   Change only `--source` to the candidate checkout.
+3. Run `status --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"` with those chezmoi arguments.
+   Expect exactly the two directory mode changes within this tree.
+   Differences elsewhere are outside this fixture's assertions.
+4. Run `apply --recursive=false "$check_home/.local" "$check_home/.local/bin"`.
+   Check both directory modes are `0700`, with the shortcut and unrelated
+   entries' bytes and modes unchanged.
+5. Run `verify --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"`. Require successful verification
+   and an empty diff. Repeat the same nonrecursive apply and these scoped checks.
 
 Compare the wrapper bytes and each profile's sorted managed file paths with
 the current change's comparison base; require exact equality. Use a scratch
