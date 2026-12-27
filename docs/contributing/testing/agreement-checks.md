@@ -253,6 +253,33 @@ check_absent -nE "$other_machines|dotfiles|#[0-9]|axross/[A-Za-z0-9]" \
 (exit "$issue_rc")
 ```
 
+Only `axmb` receives the coordination guide, its agreement section and its index
+entry. Check this on all three machines. On `axmb`, the guide also names no
+project, issue or machine, links no page under `docs/` and holds no fenced
+block, and the agreement and the index each link it once. Read the agreement
+section against the guide's "What this guide prevails over" table as well: they
+name the same rules. No `missing`, `expected` or match line and status 0 are the
+passing result:
+
+```bash
+coordination_guide="$check_home/.agents/docs/rex-coordination.md"
+coordination_rc=0
+if [ "$machine" = axmb ]; then
+  test -s "$coordination_guide" || { echo 'missing or empty guide'; coordination_rc=1; }
+  check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC|axmb|axpc|axross|dotfiles|#[0-9]' "$coordination_guide" || coordination_rc=1
+  check_absent -nE '\]\([^)]*docs/|^`{3}' "$coordination_guide" || coordination_rc=1
+  test "$(grep -cF -- '](~/.agents/docs/rex-coordination.md)' "$check_home/.agents/AGENTS.md")" = 1 ||
+    { echo 'expected one agreement link'; coordination_rc=1; }
+  test "$(grep -cF -- '](./rex-coordination.md)' "$check_home/.agents/docs/index.md")" = 1 ||
+    { echo 'expected one index link'; coordination_rc=1; }
+else
+  test ! -e "$coordination_guide" || { echo 'expected no guide'; coordination_rc=1; }
+  check_absent -nE 'rex-coordination|^## Ongoing [Cc]oordination' \
+    "$check_home/.agents/AGENTS.md" "$check_home/.agents/docs/index.md" || coordination_rc=1
+fi
+(exit "$coordination_rc")
+```
+
 Each host reads only its own visual-deliverables route guide, so the text a host
 reads must not carry the other host's specifics. Check this on all three
 machines, after asserting that the three rendered guides exist. The Claude Code

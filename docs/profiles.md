@@ -70,7 +70,7 @@ All three machines receive 95 files:
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
+- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs, and its coordination entry on `axmb` alone.
 - `~/.agents/docs/installing-tools.md`, the conditional tool rules, including implicit installs and failures.
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
 - `~/.agents/docs/github-issues.md`, the procedure for an issue's type, fields and Project status. It is a template that renders each machine's name into the session identifier, with PowerShell 7 commands on Windows.
@@ -102,8 +102,8 @@ emulators between agent sessions:
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 104 common and macOS files
-and thirteen procedures. The shared guide owns simulator, emulator, phone and
+With these three files, each Mac has 104 common and macOS files,
+thirteen of them procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
 link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
@@ -166,7 +166,15 @@ directories, and every other entry in them stays with the skills CLI. Before the
 first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-With the telemetry files and the command's two files, `axmb` has 124 managed files and one managed link, and `axpc` has 112 managed files, while `pbmb` stays at 104. The credential file beside the configuration,
+`axmb` alone also receives `~/.agents/docs/rex-coordination.md`, the guide for
+a session that coordinates [Rex child sessions](./contributing/ai-agents/child-sessions.md#coordination-guide-decisions-of-2026-12-27)
+over time: what it reads at each stage, and its rules for launches, child panes,
+reports, release, tasks without Git and private records. It is not a template.
+The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
+With this guide, `axmb` has fourteen procedures.
+
+With the telemetry files, the command's two files and the coordination guide,
+`axmb` has 125 managed files and one managed link, and `axpc` has 112 managed files, while `pbmb` stays at 104. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local

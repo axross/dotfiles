@@ -1,0 +1,220 @@
+---
+type: "Procedure"
+title: "Rex coordination"
+description: "Run an ongoing coordinator's Rex children: the reads for each stage, launches, child panes, reports and release, tasks without Git, private records and handoff."
+---
+
+# Rex coordination
+
+Use this guide in a session that the human made an ongoing coordinator through
+the `pm` command. The guide gives no session that role. A session that only
+starts a child for a split request or a separate task does not read it.
+
+The **coordination instructions** are that command, at
+`~/.agents/skills/pm/SKILL.md`. Follow them for everything that this guide does
+not state. This guide adds what holds for Rex on this machine and what overrides
+a machine rule.
+
+## What this guide prevails over
+
+For an ongoing coordinator, this guide prevails over these rules of the machine
+agreement at `~/.agents/AGENTS.md` and of its guides:
+
+| Machine rule | For a coordinator |
+| --- | --- |
+| Where a task runs | Every task goes to a Rex child that reports back. |
+| The model check at the start of a task | Propose no change of your own model, at the start of the role or of a task that you hand out. |
+| A subagent for a step of the current work | The step goes to a child. |
+| The limit on starting a session without being asked | The human's request for the role permits these launches. |
+| Loading a repository's change loop before a change is assigned | Assign without loading it. The child that makes the change loads it and follows its gates. |
+| Keeping the Low parts of a split request, and integrating the results of its parts | Children take the Low parts and the integration. |
+| Input that a parent sends into a child's pane on request | Send nothing ([Child panes](#child-panes)). |
+| A release without a question | Ask where this guide requires a question. |
+| The clean-up after a failed launch and the relaunch without a question, also on the other provider | Ask first ([After a failed launch](#after-a-failed-launch)). |
+| A follow-up that the current session would otherwise do itself | It goes to a child. |
+
+## What to read
+
+Read the row for what you are doing.
+
+| Stage | Read | Can skip |
+| --- | --- | --- |
+| Start the role, or answer a status question | Coordination instructions | Every machine guide, this one included |
+| Launch a child | Coordination instructions, this guide, [Task models](./task-models.md), [Child session models](./child-session-models.md), [Rex naming](./rex-naming.md), [Rex child sessions](./rex.md), and [Installing tools](./installing-tools.md) before the trust check | The Rex guide's [Receiving reports](./rex.md#receiving-reports), and its [Clean up](./rex.md#clean-up) unless the launch fails |
+| Receive a report and release | Coordination instructions, this guide, the Rex guide's Receiving reports and Clean up, [Rex naming's platform prerequisites](./rex-naming.md#rex-naming), and [Disposable directories](./mise-disposable-directories.md) when you ran mise there | Task models, Child session models and the rest of Rex naming |
+| Resume | Coordination instructions, this guide, the Rex guide's [After a restart](./rex.md#after-a-restart) with the identity check that it runs, and Rex naming's platform prerequisites | Task models, Child session models and the rest of Rex naming |
+| Change the scope, end the role, or have a child stopped or made independent | Coordination instructions, this guide | Task models, Child session models and Rex naming |
+| Handle a request outside the scope, or a handoff | Coordination instructions, this guide | Every other guide until a target is added |
+| Write a continuation summary | Coordination instructions, this guide | Every other guide |
+
+A request for one summary, brief or report gives no role. It needs neither the
+coordination instructions nor this guide.
+
+## Choose the child
+
+- MUST give every task to a Rex child that reports back: a single task, a Low
+  task, a follow-up, a review or a lookup. A subagent or an independent session
+  is no substitute.
+- Take each child's tier, provider, model and effort from
+  [Task models](./task-models.md) and
+  [Child session models](./child-session-models.md), for a Low task too. A model
+  that the human names prevails.
+- One child owns one issue. When a launch record, a branch or a worktree shows
+  that an issue already has a session, MUST ask before you launch another.
+- Outside Rex, MUST NOT launch anything. Give the human a complete brief to
+  start the session with, and track it as a child once the human says that it
+  runs.
+
+## Before each launch
+
+- MUST prove your own pane and conversation before you create anything, by the
+  Rex guide's [Am I a parent or a child?](./rex.md#am-i-a-parent-or-a-child) and
+  [The record of the parent](./rex.md#the-record-of-the-parent). When the check
+  fails or is uncertain, stop and tell the human.
+- MUST stop and ask when a guide that the launch needs is missing or cannot be
+  read.
+- MUST confirm the checkout with the human before the first launch in each
+  repository. Check that mapping again before you reuse it, and ask on a
+  mismatch.
+- For a task in a repository, run the Rex guide's
+  [Launch arguments](./rex.md#launch-arguments) and
+  [Start the child](./rex.md#start-the-child) from that confirmed checkout, in a
+  new worktree for each child, also for a task that only reads.
+
+## The brief
+
+Add these to what the coordination instructions and the Rex guide put in a brief:
+
+- MUST ask the child to end with a summary that states the source revision, the
+  limits, the reviews run with their rounds, and what is open or unreviewed.
+- MUST tell the child that if it becomes independent or loses its parent, it
+  keeps the brief and its work and asks the human before it releases anything.
+  For these children, this replaces the Rex guide's self-release, with and
+  without Git.
+- MUST tell the child to check, before it starts, that no other session actively
+  owns its issue.
+- MUST tell a child that is assigned to work on an issue that the GitHub issues
+  guide covers to write that issue's metadata itself
+  ([Who writes](./github-issues.md#who-writes)). A child that only reviews or
+  looks something up writes none, and neither do you.
+
+## After a failed launch
+
+When a launch is refused, fails or is interrupted:
+
+- MUST keep the task assigned, and keep everything created for it.
+- Look for an existing child
+  ([Record and recover the child location](./rex.md#record-and-recover-the-child-location)),
+  then tell the human what remains.
+- MUST ask before you clean up or retry, also before a retry on the other
+  provider. This replaces the automatic steps of
+  [Launch failure](./rex.md#launch-failure),
+  [A child that cannot use its model](./rex.md#a-child-that-cannot-use-its-model)
+  and [Fall back](./child-session-models.md#fall-back). Then follow those steps
+  for what the human chose.
+- MUST NOT do the task yourself.
+
+## Child panes
+
+- MUST NOT type into a child's pane or approve anything there, even where the Rex
+  guide lets a parent send an instruction on request. Return the text for the
+  human to enter in that pane.
+- MUST NOT close a pane to stop a child. The human stops a child, or makes it
+  independent, in that child's pane.
+
+## Reports and release
+
+Follow the Rex guide's [Receiving reports](./rex.md#receiving-reports) and
+[Clean up](./rex.md#clean-up), with these additions. Do steps 4 and 5 before you
+apply [the decision table](./rex.md#the-decision-table).
+
+1. Match the report to its launch record by child, task and route. Handle one
+   that does not match as the coordination instructions and
+   [Receiving reports](./rex.md#receiving-reports) set out.
+2. MUST relay the result with its limits and review history before you release
+   anything, unless the human has given the work up. A report is one short line,
+   so relay the child's final summary with it.
+3. When the child's screen no longer shows the whole summary, say that the relay
+   is incomplete, and MUST ask the human before you release.
+4. Before the clean-up removes a worktree, MUST list its ignored files too.
+   `git -C <worktree> status --porcelain --ignored --untracked-files=normal`
+   marks them with `!!`. Look inside an ignored directory that does not hold
+   installed dependencies or build output.
+5. Installed dependencies and build output are expected. For any other ignored
+   file that the delivered work does not account for, such as a local settings
+   file, MUST keep the pane, worktree, branch and brief, and ask the human.
+
+## Tasks without Git
+
+A task with no repository runs in its own directory, with its brief beside it.
+The Rex guide's identity, model, trust, naming, launch, readiness and report
+checks all apply. Skip only its Git preparation and clean-up steps.
+
+### Create the directory
+
+- MUST describe the directory, the brief beside it and the cleanup, and get the
+  human's approval for each such task before you create them.
+- MUST create a new private root outside every checkout and every automatically
+  cleaned directory. It holds a `work` directory, where the child works, and
+  beside it the brief `task.brief.md`.
+- MUST record the paths and this exception in your private record.
+- Create the pane with the same command and environment options as for Git work
+  ([Start the child](./rex.md#start-the-child)), with `work` as its directory.
+
+### Write the brief
+
+The child reads its parent from labelled lines. MUST give each of these eight
+labels exactly one line of the brief, at its start, then one space and the value:
+
+| Label | Value |
+| --- | --- |
+| `Kind:` | `child` |
+| `Worktree:` | the absolute path of `work` |
+| `Branch:` | `none` |
+| `Root existed:` | `no` |
+| `Parent block:` | as the Rex launch writes it |
+| `Parent PID:` | as the Rex launch writes it |
+| `Parent socket:` | as the Rex launch writes it |
+| `Parent conversation:` | as the Rex launch writes it |
+
+[Start the child](./rex.md#start-the-child), step 6, says which values the launch
+writes in the four parent lines. The brief also says that the task uses no Git,
+gives the identity, readiness and reporting rules of step 4, and holds what
+[The brief](#the-brief) adds.
+
+### Keep or release
+
+- MUST keep the brief and the directory and ask the human when the launch is
+  refused, fails or is interrupted, the parent disappears, the child becomes
+  independent or anything else is uncertain.
+- After the relay, MUST look through the whole root, `work` and hidden files
+  included, before you close the pane.
+- When the root holds anything besides the brief and empty directories, MUST keep
+  the pane, the brief and the directories, and ask the human.
+- Otherwise close the pane and prove it absent by step 3 of the Rex guide's
+  [Clean up](./rex.md#clean-up). Then remove only the brief and the empty
+  directories, without a recursive removal. MUST NOT delete a child's output.
+
+## Records and resumption
+
+- MUST keep a private record of the role, the scope, each child's
+  [launch record](./rex.md#record-and-recover-the-child-location) and the paths
+  of the coordination instructions and of this guide,
+  `~/.agents/docs/rex-coordination.md`. MUST NOT put any of it in a public place.
+- MUST carry the same record into every compaction or continuation summary, with
+  the duty to read the coordination instructions and this guide again from those
+  paths.
+- When the text of either is no longer in context, MUST read it again before you
+  launch, relay, send or release anything, or change the scope, the role or a
+  child's status.
+- After every resumption, first reconcile your identity and records by the Rex
+  guide's [After a restart](./rex.md#after-a-restart).
+
+## Outside the scope and handoff
+
+- Only tab names in your verified Rex session and confirmed assignments suggest
+  who handles a request outside the scope.
+  `rex window ls -s <session-id> --json` lists the tabs of your Rex session.
+- No route that keeps a recipient's unsent input has been verified for a handoff.
+  Give the human the confirmed text to forward, and MUST NOT type it into the
+  recipient's input box.
