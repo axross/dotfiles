@@ -232,7 +232,8 @@ async function checkFilters(repository, commit) {
   }
 }
 
-async function registration(repository, place, platform) {
+// how git has the worktree at `place` registered, or null when it does not.
+export async function registration(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const tree of await worktrees(repository)) {
     if (samePath(await realPath(tree.path, platform), real, platform)) return tree;

@@ -13,4 +13,5 @@ if (world.behaviour.atGh) execFileSync('/bin/sh', ['-c', world.behaviour.atGh]);
 const repository = option('--repo').replace(/^github\.com\//, '');
 process.stdout.write(JSON.stringify((world.pulls ?? [])
   .filter(pull => (pull.repository ?? 'acme/widgets') === repository && pull.branch === option('--head'))
+  .slice(0, args.includes('--limit') ? Number(option('--limit')) : 30)
   .map((pull, index) => ({ number: index + 1, state: pull.state, headRefOid: pull.head, headRepositoryOwner: { login: pull.owner ?? 'acme' } }))));

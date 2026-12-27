@@ -1,0 +1,161 @@
+// what a release that stopped short leaves behind: what the session can still do, what a repeat waits for and
+// what counts as decided.
+import assert from 'node:assert/strict';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test, { describe } from 'node:test';
+import { skip } from './fixtures/harness.mjs';
+import { CHILD, LAUNCH, accept, answering, aroundGit, commit, independent, launch, pulls, readRecord, recordFile, release, writeRecord } from './fixtures/release.mjs';
+
+const ALL = 'remove everything named';
+const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+const behave = (made, change) => made.world.update(state => { Object.assign(state.behaviour, change); });
+const accepting = made => made.connectChild().call('accept_assignment', { launch_id: LAUNCH });
+const state = async parent => (await parent.call('list_sessions', {})).children[0].state;
+
+async function merged(t, options) {
+  const made = await launch(t, { outcome: 'merged', ...options });
+  commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'MERGED', head: made.head() });
+  return made;
+}
+
+// a launch of the child's own that still has its pane.
+const ownLaunch = made => writeFileSync(recordFile(made.world, 'launch-00000000000000aa'), JSON.stringify({ ...readRecord(made.world),
+  launch_id: 'launch-00000000000000aa', request_key: 'key-2', child: null, outcome: null, release: undefined,
+  parent: { host: 'claude', conversation: CHILD }, place: null }));
+
+describe('release that stopped short', { concurrency: 4 }, () => {
+  for (const [name, arrange, why] of [
+    ['could not prove the pane closed', made => behave(made, { close: 'ignore' }), /could not be proven closed/],
+    ['found its pane changed', made => behave(made, { atGh: `rm -f '${join(made.world.home, '.claude', 'sessions', `${made.childSession.hostPid}.json`)}'` }), /its pane changed/],
+  ]) {
+    test(`a release that ${name} leaves the session its assignment and its independence`, { skip }, async t => {
+      const made = await merged(t);
+      arrange(made);
+      const answer = await release(made.connectParent());
+      assert.match(answer.reason, why, JSON.stringify(answer));
+      assert.equal(readRecord(made.world).release.closing, undefined);
+      writeFileSync(join(made.world.home, '.claude', 'sessions', `${made.childSession.hostPid}.json`), JSON.stringify({ sessionId: CHILD }));
+      assert.equal((await accepting(made)).launch_id, LAUNCH);
+      assert.equal((await independent(made.connectChild({ answer: answering('yes') }))).status, 'independent');
+    });
+  }
+
+  test('a release that is refused for the child\'s own launches leaves it its independence', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    writeFileSync(join(made.folder, 'work.txt'), 'x');
+    const answer = await release(made.connectParent({ answer: () => { ownLaunch(made); return accept(ALL); } }));
+    assert.match(answer.reason, /release them first/, JSON.stringify(answer));
+    assert.equal(readRecord(made.world).release.closing, undefined);
+    assert.equal((await accepting(made)).launch_id, LAUNCH);
+    assert.equal((await independent(made.connectChild({ answer: answering('yes') }))).status, 'independent');
+  });
+
+  test('a starter\'s release that stopped leaves the launch to be accepted', { skip }, async t => {
+    const made = await launch(t, { accepted: false });
+    behave(made, { close: 'ignore' });
+    const answer = await release(made.connectParent({ answer: answering('remove everything named') }));
+    assert.match(answer.reason, /could not be proven closed/, JSON.stringify(answer));
+    const continued = await made.connectParent().call('start_session', { request: { action: 'continue', launch_id: LAUNCH } });
+    assert.doesNotMatch(continued.reason ?? '', /a release of/, JSON.stringify(continued));
+    assert.equal((await accepting(made)).launch_id, LAUNCH);
+    assert.equal(readRecord(made.world).stage, 'accepted');
+  });
+
+  test('a release holds acceptance back while it closes, and no longer once its server is gone', { skip }, async t => {
+    const made = await merged(t);
+    behave(made, { close: 'hang' });
+    const server = made.world.spawnServer(made.parentSession);
+    server.call('release_session', { action: { type: 'release', target: LAUNCH } });
+    await made.world.until(() => made.closed(), 'the close');
+    assert.match((await accepting(made)).reason, /being released/);
+    await server.kill();
+    // the pane may be closed by now, so a start is not continued over it.
+    const continued = await made.connectParent().call('start_session', { request: { action: 'continue', launch_id: LAUNCH } });
+    assert.match(continued.reason, /a release of launch-0000000000000001 has begun/, JSON.stringify(continued));
+    assert.equal((await accepting(made)).launch_id, LAUNCH);
+    assert.equal((await independent(made.connectChild({ answer: answering('yes') }))).status, 'independent');
+  });
+
+  test('once a removal has begun, the session is neither accepted nor made independent', { skip }, async t => {
+    const made = await merged(t);
+    made.world.close(made.parentSession);
+    await aroundGit(made.world, 'worktree remove', { before: 'exit 1' });
+    const answer = await release(made.connectChild({ answer: answering('yes') }), { target: 'self' });
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match((await accepting(made)).reason, /being released/);
+    assert.match((await independent(made.connectChild({ answer: answering('yes') }))).reason, /a release of this session has begun/);
+    assert.equal(readRecord(made.world).kind, 'child');
+  });
+
+  test('a repeat waits for the program that the first call waited for, and not for another with its number', { skip }, async t => {
+    const made = await merged(t);
+    const pid = made.childSession.hostPid;
+    const start = started => made.world.update(value => { Object.assign(value.processes.find(entry => entry.pid === pid), { started }); });
+    start('Mon Dec 28 07:00:00 2026');
+    behave(made, { close: 'linger' });
+    const parent = made.connectParent();
+    for (let call = 0; call < 2; call++) {
+      const answer = await release(parent);
+      assert.match(answer.kept[0].reason, /has not ended yet/, JSON.stringify(answer));
+      assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
+      // a program on its way out no longer says which conversation it runs.
+      rmSync(join(made.world.home, '.claude', 'sessions', `${pid}.json`), { force: true });
+    }
+    start('Mon Dec 28 07:05:00 2026');
+    const answer = await release(parent);
+    assert.equal(answer.status, 'released', JSON.stringify(answer));
+  });
+
+  test('a pane that moves while the pull request is looked up keeps the worktree', { skip }, async t => {
+    const made = await merged(t);
+    const file = join(made.world.root, 'world.json');
+    const move = `const fs=require("fs");const w=JSON.parse(fs.readFileSync(process.argv[1]));w.windows.push({window_id:"window-9",session_id:"session-1",label:""});w.blocks.find(b=>b.block_id==="${made.childSession.blockId}").window_id="window-9";fs.writeFileSync(process.argv[1],JSON.stringify(w))`;
+    behave(made, { atGh: `'${process.execPath}' -e '${move}' '${file}'` });
+    const answer = await release(made.connectParent());
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(answer.kept[0].reason, /pane was moved/);
+    assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
+  });
+
+  for (const [name, arrange] of [
+    ['a program that has not ended', made => behave(made, { close: 'linger' })],
+    ['a conversation that is open elsewhere', made => made.world.addSession({ conversation: CHILD, cwd: made.folder })],
+    ['a removal that failed', made => aroundGit(made.world, 'worktree remove', { before: 'exit 1' })],
+  ]) {
+    test(`${name} leaves a launch unfinished, which its starter still has to release`, { skip }, async t => {
+      const made = await merged(t);
+      await arrange(made);
+      const parent = made.connectParent();
+      assert.equal((await release(parent)).status, 'kept');
+      assert.ok(!readRecord(made.world).release.settled);
+      if (!made.paneOpen()) assert.equal(await state(parent), 'releasing');
+    });
+  }
+
+  test('what the human or the table decided to keep is finished', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    const parent = made.connectParent();
+    assert.equal((await release(parent)).status, 'kept');
+    assert.equal(readRecord(made.world).release.settled, true);
+    assert.equal(await state(parent), 'released');
+  });
+
+  test('a launch that nobody accepted and that an open change builds on is closed by a yes, and keeps both', { skip }, async t => {
+    const made = await launch(t, { accepted: false });
+    const parent = made.connectParent({ answer: answering('yes') });
+    const answer = await release(parent, { builds_on: true });
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(parent.questions[0].message, /Close a session that is still running\?/);
+    assert.deepEqual(parent.questions[0].requestedSchema.properties.choice.enum, ['no', 'yes']);
+    assert.deepEqual(everything(made), [false, true, true]);
+    assert.deepEqual(answer.kept.map(entry => entry.reason), ['an open change builds on the branch', 'an open change builds on the branch']);
+  });
+
+  test('the record of a release holds nothing that nothing reads', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    await release(made.connectParent());
+    assert.deepEqual(Object.keys(readRecord(made.world).release).sort(), ['acted', 'settled']);
+  });
+});

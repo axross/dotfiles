@@ -2,6 +2,8 @@
 import { run } from './exec.mjs';
 
 const GH_MS = 60_000;
+// a listing this long can have left out the pull request that matters.
+const LISTED = 100;
 const GITHUB = /^(?:https:\/\/(?:[^/@]*@)?github\.com\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
 const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
@@ -39,13 +41,14 @@ export async function readPull(repository, branch, tools) {
   if (!gh) return unknown('gh is not on PATH');
   const found = [];
   for (const name of remotes.repositories) {
-    const result = await run(gh, ['pr', 'list', '--repo', `github.com/${name}`, '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid,headRepositoryOwner'],
+    const result = await run(gh, ['pr', 'list', '--repo', `github.com/${name}`, '--head', branch, '--state', 'all', '--limit', String(LISTED), '--json', 'number,state,headRefOid,headRepositoryOwner'],
       { env: { ...tools.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }, cwd: tools.home, timeout: GH_MS });
     if (result.code !== 0) return unknown('gh could not list the pull requests');
     let list;
     try { list = JSON.parse(result.stdout); }
     catch { return unknown('gh returned invalid data'); }
     if (!Array.isArray(list)) return unknown('gh returned invalid data');
+    if (list.length >= LISTED) return unknown('too many pull requests use that branch name');
     // anyone's fork can have a branch of the same name: only the pull requests from the owner of a remote count.
     found.push(...list.filter(pull => remotes.owners.has(String(pull?.headRepositoryOwner?.login ?? '').toLowerCase())));
   }

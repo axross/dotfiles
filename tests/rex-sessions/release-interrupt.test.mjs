@@ -63,9 +63,10 @@ for (const [name, pattern] of [
 }
 
 test('a server killed while it closes the pane or reads the state is followed by one that finishes', { skip }, async t => {
-  for (const [name, behaviour, reached] of [
-    ['gh', 'gh', made => () => existsSync(`${join(made.world.root, 'world.json')}.gh`)],
-    ['close', 'close', made => () => made.world.read().log.some(args => args[1] === 'close')],
+  // what the record says of the release as the server dies: nothing yet, or that the pane is being closed.
+  for (const [name, behaviour, reached, left] of [
+    ['gh', 'gh', made => () => existsSync(`${join(made.world.root, 'world.json')}.gh`), undefined],
+    ['close', 'close', made => () => made.world.read().log.some(args => args[1] === 'close'), ['closing', 'running']],
   ]) {
     await t.test(name, async tt => {
       const made = await merged(tt);
@@ -74,6 +75,7 @@ test('a server killed while it closes the pane or reads the state is followed by
         reached: reached(made),
         repair: () => made.world.update(state => { delete state.behaviour[behaviour]; }),
       });
+      assert.deepEqual([...everything(made), readRecord(made.world).release && Object.keys(readRecord(made.world).release).sort()], [true, true, true, left]);
       await finishes(made);
     });
   }

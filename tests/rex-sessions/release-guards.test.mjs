@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { CHILD, LAUNCH, accept, answering, aroundGit, commit, independent, launch, pulls, readRecord, recordFile, release, writeRecord } from './fixtures/release.mjs';
+import { CHILD, LAUNCH, accept, answering, aroundGit, commit, launch, pulls, readRecord, recordFile, release } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -83,11 +83,12 @@ describe('release guards', { concurrency: 4 }, () => {
   });
 
   test('a folder that becomes a link just before its removal is left, and so is where it leads', { skip }, async t => {
-    const made = await merged(t);
+    // a session that releases itself writes that it acted only as its removal starts.
+    const made = await merged(t, { kind: 'independent' });
     const other = join(made.world.root, 'elsewhere');
     const mark = join(made.world.root, 'swapped');
-    await aroundGit(made.world, 'config --list', { before: `if grep -q '"removing":"workspace"' '${recordFile(made.world)}' 2>/dev/null && [ ! -e '${mark}' ]; then mv '${made.folder}' '${other}'; ln -s '${other}' '${made.folder}'; : > '${mark}'; fi` });
-    const answer = await release(made.connectParent());
+    await aroundGit(made.world, 'config --list', { before: `if grep -q '"acted":true' '${recordFile(made.world)}' 2>/dev/null && [ ! -e '${mark}' ]; then mv '${made.folder}' '${other}'; ln -s '${other}' '${made.folder}'; : > '${mark}'; fi` });
+    const answer = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
     assert.match(answer.kept[0].reason, /no longer leads where it did/, JSON.stringify(answer));
     assert.equal(readFileSync(join(other, 'feature.txt'), 'utf8'), 'work\n');
     assert.equal(made.hasBranch(), true);
@@ -120,20 +121,33 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, true]);
   });
 
-  test('a release that began before a child asks to be independent keeps it a child', { skip }, async t => {
-    const made = await launch(t);
-    writeRecord(made.world, record => { record.release = { acted: true }; });
-    const answer = await independent(made.connectChild({ answer: answering('yes') }));
-    assert.match(answer.reason, /a release of this session has begun/, JSON.stringify(answer));
-    assert.equal(readRecord(made.world).kind, 'child');
-  });
-
   test('a launch of the child\'s own that appears while the release asks stops it before the pane closes', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'work.txt'), 'x');
     const answer = await release(made.connectParent({ answer: () => { ownLaunch(made); return accept(ALL); } }));
     assert.match(answer.reason, /release them first: launch-00000000000000aa/, JSON.stringify(answer));
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+  });
+
+  test('files added to a directory while the question is open are asked about again', { skip }, async t => {
+    const made = await launch(t, { type: 'directory', outcome: 'done' });
+    writeFileSync(join(made.folder, 'first.txt'), 'x');
+    const parent = made.connectParent({ answer: answering(() => { writeFileSync(join(made.folder, 'late.txt'), 'x'); return accept(ALL); }, 'keep') });
+    const answer = await release(parent);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(parent.questions[1].message, /file: late\.txt/);
+    assert.equal(existsSync(join(made.folder, 'late.txt')), true);
+  });
+
+  test('commits of a detached HEAD made while the question is open are asked about again', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    made.world.git(made.folder, 'checkout', '--quiet', '--detach');
+    commit(made.world, made.folder, 'first.txt');
+    const parent = made.connectParent({ answer: answering(() => { commit(made.world, made.folder, 'late.txt'); return accept(ALL); }, 'keep') });
+    const answer = await release(parent);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(parent.questions[1].message, /add late\.txt/);
+    assert.equal(made.hasFolder(), true);
   });
 
   test('a pane that is proven gone is no longer recorded, also when everything else is kept', { skip }, async t => {

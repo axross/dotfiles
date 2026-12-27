@@ -9,7 +9,7 @@ import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
 import { createMessages } from './messages.mjs';
 import { readMessage, sendMessage } from './messaging.mjs';
-import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
+import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processStartTime, processTable } from './platform.mjs';
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
 import { releaseSession } from './release.mjs';
@@ -38,6 +38,7 @@ export function createServer(options) {
     env, home, platform, selfPid,
     processTable: options.processTable ?? (() => processTable(platform, env)),
     processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
+    processStartTime: options.processStartTime ?? (pid => processStartTime(pid, platform, env)),
   };
   const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
 

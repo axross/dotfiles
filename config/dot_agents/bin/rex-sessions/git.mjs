@@ -1,4 +1,6 @@
 // git without anything that a repository or its folder could make it run.
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
@@ -103,6 +105,13 @@ export function createGit({ executable, env, emptyHooks }) {
   }
 
   return { open };
+}
+
+// where git keeps what it knows of the repository, and of each linked worktree.
+export async function gitFolders(repository) {
+  const common = (await repository.git(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+  const names = await readdir(join(common, 'worktrees')).catch(() => []);
+  return { common, linked: names.map(name => join(common, 'worktrees', name)) };
 }
 
 export async function worktrees(repository) {

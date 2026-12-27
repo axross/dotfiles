@@ -145,6 +145,52 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     assert.match(parent.questions[0].message, /submodule: sub \(cannot be read\)/);
   });
 
+  test('a worktree whose folder is gone still holds its submodule repositories', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    addSubmodule(made);
+    rmSync(made.folder, { recursive: true });
+    const parent = made.connectParent();
+    const answer = await release(parent);
+    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+    assert.match(parent.questions[0].message, /submodule data of this worktree/);
+  });
+
+  test('what is staged or under way in a worktree whose folder is gone is named', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    writeFileSync(join(made.folder, 'staged.txt'), 'x');
+    made.world.git(made.folder, 'add', 'staged.txt');
+    writeFileSync(join(made.world.git(made.folder, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'), `${made.base}\n`);
+    rmSync(made.folder, { recursive: true });
+    const parent = made.connectParent();
+    assert.equal((await release(parent)).status, 'needs_human');
+    assert.match(parent.questions[0].message, /a merge in progress[\s\S]*file: staged\.txt/);
+  });
+
+  test('a folder that has lost its .git file is not read as the repository around it', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    writeFileSync(join(made.folder, 'work.txt'), 'x');
+    rmSync(join(made.folder, '.git'));
+    const parent = made.connectParent({ answer: answering(ALL) });
+    const answer = await release(parent);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(answer.kept[0].reason, /cannot be read/);
+    assert.deepEqual(parent.questions, []);
+    assert.equal(existsSync(join(made.folder, 'work.txt')), true);
+  });
+
+  test('a worktree that was moved is reported where it is, and keeps its brief', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    const moved = join(made.world.root, 'moved');
+    made.world.git(made.world.repo, 'worktree', 'move', made.folder, moved);
+    for (const detach of [false, true]) {
+      if (detach) made.world.git(moved, 'checkout', '--quiet', '--detach');
+      const answer = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
+      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.match(answer.kept[0].reason, /moved to .*\/moved/);
+      assert.deepEqual([existsSync(moved), made.hasBranch(), existsSync(made.brief)], [true, true, true]);
+    }
+  });
+
   test('an open pull request from the branch of a fork that is a remote counts', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     made.world.git(made.world.repo, 'remote', 'add', 'fork', 'https://github.com/forker/widgets.git');

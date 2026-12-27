@@ -1,8 +1,10 @@
 // where the pull request's state comes from, and what a caller's own choice changes.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, commit, launch, pulls, release } from './fixtures/release.mjs';
+import { answering, aroundGit, commit, launch, pulls, release } from './fixtures/release.mjs';
 
 async function merged(t, options = {}) {
   const made = await launch(t, { outcome: 'merged', ...options });
@@ -56,15 +58,43 @@ test('a pull request of a fork\'s branch of the same name is not taken for this 
 });
 
 test('the caller\'s choice keeps more without a question, and removes more only with one', { skip }, async t => {
-  const made = await merged(t);
-  const kept = await release(made.connectParent(), { resources: 'keep_branch' });
+  const fewer = await merged(t);
+  const quiet = fewer.connectParent();
+  const kept = await release(quiet, { resources: 'keep_branch' });
   assert.equal(kept.status, 'kept', JSON.stringify(kept));
-  assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, true]);
+  assert.deepEqual([quiet.questions.length, fewer.hasFolder(), fewer.hasBranch()], [0, false, true]);
+  assert.deepEqual(kept.kept.map(entry => entry.reason), ['the caller chose to keep it']);
 
-  const parent = made.connectParent({ answer: answering('remove everything named') });
-  const again = await release(parent, { resources: 'remove_all' });
-  assert.equal(parent.questions.length, 0, 'the table removes both by now');
-  assert.equal(again.status, 'released', JSON.stringify(again));
+  // without a pull request the table keeps the branch, so that removing it takes the human's yes.
+  const more = await launch(t, { outcome: 'done' });
+  const parent = more.connectParent({ answer: answering('keep', 'remove everything named') });
+  assert.equal((await release(parent, { resources: 'remove_all' })).status, 'kept');
+  assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [1, true, true]);
+  assert.equal((await release(parent, { resources: 'remove_all' })).status, 'released');
+  assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [2, false, false]);
+});
+
+test('what stays is reported with why it stays', { skip }, async t => {
+  const made = await launch(t, { outcome: 'done' });
+  commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'MERGED', head: made.head() });
+  writeFileSync(join(made.folder, 'work.txt'), 'x');
+  const answer = await release(made.connectParent({ answer: answering('remove the worktree, keep the branch') }), { resources: 'remove_worktree' });
+  assert.deepEqual(answer.kept.map(entry => entry.reason), ['the caller chose to keep it'], JSON.stringify(answer));
+
+  const failing = await merged(t);
+  await aroundGit(failing.world, 'worktree remove', { before: 'echo "fatal: no" >&2; exit 1' });
+  const failed = await release(failing.connectParent());
+  assert.deepEqual(failed.kept.map(entry => entry.reason), ['git worktree failed: fatal: no', 'the removal stopped before it was reached'], JSON.stringify(failed));
+});
+
+test('more pull requests of the branch\'s name than one listing holds cannot be told apart', { skip }, async t => {
+  const made = await launch(t, { outcome: 'done' });
+  pulls(made.world, ...Array.from({ length: 120 }, () => ({ state: 'CLOSED', head: made.base, owner: 'somebody-else' })));
+  const parent = made.connectParent();
+  const answer = await release(parent);
+  assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+  assert.match(parent.questions[0].message.replace(/\s+/g, ' '), /too many pull requests/);
 });
 
 test('a removal beyond the table leads to the question, also where nothing would be lost', { skip }, async t => {

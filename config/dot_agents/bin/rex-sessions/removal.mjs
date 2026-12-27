@@ -3,19 +3,16 @@
 import { lstat, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from './errors.mjs';
-import { worktrees } from './git.mjs';
+import { gitFolders, worktrees } from './git.mjs';
 import { pathFor, realPath, samePath } from './platform.mjs';
-import { exists, isOurBrief, openRepository } from './workspace.mjs';
+import { exists, isOurBrief, openRepository, registration } from './workspace.mjs';
 
 // `force` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
 export async function removeWorktree(git, place, force, platform) {
   const repository = await openRepository(git, place.main, platform);
-  const real = await realPath(place.path, platform);
   // resolved again directly before it is removed: a link put there since must not lead the removal elsewhere.
-  if (!samePath(real, place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
-  let isRegistered = false;
-  for (const tree of await worktrees(repository)) isRegistered ||= samePath(await realPath(tree.path, platform), real, platform);
-  if (isRegistered) await repository.git(['worktree', 'remove', ...Array(force).fill('--force'), '--', place.path]);
+  if (!samePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
+  if (await registration(repository, place, platform)) await repository.git(['worktree', 'remove', ...Array(force).fill('--force'), '--', place.path]);
   // a folder that git does not know is removed only when it is empty.
   else if (await exists(place.path)) await rmdir(place.path);
 }
@@ -25,9 +22,8 @@ const HELD_IN = ['rebase-merge/head-name', 'rebase-merge/update-refs', 'rebase-a
 
 // such a checkout is detached, so that the list of worktrees does not name its branch.
 async function isHeld(repository, branch) {
-  const common = (await repository.git(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
-  const linked = await readdir(join(common, 'worktrees')).catch(() => []);
-  for (const directory of [common, ...linked.map(name => join(common, 'worktrees', name))]) {
+  const { common, linked } = await gitFolders(repository);
+  for (const directory of [common, ...linked]) {
     for (const file of HELD_IN) {
       const lines = (await readFile(join(directory, file), 'utf8').catch(() => '')).split('\n').map(line => line.trim());
       // a bisect writes the short name, a rebase the full one.

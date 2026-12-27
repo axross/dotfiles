@@ -550,7 +550,8 @@ export function createLauncher(context) {
       // read under the drive lock, which a release holds while it closes and removes.
       const record = await store.read(id);
       if (!record) throw new Refusal(`${id} was released`);
-      if (record.release?.acted) throw new Refusal(`a release of ${id} has begun, so it is not continued; finish it with release_session`);
+      // `closing` is left only by a release whose server died, perhaps after the pane was closed.
+      if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it is not continued; finish it with release_session`);
       return await advance(id);
     } finally { await release(); }
   }

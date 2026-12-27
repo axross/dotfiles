@@ -116,6 +116,14 @@ export async function hasEnded(context, pid) {
   return !pid;
 }
 
+// whether the program that a pane was closed on still runs. another with its number started at another time.
+export async function stillRuns({ identity }, { pid, started }) {
+  if (!(await identity.processTable()).has(pid)) return false;
+  const now = await identity.processStartTime(pid);
+  // an unreadable start time cannot prove that the process id was reused.
+  return !started || !now || now === started;
+}
+
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.
 export async function closePane(context, record, seen) {
   const { rex } = context.tools;
