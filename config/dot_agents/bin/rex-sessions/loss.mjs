@@ -7,7 +7,7 @@ import { Refusal } from './errors.mjs';
 import { FETCH_MS, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, samePath } from './platform.mjs';
 import { digest } from './store.mjs';
-import { exists, openRepository } from './workspace.mjs';
+import { exists, isUnpopulated, openRepository } from './workspace.mjs';
 
 const OPERATIONS = [
   ['rebase-merge', 'a rebase in progress'], ['rebase-apply', 'a rebase or am in progress'], ['MERGE_HEAD', 'a merge in progress'],
@@ -244,8 +244,7 @@ export async function worktreeState(git, place, platform = process.platform, { i
   }
   if (state.tree && state.exists && !state.leadsElsewhere) {
     const root = place.path;
-    const entries = await readdir(root);
-    state.isUnpopulated = entries.every(name => name === '.git');
+    state.isUnpopulated = await isUnpopulated(git, root, platform);
     const checkout = await git.open(root);
     const gitDirectory = (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
     if (!state.isUnpopulated) {

@@ -2,7 +2,7 @@
 // and then only what the record says that the launch created. every step is recorded, and a later call sees
 // what is left by looking, so that a release can be repeated.
 import { readdir } from 'node:fs/promises';
-import { redact, Refusal } from './errors.mjs';
+import { errorReason, redact, Refusal } from './errors.mjs';
 import { worktrees } from './git.mjs';
 import { isCaller } from './identity.mjs';
 import { directoryLoss, tipQualifies, unmergedCommits, worktreeState } from './loss.mjs';
@@ -11,7 +11,7 @@ import { isLookedAfter } from './others.mjs';
 import { realPath, samePath } from './platform.mjs';
 import { readPull } from './pulls.mjs';
 import { KEEP, REMOVE_ALL, REMOVE_WORKTREE, lossDetails, shown } from './release-question.mjs';
-import { COLUMNS } from './questions.mjs';
+import { COLUMNS, isAllowed } from './questions.mjs';
 import { deleteBranch, removeBrief, removeDirectory, removeRoot, removeWorktree } from './removal.mjs';
 import { decide } from './table.mjs';
 import { exists, openRepository } from './workspace.mjs';
@@ -88,7 +88,7 @@ async function assertNoHoldings(context, id, releasee) {
   if (held.length) throw new Refusal(`its own launches still hold resources, so release them first: ${held.join(', ')}`);
 }
 
-const yes = async (context, title, details) => await context.ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal: context.signal }) === 'yes';
+const yes = (context, title, details) => isAllowed(context.ask, { title, details }, context.signal);
 
 // the confirmations that a release without a report, or without a parent, needs before anything is looked at.
 async function confirm(context, record, role, outcome) {
@@ -272,7 +272,7 @@ async function remove(context, record, role, look, removes, approved, lists) {
   try { await removeAsChosen(context, record, role, look, removes, approved, lists); }
   catch (error) {
     // what was removed before stays reported, and the rest is left for another release.
-    lists.kept.push(item(workspaceName(record.place), error instanceof Refusal ? error.message : redact(error.message).slice(0, 200)));
+    lists.kept.push(item(workspaceName(record.place), error instanceof Refusal ? error.message : errorReason(error)));
   }
 }
 

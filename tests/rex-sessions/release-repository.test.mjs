@@ -1,7 +1,7 @@
 // what a repository can hold that a release must neither run, nor miss, nor take for the launch's own.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
@@ -48,6 +48,17 @@ function filterIn(world, sub, command) {
 }
 
 describe('release and what a repository holds', { concurrency: 4 }, () => {
+  test('staged work is not taken for a checkout that never ran, though no file is left', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    writeFileSync(join(made.folder, 'staged.txt'), 'x');
+    made.world.git(made.folder, 'add', 'staged.txt');
+    for (const name of readdirSync(made.folder)) if (name !== '.git') rmSync(join(made.folder, name), { recursive: true });
+    const parent = made.connectParent();
+    assert.equal((await release(parent)).status, 'needs_human');
+    assert.match(parent.questions[0].message, /file: staged\.txt/);
+    assert.equal(made.hasFolder(), true);
+  });
+
   test('a program that the configuration names for signatures does not run', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const { world, folder } = made;

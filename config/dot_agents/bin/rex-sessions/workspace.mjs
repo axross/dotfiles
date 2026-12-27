@@ -252,7 +252,7 @@ const makeFolder = async (folder, options) => {
 
 // whether a worktree's checkout never ran: its folder holds nothing but the file that marks it, and it has no
 // index yet. a folder whose files were all deleted has one, and what is staged there is kept.
-async function isUnpopulated(git, folder, platform) {
+export async function isUnpopulated(git, folder, platform) {
   if (!(await readdir(folder)).every(name => name === '.git')) return false;
   return !await exists(pathFor(platform).join(await gitDirectoryOf(await git.open(folder)), 'index'));
 }
