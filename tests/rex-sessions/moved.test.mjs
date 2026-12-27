@@ -1,0 +1,75 @@
+// a pane that the human moved to another tab or rex session is still the launch's.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { note, read } from './fixtures/messages.mjs';
+
+const onClaude = newRequest({ agent: named('claude') });
+const again = { request: { action: 'continue', request_key: 'key-1' } };
+const LIMIT = "  You've hit your weekly limit - resets Friday";
+
+async function waiting(t) {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  assert.equal((await parent.call('start_session', onClaude)).status, 'unconfirmed');
+  const [{ block_id: blockId }] = world.launched();
+  world.move(blockId);
+  const [{ session_id: session, window_id: window }] = world.launched();
+  return { world, parent, blockId, session, window };
+}
+
+test('a pane moved before acceptance is followed, and the record says where it is', { skip }, async t => {
+  const { world, parent, blockId, session, window } = await waiting(t);
+  const answer = await parent.call('start_session', again);
+  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+  assert.deepEqual(answer.session, { name: 'Elsewhere', id: session });
+  assert.equal(answer.tab.id, window);
+  const [record] = await world.records();
+  assert.deepEqual([record.pane.session, record.pane.window, record.pane.block], [session, window, blockId]);
+});
+
+test('a moved pane that shows an error is closed where it is now', { skip }, async t => {
+  const { world, parent, blockId } = await waiting(t);
+  world.update(state => { state.blocks.find(block => block.block_id === blockId).screen = LIMIT; });
+  const answer = await parent.call('start_session', again);
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.equal(answer.kept, undefined);
+  assert.equal(world.launched().length, 0);
+});
+
+test('while rex cannot say where the pane is, the launch is unconfirmed and kept', { skip }, async t => {
+  const { world, parent, blockId } = await waiting(t);
+  // the pane is listed among all blocks, but by no session.
+  world.update(state => { state.sessions = state.sessions.filter(session => session.label !== 'Elsewhere'); });
+  const answer = await parent.call('start_session', again);
+  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+  assert.equal(world.launched().length, 1);
+  assert.equal(world.launched()[0].block_id, blockId);
+});
+
+test('a moved child is listed where it is, is seen to end there and still gets messages', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer, pane, child, session } = await world.startAndAccept(parent, onClaude);
+  world.move(pane.block_id);
+  const [listed] = (await parent.call('list_sessions', {})).children;
+  assert.deepEqual([listed.state, listed.session], ['running', 'Elsewhere']);
+  world.takeNotices(session.conversation);
+  const sent = await parent.call('send_message', note(answer.launch_id));
+  assert.equal(sent.status, 'pending', JSON.stringify(sent));
+  assert.equal((await child.call('read_message', read(sent.message_id))).status, 'read');
+  assert.equal((await parent.call('start_session', again)).status, 'started');
+  world.exit(pane.block_id);
+  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'ended');
+});
+
+test('a moved parent is still open to its child', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const parent = world.connect(caller, { waitMs: 20_000 });
+  const { child } = await world.startAndAccept(parent, onClaude);
+  world.move(caller.blockId);
+  assert.equal((await child.call('list_sessions', {})).parent.session, 'Elsewhere');
+  world.exit(caller.blockId);
+  assert.equal((await child.call('list_sessions', {})).parent.open, false);
+});

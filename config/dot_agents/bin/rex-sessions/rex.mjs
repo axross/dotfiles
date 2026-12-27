@@ -3,7 +3,6 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
 const TERMINAL = 'com.superlogical.terminal';
-const UNKNOWN_BLOCK = 3;
 
 // a pane can stay after its program ended: rex then names no program and keeps how it exited.
 export const hasExited = found => !found?.child && Boolean(found?.last_exit);
@@ -39,13 +38,18 @@ export function createRex({ executable, env, cwd, timeout = 20_000 }) {
     return new Set(ids);
   }
 
-  // true or false only when rex says so; anything else throws.
-  async function exists(session, block) {
-    const args = ['block', 'inspect', '-s', session, block, '--json'];
-    const result = await call(args);
-    if (result.code === 0) return true;
-    if (result.code === UNKNOWN_BLOCK) return false;
-    throw failure(args, result);
+  // where a block is by now, since a human can move a pane to another tab or session; null when it is in no
+  // session. it throws when that is unsure.
+  async function locate(block) {
+    if (!(await blockIds()).has(block)) return null;
+    for (const { session_id: session, label } of await sessions()) {
+      let found;
+      try { found = await blocks(session); }
+      catch { continue; }
+      const entry = found.find(candidate => candidate.block_id === block);
+      if (entry) return { session, window: entry.window_id, session_name: label };
+    }
+    throw new Refusal('the pane is listed, but the session that holds it is not found');
   }
 
   async function terminalPanes() {
@@ -80,7 +84,7 @@ export function createRex({ executable, env, cwd, timeout = 20_000 }) {
   const closeBlock = (session, window, block) => text(['block', 'close', '-s', session, '-w', window, block]);
 
   return {
-    sessions, blocks, windows, processOf, titleOf, blockIds, exists, terminalPanes, capture,
+    sessions, blocks, windows, processOf, titleOf, blockIds, locate, terminalPanes, capture,
     openTab, openSession, renameWindow, renameBlock, closeBlock,
   };
 }

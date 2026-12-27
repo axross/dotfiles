@@ -269,6 +269,16 @@ export async function createWorld(t, { quota = {} } = {}) {
     return taken;
   }
 
+  // the human moves a pane to a tab of another rex session.
+  function move(blockId) {
+    update(value => {
+      const number = value.nextWindow++;
+      value.sessions.push({ session_id: `session-${number}`, label: 'Elsewhere' });
+      value.windows.push({ window_id: `window-${number}`, session_id: `session-${number}`, label: 'Moved' });
+      Object.assign(value.blocks.find(block => block.block_id === blockId), { session_id: `session-${number}`, window_id: `window-${number}` });
+    });
+  }
+
   // the program of a pane exits. as rex does after an error, the block stays and names no program.
   function exit(blockId, code = 1) {
     update(value => endProgram(value, value.blocks.find(block => block.block_id === blockId), code));
@@ -324,7 +334,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   return {
     root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, mark, addSession, sessionIn, codexMeta, connect,
-    spawnServer, messages, inbox, takeNotices, exit, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
+    spawnServer, messages, inbox, takeNotices, move, exit, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
     branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
     records: async () => {
       const folder = join(stateRoot, 'records');

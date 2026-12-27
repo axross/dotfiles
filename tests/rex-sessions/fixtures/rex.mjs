@@ -93,22 +93,21 @@ if (command === 'block call') {
     ? { child: entry.child, foreground: entry.foreground, ancestors: [], last_exit: entry.last_exit }
     : entry.title);
 }
-if (command === 'block inspect') {
-  const entry = found(args[4]);
-  end(0, { session_id: entry.session_id, block: { block_id: entry.block_id, window_id: entry.window_id } });
-}
 if (command === 'block rename') {
   found(args[6]).label = args[7];
   end(0);
 }
 if (command === 'block close') {
   const id = args.at(-1);
-  found(id);
+  if (found(id).window_id !== option('-w')) end(3);
   if (world.behaviour.close === 'hang') end(1, '', 30_000);
   if (world.behaviour.close !== 'ignore') world.blocks = world.blocks.filter(entry => entry.block_id !== id);
   end(0);
 }
-if (args[0] === 'capture') end(0, found(option('-b')).screen);
+if (args[0] === 'capture') {
+  const entry = found(option('-b'));
+  end(entry.window_id === option('-w') ? 0 : 3, entry.screen);
+}
 if (args[0] === 'run') launch(false);
 if (args[0] === 'new') launch(true);
 end(2);

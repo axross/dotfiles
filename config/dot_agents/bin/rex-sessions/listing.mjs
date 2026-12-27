@@ -25,15 +25,16 @@ export async function listSessions(context, { include_others: includeOthers = fa
   const messages = await context.messages.list();
   const blocks = await rex.blockIds();
   const own = records.find(record => isCaller(record.child, caller));
+  // where a pane is by now: a human can have moved it from the tab or rex session that the record names.
+  const paneOf = block => caller.panes.find(pane => pane.blockId === block);
   // a pane that is gone, or that stayed after its program ended, runs nothing.
-  const isRunning = async (session, block) => blocks.has(block) && !hasExited(await rex.processOf(session, block).catch(() => null));
-  const sessionName = id => redact(caller.panes.find(pane => pane.sessionId === id)?.sessionLabel ?? '');
+  const isRunning = async (session, block) => blocks.has(block) && !hasExited(await rex.processOf(paneOf(block)?.sessionId ?? session, block).catch(() => null));
 
   const parent = own?.kind === 'child' ? {
     host: own.parent.host,
     launch_id: own.launch_id,
     open: await isRunning(own.parent.session, own.parent.block),
-    session: sessionName(own.parent.session) || undefined,
+    session: redact(paneOf(own.parent.block)?.sessionLabel ?? '') || undefined,
     pane: own.parent.block,
     ...mailOf(messages, caller, own.launch_id),
   } : undefined;
@@ -53,7 +54,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
     summary_expired: record.summary_expired,
     ...mailOf(messages, caller, record.launch_id),
     agent: record.choice ? `${record.choice.host} ${record.choice.model}` : undefined,
-    session: record.pane ? redact(record.pane.session_name) : undefined,
+    session: record.pane ? redact(paneOf(record.pane.block)?.sessionLabel ?? record.pane.session_name) : undefined,
     pane: record.pane?.block,
     worktree: record.place?.type === 'worktree' ? record.place.path : undefined,
     branch: record.place?.branch,

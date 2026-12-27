@@ -310,8 +310,20 @@ export function createLauncher(context) {
     catch { return null; }
   }
 
+  // the record with its pane where it is by now, written down when it moved; null when rex shows it nowhere.
+  async function locatePane(record) {
+    const location = await rex.locate(record.pane.block);
+    if (!location) return null;
+    if (location.session === record.pane.session && location.window === record.pane.window) return record;
+    return store.update(record.launch_id, current => { Object.assign(current.pane, location); });
+  }
+
   async function started(record) {
-    const screen = await capture(record);
+    let screen = await capture(record);
+    if (screen === null) {
+      const moved = await locatePane(record).catch(() => null);
+      if (moved) screen = await capture(moved);
+    }
     const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
     const lines = [...check?.failure?.lines ?? [], ...check?.notices ?? []];
     return answer(record, 'started', lines.length ? {
@@ -352,10 +364,13 @@ export function createLauncher(context) {
       const current = await store.read(id);
       if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
       if (screen === null) {
-        let isThere;
-        try { isThere = await rex.exists(current.pane.session, current.pane.block); }
+        let found;
+        try { found = await locatePane(current); }
         catch { return unconfirmed('the pane could not be read'); }
-        if (!isThere || isOver) return endBeforeAcceptance([]);
+        if (!found || isOver) return endBeforeAcceptance([]);
+        record = found;
+        // read where it is now before the wait can end.
+        if (found !== current) continue;
       } else {
         const check = checkScreen(screen, screenPaths(current.place));
         notices = check.notices;
@@ -375,16 +390,19 @@ export function createLauncher(context) {
   }
 
   // true only when rex proves that the pane of the launch is in no session.
-  async function closePane({ pane, failure }) {
+  async function closePane(record) {
+    const { pane, failure } = record;
     if (!pane) return true;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
     try {
-      if (await rex.exists(pane.session, pane.block)) {
-        const found = await rex.processOf(pane.session, pane.block);
+      const at = await locatePane(record);
+      if (at) {
+        const { session, window } = at.pane;
+        const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
         if (!hasExited(found) && (failure.category === 'ended' || (pane.child_pid && found.child?.pid !== pane.child_pid))) return false;
-        await rex.closeBlock(pane.session, pane.window, pane.block);
+        await rex.closeBlock(session, window, pane.block);
       }
       for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
         if (await isGone()) return true;
