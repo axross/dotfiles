@@ -1,6 +1,6 @@
 // where a started session works: a git worktree or a private directory, and the mise trust of either.
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { CHECKOUT_MS, FETCH_MS, worktrees } from './git.mjs';
@@ -15,8 +15,7 @@ const SLUG_CHARACTERS = 30;
 
 const briefOf = folder => `${folder}.brief.md`;
 const keptAt = (place, reason) => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
-// whether a worktree's folder holds nothing but the file that marks it, as before its checkout.
-const isUnpopulated = async folder => (await readdir(folder)).every(name => name === '.git');
+const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
 
 export async function exists(file) {
   try { await stat(file); return true; }
@@ -251,18 +250,46 @@ const makeFolder = async (folder, options) => {
   return true;
 };
 
+// whether a worktree's checkout never ran: its folder holds nothing but the file that marks it, and it has no
+// index yet. a folder whose files were all deleted has one, and what is staged there is kept.
+async function isUnpopulated(git, folder, platform) {
+  if (!(await readdir(folder)).every(name => name === '.git')) return false;
+  return !await exists(pathFor(platform).join(await gitDirectoryOf(await git.open(folder)), 'index'));
+}
+
+const isEmptyFolder = async file => {
+  try { return (await lstat(file)).isDirectory() && (await readdir(file)).length === 0; }
+  catch { return false; }
+};
+
+// whether a worktree differs from its commit, `untracked` being what `status` counts besides tracked files. git
+// drops the fixed settings in a submodule and runs what the submodule's own configuration names, so `status` does
+// not look into one. the launch initializes none, so any sign of one is a change, as is a staged one.
+async function isChanged(checkout, folder, untracked, platform) {
+  const path = pathFor(platform);
+  if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
+  if (await checkout.git(['diff-index', '--cached', '--name-only', '-z', '--ignore-submodules=none', 'HEAD', '--'])) return true;
+  const modules = path.join(await gitDirectoryOf(checkout), 'modules');
+  if (await exists(modules) && (await readdir(modules)).length > 0) return true;
+  for (const entry of (await checkout.git(['ls-files', '-z', '--format=%(objectmode) %(path)'])).split('\0')) {
+    // 160000 is a submodule's mode.
+    if (entry.startsWith('160000 ') && !await isEmptyFolder(path.join(folder, entry.slice(entry.indexOf(' ') + 1)))) return true;
+  }
+  return false;
+}
+
 const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
 
 // checks the files out into an index of this launch's own, and renames it into place last. a worktree
 // therefore has an index only once its checkout is complete, and this never creates its index.lock.
 async function checkOut(checkout, place, launchId, platform) {
   const path = pathFor(platform);
-  const directory = (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
+  const directory = await gitDirectoryOf(checkout);
   const lock = path.join(directory, 'index.lock');
   if (await exists(lock)) throw keptAt(place, `${lock} is not of this launch's making`);
   const index = path.join(directory, 'index');
   if (await exists(index)) {
-    if (await checkout.git(['status', '--porcelain', '-z', '--untracked-files=no'])) throw keptAt(place, 'the worktree was changed before a session used it');
+    if (await isChanged(checkout, place.path, ['--untracked-files=no'], platform)) throw keptAt(place, 'the worktree was changed before a session used it');
     return;
   }
   const own = path.join(directory, `rex-sessions-${launchId}.index`);
@@ -333,9 +360,8 @@ export async function isUnchanged(git, place, platform = process.platform) {
   const tree = await registration(repository, place, platform);
   if (!tree) return (await readdir(place.path)).length === 0;
   if (tree.branch !== `refs/heads/${place.branch}` || tree.HEAD !== place.base_commit) return false;
-  if (await isUnpopulated(place.path)) return true;
-  const checkout = await git.open(place.path);
-  return (await checkout.git(['status', '--porcelain', '-z', '--untracked-files=all', '--ignored'])) === '';
+  if (await isUnpopulated(git, place.path, platform)) return true;
+  return !await isChanged(await git.open(place.path), place.path, ['--untracked-files=all', '--ignored'], platform);
 }
 
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.
@@ -348,7 +374,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
     if (made.folder) {
       if (await registration(repository, place, platform)) {
         // a worktree that was never checked out reads as all files deleted, so only that one is forced.
-        const isForced = await exists(place.path) && await isUnpopulated(place.path);
+        const isForced = await exists(place.path) && await isUnpopulated(git, place.path, platform);
         await repository.git(['worktree', 'remove', ...isForced ? ['--force'] : [], '--', place.path]);
       } else if (await exists(place.path)) await rmdir(place.path);
     }

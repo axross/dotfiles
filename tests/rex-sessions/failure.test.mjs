@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
 
 async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
@@ -68,17 +68,23 @@ test('a worktree in which anything changed is kept, and nothing replaces it', { 
 test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
   const world = await createWorld(t);
   appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '.env\n');
-  world.update(state => { state.mise = 'untrusted'; state.behaviour.screens = { claude: LIMIT }; });
-  const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude());
-  assert.equal(waiting.status, 'needs_human', JSON.stringify(waiting));
-  writeFileSync(join(waiting.worktree, '.env'), 'mine\n');
-  world.update(state => { state.mise = 'trusted'; });
-  const failed = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  const failed = await failAfter(world, tree => writeFileSync(join(tree, '.env'), 'mine\n'));
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assert.equal(failed.attempts.length, 1);
   assert.ok(existsSync(join(failed.worktree, '.env')));
   assert.match(failed.kept[0], /fix\/retries, because .*ignored files included/);
+});
+
+test('a worktree whose files were all deleted keeps what is staged in it', { skip }, async t => {
+  const world = await createWorld(t);
+  const failed = await failAfter(world, tree => {
+    writeFileSync(join(tree, 'mine.txt'), 'mine\n');
+    world.git(tree, 'add', 'mine.txt');
+    for (const name of readdirSync(tree)) if (name !== '.git') rmSync(join(tree, name), { recursive: true });
+  });
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.match(failed.kept?.[0] ?? '', /fix\/retries, because something in it was added/);
+  assert.equal(world.git(failed.worktree, 'diff', '--cached', '--name-only', '--diff-filter=A'), 'mine.txt');
 });
 
 test('an existing branch survives the clean-up of its launch', { skip }, async t => {
