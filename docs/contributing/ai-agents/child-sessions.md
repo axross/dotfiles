@@ -186,6 +186,10 @@ On 2026-12-22 and 2026-12-23 on `axmb`, a parent session with ten Claude Code ch
 - A parent never replies to a report with `SendMessage`, and a duplicate report is ignored. The rule that a parent sends a child no input unless the human asks stays.
 - The report line's format, the sanitizer and the clean-up decision table do not change. No helper script was added: the procedure stays in the deployed guide, whose input-box finder, reading of the screen included, sits in its own fenced block so that the guide checks can extract it.
 
+The launch no longer passes `REX_PARENT_SOCKET` and the other parent variables;
+the parent's socket and PID are lines of the child's brief
+([2026-12-27](#codex-shared-server-decisions-of-2026-12-27)).
+
 The four residual risks accepted on 2026-12-15 change status as follows, and approving the plan accepted this table:
 
 | Risk | `SendMessage` route | Rex route |
@@ -212,7 +216,10 @@ Alternatives considered:
 A restart gives a resumed session a new PID and a new messaging socket, so the
 check of the recorded process refused every report to a restarted parent, and
 the maintainer had to carry the line. The PID check stays, because it keeps a
-report from a shell or a stranger's session. Under
+report from a shell or a stranger's session. The
+[2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) supersede how
+the parent's data reaches the child, the open-file check of a Codex parent, its
+`--no-daemon` condition and the table's Codex rows. Under
 [the approved plan](https://github.com/axross/dotfiles/issues/159):
 
 - The launch also passes the id of the parent's conversation, as
@@ -603,7 +610,9 @@ The approved plan made these choices:
 - The launch blocks take the kind as an input and write it into the brief, and
   two variables, `REX_SESSION_BRIEF` and `REX_PARENT_BLOCK`, let a session find
   its role again. Self-release reuses the parent's state checks and decision
-  table.
+  table. The
+  [2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) replace the
+  two variables with the launch prompt and the brief's lines.
 
 The rejected alternatives were these:
 
@@ -633,6 +642,108 @@ them, so an old child's report can reach a conversation that holds no record of
 it. The command's source is
 [`config/dot_agents/skills/pm`](../../../config/dot_agents/skills/pm/SKILL.md).
 
+### Codex shared-server decisions of 2026-12-27
+
+A plain `codex` screen is a client of one background server per Codex home, and
+that server holds each conversation's writer lock and runs its commands. The
+protocol asked for `--no-daemon`, which a session that the maintainer had typed
+as `codex` did not have, and restarting it was refused with "This conversation is
+open in another app".
+
+Observed on `axmb` on 2026-12-27 with codex-cli 0.180.0, rex 1.0.1 and macOS, in
+isolated Codex homes and temporary Rex sessions with a fake model:
+
+- After `/exit`, the server kept the lock for 60 seconds, so
+  `codex resume --no-daemon` was refused in that time. The lock stays longer while
+  another screen has the conversation open, a turn runs or a prompt waits for an
+  answer. Which of these blocked the reported attempt is not proven.
+- Commands on the server got the `REX_BLOCK` of the pane whose Codex had started
+  it. While that Codex runs, it is also an ancestor of every other pane's
+  commands, so the earlier check could accept another pane as the session's own,
+  and a child's report could go there. Once that Codex exits, the check fails
+  everywhere.
+- With `thread-id` in `tui.terminal_title`, `rex block call -s <session> -b <pane>
+  title` returned `{title, owner: {pid, name}}`. Each of two panes on one server
+  held its own conversation id, cut to 29 characters and `...`, with the pane's
+  foreground PID as owner, before, during and after the first turn, and at once
+  after `/new`. A `codex` typed in a shell pane did the same. After `/exit` the
+  title was empty.
+- A screen that another process's lock had refused showed that conversation's id
+  in its title. While that process held the lock, `codex archive` failed and
+  changed nothing. After it exited, `r` on the refused screen resumed the same
+  conversation through the server, and a turn ran.
+- An option such as `-c model_reasoning_effort=high` made Codex run without the
+  shared server. A later plain `codex resume` of that conversation uses the
+  server, without the environment the launch passed.
+- Without `-s`, `rex block call -b <pane>` did not find a pane of another Rex
+  session.
+
+The guide's rendered macOS blocks then ran in the same kind of fixture, with two
+temporary Rex sessions, an isolated Git repository and a stand-in for Claude Code:
+
+- Two plain `codex` panes on one server, in different Rex sessions, each found
+  their own pane, also with an empty `REX_BLOCK` and with one that named the other.
+- A parent on the server launched a Codex child, and the child's report was
+  submitted in the parent's pane. After the child had exited and was resumed on the
+  server in another Rex session, its report carried its new pane's id and reached
+  the same parent. Clean up released it.
+- A restarted parent received a report in its recorded pane. A changed
+  conversation, a shell, a second screen, another pane and a parent that waited for
+  an approval were each refused, and nothing was typed.
+
+The maintainer decided to cover the whole problem and to stop requiring
+`--no-daemon` of parents and children. Under
+[the approved plan](https://github.com/axross/dotfiles/issues/198):
+
+- The managed Codex title ends in the conversation id. A Codex session finds its
+  own pane by it, over every terminal pane of every Rex session, and never by
+  `REX_BLOCK` or process ancestry. The nearest `codex` ancestor is a second check.
+  Claude Code's check is unchanged.
+- A started session reads its parent from four lines of its brief. The launch
+  passes no variable that names the parent or the brief, so a resumed child can
+  still report. A brief without those lines still works through the old variables,
+  between a Claude Code child and a Claude Code parent.
+- A Codex parent is looked up by the recorded pane's title, on macOS and Windows,
+  also when the recorded process still runs. A Codex parent in another pane is
+  refused.
+- Whether a directory is a started session's worktree is decided from the briefs
+  on disk.
+- A resume refused as open in another app is retried with `r` on the refused
+  screen once the process that holds the conversation has quit.
+
+The table below states the design, and the lookup by title has not run on Windows.
+It replaces the Codex rows of the
+[2026-12-24 table](#restarted-parent-decisions-of-2026-12-24), on macOS and
+Windows alike:
+
+| Parent | Child | After a restart |
+| --- | --- | --- |
+| Codex, with or without `--no-daemon` | Either | Rex route, in the recorded pane |
+
+Accepted limits:
+
+- A conversation that runs on the server while its only Rex screen is a refused
+  one can match that screen. It has no input box, so a report is not typed.
+- Which process Rex names as the title's owner on Windows is unknown. If the shim
+  rule does not fit it, the check stops and asks. `axpc` cannot be tested before
+  about 2027-01-19.
+- A later Codex or Rex version can change the title or its owner, and the check
+  then stops.
+- A Codex screen opened before the apply shows no id until it is reopened.
+
+Alternatives considered:
+
+- Keep `--no-daemon` and add a recovery procedure: rejected by the maintainer.
+- Keep `--no-daemon` for children only: rejected by the maintainer.
+- `codex archive` for a lock that waiting does not release: the maintainer first
+  chose it, when the resume used `--no-daemon`. With a plain resume a refusal
+  means that another process holds the conversation, and there the command failed,
+  so the approved plan leaves it out.
+- The resume command that Codex reports to Rex: missing during the first turn, on
+  Windows and with some permissions.
+- The conversation id in the status line: it needs a screen capture and shares a
+  row.
+
 ## The report channel
 
 A child reports when its task ends, with one line that starts with
@@ -642,13 +753,17 @@ because the parent created the branch and worktree and knows them, and at most
 300 characters. The child keeps only ASCII letters, digits, space and
 `. , : - _ # [ ] ( ) =`, which removes control bytes, escape sequences, newlines,
 backslashes and every non-ASCII character, then checks the final string. It
-reports only to the process the parent recorded at launch (`REX_PARENT_PID`,
-checked against the pane's `.foreground.pid` and `.foreground.name`) or, when
-the pane no longer shows that process, to the one running process that has the parent's
-conversation open (`REX_PARENT_CONVERSATION`), so neither a shell nor a later
-session in that pane receives it. The
-[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24) and, for
-Windows, the [shim decision](#shim-decision-of-2026-12-24) name the exceptions. It also sends only if its brief says `child`, so an independent
+reports only to the parent that its brief names. A Claude Code parent is the
+process the parent recorded at launch (`Parent PID:`, checked against the pane's
+`.foreground.pid` and `.foreground.name`) or, when the pane no longer shows that
+process, the one running process that has the parent's conversation open
+(`Parent conversation:`). A Codex parent is the recorded pane while its title
+shows the parent's conversation. So neither a shell nor a later session in that
+pane receives it. The
+[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24), the
+[2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) and, for
+Windows, the [shim decision](#shim-decision-of-2026-12-24) give the reasons and
+the exceptions. It also sends only if its brief says `child`, so an independent
 session, or a child made independent, sends nothing. The deployed document has the commands.
 
 How the line travels depends on the pair, since the

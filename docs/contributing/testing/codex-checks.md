@@ -47,7 +47,9 @@ limit to report. Run these checks:
      `model_auto_compact_token_limit = 244800`.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
-   - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
+   - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`, and its
+     `terminal_title` is `activity`, `thread-name`, `project-name` and
+     `thread-id`, in that order.
    - `background_terminal_max_timeout` is `2100000` on each Mac and absent on
      `axpc`.
    - `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL` is
@@ -66,7 +68,8 @@ limit to report. Run these checks:
    - `[otel]` with a key the template does not set, such as `environment`, and
      another value for one it sets. `axmb` and `axpc` keep the first and replace
      the second; `pbmb` keeps both.
-   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
+   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"`, `sidebar_width_percent = 50` and another
+     `terminal_title`, which every machine replaces with the list of step 1.
 
    Seed a second input per machine with only the `[tui]` state an earlier
    version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
