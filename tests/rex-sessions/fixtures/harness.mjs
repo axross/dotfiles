@@ -246,9 +246,13 @@ export async function createWorld(t, { quota = {} } = {}) {
     if (!existsSync(folder)) return [];
     return readdirSync(folder).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(join(folder, name), 'utf8')));
   };
+  // a stand-in mod can look while the world is torn down, so a folder that just went holds nothing.
   const inbox = conversation => {
-    const folder = join(stateRoot, 'inbox', conversation);
-    return existsSync(folder) ? readdirSync(folder).sort() : [];
+    try { return readdirSync(join(stateRoot, 'inbox', conversation)).sort(); }
+    catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   };
 
   // stands in for the mods: takes each notice of these conversations, and returns what it took.
