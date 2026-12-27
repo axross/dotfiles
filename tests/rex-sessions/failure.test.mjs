@@ -226,3 +226,10 @@ test('an untrusted mise configuration stops the launch, and the same launch cont
   assert.equal((await world.records()).length, 1);
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'unconfirmed');
 });
+
+test('what a session says and reads before it accepts does not fail its launch', { skip }, async t => {
+  const screen = '⏺ Bash(treemd --version)\n  ⎿  treemd: command not found, not logged in\n\n⏺ The treemd tool is not available here.';
+  const { world, answer } = await start(t, { claude: screen }, newRequest({ agent: named('claude') }));
+  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+  assert.equal(world.launched().length, 1);
+});
