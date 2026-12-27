@@ -134,15 +134,16 @@ export function titleShows(reply, conversation, pid) {
     (last.length >= SHORTEST_CUT_TITLE_ID && last.endsWith('...') && conversation.startsWith(last.slice(0, -3))));
 }
 
+// the panes whose Codex program shows `conversation` in its title, each with the processes that run there.
+export const panesShowing = (rex, panes, conversation) => scanPanes(rex, panes, async pane => {
+  const { child, foreground } = await rex.processOf(pane.sessionId, pane.blockId);
+  if (processName(foreground?.name) !== 'codex') return null;
+  const title = await rex.titleOf(pane.sessionId, pane.blockId);
+  return titleShows(title, conversation, foreground.pid) ? { ...pane, childPid: child?.pid, foregroundPid: foreground.pid } : null;
+});
+
 async function codexPane(caller, panes, { rex, platform, processArgs }) {
-  const pane = only(await scanPanes(rex, panes, async candidate => {
-    const found = await rex.processOf(candidate.sessionId, candidate.blockId);
-    if (processName(found.foreground?.name) !== 'codex') return null;
-    const title = await rex.titleOf(candidate.sessionId, candidate.blockId);
-    return titleShows(title, caller.conversation, found.foreground.pid)
-      ? { ...candidate, childPid: found.child?.pid, foregroundPid: found.foreground.pid }
-      : null;
-  }), 'shows this Codex conversation in its title');
+  const pane = only(await panesShowing(rex, panes, caller.conversation), 'shows this Codex conversation in its title');
   const [hostProcess] = caller.chain;
   const isPaneProgram = [hostProcess, ...shimAncestors(caller.chain, platform)].some(entry => entry.pid === pane.foregroundPid);
   if (!isPaneProgram) {

@@ -5,10 +5,9 @@ import { join } from 'node:path';
 import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, noticeText } from './contract.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { run } from './exec.mjs';
-import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
+import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
 import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
 import { otherSessions, relatedPanes } from './others.mjs';
-import { processName } from './platform.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { COLUMNS, HIDING_CHARACTERS, ROWS, rowsOf } from './questions.mjs';
 import { atomicWrite, sleep } from './store.mjs';
@@ -67,15 +66,7 @@ async function targetOf(context, to, records) {
 // the conversation that would get the notice now, or null when the session cannot be proven open and able to take it.
 export async function prove(context, { to }) {
   const { identity, tools: { rex }, store } = context;
-  if (to.host === 'codex') {
-    const panes = await rex.terminalPanes();
-    const showing = await scanPanes(rex, panes, async pane => {
-      const { foreground } = await rex.processOf(pane.sessionId, pane.blockId);
-      if (processName(foreground?.name) !== 'codex') return null;
-      return titleShows(await rex.titleOf(pane.sessionId, pane.blockId), to.conversation, foreground.pid) ? pane : null;
-    });
-    return showing.length === 1 ? to.conversation : null;
-  }
+  if (to.host === 'codex') return (await panesShowing(rex, await rex.terminalPanes(), to.conversation)).length === 1 ? to.conversation : null;
   const running = new Set();
   for (const entry of (await identity.processTable()).values()) {
     if (entry.name !== 'claude') continue;
