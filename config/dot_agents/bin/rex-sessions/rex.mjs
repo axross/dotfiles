@@ -9,7 +9,8 @@ export const hasExited = found => !found?.child && Boolean(found?.last_exit);
 
 export function createRex({ executable, env, cwd, timeout = 20_000 }) {
   const call = args => run(executable, args, { env, cwd, timeout });
-  const failure = (args, result) => new Refusal(`rex ${args.slice(0, 2).join(' ')} failed: ${redact(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)}`);
+  const commandOf = args => `rex ${args.slice(0, 2).join(' ')}`;
+  const failure = (args, result) => new Refusal(`${commandOf(args)} failed: ${redact(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)}`);
   async function text(args) {
     const result = await call(args);
     if (result.code !== 0) throw failure(args, result);
@@ -18,7 +19,7 @@ export function createRex({ executable, env, cwd, timeout = 20_000 }) {
   async function json(args) {
     const output = await text(args);
     try { return JSON.parse(output); }
-    catch { throw new Refusal(`rex ${args.slice(0, 2).join(' ')} returned invalid data`); }
+    catch { throw new Refusal(`${commandOf(args)} returned invalid data`); }
   }
   const list = (value, key) => {
     if (!Array.isArray(value?.[key])) throw new Refusal('rex returned a list in an unexpected form');

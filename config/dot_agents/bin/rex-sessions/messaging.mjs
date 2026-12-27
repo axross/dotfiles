@@ -3,13 +3,13 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
-import { Refusal, redact } from './errors.mjs';
+import { Refusal, errorReason } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
 import { DAY_MS, HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
 import { otherSessions, relatedPanes } from './others.mjs';
 import { isPresent, successors } from './presence.mjs';
-import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, rowsOf } from './questions.mjs';
+import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, isAllowed, rowsOf } from './questions.mjs';
 import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
@@ -114,15 +114,12 @@ function questionFor({ relation, place, to, launch_id: launchId }, text, isOverL
   };
 }
 
-async function allowed(context, target, text, isOverLimit) {
-  const question = questionFor(target, text, isOverLimit);
-  return await context.ask({ ...question, choices: ['no', 'yes'], safe: 'no', signal: context.signal }) === 'yes';
-}
-
 const DECLINED = { status: 'needs_human', reason: 'the human did not allow this message, or could not be asked; nothing was sent' };
 
-// proves the recipient, asks the human where the plan says so, and counts the notice under the pair's lock.
-// `count` writes down the notice inside that lock. returns an answer that ends the send, or the live conversation.
+// proves the recipient, asks the human for an unrelated one or past the hourly limit, and counts the notice under the
+// pair's lock.
+// `count` writes down the notice inside that lock. returns the live conversation, why there is none, or an answer
+// that ends the send.
 async function admit(context, target, text, count) {
   const pair = pairOf(target.from, target.to);
   let isApproved = false;
@@ -142,7 +139,8 @@ async function admit(context, target, text, count) {
     });
     if (!attempt) return { conversation };
     if (attempt.isCancelled) return { answer: { status: 'not_delivered', reason: `${CANCELLED}; nothing was sent` } };
-    if (!await allowed(context, target, text, attempt.isOverLimit)) return { answer: DECLINED };
+    const question = questionFor(target, text, attempt.isOverLimit);
+    if (!await isAllowed(context.ask, question, context.signal)) return { answer: DECLINED };
     isApproved = true;
     // the question can take minutes, so the recipient is proven again before the text is sent.
   }
@@ -186,6 +184,7 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   const unsent = why => isResend ? kept(why) : withdrawn(why);
   const cancelled = () => unsent(CANCELLED);
   const noteNotified = () => messages.locked(id, current => current && !current.gone ? messages.write({ ...current, notified: true }) : undefined);
+  const isLive = async () => await prove(context, target) === conversation;
 
   if (target.to.host === 'codex') {
     const queued = await queueCodex(context, id, conversation, target.relation);
@@ -195,7 +194,7 @@ export async function deliver(context, id, target, conversation, { isResend = fa
     if (await waitForRead(context, id)) return delivered;
     if (signal?.aborted) return queued === 'queued' ? pending : unknown;
     // a session that closed meanwhile never reads it.
-    if (await prove(context, target) !== conversation) return withdrawn('its session closed before it read the notice');
+    if (!await isLive()) return withdrawn('its session closed before it read the notice');
     return queued === 'queued' ? pending : unknown;
   }
 
@@ -209,7 +208,6 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   if (await waitForRead(context, id)) return delivered;
   if (signal?.aborted) return pending;
   if (await exists(`${file}${DROPPED_SUFFIX}`)) return unknown;
-  const isLive = async () => await prove(context, target) === conversation;
   if (await exists(file)) {
     if (await isLive()) return unknown;
     // removing it and the mod's claim of it exclude each other.
@@ -222,13 +220,16 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   return pending;
 }
 
+// an error quoted inside a longer reason gets less room.
+const CAUSE_CHARACTERS = 200;
+
 // once a message is stored, an error leaves open whether its notice arrived, and the sender needs the id to
 // send it again.
 async function unknownOnError(id, isStored, send) {
   try { return await send(); }
   catch (error) {
     if (!isStored()) throw error;
-    return { status: 'unknown', message_id: id, reason: `the send was interrupted (${redact(error.message).slice(0, 200)}); the message stays readable, and resending it cannot duplicate it` };
+    return { status: 'unknown', message_id: id, reason: `the send was interrupted (${errorReason(error, CAUSE_CHARACTERS)}); the message stays readable, and resending it cannot duplicate it` };
   }
 }
 

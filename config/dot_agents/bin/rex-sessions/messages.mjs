@@ -1,10 +1,10 @@
 // message texts, kept apart from the launch records: one file each, changed under one lock per message.
 import { randomBytes } from 'node:crypto';
-import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
 import { pruneMoves } from './presence.mjs';
-import { atomicWrite, digest } from './store.mjs';
+import { atomicWrite, digest, namesIn } from './store.mjs';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TEXT_TTL_MS = 7 * DAY_MS;
@@ -15,7 +15,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export const HOURLY_LIMIT = 20;
 
 export const newMessageId = () => `msg-${randomBytes(8).toString('hex')}`;
-export const isExpired = createdAt => Date.now() - createdAt >= TEXT_TTL_MS;
+const isExpired = createdAt => Date.now() - createdAt >= TEXT_TTL_MS;
 const party = ({ host, conversation }) => `${host}:${conversation}`;
 export const pairOf = (a, b) => digest(...[party(a), party(b)].sort()).slice(0, 32);
 
@@ -27,11 +27,6 @@ const withoutText = (message, gone) => {
 const olderThan = async (file, age) => {
   try { return Date.now() - (await stat(file)).mtimeMs >= age; }
   catch { return false; }
-};
-
-const names = async folder => {
-  try { return await readdir(folder); }
-  catch { return []; }
 };
 
 export function createMessages({ store }) {
@@ -56,7 +51,7 @@ export function createMessages({ store }) {
   const write = message => atomicWrite(fileOf(message.message_id), message);
 
   async function list() {
-    const ids = (await names(folder)).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5));
+    const ids = (await namesIn(folder)).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5));
     return (await Promise.all(ids.map(read))).filter(Boolean);
   }
 
@@ -79,7 +74,7 @@ export function createMessages({ store }) {
 
   // removes what passed its age: texts, then what is left of them, and the mod's leftovers.
   async function sweep() {
-    for (const name of await names(folder)) {
+    for (const name of await namesIn(folder)) {
       const id = name.replace(/\.json$/, '');
       const file = join(folder, name);
       if (!MESSAGE_ID.test(id)) {
@@ -96,13 +91,13 @@ export function createMessages({ store }) {
         await locked(id, current => current && write(current));
       }
     }
-    for (const conversation of await names(join(store.root, INBOX))) {
+    for (const conversation of await namesIn(join(store.root, INBOX))) {
       const inbox = join(store.root, INBOX, conversation);
-      for (const name of await names(inbox)) {
+      for (const name of await namesIn(inbox)) {
         if (await olderThan(join(inbox, name), TEXT_TTL_MS)) await rm(join(inbox, name), { force: true });
       }
     }
-    for (const name of await names(join(store.root, PRESENCE))) {
+    for (const name of await namesIn(join(store.root, PRESENCE))) {
       const file = join(store.root, PRESENCE, name);
       if (await olderThan(file, PRESENCE_KEPT_MS)) await rm(file, { force: true });
     }

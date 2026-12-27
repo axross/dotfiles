@@ -4,13 +4,11 @@ import { existsSync } from 'node:fs';
 import { readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
+import { DAY_MS, createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, NEXT, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
 
-const NEXT = '77777777-7777-4777-8777-777777777777';
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // the notices of the last hour between two sessions, as stored messages.
 async function fill(world, one, count) {

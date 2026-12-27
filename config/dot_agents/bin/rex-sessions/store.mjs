@@ -15,6 +15,12 @@ export const digest = (...parts) => createHash('sha256').update(JSON.stringify(p
 export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// the names in a folder, or none for a folder that cannot be listed.
+export const namesIn = async folder => {
+  try { return await readdir(folder); }
+  catch { return []; }
+};
+
 export async function atomicWrite(file, value) {
   const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
   try {
@@ -112,19 +118,25 @@ export function createStore({ root, platform = process.platform, env = process.e
   // a lock is the highest numbered file of its folder. numbers are never reused while the highest is kept,
   // and creating the next one by hard link lets exactly one contender win.
   const folderOf = name => join(locks, digest(name).slice(0, 32));
+  const numbersIn = async folder => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
+
+  // the highest number of a lock's folder, and whether a running process holds it.
+  async function holderOf(folder) {
+    for (;;) {
+      const highest = Math.max(0, ...await numbersIn(folder));
+      if (!highest) return { highest, isTaken: false };
+      const content = await readOptional(join(folder, String(highest)));
+      if (content !== null) return { highest, isTaken: await isHeld(content) };
+    }
+  }
 
   async function contend(name) {
     const folder = folderOf(name);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     ownStart ??= await processStartTime(process.pid, platform, env);
-    const numbers = async () => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
     for (;;) {
-      const highest = Math.max(0, ...await numbers());
-      if (highest) {
-        const content = await readOptional(join(folder, String(highest)));
-        if (content === null) continue;
-        if (await isHeld(content)) return null;
-      }
+      const { highest, isTaken } = await holderOf(folder);
+      if (isTaken) return null;
       const mine = highest + 1;
       const file = join(folder, String(mine));
       const temporary = join(folder, `${randomBytes(6).toString('hex')}.tmp`);
@@ -135,7 +147,7 @@ export function createStore({ root, platform = process.platform, env = process.e
         throw error;
       } finally { await rm(temporary, { force: true }); }
       // a slow contender can recreate a number that a later holder has already removed.
-      const current = await numbers();
+      const current = await numbersIn(folder);
       if (current.some(number => number > mine)) {
         await rm(file, { force: true });
         continue;
@@ -170,16 +182,11 @@ export function createStore({ root, platform = process.platform, env = process.e
 
   // whether a running process holds the lock. it takes nothing.
   async function isLocked(name) {
-    const folder = folderOf(name);
-    let entries;
-    try { entries = await readdir(folder); }
+    try { return (await holderOf(folderOf(name))).isTaken; }
     catch (error) {
       if (error.code === 'ENOENT') return false;
       throw error;
     }
-    const highest = Math.max(0, ...entries.filter(entry => /^\d+$/.test(entry)).map(Number));
-    const content = highest ? await readOptional(join(folder, String(highest))) : null;
-    return content !== null && await isHeld(content);
   }
 
   async function withLock(name, action) {

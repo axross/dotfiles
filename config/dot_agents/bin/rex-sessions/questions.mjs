@@ -107,6 +107,9 @@ export function pathQuestion(host, title, { before = [], name, path, after = [] 
   return { title, details };
 }
 
+// asks a yes-or-no question: only a clear yes allows.
+export const isAllowed = async (ask, question, signal) => await ask({ ...question, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
+
 export function createAsker(connection, { host, timeout = QUESTION_MS } = {}) {
   // returns the chosen value, or `safe` whenever there is no clear choice; a caller that must tell the two
   // apart gives `unanswered`. with a `field`, the human can also type a text, and both are returned.

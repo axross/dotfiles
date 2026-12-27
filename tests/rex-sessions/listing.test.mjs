@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, skip, onClaude } from './fixtures/harness.mjs';
 
-const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 const branch = name => ({ type: 'new_branch', branch: name });
 
 test('the listing shows the parent and the children with their state, and others only on request', { skip }, async t => {

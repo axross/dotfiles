@@ -60,7 +60,7 @@ export function planWeight(provider, plan) {
   return planInfo(provider, plan)[1];
 }
 
-function isAbsolutePath(value, platform = process.platform) {
+export function isAbsolutePath(value, platform = process.platform) {
   return typeof value === 'string' && (platform === 'win32'
     ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(value)
     : isAbsolute(value));

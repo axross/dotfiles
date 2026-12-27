@@ -9,10 +9,8 @@ import { deliver } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs'
 import { createConnection } from '../../config/dot_agents/bin/rex-sessions/protocol.mjs';
 import { createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { createStore, sleep } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
-import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, YES, LIMIT, again } from './fixtures/harness.mjs';
 import { family, note } from './fixtures/messages.mjs';
-
-const LIMIT = "  You've hit your weekly limit - resets Friday";
 
 // the stand-in `name` waits at a call whose arguments hold `word`, until the test lets it go on.
 async function gate(world, name, word, folder = world.stubs) {
@@ -41,7 +39,6 @@ async function settled(world) {
 }
 
 const listedState = async client => (await client.call('list_sessions', {})).children[0].state;
-const again = { request: { action: 'continue', request_key: 'key-1' } };
 // the first call of a client, which `initialize` leaves the second request.
 const FIRST_CALL = 2;
 

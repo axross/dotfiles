@@ -33,7 +33,7 @@ export function createGit({ executable, env, emptyHooks }) {
   const fixed = [
     ['core.hooksPath', emptyHooks], ['core.fsmonitor', 'false'], ['core.pager', 'cat'], ['gc.auto', '0'],
     ['maintenance.auto', 'false'], ['fetch.recurseSubmodules', 'false'], ['submodule.recurse', 'false'],
-    ['protocol.ext.allow', 'never'], ...HOOK_EVENTS.map(event => [`hook.${event}.enabled`, 'false']),
+    ['protocol.ext.allow', 'never'], ['log.showSignature', 'false'], ...HOOK_EVENTS.map(event => [`hook.${event}.enabled`, 'false']),
   ];
 
   // configuration passed by environment overrides every file and survives into git's own child processes.

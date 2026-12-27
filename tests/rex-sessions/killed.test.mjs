@@ -4,11 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, newRequest, skip } from './fixtures/harness.mjs';
-
-const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
-const again = { request: { action: 'continue', request_key: 'key-1' } };
-const runs = world => world.read().log.filter(args => args[0] === 'run').length;
+import { createWorld, skip, again, logged, onClaude, runs, worktreeOf } from './fixtures/harness.mjs';
 
 // kills a server once `reached` holds, then asks a new one to continue.
 async function killAndContinue(t, { arrange, reached, repair, options }) {
@@ -16,18 +12,15 @@ async function killAndContinue(t, { arrange, reached, repair, options }) {
   await arrange(world);
   const caller = world.addSession();
   const first = world.spawnServer(caller, options);
-  first.call('start_session', onClaude);
+  first.call('start_session', onClaude());
   await world.until(() => reached(world), 'the stage');
   await first.kill();
   await repair?.(world);
   return { world, caller, answer: () => world.connect(caller, { waitMs: 500 }).call('start_session', again) };
 }
 
-const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
-
 // a git that writes part of one file, leaves its index lock and stops, as a checkout cut off by a kill does.
 const marker = world => join(world.root, 'checkout-reached');
-const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
 const cutCheckout = {
   arrange: async world => {
     await rm(join(world.stubs, 'git'));

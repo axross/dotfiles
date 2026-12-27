@@ -144,9 +144,12 @@ export function paneProcesses({ processTable, platform }) {
   return { program, ends };
 }
 
+// the part of a Codex title that holds its conversation id.
+export const titleTail = reply => String(reply?.title ?? '').split(' | ').at(-1);
+
 // `pids` are the processes of the pane's program: only they can have set its title.
 export function titleShows(reply, conversation, pids) {
-  const last = String(reply?.title ?? '').split(' | ').at(-1);
+  const last = titleTail(reply);
   return pids.includes(reply?.owner?.pid) && (last === conversation ||
     (last.length >= SHORTEST_CUT_TITLE_ID && last.endsWith('...') && conversation.startsWith(last.slice(0, -3))));
 }

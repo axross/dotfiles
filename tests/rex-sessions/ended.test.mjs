@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
 
-const LIMIT = "  You've hit your weekly limit - resets Friday";
-const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
 const BROKEN = 'Loading\n\n  cannot open the state file: disk full\n';
 
 test('a session that ends before accepting is reported at once, with what its pane last showed', { skip }, async t => {
@@ -18,7 +16,7 @@ test('a session that ends before accepting is reported at once, with what its pa
     await t.test(name, async tt => {
       const world = await createWorld(tt);
       world.update(state => { state.behaviour = { screen: BROKEN, ...behaviour }; });
-      const answer = await world.connect(world.addSession(), { waitMs: 20_000 }).call('start_session', onClaude);
+      const answer = await world.connect(world.addSession(), { waitMs: 20_000 }).call('start_session', onClaude());
       assert.equal(answer.status, 'failed', JSON.stringify(answer));
       assert.match(answer.reason, /ended before/);
       assert.deepEqual(answer.pane_text_as_data, behaviour.run ? undefined : ['Loading', 'cannot open the state file: disk full']);
@@ -35,7 +33,7 @@ test('an error printed before the program exited keeps its category and its fall
   await t.test('a usage limit leads to the other provider', async tt => {
     const world = await createWorld(tt);
     world.update(state => { state.behaviour = { screens: { claude: LIMIT }, exits: { claude: 1 } }; });
-    const answer = await world.connect(world.addSession()).call('start_session', onClaude);
+    const answer = await world.connect(world.addSession()).call('start_session', onClaude());
     assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
     assert.equal(answer.agent.host, 'codex');
     assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
@@ -56,7 +54,7 @@ test('an error printed before the program exited keeps its category and its fall
 test('a later check of an unconfirmed launch finds that its program ended', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude);
+  const waiting = await parent.call('start_session', onClaude());
   assert.equal(waiting.status, 'unconfirmed');
   const [pane] = world.launched();
   world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = BROKEN; });
@@ -71,7 +69,7 @@ test('a later check of an unconfirmed launch finds that its program ended', { sk
 test('a pane in which another program runs by now is not closed', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude);
+  const waiting = await parent.call('start_session', onClaude());
   const [pane] = world.launched();
   world.update(state => {
     const block = state.blocks.find(entry => entry.block_id === pane.block_id);
@@ -88,7 +86,7 @@ test('a missing command of one host leads to the other provider', { skip }, asyn
   const world = await createWorld(t);
   const { rm } = await import('node:fs/promises');
   await rm(join(world.stubs, 'claude'));
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude);
+  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'unconfirmed');
   assert.equal(answer.agent.host, 'codex');
   assert.equal(answer.attempts[0].error, 'missing_cli');
@@ -97,7 +95,7 @@ test('a missing command of one host leads to the other provider', { skip }, asyn
 test('a pane that cannot be proven closed is kept with its worktree', { skip }, async t => {
   const world = await createWorld(t);
   world.update(state => { state.behaviour = { screen: LIMIT, close: 'ignore' }; });
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude);
+  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'failed');
   assert.equal(answer.kept.length, 2);
   assert.equal(world.launched().length, 1);

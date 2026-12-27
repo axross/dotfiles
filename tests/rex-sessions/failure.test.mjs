@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
 
-const LIMIT = "  You've hit your weekly limit - resets Friday";
-const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
-
-async function start(t, screens, request = onClaude) {
+async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
   world.update(state => { state.behaviour.screens = screens; });
   const parent = world.connect(world.addSession());
@@ -60,12 +57,34 @@ test('a named host is not replaced, and a sign-in failure carries the recovery s
 test('a worktree in which anything changed is kept, and nothing replaces it', { skip }, async t => {
   const world = await createWorld(t);
   world.update(state => { state.behaviour = { screen: LIMIT, change: true }; });
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude);
+  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'failed');
   assert.equal(world.launched().length, 0);
   assert.ok(existsSync(join(answer.worktree, 'changed.txt')));
   assert.deepEqual(world.branches().sort(), ['fix/retries', 'main']);
   assert.match(answer.kept[0], /fix\/retries/);
+});
+
+test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
+  const world = await createWorld(t);
+  appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '.env\n');
+  const failed = await failAfter(world, tree => writeFileSync(join(tree, '.env'), 'mine\n'));
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.equal(failed.attempts.length, 1);
+  assert.ok(existsSync(join(failed.worktree, '.env')));
+  assert.match(failed.kept[0], /fix\/retries, because .*ignored files included/);
+});
+
+test('a worktree whose files were all deleted keeps what is staged in it', { skip }, async t => {
+  const world = await createWorld(t);
+  const failed = await failAfter(world, tree => {
+    writeFileSync(join(tree, 'mine.txt'), 'mine\n');
+    world.git(tree, 'add', 'mine.txt');
+    for (const name of readdirSync(tree)) if (name !== '.git') rmSync(join(tree, name), { recursive: true });
+  });
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.match(failed.kept?.[0] ?? '', /fix\/retries, because something in it was added/);
+  assert.equal(world.git(failed.worktree, 'diff', '--cached', '--name-only', '--diff-filter=A'), 'mine.txt');
 });
 
 test('an existing branch survives the clean-up of its launch', { skip }, async t => {
@@ -113,12 +132,18 @@ test('a task or reply that holds the error phrases does not fail a launch, befor
 });
 
 test('a notice of another model is a failed start before acceptance and a warning after it', { skip }, async t => {
+  const notice = '  model rerouted to claude-haiku';
+  const early = await start(t, { claude: notice }, newRequest({ agent: named('claude') }));
+  assert.equal(early.answer.status, 'failed', JSON.stringify(early.answer));
+  assert.deepEqual(early.answer.pane_text_as_data, [notice.trim()]);
+  assert.equal(early.world.launched().length, 0);
+
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude);
+  const waiting = await parent.call('start_session', onClaude());
   const [pane] = world.launched();
   await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
-  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n  model rerouted to claude-haiku`; });
+  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n${notice}`; });
   const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
   assert.equal(answer.status, 'started');
   assert.match(answer.warning, /tell the human/);
@@ -131,7 +156,7 @@ test('an untrusted mise configuration stops the launch, and the same launch cont
   const parent = world.connect(world.addSession());
   for (const mode of ['untrusted', 'fail']) {
     world.update(state => { state.mise = mode; });
-    const answer = await parent.call('start_session', onClaude);
+    const answer = await parent.call('start_session', onClaude());
     assert.equal(answer.status, 'needs_human');
     assert.ok(existsSync(answer.worktree));
     assert.equal(world.launched().length, 0);

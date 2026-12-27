@@ -1,9 +1,9 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
 import { HOSTS } from './contract.mjs';
-import { Refusal, redact } from './errors.mjs';
+import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { COLUMNS, oneLine, pathQuestion } from './questions.mjs';
+import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -21,11 +21,11 @@ const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
 // fixed wording only. it must not match the start check, which reads it on the new pane's screen.
 export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
 
-export function hostArguments({ host, model, effort }) {
+function hostArguments({ host, model, effort }) {
   return host === 'codex' ? ['-m', model, '-c', `model_reasoning_effort=${effort}`] : ['--model', model, '--effort', effort];
 }
 
-// options that relax them, a short one also with its value attached, and the settings that do.
+// options that relax approvals or the sandbox, a short one also with its value attached, and the settings that do.
 const RELAXING_OPTION = /^(--dangerously|--permission-mode|--allow-dangerously|--sandbox|--ask-for-approval|--full-auto|--yolo|--add-dir|-[sa])/;
 const RELAXING_KEY = /^(approval_policy|sandbox_mode|sandbox_workspace_write|default_permissions|permissions)(\.|$)/;
 
@@ -51,11 +51,13 @@ export function checkTestArguments(value) {
 const field = (name, value) => `${name}: ${oneLine(value, 2 * COLUMNS - name.length - 2)}`;
 const labelOf = ({ name, issue }) => issue ? `${/^#?\d+$/.test(issue) ? `#${issue.replace('#', '')}` : issue} ${name}` : name;
 const isMine = (record, caller) => isCaller(record.parent, caller);
+// another provider is tried once, and never in place of one that the human named or picked.
+const isReplaceable = record => !record.pinned && !record.attempts.length;
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
   : value;
 
-export function answer(record, status, extra = {}) {
+function answer(record, status, extra = {}) {
   const { pane, place, choice } = record;
   const named = (name, id) => ({ name: redact(name), id });
   return {
@@ -108,7 +110,7 @@ export function createLauncher(context) {
     finally { deadline += Date.now() - asked; }
   }
 
-  const confirm = async ({ title, details }) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
+  const confirm = question => isAllowed(ask, question, signal);
   const repositoryQuestion = (label, repository) => pathQuestion(caller.host, 'Start a session in another repository?',
     { before: [field('Session', label)], name: 'Repository', path: repository });
   const outsideQuestion = path => pathQuestion(caller.host, 'Create the worktree outside the usual folders?',
@@ -154,10 +156,8 @@ export function createLauncher(context) {
     const asked = { ...rest, placement: rest.placement ?? 'same_session', forbid: rest.forbid ?? [] };
     const hash = digest(canonical(asked));
     return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
-      const { records, unreadable } = await store.scan();
-      const existing = records.find(record => isMine(record, caller) && record.request_key === key);
+      const existing = await findByKey(key);
       if (!existing) {
-        assertNoUnreadable(unreadable);
         const released = await store.releasedKey(caller, key);
         if (released) throw new Refusal(`the request key ${key} was used for ${released}, which was released; a new start takes a new key`);
       }
@@ -184,19 +184,19 @@ export function createLauncher(context) {
     if (file) throw new Refusal(`the launch record ${file} is unreadable, so a repeated request cannot be ruled out; it is left in place, so tell the human to look at it`);
   }
 
+  async function findByKey(key) {
+    const { records, unreadable } = await store.scan();
+    const record = records.find(entry => isMine(entry, caller) && entry.request_key === key);
+    if (!record) assertNoUnreadable(unreadable);
+    return record;
+  }
+
   async function findMine({ request_key: key, launch_id: id }) {
-    let record;
-    if (id) record = await store.read(id);
-    else {
-      const { records, unreadable } = await store.scan();
-      record = records.find(entry => isMine(entry, caller) && entry.request_key === key);
-      if (!record) {
-        assertNoUnreadable(unreadable);
-        const released = await store.releasedKey(caller, key);
-        if (released) throw new Refusal(`${released} was released`);
-      }
+    const record = id ? await store.read(id) : await findByKey(key);
+    if (!record) {
+      const released = id ? await store.releasedLaunch(id, caller) && id : await store.releasedKey(caller, key);
+      if (released) throw new Refusal(`${released} was released`);
     }
-    if (!record && id && await store.releasedLaunch(id, caller)) throw new Refusal(`${id} was released`);
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
     return record.launch_id;
   }
@@ -210,8 +210,8 @@ export function createLauncher(context) {
       }
       await store.update(record.launch_id, current => { current.approvals.directory = true; });
     } else if (record.repository !== record.own_repository && !record.approvals.repository) {
-      const approved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
-      if (!approved && !await confirm(repositoryQuestion(record.label, record.repository))) {
+      const isApproved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
+      if (!isApproved && !await confirm(repositoryQuestion(record.label, record.repository))) {
         return needsHuman(record, 'the human has to allow a session in another repository');
       }
       await store.update(record.launch_id, current => { current.approvals.repository = true; });
@@ -304,7 +304,7 @@ export function createLauncher(context) {
     const executable = await tools.find(choice.host);
     if (!executable) {
       await store.update(id, current => {
-        current.failure = { category: 'missing_cli', lines: [], retry: !current.pinned && !current.attempts.length };
+        current.failure = { category: 'missing_cli', lines: [], retry: isReplaceable(current) };
         current.stage = 'failing';
       });
       return null;
@@ -386,7 +386,7 @@ export function createLauncher(context) {
   }
 
   // true when rex shows that the program of the pane ended and the pane stayed.
-  async function programEnded({ pane }) {
+  async function isProgramEnded({ pane }) {
     try { return hasExited(await rex.processOf(pane.session, pane.block)); }
     catch { return false; }
   }
@@ -406,16 +406,14 @@ export function createLauncher(context) {
       Object.assign(current, { failure, stage: 'failing' });
       return true;
     });
-    const endBeforeAcceptance = async lines => {
-      const ended = await failUnlessAccepted({ category: 'ended', lines, retry: false });
-      return ended.stage === 'accepted' ? started(ended) : null;
-    };
+    const startedIfAccepted = current => current.stage === 'accepted' ? started(current) : null;
+    const endBeforeAcceptance = async lines => startedIfAccepted(await failUnlessAccepted({ category: 'ended', lines, retry: false }));
     for (;;) {
       // asked before the screen is read, so that the screen of an ended program holds all that it printed.
-      const isOver = await programEnded(record);
+      const isOver = await isProgramEnded(record);
       const screen = await capture(record);
       const current = await store.read(id);
-      if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
+      if (current.stage !== 'launched') return startedIfAccepted(current);
       // the pane and the launch stay after a cancellation: the child may work, and a continue finds it.
       if (signal?.aborted) return cancelled(current);
       if (screen === null) {
@@ -434,9 +432,9 @@ export function createLauncher(context) {
           const failed = await failUnlessAccepted({
             ...check.failure, recovery: recoveryFor(category, current.choice.host),
             // another provider is tried for a model, a sign-in or a usage limit, not for any other error of a provider.
-            retry: category !== 'provider_error' && !current.pinned && !current.attempts.length,
+            retry: category !== 'provider_error' && isReplaceable(current),
           });
-          return failed.stage === 'accepted' ? started(failed) : null;
+          return startedIfAccepted(failed);
         }
         // only after the screen showed no error, which has a category and a fallback of its own.
         if (isOver) return endBeforeAcceptance(lastLines(screen));
@@ -479,13 +477,19 @@ export function createLauncher(context) {
     if (!isClosed) kept.push('the pane, which could not be proven closed');
     let isRemoved = false;
     if (record.place) {
-      try {
-        if (isClosed && record.failure.category !== 'ended' && await isUnchanged(git, record.place, platform)) {
-          await removePlace(git, record.place, record.launch_id, platform);
-          isRemoved = true;
-        }
-      } catch { /* reported as kept */ }
-      if (!isRemoved) kept.push(record.place.type === 'directory' ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`);
+      const isDirectory = record.place.type === 'directory';
+      let why = 'its pane may still use it';
+      if (record.failure.category === 'ended') why = 'the session ended before it accepted its assignment';
+      else if (isClosed) {
+        try {
+          if (await isUnchanged(git, record.place, platform)) {
+            await removePlace(git, record.place, record.launch_id, platform);
+            isRemoved = true;
+          } else why = isDirectory ? 'it is not empty' : 'something in it was added, changed or committed, ignored files included';
+        } catch { why = 'it could not be checked or removed'; }
+      }
+      const what = isDirectory ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`;
+      if (!isRemoved) kept.push(`${what}, because ${why}`);
     }
     await store.update(record.launch_id, current => {
       const { host, model, effort } = current.choice;
@@ -527,7 +531,7 @@ export function createLauncher(context) {
         }
       } catch (error) {
         // whatever it was, the caller needs the launch id: the stage stays, so continuing the launch tries it again.
-        const reason = error instanceof Refusal ? error.message : redact(error.message).slice(0, 300);
+        const reason = error instanceof Refusal ? error.message : errorReason(error);
         const updated = await store.update(id, current => { current.error = reason; }).catch(() => record);
         return answer(updated, 'failed', { reason });
       }

@@ -1,8 +1,8 @@
 // the other agent sessions open on this machine, each with a reference that reveals no conversation id.
 import { readdir } from 'node:fs/promises';
-import { CONVERSATION_ID, HOSTS } from './contract.mjs';
+import { CONVERSATION_ID, HOSTS, REFERENCE_DIGITS } from './contract.mjs';
 import { redact } from './errors.mjs';
-import { claudeSessionFile, isCaller, paneProcesses, scanPanes, titleShows } from './identity.mjs';
+import { claudeSessionFile, isCaller, paneProcesses, scanPanes, titleShows, titleTail } from './identity.mjs';
 import { pathFor, processName } from './platform.mjs';
 import { COLUMNS, oneLine } from './questions.mjs';
 import { digest } from './store.mjs';
@@ -10,7 +10,7 @@ import { digest } from './store.mjs';
 const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 const HISTORY_FILE = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 
-export const referenceOf = (blockId, host, conversation) => `peer-${digest(blockId, host, conversation).slice(0, 12)}`;
+const referenceOf = (blockId, host, conversation) => `peer-${digest(blockId, host, conversation).slice(0, REFERENCE_DIGITS)}`;
 
 const twoDigits = number => String(number).padStart(2, '0');
 
@@ -55,7 +55,7 @@ async function historyIds({ codexHome, platform }, cut) {
 async function codexConversationOf(context, pane, pids, known) {
   const { rex } = context.tools;
   const reply = await rex.titleOf(pane.sessionId, pane.blockId);
-  const last = String(reply?.title ?? '').split(' | ').at(-1);
+  const last = titleTail(reply);
   if (CONVERSATION_ID.test(last)) return titleShows(reply, last, pids) ? last : undefined;
   if (!CUT_TITLE_ID.test(last)) return undefined;
   const shown = ids => ids.filter(id => titleShows(reply, id, pids));

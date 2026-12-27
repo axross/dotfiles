@@ -1,17 +1,15 @@
 // a pane that the human moved to another tab or rex session is still the launch's.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, LIMIT, again } from './fixtures/harness.mjs';
 import { note, read } from './fixtures/messages.mjs';
 
-const onClaude = newRequest({ agent: named('claude') });
-const again = { request: { action: 'continue', request_key: 'key-1' } };
-const LIMIT = "  You've hit your weekly limit - resets Friday";
+const onNamedClaude = newRequest({ agent: named('claude') });
 
 async function waiting(t) {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  assert.equal((await parent.call('start_session', onClaude)).status, 'unconfirmed');
+  assert.equal((await parent.call('start_session', onNamedClaude)).status, 'unconfirmed');
   const [{ block_id: blockId }] = world.launched();
   world.move(blockId);
   const [{ session_id: session, window_id: window }] = world.launched();
@@ -50,7 +48,7 @@ test('while rex cannot say where the pane is, the launch is unconfirmed and kept
 test('a moved child is listed where it is, is seen to end there and still gets messages', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer, pane, child, session } = await world.startAndAccept(parent, onClaude);
+  const { answer, pane, child, session } = await world.startAndAccept(parent, onNamedClaude);
   world.move(pane.block_id);
   const [listed] = (await parent.call('list_sessions', {})).children;
   assert.deepEqual([listed.state, listed.session], ['running', 'Elsewhere']);
@@ -68,7 +66,7 @@ test('a moved parent is still open to its child', { skip }, async t => {
   const world = await createWorld(t);
   const caller = world.addSession();
   const parent = world.connect(caller, { waitMs: 20_000 });
-  const { child } = await world.startAndAccept(parent, onClaude);
+  const { child } = await world.startAndAccept(parent, onNamedClaude);
   world.move(caller.blockId);
   assert.equal((await child.call('list_sessions', {})).parent.session, 'Elsewhere');
   world.exit(caller.blockId);

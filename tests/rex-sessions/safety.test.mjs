@@ -1,18 +1,16 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { ensureWorktree, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-
-const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
+import { ensureWorktree, isUnchanged, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 // a program that leaves a mark when anything runs it.
 async function trap(world, file) {
@@ -29,6 +27,36 @@ async function toolCheckout(world, name) {
   world.git(world.root, 'init', '--quiet', prefix);
   await rename(join(world.stubs, name), join(prefix, 'bin', name));
   return { prefix, path: [join(prefix, 'bin'), world.env.PATH].join(delimiter) };
+}
+
+// gives the repository, and its origin, a submodule at `part`.
+function addSubmodule(world) {
+  const library = join(world.root, 'library');
+  world.git(world.root, 'init', '--quiet', '--initial-branch=main', library);
+  writeFileSync(join(library, 'a'), 'a\n');
+  world.git(library, 'add', 'a');
+  world.git(library, 'commit', '--quiet', '-m', 'a');
+  world.git(world.repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'part');
+  world.git(world.repo, 'commit', '--quiet', '-m', 'part');
+  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+}
+
+const initialize = (world, tree) => world.git(tree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--quiet', '--init');
+
+// initializes the submodule of `tree` and plants a filter in its own configuration, which git runs when it looks
+// into the submodule for a change. returns the mark of the program.
+async function plantInSubmodule(world, tree) {
+  initialize(world, tree);
+  const program = join(world.root, 'program');
+  const mark = await trap(world, program);
+  const part = join(tree, 'part');
+  const module = world.git(part, 'rev-parse', '--absolute-git-dir');
+  world.git(part, 'config', 'filter.planted.clean', program);
+  mkdirSync(join(module, 'info'), { recursive: true });
+  writeFileSync(join(module, 'info', 'attributes'), '* filter=planted\n');
+  // the index no longer says whether the file changed, so git has to read it through the filter.
+  utimesSync(join(part, 'a'), 0, 0);
+  return mark;
 }
 
 // `count` folder names of 40 characters below `base`.
@@ -213,15 +241,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   // the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
   test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
-    const guide = readFileSync(join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
-    const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
     const world = await createWorld(t);
-    const isStarted = directory => {
-      try {
-        execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
-        return true;
-      } catch { return false; }
-    };
     const parent = world.connect(world.addSession(), { answer: () => YES });
     const own = join(world.root, 'own');
     world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'own', own);
@@ -233,10 +253,10 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     ]) {
       const answer = await parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key }, ...overrides }));
       assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
-      assert.equal(isStarted(answer.worktree ?? answer.directory), true, key);
+      assert.equal(isStartedWorktree(world, answer.worktree ?? answer.directory), true, key);
     }
-    assert.equal(isStarted(own), false);
-    assert.equal(isStarted(world.repo), false);
+    assert.equal(isStartedWorktree(world, own), false);
+    assert.equal(isStartedWorktree(world, world.repo), false);
   });
 
   test('a project below a tool\'s own checkout keeps the tools of that checkout usable', { skip }, async t => {
@@ -351,6 +371,81 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(world.branches(), ['fix/one', 'main']);
     assert.deepEqual(readdirSync(folder), []);
     assert.equal(world.launched().length, 0);
+  });
+
+  test('a clean-up runs nothing of an initialized submodule, and keeps the worktree', { skip }, async t => {
+    const world = await createWorld(t);
+    addSubmodule(world);
+    let mark;
+    const failed = await failAfter(world, async tree => { mark = await plantInSubmodule(world, tree); });
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(ran(mark), '');
+    assert.match(failed.kept?.[0] ?? '', /because something in it was added, changed/);
+    // a removal that was asked for all the same is refused by git, which runs nothing either.
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const place = { type: 'worktree', main: world.repo, path: failed.worktree, made: { folder: true } };
+    await assert.rejects(removePlace(git, place, failed.launch_id), /containing submodules/);
+    assert.equal(ran(mark), '');
+    assert.ok(existsSync(join(failed.worktree, 'part', 'a')));
+  });
+
+  test('a continued checkout runs nothing of an initialized submodule', { skip }, async t => {
+    const world = await createWorld(t);
+    addSubmodule(world);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(world.root, 'tree');
+    world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
+    const mark = await plantInSubmodule(world, path);
+    const place = {
+      type: 'worktree', main: world.repo, path, real: realpathSync(path), branch: 'fix/kept', new_branch: true, made: { folder: true, branch: true },
+      base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
+    };
+    await assert.rejects(ensureWorktree(git, place, 'launch-0', async () => {}), /the worktree was changed before a session used it/);
+    assert.equal(ran(mark), '');
+  });
+
+  test('an untouched submodule is no change, and anything in it or of it is one', { skip }, async t => {
+    const world = await createWorld(t);
+    addSubmodule(world);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const commit = world.git(world.repo, 'rev-parse', 'HEAD');
+    const changes = {
+      nothing: () => {},
+      'a file in its folder': tree => writeFileSync(join(tree, 'part', 'mine'), 'mine\n'),
+      'its folder deleted': tree => rmdirSync(join(tree, 'part')),
+      'its removal staged': tree => world.git(tree, 'rm', '--quiet', '--cached', 'part'),
+      'another commit staged for it': tree => world.git(tree, 'update-index', '--cacheinfo', `160000,${commit},part`),
+      'initialized and then emptied': tree => {
+        initialize(world, tree);
+        world.git(tree, 'submodule', 'deinit', '--quiet', '--force', 'part');
+      },
+    };
+    for (const [index, [name, change]] of Object.entries(changes).entries()) {
+      const path = join(realpathSync(world.root), `tree-${index}`);
+      const place = { type: 'worktree', main: world.repo, path, real: path, branch: `fix/${index}`, new_branch: true, base_commit: commit, made: {} };
+      await ensureWorktree(git, place, 'launch-0', async what => { place.made[what] = true; });
+      change(path);
+      assert.equal(await isUnchanged(git, place), name === 'nothing', name);
+      // the untouched one is removed like any other worktree.
+      if (name === 'nothing') await removePlace(git, place, 'launch-0');
+      assert.equal(existsSync(path), name !== 'nothing', name);
+    }
+  });
+
+  test('a log runs no program that checks signatures', { skip }, async t => {
+    const world = await createWorld(t);
+    const program = join(world.root, 'program');
+    const mark = await trap(world, program);
+    const signed = execFileSync(world.realGit, ['-C', world.repo, 'hash-object', '-t', 'commit', '-w', '--stdin'], {
+      env: world.env,
+      input: `tree ${world.git(world.repo, 'rev-parse', 'HEAD^{tree}')}\nauthor t <t@invalid> 0 +0000\ncommitter t <t@invalid> 0 +0000\n`
+        + 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n\nsigned\n',
+    }).toString().trim();
+    world.git(world.repo, 'config', 'log.showSignature', 'true');
+    world.git(world.repo, 'config', 'gpg.program', program);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    await (await git.open(world.repo)).git(['log', '-1', signed]);
+    assert.equal(ran(mark), '');
   });
 
   test('a clean-up removes only what the record says the launch made', { skip }, async t => {

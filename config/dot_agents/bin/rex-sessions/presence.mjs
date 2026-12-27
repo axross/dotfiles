@@ -1,9 +1,9 @@
 // what the Claude Code mod reports: that it runs in a conversation, and which conversation followed a /clear.
-import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CONVERSATION_ID, MOVES, PRESENCE, PRESENCE_STALE_MS } from './contract.mjs';
 import { Refusal } from './errors.mjs';
-import { sleep } from './store.mjs';
+import { namesIn, sleep } from './store.mjs';
 
 const MOVE_BYTES = 1024;
 const MOVES_FOLLOWED = 100;
@@ -50,11 +50,8 @@ export async function predecessors(root, conversation) {
 }
 
 async function allMoves(root) {
-  let names;
-  try { names = await readdir(join(root, MOVES)); }
-  catch { return []; }
   const moves = [];
-  for (const name of names) {
+  for (const name of await namesIn(join(root, MOVES))) {
     const to = name.replace(/\.json$/, '');
     if (!name.endsWith('.json') || !CONVERSATION_ID.test(to)) continue;
     const move = await movedFrom(root, to);

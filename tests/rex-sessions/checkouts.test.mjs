@@ -1,12 +1,11 @@
 // the main checkout of a submodule or of `--separate-git-dir` is found and proven, and nothing is made in a git directory.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { openRepository, planWorktree, projectFolders } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, isStartedWorktree, named, newRequest, skip } from './fixtures/harness.mjs';
 
 // one world holding every form of checkout: where a session stands, and the main checkout and git directory there.
 async function checkouts(t) {
@@ -69,15 +68,6 @@ test('no worktree is planned inside a git directory, by the default place, a par
   }
 });
 
-const isStarted = (world, directory) => {
-  const guide = readFileSync(join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
-  const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
-  try {
-    execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
-    return true;
-  } catch { return false; }
-};
-
 // each form has a world of its own, so they run side by side.
 describe('a worktree is made in the main checkout, continued and cleaned up', { concurrency: true, skip }, () => {
   for (const name of ['linked', 'submodule', 'linked submodule', 'separate git dir']) test(name, async t => {
@@ -92,7 +82,7 @@ describe('a worktree is made in the main checkout, continued and cleaned up', { 
     assert.equal(answer.worktree, tree);
     assert.equal(parent.questions.length, 0);
     assert.equal(world.git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), common);
-    assert.equal(isStarted(world, tree), true);
+    assert.equal(isStartedWorktree(world, tree), true);
     const again = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
     assert.deepEqual([again.status, again.worktree], ['unconfirmed', tree], JSON.stringify(again));
 
