@@ -1,6 +1,7 @@
 // the caller's parent and children, and on request the other agent sessions on this machine.
 import { redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
+import { prove } from './messaging.mjs';
 import { isLookedAfter, otherSessions, relatedPanes } from './others.mjs';
 import { hasExited } from './rex.mjs';
 
@@ -30,10 +31,15 @@ export async function listSessions(context, { include_others: includeOthers = fa
   // a pane that is gone, or that stayed after its program ended, runs nothing.
   const isRunning = async (session, block) => blocks.has(block) && !hasExited(await rex.processOf(paneOf(block)?.sessionId ?? session, block).catch(() => null));
 
+  // open as far as a message would find it: its pane stays when it was started from a shell and has exited.
+  const isOpen = async to => {
+    try { return await prove(context, { to }) !== null; }
+    catch { return undefined; } // a pane could not be read, so neither can be said.
+  };
   const parent = own?.kind === 'child' ? {
     host: own.parent.host,
     launch_id: own.launch_id,
-    open: await isRunning(own.parent.session, own.parent.block),
+    open: await isOpen(own.parent),
     session: redact(paneOf(own.parent.block)?.sessionLabel ?? '') || undefined,
     pane: own.parent.block,
     ...mailOf(messages, caller, own.launch_id),

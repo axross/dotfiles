@@ -65,7 +65,7 @@ async function targetOf(context, to, records) {
 }
 
 // the conversation that would get the notice now, or null when the session cannot be proven open and able to take it.
-async function prove(context, { to }) {
+export async function prove(context, { to }) {
   const { identity, tools: { rex }, store } = context;
   if (to.host === 'codex') {
     const panes = await rex.terminalPanes();

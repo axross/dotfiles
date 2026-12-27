@@ -72,3 +72,17 @@ test('launches that are waiting, failed or unaccepted are listed to their starte
   assert.equal((await parent.call('list_sessions', {})).children.length, 2);
   assert.equal((await independent.call('list_sessions', {})).parent, undefined);
 });
+
+test('a parent that was started from a shell and has exited is listed as closed', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const running = await world.startAndAccept(world.connect(caller, { waitMs: 20_000 }), onClaude());
+  assert.equal((await running.child.call('list_sessions', {})).parent.open, true);
+  // the program ends and the shell that started it has the pane again.
+  world.update(state => {
+    const pane = state.blocks.find(block => block.block_id === caller.blockId);
+    pane.foreground = { ...pane.child, cwd: world.repo };
+    state.processes = state.processes.filter(entry => entry.pid !== caller.hostPid);
+  });
+  assert.equal((await running.child.call('list_sessions', {})).parent.open, false);
+});
