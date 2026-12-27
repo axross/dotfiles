@@ -250,8 +250,13 @@ for both a child and an independent session.
 - Start with either provider. A confirmed limit, model or sign-in error
   permits one attempt on the other eligible provider after verified cleanup.
   An ambiguous start, failed cleanup or conflicting choice stops the retry.
-- With Claude exhausted, High asks. Ultra always waits for confirmation.
-  No quota choice changes a running session or subagent.
+- For unpinned High with two usable weekly plans, try Claude and Codex
+  balances of 4% and 6% (Codex), 5% and 6% (Claude), then 4% and 4% (Claude).
+  Reverse the weights and reset order. Expect the same choices. A Claude pin
+  keeps Claude at 4%. A Codex pin selects usable Codex even at 5% Claude.
+- With Claude exhausted, High selects usable Codex. With Claude availability
+  unknown, unpinned High asks. Reject Ultra as a tier but retain the Claude
+  Ultra plan. No quota choice changes a running session or subagent.
 
 ### Claude mod
 

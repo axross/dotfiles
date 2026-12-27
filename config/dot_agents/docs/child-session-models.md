@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Child session models"
-description: "Choose a started session's provider from fresh capacity observations, preserve the tier and human choices, confirm Ultra and recover a failed launch."
+description: "Choose a started session's provider from fresh capacity observations, preserve the tier and human choices and recover a failed launch."
 ---
 
 # Child session models
@@ -20,7 +20,8 @@ The tier table is in [Task models](./task-models.md#tiers).
 
 ## Ultra conditions
 
-The conditions that make High work Ultra are in [Task models](./task-models.md#ultra-conditions).
+Ultra is historical. [Task models](./task-models.md#ultra-conditions) explains
+its retirement; use Low, Moderate or High for a new launch.
 
 ## Choose a tier
 
@@ -30,7 +31,7 @@ launch:
 - The starting session says the kind, tier, model and reason in one line.
 - When the human names a host or model, the starting session takes the remaining
   values from the matching cell of the tier's row, preserving any named effort.
-  When no cell matches, as with Codex for a High task, it asks the human.
+  When no cell matches, it asks the human.
   When only an effort is named, it selects the provider below and uses that
   provider's tier-row model with the named effort.
 
@@ -53,7 +54,8 @@ for the provider CLI and write access to per-user state outside the workspace.
 If the host refuses, stop and ask the human. A restricted probe can make one
 provider appear unavailable.
 
-Tier names are case-insensitive. Read the provider and reason, plan basis,
+Tier names are case-insensitive; Ultra is rejected as a new command tier.
+Read the provider and reason, plan basis,
 remaining percentage and reset time from the output. Then read the selected
 provider's model and effort from the [tier row](./task-models.md#tiers).
 The command selects a provider, not a model or effort. Include its reason in
@@ -66,8 +68,31 @@ provider; a named effort alone stays in effect with either eligible provider.
 If no tier cell matches the named host or model, ask as above. A pin never
 authorizes paid overflow, a change of tier or a conflicting replacement.
 If the pinned provider is unavailable or unconfirmed, ask rather than choosing
-the other one. High has only Claude Code, asking when it is unavailable;
-Ultra's selection does not replace [individual confirmation](#confirm-an-ultra-launch).
+the other one. Capacity selection changes
+neither a running session nor a subagent; both models in the High row suit an
+existing High session. Ordinary same-host switch proposals still follow
+[Task models](./task-models.md#match-the-running-model).
+
+For High the selector follows this decision table, without capacity weights,
+reset-time scoring or the Low and Moderate tolerance:
+
+| High launch | Result |
+| --- | --- |
+| Explicit host or model | Use only the matching confirmed usable candidate; ask on conflict or missing confirmation. |
+| Unpinned, both confirmed usable weekly plans, Claude below 5% and Codex strictly above Claude | Choose Codex and explain the low Claude balance. |
+| Unpinned, Claude usable in every other case | Choose Claude, including at 5%, on equal balances or without a confirmed usable Codex weekly balance. |
+| Unpinned, Claude unknown, stale or missing evidence | Ask even if Codex is usable. |
+| Claude confirmed unavailable or excluded after a verified failed start | Choose confirmed usable Codex; otherwise ask. |
+
+Compare the unrounded weekly percentages directly. At 4% Claude and 6% Codex,
+choose Codex. At 5% and 6%, 4% and 4%, or 4% and 3%, choose Claude.
+
+If the Claude probe cannot run, including when its CLI is missing, availability
+remains unknown. Timeouts, malformed responses and missing sign-in flags also
+leave it unknown. Exit 1 confirms sign-out only with a valid signed-out response.
+A confirmed sign-out, an exhausted applicable limit, API-key authentication
+or environment overrides for credentials or providers make the personal
+subscription unavailable.
 
 For Low and Moderate the selector follows these rules:
 
@@ -104,7 +129,7 @@ The command gives this guidance once and reminds weekly while data is missing.
 The selector cannot confirm availability for Claude accounts with only a
 monthly budget. The displayed budget does not establish weekly capacity.
 Another response cannot add a weekly
-window to such a plan. High and explicit Claude pins therefore require human
+window to such a plan. Unpinned High and explicit Claude pins therefore require human
 input. Low and Moderate can use a confirmed Codex candidate.
 
 Reconsider selection on fresh evidence. Codex also needs explicit ordinary
@@ -117,17 +142,14 @@ human to investigate. Do not enable paid use to make a candidate usable.
 
 ## Confirm an Ultra launch
 
-Before launching an Ultra session of either kind, the starting session MUST ask
-the human and wait for a yes to that launch. An earlier request, plan approval or
-naming of the model does not count. The question names the task, the conditions
-met, the model and effort, and the High row as the alternative. A yes to a
-[proposal to start over](./task-models.md#start-over) counts when that question
-named all of these.
+This heading remains for earlier links. Ultra launches and their special
+confirmation question are retired. Choose a current tier, then follow
+[Select a provider](#select-a-provider) and [Fall back](#fall-back).
 
 ## Fall back
 
-- For a confirmed unavailable provider, such as a missing CLI, a missing or
-  inaccessible model, a sign-in failure or a usage limit, try the other
+- When a launch confirms a missing CLI, a missing or inaccessible model,
+  a sign-in failure or a usage limit, try the other
   eligible, untried provider once. This applies in both directions: Claude Code
   to Codex and Codex to Claude Code, regardless of the row's column order.
   Record attempted providers and say which failed and why. A wish for another
@@ -142,7 +164,8 @@ named all of these.
   already attempted provider automatically.
 - If state is ambiguous, cleanup fails, a replacement conflicts with anything
   the human named, or no eligible confirmed usable alternative remains,
-  preserve the work and ask. High and Ultra have no automatic alternative.
+  preserve the work and ask. High has both providers in its row; retries keep
+  pins and exclusions in either direction.
 
 ## Recover an interrupted quota check
 
