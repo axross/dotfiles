@@ -121,5 +121,13 @@ export function createMessages({ store }) {
     await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), TEXT_TTL_MS);
   }
 
-  return { read, write, list, locked, withdraw, recentSends, sweep };
+  // the texts of a launch that is released go with it.
+  async function removeLaunch(launchId) {
+    for (const { message_id: id } of (await list()).filter(message => message.launch_id === launchId)) {
+      await store.withLock(`message:${id}`, () => rm(fileOf(id), { force: true }));
+      await store.retire(`message:${id}`, async () => {});
+    }
+  }
+
+  return { read, write, list, locked, withdraw, recentSends, removeLaunch, sweep };
 }

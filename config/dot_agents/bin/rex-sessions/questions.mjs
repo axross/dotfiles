@@ -108,22 +108,26 @@ export function pathQuestion(host, title, { before = [], name, path, after = [] 
 }
 
 export function createAsker(connection, { host, timeout = QUESTION_MS } = {}) {
-  // returns the chosen value, or `safe` whenever there is no clear choice.
-  return async function ask({ title, details, choices, safe, signal }) {
+  // returns the chosen value, or `safe` whenever there is no clear choice; a caller that must tell the two
+  // apart gives `unanswered`. with a `field`, the human can also type a text, and both are returned.
+  return async function ask({ title, details, choices, safe, signal, field, unanswered = safe }) {
     const capability = connection.clientCapabilities?.elicitation;
-    if (!capability || (Object.keys(capability).length && !capability.form)) return safe;
+    if (!capability || (Object.keys(capability).length && !capability.form)) return unanswered;
     try {
       const reply = await connection.request('elicitation/create', {
         message: questionText(host, title, details),
         requestedSchema: {
           type: 'object',
-          properties: { choice: { type: 'string', title: 'Choice', enum: choices, default: safe } },
+          properties: {
+            choice: { type: 'string', title: 'Choice', enum: choices, default: safe },
+            ...field ? { [field.name]: { type: 'string', title: field.title, default: '' } } : {},
+          },
           required: ['choice'],
         },
       }, { timeout, signal });
       // a yes that arrives after the call was cancelled must not act.
-      if (signal?.aborted) return safe;
-      return reply?.action === 'accept' && choices.includes(reply.content?.choice) ? reply.content.choice : safe;
-    } catch { return safe; }
+      if (signal?.aborted || reply?.action !== 'accept' || !choices.includes(reply.content?.choice)) return unanswered;
+      return field ? { choice: reply.content.choice, [field.name]: String(reply.content[field.name] ?? '') } : reply.content.choice;
+    } catch { return unanswered; }
   };
 }

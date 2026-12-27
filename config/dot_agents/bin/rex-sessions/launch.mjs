@@ -157,7 +157,11 @@ export function createLauncher(context) {
     return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
       const { records, unreadable } = await store.scan();
       const existing = records.find(record => isMine(record, caller) && record.request_key === key);
-      if (!existing) assertNoUnreadable(unreadable);
+      if (!existing) {
+        assertNoUnreadable(unreadable);
+        const released = await store.releasedKey(caller, key);
+        if (released) throw new Refusal(`the request key ${key} was used for ${released}, which was released; a new start takes a new key`);
+      }
       if (existing) {
         if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
         return existing.launch_id;
@@ -187,8 +191,13 @@ export function createLauncher(context) {
     else {
       const { records, unreadable } = await store.scan();
       record = records.find(entry => isMine(entry, caller) && entry.request_key === key);
-      if (!record) assertNoUnreadable(unreadable);
+      if (!record) {
+        assertNoUnreadable(unreadable);
+        const released = await store.releasedKey(caller, key);
+        if (released) throw new Refusal(`${released} was released`);
+      }
     }
+    if (!record && id && await store.releasedLaunch(id, caller)) throw new Refusal(`${id} was released`);
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
     return record.launch_id;
   }
@@ -356,7 +365,8 @@ export function createLauncher(context) {
     const location = await rex.locate(record.pane.block);
     if (!location) return null;
     if (location.session === record.pane.session && location.window === record.pane.window) return record;
-    return store.update(record.launch_id, current => { Object.assign(current.pane, location); });
+    // a release keeps the worktree of a pane that was moved.
+    return store.update(record.launch_id, current => { Object.assign(current.pane, location, { moved: true }); });
   }
 
   async function started(record) {
@@ -526,9 +536,18 @@ export function createLauncher(context) {
 
   async function drive(id) {
     const release = await store.tryLock(`drive:${id}`);
-    if (!release) return answer(await store.read(id), 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
-    try { return await advance(id); }
-    finally { await release(); }
+    if (!release) {
+      const record = await store.read(id);
+      if (!record) throw new Refusal(`${id} was released`);
+      return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+    }
+    try {
+      // read under the drive lock, which a release holds while it closes and removes.
+      const record = await store.read(id);
+      if (!record) throw new Refusal(`${id} was released`);
+      if (record.release?.acted) throw new Refusal(`a release of ${id} has begun, so it is not continued; finish it with release_session`);
+      return await advance(id);
+    } finally { await release(); }
   }
 
   return async function start(request) {

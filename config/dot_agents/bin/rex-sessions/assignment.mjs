@@ -39,6 +39,8 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
     record = await store.read(id);
   }
   record = await store.update(id, current => {
+    // once a release has closed or removed something, there is no assignment to hand out.
+    if (current.release?.acted) throw new Refusal('this launch is being released, or was released');
     if (current.child) {
       if (!isCaller(current.child, caller)) throw new Refusal('this assignment is bound to another conversation');
       return false;

@@ -1,0 +1,119 @@
+// only the pane that still holds what the launch put there is closed, and a conversation that may still be at
+// work keeps its worktree.
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { skip } from './fixtures/harness.mjs';
+import { CHILD, answering, launch, release, writeRecord } from './fixtures/release.mjs';
+
+const OTHER = '44444444-4444-4444-8444-444444444444';
+const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+const merged = (t, options) => launch(t, { outcome: 'done', ...options });
+const sessionFile = (made, value) => writeFileSync(join(made.world.home, '.claude', 'sessions', `${made.childSession.hostPid}.json`), JSON.stringify(value));
+const paneIs = (made, change) => made.world.update(state => change(state.blocks.find(block => block.block_id === made.childSession.blockId), state));
+
+for (const [name, arrange] of [
+  ['another conversation', made => made.world.become(made.childSession, OTHER)],
+  ['another program', made => paneIs(made, (block, state) => {
+    block.child = { pid: 9000, name: 'zsh' };
+    state.processes.push({ pid: 9000, ppid: 1, name: 'zsh' });
+  })],
+]) {
+  test(`a pane that now runs ${name} is not closed, and keeps its worktree`, { skip }, async t => {
+    // a launch that no session accepted is proven by the process that it started.
+    const made = await merged(t, { accepted: name !== 'another program' });
+    arrange(made);
+    const parent = made.connectParent();
+    const answer = await release(parent);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(answer.reason, /does not provably run what the launch started/);
+    assert.deepEqual(parent.questions, []);
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+  });
+}
+
+test('a pane that was moved is closed for the recorded conversation, keeps its worktree, and a repeat removes it', { skip }, async t => {
+  const made = await merged(t);
+  made.world.move(made.childSession.blockId);
+  const first = await release(made.connectParent());
+  assert.equal(first.status, 'kept', JSON.stringify(first));
+  assert.match(first.kept[0].reason, /was moved/);
+  assert.deepEqual(everything(made), [false, true, true]);
+  const again = await release(made.connectParent());
+  assert.deepEqual(everything(made), [false, false, true], JSON.stringify(again));
+});
+
+test('a child whose conversation is open elsewhere keeps its worktree', { skip }, async t => {
+  const made = await merged(t);
+  made.world.addSession({ conversation: CHILD });
+  const answer = await release(made.connectParent());
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.match(answer.kept[0].reason, /open elsewhere/);
+  assert.deepEqual(everything(made), [false, true, true]);
+});
+
+test('a pane that does not close keeps everything, and so does a program that outlives its pane', { skip }, async t => {
+  for (const [close, why, open] of [['ignore', /could not be proven closed/, true], ['linger', /has not ended yet/, false]]) {
+    await t.test(close, async tt => {
+      const made = await merged(tt);
+      made.world.update(state => { state.behaviour.close = close; });
+      const answer = await release(made.connectParent());
+      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.match(answer.kept.at(-1).reason, why);
+      assert.deepEqual(everything(made), [open, true, true]);
+    });
+  }
+});
+
+test('a child in the middle of a turn, or waiting for its human, is left as it is', { skip }, async t => {
+  const made = await merged(t);
+  for (const status of ['busy', 'waiting', 'something new']) {
+    sessionFile(made, { sessionId: CHILD, cwd: made.folder, status });
+    assert.match((await release(made.connectParent())).reason, /in the middle of a turn or waits/, status);
+  }
+  assert.deepEqual(everything(made), [true, true, true]);
+  sessionFile(made, { sessionId: CHILD, cwd: made.folder, status: 'shell' });
+  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.equal(made.paneOpen(), false);
+});
+
+test('a Codex child is proven by the title of its pane, and left while its screen shows a turn', { skip }, async t => {
+  const made = await merged(t, { host: 'codex' });
+  paneIs(made, block => { block.screen = 'Working (12s · esc to interrupt)\n> '; });
+  assert.match((await release(made.connectParent())).reason, /in the middle of a turn/);
+  paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER}`; });
+  const foreign = await release(made.connectParent());
+  assert.equal(foreign.status, 'kept', JSON.stringify(foreign));
+  assert.equal(made.closed(), false);
+  paneIs(made, block => { block.title.title = `work | ${CHILD}`; });
+  await release(made.connectParent());
+  assert.deepEqual(everything(made), [false, false, true]);
+});
+
+test('a session of the launch\'s own that its last pane leaves empty is ended, and one that holds another pane stays', { skip }, async t => {
+  for (const shared of [false, true]) {
+    await t.test(shared ? 'shared' : 'empty', async tt => {
+      const made = await merged(tt);
+      made.world.update(state => {
+        state.sessions.push({ session_id: 'session-9', label: 'Own' });
+        const block = state.blocks.find(entry => entry.block_id === made.childSession.blockId);
+        Object.assign(block, { session_id: 'session-9', window_id: 'window-1' });
+        if (shared) state.blocks.push({ block_id: 'block-other', session_id: 'session-9', window_id: 'window-1', label: '', child: { pid: 1 }, foreground: { name: 'zsh' } });
+      });
+      writeRecord(made.world, record => { Object.assign(record.pane, { session: 'session-9', session_name: 'Own', created_session: 'session-9' }); });
+      await release(made.connectParent());
+      assert.equal(made.world.read().sessions.some(session => session.session_id === 'session-9'), shared);
+      assert.equal(made.paneOpen(), false);
+    });
+  }
+});
+
+test('a repository that another worktree lies inside of keeps the folder', { skip }, async t => {
+  const made = await merged(t);
+  made.world.git(made.world.repo, 'worktree', 'add', '--quiet', '-b', 'inner', join(made.folder, 'inner'));
+  const answer = await release(made.connectParent({ answer: answering('remove everything named') }));
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.match(answer.kept[0].reason, /another worktree lies inside/);
+  assert.equal(made.hasFolder(), true);
+});

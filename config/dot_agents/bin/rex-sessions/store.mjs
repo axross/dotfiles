@@ -42,11 +42,14 @@ export function createStore({ root, platform = process.platform, env = process.e
   const records = join(root, 'records');
   const locks = join(root, 'locks');
   const emptyHooks = join(root, 'empty-hooks');
+  // what is left of a released launch: its id and digests of who it was for, so that its request key is not
+  // taken for a new one.
+  const released = join(root, 'released');
   const messaging = ['messages', 'presence', 'inbox', 'moves'].map(name => join(root, name));
   let ownStart;
 
   async function init() {
-    for (const directory of [root, records, locks, emptyHooks, ...messaging]) {
+    for (const directory of [root, records, locks, released, emptyHooks, ...messaging]) {
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const info = await lstat(directory);
       if (!info.isDirectory()) throw new Refusal('the state directory is not a plain directory');
@@ -199,5 +202,37 @@ export function createStore({ root, platform = process.platform, env = process.e
     return record;
   });
 
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire };
+  const partyDigest = ({ host, conversation }) => digest(host, conversation);
+  const keyDigest = (party, key) => digest(party.host, party.conversation, key);
+
+  // removes a launch of which nothing is left, and keeps what a repeated request key is told by.
+  async function forget(record) {
+    await atomicWrite(join(released, `${keyDigest(record.parent, record.request_key)}.json`), {
+      launch_id: record.launch_id, parties: [record.parent, record.child].filter(Boolean).map(partyDigest),
+    });
+    await withLock(`record:${record.launch_id}`, () => rm(recordPath(record.launch_id), { force: true }));
+    await retire(`record:${record.launch_id}`, async () => {});
+  }
+
+  // the launch that a request key of one of the caller's conversations was used for, or null.
+  async function releasedKey({ host, conversations }, key) {
+    for (const conversation of conversations) {
+      const content = await readOptional(join(released, `${keyDigest({ host, conversation }, key)}.json`));
+      if (content !== null) return JSON.parse(content).launch_id;
+    }
+    return null;
+  }
+
+  // whether `id` is a released launch of the caller's, as its starter or its session.
+  async function releasedLaunch(id, { host, conversations }) {
+    const own = conversations.map(conversation => partyDigest({ host, conversation }));
+    for (const name of await readdir(released)) {
+      if (!name.endsWith('.json')) continue;
+      const entry = JSON.parse(await readFile(join(released, name), 'utf8'));
+      if (entry.launch_id === id) return entry.parties.some(party => own.includes(party));
+    }
+    return false;
+  }
+
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch };
 }

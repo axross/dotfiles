@@ -33,7 +33,7 @@ async function script(file, body) {
 
 // the stand-ins are one script each for a whole test file, which every world links to: macOS checks a new
 // executable when it first runs, which takes far longer than the run. a script finds its world above the link.
-const STAND_INS = ['rex', 'claude', 'codex', 'mise'];
+const STAND_INS = ['rex', 'claude', 'codex', 'mise', 'gh'];
 let shared;
 function sharedStandIns() {
   return shared ??= (async () => {
@@ -262,7 +262,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
+      { stdio: ['pipe', 'pipe', 'inherit'], detached: true, cwd: options.cwd });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {

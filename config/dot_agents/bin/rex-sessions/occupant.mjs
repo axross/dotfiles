@@ -1,0 +1,122 @@
+// who is in the pane of a launch by now, and whether a conversation is open anywhere. a pane is closed only
+// when it still provably holds what the launch put there.
+import { ancestry, claudeSessionFile, panesShowing, titleShows } from './identity.mjs';
+import { Refusal } from './errors.mjs';
+import { predecessors, successors } from './presence.mjs';
+import { processName } from './platform.mjs';
+import { hasExited } from './rex.mjs';
+import { sleep } from './store.mjs';
+
+const CLOSE_CHECKS = 10;
+// what Claude Code publishes while no turn runs and nothing waits on the human.
+const CLAUDE_AT_REST = ['idle', 'shell'];
+// what Codex shows at the foot of its screen while a turn runs or a prompt waits.
+const CODEX_BUSY = /esc to interrupt|press enter to confirm/i;
+const SCREEN_FOOT_LINES = 8;
+
+// a conversation and, for Claude Code, those that a /clear links it with: its relations follow them.
+export async function conversationsOf(store, { host, conversation }) {
+  if (host !== 'claude') return [conversation];
+  return [...new Set([conversation, ...await successors(store.root, conversation), ...await predecessors(store.root, conversation)])];
+}
+
+// the running Claude Code processes that publish one of these conversations, wherever they are.
+async function claudeProcesses({ identity }, conversations) {
+  const table = await identity.processTable();
+  const found = [];
+  for (const entry of table.values()) {
+    if (entry.name !== 'claude') continue;
+    const session = await claudeSessionFile(entry.pid, identity);
+    if (conversations.includes(session?.sessionId)) {
+      found.push({ pid: entry.pid, status: session.status, chain: [entry.pid, ...ancestry(table, entry.pid).map(above => above.pid)] });
+    }
+  }
+  return found;
+}
+
+// the panes whose program shows one of these Codex conversations.
+async function codexPanes(rex, conversations) {
+  const panes = await rex.terminalPanes();
+  return (await Promise.all(conversations.map(conversation => panesShowing(rex, panes, conversation)))).flat();
+}
+
+export async function isOpenAnywhere(context, host, conversations) {
+  return host === 'codex'
+    ? (await codexPanes(context.tools.rex, conversations)).length > 0
+    : (await claudeProcesses(context, conversations)).length > 0;
+}
+
+// every block of every session. the caller's own pane shows that the listing is complete.
+async function listedBlocks(context) {
+  const blocks = await context.tools.rex.blockIds();
+  if (!blocks.has(context.caller.pane.blockId)) throw new Refusal('the list of panes lacks this session\'s own, so nothing is proven');
+  return blocks;
+}
+
+// `state` is 'none' when the launch opened no pane, 'unrecorded' when it may have one that the record does not
+// name, 'gone', 'exited' (the pane stayed after its program ended), 'ours' or 'foreign'.
+export async function observePane(context, record) {
+  const { pane, child } = record;
+  if (!pane) return { state: ['creating', 'pane_unknown'].includes(record.stage) ? 'unrecorded' : 'none' };
+  const { rex } = context.tools;
+  const at = await rex.locate(pane.block);
+  if (!at) {
+    await listedBlocks(context);
+    return { state: 'gone' };
+  }
+  const found = await rex.processOf(at.session, pane.block);
+  const moved = Boolean(pane.moved) || at.session !== pane.session || at.window !== pane.window;
+  const seen = { at, moved, pid: found.child?.pid ?? null };
+  if (hasExited(found)) return { ...seen, state: 'exited' };
+  // a launch that no session accepted is known by the process that it started.
+  if (!child) return { ...seen, state: pane.child_pid && found.child?.pid === pane.child_pid ? 'ours' : 'foreign' };
+  if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
+  const conversations = await conversationsOf(context.store, child);
+  if (child.host === 'codex') {
+    const title = await rex.titleOf(at.session, pane.block);
+    const isShown = processName(found.foreground?.name) === 'codex' &&
+      conversations.some(conversation => titleShows(title, conversation, found.foreground.pid));
+    let isBusy = false;
+    if (isShown) {
+      const screen = await rex.capture(at.session, at.window, pane.block);
+      isBusy = CODEX_BUSY.test(screen.split('\n').filter(line => line.trim()).slice(-SCREEN_FOOT_LINES).join('\n'));
+    }
+    return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
+  }
+  const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
+  // a status that this code does not know counts as busy.
+  const isBusy = inPane.some(entry => entry.status !== undefined && !CLAUDE_AT_REST.includes(entry.status));
+  return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy };
+}
+
+// true when the child's conversation is open outside the pane of its launch.
+export async function isOpenElsewhere(context, record, seen) {
+  if (!record.child) return false;
+  const conversations = await conversationsOf(context.store, record.child);
+  if (record.child.host === 'codex') return (await codexPanes(context.tools.rex, conversations)).some(pane => pane.blockId !== record.pane?.block);
+  return (await claudeProcesses(context, conversations)).some(entry => !seen.pid || !entry.chain.includes(seen.pid));
+}
+
+// whether the program of a closed pane has left the process table, given a moment to do so.
+export async function hasEnded(context, pid) {
+  for (let attempt = 0; pid && attempt < CLOSE_CHECKS; attempt++) {
+    if (!(await context.identity.processTable()).has(pid)) return true;
+    await sleep(context.pollMs);
+  }
+  return !pid;
+}
+
+// closes the pane that `seen` proved, directly before. true only when it is then in no session.
+export async function closePane(context, record, seen) {
+  const { rex } = context.tools;
+  const { block } = record.pane;
+  const isGone = async () => !(await listedBlocks(context)).has(block);
+  try {
+    await rex.closeBlock(seen.at.session, seen.at.window, block);
+  } catch { /* the listing says what became of it. */ }
+  for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
+    if (await isGone()) return true;
+    await sleep(context.pollMs);
+  }
+  return false;
+}

@@ -306,7 +306,7 @@ for both a child and an independent session.
 ### Rex sessions server
 
 Run `node --test tests/rex-sessions/*.test.mjs` from the checkout in Bash.
-Expect zero failures. Stand-ins replace Rex, both hosts, mise and the Claude
+Expect zero failures. Stand-ins replace Rex, both hosts, mise, gh and the Claude
 Code mod, and git works in throwaway repositories, so the tests use no account
 and no pane of the machine. The tests that need those stand-ins are skipped on
 Windows. One test checks that the server and the mod name the same state

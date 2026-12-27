@@ -95,14 +95,28 @@ test('each message form holds its own fields alone', () => {
   ]) assert.notEqual(send(message), null, JSON.stringify(message));
 });
 
+test('each release form holds its own fields alone', () => {
+  const release = action => check(tool('release_session'), { action });
+  const target = 'launch-0123456789abcdef';
+  for (const action of [
+    { type: 'release', target }, { type: 'release', target: 'self', outcome: 'done', builds_on: true, resources: 'keep_branch' },
+    { type: 'make_independent' },
+  ]) assert.equal(release(action), null, JSON.stringify(action));
+  for (const action of [
+    { type: 'release' }, { type: 'release', target: 'parent' }, { type: 'release', target: '../x' }, { type: 'release', target, outcome: 'fine' },
+    { type: 'release', target, builds_on: 'yes' }, { type: 'release', target, resources: ['keep_all'] }, { type: 'release', target, force: true },
+    { type: 'make_independent', target }, { type: 'delete', target },
+  ]) assert.notEqual(release(action), null, JSON.stringify(action));
+});
+
 test('the tool definitions stay small, with a plain object at the top', () => {
-  // release_session takes the rest of the 8 KB that all six may use.
-  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 6656);
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 8192);
   for (const { inputSchema } of TOOLS) {
     assert.equal(inputSchema.type, 'object');
     assert.ok(!inputSchema.oneOf && !inputSchema.anyOf && !inputSchema.allOf);
   }
-  assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions', 'send_message', 'read_message']);
+  assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions', 'send_message', 'read_message', 'release_session']);
+  assert.deepEqual(TOOLS.filter(entry => entry.annotations.destructiveHint).map(entry => entry.name), ['release_session']);
 });
 
 test('the protocol answers both hosts\' openings', async t => {
@@ -122,7 +136,7 @@ test('the protocol answers both hosts\' openings', async t => {
     assert.ok(result.capabilities.tools);
   }
   assert.deepEqual((await ask({ method: 'ping' })).result, {});
-  assert.equal((await ask({ method: 'tools/list' })).result.tools.length, 5);
+  assert.equal((await ask({ method: 'tools/list' })).result.tools.length, 6);
   assert.equal((await ask('not json')).error.code, -32700);
 });
 
@@ -143,7 +157,7 @@ test('the entry serves over standard input, and takes only its two registration 
   const run = (args, input = '') => spawnSync(process.execPath, [entry, ...args], { input, env: world.env, encoding: 'utf8' });
   const served = run(['--state-dir', join(world.root, 'state')], `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
   assert.equal(served.status, 0, served.stderr);
-  assert.equal(JSON.parse(served.stdout).result.tools.length, 5);
+  assert.equal(JSON.parse(served.stdout).result.tools.length, 6);
   const relaxing = join(world.root, 'args.json');
   writeFileSync(relaxing, JSON.stringify({ claude: ['--dangerously-skip-permissions'] }));
   for (const args of [['--state-dir', 'relative'], ['--unknown'], ['--test-launch-args', relaxing], ['--test-launch-args', join(world.root, 'absent')]]) {

@@ -355,7 +355,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   if (made.root) await rmdir(place.root).catch(() => {});
 }
 
-async function isOurBrief(file, launchId) {
+export async function isOurBrief(file, launchId) {
   try { return (await readFile(file, 'utf8')).includes(`\nLaunch: ${launchId}\n`); }
   catch { return false; }
 }

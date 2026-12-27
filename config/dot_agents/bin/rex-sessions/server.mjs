@@ -11,6 +11,7 @@ import { readMessage, sendMessage } from './messaging.mjs';
 import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
+import { releaseSession } from './release.mjs';
 import { createAsker } from './questions.mjs';
 import { createRex } from './rex.mjs';
 import { assertSandboxCannotWrite } from './sandbox.mjs';
@@ -85,6 +86,7 @@ export function createServer(options) {
     if (name === 'list_sessions') return listSessions(context, args);
     if (name === 'send_message') return sendMessage(context, args);
     if (name === 'read_message') return readMessage(context, args);
+    if (name === 'release_session') return releaseSession(context, args);
     return createLauncher({ ...context, probeOptions: { env: tools.env, home } })(args.request);
   }
 

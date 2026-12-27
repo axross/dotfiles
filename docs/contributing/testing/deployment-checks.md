@@ -15,14 +15,14 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Check the 128 common files plus nine files on each Mac, or three
+Check the 135 common files plus nine files on each Mac, or three
 additional files on Windows, the telemetry files (eighteen on `axmb`,
 fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
 [the `pm` command](#pm-command), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 157 entries on `axmb`, 145 on `axpc` and
-137 on `pbmb`.
+list has 164 entries on `axmb`, 152 on `axpc` and
+144 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json` and
 `~/.config/simlock/start.sh`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
@@ -31,7 +31,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 157 for `axmb`, 145 for `axpc` and 137 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 164 for `axmb`, 152 for `axpc` and 144 for `pbmb`.
 - `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.

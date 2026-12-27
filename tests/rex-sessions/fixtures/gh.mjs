@@ -1,0 +1,13 @@
+// stands in for `gh pr list` over the pull requests that the world holds.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const [file, ...args] = process.argv.slice(2);
+const world = JSON.parse(readFileSync(file, 'utf8'));
+const option = name => args[args.indexOf(name) + 1];
+writeFileSync(`${file}.gh`, `${JSON.stringify({ args, cwd: process.cwd() })}\n`, { flag: 'a' });
+if (world.behaviour.gh === 'fail') process.exit(1);
+if (world.behaviour.gh === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+const repository = option('--repo').replace(/^github\.com\//, '');
+process.stdout.write(JSON.stringify((world.pulls ?? [])
+  .filter(pull => (pull.repository ?? 'acme/widgets') === repository && pull.branch === option('--head'))
+  .map((pull, index) => ({ number: index + 1, state: pull.state, headRefOid: pull.head, headRepositoryOwner: { login: pull.owner ?? 'acme' } }))));

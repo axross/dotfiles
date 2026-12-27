@@ -1,0 +1,57 @@
+// the state of a branch's pull request, asked from the hosting service. never taken from a report.
+import { run } from './exec.mjs';
+
+const GH_MS = 60_000;
+const GITHUB = /^(?:https:\/\/(?:[^/@]*@)?github\.com\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
+const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
+const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
+
+export function githubRepository(url) {
+  const [, owner, name] = GITHUB.exec(url) ?? [];
+  return owner ? { owner, name } : null;
+}
+
+const unknown = why => ({ lookup: 'unknown', pull: null, why });
+
+// the GitHub repositories of the remotes, and the owner that the branch is pushed to.
+async function hostingRemotes(repository) {
+  const names = (await repository.git(['remote'])).split('\n').filter(Boolean);
+  if (!names.length) return { none: true };
+  if (!names.includes('origin')) return { why: 'there is no origin remote' };
+  const repositories = new Map();
+  let owner;
+  for (const name of names) {
+    const found = githubRepository((await repository.git(['remote', 'get-url', '--', name])).trim());
+    if (!found) return { why: `the remote ${name} is not on GitHub` };
+    if (name === 'origin') owner = found.owner;
+    repositories.set(`${found.owner}/${found.name}`.toLowerCase(), found);
+  }
+  return { owner, repositories: [...repositories.keys()] };
+}
+
+// { lookup: 'none' | 'read' | 'unknown', pull: null | { state, head }, why }. gh runs outside any checkout, so
+// that no configuration of a repository takes part; the repository is named to it.
+export async function readPull(repository, branch, tools) {
+  const remotes = await hostingRemotes(repository);
+  if (remotes.none) return { lookup: 'none', pull: null };
+  if (remotes.why) return unknown(remotes.why);
+  const gh = await tools.find('gh');
+  if (!gh) return unknown('gh is not on PATH');
+  const found = [];
+  for (const name of remotes.repositories) {
+    const result = await run(gh, ['pr', 'list', '--repo', `github.com/${name}`, '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid,headRepositoryOwner'],
+      { env: { ...tools.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }, cwd: tools.home, timeout: GH_MS });
+    if (result.code !== 0) return unknown('gh could not list the pull requests');
+    let list;
+    try { list = JSON.parse(result.stdout); }
+    catch { return unknown('gh returned invalid data'); }
+    if (!Array.isArray(list)) return unknown('gh returned invalid data');
+    // a fork can have a branch of the same name: only the pull requests from the owner of origin count.
+    found.push(...list.filter(pull => String(pull?.headRepositoryOwner?.login ?? '').toLowerCase() === remotes.owner.toLowerCase()));
+  }
+  if (!found.length) return { lookup: 'read', pull: null };
+  if (found.length > 1) return unknown('several pull requests share the branch');
+  const [{ state, headRefOid: head }] = found;
+  if (!STATES[state] || !COMMIT.test(head ?? '')) return unknown('gh returned invalid data');
+  return { lookup: 'read', pull: { state: STATES[state], head } };
+}
