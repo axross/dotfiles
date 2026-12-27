@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { rename, symlink } from 'node:fs/promises';
+import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
@@ -283,4 +283,23 @@ test('a question about a path shows the whole path, and one that it cannot show 
   assert.match(hidden.reason, /Path holds a character that a question cannot show/);
   assert.equal(parent.questions.length, 2);
   assert.equal((await world.records()).length, 2);
+});
+
+test('a worktree folder that leads elsewhere by the time it is made is refused', { skip }, async t => {
+  const world = await createWorld(t);
+  const allowed = join(world.root, 'allowed');
+  const elsewhere = join(world.root, 'elsewhere');
+  mkdirSync(allowed);
+  mkdirSync(elsewhere);
+  // while the branch is fetched, the allowed folder becomes a link to another one.
+  await rm(join(world.stubs, 'git'));
+  await world.script(join(world.stubs, 'git'),
+    `case " $* " in *" fetch "*) rmdir '${allowed}' && ln -s '${elsewhere}' '${allowed}' ;; esac\nexec '${world.realGit}' "$@"`);
+  const parent = world.connect(world.addSession(), { answer: () => YES });
+  const answer = await parent.call('start_session', onClaude({ workspace: { type: 'new_branch', branch: 'topic', worktree_parent: allowed } }));
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.match(answer.reason, /no longer leads where/);
+  assert.ok(!existsSync(join(elsewhere, 'topic')));
+  assert.deepEqual(world.branches(), ['main']);
+  assert.equal(world.launched().length, 0);
 });

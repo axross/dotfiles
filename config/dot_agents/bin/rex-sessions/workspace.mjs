@@ -198,6 +198,9 @@ export async function ensureWorktree(git, place, launchId, platform = process.pl
     const tip = await tipOf(repository, place.branch);
     if (place.new_branch && tip && tip !== place.base_commit) throw leftover(`the branch ${place.branch} is not where this launch would create it`);
     if (place.root) await mkdir(place.root, { recursive: true });
+    // resolved again directly before it is made: a link put there since must not move it from where the human
+    // or the rules allowed it.
+    if (!samePath(await realPath(place.path, platform), place.real, platform)) throw leftover('the worktree folder no longer leads where it did when it was chosen');
     const add = ['worktree', 'add', '--quiet', '--no-checkout'];
     if (place.new_branch && !tip) await repository.git([...add, '--no-track', '-b', place.branch, '--', place.path, place.base_commit]);
     else await repository.git([...add, '--', place.path, place.branch]);
