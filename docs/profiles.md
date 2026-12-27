@@ -95,8 +95,9 @@ macOS adds `~/.local/bin/agent-quota` (a shortcut to the Node command),
 `~/Brewfile`, `~/.zshrc`, `~/.zshenv`,
 `~/.config/karabiner/karabiner.json` and `~/.claude/monthly-budget.sh`, which the
 mod runs to read [a monthly budget](./claude-code-mod.md#the-monthly-budget).
-Chezmoi manages both `~/.local` and `~/.local/bin` at POSIX mode `0700`,
-including tightening existing `0755` directories. The shortcut stays `0755`.
+With `umask 022`, chezmoi manages both `~/.local` and `~/.local/bin` at POSIX
+mode `0700`, including tightening existing `0755` directories. The shortcut
+stays `0755`.
 The source uses `private_` independently on both directories; making only the
 parent private would leave `bin` subject to widening. Other entries in both
 directories remain unmanaged and keep their bytes and modes. Windows ignores
