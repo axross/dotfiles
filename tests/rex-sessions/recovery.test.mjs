@@ -208,3 +208,33 @@ test('a branch whose making the record does not hold is kept, and the launch say
   assert.deepEqual(world.branches(), ['fix/retries', 'main']);
   assert.ok(!existsSync(worktreeOf(world)));
 });
+
+test('a call that ran out of time begins nothing that takes long, and each continue gets further', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const call = args => world.connect(caller, { callMs: 1 }).call('start_session', args);
+  const first = await call(newRequest({ agent: named() }));
+  assert.equal(first.status, 'unconfirmed', JSON.stringify(first));
+  assert.match(first.reason, /ran out of time/);
+  assert.ok(!existsSync(worktreeOf(world)));
+  const second = await call(again);
+  assert.deepEqual([second.status, second.pane, existsSync(worktreeOf(world))], ['unconfirmed', undefined, true]);
+  assert.equal((await world.connect(caller).call('list_sessions', {})).children[0].state, 'starting');
+  const third = await call(again);
+  assert.equal(third.status, 'unconfirmed');
+  assert.ok(third.pane);
+  assert.equal(runs(world), 1);
+});
+
+test('the other provider\'s try has no more time than what is left of the call', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.screens = { claude: '  Usage limit reached' }; });
+  const caller = world.addSession();
+  const before = Date.now();
+  const first = await world.connect(caller, { callMs: 3000, waitMs: 8000 }).call('start_session', onClaude);
+  assert.ok(Date.now() - before < 7000, `the call took ${Date.now() - before} ms`);
+  assert.equal(first.status, 'unconfirmed', JSON.stringify(first));
+  const result = await world.connect(caller).call('start_session', again);
+  assert.deepEqual([result.status, result.agent.host, result.attempts.length], ['unconfirmed', 'codex', 1]);
+  assert.equal(world.launched().length, 1);
+});

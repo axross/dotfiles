@@ -7,7 +7,7 @@ import { hasExited } from './rex.mjs';
 // the state of a launch that was not accepted.
 function stateOf(record) {
   if (record.stage === 'failed' || record.error) return 'failed';
-  if (record.question || record.stage === 'ready') return 'needs_human';
+  if (record.question) return 'needs_human';
   if (record.stage === 'launched' || record.stage === 'pane_unknown') return 'unconfirmed';
   return record.stage === 'failing' ? 'failing' : 'starting';
 }

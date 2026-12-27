@@ -12,6 +12,8 @@ import {
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
+// the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
+const LONG_STAGES = ['recorded', 'preparing', 'ready'];
 const CLOSE_CHECKS = 10;
 const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
 
@@ -85,7 +87,7 @@ function failedAnswer(record) {
 }
 
 export function createLauncher(context) {
-  const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
+  const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, deadline, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
   const { rex, git } = tools;
 
   const confirm = async ({ title, details }) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
@@ -356,7 +358,7 @@ export function createLauncher(context) {
   // waits for the acceptance. returns an answer, or null when the launch has started to fail.
   async function waitForStart(record) {
     const id = record.launch_id;
-    const deadline = Date.now() + waitMs;
+    const until = Math.min(deadline, Date.now() + waitMs);
     let notices = [];
     const unconfirmed = async reason => answer(await store.read(id), 'unconfirmed', {
       reason,
@@ -399,7 +401,7 @@ export function createLauncher(context) {
         // only after the screen showed no error, which has a category and a fallback of its own.
         if (isOver) return endBeforeAcceptance(lastLines(screen));
       }
-      if (Date.now() >= deadline || signal?.aborted) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
+      if (Date.now() >= until || signal?.aborted) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
       await sleep(pollMs);
     }
   }
@@ -459,8 +461,12 @@ export function createLauncher(context) {
   }
 
   async function advance(id) {
-    for (;;) {
+    // a call completes one stage at least, so that each continue of a launch gets further.
+    for (let done = 0; ; done++) {
       const record = await store.read(id);
+      if (done && Date.now() >= deadline && LONG_STAGES.includes(record.stage)) {
+        return answer(record, 'unconfirmed', { reason: 'the call ran out of time before the launch was finished; continue it' });
+      }
       let result = null;
       try {
         if (record.error) await store.update(id, current => { delete current.error; });

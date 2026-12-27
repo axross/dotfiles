@@ -18,6 +18,7 @@ import { TOOLS, check } from './schemas.mjs';
 import { createStore } from './store.mjs';
 import { projectFolders, recordFolders } from './workspace.mjs';
 
+// what a call of the start tool may take: the wait for an acceptance, and all that leads to it.
 const WAIT_MS = 110_000;
 const POLL_MS = 3_000;
 // how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
@@ -27,7 +28,7 @@ const PRESENCE_GRACE_MS = 5_000;
 export function createServer(options) {
   const {
     input, output, env = process.env, home = homedir(), platform = process.platform, testLaunchArgs = {},
-    selfPid = process.pid, waitMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
+    selfPid = process.pid, waitMs = WAIT_MS, callMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
     readWaitMs = READ_WAIT_MS, presenceGraceMs = PRESENCE_GRACE_MS,
   } = options;
   const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform);
@@ -59,6 +60,7 @@ export function createServer(options) {
   }
 
   async function dispatch(name, args, meta, signal) {
+    const deadline = Date.now() + callMs;
     const tool = TOOLS.find(entry => entry.name === name);
     if (!tool) throw new Refusal('there is no such tool');
     const invalid = check(tool.inputSchema, args);
@@ -76,7 +78,7 @@ export function createServer(options) {
     const tools = await toolbox([host.cwd, process.cwd(), spec?.repository].filter(Boolean), own);
     const caller = await provePane(host, { ...identity, rex: tools.rex });
     const context = {
-      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, waitMs, pollMs, readWaitMs, testLaunchArgs,
+      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, deadline, waitMs, pollMs, readWaitMs, testLaunchArgs,
       ask: createAsker(connection, { host: caller.host, timeout: questionTimeout }),
     };
     if (name === 'accept_assignment') return acceptAssignment(context, args);
