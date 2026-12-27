@@ -129,12 +129,18 @@ test('a task or reply that holds the error phrases does not fail a launch, befor
 });
 
 test('a notice of another model is a failed start before acceptance and a warning after it', { skip }, async t => {
+  const notice = '  model rerouted to claude-haiku';
+  const early = await start(t, { claude: notice }, newRequest({ agent: named('claude') }));
+  assert.equal(early.answer.status, 'failed', JSON.stringify(early.answer));
+  assert.deepEqual(early.answer.pane_text_as_data, [notice.trim()]);
+  assert.equal(early.world.launched().length, 0);
+
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
   const waiting = await parent.call('start_session', onClaude);
   const [pane] = world.launched();
   await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
-  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n  model rerouted to claude-haiku`; });
+  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n${notice}`; });
   const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
   assert.equal(answer.status, 'started');
   assert.match(answer.warning, /tell the human/);
