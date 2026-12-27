@@ -82,12 +82,16 @@ export function parsePsTable(text) {
 
 export function parseCimTable(text) {
   const rows = [JSON.parse(text)].flat();
-  return new Map(rows.map(row => [row.ProcessId, { pid: row.ProcessId, ppid: row.ParentProcessId, name: processName(row.Name) }]));
+  return new Map(rows.map(row => [row.ProcessId, {
+    pid: row.ProcessId, ppid: row.ParentProcessId, name: processName(row.Name),
+    // neither is given for every process.
+    ...row.ExecutablePath ? { path: row.ExecutablePath } : {}, ...row.Started ? { started: row.Started } : {},
+  }]));
 }
 
 export async function processTable(platform = process.platform, env = process.env) {
   return platform === 'win32'
-    ? parseCimTable(await powershell('Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress', env))
+    ? parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='Started';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env))
     : parsePsTable(await output('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
 }
 
@@ -119,6 +123,21 @@ export function isAlive(pid) {
 export function shimAncestors(chain, platform = process.platform) {
   const [program, mise, shim] = chain;
   return platform === 'win32' && mise?.name === 'mise' && shim?.name === program?.name ? [mise, shim] : [];
+}
+
+// the program that the shim `pid` started, at the end of that chain downwards, or null. unlike a look upwards, this
+// picks a process that the caller did not name, so it takes only the chain that the Rex guide takes: a program
+// in a `shims` folder, its only `mise` child and that one's only child of the shim's own name, none older than the
+// process that started it, which would be a reused process id.
+export function shimmedProgram(table, pid) {
+  const shim = table.get(pid);
+  if (!shim?.path?.toLowerCase().replaceAll('/', '\\').endsWith(`\\shims\\${shim.name}.exe`)) return null;
+  const onlyChild = (parent, name) => {
+    const found = [...table.values()].filter(entry => entry.ppid === parent.pid && entry.name === name && entry.started >= parent.started);
+    return found.length === 1 ? found[0] : null;
+  };
+  const mise = onlyChild(shim, 'mise');
+  return mise && onlyChild(mise, shim.name)?.pid || null;
 }
 
 // finds a program only in absolute PATH entries outside the forbidden folders, never in the current directory.

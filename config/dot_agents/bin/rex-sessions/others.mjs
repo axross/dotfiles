@@ -1,8 +1,8 @@
 // the other agent sessions open on this machine, each with a reference that reveals no conversation id.
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { CONVERSATION_ID } from './contract.mjs';
 import { redact } from './errors.mjs';
-import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
+import { claudeSessionFile, isCaller, paneProcesses, scanPanes, titleShows } from './identity.mjs';
 import { pathFor, processName } from './platform.mjs';
 import { COLUMNS, oneLine } from './questions.mjs';
 import { digest } from './store.mjs';
@@ -52,13 +52,13 @@ async function historyIds({ codexHome, platform }, cut) {
 }
 
 // a Codex title holds the id cut short. it is completed from the launch records, or else from the history.
-async function codexConversationOf(context, pane, pid, known) {
+async function codexConversationOf(context, pane, pids, known) {
   const { rex } = context.tools;
   const reply = await rex.titleOf(pane.sessionId, pane.blockId);
   const last = String(reply?.title ?? '').split(' | ').at(-1);
-  if (CONVERSATION_ID.test(last)) return titleShows(reply, last, pid) ? last : undefined;
+  if (CONVERSATION_ID.test(last)) return titleShows(reply, last, pids) ? last : undefined;
   if (!CUT_TITLE_ID.test(last)) return undefined;
-  const shown = ids => ids.filter(id => titleShows(reply, id, pid));
+  const shown = ids => ids.filter(id => titleShows(reply, id, pids));
   let matching = shown(known);
   if (!matching.length) matching = shown(await historyIds(context, last));
   return matching.length === 1 ? matching[0] : undefined;
@@ -84,13 +84,15 @@ export async function otherSessions(context, records, exclude) {
     return (await tabs.get(pane.sessionId)).find(window => window.window_id === pane.windowId)?.label;
   };
   const panes = context.caller.panes.filter(pane => !exclude.has(pane.blockId));
+  const processes = paneProcesses(context.identity);
   return scanPanes(rex, panes, async pane => {
     const { foreground } = await rex.processOf(pane.sessionId, pane.blockId);
     const host = processName(foreground?.name);
     if (host !== 'claude' && host !== 'codex') return null;
     const conversation = host === 'claude'
-      ? await claudeConversationOf(foreground.pid, context.identity)
-      : await codexConversationOf(context, pane, foreground.pid, known);
+      // Claude Code publishes its session under its own process, not under a shim that started it.
+      ? await claudeConversationOf(await processes.program(foreground.pid), context.identity)
+      : await codexConversationOf(context, pane, await processes.ends(foreground.pid), known);
     // a label is shown in a question to the human, so it stays one line that fits its row.
     const label = value => oneLine(redact(value ?? ''), COLUMNS - 'Rex session: '.length);
     const names = { session: label(pane.sessionLabel), tab: label(await tabName(pane)), pane: label(pane.label) };

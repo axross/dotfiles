@@ -2,7 +2,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Refusal } from './errors.mjs';
-import { isAbsolutePath, pathFor, processName, shimAncestors } from './platform.mjs';
+import { isAbsolutePath, pathFor, processName, shimAncestors, shimmedProgram } from './platform.mjs';
 
 const AGENTS = ['claude', 'codex'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -128,22 +128,45 @@ async function claudePane(caller, panes, { rex, platform }) {
   return pane;
 }
 
-export function titleShows(reply, conversation, pid) {
+// the processes that rex can name for one program of a pane. mise's shim on Windows stays above what it starts, and
+// rex can name either end of that chain. the process table is read once, and only there.
+export function paneProcesses({ processTable, platform }) {
+  let table;
+  const read = () => table ??= processTable();
+  // the program that a shim in the pane started, or the pane's program itself.
+  const program = async pid => platform === 'win32' ? shimmedProgram(await read(), pid) ?? pid : pid;
+  // `pid` and the other end of its chain, whichever end it is.
+  const ends = async pid => {
+    if (platform !== 'win32') return [pid];
+    const entries = await read();
+    const shim = entries.get(entries.get(entries.get(pid)?.ppid)?.ppid)?.pid;
+    return [...new Set([pid, await program(pid), ...shimmedProgram(entries, shim) === pid ? [shim] : []])];
+  };
+  return { program, ends };
+}
+
+// `pids` are the processes of the pane's program: only they can have set its title.
+export function titleShows(reply, conversation, pids) {
   const last = String(reply?.title ?? '').split(' | ').at(-1);
-  return reply?.owner?.pid === pid && (last === conversation ||
+  return pids.includes(reply?.owner?.pid) && (last === conversation ||
     (last.length >= SHORTEST_CUT_TITLE_ID && last.endsWith('...') && conversation.startsWith(last.slice(0, -3))));
 }
 
 // the panes whose Codex program shows `conversation` in its title, each with the processes that run there.
-export const panesShowing = (rex, panes, conversation) => scanPanes(rex, panes, async pane => {
-  const { child, foreground } = await rex.processOf(pane.sessionId, pane.blockId);
-  if (processName(foreground?.name) !== 'codex') return null;
-  const title = await rex.titleOf(pane.sessionId, pane.blockId);
-  return titleShows(title, conversation, foreground.pid) ? { ...pane, childPid: child?.pid, foregroundPid: foreground.pid } : null;
-});
+export function panesShowing(dependencies, panes, conversation) {
+  const { rex } = dependencies;
+  const processes = paneProcesses(dependencies);
+  return scanPanes(rex, panes, async pane => {
+    const { child, foreground } = await rex.processOf(pane.sessionId, pane.blockId);
+    if (processName(foreground?.name) !== 'codex') return null;
+    const title = await rex.titleOf(pane.sessionId, pane.blockId);
+    return titleShows(title, conversation, await processes.ends(foreground.pid)) ? { ...pane, childPid: child?.pid, foregroundPid: foreground.pid } : null;
+  });
+}
 
-async function codexPane(caller, panes, { rex, platform, processArgs }) {
-  const pane = only(await panesShowing(rex, panes, caller.conversation), 'shows this Codex conversation in its title');
+async function codexPane(caller, panes, dependencies) {
+  const { platform, processArgs } = dependencies;
+  const pane = only(await panesShowing(dependencies, panes, caller.conversation), 'shows this Codex conversation in its title');
   const [hostProcess] = caller.chain;
   const isPaneProgram = [hostProcess, ...shimAncestors(caller.chain, platform)].some(entry => entry.pid === pane.foregroundPid);
   if (!isPaneProgram) {
