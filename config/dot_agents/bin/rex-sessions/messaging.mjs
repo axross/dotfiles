@@ -7,7 +7,7 @@ import { Refusal, redact } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
 import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
-import { otherSessions } from './others.mjs';
+import { otherSessions, relatedPanes } from './others.mjs';
 import { processName } from './platform.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { COLUMNS, HIDING_CHARACTERS, ROWS, rowsOf } from './questions.mjs';
@@ -41,12 +41,6 @@ function checkShowable(text) {
   }
 }
 
-const ownExcluded = ({ caller }, records) => new Set([
-  caller.pane.blockId,
-  ...records.filter(record => isCaller(record.child, caller)).map(record => record.parent.block),
-  ...records.filter(record => isCaller(record.parent, caller)).map(record => record.pane?.block),
-]);
-
 // a recipient: who it is to the caller, the conversation that the relation names, and who the sender is to it.
 function parentTarget(context, records) {
   const own = records.find(record => record.kind === 'child' && isCaller(record.child, context.caller));
@@ -64,7 +58,7 @@ async function targetOf(context, to, records) {
     if (!record.child) return { failure: 'it has not accepted its assignment yet' };
     return { relation: 'parent', from: record.parent, to: record.child, launch_id: record.launch_id };
   }
-  const others = await otherSessions(context, records, ownExcluded(context, records));
+  const others = await otherSessions(context, records, relatedPanes(caller, records));
   const other = others.find(entry => entry.reference === to);
   if (!other) return { failure: 'no open session has that reference; list the sessions again' };
   return { relation: 'other', from: { host: caller.host, conversation: caller.conversation }, to: { host: other.host, conversation: other.conversation } };

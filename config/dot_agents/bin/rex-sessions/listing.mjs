@@ -1,7 +1,7 @@
 // the caller's parent and children, and on request the other agent sessions on this machine.
 import { redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
-import { otherSessions } from './others.mjs';
+import { isLookedAfter, otherSessions, relatedPanes } from './others.mjs';
 import { hasExited } from './rex.mjs';
 
 // the state of a launch that was not accepted.
@@ -40,7 +40,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
   } : undefined;
 
   // an independent launch is its starter's duty only until it was accepted.
-  const mine = records.filter(record => isCaller(record.parent, caller) && (record.kind === 'child' || !record.child));
+  const mine = records.filter(record => isLookedAfter(record, caller));
   const stateNow = async record => record.stage !== 'accepted' ? stateOf(record)
     : await isRunning(record.pane.session, record.pane.block) ? 'running' : 'ended';
   const children = await Promise.all(mine.map(async record => ({
@@ -66,8 +66,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
 
   let others;
   if (includeOthers) {
-    const related = new Set([caller.pane.blockId, own?.parent.block, ...records.filter(record => isCaller(record.parent, caller)).map(record => record.pane?.block)]);
-    others = (await otherSessions(context, records, related))
+    others = (await otherSessions(context, records, relatedPanes(caller, records)))
       .map(({ name, host, folder, reference }) => ({ to: reference, name, host, folder }));
   }
   return { parent, children, unread_from_others: unreadFromOthers || undefined, others };

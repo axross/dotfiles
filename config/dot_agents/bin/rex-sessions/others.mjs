@@ -2,7 +2,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { CONVERSATION_ID } from './contract.mjs';
 import { redact } from './errors.mjs';
-import { claudeSessionFile, scanPanes, titleShows } from './identity.mjs';
+import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
 import { pathFor, processName } from './platform.mjs';
 import { COLUMNS, oneLine } from './questions.mjs';
 import { digest } from './store.mjs';
@@ -13,6 +13,17 @@ const HISTORY_FILE = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\
 export const referenceOf = (blockId, host, conversation) => `peer-${digest(blockId, host, conversation).slice(0, 12)}`;
 
 const twoDigits = number => String(number).padStart(2, '0');
+
+// whether the caller still looks after a launch of its own: its child, or a session that none has accepted yet.
+// an accepted independent session and its starter are unrelated.
+export const isLookedAfter = (record, caller) => isCaller(record.parent, caller) && (record.kind === 'child' || !record.child);
+
+// the panes of the caller, of its parent and of the launches it looks after: none of them is another session.
+export const relatedPanes = (caller, records) => new Set([
+  caller.pane.blockId,
+  ...records.filter(record => record.kind === 'child' && isCaller(record.child, caller)).map(record => record.parent.block),
+  ...records.filter(record => isLookedAfter(record, caller)).map(record => record.pane?.block),
+]);
 
 // the ids in the names of Codex's history files of the days around the start time that a cut id holds. only
 // names are listed: no file is opened. a folder that is there and cannot be listed could hide a second match,

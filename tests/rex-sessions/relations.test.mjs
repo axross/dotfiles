@@ -191,3 +191,23 @@ test('a Claude Code call without a current mark of the mod is refused, after a m
   // Codex has no mod.
   assert.equal((await world.connect(world.addSession({ host: 'codex', conversation: OTHER })).call('list_sessions', {})).status, undefined);
 });
+
+test('an accepted independent session and its starter are unrelated sessions to each other', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const starter = world.connect(caller, { waitMs: 20_000, answer: () => YES });
+  const started = await world.startAndAccept(starter, newRequest({ agent: named(), kind: 'independent' }));
+  assert.equal(started.answer.status, 'started', JSON.stringify(started.answer));
+  const independent = world.connect(started.session, { answer: () => YES });
+  world.takeNotices(caller.conversation, started.session.conversation);
+
+  for (const [sender, folder] of [[starter, started.answer.worktree], [independent, world.repo]]) {
+    const { others = [] } = await sender.call('list_sessions', { include_others: true });
+    assert.deepEqual(others.map(other => other.folder), [folder]);
+    const asked = sender.questions.length;
+    const sent = await sender.call('send_message', note(others[0].to, 'Which branch?'));
+    assert.equal(sent.status, 'pending', JSON.stringify(sent));
+    assert.equal(form(sender.questions[asked].message).title, 'Send this message to another Claude Code session?');
+  }
+  assert.equal(world.messages().length, 2);
+});
