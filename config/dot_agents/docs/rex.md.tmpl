@@ -67,7 +67,7 @@ A pane that closes during the scan is skipped. Any other failed read stops the s
 | `no pane shows this conversation` | Asks the human to bring this conversation back on the screen of its pane, for example from a side chat, and runs the check again on their next message. With the note `a Codex pane shows no id in its title`, it also says that a Codex opened before the title setting must be left, after its turn and its background terminals have ended, and opened again with `codex resume <id>`. |
 | `several panes show this conversation` | Asks the human to leave it on one screen, and runs the check again on their next message. |
 | `a pane could not be read` | Tells the human, and runs the check again on their next message. |
-| `the pane that shows this conversation does not run it` | Tells the human that the screen shows the conversation while another process runs it. |
+| `the pane that shows this conversation does not run it` | Reads the arguments of its nearest `codex` ancestor. When they hold `app-server` but not `--managed-daemon`, it tells the human that the shared server needs a restart. Otherwise it tells the human that the screen shows the conversation while another process runs it. |
 
 A Codex parent that was opened before the configuration set the title cannot be reported to until it is reopened. A Codex child that was opened before it cannot report by itself: finish it first, or carry its report line by hand. A Codex session's sandbox blocks {{ if eq .chezmoi.os "windows" }}the Rex socket{{ else }}`ps` and the Rex socket{{ end }}, so a call that proves the pane needs an approval in its pane: the human's, or that of the reviewer the human configured in Codex.
 
@@ -399,7 +399,7 @@ When a session's program restarts and resumes its conversation, its recorded PID
 - **The conversation id equals the recorded one, but the block, window or Rex session differs.** Ask the human whether to record the current ones. Only after a yes, replace them and the PID.
 - **The conversation id differs, or one of the two is empty, or the block fails.** Replace nothing and ask the human.
 
-While the process is still the recorded one, the session may replace a recorded conversation id that `/clear`, `/new`, a fork or an in-session resume has changed. Children launched before a restart need nothing: they [find the conversation](#find-the-parent) themselves, a Claude Code parent's wherever it runs and a Codex parent's only in the recorded pane. [Clean up](#clean-up) does not use the PID. It takes the parent's block, window and Rex session from this current record.
+While the process is still the recorded one, the session may replace a recorded conversation id that `/clear`, `/new`, a fork or an in-session resume has changed. Children launched before a restart need nothing: they [find the conversation](#find-the-parent) themselves, a Claude Code parent's wherever it runs and a Codex parent's only in the pane that their brief names. After a Codex parent has moved to another pane, their reports are refused, and the human carries the lines by hand. [Clean up](#clean-up) does not use the PID. It takes the parent's block, window and Rex session from this current record.
 
 ### A conversation open in another app
 

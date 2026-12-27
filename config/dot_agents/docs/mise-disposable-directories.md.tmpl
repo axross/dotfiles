@@ -118,21 +118,26 @@ function Test-Provenance([string]$dir) {
 function Test-StartedWorktree([string]$dir) {
   if ($env:REX_SESSION_BRIEF -or $env:REX_PARENT_BLOCK) { return $true }
   if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $true }
-  $top = git -C $dir rev-parse --show-toplevel 2>$null
-  $main = $null
-  if ($LASTEXITCODE -eq 0) { $main = @(Get-WorktreeRoot $dir)[0] } else { $top = $dir }
-  $top = Get-RealPath $top
-  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-  $places = @(Split-Path -Parent $top)
-  if ($main) { $places += Join-Path $main '.claude' 'worktrees' }
-  $places += @(Get-ChildItem -LiteralPath (Join-Path $codexHome 'worktrees') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-  foreach ($place in $places) {
-    foreach ($brief in @(Get-ChildItem -LiteralPath $place -Filter '*.brief.md' -File -Force -ErrorAction SilentlyContinue)) {
-      foreach ($line in @(Get-Content -LiteralPath $brief.FullName -Encoding utf8 -ErrorAction SilentlyContinue) -cmatch '^Worktree: .') {
-        if ((Get-RealPath $line.Substring(10)) -ieq $top) { return $true }
+  try {
+    $top = git -C $dir rev-parse --show-toplevel 2>$null
+    $main = $null
+    if ($LASTEXITCODE -eq 0) { $main = @(Get-WorktreeRoot $dir)[0] } else { $top = $dir }
+    $top = Get-RealPath $top
+    $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+    $codexPlaces = Join-Path $codexHome 'worktrees'
+    $places = @(Split-Path -Parent $top)
+    if ($main) { $places += Join-Path $main '.claude' 'worktrees' }
+    # These .NET calls throw on a folder that cannot be read, where Get-ChildItem with a filter lists nothing.
+    if ([IO.Directory]::Exists($codexPlaces)) { $places += [IO.Directory]::GetDirectories($codexPlaces) }
+    foreach ($place in $places) {
+      if (-not [IO.Directory]::Exists($place)) { continue }
+      foreach ($brief in [IO.Directory]::GetFiles($place, '*.brief.md')) {
+        foreach ($line in @(Get-Content -LiteralPath $brief -Encoding utf8 -ErrorAction Stop) -cmatch '^Worktree: .') {
+          if ((Get-RealPath $line.Substring(10)) -ieq $top) { return $true }
+        }
       }
     }
-  }
+  } catch { return $true }
   $false
 }
 ```
@@ -206,14 +211,19 @@ started_worktree() (
   [ -d "$d" ] || exit 0
   main=
   if top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null); then main=$(wt_roots "$d" | sed -n '1p'); [ -n "$main" ] || exit 0; else top=$d; fi
-  for place in "$(dirname "$top")" "${main:+$main/.claude/worktrees}" "${CODEX_HOME:-$HOME/.codex}/worktrees"; do
-    [ ! -e "$place" ] || { [ -r "$place" ] && [ -x "$place" ]; } || exit 0
-  done
-  { find "$(dirname "$top")/" -maxdepth 1 -type f -name '*.brief.md' 2>/dev/null
-    [ -z "$main" ] || find "$main/.claude/worktrees/" -maxdepth 1 -type f -name '*.brief.md' 2>/dev/null
-    find "${CODEX_HOME:-$HOME/.codex}/worktrees/" -mindepth 2 -maxdepth 2 -type f -name '*.brief.md' 2>/dev/null
-  } | while IFS= read -r brief; do sed -n 's/^Worktree: //p' "$brief" | tr -d '\r'; done |
-    while IFS= read -r tree; do [ "$tree" -ef "$top" ] && echo started; done | grep -q started
+  codex_places=${CODEX_HOME:-$HOME/.codex}/worktrees
+  briefs=$(
+    for place in "$(dirname "$top")" "${main:+$main/.claude/worktrees}"; do
+      [ -z "$place" ] || [ ! -e "$place" ] || find "$place/" -maxdepth 1 -type f -name '*.brief.md' || exit 1
+    done
+    [ ! -e "$codex_places" ] || find "$codex_places/" -mindepth 2 -maxdepth 2 -type f -name '*.brief.md' || exit 1
+  ) 2>/dev/null || exit 0
+  trees=$(printf '%s\n' "$briefs" | while IFS= read -r brief; do
+    [ -z "$brief" ] || sed -n 's/^Worktree: //p' "$brief" || exit 1
+  done) 2>/dev/null || exit 0
+  printf '%s\n' "$trees" | tr -d '\r' | while IFS= read -r tree; do
+    [ -n "$tree" ] && [ "$tree" -ef "$top" ] && echo started
+  done | grep -q started
 )
 ```
 {{ end -}}
