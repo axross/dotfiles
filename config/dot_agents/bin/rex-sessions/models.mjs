@@ -25,7 +25,8 @@ export async function chooseModel({ agent, exclude }, options) {
   const named = agent.mode === 'named';
   // any tier will do for a named host: only the High tier chooses differently, and never for a pinned host.
   const selection = named ? { tier: 'moderate', host: agent.host } : { tier: agent.complexity, exclude };
-  // codex says which efforts each model takes. claude has no such source, so its start check covers it.
+  // codex says which efforts each model takes. no source says it for claude, so its efforts are checked per host
+  // only: one that the named model does not take is not refused here.
   let listed = [];
   const probes = named && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
   const result = await evaluateSelection(selection, probes, named ? { models: { [agent.host]: agent.model } } : {});
