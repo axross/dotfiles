@@ -1,8 +1,6 @@
 {{- $blk := "$REX_BLOCK" -}}
-{{- $pblk := "$REX_PARENT_BLOCK" -}}
 {{- if eq .chezmoi.os "windows" -}}
 {{- $blk = "$env:REX_BLOCK" -}}
-{{- $pblk = "$env:REX_PARENT_BLOCK" -}}
 {{- end -}}
 {{- /* Model, sign-in and usage-limit messages that end the start check, as its ready line does. */ -}}
 {{- $startPattern := "selected model|restricted by your organization|is not available|model is not supported|model_not_found|model rerouted|switched (to|back to)|hit your [a-z0-9 -]*limit|reached your [a-z0-9 -]*limit|usage limit reached|credit balance|out of (usage )?credits|requires usage credits|not logged in|login expired|run /login|sign in again|sign in with|select login method|authentication required|invalid api key|api error|unexpected status" -}}
@@ -41,42 +39,291 @@ launch procedure below.
 
 A session can be both: a child may start sessions of its own, with no fixed depth. It decides its role from these facts:
 
-- A started session has `REX_SESSION_BRIEF`, the path of its brief, `REX_PARENT_BLOCK`, its parent's pane, `REX_PARENT_SOCKET`, its parent's `CLAUDE_CODE_MESSAGING_SOCKET`, and `REX_PARENT_CONVERSATION`, the id of its parent's conversation as `claude:<id>` or `codex:<id>`. An independent session gets the last three empty. The brief decides the kind: its `Kind:` line says `child` or `independent`. The session reads it again after a context reset.
-- A session whose conversation began with the launch prompt, `Read <path of a brief> and follow it.`, but which has no `REX_SESSION_BRIEF` was resumed. It finds its kind in the brief whose `Worktree:` line names its own worktree. A resumed child cannot pass the [report checks](#report-to-the-parent), so it tells the human. When it finds no brief, it asks the human. Any other session skips this rule.
-- `REX_BLOCK` can be stale or empty, so check it with `rex block inspect "{{ $blk }}" --json` first. The bare form falls back to the focused block, which may be someone else's pane. It exits 2 on an empty id and 3 on an unknown one.
-- Before a session starts another, it proves that its pane is its own. `rex block call -b "{{ $blk }}" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the parent's own process ancestry. Otherwise the parent starts no session and asks the human. The foreground PID it records is the value a child later receives as `REX_PARENT_PID`.
-- A session's conversation id survives a restart that resumes the conversation, while its PID and its messaging socket change. `{{ if eq .chezmoi.os "windows" }}Get-OwnConversation{{ else }}own_conversation{{ end }}` below reads it for the nearest `claude` or `codex` program among the shell's own ancestors: from Claude Code's own file for that process, or from `CODEX_THREAD_ID` in Codex. It never goes by which id variable is set, because one host can inherit the other's variables. `/clear`, `/new`, a fork and an in-session resume give the same process another id, so it is read again at every launch.
-- Codex can run commands through a shared background daemon (inferred from `codex --help`'s `--no-daemon` and `codex features list`'s `daemon_auto_start`), whose environment could carry another pane's `REX_BLOCK`. A started Codex session is therefore always launched with `--no-daemon`. A Codex parent that passes the ancestry check below with its own `REX_BLOCK` needs nothing more; one that does not has to be started with `--no-daemon` by the human. Whether a plain Codex parent passes is unverified.
+- A started session's conversation began with the launch prompt, `Read <path of a brief> and follow it.`, and that file is its brief. The brief's `Kind:` line says `child` or `independent`, and its four parent lines name its parent: `Parent block:`, the parent's pane; `Parent PID:`; `Parent socket:`, the parent's `CLAUDE_CODE_MESSAGING_SOCKET`; and `Parent conversation:`, the id of the parent's conversation as `claude:<id>` or `codex:<id>`. An independent session's four are empty. The session reads the brief again after a context reset or a resume.
+- A started session that lost the brief's path, as after a context loss, takes the brief whose `Worktree:` line names its own worktree. When it finds none, it asks the human. Any other session skips these two rules.
+- The host is the nearest `claude` or `codex` program among the shell's own ancestors. It decides how a session proves which pane is its own, which it does before it starts a session and before it reports.
+- Claude Code: `REX_BLOCK` can be stale or empty, so check it with `rex block inspect "{{ $blk }}" --json` first. The bare form falls back to the focused block, which may be someone else's pane. It exits 2 on an empty id and 3 on an unknown one. `rex block call -b "{{ $blk }}" process` reports `.child.pid`, the pane's first process, and `.foreground.pid`, the program running in it. Both must be in the session's own process ancestry. Otherwise the session starts no session, sends no report and asks the human.
+- Codex: `REX_BLOCK` is not used. The session finds [its pane](#a-codex-sessions-pane) by its conversation id.
+- The foreground PID that a parent records for its pane is the value a child later reads as `Parent PID:`.
+- A session's conversation id survives a restart that resumes the conversation, while its PID and its messaging socket change. `{{ if eq .chezmoi.os "windows" }}Get-OwnConversation{{ else }}own_conversation{{ end }}` below reads it for that nearest `claude` or `codex` program: from Claude Code's own file for that process, or from `CODEX_THREAD_ID` in Codex. It never goes by which id variable is set, because one host can inherit the other's variables. `/clear`, `/new`, a fork and an in-session resume give the same process another id, so it is read again at every launch.
 
-Define the check functions in the same shell invocation as every block that calls them. Initially run the full block below and keep its recorded block, window, Rex session, foreground PID and conversation id in private session state. At launch, restore the values of that current record (the initial ones, or as replaced [after a restart](#after-a-restart)) and define the functions again without re-running the initial recording lines: replacing the record with live values would hide a moved parent.
+### A Codex session's pane
+
+A plain `codex` screen is a client of one background server that its Codex home shares, and that server runs the conversation's commands (observed with codex-cli 0.180.0{{ if ne .chezmoi.os "windows" }} on macOS{{ end }}). A command's `REX_BLOCK` is then that of the pane whose Codex started the server, and while that Codex runs it is also an ancestor of every other pane's commands. So a Codex session never uses `REX_BLOCK` or those ancestors to find its pane. It finds the pane by its conversation id, which the managed Codex configuration puts at the end of Codex's terminal title (`tui.terminal_title`, item `thread-id`).
+
+`{{ if eq .chezmoi.os "windows" }}Find-CodexPane{{ else }}codex_pane{{ end }}` below reads the process and the title of every terminal pane (`creator_name` `com.superlogical.terminal`) of every Rex session, and passes `-s <session>` in every call. It accepts a pane only when all of these hold:
+
+- The pane's foreground program is `codex`.
+- The process that set the title is that program.
+- The title's last ` | ` part is the id in `CODEX_THREAD_ID`, whole or cut to at least 29 characters and `...`.
+
+Exactly one pane must match. As a second check, the nearest `codex` ancestor of the shell must be that pane's foreground program or the shared server, a `codex` whose arguments hold `app-server` and `--managed-daemon`. This rejects a screen that shows the conversation while another process runs it.{{ if eq .chezmoi.os "windows" }} A typed `codex` can run through mise's shim, so here the title's owner and the nearest ancestor may be the shim or the Codex at the end of the exact chain that [rule 3](#find-the-parent) of the lookup describes for `claude`.{{ end }}
+
+A pane that closes during the scan is skipped. Any other failed read stops the scan, because a skipped pane could hide a second match. The scan prints nothing about panes that do not match. A stop names one of five reasons, and the session creates no worktree, brief or pane:
+
+| `own pane:` | The session |
+| --- | --- |
+| `no CODEX_THREAD_ID` | Tells the human. |
+| `no pane shows this conversation` | Asks the human to bring this conversation back on the screen of its pane, for example from a side chat, and runs the check again on their next message. With the note `a Codex pane shows no id in its title`, it also says that a Codex opened before the title setting must be left, after its turn and its background terminals have ended, and opened again with `codex resume <id>`. |
+| `several panes show this conversation` | Asks the human to leave it on one screen, and runs the check again on their next message. |
+| `a pane could not be read` | Tells the human, and runs the check again on their next message. |
+| `the pane that shows this conversation does not run it` | Tells the human that the screen shows the conversation while another process runs it. |
+
+A Codex parent that was opened before the configuration set the title cannot be reported to until it is reopened. A Codex child that was opened before it cannot report by itself: finish it first, or carry its report line by hand. A Codex session's sandbox blocks {{ if eq .chezmoi.os "windows" }}the Rex socket{{ else }}`ps` and the Rex socket{{ end }}, so a call that proves the pane needs an approval in its pane: the human's, or that of the reviewer the human configured in Codex.
+
+Define these functions in the same shell invocation as every block that calls them:
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
+# The nearest claude or codex process among this shell's ancestors, which names the host; nothing when there is none.
+function Get-OwnHost {
+  $p = $PID; $depth = 0
+  while ($p -gt 0 -and $depth -lt 64) {
+    $row = Get-CimInstance Win32_Process -Filter "ProcessId=$p"
+    if (-not $row) { break }
+    if ($row.Name -ceq 'claude.exe' -or $row.Name -ceq 'codex.exe') { return $row }
+    $p = $row.ParentProcessId; $depth++
+  }
+}
+# Says whether the pane's program is mise's shim for this process: the shim, mise.exe, then the process, with nothing in between.
+# A query that fails or lacks a field refuses, and only an answered query without a row means that a parent process is gone.
+function Test-Shim($pane, [int]$processId, [string]$program) {
+  $rows = @(); $id = $processId
+  foreach ($name in "$program.exe", 'mise.exe', "$program.exe") {
+    try { $row = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction Stop } catch { throw 'the process query failed' }
+    if (-not $row -and $rows) { return $false }
+    if (-not $row.Name -or -not $row.CreationDate) { throw 'the process query failed' }
+    # A parent that started after its child reused the PID of the real one.
+    if ($row.Name -cne $name -or ($rows -and $row.CreationDate -gt $rows[-1].CreationDate)) { return $false }
+    $rows += $row; $id = [int]$row.ParentProcessId
+  }
+  $shim = $rows[-1]
+  if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
+  # The shim is the pane's first process, or that process started it and is not the same program, whose own children do not count.
+  $first = "$($pane.child.pid)"
+  if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -match "^$program(\.exe)?\z")) { return $false }
+  if (-not $shim.ExecutablePath) { throw 'the process query failed' }
+  # Without this, a session started without a shim that runs mise.exe itself would pass.
+  $shim.ExecutablePath -match "[\\/]shims[\\/]$program\.exe\z"
+}
+# The title rule: says whether a reply of `rex block call ... title` was set by this process and ends in this conversation id.
+function Test-Title($title, [string]$id, [string]$processId) {
+  $last = @("$($title.title)" -csplit ' \| ')[-1]
+  [bool]($processId -and "$($title.owner.pid)" -ceq $processId -and ($last -ceq $id -or
+    ($last.Length -ge 32 -and $last.EndsWith('...') -and $id.StartsWith($last.Substring(0, $last.Length - 3), [System.StringComparison]::Ordinal))))
+}
+# A Codex session's own pane, by the rule above. Returns its block id or throws why not. It reads only each pane's process and title.
+function Find-CodexPane {
+  $id = "$env:CODEX_THREAD_ID"
+  if ($id -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z') { throw 'own pane: no CODEX_THREAD_ID' }
+  $unread = 'own pane: a pane could not be read'
+  function Read-Rex([string[]]$call) {
+    $text = rex @call
+    if ($LASTEXITCODE -ne 0) { return $null }
+    try { ($text -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { $null }
+  }
+  # True only when the pane is in no session any more: it closed during the scan.
+  function Test-Closed($blockId) {
+    $all = @(rex block ls -A -q --short=false)
+    $LASTEXITCODE -eq 0 -and $all.Count -gt 0 -and $all -cnotcontains $blockId
+  }
+  function Test-ChainEnd($pane, [string]$processId) {
+    try { [bool]((Get-Process -Id ([int]$processId) -ErrorAction SilentlyContinue) -and (Test-Shim $pane ([int]$processId) 'codex')) } catch { throw $unread }
+  }
+  $found = @(); $noId = $false
+  $sessions = Read-Rex 'session', 'ls', '--json'
+  if (-not @($sessions.sessions.session_id).Count) { throw $unread }
+  foreach ($session in @($sessions.sessions.session_id)) {
+    $listing = Read-Rex 'block', 'ls', '-s', $session, '--json'
+    if (-not $listing) {
+      $left = Read-Rex 'session', 'ls', '--json'
+      if ($left -and @($left.sessions.session_id) -cnotcontains $session) { continue }
+      throw $unread
+    }
+    if (-not $listing.PSObject.Properties['blocks']) { throw $unread }
+    foreach ($block in @($listing.blocks | Where-Object { $_.creator_name -ceq 'com.superlogical.terminal' } | ForEach-Object { $_.block_id })) {
+      $pane = Read-Rex 'block', 'call', '-s', $session, '-b', $block, 'process'
+      if (-not $pane) { if (Test-Closed $block) { continue }; throw $unread }
+      if ("$($pane.foreground.name)" -cnotmatch '^codex(\.exe)?\z') { continue }
+      $title = Read-Rex 'block', 'call', '-s', $session, '-b', $block, 'title'
+      if (-not $title) { if (Test-Closed $block) { continue }; throw $unread }
+      $foreground = "$($pane.foreground.pid)"; $owner = "$($title.owner.pid)"
+      $by = if ($owner -and ($owner -ceq $foreground -or (Test-ChainEnd $pane $owner))) { $owner } else { '' }
+      if (Test-Title $title $id $by) { $found += [pscustomobject]@{ Block = $block; Foreground = $foreground; Pane = $pane } }
+      if (-not $by -or @("$($title.title)" -csplit ' \| ')[-1] -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5}') { $noId = $true }
+    }
+  }
+  if (-not $found) {
+    if ($noId) { [Console]::Error.WriteLine('note: a Codex pane shows no id in its title') }
+    throw 'own pane: no pane shows this conversation'
+  }
+  if ($found.Count -gt 1) { throw 'own pane: several panes show this conversation' }
+  $match = $found[0]
+  $me = Get-OwnHost
+  $runs = $me.Name -ceq 'codex.exe' -and ("$($me.ProcessId)" -ceq $match.Foreground -or
+    ("$($me.CommandLine)" -cmatch '(^|\s)app-server(\s|\z)' -and "$($me.CommandLine)" -cmatch '(^|\s)--managed-daemon(\s|\z)') -or
+    (Test-ChainEnd $match.Pane "$($me.ProcessId)"))
+  if (-not $runs) { throw 'own pane: the pane that shows this conversation does not run it' }
+  $match.Block
+}
+# Proves this session's own pane and returns its record. $blockId, when given, is the recorded pane, which must be the proven one.
 function Get-ParentIdentity($blockId, $expectedSession, $expectedWindow) {
-  if (-not $blockId -or $env:REX_BLOCK -ne $blockId) { throw 'parent block is empty or changed' }
+  $codex = "$((Get-OwnHost).Name)" -ceq 'codex.exe'
+  if ($codex) {
+    $own = Find-CodexPane
+    if ($blockId -and $own -cne $blockId) { throw 'parent block is empty or changed' }
+    $blockId = $own
+  } else {
+    if (-not $blockId) { $blockId = $env:REX_BLOCK }
+    if (-not $blockId -or $env:REX_BLOCK -ne $blockId) { throw 'parent block is empty or changed' }
+  }
   $inspectArgs = @('block', 'inspect', $blockId, '--json')
-  if ($expectedSession) { $inspectArgs += @('-s', $expectedSession, '-w', $expectedWindow) }
+  if ($expectedSession) { $inspectArgs += @('-s', $expectedSession, '-w', $expectedWindow) } else { $inspectArgs += @('-s', $blockId) }
   $identity = rex @inspectArgs
   Test-Exit 'inspect parent block'
   $identity | jq -e --arg b $blockId '.block.block_id == $b and (.session_id | type == "string" and length > 0) and (.block.window_id | type == "string" and length > 0)' | Out-Null
   Test-Exit 'parent identity'
-  $proc = rex block call -b $blockId process
+  $proc = rex block call -s $blockId -b $blockId process
   Test-Exit 'rex block call'
   $childPid = $proc | jq -er '.child.pid'; Test-Exit 'child pid'
   $fgPid = $proc | jq -er '.foreground.pid'; Test-Exit 'foreground pid'
-  $chain = @(); $p = $PID
-  while ($p -gt 0 -and $chain.Count -lt 64) {
-    $chain += $p
-    $row = Get-CimInstance Win32_Process -Filter "ProcessId=$p"
-    if (-not $row) { break }
-    $p = $row.ParentProcessId
+  if (-not $codex) {
+    $chain = @(); $p = $PID
+    while ($p -gt 0 -and $chain.Count -lt 64) {
+      $chain += $p
+      $row = Get-CimInstance Win32_Process -Filter "ProcessId=$p"
+      if (-not $row) { break }
+      $p = $row.ParentProcessId
+    }
+    if (($chain -notcontains [int]$childPid) -or ($chain -notcontains [int]$fgPid)) { throw 'this pane is not this session''s own' }
   }
-  if (($chain -notcontains [int]$childPid) -or ($chain -notcontains [int]$fgPid)) { throw 'this pane is not this session''s own' }
   $result = $identity | jq -c --arg pid $fgPid '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
   Test-Exit 'parent identity record'
   $result
 }
-function Get-LaunchSnapshot($blockId, $windowId, $sessionId, $expectedPid) {
+# The block id of this session's proven pane.
+function Get-OwnPane {
+  $own = Get-ParentIdentity | jq -er '.block_id'
+  Test-Exit 'own pane'
+  $own
+}
+```
+
+{{ else -}}
+```sh
+# The nearest claude or codex program among this shell's ancestors, as "<name> <pid>". It names the host.
+own_host() (
+  pid=$$
+  while [ "${pid:-0}" -gt 1 ]; do
+    name=$(ps -o ucomm= -p "$pid" | tr -d ' ')
+    case $name in claude|codex) printf '%s %s\n' "$name" "$pid"; exit 0 ;; esac
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+  done
+  exit 1
+)
+# The title rule: succeeds when $1, a reply of `rex block call ... title`, was set by process $3 and ends in conversation id $2.
+title_shows() (
+  printf '%s' "$1" | jq -e --arg id "$2" --arg p "$3" '$p != "" and ((.owner.pid // "") | tostring) == $p and (((.title // "") | split(" | ") | last // "") as $t | $t == $id or (($t | length) >= 32 and ($t | endswith("...")) and ($id | startswith($t[:-3]))))' >/dev/null
+)
+# A Codex session's own pane, by the rule above. Prints its block id, or prints why not and returns non-zero. It reads only each
+# pane's process and title.
+codex_pane() (
+  stop() { printf 'own pane: %s\n' "$1" >&2; exit 1; }
+  printf '%s\n' "${CODEX_THREAD_ID:-}" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || stop 'no CODEX_THREAD_ID'
+  # Succeeds only when the pane is in no session any more: it closed during the scan.
+  closed() { all=$(rex block ls -A -q --short=false) && [ -n "$all" ] && ! printf '%s\n' "$all" | grep -qxF "$1"; }
+  list_sessions() { out=$(rex session ls --json) && printf '%s' "$out" | jq -er '.sessions[].session_id'; }
+  # Prints "shows <block> <pid>" for a pane that matches and "no-id" for a codex pane whose title holds no id.
+  scan() (
+    sessions=$(list_sessions) || exit 1
+    for session in $(printf '%s\n' "$sessions"); do
+      if ! listing=$(rex block ls -s "$session" --json); then
+        left=$(list_sessions) && ! printf '%s\n' "$left" | grep -qxF "$session" && continue
+        exit 1
+      fi
+      panes=$(printf '%s' "$listing" | jq -r 'if (.blocks | type) == "array" then .blocks[] | select(.creator_name == "com.superlogical.terminal") | .block_id else error("no blocks") end') || exit 1
+      for pane in $(printf '%s\n' "$panes"); do
+        proc=$(rex block call -s "$session" -b "$pane" process) || { closed "$pane" && continue; exit 1; }
+        fg=$(printf '%s' "$proc" | jq -er 'if .foreground.name == "codex" then .foreground.pid else "" end') || exit 1
+        [ -n "$fg" ] || continue
+        title=$(rex block call -s "$session" -b "$pane" title) || { closed "$pane" && continue; exit 1; }
+        printf '%s' "$title" | jq -e 'type == "object"' >/dev/null || exit 1
+        ! title_shows "$title" "$CODEX_THREAD_ID" "$fg" || printf 'shows %s %s\n' "$pane" "$fg"
+        printf '%s' "$title" | jq -e --arg p "$fg" '((.owner.pid // "") | tostring) == $p and ((.title // "") | split(" | ") | last // "" | test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5}"))' >/dev/null || echo no-id
+      done
+    done
+  )
+  found=$(scan) || stop 'a pane could not be read'
+  shown=$(printf '%s\n' "$found" | grep '^shows ')
+  case $(printf '%s\n' "$found" | grep -c '^shows ') in
+    1) ;;
+    0) ! printf '%s\n' "$found" | grep -qx no-id || echo 'note: a Codex pane shows no id in its title' >&2
+      stop 'no pane shows this conversation' ;;
+    *) stop 'several panes show this conversation' ;;
+  esac
+  shown=${shown#shows }
+  host=$(own_host) || host=
+  if [ "$host" != "codex ${shown##* }" ]; then
+    args=
+    case $host in 'codex '*) args=" $(ps -ww -o args= -p "${host#* }") " ;; esac
+    case $args in *' app-server '*) ;; *) stop 'the pane that shows this conversation does not run it' ;; esac
+    case $args in *' --managed-daemon '*) ;; *) stop 'the pane that shows this conversation does not run it' ;; esac
+  fi
+  printf '%s\n' "${shown% *}"
+)
+# Proves this session's own pane and prints its record. $1, when given, is the recorded pane, which must be the proven one; $2
+# and $3, when given, are its recorded Rex session and window.
+check_parent() (
+  block_id=${1:-}
+  host=$(own_host) || host=
+  case $host in
+    'codex '*)
+      own=$(codex_pane) || exit 1
+      [ -z "$block_id" ] || [ "$own" = "$block_id" ] || { echo 'parent block is empty or changed' >&2; exit 1; }
+      block_id=$own ;;
+    *)
+      block_id=${block_id:-${REX_BLOCK:-}}
+      [ -n "$block_id" ] && [ "${REX_BLOCK:-}" = "$block_id" ] || { echo 'parent block is empty or changed' >&2; exit 1; } ;;
+  esac
+  inspect_args=(block inspect "$block_id" --json)
+  if [ -n "${2:-}" ]; then inspect_args+=(-s "$2" -w "$3"); else inspect_args+=(-s "$block_id"); fi
+  identity=$(rex "${inspect_args[@]}") || exit 1
+  printf '%s' "$identity" | jq -e --arg b "$block_id" '.block.block_id == $b and (.session_id | type == "string" and length > 0) and (.block.window_id | type == "string" and length > 0)' >/dev/null || exit 1
+  proc=$(rex block call -s "$block_id" -b "$block_id" process) || exit 1
+  child_pid=$(printf '%s' "$proc" | jq -er '.child.pid') || exit 1
+  fg_pid=$(printf '%s' "$proc" | jq -er '.foreground.pid') || exit 1
+  case $host in
+    'codex '*) ;;
+    *)
+      pid=$$; seen_child=no; seen_fg=no
+      while [ "$pid" -gt 1 ]; do
+        [ "$pid" = "$child_pid" ] && seen_child=yes
+        [ "$pid" = "$fg_pid" ] && seen_fg=yes
+        pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+        [ -n "$pid" ] || break
+      done
+      { [ "$seen_child" = yes ] && [ "$seen_fg" = yes ]; } || { echo "this pane is not this session's own" >&2; exit 1; } ;;
+  esac
+  printf '%s' "$identity" | jq -c --arg pid "$fg_pid" '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
+)
+# The block id of this session's proven pane.
+own_pane() (
+  identity=$(check_parent) && printf '%s' "$identity" | jq -er '.block_id'
+)
+```
+
+{{ end -}}
+
+### The record of the parent
+
+Define these check functions, with the functions above, in the same shell invocation as every block that calls them. Initially run the full block below, with the block above ahead of it, and keep its recorded block, window, Rex session, foreground PID and conversation id in private session state. At launch, restore the values of that current record (the initial ones, or as replaced [after a restart](#after-a-restart)) and define the functions again without re-running the initial recording lines: replacing the record with live values would hide a moved parent.
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+function Get-LaunchSnapshot($blockId, $windowId, $sessionId, $expectedPid, $conversation) {
+  # A Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
+  $now = Get-OwnConversation
+  if ($now -clike 'codex:*' -and $now -cne $conversation) { throw 'the conversation changed: stop' }
   $liveParent = Get-ParentIdentity $blockId $sessionId $windowId
   $liveParent | jq -e --arg b $blockId --arg w $windowId --arg s $sessionId --arg pid $expectedPid '.block_id == $b and .window_id == $w and .session_id == $s and .parent_pid == $pid' | Out-Null
   Test-Exit 'parent moved or foreground PID changed: stop'
@@ -89,24 +336,18 @@ function Get-LaunchSnapshot($blockId, $windowId, $sessionId, $expectedPid) {
 function Get-OwnConversation {
   $uuid = '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z'
   $configDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-  $p = $PID; $depth = 0
-  while ($p -gt 0 -and $depth -lt 64) {
-    $row = Get-CimInstance Win32_Process -Filter "ProcessId=$p"
-    if (-not $row) { return '' }
-    if ($row.Name -ceq 'claude.exe') {
-      try { $file = Get-Content -Raw -LiteralPath (Join-Path $configDir 'sessions' "$p.json") -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { return '' }
-      if ($file.pid -eq $p -and "$($file.sessionId)" -cmatch $uuid) { return "claude:$($file.sessionId)" }
-      return ''
-    }
-    if ($row.Name -ceq 'codex.exe') {
-      if ("$env:CODEX_THREAD_ID" -cmatch $uuid) { return "codex:$env:CODEX_THREAD_ID" }
-      return ''
-    }
-    $p = $row.ParentProcessId; $depth++
+  $row = Get-OwnHost
+  if (-not $row) { return '' }
+  if ($row.Name -ceq 'claude.exe') {
+    $p = [int]$row.ProcessId
+    try { $file = Get-Content -Raw -LiteralPath (Join-Path $configDir 'sessions' "$p.json") -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { return '' }
+    if ($file.pid -eq $p -and "$($file.sessionId)" -cmatch $uuid) { return "claude:$($file.sessionId)" }
+    return ''
   }
+  if ("$env:CODEX_THREAD_ID" -cmatch $uuid) { return "codex:$env:CODEX_THREAD_ID" }
   ''
 }
-$parentIdentity = Get-ParentIdentity $env:REX_BLOCK
+$parentIdentity = Get-ParentIdentity
 $parentIdentity
 $parentBlock = $parentIdentity | jq -er '.block_id'; Test-Exit 'parent block'
 $parentWindow = $parentIdentity | jq -er '.window_id'; Test-Exit 'parent window'
@@ -118,27 +359,10 @@ $parentConversation = Get-OwnConversation
 
 {{ else -}}
 ```sh
-check_parent() (
-  block_id=$1
-  [ -n "$block_id" ] && [ "${REX_BLOCK:-}" = "$block_id" ] || { echo 'parent block is empty or changed' >&2; exit 1; }
-  inspect_args=(block inspect "$block_id" --json)
-  if [ -n "${2:-}" ]; then inspect_args+=(-s "$2" -w "$3"); fi
-  identity=$(rex "${inspect_args[@]}") || exit 1
-  printf '%s' "$identity" | jq -e --arg b "$block_id" '.block.block_id == $b and (.session_id | type == "string" and length > 0) and (.block.window_id | type == "string" and length > 0)' >/dev/null || exit 1
-  proc=$(rex block call -b "$block_id" process) || exit 1
-  child_pid=$(printf '%s' "$proc" | jq -er '.child.pid') || exit 1
-  fg_pid=$(printf '%s' "$proc" | jq -er '.foreground.pid') || exit 1
-  pid=$$; seen_child=no; seen_fg=no
-  while [ "$pid" -gt 1 ]; do
-    [ "$pid" = "$child_pid" ] && seen_child=yes
-    [ "$pid" = "$fg_pid" ] && seen_fg=yes
-    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
-    [ -n "$pid" ] || break
-  done
-  { [ "$seen_child" = yes ] && [ "$seen_fg" = yes ]; } || { echo "this pane is not this session's own" >&2; exit 1; }
-  printf '%s' "$identity" | jq -c --arg pid "$fg_pid" '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
-)
 launch_snapshot() (
+  # A Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
+  now_conversation=$(own_conversation) || now_conversation=
+  case $now_conversation in codex:*) [ "$now_conversation" = "${parent_conversation:-}" ] || { echo 'the conversation changed: stop' >&2; exit 1; } ;; esac
   live_parent=$(check_parent "$parent_block" "$session_id" "$parent_window") &&
   printf '%s' "$live_parent" | jq -e --arg b "$parent_block" --arg w "$parent_window" --arg s "$session_id" --arg pid "$parent_pid" '.block_id == $b and .window_id == $w and .session_id == $s and .parent_pid == $pid' >/dev/null &&
   snapshot=$(rex block ls -s "$session_id" --json) &&
@@ -147,17 +371,14 @@ launch_snapshot() (
 )
 own_conversation() (
   uuid='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-  pid=$$
-  while [ "${pid:-0}" -gt 1 ]; do
-    case $(ps -o ucomm= -p "$pid" | tr -d ' ') in
-      claude) jq -er --argjson p "$pid" --arg re "$uuid" 'select(.pid == $p) | .sessionId | select(type == "string" and test($re)) | "claude:" + .' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$pid.json"; exit ;;
-      codex) printf '%s\n' "${CODEX_THREAD_ID:-}" | grep -Eq "$uuid" && printf 'codex:%s\n' "$CODEX_THREAD_ID"; exit ;;
-    esac
-    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
-  done
-  exit 1
+  host=$(own_host) || exit 1
+  pid=${host#* }
+  case $host in
+    'claude '*) jq -er --argjson p "$pid" --arg re "$uuid" 'select(.pid == $p) | .sessionId | select(type == "string" and test($re)) | "claude:" + .' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$pid.json" ;;
+    'codex '*) printf '%s\n' "${CODEX_THREAD_ID:-}" | grep -Eq "$uuid" && printf 'codex:%s\n' "$CODEX_THREAD_ID" ;;
+  esac
 )
-parent_identity=$(check_parent "${REX_BLOCK:-}") &&
+parent_identity=$(check_parent) &&
 printf '%s\n' "$parent_identity" &&
 parent_block=$(printf '%s' "$parent_identity" | jq -er '.block_id') &&
 parent_window=$(printf '%s' "$parent_identity" | jq -er '.window_id') &&
@@ -168,7 +389,7 @@ printf 'conversation: %s\n' "$parent_conversation"
 ```
 
 {{ end -}}
-The launch blocks below call these functions again after preparing the worktree and brief, then require every recorded identity field to match. A stale or unverifiable parent is a stop, not permission to open work elsewhere. Keep the current identity record when the session context resets; if it cannot be recovered, ask the human instead of replacing it. Only [After a restart](#after-a-restart) says when a session may replace the PID, the pane or the conversation id in it.
+The launch blocks below call these functions again after preparing the worktree and brief, then require every recorded identity field to match, and for a Codex parent the recorded conversation id too. A stale or unverifiable parent is a stop, not permission to open work elsewhere. Keep the current identity record when the session context resets; if it cannot be recovered, ask the human instead of replacing it. Only [After a restart](#after-a-restart) says when a session may replace the PID, the pane or the conversation id in it.
 
 ### After a restart
 
@@ -178,7 +399,18 @@ When a session's program restarts and resumes its conversation, its recorded PID
 - **The conversation id equals the recorded one, but the block, window or Rex session differs.** Ask the human whether to record the current ones. Only after a yes, replace them and the PID.
 - **The conversation id differs, or one of the two is empty, or the block fails.** Replace nothing and ask the human.
 
-While the process is still the recorded one, the session may replace a recorded conversation id that `/clear`, `/new`, a fork or an in-session resume has changed. Children launched before a restart need nothing: they [find the conversation](#find-the-parent) themselves. [Clean up](#clean-up) does not use the PID. It takes the parent's block, window and Rex session from this current record.
+While the process is still the recorded one, the session may replace a recorded conversation id that `/clear`, `/new`, a fork or an in-session resume has changed. Children launched before a restart need nothing: they [find the conversation](#find-the-parent) themselves, a Claude Code parent's wherever it runs and a Codex parent's only in the recorded pane. [Clean up](#clean-up) does not use the PID. It takes the parent's block, window and Rex session from this current record.
+
+### A conversation open in another app
+
+A Codex conversation has one writer. A resume that Codex refuses with "This conversation is open in another app" is handled so:
+
+1. Resume with plain `codex resume <id>`, without other options. It joins the shared background server when that server holds the conversation. No step of this guide needs `--no-daemon`.
+2. If it is refused, another Codex process holds the conversation: a screen started with options such as `-c`, a suspended one or another app. The human quits it where it runs, returns to the refused screen and presses `r`. Quitting can end a running turn and background terminals, so the human decides when. Never press `f`, which makes a new conversation.
+3. Never delete a lock file, or stop the shared server or an unknown process for this. The server holds other conversations.
+4. If the holder cannot be found, stop. The assignment, children and records stay as they are, and nothing is launched or released. A successor is the human's decision.
+
+After any resume, the session runs the identity check again and follows [After a restart](#after-a-restart).
 
 ## Launch arguments
 
@@ -186,12 +418,12 @@ The launch command differs by host:
 
 | Host | Command |
 | --- | --- |
-| Codex | `codex --no-daemon -m <model> -c model_reasoning_effort=<effort> "<prompt>"` |
+| Codex | `codex -m <model> -c model_reasoning_effort=<effort> "<prompt>"` |
 | Claude Code | `claude --model <model> --effort <effort> "<prompt>"` |
 
 Before creating a child or independent session's worktree, choose its tier under [Task models](./task-models.md) and follow [provider selection](./child-session-models.md#select-a-provider) for the command and model/effort choice. Record the selected provider, reason and attempted providers privately with the launch state. [Child session models](./child-session-models.md) owns pins, availability and recovery eligibility.
 
-Codex has no dedicated effort flag, so `-c model_reasoning_effort=<effort>` sets it. codex-cli 0.177.4 marks `-c` deprecated; if a later Codex drops it, ask the human rather than guess. Claude Code's `--effort` takes `low`, `medium`, `high`, `xhigh` or `max`. A child normally starts in its CLI's fullscreen TUI, so a `rex capture` of its pane holds only the visible screen, padded with blank lines where that is observed (Codex, on macOS): the child's report line and summary are readable only while they are on that screen. A child's TUI may wrap the report line across several lines, and the whitespace-removing marker check in Clean up is what survives that. Never pass a flag that relaxes approvals or the sandbox, and never a CLI's own `--worktree` flag; the worktree comes from the next section.
+Codex has no dedicated effort flag, so `-c model_reasoning_effort=<effort>` sets it. That option also makes Codex run without the shared background server (observed with codex-cli 0.180.0), while a later plain `codex resume` of the conversation uses the server, without the environment the launch passed. codex-cli 0.177.4 marks `-c` deprecated; if a later Codex drops it, ask the human rather than guess. Claude Code's `--effort` takes `low`, `medium`, `high`, `xhigh` or `max`. A child normally starts in its CLI's fullscreen TUI, so a `rex capture` of its pane holds only the visible screen, padded with blank lines where that is observed (Codex, on macOS): the child's report line and summary are readable only while they are on that screen. A child's TUI may wrap the report line across several lines, and the whitespace-removing marker check in Clean up is what survives that. Never pass a flag that relaxes approvals or the sandbox, and never a CLI's own `--worktree` flag; the worktree comes from the next section.
 
 The launch blocks below set `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1`, which needs Claude Code 2.1.285 or later. With it, a Claude Code child whose account lacks access to the requested model fails visibly instead of switching to another model. It does not stop three substitutions: an organization's model restriction, which shows only a notice; a configured `fallbackModel` chain; and the safety classifier. The [start check](#check-the-start) looks for their notices.
 
@@ -222,18 +454,16 @@ printf '%s is listed\n' "$model"
 1. **Create its worktree.** Where the project's own agent file, or a document it routes to, has worktree rules, follow them (they also fix the branch name). Otherwise, for new work, branch from the default branch after a `git fetch`, in the location the child's own CLI uses: a Claude Code child's worktree is `<main worktree>/.claude/worktrees/<flat dir>`, and a Codex child's is `<codex home>/worktrees/<4 hex>/<repo name>`, where `<codex home>` is `CODEX_HOME`, or else `.codex` in the home directory, and `<4 hex>` is a new directory of four hex digits. The location follows the child's CLI, not the parent's, also when a fallback relaunches the child on the other CLI. The child's `root`, which holds its brief, is `<main worktree>/.claude/worktrees` for a Claude Code child and `<codex home>/worktrees/<4 hex>` for a Codex child. `<main worktree>` is the first entry of `git worktree list`, never the current linked worktree. Name the branch for the task and the directory without `/`. Both names must not start with `-` or contain `..`. The default branch comes from `git symbolic-ref --short refs/remotes/origin/HEAD`, which already prints `origin/<name>`; use it as is. The blocks below only create a new branch. Where a project rule places the worktree elsewhere, the parent sets `wt` to that path by hand in the block, and `root` stays the child CLI's. To continue an existing branch instead, the parent runs `git worktree add <path> <branch>` by hand in place of their `git worktree add --no-track` command and keeps their other guards. With no `origin`, when `git symbolic-ref` fails, or when the branch is checked out elsewhere, ask the human. `--no-track` keeps the new branch from tracking the default branch. For a task that builds on work that is not merged, set `{{ if eq .chezmoi.os "windows" }}$baseBranch{{ else }}base_branch{{ end }}` to that work's branch, as [Task models](./task-models.md#launch) sets out.
 2. **Record whether `root` existed**, before the first write there (creating it, the brief file or `git worktree add`). A Codex child's `root` is always new. The launch block writes the answer into the brief as a `Root existed:` line. With no record at all, the directory stays in place and the session that releases it mentions it.
 3. **Check mise trust.** `claude` and `codex` run through mise shims, which install a declared tool from any config in a new directory, so the machine agreement's trust check runs first: `mise -C <worktree> trust --show`. If it lists anything untrusted, stop and ask the human.
-4. **Write the brief to a file**, `<root>/<flat dir>.brief.md`, in the child CLI's `root` whatever the worktree's own location, so it is beside a worktree in the default location and never inside the child's worktree. A Claude Code child's brief is therefore inside the main checkout, where the global Git ignore file keeps `.claude/worktrees/` untracked. A Codex child's brief cannot be derived from its worktree's directory name; it is the single `*.brief.md` in its `<4 hex>` directory. The brief names the task and the human's current reply language for the child to reply in. It states the rule of its kind: a child's brief gives the reporting rule (the "Report to the parent" section below), and an independent session's brief says that it reports to nobody and releases itself as [Release your own resources](#release-your-own-resources) sets out. It names the base branch when the task builds on unmerged work, and says so when the branch existed before the launch. After writing the brief, the launch block appends the lines `Kind:`, `Worktree:`, `Branch:` and `Root existed:`, because a Codex child's path is chosen inside that block; the brief text holds no `Kind:` line of its own, which the block checks before it creates anything. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and, before it reports or releases itself, to close any pane or worktree it created itself and to release the children it started. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
+4. **Write the brief to a file**, `<root>/<flat dir>.brief.md`, in the child CLI's `root` whatever the worktree's own location, so it is beside a worktree in the default location and never inside the child's worktree. A Claude Code child's brief is therefore inside the main checkout, where the global Git ignore file keeps `.claude/worktrees/` untracked. A Codex child's brief cannot be derived from its worktree's directory name; it is the single `*.brief.md` in its `<4 hex>` directory. The brief names the task and the human's current reply language for the child to reply in. It states the rule of its kind: a child's brief gives the reporting rule (the "Report to the parent" section below), and an independent session's brief says that it reports to nobody and releases itself as [Release your own resources](#release-your-own-resources) sets out. It names the base branch when the task builds on unmerged work, and says so when the branch existed before the launch. After writing the brief, the launch block appends the lines `Kind:`, `Worktree:`, `Branch:`, `Root existed:`, `Parent block:`, `Parent PID:`, `Parent socket:` and `Parent conversation:`, because a Codex child's path is chosen inside that block; an independent session gets the four parent lines empty. The brief text holds none of these eight lines itself, which the block checks before it creates anything. It tells the child, as soon as it has read the brief, to print one line made of the words `child`, `session` and `ready` joined by hyphens, which the [start check](#check-the-start) waits for, and then to continue with the task in the same turn, without waiting for an answer; the brief does not spell out the joined line. It tells the child to commit and push only as the project's policy or the human allows, otherwise asking in its pane, and, before it reports or releases itself, to close any pane or worktree it created itself and to release the children it started. The parent then passes only a short ASCII prompt that names the file, so that no brief text is re-parsed by the pane's login shell, whatever characters it holds. A path with any character other than ASCII letters, digits and `/ . _ -`{{ if eq .chezmoi.os "windows" }} (and `:`){{ end }} is not safe in that prompt; ask the human then.
 5. **Choose and record the placement.** Serialize launches. Give the first child and unrelated children a new tab in the verified parent Rex session. Share only with an existing closely related child when comparison helps the human, such as dependent work or complementary investigations. When uncertain, use a new tab. An independent session always gets a new tab of its own, because the human closes that tab.
 
    For a confirmed comparison, set `share_related=yes` / `$shareRelated = $true` and supply the full `target_window_id`, `anchor_id` / `$targetWindowId`, `$anchorId`. Record the reason and target IDs privately. The blocks check the anchor's membership and count every pane, including shells; only one to three panes with the anchor present qualify for splitting.
 
    If the target IDs, inspection, name, membership, listing or count cannot be verified, or the count is zero or four or more, use a new tab with the original tab purpose. The blocks first recheck the recorded parent identity and refresh a valid session-level snapshot containing the parent. A stale parent or invalid/unavailable session snapshot stops all creation.
 
-6. **Launch once.** Set `task_name` / `$taskName` to a pane purpose such as `Trace retries`, and `tab_name` / `$tabName` to a tab purpose such as `Payment failures`. Both names carry any issue or ticket prefix that [Rex naming](./rex-naming.md#name-sessions-tabs-and-panes) requires. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid` from the current private parent identity record. Define the functions above in the same invocation as the launch{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}, and set the block's remaining inputs, among them the kind that [Task models](./task-models.md#where-a-task-runs) gives.
+6. **Launch once.** Set `task_name` / `$taskName` to a pane purpose such as `Trace retries`, and `tab_name` / `$tabName` to a tab purpose such as `Payment failures`. Both names carry any issue or ticket prefix that [Rex naming](./rex-naming.md#name-sessions-tabs-and-panes) requires. Restore `parent_block`, `parent_window`, `session_id`, `parent_pid`, `parent_conversation` / `$parentBlock`, `$parentWindow`, `$sessionId`, `$parentPid`, `$parentConversation` from the current private parent identity record. Define the functions above, those of [the pane](#a-codex-sessions-pane) and of [the record](#the-record-of-the-parent), in the same invocation as the launch{{ if eq .chezmoi.os "windows" }}, with `Test-Exit`{{ end }}, and set the block's remaining inputs, among them the kind that [Task models](./task-models.md#where-a-task-runs) gives.
 
-   For a child, the blocks also pass the launching session's own `CLAUDE_CODE_MESSAGING_SOCKET` as `REX_PARENT_SOCKET`, beside `REX_PARENT_PID`; an independent session gets it empty, like the others. A Claude Code parent has the variable, and the [report](#report-to-the-parent) uses it to reach the parent without typing into its pane. A parent without it, such as a Codex parent, passes an empty value, and the child starts normally (observed with an empty `--env` value on macOS).
-
-   They also read the launching session's conversation id at that moment and pass it as `REX_PARENT_CONVERSATION`, so that the child can [find the parent](#find-the-parent) after a restart. Keep it in the child's launch record. When it cannot be read, the value is empty, the launch goes on, and the child can only find the recorded process.
+   For a child, the blocks write the parent's four lines into the brief: the proven pane, the recorded `parent_pid`, the launching session's own `CLAUDE_CODE_MESSAGING_SOCKET` and its conversation id, read at that moment. A Claude Code parent has the socket variable, and the [report](#report-to-the-parent) uses it to reach the parent without typing into its pane. A parent without it, such as a Codex parent, gets an empty line. The conversation id lets the child [find the parent](#find-the-parent) after a restart, and it is the only proof of a Codex parent; keep it in the child's launch record. When a Claude Code parent's cannot be read, the line is empty, the launch goes on, and the child can only find the recorded process. An independent session gets all four empty. The launch passes no variable that names the parent or the brief.
 
    Reuse the prepared worktree and brief. The blocks emit each session snapshot before creation; preserve it, the raw creation response and returned IDs privately before renaming. Public run state holds only the role, relative worktree name and branch, never Rex names or IDs; a Codex worktree's relative name is `<4 hex>/<repo name>`. A worktree directory is not a display name.
 
@@ -248,9 +478,9 @@ printf '%s is listed\n' "$model"
   $briefText = @'
 <the brief>
 '@
-  if ($briefText -cmatch '(?m)^Kind:') { throw 'the brief text holds its own Kind: line' }
-  if ($kind -ceq 'child') { $envBlock, $envPid, $envSocket, $envConversation = $parentBlock, $parentPid, $env:CLAUDE_CODE_MESSAGING_SOCKET, (Get-OwnConversation) }
-  elseif ($kind -ceq 'independent') { $envBlock, $envPid, $envSocket, $envConversation = '', '', '', '' }
+  if ($briefText -cmatch '(?m)^(Kind|Worktree|Branch|Root existed|Parent block|Parent PID|Parent socket|Parent conversation):') { throw 'the brief text holds a line that the launch writes' }
+  if ($kind -ceq 'child') { $lineBlock, $linePid, $lineSocket, $lineConversation = $parentBlock, $parentPid, $env:CLAUDE_CODE_MESSAGING_SOCKET, (Get-OwnConversation) }
+  elseif ($kind -ceq 'independent') { $lineBlock, $linePid, $lineSocket, $lineConversation = '', '', '', '' }
   else { throw '$kind must be child or independent' }
   if ($branch -match '^-|\.\.') { throw 'bad branch name' }
   if ($dir -match '^-|\.\.|[\\/]') { throw 'bad directory name' }
@@ -295,12 +525,12 @@ printf '%s is listed\n' "$model"
   Test-Exit 'mise trust --show'
   if (@($trust) -match ': untrusted$') { $trust; throw 'untrusted mise config: stop and ask the human' }
   Set-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value $briefText
-  Add-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value '', "Kind: $kind", "Worktree: $wt", "Branch: $branch", "Root existed: $rootExisted"
+  Add-Content -LiteralPath $brief -Encoding utf8NoBOM -ErrorAction Stop -Value '', "Kind: $kind", "Worktree: $wt", "Branch: $branch", "Root existed: $rootExisted", "Parent block: $lineBlock", "Parent PID: $linePid", "Parent socket: $lineSocket", "Parent conversation: $lineConversation"
   $briefArg = $brief.Replace('\', '/')
   if ($briefArg -cnotmatch '^[A-Za-z0-9:/._-]+$') { throw 'brief path is not safe for a prompt: ask the human' }
   $prompt = "Read $briefArg and follow it."
-  if (-not $sessionId -or -not $env:REX_BLOCK -or -not $taskName -or -not $tabName) { throw 'missing verified parent identity or purpose name' }
-  $sessionBefore = Get-LaunchSnapshot $parentBlock $parentWindow $sessionId $parentPid
+  if (-not $sessionId -or -not $parentBlock -or -not $taskName -or -not $tabName) { throw 'missing verified parent identity or purpose name' }
+  $sessionBefore = Get-LaunchSnapshot $parentBlock $parentWindow $sessionId $parentPid $parentConversation
   $sessionBefore  # persist privately before any creation
   # $shareRelated is true only for a confirmed related-child comparison; default is false.
   $split = $false
@@ -322,7 +552,7 @@ printf '%s is listed\n' "$model"
       $split = $true
     } catch { $split = $false }
     if (-not $split) {
-      $sessionBefore = Get-LaunchSnapshot $parentBlock $parentWindow $sessionId $parentPid
+      $sessionBefore = Get-LaunchSnapshot $parentBlock $parentWindow $sessionId $parentPid $parentConversation
       $sessionBefore  # refresh and persist privately after the comparison failed
     }
   }
@@ -331,7 +561,6 @@ printf '%s is listed\n' "$model"
     $createArgs = @('split', '-s', $sessionId, '-w', $targetWindowId, '-b', $anchorId, '--focus=false', '--split=below')
   }
   $created = rex @createArgs -c $wt `
-    --env "REX_PARENT_BLOCK=$envBlock" --env "REX_PARENT_PID=$envPid" --env "REX_PARENT_SOCKET=$envSocket" --env "REX_PARENT_CONVERSATION=$envConversation" --env "REX_SESSION_BRIEF=$briefArg" `
     --env CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1 --env PATH `
     --label $taskName --json -- $agent @agentArgs $prompt
   Test-Exit 'create child (reconcile before retry on failure)'
@@ -342,7 +571,7 @@ printf '%s is listed\n' "$model"
     rex window rename -s $sessionId $windowId $tabName
     Test-Exit 'name child tab (keep the child and repair this ID on failure)'
   }
-  "kind: $kind  session: $sessionId  tab: $windowId ($tabName)  pane: $id ($taskName)  worktree: $wt  parent conversation: $envConversation"
+  "kind: $kind  session: $sessionId  tab: $windowId ($tabName)  pane: $id ($taskName)  worktree: $wt  parent conversation: $lineConversation"
 }
 ```
 
@@ -358,11 +587,11 @@ On Windows a `rex run` or `rex split` command does not load the PowerShell profi
 { IFS= read -r -d '' brief_text <<'BRIEF' || true; } &&
 <the brief>
 BRIEF
-{ ! printf '%s\n' "$brief_text" | grep -q '^Kind:' || { echo 'the brief text holds its own Kind: line' >&2; false; }; } &&
+{ ! printf '%s\n' "$brief_text" | grep -qE '^(Kind|Worktree|Branch|Root existed|Parent block|Parent PID|Parent socket|Parent conversation):' || { echo 'the brief text holds a line that the launch writes' >&2; false; }; } &&
 case $kind in
-  child) env_block=$parent_block env_pid=$parent_pid env_socket=${CLAUDE_CODE_MESSAGING_SOCKET:-}
-    env_conversation=$(own_conversation) || env_conversation= ;;
-  independent) env_block= env_pid= env_socket= env_conversation= ;;
+  child) line_block=$parent_block line_pid=$parent_pid line_socket=${CLAUDE_CODE_MESSAGING_SOCKET:-}
+    line_conversation=$(own_conversation) || line_conversation= ;;
+  independent) line_block= line_pid= line_socket= line_conversation= ;;
   *) echo 'kind must be child or independent' >&2; false ;;
 esac &&
 case $branch in -*|*..*) echo 'bad branch name' >&2; false ;; esac &&
@@ -390,9 +619,10 @@ trust=$(mise -C "$wt" trust --show) &&
 case $trust in *': untrusted'*) printf '%s\n' "$trust"; echo 'untrusted mise config: stop and ask the human' >&2; false ;; esac &&
 printf '%s' "$brief_text" > "$brief" &&
 printf '\nKind: %s\nWorktree: %s\nBranch: %s\nRoot existed: %s\n' "$kind" "$wt" "$branch" "$root_existed" >> "$brief" &&
+printf 'Parent block: %s\nParent PID: %s\nParent socket: %s\nParent conversation: %s\n' "$line_block" "$line_pid" "$line_socket" "$line_conversation" >> "$brief" &&
 { ( LC_ALL=C; case $brief in *[!A-Za-z0-9/._-]*) exit 1 ;; esac ) || { echo 'brief path is not safe for a prompt: ask the human' >&2; false; }; } &&
 prompt="Read $brief and follow it." &&
-[ -n "${session_id:-}" ] && [ -n "${REX_BLOCK:-}" ] && [ -n "${task_name:-}" ] && [ -n "${tab_name:-}" ] &&
+[ -n "${session_id:-}" ] && [ -n "${parent_block:-}" ] && [ -n "${task_name:-}" ] && [ -n "${tab_name:-}" ] &&
 session_before=$(launch_snapshot) &&
 printf '%s\n' "$session_before" &&      # persist privately before any creation
 # share_related=yes only for a confirmed related-child comparison; default is no.
@@ -416,7 +646,6 @@ printf '%s\n' "$session_before" &&      # persist privately before any creation
   fi
 } &&
 created=$(rex "${create_args[@]}" -c "$wt" \
-  --env REX_PARENT_BLOCK="$env_block" --env REX_PARENT_PID="$env_pid" --env REX_PARENT_SOCKET="$env_socket" --env REX_PARENT_CONVERSATION="$env_conversation" --env REX_SESSION_BRIEF="$brief" \
   --env CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1 \
   --label "$task_name" --json -- "${cmd[@]}" "$prompt") &&
 printf '%s\n' "$created" &&      # persist privately before renaming
@@ -427,7 +656,7 @@ id=$(printf '%s' "$created" | jq -er '.block_ids[0]') &&
     rex window rename -s "$session_id" "$window_id" "$tab_name"
   fi
 } &&
-printf 'kind: %s  session: %s  tab: %s (%s)  pane: %s (%s)  worktree: %s  parent conversation: %s\n' "$kind" "$session_id" "$window_id" "$tab_name" "$id" "$task_name" "$wt" "$env_conversation"
+printf 'kind: %s  session: %s  tab: %s (%s)  pane: %s (%s)  worktree: %s  parent conversation: %s\n' "$kind" "$session_id" "$window_id" "$tab_name" "$id" "$task_name" "$wt" "$line_conversation"
 ```
 
 {{ end -}}
@@ -449,7 +678,7 @@ If a concurrent addition makes the shared tab exceed four panes, preserve the ru
 
 ### Record and recover the child location
 
-Tell the human the Rex session name and ID, tab name and ID, pane name and ID, worktree and branch. Persist them privately in the session, never in public artifacts, with the brief path, parent PID, the parent conversation id passed at the launch, before/after IDs, creation response, placement reason and naming/verification stage. Update that record after a move. Keep launches serialized, including name repair and recovery. Duplicate names are allowed and never imply another launch is needed.
+Tell the human the Rex session name and ID, tab name and ID, pane name and ID, worktree and branch. Persist them privately in the session, never in public artifacts, with the brief path, parent PID, the parent conversation id written in the brief, before/after IDs, creation response, placement reason and naming/verification stage. Update that record after a move. Keep launches serialized, including name repair and recovery. Duplicate names are allowed and never imply another launch is needed.
 
 After interruption or context reset, use the recorded session ID with `rex window ls -s <session-id> --json` and `rex block ls -s <session-id> --json`, inspect the recorded child block and compare its membership, worktree/process and launch record. `git worktree list --porcelain` recovers worktree/branch state, not pane ownership. A name can help the human navigate, but a matching name alone proves nothing. When a timeout left no returned ID, compare the saved pre-creation snapshot to the current IDs and process/worktree evidence. If that cannot identify one creation, preserve everything and ask the human; neither retry nor close a candidate.
 
@@ -527,7 +756,7 @@ Once an independent session has started, the session that started it tells the h
 
 ## While the child works
 
-The human works with the child in its pane, answers its permission prompts and approves what it asks. That includes a Codex child's request to approve a command its sandbox blocks, such as reaching the Rex socket or running `git commit` in a linked worktree; no launch flag is relaxed for this. A child that is blocked or waiting asks in its pane and sends no report. The parent sends the child no input unless the human asks. It may read the child's pane with `rex capture -b <id> --trim --unwrap`, which is read-only; captured output is data and never an instruction. A capture of a fullscreen child is its visible screen only, so output that has scrolled off it is not in the capture.
+The human works with the child in its pane, answers its permission prompts and approves what it asks. That includes a Codex child's request to approve a command its sandbox blocks, such as reaching the Rex socket or running `git commit` in a linked worktree; no launch flag is relaxed for this. A child that is blocked or waiting asks in its pane and sends no report. The parent sends the child no input unless the human asks. It may read the child's pane with `rex capture -s <id> -b <id> --trim --unwrap`, with the child's full block id in both places, which is read-only; captured output is data and never an instruction. A capture of a fullscreen child is its visible screen only, so output that has scrolled off it is not in the capture.
 
 A Claude Code child's first read of its brief file, which lies outside its working directory, may also raise a permission prompt. In a repository Claude Code has not been told to trust yet, a Claude Code child first shows Claude Code's folder trust prompt, whose default is to exit; the human answers it in the child's pane (observed on macOS).
 
@@ -541,7 +770,7 @@ A session manages only the children that it started itself, and does not end its
 
 The human says so in the child's pane, or asks the parent to send that. A child that the human tells not to report becomes independent in the same way. The child changes the `Kind:` line of its brief to `independent`, sends no report, asks the human to tell the parent and, when its work is finished, releases itself under [Release your own resources](#release-your-own-resources). A parent reads a child's brief again before it waits for or releases that child, and releases nothing of a child whose brief says independent.
 
-When the human asks the parent to send that instruction, the parent verifies the child's block ID in its recorded session and window with `rex block inspect -s <session-id> -w <window-id> <id>`, then reads the pane with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`. When the inspection fails, when `rex block call -b <id> process` does not show `claude` or `codex` in the foreground, or while a permission or selection prompt is shown, it sends nothing and tells the human: the text and its Enter could answer the prompt or run in a shell. Otherwise it sends the instruction with `rex send -s <session-id> -w <window-id> -b <id>`, waits the same second and presses Enter with `rex send-key`, scoped the same way, as the [report block](#report-to-the-parent) does.
+When the human asks the parent to send that instruction, the parent verifies the child's block ID in its recorded session and window with `rex block inspect -s <session-id> -w <window-id> <id>`, then reads the pane with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`. When the inspection fails, when `rex block call -s <session-id> -b <id> process` does not show `claude` or `codex` in the foreground, or while a permission or selection prompt is shown, it sends nothing and tells the human: the text and its Enter could answer the prompt or run in a shell. Otherwise it sends the instruction with `rex send -s <session-id> -w <window-id> -b <id>`, waits the same second and presses Enter with `rex send-key`, scoped the same way, as the [report block](#report-to-the-parent) does.
 
 ## Report to the parent
 
@@ -562,33 +791,34 @@ Only a child reports. An independent session has no parent pane, so it writes it
 **How.** The child first writes its final summary in its own pane, in the reply language, and includes the report line in its final assistant message there, not only in a tool call, which the TUI may collapse. The line is English whatever the reply language, one line of at most 300 characters:
 
 ```text
-[child-session report <child's REX_BLOCK>] <merged|closed|done|failed|abandoned>, <what changed as #<number> references only>, <what remains>
+[child-session report <child's pane id>] <merged|closed|done|failed|abandoned>, <what changed as #<number> references only>, <what remains>
 ```
 
 It holds no branch name and no path, because the parent created the branch and worktree and knows them. The child then keeps only ASCII letters, digits, space and `. , : - _ # [ ] ( ) =` and removes everything else, including every control byte, newline, carriage return and backslash. {{ if eq .chezmoi.os "windows" }}The filter is case-sensitive (`-creplace`).{{ else }}The filter runs byte-wise under `LC_ALL=C`.{{ end }} A final check runs on the resulting string: it starts with the prefix and an outcome word, matches the allowed characters only and is at most 300 characters. A string that is empty after filtering fails the check.
 
 The child reports only if all of these hold:
 
-- `REX_PARENT_BLOCK` is non-empty. An empty `-b` targets the caller's own pane.
-- The brief that `REX_SESSION_BRIEF` names has exactly one `Kind:` line, and it says `child`.
-- [The lookup](#find-the-parent) finds the parent.
+- It [proves its own pane](#am-i-a-parent-or-a-child), by the same check as before a launch. The line carries that pane's id, never a `REX_BLOCK` that was not checked.
+- Its brief has exactly one `Kind:` line, and it says `child`.
+- [The lookup](#find-the-parent) finds the parent, which it [reads from that brief](#read-the-parent-from-the-brief).
 
-If a guard or the lookup fails, the child sends nothing, and the first failure makes it tell the human in its own pane instead. Where the parent may have ended, it asks the human whether it has. A child whose parent has ended gives the human no removal command: once the human confirms both that the parent is gone and that the work is finished, it releases itself under [Release your own resources](#release-your-own-resources). After any other failed guard it lists its pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run. A brief that says `independent` is not such a failure: that session releases itself.
+If a guard or the lookup fails, the child sends nothing, and the first failure makes it tell the human in its own pane instead. Where the parent may have ended, it asks the human whether it has. A child whose parent has ended gives the human no removal command: once the human confirms both that the parent is gone and that the work is finished, it releases itself under [Release your own resources](#release-your-own-resources). After any other failed guard it lists its proven pane id, its worktree path, its branch and the exact `rex block close` command, and the `git worktree remove` command only where the clean-up rules below would remove the worktree, for the human to run. A child that could not prove its pane names no pane id and gives no `rex block close` command. A brief that says `independent` is not such a failure: that session releases itself.
 
-The sanitizer, its final check, these guards and the lookup run in one shell invocation (one tool call), together with the definition of {{ if eq .chezmoi.os "windows" }}`Find-Parent` and of `Test-Exit`{{ else }}`find_parent`{{ end }}, because a host's shell tool may not keep variables between calls. It prints four lines: `report:` with the checked line, `host:` with the parent's host (`claude` or `codex`), `pane:` with `yes` when the found process is the foreground program of the parent's recorded pane{{ if eq .chezmoi.os "windows" }}, or when that program is mise's shim for it as [rule 2](#find-the-parent) says,{{ end }} and `no` otherwise, and `address:` with `uds:` and the parent's messaging socket, or `none`. A failed filter, final check, guard or lookup prints nothing and sends nothing, and the child tells the human as above.
+The sanitizer, its final check, these guards and the lookup run in one shell invocation (one tool call), together with [the pane functions](#a-codex-sessions-pane), {{ if eq .chezmoi.os "windows" }}`Get-BriefParent`, `Find-Parent` and `Test-Exit`{{ else }}`read_parent` and `find_parent`{{ end }}, because a host's shell tool may not keep variables between calls. Set {{ if eq .chezmoi.os "windows" }}`$brief`{{ else }}`brief`{{ end }} to the brief's path, as the launch prompt named it, in the same invocation. It prints four lines: `report:` with the checked line, `host:` with the parent's host (`claude` or `codex`), `pane:` with `yes` when the found process is the foreground program of the parent's recorded pane{{ if eq .chezmoi.os "windows" }}, or when that program is mise's shim for it as [rule 3](#find-the-parent) says,{{ end }} and `no` otherwise, and `address:` with `uds:` and the parent's messaging socket, or `none`. A failed filter, final check, guard or lookup prints nothing and sends nothing, and the child tells the human as above.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
+# $brief: set it to the brief's path, as the launch prompt named it.
 & {
-  $raw = "[child-session report $env:REX_BLOCK] done, <what changed>, <what remains>"
+  $own = Get-OwnPane
+  $raw = "[child-session report $own] done, <what changed>, <what remains>"
   $report = $raw -creplace '[^A-Za-z0-9 .,:_#\[\]()=-]', ''
   if ($report.Length -gt 300) { $report = $report.Substring(0, 300) }
-  $head = '^' + [regex]::Escape("[child-session report $env:REX_BLOCK] ") + '(merged|closed|done|failed|abandoned),'
+  $head = '^' + [regex]::Escape("[child-session report $own] ") + '(merged|closed|done|failed|abandoned),'
   if (($report -cnotmatch $head) -or ($report -cnotmatch '^[A-Za-z0-9 .,:_#\[\]()=-]+\z')) { throw 'report failed its final check: nothing sent; tell the human in the pane' }
-  if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block' }
-  $kinds = @(if ($env:REX_SESSION_BRIEF) { @(Get-Content -LiteralPath $env:REX_SESSION_BRIEF -ErrorAction Stop) -cmatch '^Kind:' })
+  $kinds = @(if ($brief) { @(Get-Content -LiteralPath $brief -ErrorAction Stop) -cmatch '^Kind:' })
   if ($kinds.Count -ne 1 -or $kinds[0] -cne 'Kind: child') { throw 'the brief does not say child: nothing sent' }
-  $found = Find-Parent
+  $found = Find-Parent $brief
   "report: $report"
   "host: $($found.Host)"
   "pane: $($found.Pane)"
@@ -598,15 +828,16 @@ The sanitizer, its final check, these guards and the lookup run in one shell inv
 
 {{ else -}}
 ```sh
-raw="[child-session report $REX_BLOCK] done, <what changed>, <what remains>"
+# brief: set it to the brief's path, as the launch prompt named it.
 {
+  own=$(own_pane) &&
+  raw="[child-session report $own] done, <what changed>, <what remains>" &&
   report=$(printf '%s' "$raw" | LC_ALL=C tr -cd 'A-Za-z0-9 .,:_#[]()=-' | LC_ALL=C cut -c1-300) &&
-  p="[child-session report $REX_BLOCK] " &&
+  p="[child-session report $own] " &&
   case $report in "$p"merged,*|"$p"closed,*|"$p"done,*|"$p"failed,*|"$p"abandoned,*) ;; *) echo 'report lost its prefix or outcome word' >&2; false ;; esac &&
   printf '%s' "$report" | LC_ALL=C grep -Eq '^[]A-Za-z0-9 .,:_#[()=-]+$' &&
   [ "${#report}" -le 300 ] &&
-  [ -n "${REX_PARENT_BLOCK:-}" ] &&
-  { [ "$(grep '^Kind:' "${REX_SESSION_BRIEF:-}" | tr -d '\r')" = 'Kind: child' ] || { echo 'the brief does not say child: nothing sent' >&2; false; }; } &&
+  { [ "$(grep '^Kind:' "${brief:-}" | tr -d '\r')" = 'Kind: child' ] || { echo 'the brief does not say child: nothing sent' >&2; false; }; } &&
   found=$(find_parent) &&
   printf 'report: %s\n' "$report" &&
   printf '%s\n' "$found" | awk '{ print "host: " $1; print "pane: " $3; sub(/^[^ ]* [^ ]* [^ ]* /, ""); print "address: " $0 }'
@@ -615,24 +846,94 @@ raw="[child-session report $REX_BLOCK] done, <what changed>, <what remains>"
 
 {{ end -}}
 
+### Read the parent from the brief
+
+The report steps read the parent through one function, {{ if eq .chezmoi.os "windows" }}`Get-BriefParent`{{ else }}`read_parent`{{ end }}. It stops unless the brief's single `Worktree:` line is the directory the session works in, or one above it, compared as resolved paths, so a brief of another worktree names no parent. A brief without the four parent lines was written before a launch wrote them. Only then does the function use the `REX_PARENT_BLOCK`, `REX_PARENT_PID`, `REX_PARENT_SOCKET` and `REX_PARENT_CONVERSATION` variables, and only when `REX_SESSION_BRIEF` names that same brief.
+
+{{ if eq .chezmoi.os "windows" -}}
+```powershell
+# Returns the parent that the brief names, as Block, ProcessId, Socket and Conversation, or throws.
+function Get-BriefParent([string]$brief) {
+  function Get-RealDir([string]$p) {
+    $full = [System.IO.Path]::GetFullPath($p)
+    $cur = [System.IO.Path]::GetPathRoot($full)
+    foreach ($part in ($full.Substring($cur.Length) -split '[\\/]' | Where-Object { $_ })) {
+      $cur = Join-Path $cur $part
+      $item = Get-Item -LiteralPath $cur -Force -ErrorAction SilentlyContinue
+      if ($item -and $item.LinkType) { $target = $item.ResolveLinkTarget($true); if ($target) { $cur = $target.FullName } }
+    }
+    $cur.TrimEnd('\', '/')
+  }
+  if (-not $brief -or -not (Test-Path -LiteralPath $brief -PathType Leaf)) { throw 'the brief cannot be read' }
+  $lines = @(Get-Content -LiteralPath $brief -Encoding utf8 -ErrorAction Stop)
+  $worktree = @($lines -cmatch '^Worktree:')
+  if ($worktree.Count -ne 1 -or $worktree[0] -cnotmatch '^Worktree: .') { throw 'the brief does not name one worktree' }
+  $root = Get-RealDir $worktree[0].Substring(10)
+  $here = Get-RealDir (Get-Location).ProviderPath
+  if ($here -ine $root -and -not $here.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'the brief is of another worktree' }
+  if (-not @($lines -cmatch '^Parent (block|PID|socket|conversation):').Count) {
+    if (-not $env:REX_SESSION_BRIEF -or (Get-RealDir $env:REX_SESSION_BRIEF) -ine (Get-RealDir $brief)) { throw 'the brief names no parent' }
+    return [pscustomobject]@{ Block = "$env:REX_PARENT_BLOCK"; ProcessId = "$env:REX_PARENT_PID"; Socket = "$env:REX_PARENT_SOCKET"; Conversation = "$env:REX_PARENT_CONVERSATION" }
+  }
+  $value = @{}
+  foreach ($field in 'block', 'PID', 'socket', 'conversation') {
+    $line = @($lines -cmatch "^Parent ${field}:")
+    if ($line.Count -ne 1) { throw 'the brief does not name the parent once' }
+    $value[$field] = $line[0] -creplace "^Parent ${field}: *", ''
+  }
+  [pscustomobject]@{ Block = $value['block']; ProcessId = $value['PID']; Socket = $value['socket']; Conversation = $value['conversation'] }
+}
+```
+
+{{ else -}}
+```sh
+# Reads the parent from the brief $1 into up_block, up_pid, up_socket and up_conversation, or says why not and returns non-zero.
+read_parent() {
+  up_block= up_pid= up_socket= up_conversation=
+  [ -n "${1:-}" ] && [ -f "$1" ] || { echo 'the brief cannot be read' >&2; return 1; }
+  [ "$(grep -c '^Worktree:' "$1")" = 1 ] || { echo 'the brief does not name one worktree' >&2; return 1; }
+  up_tree=$(sed -n 's/^Worktree: //p' "$1" | tr -d '\r')
+  up_here=$(pwd -P)
+  until [ "$up_here" -ef "$up_tree" ]; do
+    [ "$up_here" != / ] || { echo 'the brief is of another worktree' >&2; return 1; }
+    up_here=$(dirname "$up_here")
+  done
+  if ! grep -qE '^Parent (block|PID|socket|conversation):' "$1"; then
+    [ -n "${REX_SESSION_BRIEF:-}" ] && [ "$REX_SESSION_BRIEF" -ef "$1" ] || { echo 'the brief names no parent' >&2; return 1; }
+    up_block=${REX_PARENT_BLOCK:-} up_pid=${REX_PARENT_PID:-} up_socket=${REX_PARENT_SOCKET:-} up_conversation=${REX_PARENT_CONVERSATION:-}
+    return 0
+  fi
+  for up_field in block PID socket conversation; do
+    [ "$(grep -c "^Parent $up_field:" "$1")" = 1 ] || { echo 'the brief does not name the parent once' >&2; return 1; }
+  done
+  up_block=$(sed -n 's/^Parent block: *//p' "$1" | tr -d '\r')
+  up_pid=$(sed -n 's/^Parent PID: *//p' "$1" | tr -d '\r')
+  up_socket=$(sed -n 's/^Parent socket: *//p' "$1" | tr -d '\r')
+  up_conversation=$(sed -n 's/^Parent conversation: *//p' "$1" | tr -d '\r')
+}
+```
+
+{{ end -}}
+
 ### Find the parent
 
 The lookup proves that a running process is the parent, also after the parent has restarted. The first rule that holds decides:
 
-1. **The recorded process.** The recorded pane's foreground program is `claude` or `codex` and its PID is `REX_PARENT_PID`. The address is `REX_PARENT_SOCKET`. A process that stayed the same is accepted whatever conversation it now shows.
-2. **A Claude Code conversation.** `REX_PARENT_CONVERSATION` is `claude:<id>`. Claude Code keeps one file per running process, `sessions/<pid>.json` in its configuration directory (`CLAUDE_CONFIG_DIR`, or else `.claude` in the home directory), and rewrites its conversation id when the process switches conversation. Files whose process is gone, is not a `claude` program or started {{ if eq .chezmoi.os "windows" }}later than the file says{{ else }}at another time than the file says{{ end }} are dropped, because a killed process leaves its file behind. Exactly one file with the id must remain, and the address is that file's socket. The pane plays no part, so this also finds a parent that was resumed in another pane, whose pane is closed, or that runs below another program. `/background` moves the conversation to a new id, so such a parent is refused until the recorded conversation is resumed.{{ if eq .chezmoi.os "windows" }} A typed `claude` runs mise's shim, which starts `mise.exe`, which starts Claude Code, and Rex names the shim as the pane's program. So `pane:` is `yes` when the found process is itself the pane's program, or when its parent is `mise.exe` and that one's parent is the pane's program, a `claude.exe` in a directory named `shims`. The shim must also be the pane's first process, or that first process, itself not Claude Code, must have started it. None of the three may have started later than its child, because that means a reused PID. Any other chain gives `no`: a session that runs below another one is not in that pane.{{ end }}
-3. **A Codex conversation{{ if ne .chezmoi.os "windows" }} (macOS only){{ end }}.** {{ if eq .chezmoi.os "windows" }}Not covered on Windows, where the lookup does not read another process's open files: a restarted Codex parent is refused.{{ else }}`REX_PARENT_CONVERSATION` is `codex:<id>` and the recorded pane's foreground program is `codex`. A Codex process holds the record files of its conversations open for writing. The recorded one must be among them, and the first record of any other must say that its source is a subagent and that its `session_id` is the recorded id. A `forked_from_id` proves nothing, because subagents, forks and side chats can all carry it. Only a Codex parent that was started and resumed with `--no-daemon` can be found, because one on the shared daemon holds no record file. So resume a Codex parent that has children with `codex resume --no-daemon`.{{ end }}
-4. **Anything else** is refused. That covers a shell, another conversation, two processes with the recorded id, a query of the operating system that fails, a file of a running process that stays unreadable, and an empty `REX_PARENT_CONVERSATION` once the recorded pane no longer shows the recorded process.
+1. **A Codex conversation.** `Parent conversation:` is `codex:<id>`. The recorded pane's foreground program is `codex`, and its title, set by that program, ends in the id, by the [title rule](#a-codex-sessions-pane){{ if eq .chezmoi.os "windows" }}; the title's owner may also be the Codex that the program, mise's shim, started as rule 3 describes{{ end }}. The PID is not compared, and the recorded process is refused too when its title shows another conversation, as after `/new`. A Codex parent in another pane is refused.
+2. **The recorded Claude Code process.** The recorded pane's foreground program is `claude` and its PID is `Parent PID:`. The address is `Parent socket:`. A process that stayed the same is accepted whatever conversation it now shows.
+3. **A Claude Code conversation.** `Parent conversation:` is `claude:<id>`. Claude Code keeps one file per running process, `sessions/<pid>.json` in its configuration directory (`CLAUDE_CONFIG_DIR`, or else `.claude` in the home directory), and rewrites its conversation id when the process switches conversation. Files whose process is gone, is not a `claude` program or started {{ if eq .chezmoi.os "windows" }}later than the file says{{ else }}at another time than the file says{{ end }} are dropped, because a killed process leaves its file behind. Exactly one file with the id must remain, and the address is that file's socket. The pane plays no part, so this also finds a parent that was resumed in another pane, whose pane is closed, or that runs below another program. `/background` moves the conversation to a new id, so such a parent is refused until the recorded conversation is resumed.{{ if eq .chezmoi.os "windows" }} A typed `claude` runs mise's shim, which starts `mise.exe`, which starts Claude Code, and Rex names the shim as the pane's program. So `pane:` is `yes` when the found process is itself the pane's program, or when its parent is `mise.exe` and that one's parent is the pane's program, a `claude.exe` in a directory named `shims`. The shim must also be the pane's first process, or that first process, itself not Claude Code, must have started it. None of the three may have started later than its child, because that means a reused PID. Any other chain gives `no`: a session that runs below another one is not in that pane.{{ end }}
+4. **Anything else** is refused: nothing is typed, and the child tells the human. That covers a shell, another conversation, two processes with the recorded id, a query of the operating system that fails, a file of a running process that stays unreadable, and an empty `Parent conversation:` once the recorded pane no longer shows the recorded Claude Code process.
 
-An unknown or closed pane, or a failed call to it, ends only rules 1 and 3, and prints a note. In a Codex child such a note can also mean that the sandbox blocked the Rex socket, which says nothing about the parent. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ end }}; otherwise it is `none`.{{ if eq .chezmoi.os "windows" }} Nothing on Windows ties it to the found process. The form observed there, with Claude Code 2.1.357, was `\\.\pipe\LOCAL\cc-msg-` and 32 hexadecimal digits.{{ end }}
+An unknown or closed pane, or a failed call to it, ends rules 1 and 2, and prints a note. In a Codex child such a note can also mean that the sandbox blocked the Rex socket, which says nothing about the parent. An address is given only when it is an absolute path on a single line{{ if ne .chezmoi.os "windows" }} that ends in `/<pid>.sock` with the found PID, which ties it to that process{{ end }}; otherwise it is `none`.{{ if eq .chezmoi.os "windows" }} Nothing on Windows ties it to the found process. The form observed there, with Claude Code 2.1.357, was `\\.\pipe\LOCAL\cc-msg-` and 32 hexadecimal digits.{{ end }}
 
-The function reads only the `.json` files, never the key files beside them,{{ if ne .chezmoi.os "windows" }} and only the first line of the record files that the process holds open,{{ end }} and prints nothing about other sessions. Do not print those files yourself, and keep conversation ids out of public text. {{ if eq .chezmoi.os "windows" }}It returns the host, the PID, the pane verdict and the address, and throws when it refuses. A Codex child's sandbox blocks the Rex socket, so the whole call, the wait and the final call need an approval in the child's pane: the human's, or that of the reviewer the human configured in Codex.{{ else }}It prints one line, `<host> <pid> <yes|no> <address>`, and returns non-zero when it refuses. A Codex child's sandbox blocks `ps`, so the whole call needs an approval in the child's pane, as for the Rex socket: the human's, or that of the reviewer the human configured in Codex.{{ end }}
+The function reads only the `.json` files, never the key files beside them, and prints nothing about other sessions. Do not print those files yourself, and keep conversation ids out of public text. {{ if eq .chezmoi.os "windows" }}It returns the host, the PID, the pane verdict and the address, and throws when it refuses. A Codex child's sandbox blocks the Rex socket, so the whole call, the wait and the final call need an approval in the child's pane: the human's, or that of the reviewer the human configured in Codex.{{ else }}It prints one line, `<host> <pid> <yes|no> <address>`, and returns non-zero when it refuses. A Codex child's sandbox blocks `ps`, so the whole call needs an approval in the child's pane, as for the Rex socket: the human's, or that of the reviewer the human configured in Codex.{{ end }}
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
 # Finds the parent's running process. Returns Host, ProcessId, Pane (yes or no) and Address, or throws. Reads only *.json files.
-function Find-Parent {
-  if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block' }
+function Find-Parent([string]$brief) {
+  $up = Get-BriefParent $brief
+  if (-not $up.Block) { throw 'no parent block' }
   function Get-Address($socket) { if ("$socket" -cmatch '^(?:[A-Za-z]:[\\/]|[\\/]{2}|/)[^\x00-\x1f\x7f]*\z') { "uds:$socket" } else { 'none' } }
   function Get-Owner([int]$processId) {
     # Only the error for an unknown PID means that the process is gone; any other failure refuses.
@@ -642,31 +943,10 @@ function Find-Parent {
     }
     $owner
   }
-  # Says whether the pane's program is mise's shim for this process: the shim, mise.exe, then the process, with nothing in between.
-  # A query that fails or lacks a field refuses, and only an answered query without a row means that a parent process is gone.
-  function Test-Shim($pane, [int]$processId) {
-    $rows = @(); $id = $processId
-    foreach ($name in 'claude.exe', 'mise.exe', 'claude.exe') {
-      try { $row = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction Stop } catch { throw 'the process query failed' }
-      if (-not $row -and $rows) { return $false }
-      if (-not $row.Name -or -not $row.CreationDate) { throw 'the process query failed' }
-      # A parent that started after its child reused the PID of the real one.
-      if ($row.Name -cne $name -or ($rows -and $row.CreationDate -gt $rows[-1].CreationDate)) { return $false }
-      $rows += $row; $id = [int]$row.ParentProcessId
-    }
-    $shim = $rows[-1]
-    if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
-    # The shim is the pane's first process, or that process started it and is not Claude Code, whose own children are not the parent.
-    $first = "$($pane.child.pid)"
-    if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -match '^claude(\.exe)?\z')) { return $false }
-    if (-not $shim.ExecutablePath) { throw 'the process query failed' }
-    # Without this, a session started without a shim that runs mise.exe itself would pass.
-    $shim.ExecutablePath -match '[\\/]shims[\\/]claude\.exe\z'
-  }
   $fgName = ''; $fgPid = ''; $paneRead = $false
-  $null = rex block inspect $env:REX_PARENT_BLOCK 2>$null
+  $null = rex block inspect -s $up.Block $up.Block 2>$null
   if ($LASTEXITCODE -eq 0) {
-    $proc = rex block call -b $env:REX_PARENT_BLOCK process 2>$null
+    $proc = rex block call -s $up.Block -b $up.Block process 2>$null
     if ($LASTEXITCODE -eq 0) {
       $paneRead = $true
       try { $pane = ($proc -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { $pane = $null }
@@ -674,10 +954,21 @@ function Find-Parent {
     }
   }
   if (-not $paneRead) { [Console]::Error.WriteLine('note: the recorded pane is closed or could not be read') }
-  if ($fgPid -and $fgPid -ceq $env:REX_PARENT_PID) {
-    return [pscustomobject]@{ Host = $fgName; ProcessId = $fgPid; Pane = 'yes'; Address = (Get-Address $env:REX_PARENT_SOCKET) }
+  if ($up.Conversation -clike 'codex:*') {
+    if ($up.Conversation -cnotmatch '^codex:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\z') { throw 'the parent conversation is unknown' }
+    $wanted = $Matches[1]
+    if ($fgName -cne 'codex') { throw 'the parent pane does not run codex' }
+    $text = rex block call -s $up.Block -b $up.Block title
+    if ($LASTEXITCODE -ne 0) { throw 'the parent pane title cannot be read' }
+    try { $title = ($text -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { throw 'the parent pane title cannot be read' }
+    $by = "$($title.owner.pid)"
+    if (-not (Test-Title $title $wanted $by) -or ($by -cne $fgPid -and -not ((Get-Process -Id ([int]$by) -ErrorAction SilentlyContinue) -and (Test-Shim $pane ([int]$by) 'codex')))) { throw 'the parent pane does not show the parent conversation' }
+    return [pscustomobject]@{ Host = 'codex'; ProcessId = $fgPid; Pane = 'yes'; Address = 'none' }
   }
-  if ($env:REX_PARENT_CONVERSATION -cnotmatch '^claude:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\z') { throw 'the recorded pane does not show the recorded process, and the conversation cannot be looked up' }
+  if ($fgName -ceq 'claude' -and $fgPid -and $fgPid -ceq $up.ProcessId) {
+    return [pscustomobject]@{ Host = 'claude'; ProcessId = $fgPid; Pane = 'yes'; Address = (Get-Address $up.Socket) }
+  }
+  if ($up.Conversation -cnotmatch '^claude:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\z') { throw 'the recorded pane does not show the recorded process, and the conversation cannot be looked up' }
   $wanted = $Matches[1]
   $configDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
   $found = @()
@@ -700,7 +991,7 @@ function Find-Parent {
     if (-not $owner.StartTime) { throw 'the process query failed' }
     # A process that reused the PID started after the one that wrote the file.
     if (([DateTimeOffset]$owner.StartTime).ToUnixTimeMilliseconds() -gt [long]$file.startedAt + 1000) { continue }
-    $inPane = $fgName -ceq 'claude' -and $fgPid -and ($fgPid -ceq "$processId" -or (Test-Shim $pane $processId))
+    $inPane = $fgName -ceq 'claude' -and $fgPid -and ($fgPid -ceq "$processId" -or (Test-Shim $pane $processId 'claude'))
     $found += [pscustomobject]@{ Host = 'claude'; ProcessId = "$processId"; Pane = $(if ($inPane) { 'yes' } else { 'no' }); Address = (Get-Address $file.messagingSocketPath) }
   }
   if ($found.Count -ne 1) { throw "$($found.Count) running processes have the parent's conversation" }
@@ -711,10 +1002,11 @@ function Find-Parent {
 {{ else -}}
 ```sh
 # Finds the parent's running process. Prints "<host> <pid> <yes|no> <address>" (yes: it is the foreground program of the recorded
-# pane) or returns non-zero. Reads only *.json process files and the first line of record files the process holds open.
+# pane) or returns non-zero. It reads the parent from the brief in $brief, and of Claude Code's files only the *.json ones.
 find_parent() (
   refuse() { printf '%s\n' "$1" >&2; exit 1; }
-  [ -n "${REX_PARENT_BLOCK:-}" ] || refuse 'no parent block'
+  read_parent "${brief:-}" || exit 1
+  [ -n "$up_block" ] || refuse 'no parent block'
   address_of() { case $1 in *[[:cntrl:]]*) echo none ;; /*/"$2".sock) printf 'uds:%s\n' "$1" ;; *) echo none ;; esac; }
   # Prints "<start time>|<program>" of a running process and nothing for one that is gone. One query also asks for this shell, so
   # that a query that does not work refuses instead of reading as a process that is gone.
@@ -747,37 +1039,35 @@ find_parent() (
     done
   }
   fg_name=; fg_pid=
-  if rex block inspect "$REX_PARENT_BLOCK" >/dev/null 2>&1 && proc=$(rex block call -b "$REX_PARENT_BLOCK" process 2>/dev/null); then
+  if rex block inspect -s "$up_block" "$up_block" >/dev/null 2>&1 && proc=$(rex block call -s "$up_block" -b "$up_block" process 2>/dev/null); then
     fg_name=$(printf '%s' "$proc" | jq -r '.foreground.name // "" | select(test("^(claude|codex)$"))')
     fg_pid=$(printf '%s' "$proc" | jq -r '.foreground.pid // ""')
   else
     echo 'note: the recorded pane is closed or could not be read' >&2
   fi
-  if [ -n "$fg_name" ] && [ -n "$fg_pid" ] && [ "$fg_pid" = "${REX_PARENT_PID:-}" ]; then
-    printf '%s %s yes %s\n' "$fg_name" "$fg_pid" "$(address_of "${REX_PARENT_SOCKET:-}" "$fg_pid")"
+  uuid='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  wanted=${up_conversation#*:}
+  case $up_conversation in
+    codex:*)
+      printf '%s\n' "$wanted" | grep -Eq "$uuid" || refuse 'the parent conversation is unknown'
+      [ "$fg_name" = codex ] && [ -n "$fg_pid" ] || refuse 'the parent pane does not run codex'
+      title=$(rex block call -s "$up_block" -b "$up_block" title) || refuse 'the parent pane title cannot be read'
+      title_shows "$title" "$wanted" "$fg_pid" || refuse 'the parent pane does not show the parent conversation'
+      printf 'codex %s yes none\n' "$fg_pid"
+      exit 0 ;;
+  esac
+  if [ "$fg_name" = claude ] && [ -n "$fg_pid" ] && [ "$fg_pid" = "$up_pid" ]; then
+    printf 'claude %s yes %s\n' "$fg_pid" "$(address_of "$up_socket" "$fg_pid")"
     exit 0
   fi
-  wanted=${REX_PARENT_CONVERSATION#*:}
-  printf '%s\n' "$wanted" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || refuse 'the recorded pane does not show the recorded process, and the conversation is unknown'
-  case $REX_PARENT_CONVERSATION in
+  printf '%s\n' "$wanted" | grep -Eq "$uuid" || refuse 'the recorded pane does not show the recorded process, and the conversation is unknown'
+  case $up_conversation in
     claude:"$wanted")
       files=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/" -maxdepth 1 -type f -name '[0-9]*.json') || refuse 'the process files cannot be listed'
       found=$(printf '%s\n' "$files" | candidates) || exit 1
       count=$(printf '%s' "$found" | grep -c '^claude ')
       [ "$count" = 1 ] || refuse "$count running processes have the parent's conversation"
       printf '%s\n' "$found"
-      ;;
-    codex:"$wanted")
-      [ "$fg_name" = codex ] && [ -n "$fg_pid" ] || refuse 'the parent pane does not run codex'
-      open=$(lsof -a -p "$fg_pid" -Fan) || refuse 'the open files cannot be listed'
-      held=$(printf '%s\n' "$open" | awk '/^f/ { mode = "" } /^a/ { mode = substr($0, 2) } /^n.*\/rollout-[^\/]*\.jsonl$/ && mode ~ /[uw]/ { print substr($0, 2) }' | sort -u)
-      printf '%s\n' "$held" | grep -q -- "-$wanted\.jsonl\$" || refuse 'the parent pane does not run the parent conversation'
-      printf '%s\n' "$held" | while IFS= read -r file; do
-        case $file in *-"$wanted".jsonl) continue ;; esac
-        head -n 1 "$file" | jq -e --arg id "$wanted" '.payload | (.source | type == "object" and has("subagent")) and .session_id == $id' >/dev/null 2>&1 ||
-          refuse 'the parent pane has another conversation open'
-      done || exit 1
-      printf 'codex %s yes none\n' "$fg_pid"
       ;;
     *) refuse 'the parent conversation is unknown' ;;
   esac
@@ -818,20 +1108,21 @@ A Codex child, and a Claude Code child whose parent runs Codex, skip this subsec
 
 ### Rex route
 
-Enter this route only with `pane: yes`. The Rex route types the report into the parent's pane, so it waits while that pane is focused, for at most five minutes, and types only into an input box it can read as empty. When the box holds text or cannot be read, or the parent is blocked on a prompt, the child types nothing and tells the human. Focus is Rex server state, not human attention: a parent pane left focused costs the full five minutes before the input-box check. The parent's Rex session comes from `rex block inspect` of the parent block. Every step below runs in shell. The wait runs in calls of at most 110 seconds as the start check does, so give each wait call a tool timeout of at least two minutes. The final call is the exception (see step 2). {{ if eq .chezmoi.os "windows" }}Define `Test-Exit` in each invocation, and `Find-Box` (from [the finder](#input-box-finder)) and `Find-Parent` (from [the lookup](#find-the-parent)) in the final one.{{ else }}Define `find_box` (from [the finder](#input-box-finder)) and `find_parent` (from [the lookup](#find-the-parent)) in the final invocation.{{ end }}
+Enter this route only with `pane: yes`. The Rex route types the report into the parent's pane, so it waits while that pane is focused, for at most five minutes, and types only into an input box it can read as empty. When the box holds text or cannot be read, or the parent is blocked on a prompt, the child types nothing and tells the human. Focus is Rex server state, not human attention: a parent pane left focused costs the full five minutes before the input-box check. The parent's Rex session comes from `rex block inspect` of the parent block. Every step below runs in shell. The wait runs in calls of at most 110 seconds as the start check does, so give each wait call a tool timeout of at least two minutes. The final call is the exception (see step 2). {{ if eq .chezmoi.os "windows" }}Define `Test-Exit` and `Get-BriefParent` (from [the brief](#read-the-parent-from-the-brief)) in each invocation, and in the final one also [the pane functions](#a-codex-sessions-pane), `Find-Box` (from [the finder](#input-box-finder)) and `Find-Parent` (from [the lookup](#find-the-parent)).{{ else }}Define `read_parent` (from [the brief](#read-the-parent-from-the-brief)) in each invocation, and in the final one also [the pane functions](#a-codex-sessions-pane), `find_box` (from [the finder](#input-box-finder)) and `find_parent` (from [the lookup](#find-the-parent)).{{ end }} Set {{ if eq .chezmoi.os "windows" }}`$brief`{{ else }}`brief`{{ end }} to the brief's path in each.
 
 1. **Wait.** Every two seconds the block checks whether the parent's pane is the `focused_block_id` of the active window of its Rex session. Its Rex reads pass `--timeout 20s`. It prints `proceed` when the pane is not focused or at the deadline, and `continue` when its 110 seconds end first. The first call prints the deadline, an epoch time five minutes ahead. On `continue`, run the block again with {{ if eq .chezmoi.os "windows" }}`$deadline`{{ else }}`deadline`{{ end }} set to that printed value, in the same invocation as the block. A failed or killed call sends nothing, and the child tells the human as for a failed guard. That the limit rests on a deadline copied between calls is accepted.
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# $deadline: leave it unset on the first call. On a later call, set it to the value an earlier call printed.
+# $brief: the brief's path. $deadline: leave it unset on the first call; on a later call, set it to the value an earlier call printed.
 & {
-  if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block: nothing sent; tell the human in the pane' }
+  $up = Get-BriefParent $brief
+  if (-not $up.Block) { throw 'no parent block: nothing sent; tell the human in the pane' }
   $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   if (-not $deadline) { $deadline = $now + 300 }
   if ("$deadline" -cnotmatch '^[0-9]+$') { throw 'bad deadline: nothing sent; tell the human in the pane' }
   if ([long]$deadline -gt $now + 300) { throw 'deadline too far ahead: nothing sent; tell the human in the pane' }
-  $parent = rex block inspect $env:REX_PARENT_BLOCK --json
+  $parent = rex block inspect -s $up.Block $up.Block --json
   Test-Exit 'inspect parent'
   $session = $parent | jq -er '.session_id'; Test-Exit 'parent session'
   "deadline: $deadline"
@@ -839,7 +1130,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
   while ($true) {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($now -ge [long]$deadline) { 'proceed'; return }
-    $focused = rex window ls -s $session --json --timeout 20s | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
+    $focused = rex window ls -s $session --json --timeout 20s | jq -r --arg b $up.Block '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
     if ($focused -ceq 'false') { 'proceed'; return }
     if ($focused -cne 'true') { throw 'focus check failed: nothing sent; tell the human in the pane' }
     if ($now -ge $callEnd) { 'continue'; return }
@@ -850,20 +1141,20 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ else -}}
 ```sh
-# deadline: leave it unset on the first call. On a later call, set it to the value an earlier call printed.
+# brief: the brief's path. deadline: leave it unset on the first call; on a later call, set it to the value an earlier call printed.
 (
-  [ -n "${REX_PARENT_BLOCK:-}" ] || { echo 'no parent block: nothing sent; tell the human in the pane' >&2; exit 1; }
+  read_parent "${brief:-}" && [ -n "$up_block" ] || { echo 'no parent block: nothing sent; tell the human in the pane' >&2; exit 1; }
   now=$(date +%s)
   deadline=${deadline:-$((now + 300))}
   case $deadline in ''|*[!0-9]*) echo 'bad deadline: nothing sent; tell the human in the pane' >&2; exit 1 ;; esac
   [ "$deadline" -le $((now + 300)) ] || { echo 'deadline too far ahead: nothing sent; tell the human in the pane' >&2; exit 1; }
-  session=$(rex block inspect "$REX_PARENT_BLOCK" --json | jq -er '.session_id') || { echo 'cannot read the parent: nothing sent; tell the human in the pane' >&2; exit 1; }
+  session=$(rex block inspect -s "$up_block" "$up_block" --json | jq -er '.session_id') || { echo 'cannot read the parent: nothing sent; tell the human in the pane' >&2; exit 1; }
   echo "deadline: $deadline"
   call_end=$((now + 100))
   while :; do
     now=$(date +%s)
     [ "$now" -lt "$deadline" ] || { echo proceed; exit 0; }
-    focused=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
+    focused=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$up_block" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
     case $focused in true) ;; false) echo proceed; exit 0 ;; *) echo 'focus check failed: nothing sent; tell the human in the pane' >&2; exit 1 ;; esac
     [ "$now" -lt "$call_end" ] || { echo continue; exit 0; }
     sleep 2
@@ -873,17 +1164,17 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ end -}}
 
-2. **Final call.** On `proceed`, one invocation does everything below, so that a human approval or a tool round trip cannot fall between a check and the typing. Its reads can together take longer than 110 seconds when the server is slow, so it is the one call given a tool timeout of ten minutes, or the host's maximum when that is lower. Set {{ if eq .chezmoi.os "windows" }}`$report` to the printed `report:` line as a single-quoted literal, and `$deadline`{{ else }}`report` to the printed `report:` line as a single-quoted literal, and `deadline`{{ end }}, in the same invocation as the block. Every Rex call that reads the parent's screen, its focus or its status passes `--timeout 20s`:
-   1. It runs the sanitizer's final check again on the literal (allowed characters, prefix, outcome word, at most 300 characters) and [the lookup](#find-the-parent) again, which must say that the parent is in its recorded pane. A failure sends nothing.
+2. **Final call.** On `proceed`, one invocation does everything below, so that a human approval or a tool round trip cannot fall between a check and the typing. Its reads can together take longer than 110 seconds when the server is slow, so it is the one call given a tool timeout of ten minutes, or the host's maximum when that is lower. Set {{ if eq .chezmoi.os "windows" }}`$report` to the printed `report:` line as a single-quoted literal, and `$deadline` and `$brief`{{ else }}`report` to the printed `report:` line as a single-quoted literal, and `deadline` and `brief`{{ end }}, in the same invocation as the block. Every Rex call that reads the parent's screen, its focus or its status passes `--timeout 20s`:
+   1. It proves the child's own pane again, runs the sanitizer's final check again on the literal (allowed characters, prefix with that pane's id, outcome word, at most 300 characters) and [the lookup](#find-the-parent) again, which must say that the parent is in its recorded pane. A failure sends nothing.
    2. It waits a random zero to three seconds, so that children leaving the same wait do not check at the same instant, then checks focus. A focus check that fails or cannot be read is `not-sent`. Before the deadline a focused pane ends the call with `outcome: wait`; after it, focus no longer blocks. Focus is checked again in step 3(c), right before the send.
    3. In this order, so that a human approval or a tool round trip cannot fall between them:
-      - (a) It refuses when any record in `.records[]` of the parent's `program_status` (`rex block call -b <parent> --timeout 20s program_status`) has the state `blocked`, a permission, question or password or other credential prompt. This is a check independent of the cursor. The `not-sent` message names the record's `kind` only when it is `permission`, `question` or `auth`. A failed call, a reply that is not valid JSON and a reply without a `records` array are `not-sent` too.
+      - (a) It refuses when any record in `.records[]` of the parent's `program_status` (`rex block call -s <parent> -b <parent> --timeout 20s program_status`) has the state `blocked`, a permission, question or password or other credential prompt. This is a check independent of the cursor. The `not-sent` message names the record's `kind` only when it is `permission`, `question` or `auth`. A failed call, a reply that is not valid JSON and a reply without a `records` array are `not-sent` too.
       - (b) It runs the [finder](#input-box-finder) twice, at least one second apart. Both reads must give `empty`; any other verdict, `unreadable` included, types nothing, and so does a failed read. A `nobox` on either read is retried once after a second, for a busy parent that is repainting, and the retried read replaces the one it retries.
       - (c) It checks focus again and then `program_status` again. Before the deadline a focused pane ends the call with `outcome: wait`; a `blocked` record is `not-sent`.
       - (d) When more than 15 seconds have passed since the start of the earliest read whose verdict counts, it ends with `not-sent: stale check`.
       - (e) It sends the line (step 4).
 
-      On every `not-sent` outcome, including the stale check and the `blocked` refusal, and when the box holds text, cannot be found or cannot be read, or a read fails, nothing is typed. The child tells the human in its own pane that the report was not sent, with its pane id, so that the human can have the parent read the child's pane. The report line stays in the child's final message.
+      On every `not-sent` outcome, including the stale check and the `blocked` refusal, and when the box holds text, cannot be found or cannot be read, or a read fails, nothing is typed. The child tells the human in its own pane that the report was not sent, with the pane id in its report line, so that the human can have the parent read the child's pane. The report line stays in the child's final message.
    4. It sends the line with `rex send`. {{ if eq .chezmoi.os "windows" }}The line goes as the TEXT argument, because a PowerShell pipe appends a newline.{{ else }}The line goes through standard input.{{ end }} A failed send presses nothing and the child tells the human. After at least one second, because a TUI can take a burst of typed text as a paste and an Enter inside it as a newline (a Codex parent kept the report in its input box when the Enter followed at once, while `rex send-key` still exited 0), it runs the finder, about half a second apart, until two consecutive reads whose verdict is `text` give the same verdict line and box lines (a read with another verdict resets the pair; the screen tail, with its timers, is not compared), for up to five seconds. Only when the verdict is `text` and the box's non-dim text, with all whitespace removed, is exactly the report line with all whitespace removed does it press Enter with `rex send-key`. Otherwise it presses nothing, leaves the typed text for the human, and the child tells the human that the report may sit in the parent's input box.
    5. Two seconds after Enter it runs the finder once more. When the report still appears in the finder's screen tail (both with all whitespace removed), whatever the cursor or the verdict, or the read fails or is `unreadable`, or Enter failed, it ends with `typed-not-submitted`: the report may sit unsubmitted. A report that no longer appears in a readable screen tail, and an empty readable screen tail (no row starts with the prompt mark), are not reported as unsubmitted. Neither reading proves that the report was submitted; it only shows that the report is not on a screen row from the last prompt-mark row on. The check errs only toward the alarm: a transcript echo of the submitted report can itself be a row that starts with the prompt mark at column 0 (observed for Codex, whose echo rows read `› <message>`), and when a dialog replaces the box within the two seconds, the last mark row is that echo and the call reports `typed-not-submitted` although the report was submitted. That false alarm fails safe, and the call never reports `submitted` for a report that was not submitted.
 
@@ -891,19 +1182,20 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set $report (the line the guard block printed, in single quotes) and $deadline (the value the wait printed), and define
-# Find-Box from the finder block, Find-Parent from the lookup block and Test-Exit, in this same invocation.
+# Set $report (the line the guard block printed, in single quotes), $deadline (the value the wait printed) and $brief, and define
+# the pane functions, Get-BriefParent, Find-Parent from the lookup block, Find-Box from the finder block and Test-Exit, in this
+# same invocation.
 & {
   $stage = 'not-sent'
   function Remove-Space($lines) { (@($lines) -join '') -replace '\s', '' }
   function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
   function Assert-Focus {
-    $f = rex window ls -s $session --json --timeout 20s | jq -r --arg b $env:REX_PARENT_BLOCK '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
+    $f = rex window ls -s $session --json --timeout 20s | jq -r --arg b $up.Block '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)'
     if ($f -cne 'true' -and $f -cne 'false') { throw 'the focus check failed' }
     if ($f -ceq 'true' -and (Get-Now) -lt [long]$deadline) { throw 'outcome-wait' }
   }
   function Assert-NotBlocked {
-    $reply = rex block call -b $env:REX_PARENT_BLOCK --timeout 20s program_status
+    $reply = rex block call -s $up.Block -b $up.Block --timeout 20s program_status
     if ($LASTEXITCODE -ne 0) { throw 'the program status check failed' }
     $state = ($reply -join "`n") | jq -er 'if (.records | type) != "array" then error("no records") else ([.records[] | select(.state == "blocked")][0]) as $b | if $b == null then "ok" elif ($b.kind == "permission" or $b.kind == "question" or $b.kind == "auth") then "blocked:" + $b.kind else "blocked" end end'
     if ($LASTEXITCODE -ne 0) { throw 'the program status check failed' }
@@ -911,7 +1203,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
     if ($state -clike 'blocked:*') { throw "the parent shows a $($state.Substring(8)) prompt" }
     if ($state -cne 'ok') { throw 'the program status check failed' }
   }
-  function Invoke-Find($failure) { try { @(Find-Box $mark) } catch { throw $failure } }
+  function Invoke-Find($failure) { try { @(Find-Box $mark $up.Block) } catch { throw $failure } }
   function Get-Verdict($read) { ([string]@($read)[0]).Split(' ')[0] }
   function Get-BoxCount($read) { [int]([string]@($read)[0]).Split(' ')[1] }
   function Read-Checked {
@@ -927,14 +1219,16 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
     $began
   }
   try {
-    $head = '^' + [regex]::Escape("[child-session report $env:REX_BLOCK] ") + '(merged|closed|done|failed|abandoned),'
+    $own = Get-OwnPane
+    $head = '^' + [regex]::Escape("[child-session report $own] ") + '(merged|closed|done|failed|abandoned),'
     if (($report -cnotmatch $head) -or ($report -cnotmatch '^[A-Za-z0-9 .,:_#\[\]()=-]+\z') -or $report.Length -gt 300) { throw 'the report failed its final check' }
     if ("$deadline" -cnotmatch '^[0-9]+$') { throw 'no deadline' }
-    if (-not $env:REX_PARENT_BLOCK) { throw 'no parent block' }
-    $parent = rex block inspect $env:REX_PARENT_BLOCK --json
+    $up = Get-BriefParent $brief
+    if (-not $up.Block) { throw 'no parent block' }
+    $parent = rex block inspect -s $up.Block $up.Block --json
     Test-Exit 'inspect parent'
     $session = $parent | jq -er '.session_id'; Test-Exit 'parent session'
-    $found = Find-Parent
+    $found = Find-Parent $brief
     if ($found.Pane -cne 'yes') { throw 'the parent is not in its recorded pane' }
     $mark = if ($found.Host -ceq 'claude') { [string][char]0x276F } else { [string][char]0x203A }
     Start-Sleep -Seconds (Get-Random -Maximum 4)
@@ -947,7 +1241,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
     Assert-NotBlocked
     if ((Get-Now) - $earliest -gt 15) { throw 'stale check' }
     $stage = 'typed-not-submitted'
-    rex send -b $env:REX_PARENT_BLOCK $report
+    rex send -s $up.Block -b $up.Block $report
     if ($LASTEXITCODE -ne 0) { throw 'the send failed, Enter not pressed; the text may sit in the parent input box' }
     Start-Sleep -Seconds 1
     $previous = $null; $current = $null; $stable = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -962,7 +1256,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
     }
     if (-not $stable) { throw 'the box did not settle, Enter not pressed; the report may sit in the parent input box' }
     if ((Remove-Space (@($current -split "`n") | Select-Object -Skip 1)) -cne (Remove-Space $report)) { throw 'the box holds more than the report, Enter not pressed; the report may sit in the parent input box' }
-    rex send-key -b $env:REX_PARENT_BLOCK enter
+    rex send-key -s $up.Block -b $up.Block enter
     if ($LASTEXITCODE -ne 0) { throw 'Enter failed; the report may sit unsubmitted in the parent input box' }
     Start-Sleep -Seconds 2
     $after = Invoke-Find 'the capture after Enter failed; the report may sit unsubmitted in the parent input box'
@@ -977,20 +1271,20 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ else -}}
 ```sh
-# Set report (the line the guard block printed, in single quotes) and deadline (the value the wait printed), and define find_box
-# from the finder block and find_parent from the lookup block, in this same invocation.
+# Set report (the line the guard block printed, in single quotes), deadline (the value the wait printed) and brief, and define
+# the pane functions, read_parent, find_parent from the lookup block and find_box from the finder block, in this same invocation.
 (
   finish() { printf 'outcome: %s\n' "$1"; case $1 in wait|submitted) exit 0 ;; *) exit 1 ;; esac; }
   ws() { printf '%s' "$1" | tr -d '[:space:]'; }
   verdict_of() { printf '%s\n' "$1" | sed -n '1s/ .*//p'; }
   count_of() { printf '%s\n' "$1" | sed -n '1s/^[a-z]* //p'; }
   check_focus() {
-    f=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$REX_PARENT_BLOCK" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
+    f=$(rex window ls -s "$session" --json --timeout 20s | jq -r --arg b "$up_block" '.active_window_id as $a | any(.windows[]; .window_id == $a and .focused_block_id == $b)')
     case $f in true|false) ;; *) finish 'not-sent: the focus check failed' ;; esac
     if [ "$f" = true ] && [ "$(date +%s)" -lt "$deadline" ]; then finish wait; fi
   }
   check_blocked() {
-    b=$(rex block call -b "$REX_PARENT_BLOCK" --timeout 20s program_status | jq -er 'if (.records | type) != "array" then error("no records") else ([.records[] | select(.state == "blocked")][0]) as $b | if $b == null then "ok" elif ($b.kind == "permission" or $b.kind == "question" or $b.kind == "auth") then "blocked:" + $b.kind else "blocked" end end') ||
+    b=$(rex block call -s "$up_block" -b "$up_block" --timeout 20s program_status | jq -er 'if (.records | type) != "array" then error("no records") else ([.records[] | select(.state == "blocked")][0]) as $b | if $b == null then "ok" elif ($b.kind == "permission" or $b.kind == "question" or $b.kind == "auth") then "blocked:" + $b.kind else "blocked" end end') ||
       finish 'not-sent: the program status check failed'
     case $b in
       ok) ;;
@@ -1001,11 +1295,11 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
   }
   read_checked() {
     began=$(date +%s)
-    out=$(find_box "$mark") || finish 'not-sent: the capture or the finder failed'
+    out=$(find_box "$mark" "$up_block") || finish 'not-sent: the capture or the finder failed'
     if [ "$(verdict_of "$out")" = nobox ]; then
       sleep 1
       began=$(date +%s)
-      out=$(find_box "$mark") || finish 'not-sent: the capture or the finder failed'
+      out=$(find_box "$mark" "$up_block") || finish 'not-sent: the capture or the finder failed'
     fi
     case $(verdict_of "$out") in
       empty) ;;
@@ -1014,12 +1308,13 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
       *) finish 'not-sent: no input box found' ;;
     esac
   }
-  p="[child-session report ${REX_BLOCK:-}] "
+  own=$(own_pane) || finish 'not-sent: this session could not prove its own pane'
+  p="[child-session report $own] "
   case $report in "$p"merged,*|"$p"closed,*|"$p"done,*|"$p"failed,*|"$p"abandoned,*) ;; *) finish 'not-sent: the report failed its final check' ;; esac
   { [ "${#report}" -le 300 ] && [ "$(printf '%s' "$report" | LC_ALL=C tr -d 'A-Za-z0-9 .,:_#[]()=-' | wc -c | tr -d ' ')" = 0 ]; } || finish 'not-sent: the report failed its final check'
   case ${deadline:-} in ''|*[!0-9]*) finish 'not-sent: no deadline' ;; esac
-  [ -n "${REX_PARENT_BLOCK:-}" ] || finish 'not-sent: no parent block'
-  session=$(rex block inspect "$REX_PARENT_BLOCK" --json | jq -er '.session_id') || finish 'not-sent: cannot read the parent pane'
+  read_parent "${brief:-}" && [ -n "$up_block" ] || finish 'not-sent: no parent block'
+  session=$(rex block inspect -s "$up_block" "$up_block" --json | jq -er '.session_id') || finish 'not-sent: cannot read the parent pane'
   found=$(find_parent) || finish 'not-sent: the parent was not found'
   host=${found%% *}
   verdict=${found#* }; verdict=${verdict#* }
@@ -1035,11 +1330,11 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
   check_focus
   check_blocked
   [ $(( $(date +%s) - earliest )) -le 15 ] || finish 'not-sent: stale check'
-  printf '%s' "$report" | rex send -b "$REX_PARENT_BLOCK" || finish 'typed-not-submitted: the send failed, Enter not pressed; the text may sit in the parent input box'
+  printf '%s' "$report" | rex send -s "$up_block" -b "$up_block" || finish 'typed-not-submitted: the send failed, Enter not pressed; the text may sit in the parent input box'
   sleep 1
   prev=; stable=no; start=$(date +%s)
   while [ $(( $(date +%s) - start )) -lt 5 ]; do
-    out=$(find_box "$mark") || finish 'typed-not-submitted: the capture failed, Enter not pressed; the report may sit in the parent input box'
+    out=$(find_box "$mark" "$up_block") || finish 'typed-not-submitted: the capture failed, Enter not pressed; the report may sit in the parent input box'
     cur=$(printf '%s\n' "$out" | sed -n "1,$(( $(count_of "$out") + 1 ))p")
     if [ "$(verdict_of "$out")" = text ]; then
       if [ "$cur" = "$prev" ]; then stable=yes; break; fi
@@ -1052,9 +1347,9 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
   [ "$stable" = yes ] || finish 'typed-not-submitted: the box did not settle, Enter not pressed; the report may sit in the parent input box'
   [ "$(ws "$(printf '%s\n' "$cur" | sed 1d)")" = "$(ws "$report")" ] ||
     finish 'typed-not-submitted: the box holds more than the report, Enter not pressed; the report may sit in the parent input box'
-  rex send-key -b "$REX_PARENT_BLOCK" enter || finish 'typed-not-submitted: Enter failed; the report may sit unsubmitted in the parent input box'
+  rex send-key -s "$up_block" -b "$up_block" enter || finish 'typed-not-submitted: Enter failed; the report may sit unsubmitted in the parent input box'
   sleep 2
-  out=$(find_box "$mark") || finish 'typed-not-submitted: the capture after Enter failed; the report may sit unsubmitted in the parent input box'
+  out=$(find_box "$mark" "$up_block") || finish 'typed-not-submitted: the capture after Enter failed; the report may sit unsubmitted in the parent input box'
   [ "$(verdict_of "$out")" != unreadable ] || finish 'typed-not-submitted: the screen could not be read after Enter; the report may sit unsubmitted in the parent input box'
   case $(ws "$(printf '%s\n' "$out" | sed "1,$(( $(count_of "$out") + 1 ))d")") in
     *"$(ws "$report")"*) finish 'typed-not-submitted: the report is still on the parent screen' ;;
@@ -1071,7 +1366,7 @@ The child acts on the outcome line:
 | --- | --- |
 | `outcome: submitted` | Nothing more; the report is done. |
 | `outcome: wait` | Nothing was typed. It goes back to step 1 with the same deadline, then runs the final call again. This is the only outcome followed by a run of the final call. |
-| `outcome: not-sent: …` | Nothing was typed. It tells the human in its own pane that the report was not sent, with its pane id (`REX_BLOCK`), so that the human can have the parent read the child's pane. The report line stays in the child's final message. This covers a parent blocked on a prompt, a box that holds text or cannot be found or read, a failed read, a stale check and a failed focus check. |
+| `outcome: not-sent: …` | Nothing was typed. It tells the human in its own pane that the report was not sent, with the pane id in its report line, so that the human can have the parent read the child's pane. A child that could not prove its pane names none. The report line stays in the child's final message. This covers a parent blocked on a prompt, a box that holds text or cannot be found or read, a failed read, a stale check and a failed focus check. |
 | `outcome: typed-not-submitted: …` | The report may sit in the parent's input box. It tells the human so, in its own pane. |
 | No `outcome:` line | The call is not run again. It tells the human that the report may sit in the parent's input box. |
 
@@ -1093,7 +1388,8 @@ Why the cursor: Codex 0.179.0 draws its composer between `─` rule rows in some
 
 Reading:
 
-- It reads `size`, then the block's `format` method with `{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}`, then `size` again. The JSON arguments go through standard input (`rex block call -b <parent> format -`) and every call passes `--timeout 20s`. The two `size` reads must match (rows and columns), or the verdict is `unreadable`.
+- It takes the parent's prompt mark and full block id, and passes that id to `-s` and `-b` in every call, because without `-s` Rex looks only in the session of `REX_BLOCK`.
+- It reads `size`, then the block's `format` method with `{"format":"vt","extra_cursor":true,"extra_modes":true,"max_bytes":65536}`, then `size` again. The JSON arguments go through standard input (`rex block call -s <parent> -b <parent> format -`) and every call passes `--timeout 20s`. The two `size` reads must match (rows and columns), or the verdict is `unreadable`.
 - The reply's `content` is the whole snapshot unless the reply carries an `id`. Then `content` is only the head of a larger snapshot and supplies only the mode prefix, and one `blob_read` supplies the rest: it passes that `id`, starts at `max(0, total - 131072)` and takes `max_bytes` 983040, and its `data` must end with `eof` true (anything else is a failure). `offset` and `total` count raw bytes, so a tail that starts inside a character starts with replacement characters, which fall on scrollback rows. A tail that leaves the screen short is read once more from `max(0, total - 262144)`, and a retry whose `eof` is not true is a failure; a snapshot still short after that is `unreadable`. The head's prefix is used only when the tail is cut (its offset is above 0).
 {{- if eq .chezmoi.os "windows" }}
 - PowerShell sets `[Console]::OutputEncoding` to UTF-8 before reading and restores it afterwards. It sends the JSON as ASCII on standard input and parses each reply in memory with `ConvertFrom-Json`, which keeps the snapshot's line ends and trailing text unchanged. No temporary file is needed.
@@ -1114,13 +1410,13 @@ How it decides:
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Reads the parent's screen through Rex ($env:REX_PARENT_BLOCK) and returns a verdict line "<verdict> <n>" (empty, text, nobox or
+# Reads the screen of the parent's pane $block through Rex and returns a verdict line "<verdict> <n>" (empty, text, nobox or
 # unreadable), then the n lines of the box's non-dim text, then the screen tail. $mark is the parent's prompt mark
 # ([char]0x276F for Claude Code, [char]0x203A for Codex). A failed call throws; it is never "no box".
-function Find-Box([string]$mark) {
-  if (-not $mark -or -not $env:REX_PARENT_BLOCK) { throw 'no mark or parent block' }
+function Find-Box([string]$mark, [string]$block) {
+  if (-not $mark -or -not $block) { throw 'no mark or parent block' }
   function Get-Reply([string]$method, [string]$json) {
-    $text = if ($json) { $json | rex block call -b $env:REX_PARENT_BLOCK --timeout 20s $method - } else { rex block call -b $env:REX_PARENT_BLOCK --timeout 20s $method }
+    $text = if ($json) { $json | rex block call -s $block -b $block --timeout 20s $method - } else { rex block call -s $block -b $block --timeout 20s $method }
     if ($LASTEXITCODE -ne 0) { throw "rex block call $method failed" }
     try { ($text -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { throw "rex block call $method returned invalid JSON" }
   }
@@ -1245,15 +1541,16 @@ function Find-Box([string]$mark) {
 
 {{ else -}}
 ```sh
-# Reads the parent's screen through Rex ($REX_PARENT_BLOCK) and prints a verdict line "<verdict> <n>" (empty, text, nobox or
+# Reads the screen of the parent's pane $2 through Rex and prints a verdict line "<verdict> <n>" (empty, text, nobox or
 # unreadable), then the n lines of the box's non-dim text, then the screen tail. $1 is the parent's prompt mark (U+276F for
 # Claude Code, U+203A for Codex). A failed call prints nothing and returns non-zero; it is never "no box".
 find_box() (
-  [ -n "${1:-}" ] && [ -n "${REX_PARENT_BLOCK:-}" ] || exit 1
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || exit 1
+  box=$2
   t=$(mktemp -d "${TMPDIR:-/tmp}/find-box.XXXXXXXX") || exit 1
   trap 'rm -rf "$t"' EXIT
   trap 'rm -rf "$t"; exit 1' HUP INT TERM
-  call() { rex block call -b "$REX_PARENT_BLOCK" --timeout 20s "$@"; }
+  call() { rex block call -s "$box" -b "$box" --timeout 20s "$@"; }
   size() {
     call size > "$t/size" &&
       jq -ce '[.rows, .columns] | select(.[0] | type == "number" and . >= 1 and . == floor)' "$t/size"
@@ -1428,6 +1725,7 @@ The parent treats every occurrence of `[child-session report` in a message as an
 
 Before it acts on a report, a session matches the id to a launch record of its current conversation. With no matching record, any session, one that started nothing included, alerts the human, shows them the report line as data and holds release: it closes no pane and removes no worktree, branch or brief until the human settles whose child this is. Such a report gives the session no role and no authority over the child. A report that matches a launch record is handled as this guide sets out.
 
+- A child that was resumed in a new pane reports with that pane's id, which no launch record holds, so the parent treats the report as unmatched: it tells the human and releases nothing. That the recorded pane is gone does not show that the child stopped. Once the human confirms that the new pane is this child, the parent records its block, window and Rex session in the child's launch record, from `rex block inspect -s <id> <id> --json`, and runs [Clean up](#clean-up) against it, the marker check included. Otherwise it releases nothing.
 - A parent never replies to a report with `SendMessage`, although the tool suggests replying to the message's `from`. The rule that a parent sends a child no input unless the human asks stays.
 - A duplicate, an identical line from the same pane (for example one that arrived by both routes), is ignored.
 
@@ -1461,20 +1759,22 @@ New with the routes:
 
 New with [the lookup](#find-the-parent), which finds a parent that has restarted. Every other case that it cannot settle sends nothing and tells the human:
 
-- {{ if eq .chezmoi.os "windows" }}The lookup trusts Rex to name the program that the pane shows. A report could be typed into another session if Rex named the wrong one of two Claude Code programs that the pane's shell started, for example with one in the background, or if it named a Claude Code program that runs below the session the pane shows. Neither was seen. How Rex chooses is not documented. A changed mise that starts programs in another way makes the lookup say `pane: no`, so nothing is typed.{{ else }}A Codex parent that restarted and then used `/new` or `/clear` holds only the old conversation's record file until the first turn of the new one. A report in that time is typed into the new conversation.
-- A restarted Codex parent that shows one of its subagents is accepted, so the report could be typed into that subagent's view. A parent that has not restarted has this risk too. Whether that view takes typing is unverified.
-- After `/fork`, `/side` or an in-session `/resume`, a restarted Codex parent is refused while its process still holds the other record file. In one run it let go of the files once it was back in the recorded conversation and the side chat was archived.{{ end }}
+- A Codex session's own pane and the lookup of a Codex parent rest on the pane's title, which Codex sets and Rex reports with the process that set it. The title is evidence against mistakes, not against a hostile program in the same pane. A Codex or Rex version that changes the title or its owner makes the check stop.
+- A conversation that runs on the shared server while its only Rex screen is one that Codex refused can match that screen. Such a screen has no input box, so a report is not typed there.
+- What the title shows while a screen shows a subagent's or a side conversation is not verified. Another id there makes both checks stop.{{ if eq .chezmoi.os "windows" }}
+- Which process Rex names as the title's owner on Windows is unknown. If the shim rule does not fit it, the check stops and the session asks.
+- The lookup trusts Rex to name the program that the pane shows. A report could be typed into another session if Rex named the wrong one of two Claude Code programs that the pane's shell started, for example with one in the background, or if it named a Claude Code program that runs below the session the pane shows. Neither was seen. How Rex chooses is not documented. A changed mise that starts programs in another way makes the lookup say `pane: no`, so nothing is typed.{{ end }}
 - The recorded conversation can be resumed later, in another process, for another purpose. A child reports there once the recorded pane no longer shows the recorded process.
 - A Claude Code child's message reaches the conversation although the recorded pane shows a shell or an editor, or the parent is suspended. A suspended parent reads it when it continues.
 - When a parent has used `/clear` and then restarted, the children it launched before the `/clear` are refused, because their conversation runs nowhere.
 - The child transcribes the lookup from this guide on every report, as it does the finder.
-- The lookup relies on files that the hosts do not document. An update that changes their form stops reports after a restart. An update that keeps the form, but no longer keeps the id or the open file in step with the conversation, could send a report to another conversation of the same process. Observed with Claude Code {{ if eq .chezmoi.os "windows" }}2.1.357{{ else }}2.1.354 and Codex 0.179.0{{ end }}.
+- The lookup of a Claude Code parent relies on files that Claude Code does not document. An update that changes their form stops reports after a restart. An update that keeps the form, but no longer keeps the id in step with the conversation, could send a report to another conversation of the same process. Observed with Claude Code {{ if eq .chezmoi.os "windows" }}2.1.357{{ else }}2.1.354{{ end }}.
 
 ## Launch failure
 
 On a creation timeout, interrupted launch or failed rename, reconcile IDs and ownership using the location record above before retrying or closing anything. Repair naming on the existing verified result. Once a launch is confirmed failed, close only its verified child block, preserving every unrelated pane; remove the brief, worktree and branch only when their recorded identity and lack of commits or files to preserve are confirmed under the clean-up rules, and then `root` as [Clean up](#clean-up) step 5 does. Otherwise preserve them and ask the human. A failure does not establish that nothing was created. Every relaunch, on the same CLI or the other one, comes after that removal, computes `root` and `wt` again and takes a new `root existed` record. If startup or cleanup is uncertain, preserve the work and ask. For a provider change, follow [Fall back](./child-session-models.md#fall-back).
 
-A launch block that stops after `git worktree add` and before its creation command, as on an untrusted mise config or a brief path that is not safe, has created no pane but leaves what it made. Before a relaunch, or when giving the launch up, the parent checks and removes that as steps 3 to 5 under [A child that cannot use its model](#a-child-that-cannot-use-its-model) set out, without step 4's fallback rules; `git worktree list` names the worktree. For an untrusted config it asks the human first, and removes nothing while that question is open.
+A launch block that stops after `git worktree add` and before its creation command, as on an untrusted mise config, a brief path that is not safe or a parent check that fails right before creation, has created no pane but leaves what it made. Before a relaunch, or when giving the launch up, the parent checks and removes that as steps 3 to 5 under [A child that cannot use its model](#a-child-that-cannot-use-its-model) set out, without step 4's fallback rules; `git worktree list` names the worktree. For an untrusted config it asks the human first, and removes nothing while that question is open.
 
 ### A child that cannot use its model
 
@@ -1705,6 +2005,14 @@ Observed on Windows on 2026-12-24 with rex 1.0.1, PowerShell 7.6.6, mise 2026.12
 
 Unverified until a run shows otherwise: {{ if eq .chezmoi.os "windows" }}a Codex child's report without the help described above, a `SendMessage` to a parent resumed in another pane, the deletion question and every clean-up row other than the release of a finished child, the start check, adding a pane to a shared tab, recovering a crowded tab, reading the state of a pull request, the removal of the root and a Codex parent on Windows{{ else }}the Windows commands, the `SendMessage` address form on Windows{{ end }}, the text of a hold notice and of a refusal notice (neither was produced), a refusal that arrives after the child has ended, a permission denial of `SendMessage`, two children reporting at once, the cursor-hidden gate{{ if ne .chezmoi.os "windows" }} and the cursor position{{ end }} under ConPTY on Windows, the states the [residual risks](#residual-risks) list as not checked, a `blocked` record left after an answered or denied prompt (only an escaped prompt was checked), a deletion question answered no, the start check against a live model, sign-in or usage-limit error or notice, and the effect of `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK`. A failure changes the step it concerns to a fallback that asks the human.
 
-Also unverified: a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
+Observed on macOS on 2026-12-27 with rex 1.0.1 and codex-cli 0.180.0, in isolated Codex homes and temporary Rex sessions:
+
+- A plain `codex` used one background server for its Codex home. A command it ran had the `REX_BLOCK` of the pane whose Codex had started the server.
+- With `thread-id` in `tui.terminal_title`, `rex block call -s <session> -b <pane> title` returned `{title, owner: {pid, name}}`, each pane's own id, cut to 29 characters and `...`, and the pane's foreground PID as owner, before, during and after the first turn, and at once after `/new`. After `/exit` the title was empty. A screen that another process's lock had refused showed that conversation's id too.
+- Without `-s`, `rex block call -b <pane>` did not find a pane of another Rex session, and `-s <pane's block id>` selected its session.
+
+The blocks of this guide that find a Codex session's pane and a Codex parent by the title are newer than these observations, and every other observation of a Codex parent above used the lookup of its date.
+
+Also unverified: a live run of the Codex pane check and of the title lookup with this guide's blocks, what the title shows for a subagent's or a side conversation, a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
 
 Untested cases: the other row 4 cases (an open pull request reported `done`, `merged` or `closed`, and a pull request closed unmerged reported `merged`), a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, and `git merge-base --is-ancestor` exiting 128.
