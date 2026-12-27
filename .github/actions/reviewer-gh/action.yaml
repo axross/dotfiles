@@ -1,0 +1,16 @@
+name: Reviewer gh
+description: Lets a Claude reviewer use three gh commands without a token in its shell. Checks at the end of the job that this worked.
+inputs:
+  repository:
+    description: The reviewed repository, as OWNER/REPO.
+    default: ${{ github.repository }}
+  pull-request:
+    description: The number of the reviewed pull request. Comments go only there.
+    required: true
+outputs:
+  settings:
+    description: The settings file to pass to Claude Code with --settings.
+runs:
+  using: node24
+  main: setup.mjs
+  post: finish.mjs

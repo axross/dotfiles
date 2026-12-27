@@ -90,6 +90,8 @@
 {{- if eq (get $config "service_tier") "default" }}{{ $_ := unset $config "service_tier" }}{{ end -}}
 {{- $_ := set $config "model" "gpt-6.2-sol" -}}
 {{- $_ := set $config "model_reasoning_effort" "high" -}}
+{{- $_ := set $config "model_context_window" 272000 -}}
+{{- $_ := set $config "model_auto_compact_token_limit" 244800 -}}
 {{- $_ := set $config "approval_policy" "on-request" -}}
 {{- $_ := set $config "approvals_reviewer" "auto_review" -}}
 {{- $_ := set $config "sandbox_mode" "workspace-write" -}}

@@ -43,6 +43,8 @@ limit to report. Run these checks:
    - On `axmb` and `axpc`, `[otel]` matches
      [the configuration contract](../../profiles.md#codex-preferences-and-local-state);
      on `pbmb` there is no `[otel]` table.
+   - The top-level integers are `model_context_window = 272000` and
+     `model_auto_compact_token_limit = 244800`.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
@@ -70,6 +72,18 @@ limit to report. Run these checks:
    version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
    and `sidebar_width_percent = 36`, and a third with only
    `alternate_screen = "auto"`. Keep each input in its own scratch destination.
+
+   In each populated input, place these keys before the first table header:
+
+   - `model_context_window = 500000`
+   - `model_auto_compact_token_limit = 450000`
+   - `model_auto_compact_token_limit_scope = "body_after_prefix"`
+
+   Check the two top-level integers from step 1 and confirm that the
+   top-level scope remains `body_after_prefix`. Render the same synthetic
+   input for the same profile using the revision before the change under test.
+   Apart from the keys that the change intends to set, change or remove,
+   confirm that all other parsed settings match.
 
    Give each populated input a different top-level
    `background_terminal_max_timeout`. Expect each Mac to replace it with
