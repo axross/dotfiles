@@ -2,18 +2,17 @@
 // only a notice of fixed words, from the Claude Code mod or from `codex queue`.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, noticeText } from './contract.mjs';
+import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
-import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
+import { DAY_MS, HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
 import { otherSessions, relatedPanes } from './others.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, rowsOf } from './questions.mjs';
 import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
-export const TEXT_LIMIT = 8000;
 // what the human reads whole in a direct question: this many characters, in at most ROWS rows.
 export const UNRELATED_TEXT_LIMIT = 1000;
 const REFUSED_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
@@ -74,7 +73,7 @@ async function targetOf(context, to, records) {
 // the conversation that would get the notice now, or null when the session cannot be proven open and able to take it.
 export async function prove(context, { to }) {
   const { identity, tools: { rex }, store } = context;
-  if (to.host === 'codex') return (await panesShowing(rex, await rex.terminalPanes(), to.conversation)).length === 1 ? to.conversation : null;
+  if (to.host === 'codex') return (await panesShowing({ ...identity, rex }, await rex.terminalPanes(), to.conversation)).length === 1 ? to.conversation : null;
   const running = new Set();
   for (const entry of (await identity.processTable()).values()) {
     if (entry.name !== 'claude') continue;
@@ -171,21 +170,28 @@ async function waitForRead({ messages, signal, readWaitMs, pollMs }, id) {
   }
 }
 
-// sends the notice for a stored message and says what became of it. a cancelled call sends none, and takes the
-// message back unless an earlier send may have told the recipient of it. a cancellation changes nothing once the
-// notice went out.
+// sends the notice for a stored message and says what became of it. a call that sends none, for a cancellation or
+// because `codex queue` refused it, takes the message back unless an earlier send may have told the recipient of
+// it. a cancellation changes nothing once the notice went out.
 export async function deliver(context, id, target, conversation, { isResend = false } = {}) {
   const { messages, store, signal } = context;
   const delivered = { status: 'delivered', message_id: id };
   const pending = { status: 'pending', message_id: id, reason: 'the recipient was notified and has not read it yet' };
   const unknown = { status: 'unknown', message_id: id, reason: 'the notice may or may not have arrived; the message stays readable, and resending it cannot duplicate it' };
   const withdrawn = async reason => await messages.withdraw(id) ? { status: 'not_delivered', reason } : delivered;
-  const cancelled = async () => isResend ? { ...pending, reason: `${CANCELLED}; the message stays readable` } : withdrawn(CANCELLED);
+  // what is known of a resent message: that a notice for it was once handed over, or nothing.
+  const kept = async why => (await messages.read(id))?.notified
+    ? { ...pending, reason: `${why}; an earlier notice went out and the message stays readable` }
+    : { ...unknown, reason: `${why}; whether an earlier notice arrived is unknown, and the message stays readable` };
+  const unsent = why => isResend ? kept(why) : withdrawn(why);
+  const cancelled = () => unsent(CANCELLED);
+  const noteNotified = () => messages.locked(id, current => current && !current.gone ? messages.write({ ...current, notified: true }) : undefined);
 
   if (target.to.host === 'codex') {
     const queued = await queueCodex(context, id, conversation, target.relation);
     if (queued === 'cancelled') return cancelled();
-    if (queued === 'not_queued') return withdrawn('codex queue did not take the notice');
+    if (queued === 'not_queued') return unsent('codex queue did not take the notice');
+    if (queued === 'queued') await noteNotified();
     if (await waitForRead(context, id)) return delivered;
     if (signal?.aborted) return queued === 'queued' ? pending : unknown;
     // a session that closed meanwhile never reads it.
@@ -199,6 +205,7 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   await rm(`${file}${DROPPED_SUFFIX}`, { force: true });
   if (signal?.aborted) return cancelled();
   await atomicWrite(file, { message_id: id, relation: target.relation });
+  await noteNotified();
   if (await waitForRead(context, id)) return delivered;
   if (signal?.aborted) return pending;
   if (await exists(`${file}${DROPPED_SUFFIX}`)) return unknown;
@@ -267,7 +274,7 @@ async function resend(context, id) {
   const { caller, messages } = context;
   const message = await messages.read(id);
   if (!message || !isCaller(message.from, caller)) throw new Refusal('you sent no message with that id');
-  if (message.gone === 'expired') throw new Refusal(`its text expired ${TEXT_TTL_MS / 86_400_000} days after it was sent; send it again as a new message`);
+  if (message.gone === 'expired') throw new Refusal(`its text expired ${TEXT_TTL_MS / DAY_MS} days after it was sent; send it again as a new message`);
   if (message.gone) throw new Refusal('that message was withdrawn; send it again as a new message');
   if (message.read_at) return { status: 'delivered', message_id: id };
   const { relation, from, to, launch_id: launchId, text } = message;

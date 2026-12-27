@@ -1,13 +1,14 @@
 // who is calling, which pane is its own, and whether its sandbox could forge a record.
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { codexConversation, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
-import { parseCimTable, parsePsTable, processStartTime } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { ancestry, codexConversation, panesShowing, provePane, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
+import { parseCimTable, parsePsTable, processStartTime, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
+import { otherSessions } from '../../config/dot_agents/bin/rex-sessions/others.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
 
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -90,19 +91,23 @@ test('a Codex caller is found by its title, also behind the shared server', { sk
 
 test('a cut title still names its conversation, and only the program in the pane can set it', () => {
   const reply = (title, pid = 5) => ({ title, owner: { pid } });
-  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION}`), CALLER_CONVERSATION, 5));
-  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 29)}...`), CALLER_CONVERSATION, 5));
-  assert.ok(!titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 20)}...`), CALLER_CONVERSATION, 5));
-  assert.ok(!titleShows(reply(`${CALLER_CONVERSATION} | task`), CALLER_CONVERSATION, 5));
-  assert.ok(!titleShows(reply(CALLER_CONVERSATION, 6), CALLER_CONVERSATION, 5));
+  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION}`), CALLER_CONVERSATION, [5]));
+  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 29)}...`), CALLER_CONVERSATION, [5]));
+  assert.ok(!titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 20)}...`), CALLER_CONVERSATION, [5]));
+  assert.ok(!titleShows(reply(`${CALLER_CONVERSATION} | task`), CALLER_CONVERSATION, [5]));
+  assert.ok(!titleShows(reply(CALLER_CONVERSATION, 6), CALLER_CONVERSATION, [5]));
 });
 
 test('both process listings are read into one table', () => {
   const posix = parsePsTable('    1     0 /sbin/launchd\n  501     1 /Users/me/bin/claude\n  502   501 -zsh\n');
   assert.deepEqual(posix.get(501), { pid: 501, ppid: 1, name: 'claude' });
   assert.equal(posix.get(502).name, 'zsh');
-  const windows = parseCimTable(JSON.stringify([{ ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe' }]));
+  const windows = parseCimTable(JSON.stringify([
+    { ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe', ExecutablePath: null, Started: null },
+    { ProcessId: 8, ParentProcessId: 7, Name: 'mise.exe', ExecutablePath: 'C:\\mise\\mise.exe', Started: 638_700_000_000_000_000 },
+  ]));
   assert.deepEqual(windows.get(7), { pid: 7, ppid: 4, name: 'claude' });
+  assert.deepEqual(windows.get(8), { pid: 8, ppid: 7, name: 'mise', path: 'C:\\mise\\mise.exe', started: 638_700_000_000_000_000 });
 });
 
 test('a Codex sandbox that could write the launch records is refused', { skip }, async t => {
@@ -167,4 +172,89 @@ test('a process start time reads the same in every time zone and locale', { skip
   const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));
   assert.ok(times[0]);
   assert.deepEqual(times, [times[0], times[0], times[0]]);
+});
+
+// a Windows pane where the human typed `claude` or `codex`: a shell, mise's shim, mise.exe and the program.
+function shimmed(name, { shim = `C:\\Users\\me\\AppData\\Local\\mise\\shims\\${name}.exe`, extra = [], started = 4 } = {}) {
+  const rows = [
+    { pid: 1, ppid: 0, name: 'pwsh', started: 1 }, { pid: 10, ppid: 1, name, path: shim, started: 2 },
+    { pid: 11, ppid: 10, name: 'mise', started: 3 }, { pid: 12, ppid: 11, name, started }, { pid: 13, ppid: 12, name: 'node', started: 5 },
+    ...extra,
+  ];
+  return new Map(rows.map(row => [row.pid, row]));
+}
+
+test('a shim is followed only down the exact chain that it starts, and only when there is one', () => {
+  assert.equal(shimmedProgram(shimmed('claude'), 10), 12);
+  assert.equal(shimmedProgram(shimmed('codex', { shim: 'c:/tools/SHIMS/Codex.exe' }), 10), 12);
+  for (const [why, options] of [
+    ['a program that is not in a shims folder', { shim: 'C:\\Users\\me\\.local\\bin\\claude.exe' }],
+    ['a second mise below it', { extra: [{ pid: 20, ppid: 10, name: 'mise', started: 6 }] }],
+    ['a second program below mise', { extra: [{ pid: 20, ppid: 11, name: 'claude', started: 6 }] }],
+    ['a program older than mise, which reused its id', { started: 2 }],
+  ]) assert.equal(shimmedProgram(shimmed('claude', options), 10), null, why);
+  assert.equal(shimmedProgram(shimmed('claude'), 12), null, 'the program itself');
+});
+
+// the panes and the titles as rex would give them, for the process table of a Windows machine.
+const windowsRex = panes => ({
+  terminalPanes: async () => Object.keys(panes).map(blockId => ({ sessionId: 's', sessionLabel: 'Main', windowId: 'w', blockId, label: '' })),
+  processOf: async (session, block) => ({ child: { pid: 1 }, foreground: { pid: panes[block].foreground, name: `${panes[block].host}.exe` } }),
+  titleOf: async (session, block) => ({ title: `work | ${CALLER_CONVERSATION}`, owner: { pid: panes[block].owner } }),
+  windows: async () => [],
+  blockIds: async () => new Set(Object.keys(panes)),
+});
+
+test('on Windows a Codex title may be set by either end of the shim chain, and by nothing else', async () => {
+  const table = shimmed('codex');
+  const show = (foreground, owner, platform = 'win32') => panesShowing(
+    { rex: windowsRex({ b: { host: 'codex', foreground, owner } }), platform, processTable: async () => table },
+    [{ sessionId: 's', blockId: 'b' }], CALLER_CONVERSATION);
+  for (const [foreground, owner] of [[10, 10], [10, 12], [12, 10]]) assert.equal((await show(foreground, owner)).length, 1, `${foreground} ${owner}`);
+  for (const [foreground, owner] of [[10, 11], [10, 13], [12, 13]]) assert.equal((await show(foreground, owner)).length, 0, `${foreground} ${owner}`);
+  assert.equal((await show(10, 12, 'linux')).length, 0);
+
+  // the caller's own pane is proven the same way.
+  const rex = windowsRex({ b: { host: 'codex', foreground: 10, owner: 12 } });
+  const caller = { host: 'codex', conversation: CALLER_CONVERSATION, chain: ancestry(table, 13), table };
+  const { pane } = await provePane(caller, { rex, platform: 'win32', processTable: async () => table, processArgs: async () => '' });
+  assert.equal(pane.blockId, 'b');
+});
+
+test('on Windows a typed claude is named by the session that its program behind the shim publishes', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'rex-shim-'));
+  const before = process.cwd();
+  t.after(async () => { process.chdir(before); await rm(folder, { recursive: true, force: true }); });
+  process.chdir(folder);
+  // elsewhere than on Windows a path of that form is the name of a file here.
+  const configuration = process.platform === 'win32' ? folder : 'C:\\claude';
+  const file = win32.join(configuration, 'sessions', '12.json');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify({ sessionId: OTHER }));
+  const context = {
+    identity: { platform: 'win32', processTable: async () => shimmed('claude'), env: { CLAUDE_CONFIG_DIR: configuration }, home: 'C:\\Users\\me' },
+    tools: { rex: windowsRex({ b: { host: 'claude', foreground: 10 } }) },
+    caller: { panes: [{ sessionId: 's', sessionLabel: 'Main', windowId: 'w', blockId: 'b', label: '' }] },
+  };
+  const [other] = await otherSessions(context, [], new Set());
+  assert.equal(other.conversation, OTHER);
+  assert.match(other.reference, /^peer-/);
+});
+
+test('`/tmp` of a sandbox on Windows is on the drive of the calling session, and is never left out', async () => {
+  // no Windows path can be looked up here, so each one is taken as written.
+  const asWritten = async path => path;
+  for (const [cwd, slashTmp] of [['C:\\Users\\me\\repo', 'C:\\tmp'], ['\\\\server\\share\\repo', '\\\\server\\share\\tmp']]) {
+    const special = { path: { type: 'special', value: { kind: 'slash_tmp' } }, access: 'write' };
+    for (const sandbox of [
+      { cwd, state: { sandboxPolicy: { type: 'workspace-write', exclude_tmpdir_env_var: true } } },
+      { cwd, state: { permissionProfile: { type: 'managed', file_system: { type: 'restricted', entries: [special] } } } },
+    ]) {
+      assert.deepEqual(writableRoots(sandbox, 'win32'), [cwd, slashTmp]);
+      await assertSandboxCannotWrite(sandbox, 'C:\\Users\\me\\AppData\\Local\\rex-sessions', 'win32', asWritten);
+      for (const inside of [`${slashTmp}\\state`, slashTmp.toUpperCase()]) {
+        await assert.rejects(assertSandboxCannotWrite(sandbox, inside, 'win32', asWritten), /can write to the directory/);
+      }
+    }
+  }
 });

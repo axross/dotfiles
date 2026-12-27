@@ -110,6 +110,22 @@ test('what codex queue answers decides between not delivered and unknown, and a 
   assert.equal(childSession.conversation, world.read().queued.at(-1).thread);
 });
 
+test('a resend that codex queue refuses keeps the message, which an earlier notice may have told of', { skip }, async t => {
+  const { world, parent, child, launchId } = await family(t, { host: 'codex' });
+  const results = [];
+  // the first notice is queued, or nobody can say whether it was.
+  for (const [queue, status] of [[undefined, 'pending'], ['crash', 'unknown']]) {
+    world.update(state => { state.behaviour.queue = queue; });
+    const sent = await parent.call('send_message', note(launchId));
+    assert.equal(sent.status, status, JSON.stringify(sent));
+    world.update(state => { state.behaviour.queue = 'refuse'; });
+    const again = await parent.call('send_message', resend(sent.message_id));
+    assert.deepEqual([again.status, again.message_id], [status, sent.message_id], JSON.stringify(again));
+    results.push(sent.message_id);
+  }
+  for (const id of results) assert.equal((await child.call('read_message', read(id))).text, EXACT);
+});
+
 test('a closed session or one without a running mod is not delivered to, and its text is never readable', { skip }, async t => {
   const { world, parent, child, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
   world.mark(childSession.conversation, 60_000);

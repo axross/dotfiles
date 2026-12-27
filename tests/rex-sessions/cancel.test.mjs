@@ -156,13 +156,14 @@ describe('a cancelled send_message', { concurrency: true, skip }, () => {
     const queued = [];
     const context = {
       signal: AbortSignal.abort(), store: { root: world.stateRoot },
+      // no earlier notice of the resent messages is known to have gone out.
       messages: { withdraw: async id => withdrawn.push(id) > 0, read: async () => null },
       tools: { find: async () => { queued.push('codex'); return join(world.stubs, 'codex'); }, env: {}, home: world.home },
     };
     for (const host of ['claude', 'codex']) {
       const target = { relation: 'parent', to: { host, conversation: 'conversation' } };
       assert.equal((await deliver(context, `new-${host}`, target, 'conversation')).status, 'not_delivered');
-      assert.equal((await deliver(context, `resent-${host}`, target, 'conversation', { isResend: true })).status, 'pending');
+      assert.equal((await deliver(context, `resent-${host}`, target, 'conversation', { isResend: true })).status, 'unknown');
     }
     assert.deepEqual(withdrawn, ['new-claude', 'new-codex']);
     assert.deepEqual(world.inbox('conversation'), []);

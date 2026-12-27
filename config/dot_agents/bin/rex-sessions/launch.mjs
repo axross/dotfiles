@@ -1,4 +1,5 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
+import { HOSTS } from './contract.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
@@ -7,7 +8,7 @@ import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
-  checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, planDirectory, planWorktree,
+  checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
   removePlace, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
@@ -38,7 +39,7 @@ const isRelaxing = argument => RELAXING_OPTION.test(argument) || RELAXING_KEY.te
 export function checkTestArguments(value) {
   const result = {};
   for (const [host, args] of Object.entries(value ?? {})) {
-    if (!['claude', 'codex'].includes(host) || !Array.isArray(args) || args.some(arg => typeof arg !== 'string' || isRelaxing(arg))) {
+    if (!HOSTS.includes(host) || !Array.isArray(args) || args.some(arg => typeof arg !== 'string' || isRelaxing(arg))) {
       throw new Error('the test launch arguments are not accepted');
     }
     result[host] = args;
@@ -66,9 +67,7 @@ export function answer(record, status, extra = {}) {
     session: pane ? named(pane.session_name, pane.session) : undefined,
     tab: pane ? named(pane.name, pane.window) : undefined,
     pane: pane ? named(pane.name, pane.block) : undefined,
-    worktree: place?.type === 'worktree' ? place.path : undefined,
-    branch: place?.type === 'worktree' ? place.branch : undefined,
-    directory: place?.type === 'directory' ? place.path : undefined,
+    ...placeFields(place),
     attempts: record.attempts.length ? record.attempts : undefined,
     ...extra,
   };
@@ -433,7 +432,9 @@ export function createLauncher(context) {
         if (check.failure) {
           const { category } = check.failure;
           const failed = await failUnlessAccepted({
-            ...check.failure, recovery: recoveryFor(category, current.choice.host), retry: !current.pinned && !current.attempts.length,
+            ...check.failure, recovery: recoveryFor(category, current.choice.host),
+            // another provider is tried for a model, a sign-in or a usage limit, not for any other error of a provider.
+            retry: category !== 'provider_error' && !current.pinned && !current.attempts.length,
           });
           return failed.stage === 'accepted' ? started(failed) : null;
         }

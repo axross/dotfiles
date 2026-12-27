@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { INBOX, LAUNCH_ID, MOVES, PRESENCE } from './contract.mjs';
 import { Refusal } from './errors.mjs';
 import { isAlive, processStartTime } from './platform.mjs';
 
@@ -9,7 +10,6 @@ const RECORD_BYTES = 1024 * 1024;
 const LOCK_WAIT_MS = 15_000;
 const LOCK_RETRY_MS = 25;
 const RENAME_ATTEMPTS = 20;
-export const LAUNCH_ID_PATTERN = /^launch-[0-9a-f]{16}$/;
 
 export const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
@@ -45,7 +45,7 @@ export function createStore({ root, platform = process.platform, env = process.e
   // what is left of a released launch: its id and digests of who it was for, so that its request key is not
   // taken for a new one.
   const released = join(root, 'released');
-  const messaging = ['messages', 'presence', 'inbox', 'moves'].map(name => join(root, name));
+  const messaging = ['messages', PRESENCE, INBOX, MOVES].map(name => join(root, name));
   let ownStart;
 
   async function init() {
@@ -59,7 +59,7 @@ export function createStore({ root, platform = process.platform, env = process.e
   }
 
   const recordPath = id => {
-    if (!LAUNCH_ID_PATTERN.test(id)) throw new Refusal('the launch id has an unexpected form');
+    if (!LAUNCH_ID.test(id)) throw new Refusal('the launch id has an unexpected form');
     return join(records, `${id}.json`);
   };
 
@@ -85,7 +85,7 @@ export function createStore({ root, platform = process.platform, env = process.e
     const result = { records: [], unreadable: [] };
     for (const name of await readdir(records)) {
       const id = name.replace(/\.json$/, '');
-      if (!name.endsWith('.json') || !LAUNCH_ID_PATTERN.test(id)) continue;
+      if (!name.endsWith('.json') || !LAUNCH_ID.test(id)) continue;
       try {
         const record = await read(id);
         if (record) result.records.push(record);

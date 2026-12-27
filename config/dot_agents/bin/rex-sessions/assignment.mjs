@@ -2,6 +2,7 @@
 import { Refusal } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { sleep } from './store.mjs';
+import { placeFields } from './workspace.mjs';
 
 const CREATING_CHECKS = 100;
 const CREATING_MS = 100;
@@ -17,9 +18,7 @@ function assignment(record) {
     task: record.task,
     issue: record.issue ?? undefined,
     reply_language: record.reply_language,
-    worktree: place.type === 'worktree' ? place.path : undefined,
-    directory: place.type === 'directory' ? place.path : undefined,
-    branch: place.branch,
+    ...placeFields(place),
     base: place.base ?? undefined,
     branch_existed: place.type === 'worktree' ? !place.new_branch : undefined,
     limits: forbid.length

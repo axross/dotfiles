@@ -3,7 +3,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from './errors.mjs';
-import { worktrees } from './git.mjs';
+import { FETCH_MS, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, samePath } from './platform.mjs';
 import { digest } from './store.mjs';
 import { exists, openRepository } from './workspace.mjs';
@@ -154,7 +154,7 @@ export async function unmergedCommits(repository, tip, head) {
 // true when the branch's tip is in the pull request's head, after fetching it when it is not the tip itself.
 export async function tipQualifies(repository, branch, tip, head) {
   if (!tip || !head) return false;
-  if (tip !== head) await repository.attempt(['fetch', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`], { timeout: 90_000 });
+  if (tip !== head) await repository.attempt(['fetch', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`], { timeout: FETCH_MS });
   return await isAncestor(repository, tip, head) === 0;
 }
 

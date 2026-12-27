@@ -10,6 +10,19 @@ const CATEGORIES = [
   ['usage_limit', /limit|credit/i],
   ['provider_error', /api error|unexpected status/i],
 ];
+// what an API error goes on to say of its cause. only a model, a sign-in or a usage limit lets the other provider
+// be tried; any other error of a provider does not.
+const API_CAUSES = [
+  ['sign_in', /^(?:api error|unexpected status)\W{0,4}401\b|authentication_error|invalid (?:x-)?api[ -]key|token (?:has )?(?:been )?(?:expired|revoked)|not logged in|run \/login|authentication required|sign in again/i],
+  ['usage_limit', /usage[ _]limit|rate[ _-]?limit|(?:hit|reached) your [a-z0-9 -]*limit|insufficient_quota|credit balance|out of (?:usage )?credits|requires usage credits/i],
+  ['model', /model_not_found|selected model|restricted by your organization|not_found_error.{0,120}?\bmodel\b|\bmodel\b.{0,80}?(?:not found|does not exist|may not exist|is not available|is not supported|not have access)/i],
+];
+function categoryOf(match, text) {
+  const category = CATEGORIES.find(([, pattern]) => pattern.test(match[0]))?.[0] ?? 'model';
+  if (category !== 'provider_error') return category;
+  const said = text.slice(match.index);
+  return API_CAUSES.find(([, pattern]) => pattern.test(said))?.[0] ?? category;
+}
 // a host can draw its own error as if the session had said it. there, and in what continues something that
 // scrolled off, only a message that begins as one of the host's errors or notices do is the host's.
 const HOST_MESSAGE = new RegExp(`^(?:${[
@@ -127,12 +140,17 @@ export function checkScreen(screen, ignore = []) {
   const notices = own.filter(isSwitch);
   // joined within a group, because a terminal program can wrap one error over several messages.
   const rest = groups.map(group => group.filter(message => !notices.includes(message)));
-  const match = rest.reduce((found, group) => found ?? group.join(' ').match(ERROR_PATTERN), null);
+  const errors = rest.flatMap(group => {
+    const joined = group.join(' ');
+    const match = joined.match(ERROR_PATTERN);
+    return match ? [{ match, category: categoryOf(match, joined) }] : [];
+  });
+  // an error that names its cause says more than one before it that does not.
+  const error = errors.find(entry => entry.category !== 'provider_error') ?? errors[0];
   let failure = null;
-  if (match) {
-    const category = CATEGORIES.find(([, pattern]) => pattern.test(match[0]))?.[0] ?? 'model';
+  if (error) {
     const lines = rest.flat().filter(message => ERROR_PATTERN.test(message));
-    failure = { category, lines: shown(lines.length ? lines : [match[0]]) };
+    failure = { category: error.category, lines: shown(lines.length ? lines : [error.match[0]]) };
   }
   return { failure, notices: shown(notices) };
 }

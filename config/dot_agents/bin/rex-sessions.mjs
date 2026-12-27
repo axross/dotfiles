@@ -1,4 +1,5 @@
-// MCP server for starting, messaging and releasing agent sessions in Rex. its two arguments come from its registration alone.
+// MCP server for agent sessions in Rex: starting them, accepting an assignment, listing them, carrying messages
+// between them and releasing them. its two arguments come from its registration alone.
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { parseArgs } from 'node:util';

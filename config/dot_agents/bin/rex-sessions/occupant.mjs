@@ -1,6 +1,6 @@
 // who is in the pane of a launch by now, and whether a conversation is open anywhere. a pane is closed only
 // when it still provably holds what the launch put there.
-import { ancestry, claudeSessionFile, panesShowing, titleShows } from './identity.mjs';
+import { ancestry, claudeSessionFile, paneProcesses, panesShowing, titleShows } from './identity.mjs';
 import { Refusal } from './errors.mjs';
 import { predecessors, successors } from './presence.mjs';
 import { processName } from './platform.mjs';
@@ -39,14 +39,14 @@ async function claudeProcesses({ identity }, conversations) {
 }
 
 // the panes whose program shows one of these Codex conversations.
-async function codexPanes(rex, conversations) {
+async function codexPanes({ identity, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes();
-  return (await Promise.all(conversations.map(conversation => panesShowing(rex, panes, conversation)))).flat();
+  return (await Promise.all(conversations.map(conversation => panesShowing({ ...identity, rex }, panes, conversation)))).flat();
 }
 
 export async function isOpenAnywhere(context, host, conversations) {
   return host === 'codex'
-    ? (await codexPanes(context.tools.rex, conversations)).length > 0
+    ? (await codexPanes(context, conversations)).length > 0
     : (await claudeProcesses(context, conversations)).length > 0;
 }
 
@@ -86,8 +86,9 @@ export async function observePane(context, record) {
   const conversations = await conversationsOf(context.store, child);
   if (child.host === 'codex') {
     const title = await rex.titleOf(at.session, pane.block);
-    const isShown = processName(found.foreground?.name) === 'codex' &&
-      conversations.some(conversation => titleShows(title, conversation, found.foreground.pid));
+    const isCodex = processName(found.foreground?.name) === 'codex';
+    const pids = isCodex ? await paneProcesses(context.identity).ends(found.foreground.pid) : [];
+    const isShown = isCodex && conversations.some(conversation => titleShows(title, conversation, pids));
     let isBusy = false;
     if (isShown) isBusy = isCodexBusy(await rex.capture(at.session, at.window, pane.block));
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
@@ -102,7 +103,7 @@ export async function observePane(context, record) {
 export async function isOpenElsewhere(context, record, seen) {
   if (!record.child) return false;
   const conversations = await conversationsOf(context.store, record.child);
-  if (record.child.host === 'codex') return (await codexPanes(context.tools.rex, conversations)).some(pane => pane.blockId !== record.pane?.block);
+  if (record.child.host === 'codex') return (await codexPanes(context, conversations)).some(pane => pane.blockId !== record.pane?.block);
   return (await claudeProcesses(context, conversations)).some(entry => !seen.pid || !entry.chain.includes(seen.pid));
 }
 

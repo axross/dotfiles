@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
-import { CHECKOUT_MS, worktrees } from './git.mjs';
+import { CHECKOUT_MS, FETCH_MS, worktrees } from './git.mjs';
 import { isAbsolutePath, isWithin, pathFor, realPath, samePath } from './platform.mjs';
 
 const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|\/\.|\.lock(\/|$)|\/$|\.$))[A-Za-z0-9._/+-]{1,200}$/;
@@ -204,7 +204,7 @@ export async function planWorktree(spec, { repository, host, codexHome, stateRoo
 // fetches, then fixes the commit the worktree starts from. nothing is created yet.
 export async function resolveStart(repository, place, base) {
   if ((await repository.attempt(['remote', 'get-url', 'origin'])).code !== 0) throw new Refusal('the repository has no origin remote to start from');
-  await repository.git(['fetch', '--quiet', '--no-recurse-submodules', 'origin'], { timeout: 90_000 });
+  await repository.git(['fetch', '--quiet', '--no-recurse-submodules', 'origin'], { timeout: FETCH_MS });
   let from = `refs/heads/${place.branch}`;
   if (place.new_branch) {
     from = base ?? (await repository.attempt(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])).stdout.trim();
@@ -369,6 +369,13 @@ export async function writeBrief(place, launchId, keep) {
   }
   await keep('brief');
 }
+
+// what an answer says of a launch's place.
+export const placeFields = place => ({
+  worktree: place?.type === 'worktree' ? place.path : undefined,
+  branch: place?.branch,
+  directory: place?.type === 'directory' ? place.path : undefined,
+});
 
 export function planDirectory(name, { stateRoot, platform }) {
   const path = pathFor(platform);

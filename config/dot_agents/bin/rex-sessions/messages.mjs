@@ -6,7 +6,7 @@ import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
 import { pruneMoves } from './presence.mjs';
 import { atomicWrite, digest } from './store.mjs';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TEXT_TTL_MS = 7 * DAY_MS;
 // what is left of a message without its text: who it was for, so that the answer can say what became of it.
 const TOMBSTONE_MS = 30 * DAY_MS;

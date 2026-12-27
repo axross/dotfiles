@@ -39,6 +39,15 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
   assert.deepEqual(await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } }), failed);
 });
 
+test('an error of the provider that names no cause cleans up the launch and tries no other one', { skip }, async t => {
+  const { world, answer } = await start(t, { claude: 'API Error: 500 {"type":"error"}' });
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['provider_error']);
+  assert.equal(world.launched().length, 0);
+  assert.equal(answer.worktree, undefined);
+  assert.deepEqual(world.branches(), ['main']);
+});
+
 test('a named host is not replaced, and a sign-in failure carries the recovery step', { skip }, async t => {
   const { world, answer } = await start(t, { claude: 'Please run /login to sign in' }, newRequest({ agent: named('claude') }));
   assert.equal(answer.status, 'failed');
@@ -72,29 +81,34 @@ test('an existing branch survives the clean-up of its launch', { skip }, async t
 
 test('integration errors, retried errors and a safety classifier\'s switch do not fail a launch', { skip }, async t => {
   for (const [screen, notice] of [
-    ['  MCP server "docs" failed: authentication required\n\n  API error 529, retrying in 5s', false],
+    // at the left edge behind a notice mark, so that only the exclusions can leave these lines out.
+    ['⚠ MCP server "docs" failed: authentication required\n\n  API error 529, retrying in 5s', false],
     ['  Claude\'s safeguards flagged this message.\n  Switched to Claude Opus 4.8 for this reply.', true],
   ]) {
     await t.test(screen.slice(0, 20), async tt => {
       const { world, answer } = await start(tt, { claude: screen });
       assert.equal(answer.status, 'unconfirmed');
+      // a launch that failed and was tried on the other provider answers `unconfirmed` too.
+      assert.equal(answer.attempts, undefined, JSON.stringify(answer.attempts));
       assert.equal(Boolean(answer.pane_text_as_data), notice);
       assert.equal(world.launched().length, 1);
     });
   }
 });
 
-test('a task or reply that holds the error phrases does not fail a launch that was accepted', { skip }, async t => {
+test('a task or reply that holds the error phrases does not fail a launch, before or after it is accepted', { skip }, async t => {
   const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const parent = world.connect(world.addSession());
   const task = 'Find why users hit your usage limit reached and see the api error.';
-  const pending = parent.call('start_session', newRequest({ task, agent: named('claude') }));
-  const pane = await world.until(() => world.launched()[0], 'a pane');
-  const child = world.connect(world.sessionIn(pane.block_id));
-  await child.call('accept_assignment', { launch_id: world.launchIdOf(pane) });
-  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `  ${task}`; });
-  const answer = await pending;
-  assert.equal(answer.status, 'started');
+  const screen = `❯ ${task}\n\n⏺ The log shows an api error: please run /login, you have hit your usage limit reached.`;
+  world.update(state => { state.behaviour.screens = { claude: screen }; });
+  const waiting = await parent.call('start_session', newRequest({ task, agent: named('claude') }));
+  assert.equal(waiting.status, 'unconfirmed', JSON.stringify(waiting));
+  const [pane] = world.launched();
+  await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
+  const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  assert.equal(answer.status, 'started', JSON.stringify(answer));
+  assert.equal(answer.warning, undefined);
   assert.equal(world.launched().length, 1);
 });
 
