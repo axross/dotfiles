@@ -25,8 +25,28 @@ export const CALLER_CONVERSATION = '11111111-1111-4111-8111-111111111111';
 const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function script(file, body) {
+  // a stand-in here may be a link to the shared one, which must stay as it is.
+  rmSync(file, { force: true });
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   await chmod(file, 0o755);
+}
+
+// the stand-ins are one script each for a whole test file, which every world links to: macOS checks a new
+// executable when it first runs, which takes far longer than the run. a script finds its world above the link.
+const STAND_INS = ['rex', 'claude', 'codex', 'mise'];
+let shared;
+function sharedStandIns() {
+  return shared ??= (async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'rex-stand-ins-'));
+    process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+    for (const name of STAND_INS) {
+      await script(join(folder, name), [
+        'd=${0%/*}; while [ ! -f "$d/world.json" ]; do d=${d%/*}; [ -n "$d" ] || exit 127; done',
+        `exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`,
+      ].join('\n'));
+    }
+    return folder;
+  })();
 }
 
 export function newRequest(overrides = {}) {
@@ -63,11 +83,10 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
   writeFileSync(join(home, '.agents', 'docs', 'task-models.md'), readFileSync(join(repositoryRoot, 'config', 'dot_agents', 'docs', 'task-models.md')));
 
-  const node = quoted(process.execPath);
-  for (const name of ['rex', 'claude', 'codex', 'mise']) {
-    const body = `exec ${node} ${quoted(join(fixtures, `${name}.mjs`))} ${quoted(file)} "$@"`;
-    await script(join(stubs, name), body);
-    if (name === 'claude' || name === 'codex') await script(join(home, '.local', 'share', 'mise', 'shims', name), body);
+  const standIns = await sharedStandIns();
+  for (const name of STAND_INS) {
+    await symlink(join(standIns, name), join(stubs, name));
+    if (name === 'claude' || name === 'codex') await symlink(join(standIns, name), join(home, '.local', 'share', 'mise', 'shims', name));
   }
   await symlink(realGit, join(stubs, 'git'));
 
