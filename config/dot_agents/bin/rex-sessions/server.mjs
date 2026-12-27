@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { createGit } from './git.mjs';
-import { identifyHost, provePane } from './identity.mjs';
+import { identifyHost, isCaller, provePane } from './identity.mjs';
 import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
 import { createMessages } from './messages.mjs';
@@ -16,7 +16,7 @@ import { createRex } from './rex.mjs';
 import { assertSandboxCannotWrite } from './sandbox.mjs';
 import { TOOLS, check } from './schemas.mjs';
 import { createStore } from './store.mjs';
-import { projectFolders } from './workspace.mjs';
+import { projectFolders, recordFolders } from './workspace.mjs';
 
 const WAIT_MS = 110_000;
 const POLL_MS = 3_000;
@@ -41,8 +41,8 @@ export function createServer(options) {
   const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
 
   // the programs one call may run: none from a repository it concerns, and none found through a relative PATH entry.
-  async function toolbox(folders) {
-    const forbidden = [];
+  async function toolbox(folders, records) {
+    const forbidden = await recordFolders(records, home, platform);
     for (const folder of folders) forbidden.push(...await projectFolders(folder, home, platform));
     const childEnv = await childEnvironment({ env, platform, forbidden });
     const find = name => findExecutable(name, { env: childEnv, platform, forbidden });
@@ -70,9 +70,10 @@ export function createServer(options) {
     await messages.sweep().catch(() => {});
     if (host.host === 'claude') await requirePresence(stateRoot, host.conversation, presenceGraceMs);
     host.conversations = [host.conversation, ...host.host === 'claude' ? await predecessors(stateRoot, host.conversation) : []];
-    const repositories = (await store.list()).map(record => record.repository);
+    // only the caller's own records can lead this call to another folder.
+    const own = (await store.list()).filter(record => isCaller(record.parent, host) || isCaller(record.child, host));
     const spec = args.request?.workspace;
-    const tools = await toolbox([host.cwd, process.cwd(), spec?.repository, ...repositories].filter(Boolean));
+    const tools = await toolbox([host.cwd, process.cwd(), spec?.repository].filter(Boolean), own);
     const caller = await provePane(host, { ...identity, rex: tools.rex });
     const context = {
       store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, waitMs, pollMs, readWaitMs, testLaunchArgs,

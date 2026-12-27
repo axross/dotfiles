@@ -18,25 +18,42 @@ export async function exists(file) {
   }
 }
 
-// every folder from `directory` upwards that holds a repository, and the directory itself. a folder that
-// holds the home directory is left out, or nothing in the home could run.
+// the folders of the project that `directory` lies in, and the directory itself: the first repository upwards,
+// the main checkout of a linked worktree, and the superproject of a submodule. a checkout further up counts only
+// inside the home directory: elsewhere, such as /opt/homebrew, it is a tool's own, whose programs must stay
+// usable. a folder that holds the home directory is left out, or nothing in the home could run.
 export async function projectFolders(directory, home, platform = process.platform) {
   if (!isAbsolutePath(directory, platform)) return [];
   const path = pathFor(platform);
   const realHome = await realPath(home, platform);
   const start = await realPath(directory, platform);
   const found = [start];
+  let isOutside = false; // the project is complete.
   for (let current = start; ; current = path.dirname(current)) {
     const marker = path.join(current, '.git');
-    if (await exists(marker)) {
+    if (await exists(marker) && (!isOutside || isWithin(realHome, current, platform))) {
       found.push(current);
+      const content = await readFile(marker, 'utf8').catch(() => '');
       // a linked worktree names its main checkout in the file that marks it.
-      const main = (await readFile(marker, 'utf8').catch(() => '')).match(/^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/)?.[1];
+      const main = content.match(/^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/)?.[1];
       if (main && isAbsolutePath(main, platform)) found.push(await realPath(main, platform));
+      isOutside = !/^gitdir: .*\.git[\\/]modules[\\/]/.test(content);
     }
     if (path.dirname(current) === current) break;
   }
   return found.filter(folder => !isWithin(folder, realHome, platform));
+}
+
+// the folders that a launch record names: its repository and where its session works. they are taken as they
+// are, without the checkouts above them, and one that cannot be read is taken as written, so that no record
+// can stop a call.
+export async function recordFolders(records, home, platform = process.platform) {
+  const path = pathFor(platform);
+  const realHome = await realPath(home, platform);
+  const named = records.flatMap(record => [record.repository, record.place?.path, record.place?.real]);
+  const folders = await Promise.all(named.filter(folder => isAbsolutePath(folder, platform))
+    .map(folder => realPath(folder, platform).catch(() => path.resolve(folder))));
+  return folders.filter(folder => !isWithin(folder, realHome, platform));
 }
 
 export function checkPath(value, label, platform) {

@@ -1,14 +1,15 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { symlink } from 'node:fs/promises';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { rename, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
+import { projectFolders } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 
@@ -200,4 +201,62 @@ test('the mise rule recognises a worktree made here as a started session\'s', { 
   }
   assert.equal(isStarted(own), false);
   assert.equal(isStarted(world.repo), false);
+});
+
+// a checkout outside the home that keeps tools, such as Homebrew, with `name` moved into it from the stand-ins.
+async function toolCheckout(world, name) {
+  const prefix = join(world.root, 'prefix');
+  mkdirSync(join(prefix, 'bin'), { recursive: true });
+  world.git(world.root, 'init', '--quiet', prefix);
+  await rename(join(world.stubs, name), join(prefix, 'bin', name));
+  return { prefix, path: [join(prefix, 'bin'), world.env.PATH].join(delimiter) };
+}
+
+test('a project below a tool\'s own checkout keeps the tools of that checkout usable', { skip }, async t => {
+  const world = await createWorld(t);
+  const { prefix, path } = await toolCheckout(world, 'rex');
+  const nested = join(prefix, 'taps', 'mine');
+  world.git(world.root, 'init', '--quiet', nested);
+  const parent = world.connect(world.addSession({ cwd: nested }), { env: { PATH: path } });
+  assert.deepEqual((await parent.call('list_sessions', {})).children, []);
+});
+
+test('no launch record stops a call or takes away a tool that the call needs', { skip }, async t => {
+  const world = await createWorld(t);
+  const { prefix, path } = await toolCheckout(world, 'rex');
+  const locked = join(world.root, 'locked');
+  mkdirSync(join(locked, 'repo'), { recursive: true });
+  const record = (id, conversation, repository) => writeFileSync(join(world.stateRoot, 'records', `launch-${id}.json`), JSON.stringify({
+    version: 1, launch_id: `launch-${id}`, created_at: 1, stage: 'failed', kind: 'child', label: 'Old', attempts: [], repository,
+    parent: { host: 'claude', conversation, session: 'session-1', window: 'window-1', block: 'block-0' },
+  }));
+  const parent = world.connect(world.addSession(), { env: { PATH: path } });
+  await parent.call('list_sessions', {});
+  // one of another conversation and one of this one, each of a repository that cannot be read, and one of a
+  // repository below the checkout that holds rex.
+  record('0000000000000001', '22222222-2222-4222-8222-222222222222', join(locked, 'repo'));
+  record('0000000000000002', CALLER_CONVERSATION, join(locked, 'repo'));
+  record('0000000000000003', CALLER_CONVERSATION, join(prefix, 'taps', 'mine'));
+  chmodSync(locked, 0o000);
+  try {
+    const listed = await parent.call('list_sessions', {});
+    assert.equal(listed.children?.length, 2, JSON.stringify(listed));
+  } finally { chmodSync(locked, 0o700); }
+});
+
+test('the folders of a project reach its superproject, and every checkout above it inside the home', { skip }, async t => {
+  const world = await createWorld(t);
+  const make = (path, marker) => {
+    mkdirSync(path, { recursive: true });
+    if (marker) writeFileSync(join(path, '.git'), marker);
+    else mkdirSync(join(path, '.git'), { recursive: true });
+    return path;
+  };
+  const tools = make(join(world.root, 'tools'));
+  const outer = make(join(tools, 'outer'));
+  const submodule = make(join(outer, 'sub'), 'gitdir: ../.git/modules/sub\n');
+  assert.deepEqual(await projectFolders(submodule, world.home), [submodule, submodule, outer]);
+  const work = make(join(world.home, 'work'));
+  const clone = make(join(work, 'vendor', 'clone'));
+  assert.deepEqual(await projectFolders(clone, world.home), [clone, clone, work]);
 });
