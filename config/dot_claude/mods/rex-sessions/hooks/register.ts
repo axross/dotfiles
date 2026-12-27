@@ -14,6 +14,7 @@ import {
   MOVES,
   POLL_MS,
   PRESENCE,
+  READ_ABOVE,
   isRelation,
   noticeText,
 } from './contract.mjs'
@@ -36,7 +37,9 @@ let isBusy = false
 /** the lines of a question, each short enough for one `$.ui.log` call, which draws no line break. */
 function logLines(message: string): string[] {
   const lines: string[] = []
-  for (const line of message.split(/\r\n|\r|\n/)) {
+  for (const [index, line] of message.split(/\r\n|\r|\n/).entries()) {
+    // the line under the title points here from the dialog.
+    if (index === 1 && line === READ_ABOVE) continue
     let piece = ''
     // by code point, so that no surrogate pair is cut.
     for (const character of line.replaceAll('\t', '    ')) {

@@ -20,6 +20,10 @@ export const PRESENCE_STALE_MS = 30_000;
 // who the sender is to the recipient.
 const SENDERS = { parent: 'your parent session', child: 'a child session of yours', other: 'another session' };
 
+// the second line of a question to the human in Claude Code. the server writes it for the dialog, which shows
+// only the start of a question, so the mod leaves it out of the whole question that it prints above the dialog.
+export const READ_ABOVE = 'Read the full question printed above this box.';
+
 export const isRelation = value => typeof value === 'string' && Object.hasOwn(SENDERS, value);
 
 // the whole of what reaches the recipient's conversation: fixed words around a checked id and relation.

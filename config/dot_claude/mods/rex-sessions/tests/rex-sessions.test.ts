@@ -229,10 +229,12 @@ describe('a question of the server', () => {
   const ask = ($: Engine, message: string, mcp_server_name = 'plugin:rex-sessions:rex-sessions') =>
     $.classic.Elicitation({ mcp_server_name, message, mode: 'form' })
 
-  test('is printed whole above the dialog, a line a call, and still asked', async ($, on) => {
+  test('is printed above the dialog, a line a call, and still asked', async ($, on) => {
     const self = world(on)
-    await ask($, 'Title\nRead the full question printed above this box.\n\n\ta  b\r\nend')
-    expect(self.printed).toEqual(['Title', 'Read the full question printed above this box.', ' ', '    a  b', 'end'])
+    const pointer = 'Read the full question printed above this box.'
+    await ask($, `Title\n${pointer}\n\n\ta  b\r\nend\n${pointer}`)
+    // the line under the title, which points at the print, is left out; the same words further down are text.
+    expect(self.printed).toEqual(['Title', ' ', '    a  b', 'end', pointer])
     expect(self.asked).toBe(1)
   })
 

@@ -9,5 +9,6 @@ export declare const DROPPED_SUFFIX: string
 export declare const POLL_MS: number
 export declare const HEARTBEAT_MS: number
 export declare const PRESENCE_STALE_MS: number
+export declare const READ_ABOVE: string
 export declare function isRelation(value: unknown): value is string
 export declare function noticeText(id: string, relation: string): string

@@ -1,6 +1,7 @@
 // a direct question to the human, which the calling agent neither sees nor answers, and the one form of its
 // text. neither host shows a long question whole: Claude Code's dialog shows its first three lines, so the mod
 // prints it above the dialog, and Codex cuts what does not fit the pane without any sign.
+import { READ_ABOVE } from './contract.mjs';
 import { Refusal } from './errors.mjs';
 
 const QUESTION_MS = 10 * 60 * 1000;
@@ -12,7 +13,6 @@ const TAB_COLUMNS = 8;
 
 const CODEX_HINT = '(if you do not see "end of the question" below, make the pane taller)';
 const CODEX_END = '(end of the question; if you do not see this line, make the pane taller)';
-const CLAUDE_READ = 'Read the full question printed above this box.';
 const CLAUDE_END = '(end of the question)';
 
 // what a human does not see, or what reorders what is seen: every code point that is ignored by default, such
@@ -94,7 +94,7 @@ export function oneLine(value, columns) {
 export function questionText(host, title, details) {
   const lines = host === 'codex'
     ? [title, CODEX_HINT, ...details, CODEX_END]
-    : [title, CLAUDE_READ, ...details, CLAUDE_END];
+    : [title, READ_ABOVE, ...details, CLAUDE_END];
   return lines.join('\n');
 }
 
