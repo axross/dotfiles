@@ -2,18 +2,17 @@
 // only a notice of fixed words, from the Claude Code mod or from `codex queue`.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, noticeText } from './contract.mjs';
+import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
-import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
+import { DAY_MS, HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
 import { otherSessions, relatedPanes } from './others.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, rowsOf } from './questions.mjs';
 import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
-export const TEXT_LIMIT = 8000;
 // what the human reads whole in a direct question: this many characters, in at most ROWS rows.
 export const UNRELATED_TEXT_LIMIT = 1000;
 const REFUSED_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
@@ -275,7 +274,7 @@ async function resend(context, id) {
   const { caller, messages } = context;
   const message = await messages.read(id);
   if (!message || !isCaller(message.from, caller)) throw new Refusal('you sent no message with that id');
-  if (message.gone === 'expired') throw new Refusal(`its text expired ${TEXT_TTL_MS / 86_400_000} days after it was sent; send it again as a new message`);
+  if (message.gone === 'expired') throw new Refusal(`its text expired ${TEXT_TTL_MS / DAY_MS} days after it was sent; send it again as a new message`);
   if (message.gone) throw new Refusal('that message was withdrawn; send it again as a new message');
   if (message.read_at) return { status: 'delivered', message_id: id };
   const { relation, from, to, launch_id: launchId, text } = message;

@@ -1,6 +1,6 @@
 // the other agent sessions open on this machine, each with a reference that reveals no conversation id.
 import { readdir } from 'node:fs/promises';
-import { CONVERSATION_ID } from './contract.mjs';
+import { CONVERSATION_ID, HOSTS } from './contract.mjs';
 import { redact } from './errors.mjs';
 import { claudeSessionFile, isCaller, paneProcesses, scanPanes, titleShows } from './identity.mjs';
 import { pathFor, processName } from './platform.mjs';
@@ -88,7 +88,7 @@ export async function otherSessions(context, records, exclude) {
   return scanPanes(rex, panes, async pane => {
     const { foreground } = await rex.processOf(pane.sessionId, pane.blockId);
     const host = processName(foreground?.name);
-    if (host !== 'claude' && host !== 'codex') return null;
+    if (!HOSTS.includes(host)) return null;
     const conversation = host === 'claude'
       // Claude Code publishes its session under its own process, not under a shim that started it.
       ? await claudeConversationOf(await processes.program(foreground.pid), context.identity)

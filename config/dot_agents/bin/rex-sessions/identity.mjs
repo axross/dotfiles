@@ -1,11 +1,10 @@
 // who is calling, from what the host publishes and never from a tool argument.
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { CONVERSATION_ID, HOSTS } from './contract.mjs';
 import { Refusal } from './errors.mjs';
 import { isAbsolutePath, pathFor, processName, shimAncestors, shimmedProgram } from './platform.mjs';
 
-const AGENTS = ['claude', 'codex'];
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SESSION_FILE_BYTES = 64 * 1024;
 const SHORTEST_CUT_TITLE_ID = 32; // 29 characters and "..."
 const SCAN_WIDTH = 8;
@@ -39,7 +38,7 @@ export async function claudeSessionFile(pid, { env, home, platform }) {
 async function claudeConversation(pid, dependencies) {
   const { platform } = dependencies;
   const session = await claudeSessionFile(pid, dependencies);
-  if (!UUID.test(session?.sessionId ?? '')) throw new Refusal('cannot tell who is calling: Claude Code publishes no session for its process');
+  if (!CONVERSATION_ID.test(session?.sessionId ?? '')) throw new Refusal('cannot tell who is calling: Claude Code publishes no session for its process');
   return { conversation: session.sessionId, cwd: isAbsolutePath(session.cwd, platform) ? session.cwd : null };
 }
 
@@ -53,7 +52,7 @@ function turnMetadata(meta) {
 export function codexConversation(meta, { platform = process.platform } = {}) {
   const turn = turnMetadata(meta);
   const thread = meta?.threadId;
-  if (!UUID.test(thread ?? '') || (turn.thread_id && turn.thread_id !== thread)) throw new Refusal('cannot tell who is calling: Codex sent no conversation id');
+  if (!CONVERSATION_ID.test(thread ?? '') || (turn.thread_id && turn.thread_id !== thread)) throw new Refusal('cannot tell who is calling: Codex sent no conversation id');
   if ((meta.sessionId && meta.sessionId !== thread) || turn.thread_source === 'subagent' || turn.parent_thread_id || turn.subagent_kind) {
     throw new Refusal('a subagent cannot use these tools');
   }
@@ -70,7 +69,7 @@ export function codexConversation(meta, { platform = process.platform } = {}) {
 export async function identifyHost(meta, dependencies) {
   const table = await dependencies.processTable();
   const above = ancestry(table, dependencies.selfPid);
-  const index = above.findIndex(entry => AGENTS.includes(entry.name));
+  const index = above.findIndex(entry => HOSTS.includes(entry.name));
   if (index < 0) throw new Refusal('cannot tell who is calling: no Claude Code or Codex process is above this server');
   const chain = above.slice(index);
   const host = chain[0].name;
@@ -113,7 +112,7 @@ function assertNotNested(table, from, childPid, platform) {
   const end = chain.findIndex(entry => entry.pid === childPid);
   if (end < 0) throw new Refusal('the calling process does not run under the pane that would be its own');
   const shims = new Set(shimAncestors(chain, platform).map(entry => entry.pid));
-  if (chain.slice(1, end + 1).some(entry => AGENTS.includes(entry.name) && !shims.has(entry.pid))) {
+  if (chain.slice(1, end + 1).some(entry => HOSTS.includes(entry.name) && !shims.has(entry.pid))) {
     throw new Refusal('this agent runs below another agent session, which these tools refuse');
   }
 }

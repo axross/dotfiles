@@ -1,4 +1,4 @@
-// every branch on the operating system lives here.
+// paths, processes and programs, as each operating system has them.
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';

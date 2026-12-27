@@ -6,6 +6,8 @@ const GIT_MS = 60_000;
 // a checkout writes every file of a repository, which takes minutes for a large one, and one that is stopped
 // halfway has to start over.
 export const CHECKOUT_MS = 30 * 60_000;
+// a fetch waits for the remote, so it gets longer than a command that stays on this machine.
+export const FETCH_MS = 90_000;
 const HOOK_EVENTS = [
   'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
   'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive',

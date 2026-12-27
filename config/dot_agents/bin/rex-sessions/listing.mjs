@@ -4,6 +4,7 @@ import { isCaller } from './identity.mjs';
 import { prove } from './messaging.mjs';
 import { isLookedAfter, otherSessions, relatedPanes } from './others.mjs';
 import { hasExited } from './rex.mjs';
+import { placeFields } from './workspace.mjs';
 
 // the state of a launch that was not accepted.
 function stateOf(record) {
@@ -66,9 +67,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
     agent: record.choice ? `${record.choice.host} ${record.choice.model}` : undefined,
     session: record.pane ? redact(paneOf(record.pane.block)?.sessionLabel ?? record.pane.session_name) : undefined,
     pane: record.pane?.block,
-    worktree: record.place?.type === 'worktree' ? record.place.path : undefined,
-    branch: record.place?.branch,
-    directory: record.place?.type === 'directory' ? record.place.path : undefined,
+    ...placeFields(record.place),
   })));
 
   // messages from sessions that are neither: they have no line of their own.

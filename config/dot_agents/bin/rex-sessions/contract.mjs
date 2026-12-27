@@ -1,4 +1,9 @@
-// what the server and the Claude Code mod agree on. chezmoi gives the mod a copy of this file, so it imports nothing.
+// what the server and the Claude Code mod agree on, and the limits and forms that several modules of the server
+// share. chezmoi gives the mod a copy of this file, so it imports nothing.
+export const HOSTS = ['claude', 'codex'];
+export const LAUNCH_ID = /^launch-[0-9a-f]{16}$/;
+// the longest text of a message.
+export const TEXT_LIMIT = 8000;
 export const NOTICE_MARKER = '[rex-sessions message';
 export const MESSAGE_ID = /^msg-[0-9a-f]{16}$/;
 export const CONVERSATION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
