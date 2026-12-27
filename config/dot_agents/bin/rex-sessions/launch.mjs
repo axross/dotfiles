@@ -24,13 +24,20 @@ export function hostArguments({ host, model, effort }) {
   return host === 'codex' ? ['-m', model, '-c', `model_reasoning_effort=${effort}`] : ['--model', model, '--effort', effort];
 }
 
-const RELAXING = /^(--dangerously|--permission-mode|--allow-dangerously|--sandbox|--ask-for-approval|--full-auto|--yolo|--add-dir|-s$|-a$)|^(approval_policy|sandbox_mode|sandbox_workspace_write|default_permissions|permissions)\b/;
+// options that relax them, a short one also with its value attached, and the settings that do.
+const RELAXING_OPTION = /^(--dangerously|--permission-mode|--allow-dangerously|--sandbox|--ask-for-approval|--full-auto|--yolo|--add-dir|-[sa])/;
+const RELAXING_KEY = /^(approval_policy|sandbox_mode|sandbox_workspace_write|default_permissions|permissions)(\.|$)/;
+
+// the setting that an argument names, on its own or behind `--config=` or `-c`, without the quotes and spaces
+// that a key may be written with.
+const settingOf = argument => argument.replace(/^(--config=|-c=?)/, '').split('=')[0].replace(/["'\s]/g, '');
+const isRelaxing = argument => RELAXING_OPTION.test(argument) || RELAXING_KEY.test(settingOf(argument));
 
 // arguments for live tests, given at registration. none may relax approvals or the sandbox.
 export function checkTestArguments(value) {
   const result = {};
   for (const [host, args] of Object.entries(value ?? {})) {
-    if (!['claude', 'codex'].includes(host) || !Array.isArray(args) || args.some(arg => typeof arg !== 'string' || RELAXING.test(arg))) {
+    if (!['claude', 'codex'].includes(host) || !Array.isArray(args) || args.some(arg => typeof arg !== 'string' || isRelaxing(arg))) {
       throw new Error('the test launch arguments are not accepted');
     }
     result[host] = args;

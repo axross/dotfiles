@@ -178,9 +178,15 @@ test('test launch arguments cannot relax approvals or the sandbox', () => {
     ['--dangerously-skip-permissions'], ['--permission-mode', 'bypassPermissions'], ['--sandbox', 'danger-full-access'], ['-s', 'x'],
     ['--ask-for-approval', 'never'], ['-a', 'never'], ['--full-auto'], ['--yolo'], ['--add-dir', '/'], ['-c', 'approval_policy=never'],
     ['-c', 'sandbox_mode="danger-full-access"'], ['--dangerously-bypass-approvals-and-sandbox'],
+    ['--config=approval_policy="never"'], ['--config=sandbox_mode=danger-full-access'], ['-capproval_policy=never'],
+    ['-c=sandbox_mode=danger-full-access'], ['-sdanger-full-access'], ['-anever'], ['--sandbox=danger-full-access'],
+    ['-c', '"approval_policy"="never"'], ['-c', " 'sandbox_mode' = 'danger-full-access'"],
+    ['-c', 'sandbox_workspace_write . network_access=true'], ['--config', '"permissions".workspace={}'],
   ]) assert.throws(() => checkTestArguments({ codex: args }), JSON.stringify(args));
   assert.throws(() => checkTestArguments({ other: [] }));
-  assert.deepEqual(checkTestArguments({ claude: ['--plugin-dir', '/tmp/mod'] }), { claude: ['--plugin-dir', '/tmp/mod'] });
+  for (const args of [['--plugin-dir', '/tmp/mod'], ['--settings-note=sandbox'], ['-c', 'tui.theme="permissions"'], ['--config=model_verbosity=low']]) {
+    assert.deepEqual(checkTestArguments({ claude: args }), { claude: args });
+  }
 });
 
 test('the registration\'s test arguments are added to the host they name', { skip }, async t => {
