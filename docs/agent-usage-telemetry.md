@@ -716,6 +716,14 @@ pull requests that are counted at most about 65 more, if every new one is. The
 that reaches it logs `out of time` and sends nothing, and after 14 days without
 a pass the records age out.
 
+The first four passes under `launchd`, on 2026-12-26 and 2026-12-27, took 249,
+409, 155 and 157 seconds for 281 to 285 issue records. Why the second took
+longer is not known. The estimate above starts from the pass of 185 seconds. From
+409 seconds, the same growth would reach the limit after about four months at
+the earliest.
+[Issue #201](https://github.com/axross/dotfiles/issues/201) tracks keeping a
+pass below the limit.
+
 #### Coverage and retention
 
 Each pass sends every issue in scope again with its current values, so an issue
@@ -999,8 +1007,9 @@ those under [Cost by repository and phase](#cost-by-repository-and-phase) and
 
 ### Work of each issue
 
-These queries have not run against real records. A figure comes from one pass,
-the newest whole one, so that sending the records again changes no total.
+These queries ran in Grafana Cloud with real records on 2026-12-27. A figure
+comes from one pass, the newest whole one, so that sending the records again
+changes no total.
 
 The passes, with `issue_records` as the value:
 
@@ -1029,10 +1038,16 @@ and `=` matches no `NULL`, so a join on the labels with `=` drops rows: stack
 the two results of each part with `UNION ALL` and `GROUP BY` the labels, or
 join them with `<=>`. By default, Grafana refuses a SQL expression whose inputs
 hold more than 100,000 cells, which are rows times columns over every query
-that it reads, or whose text is longer than 10,000 characters, and stops one
-that runs longer than 10 seconds. So a panel keeps in `keep` and `by` only the
-labels that it needs. Neither way of combining has been run, nor has a panel
-been tried against these limits.
+that it reads, or whose text is longer than 10,000 bytes, and stops one that
+runs longer than 10 seconds. So a panel keeps in `keep` and `by` only the labels
+that it needs. The message for a long text says "characters", but on 2026-12-27
+Grafana counted bytes, of which a Japanese character has three.
+
+On 2026-12-27, both ways of combining the ten parts of the issue records gave
+the same issue counts and the same sums of commits and review rounds, with six
+labels besides `pass_at`, in about two seconds each.
+[The dashboard's tab](#how-the-tab-reads-the-records) also uses `UNION ALL`, but
+on labels that it has joined into one.
 
 Then:
 
@@ -1071,6 +1086,40 @@ with all 31 labels of an issue, about 1,500 series fit, and with 10, about
 asks for fewer labels or for one repository. Ten parts reach [Loki's series
 limit](#limits) at about 5,000 issues with unchanged values; split by the last
 two digits, in 100 parts, before a pass sends 3,000 issue records.
+
+#### How the tab reads the records
+
+The **Complexity Analysis** tab of the Agent usage dashboard compares completed
+issues by their first Complexity. Its definition is kept in Grafana, not in this
+repository.
+
+To use fewer cells, `label_format` joins the values that a panel needs into one
+label, with `|` between them, and the SQL splits them again. A missing value is
+then an empty string and not `NULL`, so after `UNION ALL` it is enough to
+`GROUP BY` that label. A part without records would make the SQL fail, so the
+query of each part also returns one placeholder row, which the SQL drops.
+
+The tab splits its queries less than the sections above advise: the issues into
+five parts, the excluded pull requests into two, the sessions of Claude Code into
+two and those of Codex not at all, and the reviewer runs of Claude Code into four
+and those of Codex not at all. Choosing one repository in the tab does not reduce
+the series, because the SQL applies that filter after Loki has returned them all.
+On 2026-12-27:
+
+| What | Largest in the tab | Limit |
+| --- | --- | --- |
+| Series that a query counts, by session and thread, for reviewer runs | 213 | 500 |
+| Series of a query by session | 124 | 500 |
+| Series of a query by issue | 63 | 500 |
+| SQL text of one panel | 9,856 bytes | 10,000 bytes |
+
+The series by session and thread grow with the use of the last 14 days. With
+unchanged values, those by issue reach the limit at about 2,500 issue records,
+against 285 on that day. Split a query further before it comes close. Each part
+lengthens the SQL, so shorten that of the per-issue panel first.
+
+A panel with tokens, cost or reviewer runs takes about 10 to 18 seconds in all,
+with Loki's queries. None has reached the 10-second limit of the SQL expression.
 
 ### Repository, subagent type and session
 
@@ -1507,6 +1556,17 @@ says.
 - The guide's queries, except those under [Work of each issue](#work-of-each-issue),
   ran against real records at their stated starting ranges and fixed lookbacks. Independent calculations matched the attribution buckets
   and totals. See the [query verification record](https://github.com/axross/dotfiles/issues/112#issuecomment-8022711398).
+- The work pass ran under `launchd` on 2026-12-26, and its records arrived in
+  Grafana Cloud. In the **Complexity Analysis** tab, the counts and the medians
+  of commits, elapsed time, review rounds and findings matched those computed
+  separately from the output of a read-only pass against GitHub. A second pass
+  changed no completed issue and no excluded pull request, and while it was
+  sending, the tab's queries still used the first. See the
+  [check of the tab](https://github.com/axross/dotfiles/issues/182#issuecomment-8090743802).
+- The queries under [Work of each issue](#work-of-each-issue) ran against real
+  records on 2026-12-27, and both ways of combining the ten parts of the issue
+  records gave the counts of the tab. See the
+  [check of the queries](https://github.com/axross/dotfiles/issues/182#issuecomment-8107933183).
 - The CI review sent the records of a real round on 2026-12-24, and the
   maintainer found CI records of this repository in Grafana Cloud. See the
   [CI record](https://github.com/axross/dotfiles/issues/153#issuecomment-8048114505).
@@ -1528,8 +1588,6 @@ says.
   after an error.
 - Monthly log volume, interactive use and the desktop apps.
 - The records of a CI review round that used subagents, in Grafana Cloud.
-- The work records in Grafana Cloud, the work pass under `launchd` and the
-  queries under [Work of each issue](#work-of-each-issue).
 
 ## Remove it
 
