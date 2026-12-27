@@ -3,7 +3,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
-import { Refusal, redact } from './errors.mjs';
+import { Refusal, errorReason } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
 import { DAY_MS, HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
@@ -121,7 +121,8 @@ async function allowed(context, target, text, isOverLimit) {
 
 const DECLINED = { status: 'needs_human', reason: 'the human did not allow this message, or could not be asked; nothing was sent' };
 
-// proves the recipient, asks the human where the plan says so, and counts the notice under the pair's lock.
+// proves the recipient, asks the human for an unrelated one or past the hourly limit, and counts the notice under the
+// pair's lock.
 // `count` writes down the notice inside that lock. returns an answer that ends the send, or the live conversation.
 async function admit(context, target, text, count) {
   const pair = pairOf(target.from, target.to);
@@ -222,13 +223,16 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   return pending;
 }
 
+// an error quoted inside a longer reason gets less room.
+const CAUSE_CHARACTERS = 200;
+
 // once a message is stored, an error leaves open whether its notice arrived, and the sender needs the id to
 // send it again.
 async function unknownOnError(id, isStored, send) {
   try { return await send(); }
   catch (error) {
     if (!isStored()) throw error;
-    return { status: 'unknown', message_id: id, reason: `the send was interrupted (${redact(error.message).slice(0, 200)}); the message stays readable, and resending it cannot duplicate it` };
+    return { status: 'unknown', message_id: id, reason: `the send was interrupted (${errorReason(error, CAUSE_CHARACTERS)}); the message stays readable, and resending it cannot duplicate it` };
   }
 }
 

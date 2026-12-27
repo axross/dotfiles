@@ -21,26 +21,26 @@ const isUsable = (host, model, effort) => Boolean(model && effort && MODELS[host
 // returns {status: 'selected', choice}, {status: 'ask', offered, lines}, {status: 'unavailable', lines} or
 // {status: 'unsupported', reason}.
 export async function chooseModel({ agent, exclude }, options) {
-  const named = agent.mode === 'named';
+  const isNamed = agent.mode === 'named';
   // any tier will do for a named host: only the High tier chooses differently, and never for a pinned host.
-  const selection = named ? { tier: 'moderate', host: agent.host } : { tier: agent.complexity, exclude };
+  const selection = isNamed ? { tier: 'moderate', host: agent.host } : { tier: agent.complexity, exclude };
   // codex says which efforts each model takes. no source says it for claude, so its efforts are checked per host
   // only: one that the named model does not take is not refused here.
   let listed = [];
-  const probes = named && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
-  const result = await evaluateSelection(selection, probes, named ? { models: { [agent.host]: agent.model } } : {});
+  const probes = isNamed && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
+  const result = await evaluateSelection(selection, probes, isNamed ? { models: { [agent.host]: agent.model } } : {});
   const efforts = listed.find(entry => entry?.model === agent.model)?.supportedReasoningEfforts?.map(entry => entry?.reasoningEffort);
   if (efforts?.length && !efforts.includes(agent.effort)) {
     return { status: 'unsupported', reason: `${agent.model} does not support the effort ${agent.effort}; it takes ${efforts.join(', ')}` };
   }
-  const launch = host => named
+  const launch = host => isNamed
     ? { host, model: agent.model, effort: agent.effort }
     : { host, model: result.models[host], effort: result.efforts[host] };
   const lines = result.considered.map(describe);
   if (result.status === 'selected') {
     const choice = launch(result.selected.provider);
     if (!isUsable(choice.host, choice.model, choice.effort)) return { status: 'unavailable', lines: ['the tier table row cannot be read'] };
-    return { status: 'selected', choice: { ...choice, reason: named ? 'named by the human' : result.reason }, lines };
+    return { status: 'selected', choice: { ...choice, reason: isNamed ? 'named by the human' : result.reason }, lines };
   }
   const offered = result.considered
     .filter(candidate => candidate.status !== 'unavailable')

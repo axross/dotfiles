@@ -14,3 +14,8 @@ export function redact(text) {
     .replace(CONVERSATION_IDS, '[id]')
     .replace(EMAILS, '[redacted]');
 }
+
+const REASON_CHARACTERS = 300;
+
+// the text of an unexpected error, as short as an answer carries it.
+export const errorReason = (error, length = REASON_CHARACTERS) => redact(error.message).slice(0, length);

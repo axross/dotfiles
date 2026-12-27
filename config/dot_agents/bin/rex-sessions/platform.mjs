@@ -3,16 +3,16 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
 import { basename, posix, win32 } from 'node:path';
+import { isAbsolutePath as isAgentQuotaAbsolutePath } from '../agent-quota.mjs';
 
 const PROBE_MS = 15_000;
 const PROCESS_LIST_BYTES = 16 * 1024 * 1024;
 
 export const pathFor = platform => platform === 'win32' ? win32 : posix;
 
+// agent-quota's rule, and no NUL, which no path holds.
 export function isAbsolutePath(value, platform = process.platform) {
-  return typeof value === 'string' && !value.includes('\0') && (platform === 'win32'
-    ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(value)
-    : posix.isAbsolute(value));
+  return isAgentQuotaAbsolutePath(value, platform) && !value.includes('\0');
 }
 
 // taken from the home directory alone, so that no environment variable can move the records.

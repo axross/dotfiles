@@ -1,6 +1,6 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
 import { HOSTS } from './contract.mjs';
-import { Refusal, redact } from './errors.mjs';
+import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
 import { COLUMNS, oneLine, pathQuestion } from './questions.mjs';
@@ -201,8 +201,8 @@ export function createLauncher(context) {
       }
       await store.update(record.launch_id, current => { current.approvals.directory = true; });
     } else if (record.repository !== record.own_repository && !record.approvals.repository) {
-      const approved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
-      if (!approved && !await confirm(repositoryQuestion(record.label, record.repository))) {
+      const isApproved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
+      if (!isApproved && !await confirm(repositoryQuestion(record.label, record.repository))) {
         return needsHuman(record, 'the human has to allow a session in another repository');
       }
       await store.update(record.launch_id, current => { current.approvals.repository = true; });
@@ -376,7 +376,7 @@ export function createLauncher(context) {
   }
 
   // true when rex shows that the program of the pane ended and the pane stayed.
-  async function programEnded({ pane }) {
+  async function isProgramEnded({ pane }) {
     try { return hasExited(await rex.processOf(pane.session, pane.block)); }
     catch { return false; }
   }
@@ -402,7 +402,7 @@ export function createLauncher(context) {
     };
     for (;;) {
       // asked before the screen is read, so that the screen of an ended program holds all that it printed.
-      const isOver = await programEnded(record);
+      const isOver = await isProgramEnded(record);
       const screen = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
@@ -523,7 +523,7 @@ export function createLauncher(context) {
         }
       } catch (error) {
         // whatever it was, the caller needs the launch id: the stage stays, so continuing the launch tries it again.
-        const reason = error instanceof Refusal ? error.message : redact(error.message).slice(0, 300);
+        const reason = error instanceof Refusal ? error.message : errorReason(error);
         const updated = await store.update(id, current => { current.error = reason; }).catch(() => record);
         return answer(updated, 'failed', { reason });
       }

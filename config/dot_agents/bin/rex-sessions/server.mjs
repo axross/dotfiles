@@ -1,7 +1,7 @@
 // one server per calling session. copies share only the private state directory.
 import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
-import { Refusal, redact } from './errors.mjs';
+import { Refusal, errorReason } from './errors.mjs';
 import { createGit } from './git.mjs';
 import { identifyHost, isCaller, provePane } from './identity.mjs';
 import { createLauncher } from './launch.mjs';
@@ -94,7 +94,7 @@ export function createServer(options) {
     try { return text(await dispatch(name, args, meta, signal)); }
     catch (error) {
       if (error instanceof Refusal) return text({ status: 'refused', reason: error.message }, true);
-      return text({ status: 'error', reason: redact(error.message).slice(0, 300) }, true);
+      return text({ status: 'error', reason: errorReason(error) }, true);
     }
   }
 
