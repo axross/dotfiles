@@ -310,7 +310,7 @@ async function removeAsChosen(context, record, role, look, removes, approved, li
   }
   if (removes.branch && !signal?.aborted) {
     await update(context, id, current => { Object.assign(current.release, { acted: true, removing: 'branch' }); });
-    if (await deleteBranch(git, place, look.state.tip, platform)) {
+    if (await deleteBranch(git, place, removes.tip, platform)) {
       await update(context, id, current => { current.place.made.branch = false; });
       lists.removed.push(item(`the branch ${place.branch}`, 'the launch created it'));
     } else lists.kept.push(item(`the branch ${place.branch}`, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
@@ -534,7 +534,8 @@ async function releaseLaunch(context, id, action) {
         const isMore = now.some(entry => !approved?.keys.has(entry.key)) || (final.branch && last.state?.tip !== look.state?.tip);
         // more to lose than before: everything stays, and the human is asked about what is there now.
         if (isMore) continue;
-        await remove(context, record, role, last, final, approved, lists);
+        // the branch is deleted only at the tip that was judged, not at one that it has moved to since.
+        await remove(context, record, role, last, { ...final, tip: look.state?.tip }, approved, lists);
       }
     }
     record = await removeRest(context, await store.read(id));

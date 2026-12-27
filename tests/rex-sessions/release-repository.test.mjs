@@ -102,6 +102,26 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     });
   }
 
+  test('a submodule commit that is staged and not committed is a loss', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    const sub = addSubmodule(made);
+    made.world.git(sub, 'commit', '--quiet', '--allow-empty', '-m', 'more');
+    made.world.git(made.folder, 'add', 'sub');
+    const parent = made.connectParent();
+    assert.equal((await release(parent)).status, 'needs_human');
+    assert.match(parent.questions[0].message, /file: sub\n/);
+  });
+
+  test('files where a submodule belongs but none is checked out are named, not silently removed', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    const sub = addSubmodule(made);
+    made.world.git(made.folder, 'submodule', '--quiet', 'deinit', '-f', 'sub');
+    writeFileSync(join(sub, 'notes.txt'), 'x');
+    const parent = made.connectParent();
+    assert.equal((await release(parent)).status, 'needs_human');
+    assert.match(parent.questions[0].message, /file: sub\/notes\.txt/);
+  });
+
   test('a submodule that git is not run in is a loss that cannot be read, and changes in it are still noticed', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const sub = addSubmodule(made);
