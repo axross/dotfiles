@@ -5,18 +5,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
 import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
-import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
 import { createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { EXACT, HIDDEN, OTHER, note, read, report, resend } from './fixtures/messages.mjs';
 
-const EXACT = 'line one\nline "two"\tand \'three\' cost $HOME `x`\r\nend\n';
-const note = (to, text = EXACT) => ({ message: { type: 'note', to, text } });
-const report = (outcome = 'done', text = 'Traced it.') => ({ message: { type: 'report', outcome, text } });
-const resend = id => ({ message: { type: 'resend', message_id: id } });
-const read = id => ({ message_id: id });
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const NEXT = '77777777-7777-4777-8777-777777777777';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -230,6 +224,11 @@ test('a text that is too long or holds a control character is refused with the r
   }
   assert.equal(world.messages().length, 0);
   assert.equal((await child.call('send_message', note('parent', '\u{1F600}'.repeat(8000)))).status, 'pending');
+  // what an unrelated session is refused stays as it is between a parent and its child.
+  const marks = `a${HIDDEN.join('b')}c`;
+  const sent = await child.call('send_message', note('parent', marks));
+  assert.equal(sent.status, 'pending', JSON.stringify(sent));
+  assert.equal(world.messages().find(message => message.message_id === sent.message_id).text, marks);
 });
 
 // the notices of the last hour between two sessions, as stored messages.
@@ -268,76 +267,6 @@ test('the question over the limit sends only on a yes', { skip }, async t => {
   assert.match(parent.questions.at(-1).message, /More than 20 messages/);
   reply = YES;
   assert.equal((await parent.call('send_message', note(launchId))).status, 'pending');
-});
-
-// another open session, in a named pane of its own.
-function stranger(world, { host = 'claude', conversation = OTHER, title } = {}) {
-  const session = world.addSession({ host, conversation });
-  world.update(state => {
-    const pane = state.blocks.find(block => block.block_id === session.blockId);
-    pane.label = 'Review';
-    if (title) pane.title.title = `work | ${title}`;
-  });
-  return session;
-}
-
-test('an unrelated session is messaged only after the human saw the recipient and the whole text', { skip }, async t => {
-  const world = await createWorld(t);
-  let reply = { action: 'decline' };
-  const caller = world.addSession();
-  const client = world.connect(caller, { answer: () => reply });
-  const session = stranger(world);
-  const { others } = await client.call('list_sessions', { include_others: true });
-  const [{ to, name }] = others;
-  assert.match(to, /^peer-[0-9a-f]{12}$/);
-  assert.equal(name, 'Main / Work / Review');
-  assert.ok(!JSON.stringify(others).includes(OTHER));
-
-  assert.equal((await client.call('send_message', note(to))).status, 'needs_human');
-  assert.equal(world.messages().length, 0);
-  assert.deepEqual(world.inbox(OTHER), []);
-  const { message: question, requestedSchema } = client.questions[0];
-  assert.match(question, /Claude Code session in Rex session "Main", tab "Work", pane "Review"\?/);
-  assert.ok(question.endsWith(`\n\n${EXACT}`));
-  assert.equal(requestedSchema.properties.choice.default, 'no');
-  assert.equal((await world.connect(caller, { capabilities: {} }).call('send_message', note(to))).status, 'needs_human');
-
-  const long = await client.call('send_message', note(to, 'x'.repeat(UNRELATED_TEXT_LIMIT + 1)));
-  assert.match(long.reason, /over the limit of 1500 for a session that is not your parent or child/);
-  assert.equal(client.questions.length, 1);
-
-  reply = YES;
-  world.takeNotices(OTHER);
-  const sent = await client.call('send_message', note(to));
-  assert.equal(sent.status, 'pending', JSON.stringify(sent));
-  const recipient = world.connect(session);
-  assert.equal((await recipient.call('list_sessions', {})).unread_from_others, 1);
-  // a resend asks again.
-  reply = { action: 'cancel' };
-  assert.equal((await client.call('send_message', resend(sent.message_id))).status, 'needs_human');
-  assert.equal(client.questions.length, 3);
-  const received = await recipient.call('read_message', read(sent.message_id));
-  assert.deepEqual([received.from, received.text], ['other', EXACT]);
-  assert.equal((await client.call('send_message', note('peer-000000000000'))).status, 'not_delivered');
-});
-
-test('a Codex session whose title cuts its id is reachable only when a launch record names it', { skip }, async t => {
-  const world = await createWorld(t);
-  const cut = conversation => `${conversation.slice(0, 29)}...`;
-  const owner = world.addSession({ conversation: '99999999-9999-4999-8999-999999999999' });
-  const started = await world.startAndAccept(world.connect(owner, { waitMs: 20_000 }), newRequest({ agent: named('codex') }));
-  world.update(state => {
-    const pane = state.blocks.find(block => block.block_id === started.pane.block_id);
-    pane.title.title = `work | ${cut(started.session.conversation)}`;
-  });
-  stranger(world, { host: 'codex', title: cut(OTHER) });
-  const client = world.connect(world.addSession(), { answer: () => YES });
-  const { others } = await client.call('list_sessions', { include_others: true });
-  const codex = others.filter(other => other.host === 'codex');
-  assert.deepEqual(codex.map(other => Boolean(other.to)).sort(), [false, true]);
-  const sent = await client.call('send_message', note(codex.find(other => other.to).to));
-  assert.equal(sent.status, 'pending', JSON.stringify(sent));
-  assert.equal(world.read().queued[0].thread, started.session.conversation);
 });
 
 test('a text past its age cannot be read, and the next server run removes it', { skip }, async t => {

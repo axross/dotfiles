@@ -1,0 +1,157 @@
+// sessions that are neither parent nor child: how one is found, and what the human sees before a message goes to it.
+import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
+import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { EXACT, HIDDEN, OTHER, note, read, resend } from './fixtures/messages.mjs';
+
+const cut = conversation => `${conversation.slice(0, 29)}...`;
+// an id as Codex makes them: a UUIDv7, whose first 48 bits are the start time.
+const codexId = (at, end = '0123456789ab') => {
+  const time = at.toString(16).padStart(12, '0');
+  return `${time.slice(0, 8)}-${time.slice(8)}-7abc-8def-${end}`;
+};
+
+// another open session, in a named pane of its own.
+function stranger(world, { host = 'claude', conversation = OTHER, title, label = 'Review' } = {}) {
+  const session = world.addSession({ host, conversation });
+  world.update(state => {
+    const pane = state.blocks.find(block => block.block_id === session.blockId);
+    pane.label = label;
+    if (title) pane.title.title = `work | ${title}`;
+  });
+  return session;
+}
+
+// a history file as Codex names it, in the folder of a day of June 2026. nobody may open it.
+function history(world, day, conversation) {
+  const folder = join(world.home, '.codex', 'sessions', '2026', '06', String(day).padStart(2, '0'));
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `rollout-2026-06-${String(day).padStart(2, '0')}T01-02-03-${conversation}.jsonl`);
+  writeFileSync(file, 'not to be read', { mode: 0o000 });
+  return { folder, file };
+}
+
+test('an unrelated session is messaged only after the human saw the recipient and the whole text', { skip }, async t => {
+  const world = await createWorld(t);
+  let reply = { action: 'decline' };
+  const caller = world.addSession();
+  const client = world.connect(caller, { answer: () => reply });
+  const session = stranger(world);
+  const { others } = await client.call('list_sessions', { include_others: true });
+  const [{ to, name }] = others;
+  assert.match(to, /^peer-[0-9a-f]{12}$/);
+  assert.equal(name, 'Main / Work / Review');
+  assert.ok(!JSON.stringify(others).includes(OTHER));
+
+  assert.equal((await client.call('send_message', note(to))).status, 'needs_human');
+  assert.equal(world.messages().length, 0);
+  assert.deepEqual(world.inbox(OTHER), []);
+  const { message: question, requestedSchema } = client.questions[0];
+  assert.match(question, /Claude Code session in Rex session "Main", tab "Work", pane "Review"\?/);
+  assert.ok(question.endsWith(`\n\n${EXACT}`));
+  assert.equal(requestedSchema.properties.choice.default, 'no');
+  assert.equal((await world.connect(caller, { capabilities: {} }).call('send_message', note(to))).status, 'needs_human');
+
+  const long = await client.call('send_message', note(to, 'x'.repeat(UNRELATED_TEXT_LIMIT + 1)));
+  assert.match(long.reason, /over the limit of 1500 for a session that is not your parent or child/);
+  assert.equal(client.questions.length, 1);
+
+  reply = YES;
+  world.takeNotices(OTHER);
+  const sent = await client.call('send_message', note(to));
+  assert.equal(sent.status, 'pending', JSON.stringify(sent));
+  const recipient = world.connect(session);
+  assert.equal((await recipient.call('list_sessions', {})).unread_from_others, 1);
+  // a resend asks again.
+  reply = { action: 'cancel' };
+  assert.equal((await client.call('send_message', resend(sent.message_id))).status, 'needs_human');
+  assert.equal(client.questions.length, 3);
+  const received = await recipient.call('read_message', read(sent.message_id));
+  assert.deepEqual([received.from, received.text], ['other', EXACT]);
+  assert.equal((await client.call('send_message', note('peer-000000000000'))).status, 'not_delivered');
+});
+
+test('nothing that reorders or hides text reaches the question to the human', { skip }, async t => {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession(), { answer: () => YES });
+  stranger(world, { label: 'Re\u202eview\u200b\u{e0041}' });
+  world.takeNotices(OTHER);
+  const [{ to, name }] = (await client.call('list_sessions', { include_others: true })).others;
+  assert.equal(name, 'Main / Work / Re view  ');
+  for (const character of HIDDEN) {
+    const answer = await client.call('send_message', note(to, `a${character}b`));
+    assert.match(answer.reason, /reorders or hides text/, character.codePointAt(0).toString(16));
+  }
+  assert.equal(client.questions.length, 0);
+  assert.equal(world.messages().length, 0);
+  // the joiners that emoji and some scripts need stay.
+  const joined = '\u{1F469}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e';
+  assert.equal((await client.call('send_message', note(to, joined))).status, 'pending');
+  const [{ message: question }] = client.questions;
+  assert.ok(question.endsWith(`\n\n${joined}`));
+  assert.ok(![...question].some(character => HIDDEN.includes(character)));
+  assert.match(question, /pane "Re view {2}"/);
+});
+
+test('a Codex session whose title cuts its id is completed from the names of its history files', { skip }, async t => {
+  const world = await createWorld(t);
+  // a minute before midnight, local time: the file may lie in the next day's folder.
+  const at = new Date(2026, 5, 10, 23, 59).getTime();
+  const id = codexId(at);
+  const session = stranger(world, { host: 'codex', conversation: id, title: cut(id) });
+  const client = world.connect(world.addSession(), { answer: () => YES });
+  const reference = async () => (await client.call('list_sessions', { include_others: true })).others[0].to;
+
+  assert.equal(await reference(), undefined, 'there is no history');
+  history(world, 13, id);
+  assert.equal(await reference(), undefined, 'the file is more than a day away');
+  const next = history(world, 11, id);
+  const to = await reference();
+  assert.match(to, /^peer-[0-9a-f]{12}$/);
+  history(world, 9, id);
+  assert.equal(await reference(), to, 'the same id twice is still one');
+
+  const twin = history(world, 10, codexId(at, '012340000000'));
+  assert.equal(await reference(), undefined, 'two ids match the title');
+  assert.equal((await client.call('send_message', note(to))).status, 'not_delivered');
+  rmSync(twin.file);
+
+  if (process.getuid?.() !== 0) {
+    chmodSync(next.folder, 0o000);
+    try { assert.equal(await reference(), undefined, 'a day folder cannot be listed'); }
+    finally { chmodSync(next.folder, 0o700); }
+  }
+
+  const sent = await client.call('send_message', note(to));
+  assert.equal(sent.status, 'pending', JSON.stringify(sent));
+  assert.equal(world.read().queued[0].thread, id);
+  assert.equal((await world.connect(session).call('read_message', read(sent.message_id))).text, EXACT);
+
+  // the pane shows another conversation by the time of the next send.
+  world.update(state => {
+    state.blocks.find(block => block.block_id === session.blockId).title.title = `work | ${cut(codexId(at + 1000))}`;
+  });
+  assert.equal((await client.call('send_message', note(to))).status, 'not_delivered');
+  assert.equal(world.read().queued.length, 1);
+});
+
+test('a launch record completes a cut id without history, and an id that holds no time stays unnamed', { skip }, async t => {
+  const world = await createWorld(t);
+  const owner = world.addSession({ conversation: '99999999-9999-4999-8999-999999999999' });
+  const started = await world.startAndAccept(world.connect(owner, { waitMs: 20_000 }), newRequest({ agent: named('codex') }));
+  world.update(state => {
+    state.blocks.find(block => block.block_id === started.pane.block_id).title.title = `work | ${cut(started.session.conversation)}`;
+  });
+  stranger(world, { host: 'codex', title: cut(OTHER) });
+  history(world, 10, OTHER);
+  const client = world.connect(world.addSession(), { answer: () => YES });
+  const { others } = await client.call('list_sessions', { include_others: true });
+  const codex = others.filter(other => other.host === 'codex');
+  assert.deepEqual(codex.map(other => Boolean(other.to)).sort(), [false, true]);
+  const sent = await client.call('send_message', note(codex.find(other => other.to).to));
+  assert.equal(sent.status, 'pending', JSON.stringify(sent));
+  assert.equal(world.read().queued[0].thread, started.session.conversation);
+});

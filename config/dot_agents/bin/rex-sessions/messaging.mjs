@@ -7,7 +7,7 @@ import { Refusal } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
 import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
-import { otherSessions } from './others.mjs';
+import { HIDING_CHARACTERS, otherSessions } from './others.mjs';
 import { processName } from './platform.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { atomicWrite, sleep } from './store.mjs';
@@ -193,7 +193,13 @@ export async function sendMessage(context, { message }) {
   const isReport = message.type === 'report';
   const target = isReport ? parentTarget(context, records) : await targetOf(context, message.to, records);
   if (target.failure) return { status: 'not_delivered', reason: target.failure };
-  if (target.relation === 'other') checkText(message.text, UNRELATED_TEXT_LIMIT);
+  if (target.relation === 'other') {
+    // the human judges this text by what the question shows.
+    if (HIDING_CHARACTERS.test(message.text)) {
+      throw new Refusal('the text holds a character that reorders or hides text, which is refused for a session that is not your parent or child');
+    }
+    checkText(message.text, UNRELATED_TEXT_LIMIT);
+  }
   // the outcome and the summary are the parent's to see even when nothing can be delivered.
   if (isReport) {
     await context.store.update(target.launch_id, current => {
