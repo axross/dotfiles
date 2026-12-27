@@ -330,7 +330,10 @@ export function createLauncher(context) {
     let screen = await capture(record);
     if (screen === null) {
       const moved = await locatePane(record).catch(() => null);
-      if (moved) screen = await capture(moved);
+      if (moved) {
+        record = moved;
+        screen = await capture(record);
+      }
     }
     const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
     const lines = [...check?.failure?.lines ?? [], ...check?.notices ?? []];

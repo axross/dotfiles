@@ -58,7 +58,8 @@ test('a moved child is listed where it is, is seen to end there and still gets m
   const sent = await parent.call('send_message', note(answer.launch_id));
   assert.equal(sent.status, 'pending', JSON.stringify(sent));
   assert.equal((await child.call('read_message', read(sent.message_id))).status, 'read');
-  assert.equal((await parent.call('start_session', again)).status, 'started');
+  const continued = await parent.call('start_session', again);
+  assert.deepEqual([continued.status, continued.session.name], ['started', 'Elsewhere']);
   world.exit(pane.block_id);
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'ended');
 });
