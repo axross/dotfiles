@@ -1,10 +1,24 @@
 // MCP over standard input and output: newline-delimited JSON-RPC in both directions.
-import { createInterface } from 'node:readline';
 
 const PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
 const PARSE_ERROR = -32700;
 const UNKNOWN_METHOD = -32601;
 const INTERNAL_ERROR = -32603;
+
+// splits on line feeds alone: readline also splits at U+2028 and U+2029, which JSON leaves raw in a string.
+export function readLines(input, onLine, onEnd = () => {}) {
+  let rest = '';
+  input.setEncoding('utf8');
+  input.on('data', chunk => {
+    const lines = `${rest}${chunk}`.split('\n');
+    rest = lines.pop();
+    for (const line of lines) onLine(line);
+  });
+  input.once('end', () => {
+    if (rest) onLine(rest);
+    onEnd();
+  });
+}
 
 export function createConnection({ input, output, tools, callTool }) {
   const pending = new Map();
@@ -70,16 +84,15 @@ export function createConnection({ input, output, tools, callTool }) {
     } finally { running.delete(id); }
   }
 
-  const lines = createInterface({ input });
-  lines.on('line', line => {
+  const receive = line => {
     if (!line.trim()) return;
     let message;
     try { message = JSON.parse(line); }
     catch { return send({ id: null, error: { code: PARSE_ERROR, message: 'invalid JSON' } }); }
     if (message && typeof message === 'object') handle(message);
-  });
+  };
   // a closed client can answer nothing: every question ends as unanswered and every wait stops.
-  lines.on('close', () => {
+  readLines(input, receive, () => {
     for (const waiting of [...pending.values()]) waiting.reject(new Error('closed'));
     for (const controller of running.values()) controller.abort();
   });

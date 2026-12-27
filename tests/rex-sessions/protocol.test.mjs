@@ -64,6 +64,22 @@ test('a mixed, incomplete or unexpected form is refused', () => {
   assert.notEqual(check(tool('accept_assignment'), { launch_id: 'launch-1' }), null);
 });
 
+test('a line holds what JSON leaves raw in a string, also the line and paragraph separators', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received = [];
+  createConnection({ input, output, tools: [], callTool: async (name, args) => { received.push(args.text); return {}; } });
+  const text = 'a\u2028b\u2029c';
+  const line = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x', arguments: { text } } })}\n`;
+  // split inside the message, and inside a character.
+  const bytes = Buffer.from(line);
+  const cut = bytes.indexOf('\u2028') + 1;
+  input.write(bytes.subarray(0, cut));
+  input.write(bytes.subarray(cut));
+  await new Promise(resolve => output.once('data', resolve));
+  assert.deepEqual(received, [text]);
+});
+
 test('each message form holds its own fields alone', () => {
   const send = message => check(tool('send_message'), { message });
   for (const message of [

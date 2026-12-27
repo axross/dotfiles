@@ -5,6 +5,9 @@ import { Refusal, redact } from './errors.mjs';
 const TERMINAL = 'com.superlogical.terminal';
 const UNKNOWN_BLOCK = 3;
 
+// a pane can stay after its program ended: rex then names no program and keeps how it exited.
+export const hasExited = found => !found?.child && Boolean(found?.last_exit);
+
 export function createRex({ executable, env, cwd, timeout = 20_000 }) {
   const call = args => run(executable, args, { env, cwd, timeout });
   const failure = (args, result) => new Refusal(`rex ${args.slice(0, 2).join(' ')} failed: ${redact(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)}`);

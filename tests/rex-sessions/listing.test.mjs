@@ -7,7 +7,8 @@ const branch = name => ({ type: 'new_branch', branch: name });
 
 test('the listing shows the parent and the children with their state, and others only on request', { skip }, async t => {
   const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const caller = world.addSession();
+  const parent = world.connect(caller, { waitMs: 20_000 });
   const running = await world.startAndAccept(parent, onClaude());
   world.addSession({ conversation: '22222222-2222-4222-8222-222222222222', host: 'codex' });
 
@@ -40,6 +41,13 @@ test('the listing shows the parent and the children with their state, and others
   for (const block of world.read().blocks) assert.ok(!text.includes(block.conversation), 'a conversation id was listed');
   assert.ok(!text.includes(CALLER_CONVERSATION));
 
+  // a program that ended with an error leaves its pane, which runs nothing.
+  const before = world.read();
+  world.exit(caller.blockId);
+  assert.equal((await running.child.call('list_sessions', {})).parent.open, false);
+  world.update(state => Object.assign(state, { blocks: before.blocks, processes: before.processes }));
+  world.exit(running.pane.block_id);
+  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'ended');
   world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== running.pane.block_id); });
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'ended');
 });

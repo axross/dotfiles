@@ -9,7 +9,7 @@ import { digest } from './store.mjs';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
 // characters that reorder or hide text where a human reads it. U+200C and U+200D stay: emoji and some scripts
 // need them.
-export const HIDING_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\u{e0000}-\u{e007f}]/u;
+export const HIDING_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u206f\ufeff\u{e0000}-\u{e007f}]/u;
 const UNSHOWABLE = new RegExp(`${CONTROL_CHARACTERS.source}|${HIDING_CHARACTERS.source}`, 'gu');
 const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 const HISTORY_FILE = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;

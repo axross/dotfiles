@@ -1,6 +1,7 @@
 // a stand-in for the rex command line over a world kept in one JSON file.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { endProgram } from './world-exit.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 const [file, ...args] = process.argv.slice(2);
@@ -47,6 +48,8 @@ function createPane(sessionId, windowId, directory, label, argv, environment) {
     writeFileSync(join(presence, conversation), '');
   }
   if (world.behaviour.change) writeFileSync(join(directory, 'changed.txt'), 'work');
+  const code = world.behaviour.exits?.[host];
+  if (code !== undefined) endProgram(world, world.blocks.at(-1), code);
   return id;
 }
 
@@ -86,7 +89,9 @@ if (command === 'block ls') {
 if (command === 'block call') {
   const entry = found(option('-b'));
   if (entry.unreadable) end(1);
-  end(0, args.at(-1) === 'process' ? { child: entry.child, foreground: entry.foreground, ancestors: [] } : entry.title);
+  end(0, args.at(-1) === 'process'
+    ? { child: entry.child, foreground: entry.foreground, ancestors: [], last_exit: entry.last_exit }
+    : entry.title);
 }
 if (command === 'block inspect') {
   const entry = found(args[4]);

@@ -2,9 +2,10 @@
 import { redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { otherSessions } from './others.mjs';
+import { hasExited } from './rex.mjs';
 
-function stateOf(record, blocks) {
-  if (record.stage === 'accepted') return blocks.has(record.pane.block) ? 'running' : 'ended';
+// the state of a launch that was not accepted.
+function stateOf(record) {
   if (record.stage === 'failed' || record.error) return 'failed';
   if (record.question || record.stage === 'ready') return 'needs_human';
   if (record.stage === 'launched' || record.stage === 'pane_unknown') return 'unconfirmed';
@@ -24,23 +25,28 @@ export async function listSessions(context, { include_others: includeOthers = fa
   const messages = await context.messages.list();
   const blocks = await rex.blockIds();
   const own = records.find(record => isCaller(record.child, caller));
+  // a pane that is gone, or that stayed after its program ended, runs nothing.
+  const isRunning = async (session, block) => blocks.has(block) && !hasExited(await rex.processOf(session, block).catch(() => null));
   const sessionName = id => redact(caller.panes.find(pane => pane.sessionId === id)?.sessionLabel ?? '');
 
   const parent = own?.kind === 'child' ? {
     host: own.parent.host,
     launch_id: own.launch_id,
-    open: blocks.has(own.parent.block),
+    open: await isRunning(own.parent.session, own.parent.block),
     session: sessionName(own.parent.session) || undefined,
     pane: own.parent.block,
     ...mailOf(messages, caller, own.launch_id),
   } : undefined;
 
   // an independent launch is its starter's duty only until it was accepted.
-  const children = records.filter(record => isCaller(record.parent, caller) && (record.kind === 'child' || !record.child)).map(record => ({
+  const mine = records.filter(record => isCaller(record.parent, caller) && (record.kind === 'child' || !record.child));
+  const stateNow = async record => record.stage !== 'accepted' ? stateOf(record)
+    : await isRunning(record.pane.session, record.pane.block) ? 'running' : 'ended';
+  const children = await Promise.all(mine.map(async record => ({
     launch_id: record.launch_id,
     name: redact(record.label),
     kind: record.kind,
-    state: stateOf(record, blocks),
+    state: await stateNow(record),
     outcome: record.outcome ?? undefined,
     // the child's own words, as data.
     summary: record.summary,
@@ -52,7 +58,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
     worktree: record.place?.type === 'worktree' ? record.place.path : undefined,
     branch: record.place?.branch,
     directory: record.place?.type === 'directory' ? record.place.path : undefined,
-  }));
+  })));
 
   // messages from sessions that are neither: they have no line of their own.
   const unreadFromOthers = messages.filter(message => !message.launch_id && !message.read_at && !message.gone && isCaller(message.to, caller)).length;

@@ -5,12 +5,13 @@ import { existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, u
 import { chmod, mkdtemp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../../../config/dot_agents/bin/rex-sessions/server.mjs';
 import { lockWorld } from './world-lock.mjs';
 import { processTableOf } from './world-table.mjs';
+import { readLines } from '../../../config/dot_agents/bin/rex-sessions/protocol.mjs';
+import { endProgram } from './world-exit.mjs';
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(fixtures, '..', '..', '..');
@@ -189,7 +190,7 @@ export async function createWorld(t, { quota = {} } = {}) {
     const questions = [];
     let id = 0;
     const send = message => input.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-    createInterface({ input: output }).on('line', async line => {
+    readLines(output, async line => {
       const message = JSON.parse(line);
       if (message.method === 'elicitation/create') {
         questions.push(message.params);
@@ -268,10 +269,15 @@ export async function createWorld(t, { quota = {} } = {}) {
     return taken;
   }
 
-  // the program of a session ends: its pane and processes are gone.
+  // the program of a pane exits. as rex does after an error, the block stays and names no program.
+  function exit(blockId, code = 1) {
+    update(value => endProgram(value, value.blocks.find(block => block.block_id === blockId), code));
+  }
+
+  // the program of a session ends with an error.
   function close(session) {
     update(value => {
-      value.blocks = value.blocks.filter(block => block.block_id !== session.blockId);
+      endProgram(value, value.blocks.find(block => block.block_id === session.blockId), 1);
       value.processes = value.processes.filter(entry => entry.pid !== session.hostPid);
     });
     rmSync(join(stateRoot, 'presence', session.conversation), { force: true });
@@ -318,7 +324,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   return {
     root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, mark, addSession, sessionIn, codexMeta, connect,
-    spawnServer, messages, inbox, takeNotices, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
+    spawnServer, messages, inbox, takeNotices, exit, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
     branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
     records: async () => {
       const folder = join(stateRoot, 'records');

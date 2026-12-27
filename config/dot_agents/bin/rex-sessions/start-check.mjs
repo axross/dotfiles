@@ -11,6 +11,7 @@ const CATEGORIES = [
 ];
 const SHOWN_LINES = 3;
 const SHOWN_CHARACTERS = 300;
+const LAST_LINES = 5;
 
 // a line and the more deeply indented lines after it are one message.
 export function messages(screen) {
@@ -29,7 +30,11 @@ export function messages(screen) {
   return result;
 }
 
-const shown = lines => lines.slice(0, SHOWN_LINES).map(line => redact(line).slice(0, SHOWN_CHARACTERS));
+const clipped = line => redact(line).slice(0, SHOWN_CHARACTERS);
+const shown = lines => lines.slice(0, SHOWN_LINES).map(clipped);
+
+// what a program that ended left on its pane, for the starter to see why.
+export const lastLines = screen => screen.split('\n').map(line => line.trim()).filter(Boolean).slice(-LAST_LINES).map(clipped);
 
 // `ignore` holds names that the launch itself put on the screen, such as the worktree path.
 export function checkScreen(screen, ignore = []) {

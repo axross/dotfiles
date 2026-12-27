@@ -2,7 +2,8 @@
 import { Refusal, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { checkScreen, recoveryFor } from './start-check.mjs';
+import { hasExited } from './rex.mjs';
+import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
   checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, planDirectory, planWorktree,
@@ -311,6 +312,12 @@ export function createLauncher(context) {
     } : {});
   }
 
+  // true when rex shows that the program of the pane ended and the pane stayed.
+  async function programEnded({ pane }) {
+    try { return hasExited(await rex.processOf(pane.session, pane.block)); }
+    catch { return false; }
+  }
+
   // waits for the acceptance. returns an answer, or null when the launch has started to fail.
   async function waitForStart(record) {
     const id = record.launch_id;
@@ -326,7 +333,13 @@ export function createLauncher(context) {
       Object.assign(current, { failure, stage: 'failing' });
       return true;
     });
+    const endBeforeAcceptance = async lines => {
+      const ended = await failUnlessAccepted({ category: 'ended', lines, retry: false });
+      return ended.stage === 'accepted' ? started(ended) : null;
+    };
     for (;;) {
+      // asked before the screen is read, so that the screen of an ended program holds all that it printed.
+      const isOver = await programEnded(record);
       const screen = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
@@ -334,11 +347,7 @@ export function createLauncher(context) {
         let isThere;
         try { isThere = await rex.exists(current.pane.session, current.pane.block); }
         catch { return unconfirmed('the pane could not be read'); }
-        if (!isThere) {
-          const ended = await failUnlessAccepted({ category: 'ended', lines: [], retry: false });
-          if (ended.stage === 'accepted') return started(ended);
-          return null;
-        }
+        if (!isThere || isOver) return endBeforeAcceptance([]);
       } else {
         const check = checkScreen(screen, screenNames(current.place));
         notices = check.notices;
@@ -349,6 +358,8 @@ export function createLauncher(context) {
           });
           return failed.stage === 'accepted' ? started(failed) : null;
         }
+        // only after the screen showed no error, which has a category and a fallback of its own.
+        if (isOver) return endBeforeAcceptance(lastLines(screen));
       }
       if (Date.now() >= deadline || signal?.aborted) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
       await sleep(pollMs);
@@ -356,14 +367,15 @@ export function createLauncher(context) {
   }
 
   // true only when rex proves that the pane of the launch is in no session.
-  async function closePane({ pane }) {
+  async function closePane({ pane, failure }) {
     if (!pane) return true;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
     try {
       if (await rex.exists(pane.session, pane.block)) {
         const found = await rex.processOf(pane.session, pane.block);
-        // another program in that pane means it is no longer the one the launch opened.
-        if (pane.child_pid && found.child?.pid !== pane.child_pid) return false;
+        // a pane that stayed after its program ended may be closed. one that runs another program than the launch
+        // opened, or any program after that one ended, is no longer the launch's.
+        if (!hasExited(found) && (failure.category === 'ended' || (pane.child_pid && found.child?.pid !== pane.child_pid))) return false;
         await rex.closeBlock(pane.session, pane.window, pane.block);
       }
       for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {

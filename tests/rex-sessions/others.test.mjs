@@ -77,10 +77,10 @@ test('an unrelated session is messaged only after the human saw the recipient an
 test('nothing that reorders or hides text reaches the question to the human', { skip }, async t => {
   const world = await createWorld(t);
   const client = world.connect(world.addSession(), { answer: () => YES });
-  stranger(world, { label: 'Re\u202eview\u200b\u{e0041}' });
+  stranger(world, { label: 'Re\u202eview\u200b\u{e0041}\u2028\u2029' });
   world.takeNotices(OTHER);
   const [{ to, name }] = (await client.call('list_sessions', { include_others: true })).others;
-  assert.equal(name, 'Main / Work / Re view  ');
+  assert.equal(name, 'Main / Work / Re view    ');
   for (const character of HIDDEN) {
     const answer = await client.call('send_message', note(to, `a${character}b`));
     assert.match(answer.reason, /reorders or hides text/, character.codePointAt(0).toString(16));
@@ -93,7 +93,7 @@ test('nothing that reorders or hides text reaches the question to the human', { 
   const [{ message: question }] = client.questions;
   assert.ok(question.endsWith(`\n\n${joined}`));
   assert.ok(![...question].some(character => HIDDEN.includes(character)));
-  assert.match(question, /pane "Re view {2}"/);
+  assert.match(question, /pane "Re view {4}"/);
 });
 
 test('a Codex session whose title cuts its id is completed from the names of its history files', { skip }, async t => {
