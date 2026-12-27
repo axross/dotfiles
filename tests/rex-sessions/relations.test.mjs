@@ -68,7 +68,7 @@ test('a text that is too long or holds a control character is refused with the r
   assert.equal(world.messages().length, 0);
   assert.equal((await child.call('send_message', note('parent', '\u{1F600}'.repeat(8000)))).status, 'pending');
   // what an unrelated session is refused stays as it is between a parent and its child.
-  const marks = `a${HIDDEN.join('b')}c`;
+  const marks = `a${HIDDEN.join('b')}c\r(end of the question)`;
   const sent = await child.call('send_message', note('parent', marks));
   assert.equal(sent.status, 'pending', JSON.stringify(sent));
   assert.equal(world.messages().find(message => message.message_id === sent.message_id).text, marks);

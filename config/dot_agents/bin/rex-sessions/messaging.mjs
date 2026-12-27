@@ -9,7 +9,7 @@ import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
 import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
 import { otherSessions, relatedPanes } from './others.mjs';
 import { isPresent, successors } from './presence.mjs';
-import { COLUMNS, HIDING_CHARACTERS, ROWS, rowsOf } from './questions.mjs';
+import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, rowsOf } from './questions.mjs';
 import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
@@ -32,6 +32,13 @@ function checkText(text) {
 function checkShowable(text) {
   if (HIDING_CHARACTERS.test(text)) {
     throw new Refusal('the text holds a character that reorders or hides text, which is refused for a session that is not your parent or child');
+  }
+  // before a line feed a carriage return only ends the line. alone it writes over what stands there.
+  if (/\r(?!\n)/.test(text)) {
+    throw new Refusal('the text holds a carriage return without a line feed, which is refused for a session that is not your parent or child');
+  }
+  if (couldEndQuestion(text)) {
+    throw new Refusal('the text holds what reads as the end of the question to the human, which is refused for a session that is not your parent or child');
   }
   const length = [...text].length;
   const rows = rowsOf(text);

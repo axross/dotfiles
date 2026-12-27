@@ -37,6 +37,11 @@ const NO_COLUMN = /[\p{Mn}\p{Me}\u200c\u200d\ufe00-\ufe0f]/u;
 // East Asian wide characters and emoji.
 const TWO_COLUMNS = /[\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1b000}-\u{1b2ff}\u{1f200}-\u{1f2ff}\u{20000}-\u{3fffd}]/u;
 
+// whether a text holds what a reader could take for the end of the question: either end line, in any case and
+// spacing, in brackets of any width, or those words at the start of a line.
+const END_LIKE = /(?:^|[([{<])[^\p{L}\p{N}\n]*end of the question\b/mu;
+export const couldEndQuestion = text => END_LIKE.test(text.normalize('NFKC').toLowerCase().replace(/[^\S\n]+/g, ' '));
+
 const widthOf = character => character === '\t' ? TAB_COLUMNS : NO_COLUMN.test(character) ? 0 : TWO_COLUMNS.test(character) ? 2 : 1;
 const columnsOf = text => [...text].reduce((columns, character) => columns + widthOf(character), 0);
 
