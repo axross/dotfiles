@@ -173,7 +173,7 @@ test('a directory workspace without a yes creates nothing', { skip }, async t =>
   assert.equal(world.launched().length, 0);
 });
 
-test('test launch arguments cannot relax approvals or the sandbox', () => {
+test('test launch arguments with a usual option or setting that relaxes approvals or the sandbox are refused', () => {
   for (const args of [
     ['--dangerously-skip-permissions'], ['--permission-mode', 'bypassPermissions'], ['--sandbox', 'danger-full-access'], ['-s', 'x'],
     ['--ask-for-approval', 'never'], ['-a', 'never'], ['--full-auto'], ['--yolo'], ['--add-dir', '/'], ['-c', 'approval_policy=never'],

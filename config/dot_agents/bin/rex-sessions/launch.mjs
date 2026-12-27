@@ -33,7 +33,8 @@ const RELAXING_KEY = /^(approval_policy|sandbox_mode|sandbox_workspace_write|def
 const settingOf = argument => argument.replace(/^(--config=|-c=?)/, '').split('=')[0].replace(/["'\s]/g, '');
 const isRelaxing = argument => RELAXING_OPTION.test(argument) || RELAXING_KEY.test(settingOf(argument));
 
-// arguments for live tests, given at registration. none may relax approvals or the sandbox.
+// arguments for live tests. they come from the registration, which is trusted. this catches only the usual options
+// and settings that relax approvals or the sandbox, not every way, such as through a profile or a settings file.
 export function checkTestArguments(value) {
   const result = {};
   for (const [host, args] of Object.entries(value ?? {})) {
