@@ -1,6 +1,6 @@
 // notes, reports and resends: what reaches the recipient, who may read it and what the sender is told.
 import assert from 'node:assert/strict';
-import { readFile, rename, utimes, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
@@ -158,7 +158,7 @@ test('a claimed notice of a process that ended is unknown, and one still claimed
     const [name] = await world.until(() => world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')).length && world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')), 'the notice');
     const file = join(world.stateRoot, 'inbox', childSession.conversation, name);
     await writeFile(`${file}.claimed`, await readFile(file));
-    await (await import('node:fs/promises')).rm(file);
+    await rm(file);
   };
   const busy = parent.call('send_message', note(launchId));
   await claim();
@@ -184,6 +184,23 @@ test('a notice that the recipient\'s host dropped is unknown, and a resend reach
   const again = await parent.call('send_message', resend(dropped.message_id));
   assert.deepEqual([again.status, taken.length], ['pending', 1], JSON.stringify(again));
   assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
+});
+
+test('an error after the message was written answers unknown with its id, and a resend delivers it', { skip }, async t => {
+  const { world, parent, child, childSession, launchId } = await family(t);
+  const inbox = join(world.stateRoot, 'inbox', childSession.conversation);
+  // the notice cannot be written where a file stands in place of the inbox folder.
+  await writeFile(inbox, '');
+  const sent = await parent.call('send_message', note(launchId));
+  assert.equal(sent.status, 'unknown', JSON.stringify(sent));
+  assert.equal(sent.message_id, world.messages()[0].message_id);
+  assert.equal((await parent.call('send_message', resend(sent.message_id))).status, 'unknown');
+  await rm(inbox);
+  world.takeNotices(childSession.conversation);
+  const again = await parent.call('send_message', resend(sent.message_id));
+  assert.deepEqual([again.status, again.message_id], ['pending', sent.message_id]);
+  assert.equal(world.messages().length, 1);
+  assert.equal((await child.call('read_message', read(sent.message_id))).text, EXACT);
 });
 
 test('a Claude Code session keeps its relations over a /clear and not over a resume', { skip }, async t => {

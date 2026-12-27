@@ -3,7 +3,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, noticeText } from './contract.mjs';
-import { Refusal } from './errors.mjs';
+import { Refusal, redact } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
 import { HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messages.mjs';
@@ -209,6 +209,16 @@ async function deliver(context, id, target, conversation) {
   return pending;
 }
 
+// once a message is stored, an error leaves open whether its notice arrived, and the sender needs the id to
+// send it again.
+async function unknownOnError(id, isStored, send) {
+  try { return await send(); }
+  catch (error) {
+    if (!isStored()) throw error;
+    return { status: 'unknown', message_id: id, reason: `the send was interrupted (${redact(error.message).slice(0, 200)}); the message stays readable, and resending it cannot duplicate it` };
+  }
+}
+
 const launchOf = target => target.launch_id ? { launch_id: target.launch_id } : {};
 
 export async function sendMessage(context, { message }) {
@@ -228,16 +238,23 @@ export async function sendMessage(context, { message }) {
   const kept = isReport ? '; the outcome and the summary are in your parent\'s listing' : '';
 
   const id = newMessageId();
-  const admitted = await admit(context, target, message.text, () => context.messages.write({
-    version: 1, message_id: id, created_at: Date.now(), type: message.type, outcome: isReport ? message.outcome : undefined,
-    relation: target.relation, ...launchOf(target), text: message.text, sends: [Date.now()],
-    from: { host: target.from.host, conversation: target.from.conversation },
-    to: { host: target.to.host, conversation: target.to.conversation },
-  }));
-  if (admitted.answer) return admitted.answer;
-  if (admitted.failure) return { status: 'not_delivered', reason: `${admitted.failure}${kept}` };
-  const answer = await deliver(context, id, target, admitted.conversation);
-  return answer.status === 'not_delivered' ? { ...answer, reason: `${answer.reason}${kept}` } : answer;
+  let isStored = false;
+  const store = async () => {
+    await context.messages.write({
+      version: 1, message_id: id, created_at: Date.now(), type: message.type, outcome: isReport ? message.outcome : undefined,
+      relation: target.relation, ...launchOf(target), text: message.text, sends: [Date.now()],
+      from: { host: target.from.host, conversation: target.from.conversation },
+      to: { host: target.to.host, conversation: target.to.conversation },
+    });
+    isStored = true;
+  };
+  return unknownOnError(id, () => isStored, async () => {
+    const admitted = await admit(context, target, message.text, store);
+    if (admitted.answer) return admitted.answer;
+    if (admitted.failure) return { status: 'not_delivered', reason: `${admitted.failure}${kept}` };
+    const answer = await deliver(context, id, target, admitted.conversation);
+    return answer.status === 'not_delivered' ? { ...answer, reason: `${answer.reason}${kept}` } : answer;
+  });
 }
 
 async function resend(context, id) {
@@ -249,16 +266,19 @@ async function resend(context, id) {
   if (message.read_at) return { status: 'delivered', message_id: id };
   const { relation, from, to, launch_id: launchId, text } = message;
   const target = { relation, from, to, launch_id: launchId };
-  const admitted = await admit(context, target, text, () => messages.locked(id, current => {
+  const count = () => messages.locked(id, current => {
     // withdrawn or expired meanwhile: nothing is left to count.
     if (current && !current.gone) return messages.write({ ...current, sends: [...current.sends, Date.now()] });
     return undefined;
-  }));
-  if (admitted.answer) return admitted.answer;
-  if (admitted.failure) {
-    return await messages.withdraw(id) ? { status: 'not_delivered', reason: admitted.failure } : { status: 'delivered', message_id: id };
-  }
-  return deliver(context, id, target, admitted.conversation);
+  });
+  return unknownOnError(id, () => true, async () => {
+    const admitted = await admit(context, target, text, count);
+    if (admitted.answer) return admitted.answer;
+    if (admitted.failure) {
+      return await messages.withdraw(id) ? { status: 'not_delivered', reason: admitted.failure } : { status: 'delivered', message_id: id };
+    }
+    return deliver(context, id, target, admitted.conversation);
+  });
 }
 
 export async function readMessage({ caller, messages }, { message_id: id }) {
