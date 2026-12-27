@@ -5,6 +5,10 @@ import { isAbsolutePath, isWithin, pathFor, realPath } from './platform.mjs';
 
 const refuse = reason => { throw new Refusal(`refusing to act: ${reason}`); };
 
+// `/tmp` as the sandbox of a caller means it: on Windows, on the drive of the calling session's folder. without
+// one it stays relative, which the check below refuses.
+const slashTmp = (cwd, platform) => platform === 'win32' ? pathFor(platform).join(pathFor(platform).parse(cwd || '').root, 'tmp') : '/tmp';
+
 function profileRoots(entries, cwd, platform) {
   const path = pathFor(platform);
   const roots = [];
@@ -14,7 +18,7 @@ function profileRoots(entries, cwd, platform) {
     if (type === 'path') roots.push(value);
     else if (type !== 'special') refuse('the sandbox has a writable entry that cannot be checked');
     else if (special?.kind === 'tmpdir') roots.push(tmpdir());
-    else if (special?.kind === 'slash_tmp') roots.push('/tmp');
+    else if (special?.kind === 'slash_tmp') roots.push(slashTmp(cwd, platform));
     else if (special?.kind === 'root') roots.push(path.parse(cwd || path.resolve('/')).root);
     else if (['project_roots', 'current_working_directory'].includes(special?.kind) && cwd) roots.push(path.join(cwd, special.subpath || ''));
     else refuse('the sandbox has a writable entry that cannot be checked');
@@ -42,16 +46,17 @@ export function writableRoots({ mode, state, cwd }, platform = process.platform)
   if (kind === 'read-only') return [];
   if (kind !== 'workspace-write') refuse('the sandbox of the calling session is not reported');
   if (!cwd || !policy) refuse('the writable folders of the sandboxed calling session are not reported');
-  return [cwd, ...policy.writable_roots ?? [], ...policy.exclude_slash_tmp ? [] : ['/tmp'], ...policy.exclude_tmpdir_env_var ? [] : [tmpdir()]];
+  return [cwd, ...policy.writable_roots ?? [], ...policy.exclude_slash_tmp ? [] : [slashTmp(cwd, platform)], ...policy.exclude_tmpdir_env_var ? [] : [tmpdir()]];
 }
 
-export async function assertSandboxCannotWrite(sandbox, stateRoot, platform = process.platform) {
+// `resolve` follows the links of a path on this machine.
+export async function assertSandboxCannotWrite(sandbox, stateRoot, platform = process.platform, resolve = realPath) {
   const roots = writableRoots(sandbox, platform);
   if (!roots?.length) return;
-  const state = await realPath(stateRoot, platform);
+  const state = await resolve(stateRoot, platform);
   for (const root of roots) {
     if (!isAbsolutePath(root, platform)) refuse('the sandbox has a writable entry that cannot be checked');
-    const resolved = await realPath(root, platform);
+    const resolved = await resolve(root, platform);
     if (isWithin(resolved, state, platform) || isWithin(state, resolved, platform)) {
       refuse('the calling session\'s sandbox can write to the directory that holds the launch records');
     }

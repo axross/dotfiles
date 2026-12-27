@@ -168,3 +168,21 @@ test('a process start time reads the same in every time zone and locale', { skip
   assert.ok(times[0]);
   assert.deepEqual(times, [times[0], times[0], times[0]]);
 });
+
+test('`/tmp` of a sandbox on Windows is on the drive of the calling session, and is never left out', async () => {
+  // no Windows path can be looked up here, so each one is taken as written.
+  const asWritten = async path => path;
+  for (const [cwd, slashTmp] of [['C:\\Users\\me\\repo', 'C:\\tmp'], ['\\\\server\\share\\repo', '\\\\server\\share\\tmp']]) {
+    const special = { path: { type: 'special', value: { kind: 'slash_tmp' } }, access: 'write' };
+    for (const sandbox of [
+      { cwd, state: { sandboxPolicy: { type: 'workspace-write', exclude_tmpdir_env_var: true } } },
+      { cwd, state: { permissionProfile: { type: 'managed', file_system: { type: 'restricted', entries: [special] } } } },
+    ]) {
+      assert.deepEqual(writableRoots(sandbox, 'win32'), [cwd, slashTmp]);
+      await assertSandboxCannotWrite(sandbox, 'C:\\Users\\me\\AppData\\Local\\rex-sessions', 'win32', asWritten);
+      for (const inside of [`${slashTmp}\\state`, slashTmp.toUpperCase()]) {
+        await assert.rejects(assertSandboxCannotWrite(sandbox, inside, 'win32', asWritten), /can write to the directory/);
+      }
+    }
+  }
+});
