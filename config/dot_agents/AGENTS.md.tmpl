@@ -116,10 +116,11 @@ A **subagent** is a worker inside an agent session, with no human dialogue: it g
 ## Ongoing Coordination
 
 A session that the human made an ongoing coordinator, through the `pm` command,
-MUST read [Rex coordination](~/.agents/docs/rex-coordination.md) before it
-launches, relays, sends or releases anything, changes the scope, its role or a
-child's status, handles a request outside its scope or writes a continuation
-summary, and after every resumption. For that session, the guide prevails over
+MUST read [Rex coordination](~/.agents/docs/rex-coordination.md) before it does
+anything else in that role than state its scope or answer a question about known
+progress. A continuation summary and a request outside its scope need the guide
+too. The session MUST read it again after every resumption, and whenever the text
+has left its context. For that session, the guide prevails over
 these rules of this agreement and its guides:
 
 - where a task runs;
