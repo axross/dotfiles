@@ -171,21 +171,28 @@ async function waitForRead({ messages, signal, readWaitMs, pollMs }, id) {
   }
 }
 
-// sends the notice for a stored message and says what became of it. a cancelled call sends none, and takes the
-// message back unless an earlier send may have told the recipient of it. a cancellation changes nothing once the
-// notice went out.
+// sends the notice for a stored message and says what became of it. a call that sends none, for a cancellation or
+// because `codex queue` refused it, takes the message back unless an earlier send may have told the recipient of
+// it. a cancellation changes nothing once the notice went out.
 export async function deliver(context, id, target, conversation, { isResend = false } = {}) {
   const { messages, store, signal } = context;
   const delivered = { status: 'delivered', message_id: id };
   const pending = { status: 'pending', message_id: id, reason: 'the recipient was notified and has not read it yet' };
   const unknown = { status: 'unknown', message_id: id, reason: 'the notice may or may not have arrived; the message stays readable, and resending it cannot duplicate it' };
   const withdrawn = async reason => await messages.withdraw(id) ? { status: 'not_delivered', reason } : delivered;
-  const cancelled = async () => isResend ? { ...pending, reason: `${CANCELLED}; the message stays readable` } : withdrawn(CANCELLED);
+  // what is known of a resent message: that a notice for it was once handed over, or nothing.
+  const kept = async why => (await messages.read(id))?.notified
+    ? { ...pending, reason: `${why}; an earlier notice went out and the message stays readable` }
+    : { ...unknown, reason: `${why}; whether an earlier notice arrived is unknown, and the message stays readable` };
+  const unsent = why => isResend ? kept(why) : withdrawn(why);
+  const cancelled = () => unsent(CANCELLED);
+  const noteNotified = () => messages.locked(id, current => current && !current.gone ? messages.write({ ...current, notified: true }) : undefined);
 
   if (target.to.host === 'codex') {
     const queued = await queueCodex(context, id, conversation, target.relation);
     if (queued === 'cancelled') return cancelled();
-    if (queued === 'not_queued') return withdrawn('codex queue did not take the notice');
+    if (queued === 'not_queued') return unsent('codex queue did not take the notice');
+    if (queued === 'queued') await noteNotified();
     if (await waitForRead(context, id)) return delivered;
     if (signal?.aborted) return queued === 'queued' ? pending : unknown;
     // a session that closed meanwhile never reads it.
@@ -199,6 +206,7 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   await rm(`${file}${DROPPED_SUFFIX}`, { force: true });
   if (signal?.aborted) return cancelled();
   await atomicWrite(file, { message_id: id, relation: target.relation });
+  await noteNotified();
   if (await waitForRead(context, id)) return delivered;
   if (signal?.aborted) return pending;
   if (await exists(`${file}${DROPPED_SUFFIX}`)) return unknown;
