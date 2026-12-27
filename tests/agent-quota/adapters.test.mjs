@@ -172,7 +172,12 @@ test('Claude auth CLI exit 1 confirms sign-out only with valid signed-out JSON',
   const shim = managedExecutable('claude', options);
   await mkdir(dirname(shim), { recursive: true });
   await writeFile(shim, '', { mode: 0o755 });
-  for (const [payload, exitCode, expectsSignOut] of [['{"loggedIn":false}', 1, true], ['{malformed', 1, false], ['{"loggedIn":true}', 1, false], ['{"loggedIn":false}', 2, false]]) {
+  for (const [payload, exitCode, expectsSignOut] of [
+    ['{"loggedIn":false}', 1, true],
+    ['{malformed', 1, false],
+    ['{"loggedIn":true,"authMethod":"api_key"}', 1, false],
+    ['{"loggedIn":false}', 2, false],
+  ]) {
     const launch = (executable, args, settings) => {
       assert.equal(executable, shim);
       assert.deepEqual(args, ['auth', 'status', '--json']);

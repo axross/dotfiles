@@ -23,8 +23,8 @@ release steps.
 | Low | A single task that leaves nothing to judge and whose result one command or one look can check. Otherwise it is at least Moderate. | Codex, `gpt-6.1-terra`, `high` | Claude Code, `claude-haiku-5-5`, `xhigh` |
 
 High includes work formerly rated Ultra. Ultra is historical, not a new task or
-launch tier. The change preserves the Claude Ultra subscription and historical
-telemetry. Codex's effort named `ultra` is separate from a complexity tier.
+launch tier. The Claude Ultra subscription and historical telemetry still use
+the name. Codex's effort named `ultra` is separate from a complexity tier.
 
 For a new child or independent session, follow
 [Select a provider](./child-session-models.md#select-a-provider) before launch,
