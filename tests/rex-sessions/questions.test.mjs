@@ -1,7 +1,7 @@
 // how a question to the human is measured and laid out. neither host shows a long one whole.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COLUMNS, HIDING_CHARACTERS, ROWS, oneLine, questionText, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { COLUMNS, HIDING_CHARACTERS, ROWS, oneLine, pathQuestion, questionText, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { HIDDEN, JOINED, MISPLACED, form } from './fixtures/messages.mjs';
 
 test('rows are counted at 76 columns, with wide characters and emoji as two', () => {
@@ -38,5 +38,15 @@ test('characters that hide are found wherever they stand, joiners only where not
   for (const text of JOINED) {
     assert.doesNotMatch(text, HIDING_CHARACTERS, JSON.stringify(text));
     assert.equal(oneLine(text, 80), text);
+  }
+});
+
+test('a question holds a path whole, or refuses one that does not fit its rows', () => {
+  for (const host of ['claude', 'codex']) {
+    const ask = path => pathQuestion(host, 'Title?', { before: ['Session: a'], name: 'Path', path, after: ['Note.'] });
+    const path = `/${'deep/'.repeat(200)}end`;
+    assert.deepEqual(ask(path).details, ['Session: a', `Path: ${path}`, 'Note.']);
+    assert.throws(() => ask(`/${'x'.repeat(COLUMNS * ROWS)}`), /Path is too long to be shown whole/);
+    assert.throws(() => ask('/a\u202eb'), /holds a character that a question cannot show/);
   }
 });

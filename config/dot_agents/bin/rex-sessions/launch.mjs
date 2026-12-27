@@ -2,7 +2,7 @@
 import { Refusal, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { COLUMNS, oneLine } from './questions.mjs';
+import { COLUMNS, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -88,7 +88,11 @@ export function createLauncher(context) {
   const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
   const { rex, git } = tools;
 
-  const confirm = async (title, details) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
+  const confirm = async ({ title, details }) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
+  const repositoryQuestion = (label, repository) => pathQuestion(caller.host, 'Start a session in another repository?',
+    { before: [field('Session', label)], name: 'Repository', path: repository });
+  const outsideQuestion = path => pathQuestion(caller.host, 'Create the worktree outside the usual folders?',
+    { name: 'Path', path, after: ['It lies outside the repository and the hosts\' worktree folders.'] });
 
   async function needsHuman(record, question, extra) {
     const updated = await store.update(record.launch_id, current => { current.question = question; });
@@ -115,9 +119,12 @@ export function createLauncher(context) {
       catch (error) { if (!(error instanceof Refusal)) throw error; }
     }
     await checkBranches(repository, spec);
+    // a path that the human could not be asked about is refused before anything is recorded.
     if (spec.worktree_path !== undefined || spec.worktree_parent !== undefined) {
-      await planWorktree(spec, { repository, host: caller.host, codexHome, stateRoot, platform });
+      const place = await planWorktree(spec, { repository, host: caller.host, codexHome, stateRoot, platform });
+      if (place.outside) outsideQuestion(place.real);
     }
+    if (repository.main !== own) repositoryQuestion(labelOf(request), repository.main);
     return { repository: repository.main, own_repository: own };
   }
 
@@ -166,14 +173,14 @@ export function createLauncher(context) {
   async function approveWorkspace(record) {
     if (record.workspace.type === 'directory') {
       if (record.approvals.directory) return null;
-      if (!await confirm('Start a session in a new private directory?', [field('Session', record.label), 'It would run outside any repository.'])) {
+      const directory = [field('Session', record.label), 'It would run outside any repository.'];
+      if (!await confirm({ title: 'Start a session in a new private directory?', details: directory })) {
         return needsHuman(record, 'the human has to allow a session in a private directory');
       }
       await store.update(record.launch_id, current => { current.approvals.directory = true; });
     } else if (record.repository !== record.own_repository && !record.approvals.repository) {
       const approved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
-      const other = [field('Session', record.label), field('Repository', redact(record.repository))];
-      if (!approved && !await confirm('Start a session in another repository?', other)) {
+      if (!approved && !await confirm(repositoryQuestion(record.label, record.repository))) {
         return needsHuman(record, 'the human has to allow a session in another repository');
       }
       await store.update(record.launch_id, current => { current.approvals.repository = true; });
@@ -212,8 +219,7 @@ export function createLauncher(context) {
         repository: await openRepository(git, record.repository, platform), host: choice.host, codexHome, stateRoot, platform,
       });
     if (place.outside && record.approvals.outside !== place.real) {
-      const outside = [field('Path', place.real), 'It lies outside the repository and the hosts\' worktree folders.'];
-      if (!await confirm('Create the worktree outside the usual folders?', outside)) {
+      if (!await confirm(outsideQuestion(place.real))) {
         return needsHuman(record, 'the human has to allow a worktree outside the usual folders');
       }
     }

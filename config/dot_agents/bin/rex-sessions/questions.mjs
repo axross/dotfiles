@@ -1,6 +1,8 @@
 // a direct question to the human, which the calling agent neither sees nor answers, and the one form of its
 // text. neither host shows a long question whole: Claude Code's dialog shows its first three lines, so the mod
 // prints it above the dialog, and Codex cuts what does not fit the pane without any sign.
+import { Refusal } from './errors.mjs';
+
 const QUESTION_MS = 10 * 60 * 1000;
 
 // the display that a question is measured for.
@@ -89,6 +91,15 @@ export function questionText(host, title, details) {
     ? [title, CODEX_HINT, ...details, CODEX_END]
     : [title, CLAUDE_READ, ...details, CLAUDE_END];
   return lines.join('\n');
+}
+
+// a question about a path shows it as it is and whole, over as many rows as it takes: the human decides about
+// that very folder. one that cannot be shown so is refused.
+export function pathQuestion(host, title, { before = [], name, path, after = [] }) {
+  if (oneLine(path, Infinity) !== path) throw new Refusal(`${name} holds a character that a question cannot show`);
+  const details = [...before, `${name}: ${path}`, ...after];
+  if (rowsOf(questionText(host, title, details)) > ROWS) throw new Refusal(`${name} is too long to be shown whole in a question to the human`);
+  return { title, details };
 }
 
 export function createAsker(connection, { host, timeout = QUESTION_MS } = {}) {

@@ -260,3 +260,27 @@ test('the folders of a project reach its superproject, and every checkout above 
   const clone = make(join(work, 'vendor', 'clone'));
   assert.deepEqual(await projectFolders(clone, world.home), [clone, clone, work]);
 });
+
+// `count` folder names of 40 characters below `base`.
+const deep = (base, count) => join(base, ...Array.from({ length: count }, (_, index) => `${String(index).padStart(2, '0')}-${'x'.repeat(37)}`));
+
+test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  const ask = (key, workspace) => parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key, ...workspace } }));
+
+  // several rows of a worktree folder and of a repository.
+  const folder = deep(join(world.root, 'elsewhere'), 6);
+  assert.equal((await ask('a', { worktree_path: folder })).status, 'needs_human');
+  assert.ok(form(parent.questions.at(-1).message).details.startsWith(`Path: ${folder}\n`), parent.questions.at(-1).message);
+  const other = deep(join(world.root, 'repositories'), 6);
+  execFileSync(world.realGit, ['clone', '--quiet', world.origin, other], { env: world.env });
+  assert.equal((await ask('b', { repository: other })).status, 'needs_human');
+  assert.ok(form(parent.questions.at(-1).message).details.endsWith(`\nRepository: ${other}`), parent.questions.at(-1).message);
+
+  const hidden = await ask('c', { worktree_path: join(world.root, 'else\u200bwhere') });
+  assert.equal(hidden.status, 'refused', JSON.stringify(hidden));
+  assert.match(hidden.reason, /Path holds a character that a question cannot show/);
+  assert.equal(parent.questions.length, 2);
+  assert.equal((await world.records()).length, 2);
+});
