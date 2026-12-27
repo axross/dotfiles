@@ -1,5 +1,5 @@
 // what the Claude Code mod reports: that it runs in a conversation, and which conversation followed a /clear.
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CONVERSATION_ID, MOVES, PRESENCE, PRESENCE_STALE_MS } from './contract.mjs';
 import { Refusal } from './errors.mjs';
@@ -49,8 +49,7 @@ export async function predecessors(root, conversation) {
   return seen.slice(1);
 }
 
-// the conversations that followed this one, newest move first.
-export async function successors(root, conversation) {
+async function allMoves(root) {
   let names;
   try { names = await readdir(join(root, MOVES)); }
   catch { return []; }
@@ -61,6 +60,26 @@ export async function successors(root, conversation) {
     const move = await movedFrom(root, to);
     if (move) moves.push({ ...move, to });
   }
+  return moves;
+}
+
+// removes the moves past `age` that lead nowhere: only one that starts at a conversation in `named`, or at one
+// that followed such a conversation, can change who a caller or a recipient is taken to be.
+export async function pruneMoves(root, named, age) {
+  const moves = await allMoves(root);
+  const needed = new Set(named);
+  for (let size = 0; size !== needed.size;) {
+    size = needed.size;
+    for (const { from, to } of moves) if (needed.has(from)) needed.add(to);
+  }
+  for (const { from, to, at } of moves) {
+    if (!needed.has(from) && Date.now() - at >= age) await rm(join(root, MOVES, `${to}.json`), { force: true });
+  }
+}
+
+// the conversations that followed this one, newest move first.
+export async function successors(root, conversation) {
+  const moves = await allMoves(root);
   const found = [];
   const queue = [conversation];
   while (queue.length && found.length < MOVES_FOLLOWED) {

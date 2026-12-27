@@ -1,10 +1,11 @@
 // who is related to whom, what each sender may send, and how long a message and its relation last.
 import assert from 'node:assert/strict';
-import { readFile, utimes, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, HIDDEN, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
 
@@ -255,4 +256,46 @@ test('a Codex caller has a new conversation after /new, which gets no relation a
   assert.deepEqual((await next.call('list_sessions', {})).children, []);
   assert.equal((await next.call('send_message', note(started.answer.launch_id))).status, 'refused');
   assert.match((await next.call('start_session', { request: { action: 'continue', request_key: 'key-1' } })).reason, /started no launch/);
+});
+
+test('the lock of a message goes with what is left of it, and an unknown id gets none', { skip }, async t => {
+  const { world, parent, child, launchId } = await family(t);
+  const sent = await parent.call('send_message', note(launchId));
+  await child.call('read_message', read(sent.message_id));
+  await child.call('read_message', read('msg-0000000000000000'));
+  const lock = id => join(world.stateRoot, 'locks', digest(`message:${id}`).slice(0, 32));
+  assert.deepEqual([existsSync(lock(sent.message_id)), existsSync(lock('msg-0000000000000000'))], [true, false]);
+
+  const file = join(world.stateRoot, 'messages', `${sent.message_id}.json`);
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), created_at: Date.now() - 31 * DAY_MS }));
+  await parent.call('list_sessions', {});
+  assert.deepEqual([existsSync(file), existsSync(lock(sent.message_id))], [false, false]);
+});
+
+test('an old move goes only when no record and no message is reached through it', { skip }, async t => {
+  const world = await createWorld(t);
+  const store = createStore({ root: world.stateRoot });
+  await store.init();
+  const messages = createMessages({ store });
+  const conversation = number => `${String(number).repeat(8)}-1111-4111-8111-111111111111`;
+  const party = number => ({ host: 'claude', conversation: conversation(number) });
+  await store.write({ version: 1, launch_id: 'launch-0000000000000001', created_at: Date.now(), parent: party(1) });
+  await messages.write({ version: 1, message_id: 'msg-0000000000000001', created_at: Date.now(), from: party(4), to: party(1), sends: [] });
+  const file = to => join(world.stateRoot, 'moves', `${conversation(to)}.json`);
+  const move = async (from, to, days) => {
+    await writeFile(file(to), JSON.stringify({ from: conversation(from), to: conversation(to) }));
+    const at = new Date(Date.now() - days * DAY_MS);
+    await utimes(file(to), at, at);
+  };
+  // two moves after the record's conversation, one after a message's, then an old and a recent one of others.
+  for (const [from, to, days] of [[1, 2, 8], [2, 3, 8], [4, 5, 8], [6, 7, 8], [8, 9, 1]]) await move(from, to, days);
+  const left = () => [2, 3, 5, 7, 9].filter(to => existsSync(file(to)));
+
+  const broken = join(world.stateRoot, 'records', 'launch-0000000000000002.json');
+  await writeFile(broken, '{ broken');
+  await messages.sweep();
+  assert.deepEqual(left(), [2, 3, 5, 7, 9]);
+  await rm(broken);
+  await messages.sweep();
+  assert.deepEqual(left(), [2, 3, 5, 9]);
 });

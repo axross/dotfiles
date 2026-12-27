@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
+import { pruneMoves } from './presence.mjs';
 import { atomicWrite, digest } from './store.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,8 +60,9 @@ export function createMessages({ store }) {
     return (await Promise.all(ids.map(read))).filter(Boolean);
   }
 
-  // reading and withdrawing take this lock, so exactly one of them wins.
-  const locked = (id, action) => store.withLock(`message:${id}`, async () => action(await read(id)));
+  // reading and withdrawing take this lock, so exactly one of them wins. an id with no message gets no lock: there
+  // is nothing that it could guard.
+  const locked = async (id, action) => await stored(id) ? store.withLock(`message:${id}`, async () => action(await read(id))) : action(null);
 
   // takes the text back unless it was read. true when the recipient can never read it.
   const withdraw = id => locked(id, async message => {
@@ -85,9 +87,11 @@ export function createMessages({ store }) {
         continue;
       }
       const message = await stored(id);
+      // ids are random and never given again, so the lock of a removed message goes with it.
+      const remove = () => store.retire(`message:${id}`, () => rm(file, { force: true }));
       if (!message) {
-        if (await olderThan(file, TEXT_TTL_MS)) await rm(file, { force: true });
-      } else if (Date.now() - message.created_at >= TOMBSTONE_MS) await rm(file, { force: true });
+        if (await olderThan(file, TEXT_TTL_MS)) await remove();
+      } else if (Date.now() - message.created_at >= TOMBSTONE_MS) await remove();
       else if (message.text !== undefined && isExpired(message.created_at)) {
         await locked(id, current => current && write(current));
       }
@@ -103,13 +107,18 @@ export function createMessages({ store }) {
       if (await olderThan(file, PRESENCE_KEPT_MS)) await rm(file, { force: true });
     }
     // a report's summary is text too. the outcome stays.
-    for (const record of await store.list()) {
+    const { records, unreadable } = await store.scan();
+    for (const record of records) {
       if (record.summary === undefined || !isExpired(record.reported_at)) continue;
       await store.update(record.launch_id, current => {
         delete current.summary;
         current.summary_expired = true;
       });
     }
+    // what an unreadable record names is unknown, so every move stays then.
+    if (unreadable.length) return;
+    const parties = [...records.flatMap(record => [record.parent, record.child]), ...(await list()).flatMap(message => [message.from, message.to])];
+    await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), TEXT_TTL_MS);
   }
 
   return { read, write, list, locked, withdraw, recentSends, sweep };

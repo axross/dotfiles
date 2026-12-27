@@ -108,8 +108,10 @@ export function createStore({ root, platform = process.platform, env = process.e
 
   // a lock is the highest numbered file of its folder. numbers are never reused while the highest is kept,
   // and creating the next one by hard link lets exactly one contender win.
-  async function tryLock(name) {
-    const folder = join(locks, digest(name).slice(0, 32));
+  const folderOf = name => join(locks, digest(name).slice(0, 32));
+
+  async function contend(name) {
+    const folder = folderOf(name);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     ownStart ??= await processStartTime(process.pid, platform, env);
     const numbers = async () => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
@@ -140,6 +142,25 @@ export function createStore({ root, platform = process.platform, env = process.e
     }
   }
 
+  async function tryLock(name) {
+    try { return await contend(name); }
+    catch (error) {
+      // the folder was retired meanwhile, so the next try makes it again.
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  // removes what a lock guards, and with it the lock's folder. only for a subject that is gone for good once
+  // `remove` ran and that no name is given to again: a contender that comes late, or that the numbering starting
+  // over lets in beside another, then finds nothing to change. every other lock is kept.
+  async function retire(name, remove) {
+    const release = await tryLock(name);
+    if (!release) return;
+    await remove();
+    await rm(folderOf(name), { recursive: true, force: true, maxRetries: 3 });
+  }
+
   async function withLock(name, action) {
     const deadline = Date.now() + LOCK_WAIT_MS;
     let release;
@@ -160,5 +181,5 @@ export function createStore({ root, platform = process.platform, env = process.e
     return record;
   });
 
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, withLock };
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, withLock, retire };
 }
