@@ -117,7 +117,7 @@ const shown = lines => lines.slice(0, SHOWN_LINES).map(clipped);
 // what a program that ended left on its pane, for the starter to see why.
 export const lastLines = screen => screen.split('\n').map(line => line.trim()).filter(Boolean).slice(-LAST_LINES).map(clipped);
 
-// `ignore` holds names that the launch itself put on the screen, such as the worktree path.
+// `ignore` holds the whole paths that the launch itself put on the screen, such as the worktree's.
 export function checkScreen(screen, ignore = []) {
   let text = screen;
   for (const name of ignore) if (name) text = text.split(name).join(' ');

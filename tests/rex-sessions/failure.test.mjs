@@ -233,3 +233,11 @@ test('what a session says and reads before it accepts does not fail its launch',
   assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
   assert.equal(world.launched().length, 1);
 });
+
+test('a branch that is named like a word of an error does not hide the error', { skip }, async t => {
+  const request = newRequest({ agent: named('claude'), workspace: { type: 'new_branch', branch: 'limit' } });
+  const { world, answer } = await start(t, { claude: LIMIT }, request);
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
+  assert.equal(world.launched().length, 0);
+});

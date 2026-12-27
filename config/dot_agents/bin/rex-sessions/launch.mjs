@@ -300,7 +300,9 @@ export function createLauncher(context) {
     });
   }
 
-  const screenNames = place => [place.path, place.real, place.branch];
+  // the folders of the launch can stand on the screen. only those whole paths are taken out: a bare name, such
+  // as a branch, could be a word of an error.
+  const screenPaths = place => [place.path, place.real];
 
   async function capture(record) {
     const { session, window, block } = record.pane;
@@ -310,7 +312,7 @@ export function createLauncher(context) {
 
   async function started(record) {
     const screen = await capture(record);
-    const check = screen === null ? null : checkScreen(screen, screenNames(record.place));
+    const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
     const lines = [...check?.failure?.lines ?? [], ...check?.notices ?? []];
     return answer(record, 'started', lines.length ? {
       warning: 'the pane shows an error or a notice of another model; tell the human',
@@ -355,7 +357,7 @@ export function createLauncher(context) {
         catch { return unconfirmed('the pane could not be read'); }
         if (!isThere || isOver) return endBeforeAcceptance([]);
       } else {
-        const check = checkScreen(screen, screenNames(current.place));
+        const check = checkScreen(screen, screenPaths(current.place));
         notices = check.notices;
         if (check.failure) {
           const { category } = check.failure;
