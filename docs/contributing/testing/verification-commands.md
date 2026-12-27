@@ -62,7 +62,7 @@ Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
-| The agent-quota command, its tests or its launch rules | All three | [Agent quota](#agent-quota). |
+| The agent-quota command, its tests, launch rules, macOS wrapper or parent directories | All three | [Agent quota](#agent-quota). |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
@@ -262,19 +262,19 @@ For the migration fixture on each Mac, compare only the `.local` tree:
 
 1. Export `dbb1641` with `git archive`, following the isolation setup in
    [Compare two revisions](./debugging-configuration.md#compare-two-revisions).
-   Prepare its applied scratch destination with both directories at `0755`,
-   the shortcut installed and unrelated seed entries.
-2. Keep that destination, config, persistent state, cache and OS override.
-   Change only `--source` to the candidate checkout.
-3. Run `status --recursive=true "$check_home/.local"` and
-   `diff --recursive=true "$check_home/.local"` with those chezmoi arguments.
+   Apply the old source to `destination="$scratch/old-$machine"` with the
+   comparison guide's `render_args`. Check both directories are `0755` and
+   the shortcut is installed. Add unrelated seed entries.
+2. Keep the same `render_args` and replace only the value of `--source` with
+   `"$PWD"` from the candidate checkout.
+3. Run `status --recursive=true "$destination/.local"` and
+   `diff --recursive=true "$destination/.local"` with those chezmoi arguments.
    Expect exactly the two directory mode changes within this tree.
-   Differences elsewhere are outside this fixture's assertions.
-4. Run `apply --recursive=false "$check_home/.local" "$check_home/.local/bin"`.
+4. Run `apply --recursive=false "$destination/.local" "$destination/.local/bin"`.
    Check both directory modes are `0700`, with the shortcut and unrelated
    entries' bytes and modes unchanged.
-5. Run `verify --recursive=true "$check_home/.local"` and
-   `diff --recursive=true "$check_home/.local"`. Require successful verification
+5. Run `verify --recursive=true "$destination/.local"` and
+   `diff --recursive=true "$destination/.local"`. Require successful verification
    and an empty diff. Repeat the same nonrecursive apply and these scoped checks.
 
 Compare the wrapper bytes and each profile's sorted managed file paths with
