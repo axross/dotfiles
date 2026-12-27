@@ -117,6 +117,7 @@ test('the tool definitions stay small, with a plain object at the top', () => {
   }
   assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions', 'send_message', 'read_message', 'release_session']);
   assert.deepEqual(TOOLS.filter(entry => entry.annotations.destructiveHint).map(entry => entry.name), ['release_session']);
+  assert.match(TOOLS.at(-1).description, /A self-release comes last/);
 });
 
 test('the protocol answers both hosts\' openings', async t => {

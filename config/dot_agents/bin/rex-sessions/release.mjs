@@ -5,7 +5,7 @@ import { redact, Refusal } from './errors.mjs';
 import { worktrees } from './git.mjs';
 import { isCaller } from './identity.mjs';
 import { directoryLoss, tipQualifies, unmergedCommits, worktreeState } from './loss.mjs';
-import { closePane, conversationsOf, hasEnded, isOpenAnywhere, isOpenElsewhere, observePane } from './occupant.mjs';
+import { closePane, conversationsOf, hasEnded, isOpenAnywhere, isOpenElsewhere, mayHavePane, observePane } from './occupant.mjs';
 import { isLookedAfter } from './others.mjs';
 import { isWithin, realPath, samePath } from './platform.mjs';
 import { readPull } from './pulls.mjs';
@@ -31,9 +31,9 @@ const workspaceName = place => place.type === 'directory' ? `the directory ${pla
 const made = record => record.place?.made ?? {};
 
 // whether a launch still holds something that its session has to release first. a release that came to a
-// decision, such as keeping a branch, has dealt with it.
-const holds = record => !record.release?.settled &&
-  (Boolean(record.pane) || Object.values(made(record)).some(Boolean) || ['creating', 'pane_unknown'].includes(record.stage));
+// decision, such as keeping a branch, has dealt with what it kept, but never with a pane.
+const holds = record => Boolean(record.pane) || mayHavePane(record) ||
+  (!record.release?.settled && Object.values(made(record)).some(Boolean));
 
 function result(id, status, lists, extra = {}) {
   return { status, launch_id: id, closed: lists.closed, removed: lists.removed, kept: lists.kept, ...extra };
@@ -334,7 +334,7 @@ async function removeRest(context, record) {
 async function settle(context, id, role, lists, reason) {
   const record = await context.store.read(id);
   const isOwnPane = role === 'self';
-  const isGone = (isOwnPane || !record.pane) && !Object.values(made(record)).some(Boolean) && !['creating', 'pane_unknown'].includes(record.stage);
+  const isGone = (isOwnPane || !record.pane) && !Object.values(made(record)).some(Boolean) && !mayHavePane(record);
   if (isGone) {
     await context.messages.removeLaunch(id);
     await context.store.forget(record);
@@ -355,14 +355,33 @@ async function stop(context, id, role, status, reason, { isDecided = false, list
   if (isDecided) await update(context, id, current => { current.release.settled = true; });
   const record = await context.store.read(id);
   lists.kept.push(...leftOf(record, reason).filter(entry => !(role === 'self' && entry.what.startsWith('the pane '))));
-  return result(id, status, lists, { reason, ...reportOf(record) });
+  return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' && await isFolderGone(record) ? { tell: ownTab(context, true) } : {} });
 }
 
 const reportOf = record => record.outcome ? { report: { outcome: record.outcome, summary: record.summary } } : {};
 
-function ownTab(context) {
+const isFolderGone = async record => Boolean(record.place) && !await exists(record.place.path);
+
+// what a session that releases itself has to know: its pane stays, and its working directory may not.
+function ownTab(context, isGone) {
   const { pane } = context.caller;
-  return redact(`Close this session's pane yourself: Rex session ${pane.sessionLabel}, pane ${pane.label || pane.blockId}.`);
+  const folder = isGone ? 'Your folder is gone, so a further command needs another working directory. ' : '';
+  return redact(`${folder}Close this session's pane yourself: Rex session ${pane.sessionLabel}, pane ${pane.label || pane.blockId}.`);
+}
+
+// only the human can say that no pane is left of a start that recorded none. their yes is kept, and lets the
+// launch go on as one whose pane is gone.
+async function confirmNoPane(context, record) {
+  const { launch_id: id, label, place, placement } = record;
+  const where = placement === 'new_session' ? 'a Rex session named' : 'a tab named';
+  const isConfirmed = await yes(context, 'Did you look for this launch\'s pane?', [
+    `Session: ${shown(label, COLUMNS - 9)}`, `Launch: ${id}`,
+    `Its pane would be ${where} ${shown(label, COLUMNS - 32)}.`,
+    ...place ? [`${place.type === 'directory' ? 'Directory' : 'Worktree'}: ${shown(place.path, 3 * COLUMNS - 11)}`] : [],
+    'Say yes only if you looked for it and closed it, or found none.',
+  ]);
+  if (!isConfirmed) return null;
+  return update(context, id, current => { Object.assign(current.release, { acted: true, pane_gone: true }); });
 }
 
 async function releaseLaunch(context, id, action) {
@@ -370,7 +389,10 @@ async function releaseLaunch(context, id, action) {
   let record = await store.read(id);
   if (!record) return alreadyReleased(context, id);
   const role = roleOf(record, caller);
-  if (!record.pane && ['creating', 'pane_unknown'].includes(record.stage)) return stop(context, id, role, 'needs_human', UNRECORDED);
+  if (!record.pane && mayHavePane(record)) {
+    record = await confirmNoPane(context, record);
+    if (!record) return stop(context, id, role, 'needs_human', UNRECORDED);
+  }
   if (role === 'self' && record.kind === 'child') {
     const parents = await conversationsOf(store, record.parent);
     if (await isOpenAnywhere(context, record.parent.host, parents)) throw new Refusal('your parent session is open, so it releases you; send it your final report');
@@ -475,7 +497,7 @@ async function releaseLaunch(context, id, action) {
     const reason = look.keepTree ?? (plan.isKeptByCaller ? 'the caller chose to keep it' : approved ? 'the human chose to keep it' : plan.reason ?? 'it could not be removed');
     const report = reportOf(record);
     const isGone = await settle(context, id, role, lists, reason);
-    const tell = role === 'self' ? { tell: ownTab(context) } : {};
+    const tell = role === 'self' ? { tell: ownTab(context, await isFolderGone(record)) } : {};
     return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...report, ...tell });
   }
   return stop(context, id, role, 'needs_human', 'there was more to lose after each answer, so everything is kept', { lists });

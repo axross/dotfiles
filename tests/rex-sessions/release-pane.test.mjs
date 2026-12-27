@@ -80,7 +80,7 @@ test('a child in the middle of a turn, or waiting for its human, is left as it i
 
 test('a Codex child is proven by the title of its pane, and left while its screen shows a turn', { skip }, async t => {
   const made = await merged(t, { host: 'codex' });
-  paneIs(made, block => { block.screen = 'Working (12s · esc to interrupt)\n> '; });
+  paneIs(made, block => { block.screen = '• Working (12s • esc to interrupt)\n> '; });
   assert.match((await release(made.connectParent())).reason, /in the middle of a turn/);
   paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER}`; });
   const foreign = await release(made.connectParent());
@@ -89,6 +89,30 @@ test('a Codex child is proven by the title of its pane, and left while its scree
   paneIs(made, block => { block.title.title = `work | ${CHILD}`; });
   await release(made.connectParent());
   assert.deepEqual(everything(made), [false, false, true]);
+});
+
+// what Codex draws below a line, such as the prompt and a status line that wraps.
+const below = rows => Array.from({ length: rows }, (_, row) => `  row ${row + 1}`).join('\n');
+
+test('the drawn form of a running turn or an open question is read, not words of the transcript', { skip }, async t => {
+  const made = await merged(t, { host: 'codex' });
+  const busy = [
+    `• Working (14s • esc to interrupt)\n${below(12)}`,
+    `◦ Reading the retry loop (1m 04s • esc to interrupt) · 1 background terminal running\n${below(8)}`,
+    '  Allow the tool?\n  enter to submit | esc to cancel',
+    '  Field 1/1\n  f6 to decline',
+    '  Would you like to run it?\n  Press enter to confirm or esc to cancel',
+  ];
+  for (const screen of busy) {
+    paneIs(made, block => { block.screen = screen; });
+    assert.match((await release(made.connectParent())).reason, /in the middle of a turn/, screen);
+  }
+  assert.deepEqual(everything(made), [true, true, true]);
+  paneIs(made, block => {
+    block.screen = `• The hint says esc to interrupt, and a form says enter to submit.\n• Press esc to cancel there.\n${below(5)}`;
+  });
+  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.equal(made.paneOpen(), false);
 });
 
 test('a session of the launch\'s own that its last pane leaves empty is ended, and one that holds another pane stays', { skip }, async t => {

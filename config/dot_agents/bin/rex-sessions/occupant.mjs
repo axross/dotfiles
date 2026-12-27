@@ -10,9 +10,13 @@ import { sleep } from './store.mjs';
 const CLOSE_CHECKS = 10;
 // what Claude Code publishes while no turn runs and nothing waits on the human.
 const CLAUDE_AT_REST = ['idle', 'shell'];
-// what Codex shows at the foot of its screen while a turn runs or a prompt waits.
-const CODEX_BUSY = /esc to interrupt|press enter to confirm/i;
-const SCREEN_FOOT_LINES = 8;
+// the line that Codex draws while a turn runs, such as "• Working (14s • esc to interrupt)". the prompt and a
+// wrapped status line stand below it, so it is looked for further up than a question's keys.
+const CODEX_WORKING = /^\s*[•◦]\s.*\(\d+[hms][^()]*esc to interrupt\)/;
+const WORKING_LINES = 15;
+// the keys that a question or an approval prompt of Codex shows, at the very foot of the screen.
+const CODEX_ASKING = /\b(?:enter to (?:submit|confirm)|esc to cancel|f6 to decline)\b/i;
+const ASKING_LINES = 5;
 
 // a conversation and, for Claude Code, those that a /clear links it with: its relations follow them.
 export async function conversationsOf(store, { host, conversation }) {
@@ -53,11 +57,19 @@ async function listedBlocks(context) {
   return blocks;
 }
 
+// whether the launch may have opened a pane that its record does not name, and no human has said otherwise.
+export const mayHavePane = record => !record.release?.pane_gone && ['creating', 'pane_unknown'].includes(record.stage);
+
+function isCodexBusy(screen) {
+  const lines = screen.split('\n').filter(line => line.trim());
+  return lines.slice(-WORKING_LINES).some(line => CODEX_WORKING.test(line)) || lines.slice(-ASKING_LINES).some(line => CODEX_ASKING.test(line));
+}
+
 // `state` is 'none' when the launch opened no pane, 'unrecorded' when it may have one that the record does not
 // name, 'gone', 'exited' (the pane stayed after its program ended), 'ours' or 'foreign'.
 export async function observePane(context, record) {
   const { pane, child } = record;
-  if (!pane) return { state: ['creating', 'pane_unknown'].includes(record.stage) ? 'unrecorded' : 'none' };
+  if (!pane) return { state: mayHavePane(record) ? 'unrecorded' : 'none' };
   const { rex } = context.tools;
   const at = await rex.locate(pane.block);
   if (!at) {
@@ -77,10 +89,7 @@ export async function observePane(context, record) {
     const isShown = processName(found.foreground?.name) === 'codex' &&
       conversations.some(conversation => titleShows(title, conversation, found.foreground.pid));
     let isBusy = false;
-    if (isShown) {
-      const screen = await rex.capture(at.session, at.window, pane.block);
-      isBusy = CODEX_BUSY.test(screen.split('\n').filter(line => line.trim()).slice(-SCREEN_FOOT_LINES).join('\n'));
-    }
+    if (isShown) isBusy = isCodexBusy(await rex.capture(at.session, at.window, pane.block));
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
   }
   const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));

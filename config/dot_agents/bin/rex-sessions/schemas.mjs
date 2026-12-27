@@ -96,7 +96,7 @@ export const TOOLS = [
   },
   {
     name: 'release_session',
-    description: 'Close and clean up a finished session by the clean-up table, asking the human before anything is lost; or make yourself independent. Answers released, kept or needs_human, with what was closed, removed and kept, and why: relay it.',
+    description: 'Close and clean up a finished session by the clean-up table, asking the human before anything is lost; or make yourself independent. A self-release comes last. Answers released, kept or needs_human, with what was closed, removed and kept, and why: relay it.',
     inputSchema: object({
       action: {
         oneOf: [
