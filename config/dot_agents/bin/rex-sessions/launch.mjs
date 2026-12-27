@@ -232,15 +232,19 @@ export function createLauncher(context) {
 
   async function prepare(record) {
     let { place } = record;
-    if (place.type === 'directory') await ensureDirectory(git, place, platform);
+    const keep = async what => {
+      place = { ...place, made: { ...place.made, [what]: true } };
+      await store.update(record.launch_id, current => { current.place = place; });
+    };
+    if (place.type === 'directory') await ensureDirectory(git, place, keep, platform);
     else {
       if (!place.base_commit) {
         place = await resolveStart(await openRepository(git, place.main, platform), place, record.workspace.base);
         await store.update(record.launch_id, current => { current.place = place; });
       }
-      await ensureWorktree(git, place, record.launch_id, platform);
+      await ensureWorktree(git, place, record.launch_id, keep, platform);
     }
-    await writeBrief(place, record.launch_id);
+    await writeBrief(place, record.launch_id, keep);
     await store.update(record.launch_id, current => { current.stage = 'ready'; });
   }
 

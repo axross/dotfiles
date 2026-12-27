@@ -1,15 +1,16 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { projectFolders } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 
@@ -317,4 +318,48 @@ test('a worktree folder that leads elsewhere by the time it is made is refused',
   assert.ok(!existsSync(join(elsewhere, 'topic')));
   assert.deepEqual(world.branches(), ['main']);
   assert.equal(world.launched().length, 0);
+});
+
+test('a branch or a folder that someone else made while the launch waited is neither used nor removed', { skip }, async t => {
+  const world = await createWorld(t);
+  let reply = { action: 'decline' };
+  const parent = world.connect(world.addSession(), { answer: () => reply });
+  const workspace = { type: 'new_branch', branch: 'fix/one', worktree_path: join(world.root, 'one') };
+  assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
+  world.git(world.repo, 'branch', '--no-track', 'fix/one', 'origin/main');
+  reply = YES;
+  const branchThere = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+  assert.equal(branchThere.status, 'failed', JSON.stringify(branchThere));
+  assert.match(branchThere.reason, /the branch fix\/one exists and this launch has no record of making it; everything is kept/);
+
+  // a folder that appears after it was chosen and before it is made.
+  const folder = join(world.root, 'two');
+  await rm(join(world.stubs, 'git'));
+  await world.script(join(world.stubs, 'git'), `case " $* " in *" fetch "*) mkdir -p '${folder}' ;; esac\nexec '${world.realGit}' "$@"`);
+  const later = { type: 'new_branch', branch: 'fix/two', worktree_path: folder };
+  const folderThere = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: later }));
+  assert.equal(folderThere.status, 'failed', JSON.stringify(folderThere));
+  assert.match(folderThere.reason, /holds something this launch did not make/);
+  assert.deepEqual(world.branches(), ['fix/one', 'main']);
+  assert.deepEqual(readdirSync(folder), []);
+  assert.equal(world.launched().length, 0);
+});
+
+test('a clean-up removes only what the record says the launch made', { skip }, async t => {
+  const world = await createWorld(t);
+  const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+  const root = join(world.root, 'holder');
+  const path = join(root, 'tree');
+  world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
+  const place = {
+    type: 'worktree', main: world.repo, path, brief: `${path}.brief.md`, root, branch: 'fix/kept', new_branch: true,
+    base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
+  };
+  writeFileSync(place.brief, '\nLaunch: launch-0\n');
+  await removePlace(git, place, 'launch-0');
+  assert.ok(existsSync(path) && existsSync(place.brief));
+  assert.deepEqual(world.branches(), ['fix/kept', 'main']);
+  await removePlace(git, { ...place, made: { folder: true, branch: true, brief: true, root: true } }, 'launch-0');
+  assert.ok(!existsSync(root));
+  assert.deepEqual(world.branches(), ['main']);
 });

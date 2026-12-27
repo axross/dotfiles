@@ -191,3 +191,20 @@ test('a named launch that failed answers the same after any number of calls', { 
   assert.deepEqual(await parent.call('start_session', again), first);
   assert.equal(runs(world), 1);
 });
+
+test('a branch whose making the record does not hold is kept, and the launch says why', { skip }, async t => {
+  const stub = async (world, body) => {
+    await rm(join(world.stubs, 'git'));
+    await world.script(join(world.stubs, 'git'), body);
+  };
+  const { world, answer } = await killAndContinue(t, {
+    arrange: world => stub(world, `case " $* " in *" update-ref "*) '${world.realGit}' "$@"; : > '${marker(world)}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`),
+    reached: world => existsSync(marker(world)),
+    repair: world => stub(world, `exec '${world.realGit}' "$@"`),
+  });
+  const result = await answer();
+  assert.equal(result.status, 'failed', JSON.stringify(result));
+  assert.match(result.reason, /no record of making it/);
+  assert.deepEqual(world.branches(), ['fix/retries', 'main']);
+  assert.ok(!existsSync(worktreeOf(world)));
+});
