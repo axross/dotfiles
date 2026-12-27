@@ -318,7 +318,8 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   await checkOut(await git.open(place.path), place, launchId, platform);
 }
 
-// true only when nothing was added, changed or committed since the launch made it.
+// true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
+// `git worktree remove` would delete it without a word.
 export async function isUnchanged(git, place, platform = process.platform) {
   if (place.type === 'directory') return !await exists(place.path) || (await readdir(place.path)).length === 0;
   const repository = await openRepository(git, place.main, platform);
@@ -329,7 +330,7 @@ export async function isUnchanged(git, place, platform = process.platform) {
   if (tree.branch !== `refs/heads/${place.branch}` || tree.HEAD !== place.base_commit) return false;
   if ((await readdir(place.path)).every(name => name === '.git')) return true;
   const checkout = await git.open(place.path);
-  return (await checkout.git(['status', '--porcelain', '-z', '--untracked-files=all'])) === '';
+  return (await checkout.git(['status', '--porcelain', '-z', '--untracked-files=all', '--ignored'])) === '';
 }
 
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.

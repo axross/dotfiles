@@ -469,13 +469,19 @@ export function createLauncher(context) {
     if (!isClosed) kept.push('the pane, which could not be proven closed');
     let isRemoved = false;
     if (record.place) {
-      try {
-        if (isClosed && record.failure.category !== 'ended' && await isUnchanged(git, record.place, platform)) {
-          await removePlace(git, record.place, record.launch_id, platform);
-          isRemoved = true;
-        }
-      } catch { /* reported as kept */ }
-      if (!isRemoved) kept.push(record.place.type === 'directory' ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`);
+      const isDirectory = record.place.type === 'directory';
+      let why = 'its pane may still use it';
+      if (record.failure.category === 'ended') why = 'the session ended before it accepted its assignment';
+      else if (isClosed) {
+        try {
+          if (await isUnchanged(git, record.place, platform)) {
+            await removePlace(git, record.place, record.launch_id, platform);
+            isRemoved = true;
+          } else why = isDirectory ? 'it is not empty' : 'something in it was added, changed or committed, ignored files included';
+        } catch { why = 'it could not be checked or removed'; }
+      }
+      const what = isDirectory ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`;
+      if (!isRemoved) kept.push(`${what}, because ${why}`);
     }
     await store.update(record.launch_id, current => {
       const { host, model, effort } = current.choice;

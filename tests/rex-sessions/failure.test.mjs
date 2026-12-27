@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
@@ -66,6 +66,22 @@ test('a worktree in which anything changed is kept, and nothing replaces it', { 
   assert.ok(existsSync(join(answer.worktree, 'changed.txt')));
   assert.deepEqual(world.branches().sort(), ['fix/retries', 'main']);
   assert.match(answer.kept[0], /fix\/retries/);
+});
+
+test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
+  const world = await createWorld(t);
+  appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '.env\n');
+  world.update(state => { state.mise = 'untrusted'; state.behaviour.screens = { claude: LIMIT }; });
+  const parent = world.connect(world.addSession());
+  const waiting = await parent.call('start_session', onClaude);
+  assert.equal(waiting.status, 'needs_human', JSON.stringify(waiting));
+  writeFileSync(join(waiting.worktree, '.env'), 'mine\n');
+  world.update(state => { state.mise = 'trusted'; });
+  const failed = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.equal(failed.attempts.length, 1);
+  assert.ok(existsSync(join(failed.worktree, '.env')));
+  assert.match(failed.kept[0], /fix\/retries, because .*ignored files included/);
 });
 
 test('an existing branch survives the clean-up of its launch', { skip }, async t => {
