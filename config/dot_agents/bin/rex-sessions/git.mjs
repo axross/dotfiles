@@ -20,7 +20,12 @@ const PROGRAM_KEYS = [
   /^url\..*\.(insteadof|pushinsteadof)$/,
   /^uploadpack\.packobjectshook$/,
 ];
-const REMOTE_HELPER_URL = /^[a-z0-9+.-]+::/i;
+// git hands a `helper::` address, and a URL whose scheme it does not speak itself, to `git-remote-<name>` from
+// PATH. an address without a scheme is an scp-style one or a path.
+const HELPER_ADDRESS = /^[a-z0-9+.-]+::/i;
+const URL_FORM = /^[a-z0-9][a-z0-9+.-]*:\/\//i;
+const FETCH_URL = /^(https?|ssh|git|file):\/\//;
+const runsHelper = (key, value) => HELPER_ADDRESS.test(value) || (key.endsWith('.url') && URL_FORM.test(value) && !FETCH_URL.test(value));
 
 export function createGit({ executable, env, emptyHooks }) {
   const fixed = [
@@ -63,7 +68,7 @@ export function createGit({ executable, env, emptyHooks }) {
     const entries = await configuration(directory);
     for (const { scope, key, value } of entries) {
       if (scope !== 'local' && scope !== 'worktree') continue;
-      if (PROGRAM_KEYS.some(pattern => pattern.test(key)) || (/^remote\..*\.(push)?url$/.test(key) && REMOTE_HELPER_URL.test(value))) {
+      if (PROGRAM_KEYS.some(pattern => pattern.test(key)) || (/^remote\..*\.(push)?url$/.test(key) && runsHelper(key, value))) {
         throw new Refusal(`the repository's git configuration sets ${redact(key)}, which would run a program; these tools do not run it`);
       }
     }

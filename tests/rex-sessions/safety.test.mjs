@@ -392,3 +392,19 @@ test('the checkout has far longer than the other git calls', { skip }, async t =
   await ensureWorktree(git, place, 'launch-0', async () => {});
   assert.ok(timeouts['read-tree'] >= 10 * 60_000, `${timeouts['read-tree']}`);
 });
+
+test('a fetch URL that git would hand to a program of its own refuses the repository', { skip }, async t => {
+  const world = await createWorld(t);
+  const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+  const opening = url => {
+    world.git(world.repo, 'config', 'remote.other.url', url);
+    return git.open(world.repo);
+  };
+  for (const url of ['planted://host/repo', 'planted::repo', 'ftp://host/repo', 'git+ssh://host/repo', 'HTTPS://host/repo', 'C://repo']) {
+    await assert.rejects(opening(url), /remote\.other\.url, which would run a program/, url);
+  }
+  for (const url of [
+    'https://host/repo.git', 'http://host/repo', 'ssh://user@host:22/repo', 'git://host/repo', 'file:///srv/repo', 'git@host:owner/repo.git',
+    'host:repo', '[::1]:repo', '/srv/repo', '../repo', 'C:\\srv\\repo', 'C:/srv/repo', '\\\\server\\share\\repo', './a://b',
+  ]) await assert.doesNotReject(opening(url), url);
+});
