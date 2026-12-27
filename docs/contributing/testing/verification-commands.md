@@ -62,13 +62,13 @@ Select all applicable rows from the following table:
 
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
-| The agent-quota command, its tests or its launch rules | All three | [Agent quota](#agent-quota). |
+| The agent-quota command, its tests, launch rules, macOS shortcut or parent directories | All three | [Agent quota](#agent-quota). |
 | The rex-sessions MCP server, its tests or the agent-quota selection it uses | All three | [Rex sessions server](#rex-sessions-server), and for the server's `contract.mjs`, which the `rex-sessions` mod renders, [Claude mod](./claude-checks.md#claude-mod) for that mod. |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
 | `config/.chezmoiignore`, `config/.chezmoidata/machines.json`, `config/.chezmoitemplates/check-machine` or `config/.chezmoi.toml.tmpl` | All three, plus the rejected pairs | [Machine selection and initialization](./deployment-checks.md#machine-selection-and-initialization). |
-| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `.local` (the `agent-quota` wrapper), `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
+| A macOS-only file (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `.local` (the `agent-quota` shortcut), `Repositories`) | `axmb` and `pbmb` on `darwin`, and `axpc` to confirm it stays out | [macOS-only files](./deployment-checks.md#macos-only-files). |
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
@@ -241,6 +241,50 @@ contacting a live account. Check that the rendered command matches the
 source on each machine. On both Macs, check that `~/.local/bin/agent-quota`
 has mode `0755` and passes `sh -n`. On Windows only the direct Node invocation
 in the child session guide applies.
+
+For the Mac shortcut's directory permissions, use separate scratch homes with
+`umask 022` for both `axmb` and `pbmb`. Cover these initial states:
+
+| Initial state | `~/.local` | `~/.local/bin` | Expected directory preview |
+| --- | --- | --- | --- |
+| Fresh | Absent | Absent | Both added at `0700` |
+| Both private | `0700` | `0700` | No mode changes |
+| Both public | `0755` | `0755` | Both change to `0700` |
+| Private parent | `0700` | `0755` | Only `bin` changes to `0700` |
+| Private bin | `0755` | `0700` | Only `.local` changes to `0700` |
+| Parent only | `0700` | Absent | Only `bin` added at `0700` |
+
+Seed unrelated files and nested directories only in directories that exist in
+the initial state. Compare their bytes and modes after apply. Expect both
+managed directories to reach `0700`. Repeat the apply and require an empty
+diff.
+
+For the installed shortcut's mode regression, use a separate scratch home
+applied from the candidate on each Mac. Keep its `check_args` from
+[scratch setup](#render-a-machine-in-a-scratch-home), and compare only `.local`:
+
+1. Save the shortcut's bytes and mode. Add unrelated seed entries in both
+   directories.
+2. Run `chmod 755 "$check_home/.local" "$check_home/.local/bin"`.
+3. Run `status --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"` with those chezmoi arguments.
+   Expect exactly the two directory mode changes within this tree.
+4. Run `apply --force --recursive=false "$check_home/.local" "$check_home/.local/bin"`.
+   This command repairs deliberate destination drift in the dedicated scratch home,
+   using [scratch drift repair](./debugging-configuration.md#compare-source-target-and-destination).
+   Check both directory modes are `0700`, with the shortcut and unrelated
+   entries' bytes and modes unchanged.
+5. Run `verify --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"`. Require successful verification
+   and an empty diff. Repeat the same nonrecursive apply and these scoped checks.
+
+Compare the shortcut's bytes and each profile's sorted managed file paths with
+the current change's comparison base. Accept only differences the change
+intends; reject unexpected byte or managed-path changes. Use a scratch
+Node stub to check the script path, argument forwarding and exit status. On
+`axpc`, follow [macOS-only files](./deployment-checks.md#macos-only-files) for
+exclusion checks. Check fresh and seeded destinations: `.local` is neither
+created nor changed, and existing bytes and modes survive.
 
 Trace these cases through the rendered task, child model and Rex guides
 for both a child and an independent session.
