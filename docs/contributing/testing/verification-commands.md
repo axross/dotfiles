@@ -76,11 +76,11 @@ Select all applicable rows from the following table:
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks, and for `agent-usage` also [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/.chezmoitemplates/agent-usage-core.mjs`, the rules that the `agent-usage` mod, the Codex hook and the issue job include | All three: it affects `axmb` and `axpc`, and `pbmb` stays unchanged | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry), whose `node --test tests/agent-usage/*.test.mjs` tests it, and [Claude mod](./claude-checks.md#claude-mod) for `agent-usage`. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `tests/agent-usage/` | All three | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). |
-| `config/private_dot_simlock/`, `config/private_Library/` or `config/dot_config/simlock/` | All three | [Simlock configuration](./tool-checks.md#simlock-configuration), and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
+| `config/private_dot_simlock/` or `config/dot_config/simlock/` | All three | [Simlock configuration](./tool-checks.md#simlock-configuration), and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_config/mise/config.toml.tmpl`, `starship.toml`, Git or SSH templates | All three | [TOML and tool definitions](./tool-checks.md#toml-and-tool-definitions) and [Git and SSH identity](./tool-checks.md#git-and-ssh-identity). |
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
 | `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
-| `.github/workflows/claude-review.yaml` or `.github/workflows/actions.lock` | None | Follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). For an action reference or the lockfile, also run `gh actions-lock --no-fix`. Only a live run can show the plugin posting a review. |
+| `.github/workflows/claude-review.yaml`, `.github/workflows/actions.lock` or `.github/actions/reviewer-gh/` | None | Follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). For an action reference or the lockfile, also run `gh actions-lock --no-fix`. Only a live run can show the plugin posting a review. |
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
@@ -293,8 +293,13 @@ for both a child and an independent session.
 - Start with either provider. A confirmed limit, model or sign-in error
   permits one attempt on the other eligible provider after verified cleanup.
   An ambiguous start, failed cleanup or conflicting choice stops the retry.
-- With Claude exhausted, High asks. Ultra always waits for confirmation.
-  No quota choice changes a running session or subagent.
+- For unpinned High with two usable weekly plans, try Claude and Codex
+  balances of 4% and 6% (Codex), 5% and 6% (Claude), then 4% and 4% (Claude).
+  Reverse the weights and reset order. Expect the same choices. A Claude pin
+  keeps Claude at 4%. A Codex pin selects usable Codex even at 5% Claude.
+- With Claude exhausted, High selects usable Codex. With Claude availability
+  unknown, unpinned High asks. Reject Ultra as a tier but retain the Claude
+  Ultra plan. No quota choice changes a running session or subagent.
 
 ### Claude mod
 

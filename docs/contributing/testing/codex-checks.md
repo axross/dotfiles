@@ -31,8 +31,8 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has 125 files on `axmb`, 112
-     on `axpc` and 105 on `pbmb`.
+   - The managed list has 124 files on `axmb`, 112
+     on `axpc` and 104 on `pbmb`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list, apart from the three hook files on `axmb` and `axpc`:
@@ -43,9 +43,13 @@ limit to report. Run these checks:
    - On `axmb` and `axpc`, `[otel]` matches
      [the configuration contract](../../profiles.md#codex-preferences-and-local-state);
      on `pbmb` there is no `[otel]` table.
+   - The top-level integers are `model_context_window = 272000` and
+     `model_auto_compact_token_limit = 244800`.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
-   - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`.
+   - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`, and its
+     `terminal_title` is `activity`, `thread-name`, `project-name` and
+     `thread-id`, in that order.
    - `background_terminal_max_timeout` is `2100000` on each Mac and absent on
      `axpc`.
    - `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL` is
@@ -64,12 +68,25 @@ limit to report. Run these checks:
    - `[otel]` with a key the template does not set, such as `environment`, and
      another value for one it sets. `axmb` and `axpc` keep the first and replace
      the second; `pbmb` keeps both.
-   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"` and `sidebar_width_percent = 50`.
+   - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"`, `sidebar_width_percent = 50` and another
+     `terminal_title`, which every machine replaces with the list of step 1.
 
    Seed a second input per machine with only the `[tui]` state an earlier
    version wrote: `fullscreen_transcript = false`, `alternate_screen = "never"`
    and `sidebar_width_percent = 36`, and a third with only
    `alternate_screen = "auto"`. Keep each input in its own scratch destination.
+
+   In each populated input, place these keys before the first table header:
+
+   - `model_context_window = 500000`
+   - `model_auto_compact_token_limit = 450000`
+   - `model_auto_compact_token_limit_scope = "body_after_prefix"`
+
+   Check the two top-level integers from step 1 and confirm that the
+   top-level scope remains `body_after_prefix`. Render the same synthetic
+   input for the same profile using the revision before the change under test.
+   Apart from the keys that the change intends to set, change or remove,
+   confirm that all other parsed settings match.
 
    Give each populated input a different top-level
    `background_terminal_max_timeout`. Expect each Mac to replace it with

@@ -15,24 +15,23 @@ are selected separately through [verification selection](./verification-commands
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-Check the 95 common files plus ten files on each Mac, or three
+Check the 95 common files plus nine files on each Mac, or three
 additional files on Windows, the telemetry files (eighteen on `axmb`,
 fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
 [the `pm` command](#pm-command), against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 125 entries on `axmb`, 112 on `axpc` and
-105 on `pbmb`.
-Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json`,
-`~/Library/LaunchAgents/com.callstack.simlock.worker.plist` and
-`~/.config/simlock/daemon.mjs`. macOS also creates the
+list has 124 entries on `axmb`, 112 on `axpc` and
+104 on `pbmb`.
+Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json` and
+`~/.config/simlock/start.sh`. macOS also creates the
 `Repositories` directory, which appears in `managed --include dirs`. Its source
 `.keep` is for Git and is excluded from deployment and from the managed file
 list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 125 for `axmb`, 112 for `axpc` and 105 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 124 for `axmb`, 112 for `axpc` and 104 for `pbmb`.
 - `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
@@ -47,12 +46,12 @@ Separately seed an unmanaged guide on the work Mac and rehearse the rollout
 stop: leave it unchanged and unadopted until its owner reconciles the conflict.
 A guide-only change affects both Macs; shared ignore-rule edits affect all three.
 
-For Simlock's three files, check in each Mac's scratch home that `~/.simlock` is
-`0700` and `~/.simlock/config.json` is `0600`, and run
+For Simlock's two files, check in each Mac's scratch home that `~/.simlock` is
+`0700`, `~/.simlock/config.json` is `0600` and `~/.config/simlock/start.sh` is
+`0755`, and run
 [Simlock's configuration](./tool-checks.md#simlock-configuration).
-Seed `~/Library` and `~/Library/LaunchAgents` at `0700` before a scratch apply,
-and confirm that both keep that mode. Confirm that Windows manages none of the
-three.
+Confirm that neither Mac manages a login service file or `daemon.mjs` for
+Simlock, and that Windows manages none of Simlock's files.
 
 ## pm command
 
@@ -117,7 +116,7 @@ mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `.config/alloy/agent-usage.sh`,
 `.config/alloy/local.agent-usage-alloy.plist`,
 `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`,
-`.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Library` and
+`.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile` and
 `Repositories`, and none of them appears in `managed`.
 
 ## Attributes and modes

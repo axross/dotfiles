@@ -58,7 +58,7 @@ pre-start check on both paths, including dangling links and legacy backups,
 for Android work too, before an agent starts agent-device outside Simlock. Stop
 for owner reconciliation and leave both untouched when hazardous or uncertain.
 Do not add either path to chezmoi as a symlink. Simlock starts agent-device's
-daemon at login without that check, so the owner checks the folder once on each
+daemon without that check, so the owner checks the folder once on each
 Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-on-a-mac).
 
 ## Deployed files
@@ -78,7 +78,7 @@ All three machines receive 95 files:
 - `~/.agents/docs/rex.md`, the protocol for child and independent sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
 - `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/task-models.md`, the complexity tiers with each tier's host, model, effort and fallback, and the procedure for comparing them with the running session's model, choosing where a task runs and splitting a request. It is not a template and renders the same on every machine. The agreement's "Task Models" section makes reading it mandatory.
-- `~/.agents/docs/child-session-models.md`, capacity-based provider selection, partial choices, Ultra confirmation and fallback for a new session.
+- `~/.agents/docs/child-session-models.md`, provider selection by tier and available capacity, partial choices and fallback for a new session.
 - `~/.agents/docs/visual-deliverables.md`, the host-neutral core of the procedure for publishing a visual deliverable (a design option, an interactive report, a diagram or a chart) as a private artifact page: when it applies, what may go on a page, which route guide each host reads, how to give the URL in a plain message and the local-file fallback. The agreement's "Showing Visual Deliverables" section makes reading it mandatory. It is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
@@ -102,20 +102,19 @@ The source uses `private_` independently on both directories; making only the
 parent private would leave `bin` subject to widening. Other entries in both
 directories remain unmanaged and keep their bytes and modes. Windows ignores
 the entire `.local` tree.
-Both Macs also receive `~/.agents/docs/mobile-devices.md` and three files of
+Both Macs also receive `~/.agents/docs/mobile-devices.md` and two files of
 [Simlock](./installation/simlock.md), the queue that shares simulators and
 emulators between agent sessions:
 
 - `~/.simlock/config.json`, its settings, in a private folder.
-- `~/Library/LaunchAgents/com.callstack.simlock.worker.plist`, its login service. An apply only places it.
-- `~/.config/simlock/daemon.mjs`, the start script that the service runs.
+- `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these four files, each Mac has 105 common and macOS files
+With these three files, each Mac has 104 common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
 link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
-the guide and the three files, preserving any unrelated file already at those
+the guide and the two files, preserving any unrelated file already at those
 paths. Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
@@ -174,7 +173,7 @@ directories, and every other entry in them stays with the skills CLI. Before the
 first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-With the telemetry files and the command's two files, `axmb` has 125 managed files and one managed link, and `axpc` has 112 managed files, while `pbmb` stays at 105. The credential file beside the configuration,
+With the telemetry files and the command's two files, `axmb` has 124 managed files and one managed link, and `axpc` has 112 managed files, while `pbmb` stays at 104. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
@@ -268,16 +267,24 @@ The modifier manages these common preferences:
 | Group | Managed values |
 | --- | --- |
 | Model and memory | `gpt-6.2-sol`, high reasoning and memories enabled. |
+| Context | `model_context_window = 272000` and `model_auto_compact_token_limit = 244800` on all three machines. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | agent-device address | `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL = "http://127.0.0.1:4701/v1/agent-device"`, only on Macs, which sends agent-device to [Simlock](./installation/simlock.md). Other keys of the table and of `set` stay local. Claude Code gets the same value from `env` in `~/.claude/settings.json`. It is not set in the zsh files, so the owner's terminal keeps driving local devices. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
+| Terminal title | `activity`, `thread-name`, `project-name`, `thread-id`, in that order ([why](./codex-tui.md#terminal-title)). |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
 | Desktop worktrees | `worktree-auto-cleanup-enabled` is false, so Codex Desktop's automatic worktree cleanup is off; its archive clean-up is separate ([why](./contributing/ai-agents/child-sessions.md#worktree-location-decision-of-2026-12-22)). |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
 | Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
+
+The owner chose 272,000 tokens to keep long Codex sessions within a shorter
+context. The compaction threshold leaves 10% of that window for growth.
+The modifier sets both preferences at the top level, so they apply across
+model switches. It preserves the local `model_auto_compact_token_limit_scope`
+setting, which controls what counts toward the threshold.
 
 Prior work-Mac font overrides and Windows theme and link overrides are removed.
 The enabled plugins come from these sources:

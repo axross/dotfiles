@@ -1,13 +1,13 @@
 ---
 type: "Procedure"
 title: "Shared mobile devices"
-description: "Get a simulator or emulator from Simlock's queue, run one focused check and give it back, recover from errors, and use a target outside Simlock."
+description: "Get a simulator or emulator from Simlock's queue, run one focused check or a Maestro flow and give it back, recover from errors, and use a target outside Simlock."
 ---
 
 # Shared mobile devices
 
-Use this guide when you need a simulator, an emulator, a phone or agent-device on
-this Mac. Agent sessions share five test devices through Simlock, a device queue
+Use this guide when you need a simulator, an emulator, a phone, agent-device or
+Maestro on this Mac. Agent sessions share five test devices through Simlock, a device queue
 that runs at most one at a time. agent-device reaches them through it, at the
 address already set in `AGENT_DEVICE_DAEMON_BASE_URL`.
 
@@ -53,11 +53,12 @@ export AGENT_DEVICE_SESSION=YOUR_NAME
 
 ## Codex runs these commands outside its sandbox
 
-In Codex, run every `simlock` and `agent-device` command with escalated
-permissions from the first call. The sandbox blocks the connection to the local
-service, and `simlock daemon status` then prints `Daemon stopped` although the
-service runs. Only a result from outside the sandbox counts. If the escalation is
-refused, stop and report that.
+In Codex, run every `simlock` and `agent-device` command, Simlock's start script
+and Maestro with escalated permissions from the first call. The sandbox blocks
+the connection to the local service, and `simlock daemon status` then prints
+`Daemon stopped` although Simlock runs. Only a result from outside the sandbox
+counts. If the escalation is refused, stop and report that. Maestro under Codex
+has not been tried.
 
 ## One use
 
@@ -69,7 +70,8 @@ following order:
 1. Build for a generic simulator destination
    (`-destination 'generic/platform=iOS Simulator'`) or with Gradle. Never use
    `expo run:ios`.
-2. Check the service: `simlock daemon status`. See
+2. Check Simlock: `simlock daemon status`. Unless it shows a running daemon and
+   `Service: not installed`, follow
    [When the service is down](#when-the-service-is-down).
 3. Connect to Simlock. The profile holds a token; do not print or copy it. Add
    `--force` if this session's last use was on the other platform, because the
@@ -88,7 +90,20 @@ following order:
    agent-device open --platform ios --device "iPhone 18 Pro" --os 27.3
    ```
 
-5. Install and launch the app, then run one focused check. Run `open APP_ID`
+5. On an iPhone or iPad, check for a clipboard warning after every `open` that
+   leases one, before you install anything:
+
+   ```bash
+   simlock doctor
+   ```
+
+   It exits 0 also when it warns, so read what it prints. If it names
+   `devicehub-clipboard-sync` or `simulator-app-clipboard-sync`, the Mac
+   clipboard can reach the device. Install nothing, run `agent-device close` and
+   report the warning. Do the same when the command itself fails, because then
+   nothing checked the clipboard, and report the error.
+
+6. Install and launch the app, then run one focused check. Run `open APP_ID`
    only while you hold the device; otherwise it can ask for another one:
 
    ```bash
@@ -98,7 +113,7 @@ following order:
    agent-device screenshot LOCAL_PATH.png
    ```
 
-6. Give the device back as soon as the check ends, also after a failure:
+7. Give the device back as soon as the check ends, also after a failure:
 
    ```bash
    agent-device close
@@ -146,18 +161,38 @@ with the same `--platform`, `--device` and `--os`:
 agent-device connect --force --remote-config ~/.simlock/agent-device-profile.json
 ```
 
-A new device is fresh, so install the app again. After a restart of the service
+A new device is fresh, so on iOS check for a clipboard warning again, as in step
+5 of [One use](#one-use), then install the app again. After a restart of Simlock
 on iOS, if you still hold the device, run `agent-device open APP_ID` again.
 
 ### When the service is down
 
-Never start a daemon that you find stopped during device work. The service starts
-at login and restarts after a crash, so a stopped daemon was mostly stopped on
-purpose, for example for an update.
-Run `simlock daemon status` before any other `simlock` command, because the
-others start a stopped daemon. In Codex, first make sure that it ran
-[outside the sandbox](#codex-runs-these-commands-outside-its-sandbox). If it does
-not show a running daemon, stop, report it and point to `~/.simlock/daemon.log`.
+Run `simlock daemon status` before any other `simlock` command, because most
+others start a stopped Simlock, without the checks of its start script. In Codex,
+first make sure that it ran
+[outside the sandbox](#codex-runs-these-commands-outside-its-sandbox). Then act
+on what it prints:
+
+- **A `Service:` line other than `Service: not installed`:** this Mac still has
+  Simlock's old login service, which cannot turn the clipboard sync off. Do not
+  use iOS devices, and report it.
+- **`Daemon stopped`:** start Simlock with the managed start script, once, and in
+  no other way. In Codex, run it outside the sandbox, and only after
+  `simlock daemon status` outside the sandbox showed `Daemon stopped`.
+
+  ```bash
+  ~/.config/simlock/start.sh
+  ```
+
+  If it refuses or fails, stop and report the reason that it prints, also when
+  your work is on Android. The owner can have paused Simlock on purpose, so do not
+  remove or change what it names, and do not wait for it. Do not allow a
+  macOS permission request for this start; treat such a request as a refusal. If
+  it starts, go on with step 3 of [One use](#one-use), and leave Simlock running
+  afterwards.
+- **No running daemon in any other case**, such as a refused handshake, or a
+  Simlock that is still not running after the start: stop, report it and point to
+  `~/.simlock/daemon.log`.
 
 ## App work
 
@@ -170,8 +205,16 @@ The following points apply when you test an app on a leased device:
   agent-device open APP_ID "exp+SCHEME://expo-development-client/?url=PERCENT_ENCODED_METRO_URL"
   ```
 
-- **Metro on Android:** first forward the port. `agent-device devices --platform android`
-  lists only your device, with its serial. `open --metro-port` does not work here.
+- **Metro on Android:** first forward the port, naming your device's serial. Read
+  it right after your own successful `open`:
+
+  ```bash
+  agent-device devices --platform android --json | jq -r '.data.devices[].id'
+  ```
+
+  Without `--json` the list has no serial. It holds every device leased with the
+  shared token, not only yours. Unless the command prints exactly one serial, stop,
+  run `agent-device close` and report. Then forward the port; `open --metro-port` does not work here:
 
   ```bash
   simlock adb -s SERIAL reverse tcp:PORT tcp:PORT
@@ -208,6 +251,85 @@ The following points apply when you test an app on a leased device:
   kana but no kanji candidate in about a minute while its language pack was
   pending.
 
+## Maestro flows
+
+Run Maestro only on an iPhone that you leased as in [One use](#one-use), with the
+Maestro that the app repository provides. If the repository provides none, stop
+and report that, and install nothing. Maestro on a leased Android emulator is not
+tested, so do not use it there.
+
+The following rules hold for every Maestro command:
+
+- Set `MAESTRO_CLI_NO_ANALYTICS=1`, because Maestro sends usage data unless you
+  turn it off.
+- Name your iPhone's identifier with `--device`. Never pick a simulator by name or
+  as `booted`: other simulators on this Mac can carry the same model name. Never
+  touch a `simlock-…` simulator that your session did not lease.
+
+Do the following:
+
+1. Right after your own successful `open` and the clipboard check, read the
+   identifier:
+
+   ```bash
+   agent-device devices --platform ios --json | jq -r '.data.devices[].id'
+   ```
+
+   Without `--json` the list has no identifier. Take it only when the command
+   prints exactly one. Otherwise run `agent-device close` and report. Never take an identifier from this list at
+   another time: it shows every device leased with the shared token, so it can
+   show another session's iPhone.
+2. Before each Maestro command, confirm that your session still holds the device:
+
+   ```bash
+   agent-device wait 1
+   ```
+
+   It passes with no app open. Do not use `open` or `install` for this, because
+   they can ask for another device. If the error says that your session has no
+   active lease, or that Simlock ended it, lease again as in
+   [Errors and recovery](#errors-and-recovery) and read the new identifier. On any
+   other failure, stop and report.
+3. Run the flow. Maestro's actions do not renew your lease, which ends about 5
+   minutes after your last `agent-device` command, so this block waits beside
+   Maestro until Maestro ends, for at most 14 waits of a minute:
+
+   ```bash
+   export AGENT_DEVICE_SESSION=YOUR_NAME
+   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device IDENTIFIER test FLOW &
+   flow=$!
+   why='it still ran after the last wait'
+   for i in {1..14}; do
+     kill -0 "$flow" 2>/dev/null || break
+     agent-device wait 60000 || { why='a wait failed'; break; }
+   done
+   if kill -0 "$flow" 2>/dev/null; then
+     echo "stopping Maestro: $why"
+     kill -KILL "$flow" $(pgrep -P "$flow")
+   fi
+   wait "$flow"
+   echo "maestro exit $?"
+   ```
+
+   In Claude Code, run the block as a background command (`run_in_background`), so
+   that Maestro and the waits both run in the background: a foreground command
+   there ends after at most 10 minutes. A subagent's background command can stop
+   when the subagent returns, so a subagent does not return before the block has
+   ended and it has run `agent-device close`. Read the `maestro exit` line for the
+   flow's result: the block itself always ends with 0. If the block prints
+   `stopping Maestro`, it stopped a flow that had not ended: report that line,
+   then close as in step 4.
+4. Give the device back after the block ends, because `close` fails while a wait
+   runs. When Maestro ends early, the last wait delays `close` by at most a
+   minute:
+
+   ```bash
+   agent-device close
+   ```
+
+The limit of 15 minutes for [one use](#one-use) applies to Maestro too, and counts
+from your `open`. If minutes passed before the block, lower its 14 by as many.
+
 ## Simlock commands
 
 Run only these:
@@ -217,9 +339,11 @@ Run only these:
   `simlock adb` or `simlock simctl` on the device you hold, naming its serial or
   UDID.
 
-Every other `simlock` command needs the human's yes, even when a Simlock
+To start a stopped Simlock, run its start script as
+[When the service is down](#when-the-service-is-down) says, not a `simlock`
+command. Every other `simlock` command needs the human's yes, even when a Simlock
 message suggests it, because it can end other sessions' leases, delete devices or
-replace the managed service file.
+bring back the old login service.
 
 ## Outside Simlock
 
@@ -257,4 +381,7 @@ The following rules hold for every target, in and outside Simlock:
 - Keep device identifiers, logs, screenshots and app data on this Mac. Do not put
   them in reports.
 - Do not erase, delete, adopt or download a device or an image.
+- Never touch a `simlock-…` simulator that your session did not lease.
+- Never copy the Mac clipboard to a device, or a device's clipboard to the Mac,
+  for example with `simctl pbsync`, and never print a device's clipboard.
 - Do not run `adb kill-server`, or a command that affects all devices.

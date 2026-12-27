@@ -42,6 +42,8 @@ After initialization, run `chezmoi managed` and compare its paths with
 the deployment inventory. Follow [Snapshot and preview](#snapshot-and-preview).
 On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
+A Mac that still has Simlock's old login service follows
+[Switch a Mac](./simlock.md#switch-a-mac) instead, which has steps before the apply.
 On `axmb`, before the first apply that places the `pm` command, do
 [its path checks](#check-the-pm-command-paths-on-axmb).
 
@@ -682,12 +684,13 @@ Run the whole block in one shell call. In Bash or Zsh, with `jq`:
 ```sh
 codex="$HOME/.codex/config.toml"
 public='
-model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+model model_reasoning_effort model_context_window model_auto_compact_token_limit
+approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
-tui.theme tui.status_line_use_colors tui.status_line
+tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes
@@ -757,12 +760,13 @@ On `axpc`, in PowerShell 7.5 or later, with the same list:
     $OutputEncoding = [Console]::OutputEncoding
     $codex = Join-Path $HOME '.codex/config.toml'
     $public = -split @'
-model model_reasoning_effort approval_policy approvals_reviewer sandbox_mode
+model model_reasoning_effort model_context_window model_auto_compact_token_limit
+approval_policy approvals_reviewer sandbox_mode
 personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
-tui.theme tui.status_line_use_colors tui.status_line
+tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes

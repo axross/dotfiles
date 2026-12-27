@@ -43,7 +43,7 @@ The exception never covers a copy whose checked-out content comes from a third p
 
 ### Child session worktrees
 
-The worktree of a session that another session started under [Rex child sessions](./rex.md), a child or an independent session, is outside the exception. A session recognises itself by observable facts: its `REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` environment variable is set and non-empty, or, after a resume, it finds its brief as that document sets out. Such a session never applies the exception to any linked worktree, and the session that started it treats the worktree it created for it the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, because no step yet hands a started session's install record on. A started session still applies the exception to a clone or work directory that it creates itself.
+The worktree of a session that another session started under [Rex child sessions](./rex.md), a child or an independent session, is outside the exception. Whether a directory is in such a worktree is decided on disk, so a subagent and a resumed session decide it the same way. A brief's `Worktree:` line names the worktree's top-level directory, and the brief lies beside that directory, in the main checkout's `.claude/worktrees/` or in a directory of `<codex home>/worktrees/`, where the Codex home is `CODEX_HOME` or else `.codex` in the home directory. A non-empty `REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` environment variable, which an earlier launch set, still counts too. `{{ if eq .chezmoi.os "windows" }}Test-StartedWorktree{{ else }}started_worktree{{ end }}` in the [helpers](#helpers) applies this test, and answers yes when it cannot check the directory. A session or a subagent that works in such a worktree never applies the exception to any linked worktree, and the session that started it treats the worktree it created for it the same way. There the agent neither trusts nor records under this document, and the ask rule applies whenever the trust check lists an untrusted directory. Where such a worktree inherits trust, the trust check lists nothing untrusted, so a bare `mise install` runs as it does without this document, unrecorded and not cleaned up, because no step yet hands a started session's install record on. A started session still applies the exception to a clone or work directory that it creates itself.
 
 ## Helpers
 
@@ -114,6 +114,32 @@ function Test-Provenance([string]$dir) {
   git -C $dir show-ref --verify -q $ref
   if ($LASTEXITCODE -eq 0) { 'provenance ok: created from a ref of the source' } else { 'provenance unknown: ask the human' }
 }
+# the started-session test: $true when the directory is in a started session's worktree or cannot be checked.
+function Test-StartedWorktree([string]$dir) {
+  if ($env:REX_SESSION_BRIEF -or $env:REX_PARENT_BLOCK) { return $true }
+  if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $true }
+  try {
+    $top = git -C $dir rev-parse --show-toplevel 2>$null
+    $main = $null
+    if ($LASTEXITCODE -eq 0) { $main = @(Get-WorktreeRoot $dir)[0] } else { $top = $dir }
+    $top = Get-RealPath $top
+    $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+    $codexPlaces = Join-Path $codexHome 'worktrees'
+    $places = @(Split-Path -Parent $top)
+    if ($main) { $places += Join-Path $main '.claude' 'worktrees' }
+    # these .NET calls throw on a folder that cannot be read, where Get-ChildItem with a filter lists nothing.
+    if ([IO.Directory]::Exists($codexPlaces)) { $places += [IO.Directory]::GetDirectories($codexPlaces) }
+    foreach ($place in $places) {
+      if (-not [IO.Directory]::Exists($place)) { continue }
+      foreach ($brief in [IO.Directory]::GetFiles($place, '*.brief.md')) {
+        foreach ($line in @(Get-Content -LiteralPath $brief -Encoding utf8 -ErrorAction Stop) -cmatch '^Worktree: .') {
+          if ((Get-RealPath $line.Substring(10)) -ieq $top) { return $true }
+        }
+      }
+    }
+  } catch { return $true }
+  $false
+}
 ```
 {{ else -}}
 ```sh
@@ -177,6 +203,27 @@ prov_ok() (
   esac
   [ -n "$ref" ] && git -C "$1" show-ref --verify -q "$ref" && { echo 'provenance ok: created from a ref of the source'; exit 0; }
   echo 'provenance unknown: ask the human'; exit 1
+)
+# the started-session test: succeeds when $1 is in a started session's worktree or cannot be checked.
+started_worktree() (
+  [ -z "${REX_SESSION_BRIEF:-}${REX_PARENT_BLOCK:-}" ] || exit 0
+  d=$(real "$1") || exit 0
+  [ -d "$d" ] || exit 0
+  main=
+  if top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null); then main=$(wt_roots "$d" | sed -n '1p'); [ -n "$main" ] || exit 0; else top=$d; fi
+  codex_places=${CODEX_HOME:-$HOME/.codex}/worktrees
+  briefs=$(
+    for place in "$(dirname "$top")" "${main:+$main/.claude/worktrees}"; do
+      [ -z "$place" ] || [ ! -e "$place" ] || find "$place/" -maxdepth 1 -type f -name '*.brief.md' || exit 1
+    done
+    [ ! -e "$codex_places" ] || find "$codex_places/" -mindepth 2 -maxdepth 2 -type f -name '*.brief.md' || exit 1
+  ) 2>/dev/null || exit 0
+  trees=$(printf '%s\n' "$briefs" | while IFS= read -r brief; do
+    [ -z "$brief" ] || sed -n 's/^Worktree: //p' "$brief" || exit 1
+  done) 2>/dev/null || exit 0
+  printf '%s\n' "$trees" | tr -d '\r' | while IFS= read -r tree; do
+    if [ -n "$tree" ] && [ "$tree" -ef "$top" ]; then echo started; fi
+  done | grep started >/dev/null
 )
 ```
 {{ end -}}
@@ -272,7 +319,8 @@ clone_ok "$clone" "$trusted"
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set first: $dir, the candidate worktree. Prints the source on success; run the helper block first.
+# set first: $dir, the candidate worktree, and $here, the directory this session was started in. prints the source on success;
+# run the helper block first.
 $top = Get-RealPath (git -C $dir rev-parse --show-toplevel)
 if ($LASTEXITCODE -ne 0) { throw 'not a repository' }
 $first = @(Get-WorktreeRoot $dir)[0]
@@ -280,18 +328,21 @@ $src = Get-RealPath $first
 if ($top -ieq $src) { 'the source itself, not a copy: ask the human'; return }
 $listed = @(Get-WorktreeRoot $src | ForEach-Object { Get-RealPath $_ }) -contains $top
 if (-not $listed) { 'the source does not list this directory: ask the human'; return }
+if ((Test-StartedWorktree $here) -or (Test-StartedWorktree $dir)) { "a started session's worktree: ask the human"; return }
 if (-not (Test-TrustedSource $src)) { 'the source is not trusted: ask the human'; return }
 "copy of $src"
 ```
 {{ else -}}
 ```sh
-# Set first: dir, the candidate worktree. Prints the source on success; run the helper block first.
+# set first: dir, the candidate worktree, and here, the directory this session was started in. prints the source on success;
+# run the helper block first.
 wt_source() (
   top=$(real "$(git -C "$1" rev-parse --show-toplevel)") || exit 1
   src=$(wt_roots "$1" | sed -n '1p'); src=$(real "$src") || exit 1
   [ "$top" != "$src" ] || { echo 'the source itself, not a copy: ask the human' >&2; exit 1; }
   wt_roots "$src" | while IFS= read -r p; do [ "$(real "$p")" = "$top" ] && echo listed; done | grep -q listed ||
     { echo 'the source does not list this directory: ask the human' >&2; exit 1; }
+  if started_worktree "${here:-}" || started_worktree "$1"; then echo "a started session's worktree: ask the human" >&2; exit 1; fi
   src_trusted "$src" || { echo 'the source is not trusted: ask the human' >&2; exit 1; }
   printf '%s\n' "$src"
 )

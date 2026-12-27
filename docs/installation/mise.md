@@ -91,12 +91,13 @@ version = "latest"
 node = "latest"
 ```
 
-Simlock runs as a login service, which [Simlock on the Macs](./simlock.md) sets
-up. After `mise upgrade` changes Node, Simlock or agent-device,
+Simlock starts from a managed script, as [Simlock on the Macs](./simlock.md)
+describes. After `mise upgrade` changes Node, Simlock or agent-device,
 [restart and check Simlock](./simlock.md#after-an-update), because a new
 agent-device can be incompatible with it. The last tested
-pair is Simlock 0.12.0 and agent-device 0.22.7, tried on `axmb`
-([axross/dotfiles#128](https://github.com/axross/dotfiles/issues/128)).
+pair is Simlock 0.12.0 and agent-device 0.22.11, tried on `axmb` with Maestro
+2.14.0 and Xcode 27.3
+([axross/dotfiles#165](https://github.com/axross/dotfiles/issues/165)).
 
 The shared `node` declaration remains `latest`. mise's embedded npm installer
 binds the CLI executable to an absolute mise-managed Node path at installation;
@@ -272,9 +273,11 @@ The exception stays narrow:
   home, or any directory outside a disposable directory.
 - It does not cover the worktree of a `rex.md` child or independent session.
   Step 3 of [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still
-  stops and asks on any untrusted directory there, and a session that another
-  session started (`REX_SESSION_BRIEF` or `REX_PARENT_BLOCK` set, or, after a
-  resume, its brief found) never applies the exception to a linked worktree.
+  stops and asks on any untrusted directory there, and a session or a subagent
+  that works in such a worktree never applies the exception to a linked
+  worktree. Which worktree is a started session's is decided on disk, by a brief
+  whose `Worktree:` line names it; the `REX_SESSION_BRIEF` and
+  `REX_PARENT_BLOCK` variables that an earlier launch set still count too.
   Recording and cleaning up installs in such a worktree waits for the follow-up
   issue
   axross/dotfiles#52, which also carries the reconciliation of `rex.md` and
