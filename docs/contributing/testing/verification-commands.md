@@ -269,7 +269,7 @@ applied from the candidate on each Mac. Keep its `check_args` from
    `diff --recursive=true "$check_home/.local"` with those chezmoi arguments.
    Expect exactly the two directory mode changes within this tree.
 4. Run `apply --force --recursive=false "$check_home/.local" "$check_home/.local/bin"`.
-   This repairs deliberate destination drift in the dedicated scratch home,
+   This command repairs deliberate destination drift in the dedicated scratch home,
    using [scratch drift repair](./debugging-configuration.md#compare-source-target-and-destination).
    Check both directory modes are `0700`, with the shortcut and unrelated
    entries' bytes and modes unchanged.
