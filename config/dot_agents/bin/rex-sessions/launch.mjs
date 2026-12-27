@@ -423,7 +423,9 @@ export function createLauncher(context) {
         if (check.failure) {
           const { category } = check.failure;
           const failed = await failUnlessAccepted({
-            ...check.failure, recovery: recoveryFor(category, current.choice.host), retry: !current.pinned && !current.attempts.length,
+            ...check.failure, recovery: recoveryFor(category, current.choice.host),
+            // another provider is tried for a model, a sign-in or a usage limit, not for any other error of a provider.
+            retry: category !== 'provider_error' && !current.pinned && !current.attempts.length,
           });
           return failed.stage === 'accepted' ? started(failed) : null;
         }

@@ -49,8 +49,29 @@ const FAILING = {
   ],
   'provider_error': [
     '⏺ API Error: 529 {"type":"error"}',
+    '⏺ API Error: 400 the prompt is over the context limit of the model',
+    '■ unexpected status 500 Internal Server Error: request req_401 failed',
     `${prompt('❯')}\n  ⎿  API Error (500) · check the status page`,
     `• Working\n\n■ unexpected status 503 Service Unavailable`,
+  ],
+};
+
+// errors of an API that go on to name their cause.
+const NAMED = {
+  'model': [
+    '⏺ API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}',
+    '■ unexpected status 404 Not Found: The model `gpt-x` does not exist or you do not have access to it.',
+    '⏺ API Error: 404 the model was not found',
+    '⏺ API Error: 500 {"type":"error"}\n\n∷ Claude Opus 5.6 is not available with your plan.',
+  ],
+  'sign_in': [
+    '⏺ API Error: 401 {"type":"error","error":{"message":"x-api-key header is required"}}',
+    '■ unexpected status 401 Unauthorized',
+    '⏺ API Error (403) · OAuth token has been revoked',
+  ],
+  'usage_limit': [
+    '⏺ API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}',
+    '■ unexpected status 429 Too Many Requests: usage_limit_reached',
   ],
 };
 
@@ -60,6 +81,12 @@ test('words of the task, the replies and the tool output fail no launch', () => 
 
 test('an error of the host fails a launch, wherever its host draws it', () => {
   for (const [category, screens] of Object.entries(FAILING)) {
+    for (const screen of screens) assert.equal(checkScreen(screen).failure?.category, category, JSON.stringify(screen));
+  }
+});
+
+test('an error of an API that names a model, a sign-in or a limit has that category', () => {
+  for (const [category, screens] of Object.entries(NAMED)) {
     for (const screen of screens) assert.equal(checkScreen(screen).failure?.category, category, JSON.stringify(screen));
   }
 });

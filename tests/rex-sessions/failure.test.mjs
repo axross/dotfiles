@@ -39,6 +39,15 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
   assert.deepEqual(await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } }), failed);
 });
 
+test('an error of the provider that names no cause cleans up the launch and tries no other one', { skip }, async t => {
+  const { world, answer } = await start(t, { claude: 'API Error: 500 {"type":"error"}' });
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['provider_error']);
+  assert.equal(world.launched().length, 0);
+  assert.equal(answer.worktree, undefined);
+  assert.deepEqual(world.branches(), ['main']);
+});
+
 test('a named host is not replaced, and a sign-in failure carries the recovery step', { skip }, async t => {
   const { world, answer } = await start(t, { claude: 'Please run /login to sign in' }, newRequest({ agent: named('claude') }));
   assert.equal(answer.status, 'failed');
