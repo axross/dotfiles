@@ -2,7 +2,7 @@
 // only a notice of fixed words, from the Claude Code mod or from `codex queue`.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CLAIMED_SUFFIX, INBOX, noticeText } from './contract.mjs';
+import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, noticeText } from './contract.mjs';
 import { Refusal } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, scanPanes, titleShows } from './identity.mjs';
@@ -192,8 +192,10 @@ async function deliver(context, id, target, conversation) {
   const inbox = join(store.root, INBOX, conversation);
   const file = join(inbox, `${id}.json`);
   await mkdir(inbox, { recursive: true, mode: 0o700 });
+  await rm(`${file}${DROPPED_SUFFIX}`, { force: true });
   await atomicWrite(file, { message_id: id, relation: target.relation });
   if (await waitForRead(context, id)) return delivered;
+  if (await exists(`${file}${DROPPED_SUFFIX}`)) return unknown;
   const isLive = async () => await prove(context, target) === conversation;
   if (await exists(file)) {
     if (await isLive()) return unknown;

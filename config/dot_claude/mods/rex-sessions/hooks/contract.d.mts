@@ -5,6 +5,7 @@ export declare const PRESENCE: string
 export declare const INBOX: string
 export declare const MOVES: string
 export declare const CLAIMED_SUFFIX: string
+export declare const DROPPED_SUFFIX: string
 export declare const POLL_MS: number
 export declare const HEARTBEAT_MS: number
 export declare const PRESENCE_STALE_MS: number

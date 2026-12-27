@@ -1,6 +1,6 @@
 // notes, reports and resends: what reaches the recipient, who may read it and what the sender is told.
 import assert from 'node:assert/strict';
-import { readFile, utimes, writeFile } from 'node:fs/promises';
+import { readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
@@ -167,6 +167,23 @@ test('a claimed notice of a process that ended is unknown, and one still claimed
   await claim();
   world.close(childSession);
   assert.equal((await lost).status, 'unknown');
+});
+
+test('a notice that the recipient\'s host dropped is unknown, and a resend reaches it', { skip }, async t => {
+  const { world, parent, child, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
+  const sending = parent.call('send_message', note(launchId));
+  const file = await world.until(() => {
+    const name = world.inbox(childSession.conversation).find(entry => entry.endsWith('.json'));
+    return name && join(world.stateRoot, 'inbox', childSession.conversation, name);
+  }, 'the notice');
+  // as the mod leaves one whose submission was dropped.
+  await rename(file, `${file}.dropped`);
+  const dropped = await sending;
+  assert.equal(dropped.status, 'unknown', JSON.stringify(dropped));
+  const taken = world.takeNotices(childSession.conversation);
+  const again = await parent.call('send_message', resend(dropped.message_id));
+  assert.deepEqual([again.status, taken.length], ['pending', 1], JSON.stringify(again));
+  assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
 });
 
 test('a Claude Code session keeps its relations over a /clear and not over a resume', { skip }, async t => {

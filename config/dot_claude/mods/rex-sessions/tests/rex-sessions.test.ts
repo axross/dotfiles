@@ -166,19 +166,21 @@ describe('notices', () => {
   })
 
   for (const outcome of ['dropped', 'fails'] as const) {
-    test(`a notice whose submission ${outcome === 'fails' ? 'fails' : 'is dropped'} stays claimed, and a resent one is submitted`, async ($, on) => {
+    test(`a notice whose submission ${outcome === 'fails' ? 'fails' : 'is dropped'} is marked as dropped, and a resent one is submitted`, async ($, on) => {
       const self = world(on)
       self.submitted = outcome
       await start($)
       self.files.set(...notice(FIRST, ID, 'parent'))
       await self.clock.advance(3_000)
       expect(self.prompts.length).toBe(1)
-      expect(inboxOf(self.files)).toEqual([`${ROOT}/inbox/${FIRST}/${ID}.json.claimed`])
+      const mark = `${ROOT}/inbox/${FIRST}/${ID}.json.dropped`
+      expect(inboxOf(self.files)).toEqual([mark])
       self.submitted = 'entered'
       self.files.set(...notice(FIRST, ID, 'parent'))
       await self.clock.advance(1_000)
       expect(self.prompts.length).toBe(2)
-      expect(inboxOf(self.files)).toEqual([])
+      // the server removes the mark when it sends again.
+      expect(inboxOf(self.files)).toEqual([mark])
     })
   }
 })

@@ -8,6 +8,8 @@ export const PRESENCE = 'presence';
 export const INBOX = 'inbox';
 export const MOVES = 'moves';
 export const CLAIMED_SUFFIX = '.claimed';
+// a notice that the recipient's host did not take.
+export const DROPPED_SUFFIX = '.dropped';
 
 // the mod reads its inbox once per poll and refreshes its presence mark once per heartbeat.
 // the server takes a mark older than the stale limit as no mod at all.

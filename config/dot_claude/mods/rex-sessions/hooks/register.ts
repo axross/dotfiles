@@ -7,6 +7,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import {
   CLAIMED_SUFFIX,
   CONVERSATION_ID,
+  DROPPED_SUFFIX,
   HEARTBEAT_MS,
   INBOX,
   MESSAGE_ID,
@@ -71,10 +72,19 @@ async function list($: EngineInterface, folder: string): Promise<string[]> {
   }
 }
 
-/** a submission resolves once the notice entered, so the claim goes only then. */
-async function submit($: EngineInterface, text: string, claimed: string): Promise<void> {
-  const result = await $.prompt.submit({ text, wait: false })
-  if (result.drop === undefined) await $.fs.remove(claimed)
+/**
+ * a submission resolves once the notice entered, so the claim goes only then. one that did not enter is marked,
+ * so that the sender is not told that it waits for the reading.
+ */
+async function submit($: EngineInterface, text: string, claimed: string, dropped: string): Promise<void> {
+  let isEntered = false
+  try {
+    isEntered = (await $.prompt.submit({ text, wait: false })).drop === undefined
+  } catch {
+    // as a drop.
+  }
+  if (isEntered) await $.fs.remove(claimed)
+  else await $.fs.rename(claimed, dropped)
 }
 
 async function claim($: EngineInterface, id: string): Promise<void> {
@@ -99,8 +109,8 @@ async function claim($: EngineInterface, id: string): Promise<void> {
       await $.fs.remove(claimed).catch(() => {})
       continue
     }
-    // not awaited: a busy turn can hold it, and the next notice must not wait. a failed one stays claimed.
-    void submit($, noticeText(messageId, notice.relation), claimed).catch(() => {})
+    // not awaited: a busy turn can hold it, and the next notice must not wait.
+    void submit($, noticeText(messageId, notice.relation), claimed, `${folder}/${name}${DROPPED_SUFFIX}`).catch(() => {})
   }
 }
 
