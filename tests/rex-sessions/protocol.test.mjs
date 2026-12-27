@@ -1,0 +1,120 @@
+// the tool forms, the protocol and the entry point.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { createInterface } from 'node:readline';
+import test from 'node:test';
+import { createConnection } from '../../config/dot_agents/bin/rex-sessions/protocol.mjs';
+import { TOOLS, check } from '../../config/dot_agents/bin/rex-sessions/schemas.mjs';
+import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+
+const tool = name => TOOLS.find(entry => entry.name === name).inputSchema;
+const start = value => check(tool('start_session'), value);
+const workspace = value => newRequest({ workspace: value });
+const agent = value => newRequest({ agent: value });
+const without = (key) => {
+  const { request } = newRequest();
+  delete request[key];
+  return { request };
+};
+
+test('each input form is accepted with its own fields alone', () => {
+  for (const value of [
+    newRequest(),
+    newRequest({ placement: 'new_session', issue: '#204', forbid: ['commit', 'push'] }),
+    agent(named('claude')),
+    agent(named('codex')),
+    workspace({ type: 'new_branch', branch: 'b', base: 'main', repository: '/r', worktree_parent: '/p' }),
+    workspace({ type: 'existing_branch', branch: 'b', worktree_path: '/p' }),
+    workspace({ type: 'directory' }),
+    { request: { action: 'continue', request_key: 'key-1' } },
+    { request: { action: 'continue', launch_id: 'launch-0123456789abcdef' } },
+  ]) assert.equal(start(value), null, JSON.stringify(value));
+});
+
+test('a mixed, incomplete or unexpected form is refused', () => {
+  for (const value of [
+    {}, { request: 'new' }, { request: {} }, { request: { action: 'stop' } }, { ...newRequest(), extra: 1 },
+    agent({ mode: 'auto', complexity: 'high', host: 'claude' }),
+    agent({ mode: 'auto', complexity: 'high', model: 'claude-opus-5-6' }),
+    agent({ mode: 'auto', complexity: 'high', effort: 'high' }),
+    agent({ ...named(), complexity: 'high' }),
+    agent({ mode: 'named', host: 'claude', model: 'claude-sonnet-5-6' }),
+    agent({ mode: 'auto', complexity: 'ultra' }),
+    { request: { action: 'continue', launch_id: 'launch-0123456789abcdef', task: 'again' } },
+    { request: { action: 'continue', launch_id: 'launch-0123456789abcdef', request_key: 'key-1' } },
+    { request: { action: 'continue' } },
+    { request: { action: 'continue', launch_id: '../x' } },
+    workspace({ type: 'existing_branch', branch: 'b', base: 'main' }),
+    workspace({ type: 'new_branch', branch: 'b', worktree_parent: '/p', worktree_path: '/q' }),
+    workspace({ type: 'new_branch' }),
+    workspace({ type: 'directory', branch: 'b' }),
+    ...['task', 'name', 'kind', 'request_key', 'reply_language', 'agent', 'workspace'].map(without),
+    ...[' leading', '-flag', 'two\nlines', 'x'.repeat(61), ''].map(name => newRequest({ name })),
+    ...['', 'bell\u0007', 'x'.repeat(32001)].map(task => newRequest({ task })),
+    ...['a b', '-x', 'x'.repeat(65)].map(key => newRequest({ request_key: key })),
+    newRequest({ issue: 'see #4' }), newRequest({ reply_language: 'a\nb' }), newRequest({ forbid: ['merge'] }),
+    newRequest({ forbid: ['push', 'push'] }), newRequest({ kind: 'sibling' }), newRequest({ placement: 'pane' }),
+  ]) assert.notEqual(start(value), null, JSON.stringify(value).slice(0, 200));
+  assert.equal(check(tool('list_sessions'), {}), null);
+  assert.equal(check(tool('list_sessions'), { include_others: true }), null);
+  assert.notEqual(check(tool('list_sessions'), { include_others: 'yes' }), null);
+  assert.notEqual(check(tool('accept_assignment'), { launch_id: 'launch-1' }), null);
+});
+
+test('the tool definitions stay small, with a plain object at the top', () => {
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 4600);
+  for (const { inputSchema } of TOOLS) {
+    assert.equal(inputSchema.type, 'object');
+    assert.ok(!inputSchema.oneOf && !inputSchema.anyOf && !inputSchema.allOf);
+  }
+  assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions']);
+});
+
+test('the protocol answers both hosts\' openings', async t => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  createConnection({ input, output, tools: TOOLS, callTool: async () => ({ content: [] }) });
+  t.after(() => input.end());
+  const answers = createInterface({ input: output })[Symbol.asyncIterator]();
+  const ask = async message => {
+    input.write(`${typeof message === 'string' ? message : JSON.stringify({ jsonrpc: '2.0', id: 1, ...message })}\n`);
+    return JSON.parse((await answers.next()).value);
+  };
+  assert.equal((await ask({ method: 'server/discover' })).error.code, -32601);
+  for (const [requested, answered] of [['2025-06-18', '2025-06-18'], ['2025-11-25', '2025-11-25'], ['2099-01-01', '2025-11-25']]) {
+    const { result } = await ask({ method: 'initialize', params: { protocolVersion: requested, capabilities: {} } });
+    assert.equal(result.protocolVersion, answered);
+    assert.ok(result.capabilities.tools);
+  }
+  assert.deepEqual((await ask({ method: 'ping' })).result, {});
+  assert.equal((await ask({ method: 'tools/list' })).result.tools.length, 3);
+  assert.equal((await ask('not json')).error.code, -32700);
+});
+
+test('a refused call is an error result that says why', { skip }, async t => {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession());
+  await client.ready;
+  for (const [name, args] of [['release_session', {}], ['start_session', {}]]) {
+    const { result } = await client.request('tools/call', { name, arguments: args });
+    assert.equal(result.isError, true);
+    assert.equal(JSON.parse(result.content[0].text).status, 'refused');
+  }
+});
+
+test('the entry serves over standard input, and takes only its two registration arguments', { skip }, async t => {
+  const world = await createWorld(t);
+  const entry = join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'bin', 'rex-sessions.mjs');
+  const run = (args, input = '') => spawnSync(process.execPath, [entry, ...args], { input, env: world.env, encoding: 'utf8' });
+  const served = run(['--state-dir', join(world.root, 'state')], `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
+  assert.equal(served.status, 0, served.stderr);
+  assert.equal(JSON.parse(served.stdout).result.tools.length, 3);
+  const relaxing = join(world.root, 'args.json');
+  writeFileSync(relaxing, JSON.stringify({ claude: ['--dangerously-skip-permissions'] }));
+  for (const args of [['--state-dir', 'relative'], ['--unknown'], ['--test-launch-args', relaxing], ['--test-launch-args', join(world.root, 'absent')]]) {
+    assert.equal(run(args).status, 2, args.join(' '));
+  }
+});

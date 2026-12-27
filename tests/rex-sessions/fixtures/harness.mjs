@@ -1,0 +1,269 @@
+// a temporary machine: a home, a repository with an origin, stand-in programs and a fake rex world.
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmod, mkdtemp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { createServer } from '../../../config/dot_agents/bin/rex-sessions/server.mjs';
+import { lockWorld } from './world-lock.mjs';
+import { processTableOf } from './world-table.mjs';
+
+const fixtures = dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = join(fixtures, '..', '..', '..');
+const realGit = execFileSync('/bin/sh', ['-c', 'command -v git']).toString().trim();
+
+export const skip = process.platform === 'win32' && 'the stand-in programs are POSIX scripts';
+export const YES = { action: 'accept', content: { choice: 'yes' } };
+export const choose = choice => ({ action: 'accept', content: { choice } });
+export const CALLER_CONVERSATION = '11111111-1111-4111-8111-111111111111';
+
+const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
+
+async function script(file, body) {
+  writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  await chmod(file, 0o755);
+}
+
+export function newRequest(overrides = {}) {
+  return {
+    request: {
+      action: 'new', task: 'Trace the retry storm and say why.', name: 'Trace retries', kind: 'child', request_key: 'key-1',
+      reply_language: 'Japanese', agent: { mode: 'auto', complexity: 'moderate' },
+      workspace: { type: 'new_branch', branch: 'fix/retries' }, ...overrides,
+    },
+  };
+}
+
+export const named = (host = 'claude') => ({
+  mode: 'named', host, model: host === 'claude' ? 'claude-sonnet-5-6' : 'gpt-6.2-sol', effort: 'high',
+});
+
+export async function createWorld(t, { quota = {} } = {}) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'rex-sessions-')));
+  const home = join(root, 'home');
+  const stubs = join(root, 'stubs');
+  const file = join(root, 'world.json');
+  const stateRoot = join(home, '.local', 'state', 'rex-sessions');
+  const repo = join(root, 'repo');
+  const children = [];
+  t.after(async () => {
+    for (const child of children) {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  for (const folder of [stubs, join(home, '.claude', 'sessions'), join(home, '.agents', 'docs'), join(home, '.local', 'share', 'mise', 'shims'), join(home, '.local', 'state', 'agent-quota')]) {
+    mkdirSync(folder, { recursive: true });
+  }
+  writeFileSync(join(home, '.agents', 'docs', 'task-models.md'), readFileSync(join(repositoryRoot, 'config', 'dot_agents', 'docs', 'task-models.md')));
+
+  const node = quoted(process.execPath);
+  for (const name of ['rex', 'claude', 'codex', 'mise']) {
+    const body = `exec ${node} ${quoted(join(fixtures, `${name}.mjs`))} ${quoted(file)} "$@"`;
+    await script(join(stubs, name), body);
+    if (name === 'claude' || name === 'codex') await script(join(home, '.local', 'share', 'mise', 'shims', name), body);
+  }
+  await symlink(realGit, join(stubs, 'git'));
+
+  const env = {
+    HOME: home, PATH: [stubs, '/usr/bin', '/bin'].join(delimiter), GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+  };
+  const git = (directory, ...args) => execFileSync(realGit, ['-C', directory, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+
+  const origin = join(root, 'origin.git');
+  execFileSync(realGit, ['init', '--quiet', '--bare', '--initial-branch=main', origin], { env });
+  execFileSync(realGit, ['clone', '--quiet', origin, repo], { env, stdio: 'ignore' });
+  writeFileSync(join(repo, 'README.md'), 'work\n');
+  git(repo, 'add', 'README.md');
+  git(repo, 'commit', '--quiet', '-m', 'first');
+  git(repo, 'push', '--quiet', 'origin', 'HEAD:main');
+  git(repo, 'remote', 'set-head', 'origin', 'main');
+
+  const now = Date.now();
+  const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: account }));
+  const observation = join(home, '.local', 'state', 'agent-quota',
+    `claude-${createHash('sha256').update(JSON.stringify([join(home, '.claude'), account.accountUuid, account.organizationUuid])).digest('hex')}.json`);
+
+  const world = {
+    home, log: [], behaviour: {}, mise: 'trusted', nextPid: 1000, nextWindow: 10,
+    sessions: [{ session_id: 'session-1', label: 'Main' }],
+    windows: [{ window_id: 'window-1', session_id: 'session-1', label: 'Work' }],
+    blocks: [], processes: [],
+  };
+  const save = value => {
+    writeFileSync(`${file}.new`, JSON.stringify(value));
+    renameSync(`${file}.new`, file);
+  };
+  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+  // the same lock as the stand-in rex, so that a change here is not lost.
+  const update = change => {
+    const unlock = lockWorld(file);
+    try {
+      const value = read();
+      const result = change(value);
+      save(value);
+      return result;
+    } finally { unlock(); }
+  };
+
+  function setQuota({ claude = 'usable', codex = 'usable', claudeUsed = 40, codexUsed = 40 } = {}) {
+    update(value => {
+      value.claudeAuth = { loggedIn: claude !== 'signed-out', authMethod: claude === 'api-key' ? 'api_key' : 'oauth', orgId: account.organizationUuid, email: account.emailAddress, planTier: 'max' };
+      value.codexAccount = { account: { type: codex === 'api-key' ? 'apiKey' : 'chatgpt', planType: 'pro' } };
+      value.codexLimits = {
+        accountId: 'account', ordinaryUsageAllowed: codex === 'unknown' ? undefined : true,
+        rateLimits: { limitId: 'codex', planType: 'pro', spendControlReached: false,
+          primary: { usedPercent: codex === 'exhausted' ? 100 : codexUsed, windowDurationMins: 10080, resetsAt: Math.floor(now / 1000) + 86400 } },
+      };
+    });
+    if (claude === 'unknown') return rm(observation, { force: true });
+    writeFileSync(observation, JSON.stringify({ version: 1, observedAt: Date.now(), unknown: false, limits: [
+      { kind: 'session', percentUsed: claude === 'exhausted' ? 100 : 10, resetsAt: now + 3_600_000 },
+      { kind: 'weekly', percentUsed: claudeUsed, resetsAt: now + 86_400_000 },
+    ] }));
+  }
+  save(world);
+  await setQuota(quota);
+
+  // a session that is already running in a pane, with the server process below its program.
+  function addSession({ host = 'claude', conversation = CALLER_CONVERSATION, cwd = repo, between = [], inPane = true } = {}) {
+    return update(value => {
+      const shell = value.nextPid++;
+      let parent = shell;
+      value.processes.push({ pid: shell, ppid: 1, name: inPane ? 'zsh' : 'launchd' });
+      for (const name of between) {
+        value.processes.push({ pid: value.nextPid, ppid: parent, name });
+        parent = value.nextPid++;
+      }
+      const hostPid = value.nextPid++;
+      const serverPid = value.nextPid++;
+      value.processes.push({ pid: hostPid, ppid: parent, name: host }, { pid: serverPid, ppid: hostPid, name: 'node' });
+      const blockId = `block-${shell}`;
+      if (inPane) {
+        value.blocks.push({
+          block_id: blockId, session_id: 'session-1', window_id: 'window-1', label: 'Caller', host, conversation,
+          child: { pid: shell, name: 'zsh' }, foreground: { pid: hostPid, name: host, cwd },
+          title: { owner: { pid: hostPid }, title: host === 'codex' ? `work | ${conversation}` : 'claude' }, screen: '',
+        });
+      }
+      if (host === 'claude') writeFileSync(join(home, '.claude', 'sessions', `${hostPid}.json`), JSON.stringify({ sessionId: conversation, cwd }));
+      return { host, conversation, cwd, hostPid, serverPid, blockId, shellPid: shell };
+    });
+  }
+
+  // the server of the session that a launch opened in `blockId`.
+  function sessionIn(blockId) {
+    return update(value => {
+      const entry = value.blocks.find(block => block.block_id === blockId);
+      const serverPid = value.nextPid++;
+      value.processes.push({ pid: serverPid, ppid: entry.child.pid, name: 'node' });
+      return { host: entry.host, conversation: entry.conversation, cwd: entry.cwd, hostPid: entry.child.pid, serverPid, blockId };
+    });
+  }
+
+  const codexMeta = (session, { mode = 'danger-full-access', state, turn = {}, meta = {} } = {}) => ({
+    threadId: session.conversation, sessionId: session.conversation,
+    'x-codex-turn-metadata': { thread_id: session.conversation, sandbox_mode: mode, ...turn },
+    'codex/sandbox-state-meta': state === undefined ? { sandboxCwd: session.cwd } : state, ...meta,
+  });
+
+  function connection(input, output, session, { answer = () => ({ action: 'decline' }), capabilities = { elicitation: {} }, meta } = {}) {
+    const waiting = new Map();
+    const questions = [];
+    let id = 0;
+    const send = message => input.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+    createInterface({ input: output }).on('line', async line => {
+      const message = JSON.parse(line);
+      if (message.method === 'elicitation/create') {
+        questions.push(message.params);
+        const reply = await answer(message.params, questions.length);
+        if (reply) send({ id: message.id, result: reply });
+      } else waiting.get(message.id)?.(message);
+    });
+    const request = (method, params) => new Promise(resolve => {
+      const requestId = ++id;
+      waiting.set(requestId, resolve);
+      send({ id: requestId, method, params });
+    });
+    const ready = request('initialize', { protocolVersion: '2025-11-25', capabilities });
+    const call = async (name, args = {}) => {
+      await ready;
+      const callMeta = meta ?? (session.host === 'codex' ? codexMeta(session) : { 'claudecode/toolUseId': 'tool' });
+      const response = await request('tools/call', { name, arguments: args, _meta: callMeta });
+      return JSON.parse(response.result.content[0].text);
+    };
+    return { call, request, questions, ready, input };
+  }
+
+  const settings = (session, { waitMs = 250, ...options } = {}) => ({
+    env: { ...env, ...options.env }, home, selfPid: session.serverPid, waitMs, pollMs: options.pollMs ?? 20, questionTimeout: options.questionTimeout ?? 5000,
+    testLaunchArgs: options.testLaunchArgs ?? {},
+  });
+
+  function connect(session, options = {}) {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    t.after(() => input.end());
+    return connection(input, output, session, options);
+  }
+
+  function spawnServer(session, options = {}) {
+    const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
+      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
+    children.push(child);
+    const client = connection(child.stdin, child.stdout, session, options);
+    const kill = () => new Promise(resolve => {
+      child.once('exit', resolve);
+      process.kill(-child.pid, 'SIGKILL');
+    });
+    return { ...client, child, kill };
+  }
+
+  const launched = () => read().blocks.filter(block => block.command);
+
+  async function until(condition, what = 'the condition') {
+    for (let attempt = 0; attempt < 2000; attempt++) {
+      const value = condition();
+      if (value) return value;
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    throw new Error(`timed out waiting for ${what}`);
+  }
+
+  const launchIdOf = pane => pane.command.at(-1).match(/launch-[0-9a-f]{16}/)[0];
+
+  // starts, lets the opened session accept, and returns both answers.
+  async function startAndAccept(parent, request) {
+    const before = new Set(launched().map(block => block.block_id));
+    const pending = parent.call('start_session', request);
+    let early;
+    pending.then(value => { early = value; });
+    const pane = await until(() => {
+      if (early) throw new Error(`start answered before any pane: ${JSON.stringify(early)}`);
+      return launched().find(block => !before.has(block.block_id));
+    }, 'a pane');
+    const session = sessionIn(pane.block_id);
+    const child = connect(session);
+    const accepted = await child.call('accept_assignment', { launch_id: launchIdOf(pane) });
+    return { answer: await pending, accepted, pane, session, child };
+  }
+
+  return {
+    root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, addSession, sessionIn, codexMeta, connect,
+    spawnServer, launched, until, launchIdOf, startAndAccept, script, realGit,
+    branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
+    records: async () => {
+      const folder = join(stateRoot, 'records');
+      if (!existsSync(folder)) return [];
+      return Promise.all((await readdir(folder)).filter(name => name.endsWith('.json')).map(async name => JSON.parse(await readFile(join(folder, name), 'utf8'))));
+    },
+  };
+}

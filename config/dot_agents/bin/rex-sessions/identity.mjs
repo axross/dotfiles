@@ -1,0 +1,155 @@
+// who is calling, from what the host publishes and never from a tool argument.
+import { readFile, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { Refusal } from './errors.mjs';
+import { isAbsolutePath, pathFor, processName, shimAncestors } from './platform.mjs';
+
+const AGENTS = ['claude', 'codex'];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SESSION_FILE_BYTES = 64 * 1024;
+const SHORTEST_CUT_TITLE_ID = 32; // 29 characters and "..."
+const SCAN_WIDTH = 8;
+
+export function ancestry(table, pid) {
+  const chain = [];
+  const seen = new Set([pid]);
+  for (let next = table.get(pid)?.ppid; table.has(next) && !seen.has(next); next = table.get(next).ppid) {
+    seen.add(next);
+    chain.push(table.get(next));
+  }
+  return chain;
+}
+
+async function claudeConversation(pid, { env, home, platform }) {
+  const path = pathFor(platform);
+  const configuration = isAbsolutePath(env.CLAUDE_CONFIG_DIR, platform) ? env.CLAUDE_CONFIG_DIR : path.join(home, '.claude');
+  // only this one file is opened: the folder also holds key files, which are never listed or read.
+  const file = path.join(configuration, 'sessions', `${pid}.json`);
+  let session;
+  try {
+    if ((await stat(file)).size <= SESSION_FILE_BYTES) session = JSON.parse(await readFile(file, 'utf8'));
+  } catch { /* reported below */ }
+  if (!UUID.test(session?.sessionId ?? '')) throw new Refusal('cannot tell who is calling: Claude Code publishes no session for its process');
+  return { conversation: session.sessionId, cwd: isAbsolutePath(session.cwd, platform) ? session.cwd : null };
+}
+
+function turnMetadata(meta) {
+  const value = meta?.['x-codex-turn-metadata'];
+  if (typeof value !== 'string') return value ?? {};
+  try { return JSON.parse(value) ?? {}; }
+  catch { return {}; }
+}
+
+export function codexConversation(meta, { platform = process.platform } = {}) {
+  const turn = turnMetadata(meta);
+  const thread = meta?.threadId;
+  if (!UUID.test(thread ?? '') || (turn.thread_id && turn.thread_id !== thread)) throw new Refusal('cannot tell who is calling: Codex sent no conversation id');
+  if ((meta.sessionId && meta.sessionId !== thread) || turn.thread_source === 'subagent' || turn.parent_thread_id || turn.subagent_kind) {
+    throw new Refusal('a subagent cannot use these tools');
+  }
+  const state = meta['codex/sandbox-state-meta'] ?? null;
+  let cwd = state?.sandboxCwd ?? null;
+  if (typeof cwd === 'string' && cwd.startsWith('file:')) {
+    try { cwd = fileURLToPath(cwd); } catch { cwd = null; }
+  }
+  cwd = isAbsolutePath(cwd, platform) ? cwd : null;
+  return { conversation: thread, cwd, sandbox: { mode: turn.sandbox_mode ?? null, state, cwd } };
+}
+
+// the calling host and conversation. it needs no rex.
+export async function identifyHost(meta, dependencies) {
+  const table = await dependencies.processTable();
+  const above = ancestry(table, dependencies.selfPid);
+  const index = above.findIndex(entry => AGENTS.includes(entry.name));
+  if (index < 0) throw new Refusal('cannot tell who is calling: no Claude Code or Codex process is above this server');
+  const chain = above.slice(index);
+  const host = chain[0].name;
+  const conversation = host === 'codex'
+    ? codexConversation(meta, dependencies)
+    : await claudeConversation(chain[0].pid, dependencies);
+  return { host, ...conversation, chain, table };
+}
+
+async function mapBounded(items, action) {
+  const results = [];
+  for (let index = 0; index < items.length; index += SCAN_WIDTH) {
+    results.push(...await Promise.all(items.slice(index, index + SCAN_WIDTH).map(action)));
+  }
+  return results;
+}
+
+// runs a read on every pane. a pane that closed meanwhile is skipped; any other failure stops the scan,
+// because a skipped pane could hide a second match.
+export async function scanPanes(rex, panes, read) {
+  return (await mapBounded(panes, async pane => {
+    try { return await read(pane); }
+    catch (error) {
+      if (!(await rex.blockIds()).has(pane.blockId)) return null;
+      throw new Refusal(`a pane could not be read, so this session's own pane is unproven (${error.message})`);
+    }
+  })).filter(Boolean);
+}
+
+function only(matches, conversationDescription) {
+  if (matches.length === 1) return matches[0];
+  throw new Refusal(matches.length
+    ? `several panes ${conversationDescription}; this session's own pane is unproven`
+    : `no pane ${conversationDescription}; this session's own pane is unproven`);
+}
+
+// refuses when another agent runs between `from` and the pane's first program.
+function assertNotNested(table, from, childPid, platform) {
+  const chain = [table.get(from), ...ancestry(table, from)].filter(Boolean);
+  const end = chain.findIndex(entry => entry.pid === childPid);
+  if (end < 0) throw new Refusal('the calling process does not run under the pane that would be its own');
+  const shims = new Set(shimAncestors(chain, platform).map(entry => entry.pid));
+  if (chain.slice(1, end + 1).some(entry => AGENTS.includes(entry.name) && !shims.has(entry.pid))) {
+    throw new Refusal('this agent runs below another agent session, which these tools refuse');
+  }
+}
+
+async function claudePane(caller, panes, { rex, platform }) {
+  const above = new Set(caller.chain.map(entry => entry.pid));
+  const pane = only(await scanPanes(rex, panes, async candidate => {
+    const found = await rex.processOf(candidate.sessionId, candidate.blockId);
+    return above.has(found.child?.pid) ? { ...candidate, childPid: found.child.pid } : null;
+  }), 'runs this session');
+  assertNotNested(caller.table, caller.chain[0].pid, pane.childPid, platform);
+  return pane;
+}
+
+export function titleShows(reply, conversation, pid) {
+  const last = String(reply?.title ?? '').split(' | ').at(-1);
+  return reply?.owner?.pid === pid && (last === conversation ||
+    (last.length >= SHORTEST_CUT_TITLE_ID && last.endsWith('...') && conversation.startsWith(last.slice(0, -3))));
+}
+
+async function codexPane(caller, panes, { rex, platform, processArgs }) {
+  const pane = only(await scanPanes(rex, panes, async candidate => {
+    const found = await rex.processOf(candidate.sessionId, candidate.blockId);
+    if (processName(found.foreground?.name) !== 'codex') return null;
+    const title = await rex.titleOf(candidate.sessionId, candidate.blockId);
+    return titleShows(title, caller.conversation, found.foreground.pid)
+      ? { ...candidate, childPid: found.child?.pid, foregroundPid: found.foreground.pid }
+      : null;
+  }), 'shows this Codex conversation in its title');
+  const [hostProcess] = caller.chain;
+  const isPaneProgram = [hostProcess, ...shimAncestors(caller.chain, platform)].some(entry => entry.pid === pane.foregroundPid);
+  if (!isPaneProgram) {
+    const args = ` ${await processArgs(hostProcess.pid)} `;
+    if (!args.includes(' app-server ') || !args.includes(' --managed-daemon ')) {
+      throw new Refusal('the pane that shows this conversation does not run it');
+    }
+  }
+  assertNotNested(caller.table, isPaneProgram ? hostProcess.pid : pane.foregroundPid, pane.childPid, platform);
+  return pane;
+}
+
+// the one rex pane of the caller, proven. returns it with every terminal pane that was listed.
+export async function provePane(caller, dependencies) {
+  const panes = await dependencies.rex.terminalPanes();
+  const pane = caller.host === 'codex'
+    ? await codexPane(caller, panes, dependencies)
+    : await claudePane(caller, panes, dependencies);
+  return { ...caller, pane, panes };
+}

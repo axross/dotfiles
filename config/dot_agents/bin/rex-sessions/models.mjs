@@ -1,0 +1,52 @@
+// host, model and effort of a start: the tier table and agent-quota decide, or the human named them.
+import { describe, evaluateSelection } from '../agent-quota.mjs';
+import { Refusal } from './errors.mjs';
+
+export const HOSTS = ['claude', 'codex'];
+export const EFFORTS = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+};
+const MODELS = {
+  claude: /^claude-[a-z0-9][a-z0-9.-]{0,60}(\[1m\])?$/,
+  codex: /^gpt-[a-z0-9][a-z0-9.-]{0,60}$/,
+};
+
+export function checkNamed({ host, model, effort }) {
+  if (!MODELS[host].test(model)) throw new Refusal(`${model} is not a model of ${host}`);
+  if (!EFFORTS[host].includes(effort)) throw new Refusal(`${host} has no effort ${effort}`);
+}
+
+const isUsable = (host, model, effort) => Boolean(model && effort && MODELS[host].test(model) && EFFORTS[host].includes(effort));
+
+// returns {status: 'selected', choice}, {status: 'ask', offered, lines} or {status: 'unavailable', lines}.
+export async function chooseModel({ agent, exclude }, options) {
+  const named = agent.mode === 'named';
+  // any tier will do for a named host: only the High tier chooses differently, and never for a pinned host.
+  const selection = named ? { tier: 'moderate', host: agent.host } : { tier: agent.complexity, exclude };
+  const result = await evaluateSelection(selection, options, named ? { models: { [agent.host]: agent.model } } : {});
+  const launch = host => named
+    ? { host, model: agent.model, effort: agent.effort }
+    : { host, model: result.models[host], effort: result.efforts[host] };
+  const lines = result.considered.map(describe);
+  if (result.status === 'selected') {
+    const choice = launch(result.selected.provider);
+    if (!isUsable(choice.host, choice.model, choice.effort)) return { status: 'unavailable', lines: ['the tier table row cannot be read'] };
+    return { status: 'selected', choice: { ...choice, reason: named ? 'named by the human' : result.reason }, lines };
+  }
+  const offered = result.considered
+    .filter(candidate => candidate.status !== 'unavailable')
+    .map(candidate => launch(candidate.provider))
+    .filter(choice => isUsable(choice.host, choice.model, choice.effort));
+  return { status: offered.length ? 'ask' : 'unavailable', offered, lines, reason: result.reason };
+}
+
+export function quotaRecovery(lines) {
+  if (lines.some(line => /busy or local|local spend-control state/.test(line))) {
+    return 'An interrupted agent-quota check may have left a lock. Follow "Recover an interrupted quota check" in ~/.agents/docs/child-session-models.md.';
+  }
+  if (lines.some(line => /interactive Claude Code session/.test(line))) {
+    return 'Start a new interactive Claude Code session with the intended login and get one response, then continue this launch.';
+  }
+  return undefined;
+}

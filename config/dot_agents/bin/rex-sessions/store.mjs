@@ -1,0 +1,150 @@
+// private state: one JSON file per launch, changed under a lock and replaced atomically.
+import { createHash, randomBytes } from 'node:crypto';
+import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Refusal } from './errors.mjs';
+import { isAlive, processStartTime } from './platform.mjs';
+
+const RECORD_BYTES = 1024 * 1024;
+const LOCK_WAIT_MS = 15_000;
+const LOCK_RETRY_MS = 25;
+const RENAME_ATTEMPTS = 20;
+export const LAUNCH_ID_PATTERN = /^launch-[0-9a-f]{16}$/;
+
+export const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
+export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export async function atomicWrite(file, value) {
+  const temporary = `${file}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
+    for (let attempt = 1; ; attempt++) {
+      try { await rename(temporary, file); break; }
+      catch (error) {
+        // Windows refuses to replace a file that another process has open.
+        if (!['EPERM', 'EACCES'].includes(error.code) || attempt === RENAME_ATTEMPTS) throw error;
+        await sleep(LOCK_RETRY_MS);
+      }
+    }
+  } finally { await rm(temporary, { force: true }); }
+}
+
+async function readOptional(file) {
+  try { return await readFile(file, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export function createStore({ root, platform = process.platform, env = process.env }) {
+  const records = join(root, 'records');
+  const locks = join(root, 'locks');
+  const emptyHooks = join(root, 'empty-hooks');
+  let ownStart;
+
+  async function init() {
+    for (const directory of [root, records, locks, emptyHooks]) {
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const info = await lstat(directory);
+      if (!info.isDirectory()) throw new Refusal('the state directory is not a plain directory');
+      if (platform !== 'win32') await chmod(directory, 0o700);
+    }
+    if ((await readdir(emptyHooks)).length) throw new Refusal('the empty hooks directory holds a file');
+  }
+
+  const recordPath = id => {
+    if (!LAUNCH_ID_PATTERN.test(id)) throw new Refusal('the launch id has an unexpected form');
+    return join(records, `${id}.json`);
+  };
+
+  async function read(id) {
+    const content = await readOptional(recordPath(id));
+    if (content === null) return null;
+    let record;
+    if (Buffer.byteLength(content) <= RECORD_BYTES) {
+      try { record = JSON.parse(content); } catch { /* reported below */ }
+    }
+    if (record?.version !== 1 || record.launch_id !== id) throw new Refusal(`the record of ${id} is unreadable; it is left in place`);
+    return record;
+  }
+
+  const write = record => atomicWrite(recordPath(record.launch_id), record);
+
+  async function list() {
+    const result = [];
+    for (const name of await readdir(records)) {
+      const id = name.replace(/\.json$/, '');
+      if (!name.endsWith('.json') || !LAUNCH_ID_PATTERN.test(id)) continue;
+      const record = await read(id);
+      if (record) result.push(record);
+    }
+    return result.sort((a, b) => a.created_at - b.created_at);
+  }
+
+  async function isHeld(content) {
+    let owner;
+    try { owner = JSON.parse(content); } catch { return false; }
+    if (owner.released || !Number.isSafeInteger(owner.pid) || !isAlive(owner.pid)) return false;
+    const started = await processStartTime(owner.pid, platform, env);
+    // an unreadable start time cannot prove that the process id was reused.
+    return !owner.started || !started || started === owner.started;
+  }
+
+  // a lock is the highest numbered file of its folder. numbers are never reused while the highest is kept,
+  // and creating the next one by hard link lets exactly one contender win.
+  async function tryLock(name) {
+    const folder = join(locks, digest(name).slice(0, 32));
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    ownStart ??= await processStartTime(process.pid, platform, env);
+    const numbers = async () => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
+    for (;;) {
+      const highest = Math.max(0, ...await numbers());
+      if (highest) {
+        const content = await readOptional(join(folder, String(highest)));
+        if (content === null) continue;
+        if (await isHeld(content)) return null;
+      }
+      const mine = highest + 1;
+      const file = join(folder, String(mine));
+      const temporary = join(folder, `${randomBytes(6).toString('hex')}.tmp`);
+      await writeFile(temporary, JSON.stringify({ pid: process.pid, started: ownStart }), { mode: 0o600, flag: 'wx' });
+      try { await link(temporary, file); }
+      catch (error) {
+        if (error.code === 'EEXIST') continue;
+        throw error;
+      } finally { await rm(temporary, { force: true }); }
+      // a slow contender can recreate a number that a later holder has already removed.
+      const current = await numbers();
+      if (current.some(number => number > mine)) {
+        await rm(file, { force: true });
+        continue;
+      }
+      await Promise.all(current.filter(number => number < mine).map(number => rm(join(folder, String(number)), { force: true })));
+      return () => atomicWrite(file, { released: true });
+    }
+  }
+
+  async function withLock(name, action) {
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    let release;
+    while (!(release = await tryLock(name))) {
+      if (Date.now() > deadline) throw new Refusal('another call holds the lock; try again');
+      await sleep(LOCK_RETRY_MS);
+    }
+    try { return await action(); }
+    finally { await release(); }
+  }
+
+  // reads, changes and writes one record under its lock. `change` returns false to write nothing.
+  const update = (id, change) => withLock(`record:${id}`, async () => {
+    const record = await read(id);
+    if (!record) throw new Refusal(`no record of ${id}`);
+    const result = await change(record);
+    if (result !== false) await write(record);
+    return record;
+  });
+
+  return { root, emptyHooks, init, read, write, list, update, tryLock, withLock };
+}

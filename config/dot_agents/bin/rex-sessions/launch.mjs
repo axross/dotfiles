@@ -1,0 +1,430 @@
+// one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
+import { Refusal, redact } from './errors.mjs';
+import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
+import { checkScreen, recoveryFor } from './start-check.mjs';
+import { digest, newLaunchId, sleep } from './store.mjs';
+import {
+  checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, planDirectory, planWorktree,
+  removePlace, resolveStart, untrustedByMise, writeBrief,
+} from './workspace.mjs';
+
+const NO_START = 'do not start';
+const CLOSE_CHECKS = 10;
+const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
+
+// fixed wording only. it must not match the start check, which reads it on the new pane's screen.
+export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
+
+export function hostArguments({ host, model, effort }) {
+  return host === 'codex' ? ['-m', model, '-c', `model_reasoning_effort=${effort}`] : ['--model', model, '--effort', effort];
+}
+
+const RELAXING = /^(--dangerously|--permission-mode|--allow-dangerously|--sandbox|--ask-for-approval|--full-auto|--yolo|--add-dir|-s$|-a$)|^(approval_policy|sandbox_mode|sandbox_workspace_write|default_permissions|permissions)\b/;
+
+// arguments for live tests, given at registration. none may relax approvals or the sandbox.
+export function checkTestArguments(value) {
+  const result = {};
+  for (const [host, args] of Object.entries(value ?? {})) {
+    if (!['claude', 'codex'].includes(host) || !Array.isArray(args) || args.some(arg => typeof arg !== 'string' || RELAXING.test(arg))) {
+      throw new Error('the test launch arguments are not accepted');
+    }
+    result[host] = args;
+  }
+  return result;
+}
+
+const labelOf = ({ name, issue }) => issue ? `${/^#?\d+$/.test(issue) ? `#${issue.replace('#', '')}` : issue} ${name}` : name;
+const isMine = (record, caller) => record.parent.host === caller.host && record.parent.conversation === caller.conversation;
+const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+  : value;
+
+export function answer(record, status, extra = {}) {
+  const { pane, place, choice } = record;
+  const named = (name, id) => ({ name: redact(name), id });
+  return {
+    status,
+    launch_id: record.launch_id,
+    request_key: record.request_key,
+    kind: record.kind,
+    agent: choice ? { host: choice.host, model: choice.model, effort: choice.effort, reason: choice.reason } : undefined,
+    session: pane ? named(pane.session_name, pane.session) : undefined,
+    tab: pane ? named(pane.name, pane.window) : undefined,
+    pane: pane ? named(pane.name, pane.block) : undefined,
+    worktree: place?.type === 'worktree' ? place.path : undefined,
+    branch: place?.type === 'worktree' ? place.branch : undefined,
+    directory: place?.type === 'directory' ? place.path : undefined,
+    attempts: record.attempts.length ? record.attempts : undefined,
+    ...extra,
+  };
+}
+
+const FAILURES = {
+  model: 'the model cannot be used, or another model was put in its place',
+  sign_in: 'the sign-in of the new session failed',
+  usage_limit: 'the account of the new session reached a usage limit',
+  provider_error: 'the provider returned an error',
+  missing_cli: 'the command of that host is not on PATH',
+  ended: 'the session ended before it accepted its assignment',
+  unavailable: 'no provider can be launched under the quota rules',
+};
+
+function failedAnswer(record) {
+  const { failure = {}, kept } = record;
+  return answer(record, 'failed', {
+    reason: failure.reason ?? FAILURES[failure.category],
+    pane_text_as_data: failure.lines?.length ? failure.lines : undefined,
+    recovery: failure.recovery,
+    kept: kept?.length ? kept : undefined,
+  });
+}
+
+export function createLauncher(context) {
+  const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
+  const { rex, git } = tools;
+
+  const confirm = async (message, yes = 'yes') => await ask({ message, choices: ['no', yes], safe: 'no', signal }) === yes;
+
+  async function needsHuman(record, question, extra) {
+    const updated = await store.update(record.launch_id, current => { current.question = question; });
+    return answer(updated, 'needs_human', { reason: question, ...extra });
+  }
+
+  async function fail(record, failure) {
+    const updated = await store.update(record.launch_id, current => { current.failure = failure; current.stage = 'failed'; });
+    return failedAnswer(updated);
+  }
+
+  // checks the request against the repository and writes nothing but the record.
+  async function describeRequest(request) {
+    const spec = request.workspace;
+    if (request.agent.mode === 'named') checkNamed(request.agent);
+    if (spec.type === 'directory') return { repository: null, own_repository: null };
+    for (const key of ['repository', 'worktree_parent', 'worktree_path']) if (spec[key] !== undefined) checkPath(spec[key], key, platform);
+    const folder = spec.repository ?? caller.cwd;
+    if (!folder) throw new Refusal('the calling session\'s folder is unknown, so name the repository');
+    const repository = await openRepository(git, folder, platform);
+    let own = null;
+    if (caller.cwd) {
+      try { own = (await openRepository(git, caller.cwd, platform)).main; }
+      catch (error) { if (!(error instanceof Refusal)) throw error; }
+    }
+    await checkBranches(repository, spec);
+    if (spec.worktree_path !== undefined || spec.worktree_parent !== undefined) {
+      await planWorktree(spec, { repository, host: caller.host, codexHome, stateRoot, platform });
+    }
+    return { repository: repository.main, own_repository: own };
+  }
+
+  async function findOrCreate(request) {
+    const { action, request_key: key, ...rest } = request;
+    const hash = digest(canonical(rest));
+    return store.withLock(`key:${caller.host}:${caller.conversation}:${key}`, async () => {
+      const existing = (await store.list()).find(record => isMine(record, caller) && record.request_key === key);
+      if (existing) {
+        if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
+        return existing.launch_id;
+      }
+      const repositories = await describeRequest(request);
+      const record = {
+        version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
+        kind: request.kind, label: labelOf(request), placement: request.placement ?? 'same_session',
+        task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: request.forbid ?? [],
+        agent: request.agent, workspace: request.workspace, ...repositories,
+        parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
+        approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
+      };
+      await store.write(record);
+      return record.launch_id;
+    });
+  }
+
+  async function findMine({ request_key: key, launch_id: id }) {
+    const record = id ? await store.read(id) : (await store.list()).find(entry => isMine(entry, caller) && entry.request_key === key);
+    if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
+    return record.launch_id;
+  }
+
+  async function approveWorkspace(record) {
+    if (record.workspace.type === 'directory') {
+      if (record.approvals.directory) return null;
+      if (!await confirm(`Start a session "${record.label}" in a new private directory, outside any repository?`)) {
+        return needsHuman(record, 'the human has to allow a session in a private directory');
+      }
+      await store.update(record.launch_id, current => { current.approvals.directory = true; });
+    } else if (record.repository !== record.own_repository && !record.approvals.repository) {
+      const approved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
+      if (!approved && !await confirm(`Start a session in another repository, ${redact(record.repository)}?`)) {
+        return needsHuman(record, 'the human has to allow a session in another repository');
+      }
+      await store.update(record.launch_id, current => { current.approvals.repository = true; });
+    }
+    return null;
+  }
+
+  async function chooseAgent(record) {
+    const selection = await chooseModel({ agent: record.agent, exclude: record.exclude }, probeOptions);
+    if (selection.status === 'selected') return { choice: selection.choice, pinned: record.agent.mode === 'named' };
+    const recovery = quotaRecovery(selection.lines);
+    if (selection.status === 'unavailable') {
+      return { result: await fail(record, { category: 'unavailable', lines: [], reason: `${FAILURES.unavailable}: ${selection.lines.join('; ')}`, recovery }) };
+    }
+    const hosts = selection.offered.map(offer => offer.host);
+    const chosen = await ask({
+      message: `The quota does not decide who runs "${record.label}".\n${selection.lines.join('\n')}\nStart it with which provider?`,
+      choices: [NO_START, ...hosts], safe: NO_START, signal,
+    });
+    const offer = selection.offered.find(entry => entry.host === chosen);
+    if (!offer) return { result: await needsHuman(record, 'the quota is unknown and the human did not choose a provider', { quota: selection.lines, recovery }) };
+    // a provider that the human picked by name is not replaced afterwards.
+    return { choice: { ...offer, reason: 'chosen by the human while the quota was unknown' }, pinned: true };
+  }
+
+  async function decide(record) {
+    const waiting = await approveWorkspace(record);
+    if (waiting) return waiting;
+    const { choice, pinned, result } = await chooseAgent(record);
+    if (result) return result;
+    const place = record.workspace.type === 'directory'
+      ? planDirectory(record.label, { stateRoot, platform })
+      : await planWorktree(record.workspace, {
+        repository: await openRepository(git, record.repository, platform), host: choice.host, codexHome, stateRoot, platform,
+      });
+    if (place.outside && record.approvals.outside !== place.real) {
+      if (!await confirm(`Create the worktree at ${place.real}? It lies outside the repository and the hosts' worktree folders.`)) {
+        return needsHuman(record, 'the human has to allow a worktree outside the usual folders');
+      }
+    }
+    await store.update(record.launch_id, current => {
+      if (place.outside) current.approvals.outside = place.real;
+      Object.assign(current, { choice, pinned, place, question: null, stage: 'preparing' });
+    });
+    return null;
+  }
+
+  async function prepare(record) {
+    let { place } = record;
+    if (place.type === 'directory') await ensureDirectory(git, place, platform);
+    else {
+      if (!place.base_commit) {
+        place = await resolveStart(await openRepository(git, place.main, platform), place, record.workspace.base);
+        await store.update(record.launch_id, current => { current.place = place; });
+      }
+      await ensureWorktree(git, place, platform);
+    }
+    await writeBrief(place, record.launch_id);
+    await store.update(record.launch_id, current => { current.stage = 'ready'; });
+  }
+
+  async function checkTrust(record) {
+    const mise = await tools.find('mise');
+    const untrusted = mise ? await untrustedByMise(mise, record.place.path, tools) : null;
+    if (untrusted && !untrusted.length) return null;
+    return needsHuman(record, untrusted ? 'mise lists an untrusted configuration' : 'the mise trust check could not run', {
+      untrusted: untrusted ?? undefined,
+      recovery: `The human checks ${record.place.path} and trusts it with mise, then this launch is continued.`,
+    });
+  }
+
+  function createdIds(result, placement) {
+    if (result.code !== 0) return null;
+    try {
+      const value = JSON.parse(result.stdout);
+      const created = placement === 'new_session' ? value.initial_windows[0] : value;
+      const ids = { session: placement === 'new_session' ? value.session_id : caller.pane.sessionId, window: created.window_id, block: created.block_ids[0] };
+      return Object.values(ids).every(id => typeof id === 'string' && id) ? ids : null;
+    } catch { return null; }
+  }
+
+  async function openPane(record) {
+    const { launch_id: id, choice, label, placement } = record;
+    const executable = await tools.find(choice.host);
+    if (!executable) {
+      await store.update(id, current => {
+        current.failure = { category: 'missing_cli', lines: [], retry: !current.pinned && !current.attempts.length };
+        current.stage = 'failing';
+      });
+      return null;
+    }
+    await rex.blockIds(); // rex answers, so a creation that fails from here on is uncertain.
+    await store.update(id, current => { current.question = null; current.stage = 'creating'; });
+    const options = {
+      session: caller.pane.sessionId,
+      directory: record.place.path,
+      label,
+      env: platform === 'win32' ? [...LAUNCH_ENV, 'PATH'] : LAUNCH_ENV,
+      command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
+    };
+    const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
+    const ids = createdIds(result, placement);
+    if (!ids) return paneUnknown(record);
+    const pane = { ...ids, session_name: placement === 'new_session' ? label : caller.pane.sessionLabel, name: label, child_pid: null };
+    await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
+    try {
+      const found = await rex.processOf(ids.session, ids.block);
+      await store.update(id, current => { current.pane.child_pid = found.child?.pid ?? null; });
+    } catch { /* the pane may have ended already; the wait finds out. */ }
+    try {
+      if (placement === 'new_session') await rex.renameBlock(ids.session, ids.window, ids.block, label);
+      else await rex.renameWindow(ids.session, ids.window, label);
+    } catch { /* a missing name does not stop the launch. */ }
+    return null;
+  }
+
+  async function paneUnknown(record) {
+    const updated = await store.update(record.launch_id, current => { current.stage = 'pane_unknown'; });
+    return answer(updated, 'unconfirmed', {
+      reason: 'a pane may exist that this record does not name, so everything is kept; tell the human to look for it',
+    });
+  }
+
+  const screenNames = place => [place.path, place.real, place.branch];
+
+  async function capture(record) {
+    const { session, window, block } = record.pane;
+    try { return await rex.capture(session, window, block); }
+    catch { return null; }
+  }
+
+  async function started(record) {
+    const screen = await capture(record);
+    const check = screen === null ? null : checkScreen(screen, screenNames(record.place));
+    const lines = [...check?.failure?.lines ?? [], ...check?.notices ?? []];
+    return answer(record, 'started', lines.length ? {
+      warning: 'the pane shows an error or a notice of another model; tell the human',
+      pane_text_as_data: lines,
+    } : {});
+  }
+
+  // waits for the acceptance. returns an answer, or null when the launch has started to fail.
+  async function waitForStart(record) {
+    const id = record.launch_id;
+    const deadline = Date.now() + waitMs;
+    let notices = [];
+    const unconfirmed = async reason => answer(await store.read(id), 'unconfirmed', {
+      reason,
+      pane_text_as_data: notices.length ? notices : undefined,
+    });
+    // acceptance is read again under the record's lock, so that nothing is closed after it.
+    const failUnlessAccepted = failure => store.update(id, current => {
+      if (current.stage !== 'launched') return false;
+      Object.assign(current, { failure, stage: 'failing' });
+      return true;
+    });
+    for (;;) {
+      const screen = await capture(record);
+      const current = await store.read(id);
+      if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
+      if (screen === null) {
+        let isThere;
+        try { isThere = await rex.exists(current.pane.session, current.pane.block); }
+        catch { return unconfirmed('the pane could not be read'); }
+        if (!isThere) {
+          const ended = await failUnlessAccepted({ category: 'ended', lines: [], retry: false });
+          if (ended.stage === 'accepted') return started(ended);
+          return null;
+        }
+      } else {
+        const check = checkScreen(screen, screenNames(current.place));
+        notices = check.notices;
+        if (check.failure) {
+          const { category } = check.failure;
+          const failed = await failUnlessAccepted({
+            ...check.failure, recovery: recoveryFor(category, current.choice.host), retry: !current.pinned && !current.attempts.length,
+          });
+          return failed.stage === 'accepted' ? started(failed) : null;
+        }
+      }
+      if (Date.now() >= deadline || signal?.aborted) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
+      await sleep(pollMs);
+    }
+  }
+
+  // true only when rex proves that the pane of the launch is in no session.
+  async function closePane({ pane }) {
+    if (!pane) return true;
+    const isGone = async () => !(await rex.blockIds()).has(pane.block);
+    try {
+      if (await rex.exists(pane.session, pane.block)) {
+        const found = await rex.processOf(pane.session, pane.block);
+        // another program in that pane means it is no longer the one the launch opened.
+        if (pane.child_pid && found.child?.pid !== pane.child_pid) return false;
+        await rex.closeBlock(pane.session, pane.window, pane.block);
+      }
+      for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
+        if (await isGone()) return true;
+        await sleep(pollMs);
+      }
+    } catch {
+      try { return await isGone(); }
+      catch { return false; }
+    }
+    return false;
+  }
+
+  async function cleanUp(record) {
+    const isClosed = await closePane(record);
+    const kept = [];
+    if (!isClosed) kept.push('the pane, which could not be proven closed');
+    let isRemoved = false;
+    if (record.place) {
+      try {
+        if (isClosed && record.failure.category !== 'ended' && await isUnchanged(git, record.place, platform)) {
+          await removePlace(git, record.place, record.launch_id, platform);
+          isRemoved = true;
+        }
+      } catch { /* reported as kept */ }
+      if (!isRemoved) kept.push(record.place.type === 'directory' ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`);
+    }
+    await store.update(record.launch_id, current => {
+      const { host, model, effort } = current.choice;
+      current.attempts.push({ host, model, effort, error: current.failure.category });
+      if (current.failure.retry && isRemoved) {
+        Object.assign(current, { exclude: host, choice: null, place: null, pane: null, stage: 'recorded' });
+      } else {
+        current.stage = 'failed';
+        current.kept = kept;
+        if (isRemoved) { current.place = null; current.pane = null; }
+      }
+    });
+  }
+
+  async function advance(id) {
+    for (;;) {
+      const record = await store.read(id);
+      let result = null;
+      try {
+        if (record.error) await store.update(id, current => { delete current.error; });
+        switch (record.stage) {
+          case 'recorded': result = await decide(record); break;
+          case 'preparing': await prepare(record); break;
+          case 'ready': result = await checkTrust(record) ?? await openPane(record); break;
+          // a server stopped between asking rex for a pane and recording it.
+          case 'creating': return await paneUnknown(record);
+          case 'pane_unknown': return await paneUnknown(record);
+          case 'launched': result = await waitForStart(record); break;
+          case 'accepted': return await started(record);
+          case 'failing': await cleanUp(record); break;
+          case 'failed': return failedAnswer(record);
+          default: throw new Refusal('the record is at an unknown stage');
+        }
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        // the stage stays, so continuing the launch tries it again.
+        return answer(await store.update(id, current => { current.error = error.message; }), 'failed', { reason: error.message });
+      }
+      if (result) return result;
+    }
+  }
+
+  async function drive(id) {
+    const release = await store.tryLock(`drive:${id}`);
+    if (!release) return answer(await store.read(id), 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+    try { return await advance(id); }
+    finally { await release(); }
+  }
+
+  return async function start(request) {
+    return drive(request.action === 'continue' ? await findMine(request) : await findOrCreate(request));
+  };
+}

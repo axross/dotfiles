@@ -1,0 +1,103 @@
+// git without anything that a repository or its folder could make it run.
+import { run } from './exec.mjs';
+import { Refusal, redact } from './errors.mjs';
+
+const GIT_MS = 60_000;
+const HOOK_EVENTS = [
+  'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
+  'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive',
+  'post-update', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate',
+  'fsmonitor-watchman', 'post-index-change',
+];
+// settings that name a program, or choose which one runs, for the commands used here.
+const PROGRAM_KEYS = [
+  /^core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$/,
+  /^credential\.(.*\.)?helper$/,
+  /^remote\..*\.(uploadpack|receivepack|vcs)$/,
+  /^url\..*\.(insteadof|pushinsteadof)$/,
+  /^uploadpack\.packobjectshook$/,
+];
+const REMOTE_HELPER_URL = /^[a-z0-9+.-]+::/i;
+
+export function createGit({ executable, env, emptyHooks }) {
+  const fixed = [
+    ['core.hooksPath', emptyHooks], ['core.fsmonitor', 'false'], ['core.pager', 'cat'], ['gc.auto', '0'],
+    ['maintenance.auto', 'false'], ['fetch.recurseSubmodules', 'false'], ['submodule.recurse', 'false'],
+    ['protocol.ext.allow', 'never'], ...HOOK_EVENTS.map(event => [`hook.${event}.enabled`, 'false']),
+  ];
+
+  // configuration passed by environment overrides every file and survives into git's own child processes.
+  function environment(overrides) {
+    const result = { ...env, GIT_CONFIG_COUNT: String(overrides.length) };
+    overrides.forEach(([key, value], index) => {
+      result[`GIT_CONFIG_KEY_${index}`] = key;
+      result[`GIT_CONFIG_VALUE_${index}`] = value;
+    });
+    return result;
+  }
+
+  const raw = (directory, args, overrides, { input, timeout = GIT_MS } = {}) =>
+    run(executable, ['-C', directory, ...args], { env: environment(overrides), input, timeout });
+
+  async function configuration(directory) {
+    const result = await raw(directory, ['config', '--list', '--show-scope', '-z'], fixed);
+    if (result.code !== 0) throw new Refusal('git could not read the configuration of the repository');
+    const fields = result.stdout.split('\0');
+    const entries = [];
+    for (let index = 0; index + 1 < fields.length; index += 2) {
+      const newline = fields[index + 1].indexOf('\n');
+      const key = newline < 0 ? fields[index + 1] : fields[index + 1].slice(0, newline);
+      entries.push({ scope: fields[index], key, value: newline < 0 ? '' : fields[index + 1].slice(newline + 1) });
+    }
+    return entries.filter(entry => entry.scope !== 'command');
+  }
+
+  // reads the repository's configuration, refuses what would run one of its programs and switches the rest off.
+  async function open(directory) {
+    const entries = await configuration(directory);
+    for (const { scope, key, value } of entries) {
+      if (scope !== 'local' && scope !== 'worktree') continue;
+      if (PROGRAM_KEYS.some(pattern => pattern.test(key)) || (/^remote\..*\.(push)?url$/.test(key) && REMOTE_HELPER_URL.test(value))) {
+        throw new Refusal(`the repository's git configuration sets ${redact(key)}, which would run a program; these tools do not run it`);
+      }
+    }
+    const overrides = [...fixed];
+    const required = new Set();
+    for (const { key, value } of entries) {
+      const filter = key.match(/^filter\.(.*)\.(clean|smudge|process|required)$/s);
+      if (filter) {
+        const [, name, variable] = filter;
+        overrides.push([`filter.${name}.${variable}`, variable === 'required' ? 'false' : '']);
+        if (variable === 'required') {
+          if (['', 'false', 'no', 'off', '0'].includes(value.toLowerCase())) required.delete(name);
+          else required.add(name);
+        }
+      }
+      const hook = key.match(/^hook\.(.*)\.command$/s);
+      if (hook) overrides.push([`hook.${hook[1]}.enabled`, 'false']);
+    }
+
+    const attempt = (args, options) => raw(directory, args, overrides, options);
+    async function git(args, options) {
+      const result = await attempt(args, options);
+      if (result.code !== 0) {
+        const line = result.stderr.trim().split('\n').find(text => /^(fatal|error):/.test(text)) ?? result.stderr.trim().split('\n')[0];
+        throw new Refusal(`git ${args[0]} failed: ${redact(line || `exit ${result.code}`)}`);
+      }
+      return result.stdout;
+    }
+    return { directory, git, attempt, required };
+  }
+
+  return { open };
+}
+
+export async function worktrees(repository) {
+  const result = [];
+  for (const field of (await repository.git(['worktree', 'list', '--porcelain', '-z'])).split('\0')) {
+    const [name, ...rest] = field.split(' ');
+    if (name === 'worktree') result.push({ path: rest.join(' ') });
+    else if (name && result.length) result.at(-1)[name] = rest.join(' ') || true;
+  }
+  return result;
+}

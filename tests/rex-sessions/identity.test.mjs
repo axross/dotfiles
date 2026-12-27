@@ -1,0 +1,141 @@
+// who is calling, which pane is its own, and whether its sandbox could forge a record.
+import assert from 'node:assert/strict';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
+import { parseCimTable, parsePsTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
+
+const OTHER = '22222222-2222-4222-8222-222222222222';
+const refused = async (client, pattern) => {
+  const answer = await client.call('start_session', newRequest());
+  assert.equal(answer.status, 'refused', JSON.stringify(answer));
+  assert.match(answer.reason, pattern);
+};
+const accepted = async client => assert.equal((await client.call('list_sessions', {})).status, undefined);
+
+test('a Claude Code caller is found by its processes, whatever the pane variable says', { skip }, async t => {
+  const world = await createWorld(t);
+  const stale = world.addSession({ conversation: OTHER });
+  const caller = world.addSession({ between: ['nvim', 'bash'] });
+  const client = world.connect(caller, { env: { REX_BLOCK: stale.blockId, REX_SESSION: 'session-9' } });
+  const answer = await client.call('start_session', newRequest());
+  assert.equal(answer.status, 'unconfirmed');
+  const [record] = await world.records();
+  assert.equal(record.parent.block, caller.blockId);
+  assert.equal(record.parent.conversation, CALLER_CONVERSATION);
+});
+
+test('a caller that cannot be proven creates nothing', { skip }, async t => {
+  const world = await createWorld(t);
+  await t.test('in no pane', async () => {
+    await refused(world.connect(world.addSession({ inPane: false })), /own pane is unproven/);
+  });
+  await t.test('below another agent session', async () => {
+    for (const [host, outer] of [['claude', 'claude'], ['claude', 'codex'], ['codex', 'claude']]) {
+      await refused(world.connect(world.addSession({ host, between: [outer] })), /below another agent/);
+    }
+  });
+  await t.test('without a published Claude Code session', async () => {
+    const caller = world.addSession();
+    await rm(join(world.home, '.claude', 'sessions', `${caller.hostPid}.json`));
+    // a key file beside it is not a source.
+    await writeFile(join(world.home, '.claude', 'sessions', `${caller.hostPid}.key`), JSON.stringify({ sessionId: OTHER }));
+    await refused(world.connect(caller), /publishes no session/);
+  });
+  await t.test('as a Codex subagent', async () => {
+    const caller = world.addSession({ host: 'codex', conversation: '44444444-4444-4444-8444-444444444444' });
+    for (const override of [{ turn: { thread_source: 'subagent' } }, { turn: { parent_thread_id: OTHER } }, { meta: { sessionId: OTHER } }]) {
+      await refused(world.connect(caller, { meta: world.codexMeta(caller, override) }), /subagent/);
+    }
+  });
+  await t.test('with a conversation that two panes show', async () => {
+    const twin = '55555555-5555-4555-8555-555555555555';
+    const caller = world.addSession({ host: 'codex', conversation: twin });
+    const other = world.addSession({ host: 'codex', conversation: twin });
+    world.update(state => {
+      // one host process, two panes that claim it.
+      const [first, second] = [caller, other].map(entry => state.blocks.find(block => block.block_id === entry.blockId));
+      second.title = first.title;
+      second.foreground = first.foreground;
+    });
+    await refused(world.connect(caller), /several panes/);
+  });
+  await t.test('with no conversation id from Codex', async () => {
+    const caller = world.addSession({ host: 'codex', conversation: '66666666-6666-4666-8666-666666666666' });
+    await refused(world.connect(caller, { meta: {} }), /no conversation id/);
+  });
+  assert.deepEqual(await world.records(), []);
+  assert.equal(world.launched().length, 0);
+});
+
+test('a Codex caller is found by its title, also behind the shared server', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession({ host: 'codex' });
+  await accepted(world.connect(caller));
+
+  const daemonServer = args => world.update(state => {
+    const daemon = state.nextPid++;
+    const serverPid = state.nextPid++;
+    state.processes.push({ pid: daemon, ppid: 1, name: 'codex', args }, { pid: serverPid, ppid: daemon, name: 'node' });
+    return { ...caller, serverPid };
+  });
+  await accepted(world.connect(daemonServer('codex app-server --listen unix:// --managed-daemon')));
+  await refused(world.connect(daemonServer('codex app-server --listen unix://')), /does not run it/);
+});
+
+test('a cut title still names its conversation, and only the program in the pane can set it', () => {
+  const reply = (title, pid = 5) => ({ title, owner: { pid } });
+  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION}`), CALLER_CONVERSATION, 5));
+  assert.ok(titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 29)}...`), CALLER_CONVERSATION, 5));
+  assert.ok(!titleShows(reply(`task | ${CALLER_CONVERSATION.slice(0, 20)}...`), CALLER_CONVERSATION, 5));
+  assert.ok(!titleShows(reply(`${CALLER_CONVERSATION} | task`), CALLER_CONVERSATION, 5));
+  assert.ok(!titleShows(reply(CALLER_CONVERSATION, 6), CALLER_CONVERSATION, 5));
+});
+
+test('both process listings are read into one table', () => {
+  const posix = parsePsTable('    1     0 /sbin/launchd\n  501     1 /Users/me/bin/claude\n  502   501 -zsh\n');
+  assert.deepEqual(posix.get(501), { pid: 501, ppid: 1, name: 'claude' });
+  assert.equal(posix.get(502).name, 'zsh');
+  const windows = parseCimTable(JSON.stringify([{ ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe' }]));
+  assert.deepEqual(windows.get(7), { pid: 7, ppid: 4, name: 'claude' });
+});
+
+test('a Codex sandbox that could write the launch records is refused', { skip }, async t => {
+  const world = await createWorld(t);
+  const inRepo = world.addSession({ host: 'codex' });
+  const workspace = (cwd, extra = {}) => ({
+    mode: 'workspace-write',
+    state: { sandboxCwd: cwd, sandboxPolicy: { type: 'workspace-write', writable_roots: [], exclude_slash_tmp: true, exclude_tmpdir_env_var: true, ...extra } },
+  });
+  const profile = (cwd, entries, type = 'managed') => ({
+    mode: 'workspace-write', state: { sandboxCwd: cwd, permissionProfile: { type, file_system: { type: 'restricted', entries } } },
+  });
+  const client = options => world.connect(inRepo, { meta: world.codexMeta(inRepo, options) });
+  const write = path => ({ path: { type: 'path', path }, access: 'write' });
+
+  for (const options of [
+    workspace(world.repo),
+    { mode: 'read-only', state: { sandboxCwd: world.repo } },
+    { mode: 'danger-full-access' },
+    profile(world.repo, [write(world.repo)]),
+  ]) await accepted(client(options));
+
+  for (const options of [
+    workspace(world.home),
+    workspace(world.repo, { writable_roots: [world.home] }),
+    workspace(world.repo, { writable_roots: [join(world.stateRoot, 'records')] }),
+    workspace(world.repo, { exclude_tmpdir_env_var: false }),
+    profile(world.repo, [write(world.home)]),
+    profile(world.repo, [{ path: { type: 'glob_pattern', pattern: '**' }, access: 'write' }]),
+    // the data that would settle it is missing.
+    { mode: 'workspace-write', state: { sandboxCwd: world.repo } },
+    { mode: 'workspace-write', state: null },
+    { mode: null, state: null },
+  ]) {
+    const answer = await client(options).call('list_sessions', {});
+    assert.equal(answer.status, 'refused', JSON.stringify(options));
+    assert.match(answer.reason, /refusing to act/);
+  }
+});

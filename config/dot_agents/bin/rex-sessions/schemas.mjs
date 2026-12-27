@@ -1,0 +1,116 @@
+// the tools as the hosts see them. the server checks every call against these same schemas.
+const object = (properties, required, extra) => ({ type: 'object', properties, required, additionalProperties: false, ...extra });
+const string = (pattern, maxLength, description) => ({ type: 'string', pattern, maxLength, description });
+const choice = (values, description) => ({ type: 'string', enum: values, description });
+const constant = value => ({ type: 'string', const: value });
+
+const LAUNCH_ID = string('^launch-[0-9a-f]{16}$', 23);
+const REQUEST_KEY = string('^[A-Za-z0-9][A-Za-z0-9._:-]*$', 64, 'unique; a repeat starts nothing');
+const BRANCH = { type: 'string' };
+const PATH = { type: 'string' };
+const PLACE = { repository: { ...PATH, description: 'default: yours' }, worktree_parent: PATH, worktree_path: PATH };
+const ONE_PLACE = { not: { required: ['worktree_parent', 'worktree_path'] } };
+
+const AGENT = {
+  description: 'named only if the human named any of these',
+  oneOf: [
+    object({ mode: constant('auto'), complexity: choice(['low', 'moderate', 'high']) }, ['mode', 'complexity']),
+    object({ mode: constant('named'), host: choice(['claude', 'codex']), model: { type: 'string' }, effort: { type: 'string' } },
+      ['mode', 'host', 'model', 'effort']),
+  ],
+};
+
+const WORKSPACE = {
+  description: 'directory: private, for work without a repository',
+  oneOf: [
+    object({ type: constant('new_branch'), branch: BRANCH, base: { ...BRANCH, description: 'default: origin\'s' }, ...PLACE }, ['type', 'branch'], ONE_PLACE),
+    object({ type: constant('existing_branch'), branch: BRANCH, ...PLACE }, ['type', 'branch'], ONE_PLACE),
+    object({ type: constant('directory') }, ['type']),
+  ],
+};
+
+const NEW = object({
+  action: constant('new'),
+  task: string('^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+$', 32000, 'whole assignment'),
+  name: string('^[^\\u0000- \\u007f-][^\\u0000-\\u001f\\u007f]*$', 60, 'short purpose'),
+  kind: choice(['child', 'independent'], 'child reports to you'),
+  request_key: REQUEST_KEY,
+  reply_language: string('^[^\\u0000-\\u001f\\u007f]{2,}$', 40, 'human\'s language'),
+  agent: AGENT,
+  workspace: WORKSPACE,
+  placement: choice(['same_session', 'new_session'], 'default: a tab in your Rex session'),
+  issue: string('^(#?[1-9][0-9]{0,9}|[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,9})$', 24, 'issue or ticket'),
+  forbid: { type: 'array', items: choice(['commit', 'push']), uniqueItems: true },
+}, ['action', 'task', 'name', 'kind', 'request_key', 'reply_language', 'agent', 'workspace']);
+
+export const TOOLS = [
+  {
+    name: 'start_session',
+    description: 'Start an agent session in Rex, or continue an earlier start. Waits up to 110 s: started, failed, unconfirmed or needs_human. Tell the human where it runs and which agent.',
+    inputSchema: object({
+      request: {
+        oneOf: [
+          NEW,
+          object({ action: constant('continue'), request_key: REQUEST_KEY }, ['action', 'request_key']),
+          object({ action: constant('continue'), launch_id: LAUNCH_ID }, ['action', 'launch_id']),
+        ],
+      },
+    }, ['request']),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: 'accept_assignment',
+    description: 'In a session that start_session launched: get your task, first and again after losing context.',
+    inputSchema: object({ launch_id: LAUNCH_ID }, ['launch_id']),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'list_sessions',
+    description: 'Show your parent and children, with their state.',
+    inputSchema: object({ include_others: { type: 'boolean', description: 'also other open agent sessions' } }, []),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+];
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const DISCRIMINATORS = ['action', 'mode', 'type'];
+
+function checkOneOf(variants, value, at) {
+  if (!isObject(value)) return `${at} must be an object`;
+  const key = DISCRIMINATORS.find(name => variants[0].properties[name]?.const);
+  const matching = variants.filter(variant => variant.properties[key].const === value[key]);
+  if (!matching.length) return `${at}.${key} must be one of ${[...new Set(variants.map(variant => variant.properties[key].const))].join(', ')}`;
+  const errors = matching.map(variant => check(variant, value, at));
+  if (errors.filter(error => !error).length === 1) return null;
+  if (matching.length === 1) return errors[0];
+  const fields = matching.map(variant => variant.required.filter(name => name !== key).join(' and '));
+  return `${at} must hold exactly one of ${fields.join(' or ')}, and no other field`;
+}
+
+// covers the parts of JSON Schema that the tool definitions use. returns the first problem, or null.
+export function check(schema, value, at = 'arguments') {
+  if (schema.oneOf) return checkOneOf(schema.oneOf, value, at);
+  if (schema.type === 'object') {
+    if (!isObject(value)) return `${at} must be an object`;
+    for (const name of schema.required) if (!Object.hasOwn(value, name)) return `${at}.${name} is required`;
+    for (const [name, entry] of Object.entries(value)) {
+      if (!Object.hasOwn(schema.properties, name)) return `${at} has no field ${name.slice(0, 40)} in this form`;
+      const error = check(schema.properties[name], entry, `${at}.${name}`);
+      if (error) return error;
+    }
+    if (schema.not?.required.every(name => Object.hasOwn(value, name))) return `${at} cannot hold both ${schema.not.required.join(' and ')}`;
+    return null;
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value)) return `${at} must be a list`;
+    if (schema.uniqueItems && new Set(value).size !== value.length) return `${at} repeats a value`;
+    return value.map((entry, index) => check(schema.items, entry, `${at}[${index}]`)).find(Boolean) ?? null;
+  }
+  if (typeof value !== schema.type) return `${at} must be a ${schema.type}`;
+  if (schema.const !== undefined && value !== schema.const) return `${at} must be ${schema.const}`;
+  if (schema.enum && !schema.enum.includes(value)) return `${at} must be one of ${schema.enum.join(', ')}`;
+  if (schema.type !== 'string') return null;
+  if (!value.length || (schema.maxLength && [...value].length > schema.maxLength)) return `${at} is empty or too long`;
+  if (schema.pattern && !new RegExp(schema.pattern, 'u').test(value)) return `${at} does not have the expected form`;
+  return null;
+}

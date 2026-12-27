@@ -1,0 +1,88 @@
+// one server per calling session. copies share only the private state directory.
+import { homedir } from 'node:os';
+import { acceptAssignment } from './assignment.mjs';
+import { Refusal, redact } from './errors.mjs';
+import { createGit } from './git.mjs';
+import { identifyHost, provePane } from './identity.mjs';
+import { createLauncher } from './launch.mjs';
+import { listSessions } from './listing.mjs';
+import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
+import { createConnection } from './protocol.mjs';
+import { createAsker } from './questions.mjs';
+import { createRex } from './rex.mjs';
+import { assertSandboxCannotWrite } from './sandbox.mjs';
+import { TOOLS, check } from './schemas.mjs';
+import { createStore } from './store.mjs';
+import { projectFolders } from './workspace.mjs';
+
+const WAIT_MS = 110_000;
+const POLL_MS = 3_000;
+
+export function createServer(options) {
+  const {
+    input, output, env = process.env, home = homedir(), platform = process.platform, testLaunchArgs = {},
+    selfPid = process.pid, waitMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
+  } = options;
+  const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform);
+  const store = createStore({ root: stateRoot, platform, env });
+  const identity = {
+    env, home, platform, selfPid,
+    processTable: options.processTable ?? (() => processTable(platform, env)),
+    processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
+  };
+  const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
+
+  // the programs one call may run: none from a repository it concerns, and none found through a relative PATH entry.
+  async function toolbox(folders) {
+    const forbidden = [];
+    for (const folder of folders) forbidden.push(...await projectFolders(folder, home, platform));
+    const childEnv = await childEnvironment({ env, platform, forbidden });
+    const find = name => findExecutable(name, { env: childEnv, platform, forbidden });
+    const need = async name => {
+      const found = await find(name);
+      if (!found) throw new Refusal(`${name} is not on PATH`);
+      return found;
+    };
+    return {
+      env: childEnv, home, find,
+      rex: createRex({ executable: await need('rex'), env: childEnv, cwd: home }),
+      git: createGit({ executable: await need('git'), env: childEnv, emptyHooks: store.emptyHooks }),
+    };
+  }
+
+  async function dispatch(name, args, meta, signal) {
+    const tool = TOOLS.find(entry => entry.name === name);
+    if (!tool) throw new Refusal('there is no such tool');
+    const invalid = check(tool.inputSchema, args);
+    if (invalid) throw new Refusal(invalid);
+    const host = await identifyHost(meta, identity);
+    if (host.host === 'codex') await assertSandboxCannotWrite(host.sandbox, stateRoot, platform);
+    await store.init();
+    const repositories = (await store.list()).map(record => record.repository);
+    const spec = args.request?.workspace;
+    const tools = await toolbox([host.cwd, process.cwd(), spec?.repository, ...repositories].filter(Boolean));
+    const caller = await provePane(host, { ...identity, rex: tools.rex });
+    const context = { store, caller, tools, platform, stateRoot, codexHome, signal, waitMs, pollMs, testLaunchArgs };
+    if (name === 'accept_assignment') return acceptAssignment(context, args);
+    if (name === 'list_sessions') return listSessions(context, args);
+    const start = createLauncher({
+      ...context,
+      ask: createAsker(connection, { timeout: questionTimeout }),
+      probeOptions: { env: tools.env, home },
+    });
+    return start(args.request);
+  }
+
+  const text = (value, isError) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], ...isError ? { isError: true } : {} });
+
+  async function callTool(name, args, meta, signal) {
+    try { return text(await dispatch(name, args, meta, signal)); }
+    catch (error) {
+      if (error instanceof Refusal) return text({ status: 'refused', reason: error.message }, true);
+      return text({ status: 'error', reason: redact(error.message).slice(0, 300) }, true);
+    }
+  }
+
+  const connection = createConnection({ input, output, tools: TOOLS, callTool });
+  return connection;
+}
