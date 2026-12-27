@@ -250,3 +250,13 @@ test('the other provider\'s try has no more time than what is left of the call',
   assert.deepEqual([result.status, result.agent.host, result.attempts.length], ['unconfirmed', 'codex', 1]);
   assert.equal(world.launched().length, 1);
 });
+
+test('a default that is written out makes the same request as one that is left out', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  const first = await parent.call('start_session', onClaude);
+  const written = newRequest({ agent: { mode: 'auto', complexity: 'high' }, placement: 'same_session', forbid: [] });
+  const repeated = await parent.call('start_session', written);
+  assert.deepEqual([repeated.status, repeated.launch_id], [first.status, first.launch_id]);
+  assert.equal(runs(world), 1);
+});

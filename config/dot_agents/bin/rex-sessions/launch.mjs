@@ -148,7 +148,9 @@ export function createLauncher(context) {
 
   async function findOrCreate(request) {
     const { action, request_key: key, ...rest } = request;
-    const hash = digest(canonical(rest));
+    // a default that is left out and one that is written out make the same request.
+    const asked = { ...rest, placement: rest.placement ?? 'same_session', forbid: rest.forbid ?? [] };
+    const hash = digest(canonical(asked));
     return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
       const { records, unreadable } = await store.scan();
       const existing = records.find(record => isMine(record, caller) && record.request_key === key);
@@ -160,8 +162,8 @@ export function createLauncher(context) {
       const repositories = await describeRequest(request);
       const record = {
         version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
-        kind: request.kind, label: labelOf(request), placement: request.placement ?? 'same_session',
-        task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: request.forbid ?? [],
+        kind: request.kind, label: labelOf(request), placement: asked.placement,
+        task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: asked.forbid,
         agent: request.agent, workspace: request.workspace, ...repositories,
         parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
         approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
