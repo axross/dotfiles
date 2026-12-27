@@ -712,15 +712,14 @@ Every pass reads all of this again:
 In the 30 days before, the account gained about 600 issues and closed about 660
 pull requests. At that rate, the two lists add about 30 seconds a month, and the
 pull requests that are counted at most about 65 more, if every new one is. The
-13-minute limit would then be reached after six months at the earliest. A pass
+13-minute limit would then be reached after about six months. A pass
 that reaches it logs `out of time` and sends nothing, and after 14 days without
 a pass the records age out.
 
 The first four passes under `launchd`, on 2026-12-26 and 2026-12-27, took 249,
 409, 155 and 157 seconds for 281 to 285 issue records. Why the second took
 longer is not known. The estimate above starts from the pass of 185 seconds. From
-409 seconds, the same growth would reach the limit after about four months at
-the earliest.
+409 seconds, the same growth would reach the limit after about four months.
 [Issue #201](https://github.com/axross/dotfiles/issues/201) tracks keeping a
 pass below the limit.
 
@@ -1099,12 +1098,18 @@ then an empty string and not `NULL`, so after `UNION ALL` it is enough to
 `GROUP BY` that label. A part without records would make the SQL fail, so the
 query of each part also returns one placeholder row, which the SQL drops.
 
-The tab splits its queries less than the sections above advise: the issues into
-five parts, the excluded pull requests into two, the sessions of Claude Code into
-two and those of Codex not at all, and the reviewer runs of Claude Code into four
-and those of Codex not at all. Choosing one repository in the tab does not reduce
-the series, because the SQL applies that filter after Loki has returned them all.
-On 2026-12-27:
+The tab splits its queries less than the sections above advise, into these
+numbers of parts:
+
+- issues: five
+- excluded pull requests: two
+- pairs of tasks and sessions: two
+- usage by session: two for Claude Code, one for Codex
+- reviewer runs: four for Claude Code, one for Codex
+
+Choosing one repository in the tab does not reduce the series, because the SQL
+applies that filter after Loki has returned them all. The following table
+compares the largest figures in the tab on 2026-12-27 with their limits:
 
 | What | Largest in the tab | Limit |
 | --- | --- | --- |
