@@ -6,7 +6,7 @@ import test from 'node:test';
 import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
 import { ROWS } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, JOINED, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
 
 const cut = conversation => `${conversation.slice(0, 29)}...`;
 // an id as Codex makes them: a UUIDv7, whose first 48 bits are the start time.
@@ -90,23 +90,24 @@ test('an unrelated session is messaged only after the human saw the recipient an
 test('nothing that reorders or hides text reaches the question to the human', { skip }, async t => {
   const world = await createWorld(t);
   const client = world.connect(world.addSession(), { answer: () => YES });
-  stranger(world, { label: 'Re\u202eview\u200b\u{e0041}\u2028\u2029' });
+  stranger(world, { label: 'Re\u202eview\u200b\u{e0041}\u2028\u2029\u3164\u200d' });
   world.takeNotices(OTHER);
   const [{ to, name }] = (await client.call('list_sessions', { include_others: true })).others;
-  assert.equal(name, 'Main / Work / Re view    ');
-  for (const character of HIDDEN) {
-    const answer = await client.call('send_message', note(to, `a${character}b`));
-    assert.match(answer.reason, /reorders or hides text/, character.codePointAt(0).toString(16));
+  assert.equal(name, 'Main / Work / Re view      ');
+  // every such character is checked beside the questions; these show that a send applies the check.
+  for (const text of ['a\u3164b', 'a\u{e0100}b', 'a\u200db']) {
+    const answer = await client.call('send_message', note(to, text));
+    assert.match(answer.reason ?? '', /reorders or hides text/, JSON.stringify(text));
   }
   assert.equal(client.questions.length, 0);
   assert.equal(world.messages().length, 0);
   // the joiners that emoji and some scripts need stay.
-  const joined = '\u{1F469}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e';
+  const joined = JOINED.join(' ');
   assert.equal((await client.call('send_message', note(to, joined))).status, 'pending');
   const [{ message: question }] = client.questions;
   assert.ok(form(question).details.endsWith(`\n\n${joined}`));
   assert.ok(![...question].some(character => HIDDEN.includes(character)));
-  assert.match(question, /^Pane: Re view {4}$/m);
+  assert.match(question, /^Pane: Re view {6}$/m);
 });
 
 test('a Codex session whose title cuts its id is completed from the names of its history files', { skip }, async t => {

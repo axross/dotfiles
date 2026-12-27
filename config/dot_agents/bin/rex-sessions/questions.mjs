@@ -13,9 +13,22 @@ const CODEX_END = '(end of the question; if you do not see this line, make the p
 const CLAUDE_READ = 'Read the full question printed above this box.';
 const CLAUDE_END = '(end of the question)';
 
-// characters that reorder or hide text where a human reads it. U+200C and U+200D stay: emoji and some scripts
-// need them.
-export const HIDING_CHARACTERS = /[\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\u{e0000}-\u{e007f}]/u;
+// what a human does not see, or what reorders what is seen: every code point that is ignored by default, such
+// as a tag, a filler or a variation selector, and the separators that are not line breaks here. the two
+// joiners and the emoji selector are needed by emoji and by some scripts, so they are judged by their place.
+const IGNORABLE = /(?![\u200c\u200d\ufe0f])[\p{Default_Ignorable_Code_Point}\u2028\u2029\ufff9-\ufffb]/u;
+// the scripts in which a joiner changes how the letters beside it are drawn.
+const JOINING_SCRIPTS = [
+  'Adlam', 'Arabic', 'Balinese', 'Bengali', 'Chakma', 'Devanagari', 'Gujarati', 'Gurmukhi', 'Hanifi_Rohingya', 'Javanese', 'Kannada',
+  'Khmer', 'Malayalam', 'Mandaic', 'Manichaean', 'Meetei_Mayek', 'Mongolian', 'Myanmar', 'Nko', 'Oriya', 'Phags_Pa', 'Psalter_Pahlavi',
+  'Sinhala', 'Syriac', 'Tai_Tham', 'Tamil', 'Telugu', 'Thaana', 'Tibetan',
+];
+const BEFORE_A_JOINER = ['\\p{Extended_Pictographic}', '\\p{Emoji_Modifier}', ...JOINING_SCRIPTS.map(name => `\\p{Script_Extensions=${name}}`)].join('');
+// the selector stands only after an emoji, or in the keycap of an ASCII character.
+const MISPLACED_SELECTOR = '(?<!(?![\\x00-\\x7f])\\p{Emoji})(?<![0-9#*](?=\\ufe0f\\u20e3))\\ufe0f';
+// a joiner stands only after what it can join, so no run of them, and none inside plain text, carries data.
+const MISPLACED_JOINER = `(?<![${BEFORE_A_JOINER}])(?<!\\p{Emoji}\\ufe0f)[\\u200c\\u200d]`;
+export const HIDING_CHARACTERS = new RegExp(`${IGNORABLE.source}|${MISPLACED_SELECTOR}|${MISPLACED_JOINER}`, 'u');
 const UNSHOWABLE = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f]|${HIDING_CHARACTERS.source}`, 'gu');
 
 const NO_COLUMN = /[\p{Mn}\p{Me}\u200c\u200d\ufe00-\ufe0f]/u;

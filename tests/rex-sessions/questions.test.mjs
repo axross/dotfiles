@@ -1,8 +1,8 @@
 // how a question to the human is measured and laid out. neither host shows a long one whole.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COLUMNS, ROWS, oneLine, questionText, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
-import { form } from './fixtures/messages.mjs';
+import { COLUMNS, HIDING_CHARACTERS, ROWS, oneLine, questionText, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { HIDDEN, JOINED, MISPLACED, form } from './fixtures/messages.mjs';
 
 test('rows are counted at 76 columns, with wide characters and emoji as two', () => {
   assert.deepEqual([COLUMNS, ROWS], [76, 30]);
@@ -27,5 +27,16 @@ test('a value from outside is one line that loses its middle, never its ends', (
 test('a question keeps the start that its host shows and ends with a line that shows nothing was cut', () => {
   for (const host of ['claude', 'codex']) {
     assert.deepEqual(form(questionText(host, 'Title?', ['one', '', 'two\nthree']), host), { title: 'Title?', details: 'one\n\ntwo\nthree' });
+  }
+});
+
+test('characters that hide are found wherever they stand, joiners only where nothing needs them', () => {
+  for (const text of [...HIDDEN.map(character => `a${character}b`), ...MISPLACED]) {
+    assert.match(text, HIDING_CHARACTERS, JSON.stringify(text));
+    assert.ok(![...oneLine(text, 80)].join('').match(HIDING_CHARACTERS), JSON.stringify(text));
+  }
+  for (const text of JOINED) {
+    assert.doesNotMatch(text, HIDING_CHARACTERS, JSON.stringify(text));
+    assert.equal(oneLine(text, 80), text);
   }
 });
