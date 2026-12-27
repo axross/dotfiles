@@ -10,7 +10,7 @@ import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/lau
 import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { ensureWorktree, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 
@@ -362,4 +362,27 @@ test('a clean-up removes only what the record says the launch made', { skip }, a
   await removePlace(git, { ...place, made: { folder: true, branch: true, brief: true, root: true } }, 'launch-0');
   assert.ok(!existsSync(root));
   assert.deepEqual(world.branches(), ['main']);
+});
+
+test('the checkout has far longer than the other git calls', { skip }, async t => {
+  const world = await createWorld(t);
+  const real = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+  const timeouts = {};
+  const git = {
+    open: async directory => {
+      const at = await real.open(directory);
+      const run = (args, options) => {
+        timeouts[args[0]] = options?.timeout;
+        return at.git(args, options);
+      };
+      return { ...at, git: run };
+    },
+  };
+  const path = join(world.root, 'tree');
+  const place = {
+    type: 'worktree', main: world.repo, path, real: path, root: null, branch: 'fix/long', new_branch: true,
+    base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
+  };
+  await ensureWorktree(git, place, 'launch-0', async () => {});
+  assert.ok(timeouts['read-tree'] >= 10 * 60_000, `${timeouts['read-tree']}`);
 });

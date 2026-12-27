@@ -3,6 +3,9 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
 const GIT_MS = 60_000;
+// a checkout writes every file of a repository, which takes minutes for a large one, and one that is stopped
+// halfway has to start over.
+export const CHECKOUT_MS = 30 * 60_000;
 const HOOK_EVENTS = [
   'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
   'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive',

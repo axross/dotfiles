@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
-import { worktrees } from './git.mjs';
+import { CHECKOUT_MS, worktrees } from './git.mjs';
 import { isAbsolutePath, isWithin, pathFor, realPath, samePath } from './platform.mjs';
 
 const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|\/\.|\.lock(\/|$)|\/$|\.$))[A-Za-z0-9._/+-]{1,200}$/;
@@ -189,7 +189,7 @@ async function checkOut(checkout, place, launchId, platform) {
   // only this launch writes these names, and its drive lock is held, so what is there is a stopped server's.
   await rm(`${own}.lock`, { force: true });
   await rm(own, { force: true });
-  await checkout.git(['read-tree', '--reset', '-u', 'HEAD'], { indexFile: own });
+  await checkout.git(['read-tree', '--reset', '-u', 'HEAD'], { indexFile: own, timeout: CHECKOUT_MS });
   await rename(own, index);
 }
 
