@@ -678,6 +678,19 @@ isolated Codex homes and temporary Rex sessions with a fake model:
 - Without `-s`, `rex block call -b <pane>` did not find a pane of another Rex
   session.
 
+The guide's rendered macOS blocks then ran in the same kind of fixture, with two
+temporary Rex sessions, an isolated Git repository and a stand-in for Claude Code:
+
+- Two plain `codex` panes on one server, in different Rex sessions, each found
+  their own pane, also with an empty `REX_BLOCK` and with one that named the other.
+- A parent on the server launched a Codex child, and the child's report was
+  submitted in the parent's pane. After the child had exited and was resumed on the
+  server in another Rex session, its report carried its new pane's id and reached
+  the same parent. Clean up released it.
+- A restarted parent received a report in its recorded pane. A changed
+  conversation, a shell, a second screen, another pane and a parent that waited for
+  an approval were each refused, and nothing was typed.
+
 The maintainer decided to cover the whole problem and to stop requiring
 `--no-daemon` of parents and children. Under
 [the approved plan](https://github.com/axross/dotfiles/issues/198):
@@ -688,7 +701,9 @@ The maintainer decided to cover the whole problem and to stop requiring
   Claude Code's check is unchanged.
 - A started session reads its parent from four lines of its brief. The launch
   passes no variable that names the parent or the brief, so a resumed child can
-  still report. A brief without those lines still works through the old variables.
+  still report. A brief without
+  those lines still works through the old variables, between a Claude Code child and
+  a Claude Code parent.
 - A Codex parent is looked up by the recorded pane's title, on macOS and Windows,
   also when the recorded process still runs. A Codex parent in another pane is
   refused.
