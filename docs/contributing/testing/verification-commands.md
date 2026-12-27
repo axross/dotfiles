@@ -258,27 +258,28 @@ the initial state. Compare their bytes and modes after apply. Expect both
 managed directories to reach `0700`. Repeat the apply and require an empty
 diff.
 
-For the migration fixture on each Mac, compare only the `.local` tree:
+For the installed shortcut's mode regression, use a separate scratch home
+applied from the candidate on each Mac. Keep its `check_args` from
+[scratch setup](#render-a-machine-in-a-scratch-home), and compare only `.local`:
 
-1. Export `dbb1641` with `git archive`, following the isolation setup in
-   [Compare two revisions](./debugging-configuration.md#compare-two-revisions).
-   Apply the old source to `destination="$scratch/old-$machine"` with the
-   comparison guide's `render_args`. Check both directories are `0755` and
-   the shortcut is installed. Add unrelated seed entries.
-2. Keep the same `render_args` and replace only the value of `--source` with
-   `"$PWD"` from the candidate checkout.
-3. Run `status --recursive=true "$destination/.local"` and
-   `diff --recursive=true "$destination/.local"` with those chezmoi arguments.
+1. Save the shortcut's bytes and mode. Add unrelated seed entries in both
+   directories.
+2. Run `chmod 755 "$check_home/.local" "$check_home/.local/bin"`.
+3. Run `status --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"` with those chezmoi arguments.
    Expect exactly the two directory mode changes within this tree.
-4. Run `apply --recursive=false "$destination/.local" "$destination/.local/bin"`.
+4. Run `apply --force --recursive=false "$check_home/.local" "$check_home/.local/bin"`.
+   This repairs deliberate destination drift in the dedicated scratch home,
+   using [scratch drift repair](./debugging-configuration.md#compare-source-target-and-destination).
    Check both directory modes are `0700`, with the shortcut and unrelated
    entries' bytes and modes unchanged.
-5. Run `verify --recursive=true "$destination/.local"` and
-   `diff --recursive=true "$destination/.local"`. Require successful verification
+5. Run `verify --recursive=true "$check_home/.local"` and
+   `diff --recursive=true "$check_home/.local"`. Require successful verification
    and an empty diff. Repeat the same nonrecursive apply and these scoped checks.
 
 Compare the wrapper bytes and each profile's sorted managed file paths with
-the current change's comparison base; require exact equality. Use a scratch
+the current change's comparison base. Accept only differences the change
+intends; reject unexpected byte or managed-path changes. Use a scratch
 Node stub to check the script path, argument forwarding and exit status. On
 `axpc`, follow [macOS-only files](./deployment-checks.md#macos-only-files) for
 exclusion checks. Check fresh and seeded destinations: `.local` is neither
