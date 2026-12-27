@@ -502,9 +502,10 @@ export function createLauncher(context) {
           default: throw new Refusal('the record is at an unknown stage');
         }
       } catch (error) {
-        if (!(error instanceof Refusal)) throw error;
-        // the stage stays, so continuing the launch tries it again.
-        return answer(await store.update(id, current => { current.error = error.message; }), 'failed', { reason: error.message });
+        // whatever it was, the caller needs the launch id: the stage stays, so continuing the launch tries it again.
+        const reason = error instanceof Refusal ? error.message : redact(error.message).slice(0, 300);
+        const updated = await store.update(id, current => { current.error = reason; }).catch(() => record);
+        return answer(updated, 'failed', { reason });
       }
       if (result) return result;
     }

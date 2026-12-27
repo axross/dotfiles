@@ -1,6 +1,6 @@
 // one record, several servers: repeated keys, races and servers that were killed at each stage.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -259,4 +259,34 @@ test('a default that is written out makes the same request as one that is left o
   const repeated = await parent.call('start_session', written);
   assert.deepEqual([repeated.status, repeated.launch_id], [first.status, first.launch_id]);
   assert.equal(runs(world), 1);
+});
+
+test('a launch whose pane is being opened lists as starting only while its server runs', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.run = 'hang-before'; });
+  const caller = world.addSession();
+  const first = world.spawnServer(caller);
+  first.call('start_session', onClaude);
+  await world.until(() => logged('run')(world), 'the stage');
+  const listed = async () => (await world.connect(caller).call('list_sessions', {})).children[0].state;
+  assert.equal(await listed(), 'starting');
+  await first.kill();
+  assert.equal(await listed(), 'unconfirmed');
+});
+
+test('an error that is no refusal answers with the launch id, and the launch can be continued', { skip }, async t => {
+  const world = await createWorld(t);
+  const folder = join(world.repo, '.claude');
+  mkdirSync(folder, { mode: 0o500 });
+  const parent = world.connect(world.addSession());
+  let result;
+  try {
+    result = await parent.call('start_session', onClaude);
+    assert.equal(result.status, 'failed', JSON.stringify(result));
+    assert.match(result.launch_id, /^launch-/);
+    assert.match(result.reason, /EACCES/);
+    assert.equal((await parent.call('list_sessions', {})).children[0].state, 'failed');
+  } finally { chmodSync(folder, 0o700); }
+  const continued = await parent.call('start_session', again);
+  assert.deepEqual([continued.status, continued.launch_id], ['unconfirmed', result.launch_id]);
 });

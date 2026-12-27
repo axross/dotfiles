@@ -165,6 +165,20 @@ export function createStore({ root, platform = process.platform, env = process.e
     await rm(folderOf(name), { recursive: true, force: true, maxRetries: 3 });
   }
 
+  // whether a running process holds the lock. it takes nothing.
+  async function isLocked(name) {
+    const folder = folderOf(name);
+    let entries;
+    try { entries = await readdir(folder); }
+    catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
+    const highest = Math.max(0, ...entries.filter(entry => /^\d+$/.test(entry)).map(Number));
+    const content = highest ? await readOptional(join(folder, String(highest))) : null;
+    return content !== null && await isHeld(content);
+  }
+
   async function withLock(name, action) {
     const deadline = Date.now() + LOCK_WAIT_MS;
     let release;
@@ -185,5 +199,5 @@ export function createStore({ root, platform = process.platform, env = process.e
     return record;
   });
 
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, withLock, retire };
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire };
 }
