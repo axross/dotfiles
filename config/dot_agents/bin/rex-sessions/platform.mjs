@@ -95,10 +95,12 @@ export async function processTable(platform = process.platform, env = process.en
     : parsePsTable(await output('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
 }
 
+const cimProcess = pid => `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}')`;
+
 export async function processArgs(pid, platform = process.platform, env = process.env) {
   if (!Number.isSafeInteger(pid)) return '';
   return (platform === 'win32'
-    ? await powershell(`(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`, env)
+    ? await powershell(`${cimProcess(pid)}.CommandLine`, env)
     : await output('/bin/ps', ['-ww', '-o', 'args=', '-p', String(pid)], env)).trim();
 }
 
@@ -107,7 +109,7 @@ export async function processStartTime(pid, platform = process.platform, env = p
   if (!Number.isSafeInteger(pid)) return null;
   try {
     const text = platform === 'win32'
-      ? await powershell(`(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CreationDate.ToFileTimeUtc()`, env)
+      ? await powershell(`${cimProcess(pid)}.CreationDate.ToFileTimeUtc()`, env)
       : await output('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], env);
     return text.trim() || null;
   } catch { return null; }
@@ -156,10 +158,10 @@ export async function findExecutable(name, { env = process.env, platform = proce
   return null;
 }
 
-export async function safePathEntries({ env = process.env, platform = process.platform, forbidden = [] } = {}) {
+async function safePathEntries({ env = process.env, platform = process.platform, forbidden = [] } = {}) {
   const value = platform === 'win32' ? env.Path ?? env.PATH : env.PATH;
   const entries = [];
-  for (const entry of String(value || '').split(platform === 'win32' ? ';' : ':')) {
+  for (const entry of String(value || '').split(pathFor(platform).delimiter)) {
     if (!isAbsolutePath(entry, platform)) continue;
     let resolved;
     try { resolved = await realPath(entry, platform); }
@@ -175,7 +177,7 @@ export async function childEnvironment({ env = process.env, platform = process.p
   for (const key of Object.keys(result)) {
     if (/^(path|rex_block|git_(dir|work_tree|common_dir|index_file|object_directory|alternate_object_directories|namespace|exec_path|template_dir|config.*))$/i.test(key)) delete result[key];
   }
-  result.PATH = (await safePathEntries({ env, platform, forbidden })).join(platform === 'win32' ? ';' : ':');
+  result.PATH = (await safePathEntries({ env, platform, forbidden })).join(pathFor(platform).delimiter);
   result.GIT_TERMINAL_PROMPT = '0';
   if (platform === 'win32') result.NoDefaultCurrentDirectoryInExePath = '1';
   return result;

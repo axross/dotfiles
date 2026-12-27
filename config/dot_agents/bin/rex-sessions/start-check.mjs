@@ -50,7 +50,7 @@ const SHOWN_CHARACTERS = 300;
 const LAST_LINES = 5;
 
 // a line and the more deeply indented lines after it are one message.
-export function messages(screen) {
+function messages(screen) {
   const result = [];
   let message = [];
   let base = 0;
@@ -69,7 +69,7 @@ export function messages(screen) {
 // the screen as the messages that can be the host's own, in groups within which one message can be wrapped
 // across several. left out: prompts, boxed tool rows, and what the session says and its tools answer, except a
 // message of the session that begins as one of the host's does.
-export function hostMessages(screen) {
+function hostMessages(screen) {
   const groups = [];
   let plain = [];
   let isScrolled = false; // `plain` continues something whose start is off the screen.

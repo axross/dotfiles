@@ -1,6 +1,7 @@
 // one server per calling session. copies share only the private state directory.
 import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
+import { WAIT_MS } from './contract.mjs';
 import { Refusal, errorReason } from './errors.mjs';
 import { createGit } from './git.mjs';
 import { identifyHost, isCaller, provePane } from './identity.mjs';
@@ -18,8 +19,6 @@ import { TOOLS, check } from './schemas.mjs';
 import { createStore } from './store.mjs';
 import { projectFolders, recordFolders } from './workspace.mjs';
 
-// what a call of the start tool may take: the wait for an acceptance, and all that leads to it.
-const WAIT_MS = 110_000;
 const POLL_MS = 3_000;
 // how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
 const READ_WAIT_MS = 5_000;

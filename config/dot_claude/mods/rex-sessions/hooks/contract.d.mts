@@ -1,6 +1,8 @@
 export declare const HOSTS: string[]
 export declare const LAUNCH_ID: RegExp
 export declare const TEXT_LIMIT: number
+export declare const REFERENCE_DIGITS: number
+export declare const WAIT_MS: number
 export declare const NOTICE_MARKER: string
 export declare const MESSAGE_ID: RegExp
 export declare const CONVERSATION_ID: RegExp

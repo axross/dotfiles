@@ -2,7 +2,7 @@
 import { describe, evaluateSelection } from '../agent-quota.mjs';
 import { Refusal } from './errors.mjs';
 
-export const EFFORTS = {
+const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
 };

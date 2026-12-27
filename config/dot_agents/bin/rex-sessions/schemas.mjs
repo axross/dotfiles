@@ -1,5 +1,5 @@
 // the tools as the hosts see them. the server checks every call against these same schemas.
-import { HOSTS, LAUNCH_ID, MESSAGE_ID, TEXT_LIMIT } from './contract.mjs';
+import { HOSTS, LAUNCH_ID, MESSAGE_ID, REFERENCE_DIGITS, TEXT_LIMIT, WAIT_MS } from './contract.mjs';
 
 const object = (properties, required, extra) => ({ type: 'object', properties, required, additionalProperties: false, ...extra });
 const string = (pattern, maxLength, description) => ({ type: 'string', pattern, maxLength, description });
@@ -50,7 +50,7 @@ const NEW = object({
 export const TOOLS = [
   {
     name: 'start_session',
-    description: 'Start an agent session in Rex, or continue an earlier start. Waits up to 110 s: started, failed, unconfirmed or needs_human. Tell the human where it runs and which agent.',
+    description: `Start an agent session in Rex, or continue an earlier start. Waits up to ${WAIT_MS / 1000} s: started, failed, unconfirmed or needs_human. Tell the human where it runs and which agent.`,
     inputSchema: object({
       request: {
         oneOf: [
@@ -80,7 +80,7 @@ export const TOOLS = [
     inputSchema: object({
       message: {
         oneOf: [
-          object({ type: constant('note'), to: string(`^(parent|${LAUNCH_ID.source.slice(1, -1)}|peer-[0-9a-f]{12})$`, 23, 'parent, a child\'s launch id, or `to` of another session in list_sessions'), text: TEXT }, ['type', 'to', 'text']),
+          object({ type: constant('note'), to: string(`^(parent|${LAUNCH_ID.source.slice(1, -1)}|peer-[0-9a-f]{${REFERENCE_DIGITS}})$`, 23, 'parent, a child\'s launch id, or `to` of another session in list_sessions'), text: TEXT }, ['type', 'to', 'text']),
           object({ type: constant('report'), outcome: choice(['merged', 'closed', 'done', 'failed', 'abandoned']), text: { ...TEXT, description: 'summary that your parent relays' } }, ['type', 'outcome', 'text']),
           object({ type: constant('resend'), message_id: MESSAGE }, ['type', 'message_id']),
         ],
@@ -96,6 +96,8 @@ export const TOOLS = [
   },
 ];
 
+// how much of the name of an unknown field the message about it repeats.
+const FIELD_CHARACTERS = 40;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const DISCRIMINATORS = ['action', 'mode', 'type'];
 
@@ -118,7 +120,7 @@ export function check(schema, value, at = 'arguments') {
     if (!isObject(value)) return `${at} must be an object`;
     for (const name of schema.required) if (!Object.hasOwn(value, name)) return `${at}.${name} is required`;
     for (const [name, entry] of Object.entries(value)) {
-      if (!Object.hasOwn(schema.properties, name)) return `${at} has no field ${name.slice(0, 40)} in this form`;
+      if (!Object.hasOwn(schema.properties, name)) return `${at} has no field ${name.slice(0, FIELD_CHARACTERS)} in this form`;
       const error = check(schema.properties[name], entry, `${at}.${name}`);
       if (error) return error;
     }
