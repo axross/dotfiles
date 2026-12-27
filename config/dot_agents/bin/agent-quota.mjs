@@ -620,11 +620,6 @@ export function parseArgs(args) {
   return options;
 }
 
-export async function tierConfiguration(tier, options) {
-  const { models, order } = await tierRow(tier, options);
-  return { models, order };
-}
-
 // each provider's model and effort in the tier's row.
 export async function tierRow(tier, { home = homedir() } = {}) {
   try {
