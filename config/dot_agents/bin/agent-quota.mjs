@@ -601,26 +601,61 @@ export function parseArgs(args) {
   return options;
 }
 
-export async function tierConfiguration(tier, { home = homedir() } = {}) {
-  try {
-    const content = await readFile(join(home, '.agents', 'docs', 'task-models.md'), 'utf8');
-    if (Buffer.byteLength(content) > MAX_BYTES) return { models: {}, order: [] };
-    const row = content.split('\n').find(line => new RegExp(`^\\|\\s*${tier}\\s*\\|`, 'i').test(line));
-    const models = {};
-    const order = [];
-    for (const cell of row?.split('|').slice(FIRST_CHOICE_CELL) || []) {
-      const model = cell.match(/`([^`]+)`/);
-      const provider = /Claude Code/i.test(cell) ? 'claude' : /Codex/i.test(cell) ? 'codex' : null;
-      if (model && provider && !Object.hasOwn(models, provider)) { models[provider] = model[1]; order.push(provider); }
-    }
-    return { models, order };
-  } catch { return { models: {}, order: [] }; }
+export async function tierConfiguration(tier, options) {
+  const { models, order } = await tierRow(tier, options);
+  return { models, order };
 }
 
-function describe(candidate) {
+// each provider's model and effort in the tier's row.
+export async function tierRow(tier, { home = homedir() } = {}) {
+  try {
+    const content = await readFile(join(home, '.agents', 'docs', 'task-models.md'), 'utf8');
+    if (Buffer.byteLength(content) > MAX_BYTES) return { models: {}, efforts: {}, order: [] };
+    const row = content.split('\n').find(line => new RegExp(`^\\|\\s*${tier}\\s*\\|`, 'i').test(line));
+    const models = {};
+    const efforts = {};
+    const order = [];
+    for (const cell of row?.split('|').slice(FIRST_CHOICE_CELL) || []) {
+      const [model, effort] = cell.matchAll(/`([^`]+)`/g);
+      const provider = /Claude Code/i.test(cell) ? 'claude' : /Codex/i.test(cell) ? 'codex' : null;
+      if (model && provider && !Object.hasOwn(models, provider)) {
+        models[provider] = model[1];
+        efforts[provider] = effort?.[1];
+        order.push(provider);
+      }
+    }
+    return { models, efforts, order };
+  } catch { return { models: {}, efforts: {}, order: [] }; }
+}
+
+export function describe(candidate) {
   if (candidate.status !== 'usable') return `${candidate.provider}: ${candidate.status}; ${candidate.reason}`;
   const basis = candidate.weight === null ? 'unknown capacity' : `${candidate.weight} capacity units`;
   return `${candidate.provider}: ${candidate.plan}, ${basis}; ${candidate.remaining}% remaining; reset ${new Date(candidate.resetsAt).toISOString()}`;
+}
+
+// the choice behind `select`, also used by the rex session tools. `models` replaces the tier row's model of a provider.
+export async function evaluateSelection(selection, options = {}, { models: replaced } = {}) {
+  const env = options.env || process.env;
+  const home = options.home || homedir();
+  const state = options.state || stateDirectory(env, home);
+  const configured = await tierRow(selection.tier, { home });
+  const models = { ...configured.models, ...replaced };
+  const providers = eligibleProviders(selection.tier);
+  const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
+    if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
+    return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
+  }));
+  const decisionNow = options.now ?? Date.now();
+  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.validUntil <= decisionNow);
+  if (claudeIndex !== -1) {
+    const identity = await claudeIdentity(env, home);
+    candidates[claudeIndex] = identity.oauth?.organizationUuid
+      ? await claudeUnknown({ ...identity, state, now: decisionNow }, 'limits expired before selection')
+      : unknown('claude', 'limits expired before selection');
+  }
+  const result = choose(candidates, { ...selection, order: configured.order, now: decisionNow });
+  return { ...result, models, efforts: configured.efforts };
 }
 
 export async function main(args = process.argv.slice(2), options = {}) {
@@ -644,22 +679,7 @@ export async function main(args = process.argv.slice(2), options = {}) {
     try { return await observeClaude(JSON.parse(input), { env, home, state }) ? 0 : 1; }
     catch { return 1; }
   }
-  const selection = parseArgs(args);
-  const { models, order } = await tierConfiguration(selection.tier, { home });
-  const providers = eligibleProviders(selection.tier);
-  const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
-    if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
-    return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
-  }));
-  const decisionNow = options.now ?? Date.now();
-  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.validUntil <= decisionNow);
-  if (claudeIndex !== -1) {
-    const identity = await claudeIdentity(env, home);
-    candidates[claudeIndex] = identity.oauth?.organizationUuid
-      ? await claudeUnknown({ ...identity, state, now: decisionNow }, 'limits expired before selection')
-      : unknown('claude', 'limits expired before selection');
-  }
-  const result = choose(candidates, { ...selection, order, now: decisionNow });
+  const result = await evaluateSelection(parseArgs(args), options);
   const output = options.output || (text => process.stdout.write(text));
   for (const candidate of result.considered) output(`${describe(candidate)}\n`);
   if (result.status === 'ask') { output(`Human input required: ${result.reason}.\n`); return 2; }
