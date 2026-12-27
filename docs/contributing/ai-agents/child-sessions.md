@@ -711,9 +711,10 @@ The maintainer decided to cover the whole problem and to stop requiring
 - A resume refused as open in another app is retried with `r` on the refused
   screen once the process that holds the conversation has quit.
 
-This table replaces the Codex rows of the
+The table below states the design, and the lookup by title has not run on Windows.
+It replaces the Codex rows of the
 [2026-12-24 table](#restarted-parent-decisions-of-2026-12-24), on macOS and
-Windows alike. It states the design; the lookup by title has not run on Windows.
+Windows alike:
 
 | Parent | Child | After a restart |
 | --- | --- | --- |

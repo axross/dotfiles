@@ -57,7 +57,7 @@ A plain `codex` screen is a client of one background server that its Codex home 
 - The process that set the title is that program.
 - The title's last ` | ` part is the id in `CODEX_THREAD_ID`, whole or cut to at least 29 characters and `...`.
 
-Exactly one pane must match. As a second check, the nearest `codex` ancestor of the shell must be that pane's foreground program or the shared server, a `codex` whose arguments hold `app-server` and `--managed-daemon`. This rejects a screen that shows the conversation while another process runs it. Codex adds `--managed-daemon` only when a short probe succeeds as the server starts (codex-cli 0.180.0), so a server that started without it stops this check for every plain `codex` session. The session then tells the human, who decides when to restart that server, because that ends the work of every conversation on it.{{ if eq .chezmoi.os "windows" }} A typed `codex` can run through mise's shim, so here the title's owner and the nearest ancestor may be the shim or the Codex at the end of the exact chain that [rule 3](#find-the-parent) of the lookup describes for `claude`.{{ end }}
+Exactly one pane must match. As a second check, the nearest `codex` ancestor of the shell must be that pane's foreground program or the shared server, a `codex` whose arguments hold `app-server` and `--managed-daemon`. This second check rejects a screen that shows the conversation while another process runs it. Codex adds `--managed-daemon` only when a short probe succeeds as the server starts (codex-cli 0.180.0), so a server that started without it stops this check for every plain `codex` session. The session then tells the human, who decides when to restart that server, because that ends the work of every conversation on it.{{ if eq .chezmoi.os "windows" }} A typed `codex` can run through mise's shim, so here the title's owner and the nearest ancestor may be the shim or the Codex at the end of the exact chain that [rule 3](#find-the-parent) of the lookup describes for `claude`.{{ end }}
 
 A pane that closes during the scan is skipped. Any other failed read stops the scan, because a skipped pane could hide a second match. The scan prints nothing about panes that do not match. A stop names one of five reasons, and the session creates no worktree, brief or pane:
 
@@ -75,7 +75,7 @@ Define these functions in the same shell invocation as every block that calls th
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# The nearest claude or codex process among this shell's ancestors, which names the host; nothing when there is none.
+# the nearest claude or codex process among this shell's ancestors, which names the host; nothing when there is none.
 function Get-OwnHost {
   $p = $PID; $depth = 0
   while ($p -gt 0 -and $depth -lt 64) {
@@ -85,34 +85,34 @@ function Get-OwnHost {
     $p = $row.ParentProcessId; $depth++
   }
 }
-# Says whether the pane's program is mise's shim for this process: the shim, mise.exe, then the process, with nothing in between.
-# A query that fails or lacks a field refuses, and only an answered query without a row means that a parent process is gone.
+# says whether the pane's program is mise's shim for this process: the shim, mise.exe, then the process, with nothing in between.
+# a query that fails or lacks a field refuses, and only an answered query without a row means that a parent process is gone.
 function Test-Shim($pane, [int]$processId, [string]$program) {
   $rows = @(); $id = $processId
   foreach ($name in "$program.exe", 'mise.exe', "$program.exe") {
     try { $row = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction Stop } catch { throw 'the process query failed' }
     if (-not $row -and $rows) { return $false }
     if (-not $row.Name -or -not $row.CreationDate) { throw 'the process query failed' }
-    # A parent that started after its child reused the PID of the real one.
+    # a parent that started after its child reused the PID of the real one.
     if ($row.Name -cne $name -or ($rows -and $row.CreationDate -gt $rows[-1].CreationDate)) { return $false }
     $rows += $row; $id = [int]$row.ParentProcessId
   }
   $shim = $rows[-1]
   if ("$($shim.ProcessId)" -cne "$($pane.foreground.pid)") { return $false }
-  # The shim is the pane's first process, or that process started it and is not the same program, whose own children do not count.
+  # the shim is the pane's first process, or that process started it and is not the same program, whose own children do not count.
   $first = "$($pane.child.pid)"
   if ("$($shim.ProcessId)" -cne $first -and ("$($shim.ParentProcessId)" -cne $first -or -not $pane.child.name -or "$($pane.child.name)" -match "^$program(\.exe)?\z")) { return $false }
   if (-not $shim.ExecutablePath) { throw 'the process query failed' }
-  # Without this, a session started without a shim that runs mise.exe itself would pass.
+  # without this, a session started without a shim that runs mise.exe itself would pass.
   $shim.ExecutablePath -match "[\\/]shims[\\/]$program\.exe\z"
 }
-# The title rule: says whether a reply of `rex block call ... title` was set by this process and ends in this conversation id.
+# the title rule: says whether a reply of `rex block call ... title` was set by this process and ends in this conversation id.
 function Test-Title($title, [string]$id, [string]$processId) {
   $last = @("$($title.title)" -csplit ' \| ')[-1]
   [bool]($processId -and "$($title.owner.pid)" -ceq $processId -and ($last -ceq $id -or
     ($last.Length -ge 32 -and $last.EndsWith('...') -and $id.StartsWith($last.Substring(0, $last.Length - 3), [System.StringComparison]::Ordinal))))
 }
-# A Codex session's own pane, by the rule above. Returns its block id or throws why not. It reads only each pane's process and title.
+# a Codex session's own pane, by the rule above. returns its block id or throws why not. it reads only each pane's process and title.
 function Find-CodexPane {
   $id = "$env:CODEX_THREAD_ID"
   if ($id -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z') { throw 'own pane: no CODEX_THREAD_ID' }
@@ -122,7 +122,7 @@ function Find-CodexPane {
     if ($LASTEXITCODE -ne 0) { return $null }
     try { ($text -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { $null }
   }
-  # True only when the pane is in no session any more: it closed during the scan.
+  # true only when the pane is in no session any more: it closed during the scan.
   function Test-Closed($blockId) {
     $all = @(rex block ls -A -q --short=false)
     $LASTEXITCODE -eq 0 -and $all.Count -gt 0 -and $all -cnotcontains $blockId
@@ -166,7 +166,7 @@ function Find-CodexPane {
   if (-not $runs) { throw 'own pane: the pane that shows this conversation does not run it' }
   $match.Block
 }
-# Proves this session's own pane and returns its record. $blockId, when given, is the recorded pane, which must be the proven one.
+# proves this session's own pane and returns its record. $blockId, when given, is the recorded pane, which must be the proven one.
 function Get-ParentIdentity($blockId, $expectedSession, $expectedWindow) {
   $codex = "$((Get-OwnHost).Name)" -ceq 'codex.exe'
   if ($codex) {
@@ -201,7 +201,7 @@ function Get-ParentIdentity($blockId, $expectedSession, $expectedWindow) {
   Test-Exit 'parent identity record'
   $result
 }
-# The block id of this session's proven pane.
+# the block id of this session's proven pane.
 function Get-OwnPane {
   $own = Get-ParentIdentity | jq -er '.block_id'
   Test-Exit 'own pane'
@@ -211,7 +211,7 @@ function Get-OwnPane {
 
 {{ else -}}
 ```sh
-# The nearest claude or codex program among this shell's ancestors, as "<name> <pid>". It names the host.
+# the nearest claude or codex program among this shell's ancestors, as "<name> <pid>". it names the host.
 own_host() (
   pid=$$
   while [ "${pid:-0}" -gt 1 ]; do
@@ -221,19 +221,19 @@ own_host() (
   done
   exit 1
 )
-# The title rule: succeeds when $1, a reply of `rex block call ... title`, was set by process $3 and ends in conversation id $2.
+# the title rule: succeeds when $1, a reply of `rex block call ... title`, was set by process $3 and ends in conversation id $2.
 title_shows() (
   printf '%s' "$1" | jq -e --arg id "$2" --arg p "$3" '$p != "" and ((.owner.pid // "") | tostring) == $p and (((.title // "") | split(" | ") | last // "") as $t | $t == $id or (($t | length) >= 32 and ($t | endswith("...")) and ($id | startswith($t[:-3]))))' >/dev/null
 )
-# A Codex session's own pane, by the rule above. Prints its block id, or prints why not and returns non-zero. It reads only each
+# a Codex session's own pane, by the rule above. prints its block id, or prints why not and returns non-zero. it reads only each
 # pane's process and title.
 codex_pane() (
   stop() { printf 'own pane: %s\n' "$1" >&2; exit 1; }
   printf '%s\n' "${CODEX_THREAD_ID:-}" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || stop 'no CODEX_THREAD_ID'
-  # Succeeds only when the pane is in no session any more: it closed during the scan.
+  # succeeds only when the pane is in no session any more: it closed during the scan.
   closed() { all=$(rex block ls -A -q --short=false) && [ -n "$all" ] && ! printf '%s\n' "$all" | grep -qxF "$1"; }
   list_sessions() { out=$(rex session ls --json) && printf '%s' "$out" | jq -er '.sessions[].session_id'; }
-  # Prints "shows <block> <pid>" for a pane that matches and "no-id" for a codex pane whose title holds no id.
+  # prints "shows <block> <pid>" for a pane that matches and "no-id" for a codex pane whose title holds no id.
   scan() (
     sessions=$(list_sessions) || exit 1
     for session in $(printf '%s\n' "$sessions"); do
@@ -271,7 +271,7 @@ codex_pane() (
   fi
   printf '%s\n' "${shown% *}"
 )
-# Proves this session's own pane and prints its record. $1, when given, is the recorded pane, which must be the proven one; $2
+# proves this session's own pane and prints its record. $1, when given, is the recorded pane, which must be the proven one; $2
 # and $3, when given, are its recorded Rex session and window.
 check_parent() (
   block_id=${1:-}
@@ -306,7 +306,7 @@ check_parent() (
   esac
   printf '%s' "$identity" | jq -c --arg pid "$fg_pid" '{session_id, window_id: .block.window_id, block_id: .block.block_id, parent_pid: $pid}'
 )
-# The block id of this session's proven pane.
+# the block id of this session's proven pane.
 own_pane() (
   identity=$(check_parent) && printf '%s' "$identity" | jq -er '.block_id'
 )
@@ -321,7 +321,7 @@ Define these check functions, with the functions above, in the same shell invoca
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
 function Get-LaunchSnapshot($blockId, $windowId, $sessionId, $expectedPid, $conversation) {
-  # A Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
+  # a Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
   $now = Get-OwnConversation
   if ($now -clike 'codex:*' -and $now -cne $conversation) { throw 'the conversation changed: stop' }
   $liveParent = Get-ParentIdentity $blockId $sessionId $windowId
@@ -360,7 +360,7 @@ $parentConversation = Get-OwnConversation
 {{ else -}}
 ```sh
 launch_snapshot() (
-  # A Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
+  # a Codex parent's pane check follows /new and the like, so only this comparison sees a changed conversation.
   now_conversation=$(own_conversation) || now_conversation=
   case $now_conversation in codex:*) [ "$now_conversation" = "${parent_conversation:-}" ] || { echo 'the conversation changed: stop' >&2; exit 1; } ;; esac
   live_parent=$(check_parent "$parent_block" "$session_id" "$parent_window") &&
@@ -852,7 +852,7 @@ The report steps read the parent through one function, {{ if eq .chezmoi.os "win
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Returns the parent that the brief names, as Block, ProcessId, Socket and Conversation, or throws.
+# returns the parent that the brief names, as Block, ProcessId, Socket and Conversation, or throws.
 function Get-BriefParent([string]$brief) {
   function Get-RealDir([string]$p) {
     $full = [System.IO.Path]::GetFullPath($p)
@@ -887,7 +887,7 @@ function Get-BriefParent([string]$brief) {
 
 {{ else -}}
 ```sh
-# Reads the parent from the brief $1 into up_block, up_pid, up_socket and up_conversation, or says why not and returns non-zero.
+# reads the parent from the brief $1 into up_block, up_pid, up_socket and up_conversation, or says why not and returns non-zero.
 read_parent() {
   up_block= up_pid= up_socket= up_conversation=
   [ -n "${1:-}" ] && [ -f "$1" ] || { echo 'the brief cannot be read' >&2; return 1; }
@@ -1002,7 +1002,7 @@ function Find-Parent([string]$brief) {
 {{ else -}}
 ```sh
 # Finds the parent's running process. Prints "<host> <pid> <yes|no> <address>" (yes: it is the foreground program of the recorded
-# pane) or returns non-zero. It reads the parent from the brief in $brief, and of Claude Code's files only the *.json ones.
+# pane) or returns non-zero. it reads the parent from the brief in $brief, and of Claude Code's files only the *.json ones.
 find_parent() (
   refuse() { printf '%s\n' "$1" >&2; exit 1; }
   read_parent "${brief:-}" || exit 1
@@ -1182,7 +1182,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set $report (the line the guard block printed, in single quotes), $deadline (the value the wait printed) and $brief, and define
+# set $report (the line the guard block printed, in single quotes), $deadline (the value the wait printed) and $brief, and define
 # the pane functions, Get-BriefParent, Find-Parent from the lookup block, Find-Box from the finder block and Test-Exit, in this
 # same invocation.
 & {
@@ -1271,7 +1271,7 @@ Enter this route only with `pane: yes`. The Rex route types the report into the 
 
 {{ else -}}
 ```sh
-# Set report (the line the guard block printed, in single quotes), deadline (the value the wait printed) and brief, and define
+# set report (the line the guard block printed, in single quotes), deadline (the value the wait printed) and brief, and define
 # the pane functions, read_parent, find_parent from the lookup block and find_box from the finder block, in this same invocation.
 (
   finish() { printf 'outcome: %s\n' "$1"; case $1 in wait|submitted) exit 0 ;; *) exit 1 ;; esac; }
@@ -1410,7 +1410,7 @@ How it decides:
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Reads the screen of the parent's pane $block through Rex and returns a verdict line "<verdict> <n>" (empty, text, nobox or
+# reads the screen of the parent's pane $block through Rex and returns a verdict line "<verdict> <n>" (empty, text, nobox or
 # unreadable), then the n lines of the box's non-dim text, then the screen tail. $mark is the parent's prompt mark
 # ([char]0x276F for Claude Code, [char]0x203A for Codex). A failed call throws; it is never "no box".
 function Find-Box([string]$mark, [string]$block) {
@@ -1541,7 +1541,7 @@ function Find-Box([string]$mark, [string]$block) {
 
 {{ else -}}
 ```sh
-# Reads the screen of the parent's pane $2 through Rex and prints a verdict line "<verdict> <n>" (empty, text, nobox or
+# reads the screen of the parent's pane $2 through Rex and prints a verdict line "<verdict> <n>" (empty, text, nobox or
 # unreadable), then the n lines of the box's non-dim text, then the screen tail. $1 is the parent's prompt mark (U+276F for
 # Claude Code, U+203A for Codex). A failed call prints nothing and returns non-zero; it is never "no box".
 find_box() (
@@ -1804,7 +1804,7 @@ A failed launch, also of an independent session, is cleaned up by the session th
 A parent first reads the child's brief again. When it says `independent`, the parent releases nothing, and when the brief is missing, it releases nothing without asking the human. Otherwise, after a report, the parent, without asking the human first:
 
 1. Relays the report and the child's final summary, read with `rex capture -s <session-id> -w <window-id> -b <id> --trim --unwrap`, to the human. That capture of a fullscreen child is its visible screen only, so the parent relays what it shows and tells the human when the summary is not on it.
-2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row asks about the state (row 3) or keeps the pane as well as the worktree and the branch (row 4), the parent stops there, with all three kept until the human answers. Row 1 closes the pane and keeps the worktree and the branch, so for it step 4 removes only the brief file. Otherwise it continues.
+2. Reads the state the decision table below needs, and applies the table before it closes anything. If the deciding row asks about the state (row 3) or keeps the pane as well as the worktree and the branch (row 4), the parent stops there, with all three kept until the human answers. Row 1 closes the pane and keeps the worktree and the branch, so for it step 4 removes nothing and keeps the brief too. Otherwise it continues.
 3. Closes only the verified child pane, never its shared tab or neighboring shells. Restore its full ID and session/window IDs from its private launch record, and the parent's full ID, window and Rex session from the parent's current private record, which [a restart](#after-a-restart) may have changed since the launch. Reject missing, mismatched or stale inputs.
 
    If the child is present in that recorded scope, verify its membership and the report marker in its last 50 non-blank captured lines before closing it with explicit session, window and block targets. Remove whitespace when matching `[child-sessionreport<id>]` to survive wrapping. A capture of a fullscreen child is its visible screen only, so the marker is found only while the report is on that screen. A check that does not find it closes nothing and asks the human, as the commands below do.
@@ -1812,8 +1812,8 @@ A parent first reads the child's brief again. When it says `independent`, the pa
    A scoped inspect exit 3 alone does not prove the child is gone: it may have moved to another session or window. Both for an already missing child and after close, require scoped inspect exit 3 plus a successful all-session full-ID listing that proves the child absent. Require canonical lowercase full block IDs on every listing line; reject empty, duplicate, shortened or malformed output, and require the recorded live parent ID as a completeness check. Keep unrelated IDs private.
 
    If the child appears anywhere, a check fails or absence is uncertain, preserve the brief, worktree and branch, stop before step 4 and ask the human. Never search by display name or close a relocated child automatically.
-4. Rechecks the layout to confirm unrelated panes remain, then removes the brief file, then releases the worktree and branch it created as the decision table says.
-5. Removes `root` if the parent created it and it is now empty: a Codex child's `<4 hex>` directory, never `<codex home>/worktrees`, or a Claude Code child's `.claude/worktrees`, never `.claude`. Take `root` from the recorded brief path, not from the directory that contains the worktree. This runs only after step 4, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
+4. Rechecks the layout to confirm unrelated panes remain, then releases the worktree and branch it created as the decision table says. It removes the brief file last, and only once `git worktree list` no longer names the worktree. A kept worktree keeps its brief, because the [mise trust rule](./mise-disposable-directories.md#child-session-worktrees) recognises a started session's worktree by it.
+5. Removes `root` if the parent created it and it is now empty: a Codex child's `<4 hex>` directory, never `<codex home>/worktrees`, or a Claude Code child's `.claude/worktrees`, never `.claude`. Take `root` from the recorded brief path, not from the directory that contains the worktree. This runs only after step 4 has removed the brief, and only when the run state recorded `root existed: no`. This is non-recursive, so it fails on a non-empty directory instead of prompting. If removal fails for any reason, the parent leaves it and asks the human.
 
 {{ if eq .chezmoi.os "windows" -}}
 Set `$sessionId`, `$windowId`, `$id`, `$dir` from the verified private launch record, `$parentBlock`, `$parentWindow`, `$parentSession` from the parent's current private record and, for step 5, `$root` in the same shell invocation as the block that uses them, together with the `Test-Exit` definition, because a host's shell tool may not keep variables between calls.
@@ -1951,7 +1951,7 @@ A session releases its own worktree, branch and brief in the cases the table at 
 
 1. Reads the worktree, the branch and whether `root` existed from its brief. It releases only what a launch created for it or what it created itself: without a brief, as a session that the human started may be, it uses what it recorded creating, and otherwise releases nothing and says so.
 2. Reads the state as [Reading the state](#reading-the-state) sets out and applies [the decision table](#the-decision-table) as its own parent, with its own outcome as the report word and the same deletion questions. It closes no pane: the human closes its tab, or only its pane when the tab is shared.
-3. Removes the brief file and releases the worktree and the branch as the deciding row says. A row that keeps both and asks the human keeps the brief too. The branch that the launch created for it counts as created by it; a branch that existed before the launch does not. It runs git as `git -C <main worktree>`, the first entry of `git worktree list`.
+3. Releases the worktree and the branch as the deciding row says, then removes the brief file, only once `git worktree list` no longer names the worktree. A kept worktree keeps its brief. The branch that the launch created for it counts as created by it; a branch that existed before the launch does not. It runs git as `git -C <main worktree>`, the first entry of `git worktree list`.
 4. Removes `root` as step 5 above sets out.
 {{- if eq .chezmoi.os "windows" }}
 

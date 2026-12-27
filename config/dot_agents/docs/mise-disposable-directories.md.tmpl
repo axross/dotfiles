@@ -114,7 +114,7 @@ function Test-Provenance([string]$dir) {
   git -C $dir show-ref --verify -q $ref
   if ($LASTEXITCODE -eq 0) { 'provenance ok: created from a ref of the source' } else { 'provenance unknown: ask the human' }
 }
-# The started-session test: $true when the directory is in a started session's worktree or cannot be checked.
+# the started-session test: $true when the directory is in a started session's worktree or cannot be checked.
 function Test-StartedWorktree([string]$dir) {
   if ($env:REX_SESSION_BRIEF -or $env:REX_PARENT_BLOCK) { return $true }
   if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return $true }
@@ -127,7 +127,7 @@ function Test-StartedWorktree([string]$dir) {
     $codexPlaces = Join-Path $codexHome 'worktrees'
     $places = @(Split-Path -Parent $top)
     if ($main) { $places += Join-Path $main '.claude' 'worktrees' }
-    # These .NET calls throw on a folder that cannot be read, where Get-ChildItem with a filter lists nothing.
+    # these .NET calls throw on a folder that cannot be read, where Get-ChildItem with a filter lists nothing.
     if ([IO.Directory]::Exists($codexPlaces)) { $places += [IO.Directory]::GetDirectories($codexPlaces) }
     foreach ($place in $places) {
       if (-not [IO.Directory]::Exists($place)) { continue }
@@ -204,7 +204,7 @@ prov_ok() (
   [ -n "$ref" ] && git -C "$1" show-ref --verify -q "$ref" && { echo 'provenance ok: created from a ref of the source'; exit 0; }
   echo 'provenance unknown: ask the human'; exit 1
 )
-# The started-session test: succeeds when $1 is in a started session's worktree or cannot be checked.
+# the started-session test: succeeds when $1 is in a started session's worktree or cannot be checked.
 started_worktree() (
   [ -z "${REX_SESSION_BRIEF:-}${REX_PARENT_BLOCK:-}" ] || exit 0
   d=$(real "$1") || exit 0
@@ -319,7 +319,7 @@ clone_ok "$clone" "$trusted"
 
 {{ if eq .chezmoi.os "windows" -}}
 ```powershell
-# Set first: $dir, the candidate worktree, and $here, the directory this session was started in. Prints the source on success;
+# set first: $dir, the candidate worktree, and $here, the directory this session was started in. prints the source on success;
 # run the helper block first.
 $top = Get-RealPath (git -C $dir rev-parse --show-toplevel)
 if ($LASTEXITCODE -ne 0) { throw 'not a repository' }
@@ -334,7 +334,7 @@ if (-not (Test-TrustedSource $src)) { 'the source is not trusted: ask the human'
 ```
 {{ else -}}
 ```sh
-# Set first: dir, the candidate worktree, and here, the directory this session was started in. Prints the source on success;
+# set first: dir, the candidate worktree, and here, the directory this session was started in. prints the source on success;
 # run the helper block first.
 wt_source() (
   top=$(real "$(git -C "$1" rev-parse --show-toplevel)") || exit 1
