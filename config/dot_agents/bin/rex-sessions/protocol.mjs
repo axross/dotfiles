@@ -29,6 +29,11 @@ export function createConnection({ input, output, tools, callTool }) {
 
   // a request to the client, such as a question to the human.
   connection.request = (method, params, { timeout, signal } = {}) => new Promise((resolve, reject) => {
+    // nothing is asked on behalf of a call that was cancelled already.
+    if (signal?.aborted) {
+      reject(new Error('cancelled'));
+      return;
+    }
     const id = `server-${++nextId}`;
     const settle = (action, value) => {
       if (!pending.delete(id)) return;

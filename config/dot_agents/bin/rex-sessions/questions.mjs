@@ -121,6 +121,8 @@ export function createAsker(connection, { host, timeout = QUESTION_MS } = {}) {
           required: ['choice'],
         },
       }, { timeout, signal });
+      // a yes that arrives after the call was cancelled must not act.
+      if (signal?.aborted) return safe;
       return reply?.action === 'accept' && choices.includes(reply.content?.choice) ? reply.content.choice : safe;
     } catch { return safe; }
   };

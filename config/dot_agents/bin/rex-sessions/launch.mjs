@@ -84,6 +84,9 @@ const FAILURES = {
   unavailable: 'no provider can be launched under the quota rules',
 };
 
+// nobody reads this answer of a cancelled call. the record stays as it is, for a later call to continue.
+const cancelled = record => answer(record, 'unconfirmed', { reason: 'the call was cancelled, so nothing further was started; continue the launch' });
+
 function failedAnswer(record) {
   const { failure = {}, kept } = record;
   return answer(record, 'failed', {
@@ -299,7 +302,13 @@ export function createLauncher(context) {
       return null;
     }
     await rex.blockIds(); // rex answers, so a creation that fails from here on is uncertain.
-    await store.update(id, current => { current.question = null; current.stage = 'creating'; });
+    // asked again inside the record's lock: no pane is asked for once the call was cancelled.
+    const creating = await store.update(id, current => {
+      if (signal?.aborted) return false;
+      Object.assign(current, { question: null, stage: 'creating' });
+      return true;
+    });
+    if (creating.stage !== 'creating') return cancelled(creating);
     const options = {
       session: caller.pane.sessionId,
       directory: record.place.path,
@@ -398,6 +407,8 @@ export function createLauncher(context) {
       const screen = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return current.stage === 'accepted' ? started(current) : null;
+      // the pane and the launch stay after a cancellation: the child may work, and a continue finds it.
+      if (signal?.aborted) return cancelled(current);
       if (screen === null) {
         let found;
         try { found = await locatePane(current); }
@@ -419,7 +430,7 @@ export function createLauncher(context) {
         // only after the screen showed no error, which has a category and a fallback of its own.
         if (isOver) return endBeforeAcceptance(lastLines(screen));
       }
-      if (Date.now() >= until || signal?.aborted) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
+      if (Date.now() >= until) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
       await sleep(pollMs);
     }
   }
@@ -482,6 +493,8 @@ export function createLauncher(context) {
     // a call completes one stage at least, so that each continue of a launch gets further.
     for (let done = 0; ; done++) {
       const record = await store.read(id);
+      // a call that was cancelled, or whose input closed, starts no further stage. the one that ran has ended.
+      if (signal?.aborted) return cancelled(record);
       if (done && Date.now() >= deadline && LONG_STAGES.includes(record.stage)) {
         return answer(record, 'unconfirmed', { reason: 'the call ran out of time before the launch was finished; continue it' });
       }
