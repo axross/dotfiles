@@ -57,7 +57,7 @@ A plain `codex` screen is a client of one background server that its Codex home 
 - The process that set the title is that program.
 - The title's last ` | ` part is the id in `CODEX_THREAD_ID`, whole or cut to at least 29 characters and `...`.
 
-Exactly one pane must match. As a second check, the nearest `codex` ancestor of the shell must be that pane's foreground program or the shared server, a `codex` whose arguments hold `app-server` and `--managed-daemon`. This rejects a screen that shows the conversation while another process runs it.{{ if eq .chezmoi.os "windows" }} A typed `codex` can run through mise's shim, so here the title's owner and the nearest ancestor may be the shim or the Codex at the end of the exact chain that [rule 3](#find-the-parent) of the lookup describes for `claude`.{{ end }}
+Exactly one pane must match. As a second check, the nearest `codex` ancestor of the shell must be that pane's foreground program or the shared server, a `codex` whose arguments hold `app-server` and `--managed-daemon`. This rejects a screen that shows the conversation while another process runs it. Codex adds `--managed-daemon` only when a short probe succeeds as the server starts (codex-cli 0.180.0), so a server that started without it stops this check for every plain `codex` session. The session then tells the human, who decides when to restart that server, because that ends the work of every conversation on it.{{ if eq .chezmoi.os "windows" }} A typed `codex` can run through mise's shim, so here the title's owner and the nearest ancestor may be the shim or the Codex at the end of the exact chain that [rule 3](#find-the-parent) of the lookup describes for `claude`.{{ end }}
 
 A pane that closes during the scan is skipped. Any other failed read stops the scan, because a skipped pane could hide a second match. The scan prints nothing about panes that do not match. A stop names one of five reasons, and the session creates no worktree, brief or pane:
 
@@ -132,7 +132,7 @@ function Find-CodexPane {
   }
   $found = @(); $noId = $false
   $sessions = Read-Rex 'session', 'ls', '--json'
-  if (-not @($sessions.sessions.session_id).Count) { throw $unread }
+  if (-not $sessions.sessions.session_id) { throw $unread }
   foreach ($session in @($sessions.sessions.session_id)) {
     $listing = Read-Rex 'block', 'ls', '-s', $session, '--json'
     if (-not $listing) {
@@ -2011,8 +2011,8 @@ Observed on macOS on 2026-12-27 with rex 1.0.1 and codex-cli 0.180.0, in isolate
 - With `thread-id` in `tui.terminal_title`, `rex block call -s <session> -b <pane> title` returned `{title, owner: {pid, name}}`, each pane's own id, cut to 29 characters and `...`, and the pane's foreground PID as owner, before, during and after the first turn, and at once after `/new`. After `/exit` the title was empty. A screen that another process's lock had refused showed that conversation's id too.
 - Without `-s`, `rex block call -b <pane>` did not find a pane of another Rex session, and `-s <pane's block id>` selected its session.
 
-The blocks of this guide that find a Codex session's pane and a Codex parent by the title are newer than these observations, and every other observation of a Codex parent above used the lookup of its date.
+The macOS blocks of this guide then ran in such a fixture, with a fake model and a stand-in for `claude`. Two plain `codex` panes in different Rex sessions each found their own pane, a Codex parent on the shared server launched a Codex child and received its report, a child resumed in a new pane reported to the same parent, and a parent restarted in its recorded pane received a report. The refusals of the pane check and the lookup typed nothing. Every other observation of a Codex parent above used the lookup of its date.
 
-Also unverified: a live run of the Codex pane check and of the title lookup with this guide's blocks, what the title shows for a subagent's or a side conversation, a live launch of a child's own child, the identity check from a child, a resumed child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
+Also unverified: these blocks with a real model, with the approvals that a Codex sandbox asks for and on Windows, what the title shows for a subagent's or a side conversation, a live launch of a child's own child, a resumed Claude Code child, making a child independent, a session releasing its own resources, what a macOS pane inherits from the pane that starts it, and a macOS session removing its own working directory.
 
 Untested cases: the other row 4 cases (an open pull request reported `done`, `merged` or `closed`, and a pull request closed unmerged reported `merged`), a `closed` report, a merged branch with an extra local commit, a pane the human already closed, a series of changes built on one branch (row 1), several pull requests for one branch, and `git merge-base --is-ancestor` exiting 128.

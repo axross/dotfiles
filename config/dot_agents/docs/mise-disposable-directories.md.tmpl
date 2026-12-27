@@ -205,7 +205,10 @@ started_worktree() (
   d=$(real "$1") || exit 0
   [ -d "$d" ] || exit 0
   main=
-  if top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null); then main=$(wt_roots "$d" | sed -n '1p'); else top=$d; fi
+  if top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null); then main=$(wt_roots "$d" | sed -n '1p'); [ -n "$main" ] || exit 0; else top=$d; fi
+  for place in "$(dirname "$top")" "${main:+$main/.claude/worktrees}" "${CODEX_HOME:-$HOME/.codex}/worktrees"; do
+    [ ! -e "$place" ] || { [ -r "$place" ] && [ -x "$place" ]; } || exit 0
+  done
   { find "$(dirname "$top")/" -maxdepth 1 -type f -name '*.brief.md' 2>/dev/null
     [ -z "$main" ] || find "$main/.claude/worktrees/" -maxdepth 1 -type f -name '*.brief.md' 2>/dev/null
     find "${CODEX_HOME:-$HOME/.codex}/worktrees/" -mindepth 2 -maxdepth 2 -type f -name '*.brief.md' 2>/dev/null

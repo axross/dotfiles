@@ -216,11 +216,11 @@ Alternatives considered:
 A restart gives a resumed session a new PID and a new messaging socket, so the
 check of the recorded process refused every report to a restarted parent, and
 the maintainer had to carry the line. The PID check stays, because it keeps a
-report from a shell or a stranger's session. Under
-[the approved plan](https://github.com/axross/dotfiles/issues/159). The
+report from a shell or a stranger's session. The
 [2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) supersede how
 the parent's data reaches the child, the open-file check of a Codex parent, its
-`--no-daemon` condition and the table's Codex rows:
+`--no-daemon` condition and the table's Codex rows. Under
+[the approved plan](https://github.com/axross/dotfiles/issues/159):
 
 - The launch also passes the id of the parent's conversation, as
   `REX_PARENT_CONVERSATION`. When the recorded pane no longer shows the recorded
@@ -701,9 +701,8 @@ The maintainer decided to cover the whole problem and to stop requiring
   Claude Code's check is unchanged.
 - A started session reads its parent from four lines of its brief. The launch
   passes no variable that names the parent or the brief, so a resumed child can
-  still report. A brief without
-  those lines still works through the old variables, between a Claude Code child and
-  a Claude Code parent.
+  still report. A brief without those lines still works through the old variables,
+  between a Claude Code child and a Claude Code parent.
 - A Codex parent is looked up by the recorded pane's title, on macOS and Windows,
   also when the recorded process still runs. A Codex parent in another pane is
   refused.
