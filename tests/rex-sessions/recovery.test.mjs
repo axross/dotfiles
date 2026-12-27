@@ -3,19 +3,13 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-
-const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
-const again = { request: { action: 'continue', request_key: 'key-1' } };
-const runs = world => world.read().log.filter(args => args[0] === 'run').length;
-const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
-const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
+import { YES, createWorld, named, newRequest, skip, again, logged, onClaude, runs, worktreeOf } from './fixtures/harness.mjs';
 
 test('a repeated key starts nothing new, other content is refused and keys belong to one conversation', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const first = await parent.call('start_session', onClaude);
-  const repeated = await parent.call('start_session', onClaude);
+  const first = await parent.call('start_session', onClaude());
+  const repeated = await parent.call('start_session', onClaude());
   assert.equal(repeated.launch_id, first.launch_id);
   assert.equal(runs(world), 1);
   const other = await parent.call('start_session', newRequest({ task: 'Something else.', agent: { mode: 'auto', complexity: 'high' } }));
@@ -35,7 +29,7 @@ test('two servers that race one request open one pane and write one record', { s
   const caller = world.addSession();
   const servers = [world.spawnServer(caller), world.spawnServer(caller)];
   await Promise.all(servers.map(server => server.ready));
-  const answers = await Promise.all(servers.map(server => server.call('start_session', onClaude)));
+  const answers = await Promise.all(servers.map(server => server.call('start_session', onClaude())));
   assert.equal(new Set(answers.map(answer => answer.launch_id)).size, 1);
   assert.ok(answers.every(answer => answer.status === 'unconfirmed'));
   assert.equal(runs(world), 1);
@@ -45,7 +39,7 @@ test('two servers that race one request open one pane and write one record', { s
 test('one unreadable record leaves the others usable, stops a new start and is never removed', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const running = await world.startAndAccept(parent, onClaude);
+  const running = await world.startAndAccept(parent, onClaude());
   const file = join(world.stateRoot, 'records', 'launch-0000000000000000.json');
   writeFileSync(file, '{ broken');
 
@@ -64,7 +58,7 @@ test('one unreadable record leaves the others usable, stops a new start and is n
 test('a creation that fails or answers nothing usable keeps everything', { skip }, async t => {
   const world = await createWorld(t);
   world.update(state => { state.behaviour.run = 'fail-after'; });
-  const result = await world.connect(world.addSession()).call('start_session', onClaude);
+  const result = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(result.status, 'unconfirmed');
   assert.match(result.reason, /pane may exist/);
   assert.ok(existsSync(result.worktree));
@@ -115,7 +109,7 @@ test('the other provider\'s try has no more time than what is left of the call',
   world.update(state => { state.behaviour.screens = { claude: '  Usage limit reached' }; });
   const caller = world.addSession();
   const before = Date.now();
-  const first = await world.connect(caller, { callMs: 3000, waitMs: 8000 }).call('start_session', onClaude);
+  const first = await world.connect(caller, { callMs: 3000, waitMs: 8000 }).call('start_session', onClaude());
   assert.ok(Date.now() - before < 7000, `the call took ${Date.now() - before} ms`);
   assert.equal(first.status, 'unconfirmed', JSON.stringify(first));
   const result = await world.connect(caller).call('start_session', again);
@@ -126,7 +120,7 @@ test('the other provider\'s try has no more time than what is left of the call',
 test('a default that is written out makes the same request as one that is left out', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const first = await parent.call('start_session', onClaude);
+  const first = await parent.call('start_session', onClaude());
   const written = newRequest({ agent: { mode: 'auto', complexity: 'high' }, placement: 'same_session', forbid: [] });
   const repeated = await parent.call('start_session', written);
   assert.deepEqual([repeated.status, repeated.launch_id], [first.status, first.launch_id]);
@@ -138,7 +132,7 @@ test('a launch whose pane is being opened lists as starting only while its serve
   world.update(state => { state.behaviour.run = 'hang-before'; });
   const caller = world.addSession();
   const first = world.spawnServer(caller);
-  first.call('start_session', onClaude);
+  first.call('start_session', onClaude());
   await world.until(() => logged('run')(world), 'the stage');
   const listed = async () => (await world.connect(caller).call('list_sessions', {})).children[0].state;
   assert.equal(await listed(), 'starting');
@@ -153,7 +147,7 @@ test('an error that is no refusal answers with the launch id, and the launch can
   const parent = world.connect(world.addSession());
   let result;
   try {
-    result = await parent.call('start_session', onClaude);
+    result = await parent.call('start_session', onClaude());
     assert.equal(result.status, 'failed', JSON.stringify(result));
     assert.match(result.launch_id, /^launch-/);
     assert.match(result.reason, /EACCES/);

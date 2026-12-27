@@ -60,6 +60,25 @@ export function newRequest(overrides = {}) {
   };
 }
 
+// the screen of a Claude Code session whose account reached a limit.
+export const LIMIT = "  You've hit your weekly limit - resets Friday";
+// a start of high complexity, which the quota gives to Claude Code.
+export const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
+export const again = { request: { action: 'continue', request_key: 'key-1' } };
+export const runs = world => world.read().log.filter(args => args[0] === 'run').length;
+export const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
+export const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
+
+// whether the deployed guide's own helper takes `directory` for a started session's worktree.
+export function isStartedWorktree(world, directory) {
+  const guide = readFileSync(join(repositoryRoot, 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
+  const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
+  try {
+    execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
+    return true;
+  } catch { return false; }
+}
+
 export const named = (host = 'claude') => ({
   mode: 'named', host, model: host === 'claude' ? 'claude-sonnet-5-6' : 'gpt-6.2-sol', effort: 'high',
 });

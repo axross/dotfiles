@@ -7,9 +7,7 @@ import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state
 import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { skip } from './fixtures/harness.mjs';
-import { EXACT, OTHER, family, note, read, report, resend } from './fixtures/messages.mjs';
-
-const NEXT = '77777777-7777-4777-8777-777777777777';
+import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
 // waits for the notice, then reads it as the recipient would.
 async function sendAndRead(world, sender, recipient, conversation, args) {

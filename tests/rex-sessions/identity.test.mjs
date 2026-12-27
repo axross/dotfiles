@@ -10,8 +10,8 @@ import { parseCimTable, parsePsTable, processStartTime, shimmedProgram } from '.
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { otherSessions } from '../../config/dot_agents/bin/rex-sessions/others.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
+import { OTHER } from './fixtures/messages.mjs';
 
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const refused = async (client, pattern) => {
   const answer = await client.call('start_session', newRequest());
   assert.equal(answer.status, 'refused', JSON.stringify(answer));

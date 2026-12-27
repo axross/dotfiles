@@ -7,12 +7,10 @@ import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, isStartedWorktree, named, newRequest, skip, YES, onClaude } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
 import { ensureWorktree, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-
-const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 
 // a program that leaves a mark when anything runs it.
 async function trap(world, file) {
@@ -213,15 +211,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   // the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
   test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
-    const guide = readFileSync(join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
-    const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
     const world = await createWorld(t);
-    const isStarted = directory => {
-      try {
-        execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
-        return true;
-      } catch { return false; }
-    };
     const parent = world.connect(world.addSession(), { answer: () => YES });
     const own = join(world.root, 'own');
     world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'own', own);
@@ -233,10 +223,10 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     ]) {
       const answer = await parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key }, ...overrides }));
       assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
-      assert.equal(isStarted(answer.worktree ?? answer.directory), true, key);
+      assert.equal(isStartedWorktree(world, answer.worktree ?? answer.directory), true, key);
     }
-    assert.equal(isStarted(own), false);
-    assert.equal(isStarted(world.repo), false);
+    assert.equal(isStartedWorktree(world, own), false);
+    assert.equal(isStartedWorktree(world, world.repo), false);
   });
 
   test('a project below a tool\'s own checkout keeps the tools of that checkout usable', { skip }, async t => {

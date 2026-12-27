@@ -4,6 +4,7 @@ import { createWorld, named, newRequest } from './harness.mjs';
 
 export const EXACT = 'line one\nline "two"\tand \'three\' cost $HOME `x`\r\nend\n';
 export const OTHER = '22222222-2222-4222-8222-222222222222';
+export const NEXT = '77777777-7777-4777-8777-777777777777';
 // characters that reorder or hide text: what is ignored by default, fillers and variation selectors among
 // them, and the separators and annotation marks.
 export const HIDDEN = [

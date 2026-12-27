@@ -2,12 +2,9 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
 
-const LIMIT = "  You've hit your weekly limit - resets Friday";
-const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
-
-async function start(t, screens, request = onClaude) {
+async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
   world.update(state => { state.behaviour.screens = screens; });
   const parent = world.connect(world.addSession());
@@ -60,7 +57,7 @@ test('a named host is not replaced, and a sign-in failure carries the recovery s
 test('a worktree in which anything changed is kept, and nothing replaces it', { skip }, async t => {
   const world = await createWorld(t);
   world.update(state => { state.behaviour = { screen: LIMIT, change: true }; });
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude);
+  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'failed');
   assert.equal(world.launched().length, 0);
   assert.ok(existsSync(join(answer.worktree, 'changed.txt')));
@@ -73,7 +70,7 @@ test('a file that git ignores is a change too: the worktree is kept, and the ans
   appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '.env\n');
   world.update(state => { state.mise = 'untrusted'; state.behaviour.screens = { claude: LIMIT }; });
   const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude);
+  const waiting = await parent.call('start_session', onClaude());
   assert.equal(waiting.status, 'needs_human', JSON.stringify(waiting));
   writeFileSync(join(waiting.worktree, '.env'), 'mine\n');
   world.update(state => { state.mise = 'trusted'; });
@@ -137,7 +134,7 @@ test('a notice of another model is a failed start before acceptance and a warnin
 
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  const waiting = await parent.call('start_session', onClaude);
+  const waiting = await parent.call('start_session', onClaude());
   const [pane] = world.launched();
   await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
   world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n${notice}`; });
@@ -153,7 +150,7 @@ test('an untrusted mise configuration stops the launch, and the same launch cont
   const parent = world.connect(world.addSession());
   for (const mode of ['untrusted', 'fail']) {
     world.update(state => { state.mise = mode; });
-    const answer = await parent.call('start_session', onClaude);
+    const answer = await parent.call('start_session', onClaude());
     assert.equal(answer.status, 'needs_human');
     assert.ok(existsSync(answer.worktree));
     assert.equal(world.launched().length, 0);
