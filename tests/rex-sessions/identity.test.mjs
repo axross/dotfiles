@@ -1,10 +1,13 @@
 // who is calling, which pane is its own, and whether its sandbox could forge a record.
 import assert from 'node:assert/strict';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
+import { pathToFileURL } from 'node:url';
+import { codexConversation, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
 import { parseCimTable, parsePsTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
 
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -138,4 +141,23 @@ test('a Codex sandbox that could write the launch records is refused', { skip },
     assert.equal(answer.status, 'refused', JSON.stringify(options));
     assert.match(answer.reason, /refusing to act/);
   }
+});
+
+// no real path under /Users or the temporary folder, so only the entries themselves decide.
+test('the sandbox that Codex reports is read as it is sent', { skip }, async () => {
+  const repository = '/srv/work/repo';
+  const state = JSON.parse((await readFile(join(import.meta.dirname, 'fixtures', 'codex-sandbox-meta.json'), 'utf8'))
+    .replaceAll('@REPOSITORY_URL@', pathToFileURL(repository).href).replaceAll('@REPOSITORY@', repository));
+  const meta = { threadId: CALLER_CONVERSATION, sessionId: CALLER_CONVERSATION, 'codex/sandbox-state-meta': state };
+  const { sandbox } = codexConversation(meta);
+  assert.equal(sandbox.cwd, repository);
+  assert.deepEqual(writableRoots(sandbox).sort(), [repository, repository, '/tmp', tmpdir()].sort());
+  await assertSandboxCannotWrite(sandbox, '/srv/home/.local/state/rex-sessions');
+  for (const inside of [join(repository, 'state'), '/tmp/state', join(tmpdir(), 'state')]) {
+    await assert.rejects(assertSandboxCannotWrite(sandbox, inside), /refusing to act/);
+  }
+  assert.throws(() => codexConversation({
+    ...meta, sessionId: OTHER,
+    'x-codex-turn-metadata': { thread_id: CALLER_CONVERSATION, thread_source: 'subagent', parent_thread_id: OTHER },
+  }), /subagent/);
 });

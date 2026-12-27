@@ -50,6 +50,26 @@ test('any other answer creates nothing, and continuing asks again', { skip }, as
   assert.equal(world.launched().length, 1);
 });
 
+test('an effort that a Codex model does not take is refused before anything is created', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.codexModels = [{ model: 'gpt-6.2-sol', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }] }]; });
+  const client = world.connect(world.addSession());
+  const agent = effort => ({ ...named('codex'), effort });
+  const refused = await client.call('start_session', start({ agent: agent('ultra') }));
+  assert.equal(refused.status, 'failed', JSON.stringify(refused));
+  assert.match(refused.reason, /does not support the effort ultra; it takes low, high/);
+  assert.equal(world.launched().length, 0);
+  assert.deepEqual(world.branches(), ['main']);
+  // a supported effort, a model the list does not name, and no list at all are left to the start check.
+  for (const [key, change] of [['key-2', () => {}], ['key-3', state => { state.codexModels = []; }], ['key-4', state => { delete state.codexModels; }]]) {
+    world.update(change);
+    const answer = await client.call('start_session', start({
+      request_key: key, agent: agent(key === 'key-2' ? 'high' : 'ultra'), workspace: { type: 'new_branch', branch: key },
+    }));
+    assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+  }
+});
+
 test('a provider that cannot be used stays refused, also when named', { skip }, async t => {
   for (const state of ['exhausted', 'signed-out', 'api-key']) {
     await t.test(state, async tt => {

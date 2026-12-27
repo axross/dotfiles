@@ -16,6 +16,7 @@ const CLAUDE_BINDING_SALT_BYTES = 16;
 const CLAUDE_BINDING_PATTERN = /^[a-f0-9]{32}\.[a-f0-9]{64}$/;
 const EPOCH_MS_THRESHOLD = 1e12; // smaller numeric timestamps use epoch seconds.
 const PROBE_MS = 10_000;
+const MODELS_WAIT_MS = 2000;
 const COMPARISON_TOLERANCE = 5;
 const HIGH_CLAUDE_WEEKLY_MINIMUM = 5;
 const SCORE_EPSILON = 1e-9;
@@ -188,11 +189,17 @@ export async function runJson(command, args, { env = process.env, home = homedir
   });
 }
 
-export async function codexExchange({ env = process.env, home = homedir(), timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'] } = {}) {
+// `onModels` also asks the same app-server for its models, for a caller that needs their efforts.
+export async function codexExchange({ env = process.env, home = homedir(), timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'], onModels } = {}) {
   return boundedProbe(command, commandArgs, { env, home, timeout, stdin: 'pipe', label: 'Codex' }, ({ child, finish, isFinished }) => {
     let pending = '';
     const results = {};
     const expected = new Set([1]);
+    let modelsTimer;
+    const complete = () => {
+      clearTimeout(modelsTimer);
+      finish(null, { account: results[2], limits: results[3] });
+    };
     const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
     return {
       read: chunk => {
@@ -208,6 +215,12 @@ export async function codexExchange({ env = process.env, home = homedir(), timeo
           if (!Object.hasOwn(message, 'id')) continue;
           if (!expected.has(message.id)) return finish(new Error('Codex returned an unsolicited or duplicate response'));
           expected.delete(message.id);
+          // the model list is extra: without it, or with an error for it, the account answers stand.
+          if (message.id === 4) {
+            if (Array.isArray(message.result?.data)) onModels(message.result.data);
+            if (results[2] && results[3]) return complete();
+            continue;
+          }
           if (message.error || !Object.hasOwn(message, 'result')) return finish(new Error('Codex account probe failed'));
           if (!isObject(message.result)) return finish(new Error('Codex returned invalid result data'));
           if (message.id === 1) {
@@ -216,9 +229,15 @@ export async function codexExchange({ env = process.env, home = homedir(), timeo
             send({ method: 'initialized' });
             send({ id: 2, method: 'account/read', params: { refreshToken: false } });
             send({ id: 3, method: 'account/rateLimits/read' });
+            if (onModels) {
+              expected.add(4);
+              send({ id: 4, method: 'model/list', params: { includeHidden: true, limit: 200 } });
+            }
           } else results[message.id] = message.result;
         }
-        if (results[2] && results[3]) finish(null, { account: results[2], limits: results[3] });
+        if (isFinished() || !results[2] || !results[3]) return;
+        if (!expected.has(4)) complete();
+        else modelsTimer ??= setTimeout(complete, MODELS_WAIT_MS);
       },
       close: () => finish(new Error('Codex probe ended before a complete response')),
       start: () => send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agent-quota', version: '1.0.0' }, capabilities: { experimentalApi: true } } }),

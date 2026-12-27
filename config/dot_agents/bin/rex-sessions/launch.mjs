@@ -120,7 +120,9 @@ export function createLauncher(context) {
     const { action, request_key: key, ...rest } = request;
     const hash = digest(canonical(rest));
     return store.withLock(`key:${caller.host}:${caller.conversation}:${key}`, async () => {
-      const existing = (await store.list()).find(record => isMine(record, caller) && record.request_key === key);
+      const { records, unreadable } = await store.scan();
+      const existing = records.find(record => isMine(record, caller) && record.request_key === key);
+      if (!existing) assertNoUnreadable(unreadable);
       if (existing) {
         if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
         return existing.launch_id;
@@ -139,8 +141,19 @@ export function createLauncher(context) {
     });
   }
 
+  // the request of an unreadable record is unknown, so a repeated key cannot be told from a new one.
+  function assertNoUnreadable([file]) {
+    if (file) throw new Refusal(`the launch record ${file} is unreadable, so a repeated request cannot be ruled out; it is left in place, so tell the human to look at it`);
+  }
+
   async function findMine({ request_key: key, launch_id: id }) {
-    const record = id ? await store.read(id) : (await store.list()).find(entry => isMine(entry, caller) && entry.request_key === key);
+    let record;
+    if (id) record = await store.read(id);
+    else {
+      const { records, unreadable } = await store.scan();
+      record = records.find(entry => isMine(entry, caller) && entry.request_key === key);
+      if (!record) assertNoUnreadable(unreadable);
+    }
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
     return record.launch_id;
   }
@@ -165,6 +178,7 @@ export function createLauncher(context) {
   async function chooseAgent(record) {
     const selection = await chooseModel({ agent: record.agent, exclude: record.exclude }, probeOptions);
     if (selection.status === 'selected') return { choice: selection.choice, pinned: record.agent.mode === 'named' };
+    if (selection.status === 'unsupported') return { result: await fail(record, { category: 'effort', lines: [], reason: selection.reason }) };
     const recovery = quotaRecovery(selection.lines);
     if (selection.status === 'unavailable') {
       return { result: await fail(record, { category: 'unavailable', lines: [], reason: `${FAILURES.unavailable}: ${selection.lines.join('; ')}`, recovery }) };
@@ -210,7 +224,7 @@ export function createLauncher(context) {
         place = await resolveStart(await openRepository(git, place.main, platform), place, record.workspace.base);
         await store.update(record.launch_id, current => { current.place = place; });
       }
-      await ensureWorktree(git, place, platform);
+      await ensureWorktree(git, place, record.launch_id, platform);
     }
     await writeBrief(place, record.launch_id);
     await store.update(record.launch_id, current => { current.stage = 'ready'; });

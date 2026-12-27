@@ -1,6 +1,6 @@
 // where a started session works: a git worktree or a private directory, and the mise trust of either.
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { worktrees } from './git.mjs';
@@ -145,8 +145,29 @@ async function registration(repository, place, platform) {
 
 const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
 
+// checks the files out into an index of this launch's own, and renames it into place last. a worktree
+// therefore has an index only once its checkout is complete, and this never creates its index.lock.
+async function checkOut(checkout, place, launchId, platform) {
+  const path = pathFor(platform);
+  const directory = (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
+  const refuse = reason => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
+  const lock = path.join(directory, 'index.lock');
+  if (await exists(lock)) throw refuse(`${lock} is not of this launch's making`);
+  const index = path.join(directory, 'index');
+  if (await exists(index)) {
+    if (await checkout.git(['status', '--porcelain', '-z', '--untracked-files=no'])) throw refuse('the worktree was changed before a session used it');
+    return;
+  }
+  const own = path.join(directory, `rex-sessions-${launchId}.index`);
+  // only this launch writes these names, and its drive lock is held, so what is there is a stopped server's.
+  await rm(`${own}.lock`, { force: true });
+  await rm(own, { force: true });
+  await checkout.git(['read-tree', '--reset', '-u', 'HEAD'], { indexFile: own });
+  await rename(own, index);
+}
+
 // creates the worktree, or finishes one that a stopped server left half made.
-export async function ensureWorktree(git, place, platform = process.platform) {
+export async function ensureWorktree(git, place, launchId, platform = process.platform) {
   const repository = await openRepository(git, place.main, platform);
   const leftover = reason => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
   let tree = await registration(repository, place, platform);
@@ -166,9 +187,8 @@ export async function ensureWorktree(git, place, platform = process.platform) {
     tree = await registration(repository, place, platform);
   }
   if (tree?.branch !== `refs/heads/${place.branch}`) throw leftover('the worktree is not on the launch\'s branch');
-  const checkout = await git.open(place.path);
-  const isUnpopulated = (await readdir(place.path)).every(name => name === '.git');
-  if (isUnpopulated) await checkout.git(['reset', '--hard', '--quiet', '--no-recurse-submodules']);
+  if (place.new_branch && tree.HEAD !== place.base_commit) throw leftover(`the branch ${place.branch} is not where this launch created it`);
+  await checkOut(await git.open(place.path), place, launchId, platform);
 }
 
 // true only when nothing was added, changed or committed since the launch made it.

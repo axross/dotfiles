@@ -36,8 +36,10 @@ export function createGit({ executable, env, emptyHooks }) {
     return result;
   }
 
-  const raw = (directory, args, overrides, { input, timeout = GIT_MS } = {}) =>
-    run(executable, ['-C', directory, ...args], { env: environment(overrides), input, timeout });
+  const raw = (directory, args, overrides, { input, indexFile, timeout = GIT_MS } = {}) =>
+    run(executable, ['-C', directory, ...args], {
+      env: { ...environment(overrides), ...indexFile ? { GIT_INDEX_FILE: indexFile } : {} }, input, timeout,
+    });
 
   async function configuration(directory) {
     const result = await raw(directory, ['config', '--list', '--show-scope', '-z'], fixed);

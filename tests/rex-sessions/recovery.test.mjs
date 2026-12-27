@@ -1,6 +1,6 @@
 // one record, several servers: repeated keys, races and servers that were killed at each stage.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -56,24 +56,64 @@ async function killAndContinue(t, { arrange, reached, repair, options }) {
 
 const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
 
-test('a server killed between adding the worktree and checking it out is finished by the next call', { skip }, async t => {
-  const marker = world => join(world.root, 'reset-reached');
-  const { world, answer } = await killAndContinue(t, {
-    arrange: async world => {
-      await rm(join(world.stubs, 'git'));
-      await world.script(join(world.stubs, 'git'), `case " $* " in *" reset "*) : > '${marker(world)}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
-    },
-    reached: world => existsSync(marker(world)),
-    repair: async world => {
-      await rm(join(world.stubs, 'git'));
-      await world.script(join(world.stubs, 'git'), `exec '${world.realGit}' "$@"`);
-    },
-  });
+// a git that writes part of one file, leaves its index lock and stops, as a checkout cut off by a kill does.
+const marker = world => join(world.root, 'checkout-reached');
+const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
+const cutCheckout = {
+  arrange: async world => {
+    await rm(join(world.stubs, 'git'));
+    await world.script(join(world.stubs, 'git'),
+      `case " $* " in *" read-tree "*) printf wo > "$2/README.md"; : > "$GIT_INDEX_FILE.lock"; : > '${marker(world)}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
+  },
+  reached: world => existsSync(marker(world)),
+  repair: async world => {
+    await rm(join(world.stubs, 'git'));
+    await world.script(join(world.stubs, 'git'), `exec '${world.realGit}' "$@"`);
+  },
+};
+
+test('a server killed during the checkout is followed by one that finishes the partial tree', { skip }, async t => {
+  const { world, answer } = await killAndContinue(t, cutCheckout);
+  assert.equal(readFileSync(join(worktreeOf(world), 'README.md'), 'utf8'), 'wo');
   const result = await answer();
-  assert.equal(result.status, 'unconfirmed');
+  assert.equal(result.status, 'unconfirmed', JSON.stringify(result));
+  assert.equal(readFileSync(join(result.worktree, 'README.md'), 'utf8'), 'work\n');
   assert.equal(world.git(result.worktree, 'status', '--porcelain'), '');
   assert.equal(runs(world), 1);
   assert.equal((await world.records()).length, 1);
+});
+
+test('an index lock that is not of the launch\'s making keeps the partial tree as it is', { skip }, async t => {
+  const { world, answer } = await killAndContinue(t, cutCheckout);
+  const lock = join(world.git(worktreeOf(world), 'rev-parse', '--absolute-git-dir'), 'index.lock');
+  writeFileSync(lock, '');
+  const result = await answer();
+  assert.equal(result.status, 'failed', JSON.stringify(result));
+  assert.match(result.reason, /index\.lock is not of this launch's making; everything is kept/);
+  assert.ok(existsSync(lock));
+  assert.equal(readFileSync(join(worktreeOf(world), 'README.md'), 'utf8'), 'wo');
+  assert.equal(runs(world), 0);
+  await rm(lock);
+  assert.equal((await answer()).status, 'unconfirmed');
+});
+
+test('one unreadable record leaves the others usable, stops a new start and is never removed', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const running = await world.startAndAccept(parent, onClaude);
+  const file = join(world.stateRoot, 'records', 'launch-0000000000000000.json');
+  writeFileSync(file, '{ broken');
+
+  assert.equal((await parent.call('list_sessions', {})).children.length, 1);
+  assert.equal((await running.child.call('accept_assignment', { launch_id: running.answer.launch_id })).launch_id, running.answer.launch_id);
+  assert.equal((await parent.call('start_session', again)).status, 'started');
+  const refused = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: { type: 'new_branch', branch: 'b' } }));
+  assert.equal(refused.status, 'refused', JSON.stringify(refused));
+  assert.ok(refused.reason.includes(file), refused.reason);
+  assert.match((await parent.call('start_session', { request: { action: 'continue', request_key: 'unknown' } })).reason, /unreadable/);
+  assert.match((await parent.call('start_session', { request: { action: 'continue', launch_id: 'launch-0000000000000000' } })).reason, /unreadable/);
+  assert.equal(readFileSync(file, 'utf8'), '{ broken');
+  assert.equal(runs(world), 1);
 });
 
 test('a server killed before the pane leaves a launch that the next call opens once', { skip }, async t => {

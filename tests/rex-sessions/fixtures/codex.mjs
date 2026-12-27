@@ -9,4 +9,5 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (id === 1) send({ id, result: {} });
   if (id === 2) send({ id, result: world.codexAccount });
   if (id === 3) send({ id, result: world.codexLimits });
+  if (id === 4) send(world.codexModels ? { id, result: { data: world.codexModels } } : { id, error: { code: -32601, message: 'method not found' } });
 });

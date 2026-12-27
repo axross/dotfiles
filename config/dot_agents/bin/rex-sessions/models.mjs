@@ -19,12 +19,20 @@ export function checkNamed({ host, model, effort }) {
 
 const isUsable = (host, model, effort) => Boolean(model && effort && MODELS[host].test(model) && EFFORTS[host].includes(effort));
 
-// returns {status: 'selected', choice}, {status: 'ask', offered, lines} or {status: 'unavailable', lines}.
+// returns {status: 'selected', choice}, {status: 'ask', offered, lines}, {status: 'unavailable', lines} or
+// {status: 'unsupported', reason}.
 export async function chooseModel({ agent, exclude }, options) {
   const named = agent.mode === 'named';
   // any tier will do for a named host: only the High tier chooses differently, and never for a pinned host.
   const selection = named ? { tier: 'moderate', host: agent.host } : { tier: agent.complexity, exclude };
-  const result = await evaluateSelection(selection, options, named ? { models: { [agent.host]: agent.model } } : {});
+  // codex says which efforts each model takes. claude has no such source, so its start check covers it.
+  let listed = [];
+  const probes = named && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
+  const result = await evaluateSelection(selection, probes, named ? { models: { [agent.host]: agent.model } } : {});
+  const efforts = listed.find(entry => entry?.model === agent.model)?.supportedReasoningEfforts?.map(entry => entry?.reasoningEffort);
+  if (efforts?.length && !efforts.includes(agent.effort)) {
+    return { status: 'unsupported', reason: `${agent.model} does not support the effort ${agent.effort}; it takes ${efforts.join(', ')}` };
+  }
   const launch = host => named
     ? { host, model: agent.model, effort: agent.effort }
     : { host, model: result.models[host], effort: result.efforts[host] };

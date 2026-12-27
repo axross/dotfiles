@@ -59,29 +59,42 @@ export function createStore({ root, platform = process.platform, env = process.e
     return join(records, `${id}.json`);
   };
 
+  const unreadableRecord = id => new Refusal(`the record ${recordPath(id)} is unreadable; it is left in place`);
+
   async function read(id) {
-    const content = await readOptional(recordPath(id));
-    if (content === null) return null;
     let record;
-    if (Buffer.byteLength(content) <= RECORD_BYTES) {
-      try { record = JSON.parse(content); } catch { /* reported below */ }
+    try {
+      const content = await readOptional(recordPath(id));
+      if (content === null) return null;
+      if (Buffer.byteLength(content) <= RECORD_BYTES) record = JSON.parse(content);
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
     }
-    if (record?.version !== 1 || record.launch_id !== id) throw new Refusal(`the record of ${id} is unreadable; it is left in place`);
+    if (record?.version !== 1 || record.launch_id !== id || !record.parent) throw unreadableRecord(id);
     return record;
   }
 
   const write = record => atomicWrite(recordPath(record.launch_id), record);
 
-  async function list() {
-    const result = [];
+  // one unreadable record does not hide the others. its file is named, and never touched.
+  async function scan() {
+    const result = { records: [], unreadable: [] };
     for (const name of await readdir(records)) {
       const id = name.replace(/\.json$/, '');
       if (!name.endsWith('.json') || !LAUNCH_ID_PATTERN.test(id)) continue;
-      const record = await read(id);
-      if (record) result.push(record);
+      try {
+        const record = await read(id);
+        if (record) result.records.push(record);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        result.unreadable.push(recordPath(id));
+      }
     }
-    return result.sort((a, b) => a.created_at - b.created_at);
+    result.records.sort((a, b) => a.created_at - b.created_at);
+    return result;
   }
+
+  const list = async () => (await scan()).records;
 
   async function isHeld(content) {
     let owner;
@@ -146,5 +159,5 @@ export function createStore({ root, platform = process.platform, env = process.e
     return record;
   });
 
-  return { root, emptyHooks, init, read, write, list, update, tryLock, withLock };
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, withLock };
 }
