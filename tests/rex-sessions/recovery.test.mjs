@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 
 const onClaude = newRequest({ agent: { mode: 'auto', complexity: 'high' } });
 const again = { request: { action: 'continue', request_key: 'key-1' } };
@@ -224,6 +224,18 @@ test('a call that ran out of time begins nothing that takes long, and each conti
   assert.equal(third.status, 'unconfirmed');
   assert.ok(third.pane);
   assert.equal(runs(world), 1);
+});
+
+test('the time that the human takes to answer is not taken from the call', { skip }, async t => {
+  const world = await createWorld(t);
+  const answer = async () => {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    return YES;
+  };
+  const result = await world.connect(world.addSession(), { callMs: 4000, questionTimeout: 20_000, answer })
+    .call('start_session', newRequest({ agent: named(), workspace: { type: 'directory' } }));
+  assert.equal(result.status, 'unconfirmed', JSON.stringify(result));
+  assert.ok(result.pane, JSON.stringify(result));
 });
 
 test('the other provider\'s try has no more time than what is left of the call', { skip }, async t => {

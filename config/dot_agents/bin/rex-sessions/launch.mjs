@@ -94,8 +94,16 @@ function failedAnswer(record) {
 }
 
 export function createLauncher(context) {
-  const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, deadline, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
+  const { store, caller, tools, platform, stateRoot, codexHome, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
+  let { deadline } = context;
   const { rex, git } = tools;
+
+  // the human's time to answer is not taken from the call's.
+  async function ask(question) {
+    const asked = Date.now();
+    try { return await context.ask(question); }
+    finally { deadline += Date.now() - asked; }
+  }
 
   const confirm = async ({ title, details }) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
   const repositoryQuestion = (label, repository) => pathQuestion(caller.host, 'Start a session in another repository?',
