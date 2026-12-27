@@ -35,7 +35,7 @@ agreement at `~/.agents/AGENTS.md` and of its guides:
 
 ## What to read
 
-Read the row for what you are doing.
+Read the row for what you are doing:
 
 | Stage | Read | Can skip |
 | --- | --- | --- |
@@ -47,10 +47,12 @@ Read the row for what you are doing.
 | Handle a request outside the scope, or a handoff | Coordination instructions, this guide | Every other guide until a target is added |
 | Write a continuation summary | Coordination instructions, this guide | Every other guide |
 
-A request for one summary, brief or report gives no role. It needs neither the
-coordination instructions nor this guide.
+In a conversation that holds no role, a request for one summary, brief or report
+gives none. It needs neither the coordination instructions nor this guide.
 
 ## Choose the child
+
+These rules decide who does a task:
 
 - MUST give every task to a Rex child that reports back: a single task, a Low
   task, a follow-up, a review or a lookup. A subagent or an independent session
@@ -66,6 +68,8 @@ coordination instructions nor this guide.
   runs.
 
 ## Before each launch
+
+Complete these checks in order:
 
 - MUST prove your own pane and conversation before you create anything, by the
   Rex guide's [Am I a parent or a child?](./rex.md#am-i-a-parent-or-a-child) and
@@ -116,6 +120,8 @@ When a launch is refused, fails or is interrupted:
 
 ## Child panes
 
+A child's pane belongs to the human:
+
 - MUST NOT type into a child's pane or approve anything there, even where the Rex
   guide lets a parent send an instruction on request. Return the text for the
   human to enter in that pane.
@@ -125,8 +131,10 @@ When a launch is refused, fails or is interrupted:
 ## Reports and release
 
 Follow the Rex guide's [Receiving reports](./rex.md#receiving-reports) and
-[Clean up](./rex.md#clean-up), with these additions. Do steps 4 and 5 before you
-apply [the decision table](./rex.md#the-decision-table).
+[Clean up](./rex.md#clean-up), with the additions below. Do items 4 and 5 of this
+list before step 2 of Clean up applies
+[the decision table](./rex.md#the-decision-table), while the child's pane is still
+open:
 
 1. Match the report to its launch record by child, task and route. Handle one
    that does not match as the coordination instructions and
@@ -151,6 +159,9 @@ The Rex guide's identity, model, trust, naming, launch, readiness and report
 checks all apply. Skip only its Git preparation and clean-up steps.
 
 ### Create the directory
+
+The description and the question come first, also before the checks of
+[Before each launch](#before-each-launch), because they create nothing:
 
 - MUST describe the directory, the brief beside it and the cleanup, and get the
   human's approval for each such task before you create them.
@@ -179,10 +190,14 @@ labels exactly one line of the brief, at its start, then one space and the value
 
 [Start the child](./rex.md#start-the-child), step 6, says which values the launch
 writes in the four parent lines. The brief also says that the task uses no Git,
-gives the identity, readiness and reporting rules of step 4, and holds what
+gives the identity rules of
+[Am I a parent or a child?](./rex.md#am-i-a-parent-or-a-child), holds what step 4
+puts in every child's brief apart from its Git items, and what
 [The brief](#the-brief) adds.
 
 ### Keep or release
+
+Nothing here is under version control, so when in doubt, keep it:
 
 - MUST keep the brief and the directory and ask the human when the launch is
   refused, fails or is interrupted, the parent disappears, the child becomes
@@ -196,6 +211,8 @@ gives the identity, readiness and reporting rules of step 4, and holds what
   directories, without a recursive removal. MUST NOT delete a child's output.
 
 ## Records and resumption
+
+The role must survive compaction and a restart:
 
 - MUST keep a private record of the role, the scope, each child's
   [launch record](./rex.md#record-and-recover-the-child-location) and the paths
@@ -211,6 +228,8 @@ gives the identity, readiness and reporting rules of step 4, and holds what
   guide's [After a restart](./rex.md#after-a-restart).
 
 ## Outside the scope and handoff
+
+The coordination instructions say which choices to offer. For Rex, add these:
 
 - Only tab names in your verified Rex session and confirmed assignments suggest
   who handles a request outside the scope.
