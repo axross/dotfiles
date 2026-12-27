@@ -68,7 +68,7 @@ All three machines receive 128 files:
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
-- `~/.agents/bin/rex-sessions.mjs` and the twenty-three modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions and carry messages between them. No host configuration loads it yet.
+- `~/.agents/bin/rex-sessions.mjs` and the twenty-three modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions and carry messages between them. Its git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. No host configuration loads it yet.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
