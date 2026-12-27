@@ -1,15 +1,16 @@
 ---
 type: "Procedure"
 title: "Claude checks"
-description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes and agent-usage mods in isolated state."
+description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes, agent-usage and rex-sessions mods in isolated state."
 ---
 
 # Claude checks
 
 Contributors use this guide to check rendered Claude settings, the session-start
 hook, the monthly budget script, the
-[tui-panes mod](../../claude-code-mod.md) and the agent-usage mod of
-[agent usage telemetry](../../agent-usage-telemetry.md) in isolated state.
+[tui-panes mod](../../claude-code-mod.md), the agent-usage mod of
+[agent usage telemetry](../../agent-usage-telemetry.md) and the rex-sessions mod
+in isolated state.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
