@@ -40,9 +40,11 @@ rendered guide:
   and each `simlock` command and flag in the current Simlock package's usage
   text. Do not run `simlock` for this: a command can start a stopped daemon.
 - An agent may run only `simlock daemon status` and, while the daemon runs,
-  `catalog`, `doctor` without options, `adb` and `simctl`. No step tells an agent
-  to start the daemon, and only the section on targets outside Simlock unsets
-  `AGENT_DEVICE_DAEMON_BASE_URL`.
+  `catalog`, `doctor` without options, `adb` and `simctl`. It starts a stopped
+  Simlock only with the start script, and only the section on targets outside
+  Simlock unsets `AGENT_DEVICE_DAEMON_BASE_URL`.
+- Every step that leases an iPhone or iPad is followed by the clipboard check,
+  and every Maestro command names the leased device's identifier.
 - The waiting limits match the
   [device queue exception](../../governance/skill-exceptions/device-queue-waits.md).
 - The index's links into the guide resolve, and no deployed document tells an
@@ -62,9 +64,18 @@ are the following:
 - While one session holds a device, queue two more, one of them in Codex.
   Confirm that they get it in order of arrival and that no second device starts
   meanwhile.
-- Have the owner stop the daemon, then give an agent in each host device work.
-  Confirm that it reports the stopped daemon and leaves it stopped. Then have the
-  owner run `simlock daemon start`, and confirm with `simlock daemon status`.
+- Have the owner stop Simlock without a pause, then give an agent in each host
+  device work. Confirm that it starts Simlock with the start script, once. After
+  each such start, lease an iPhone and confirm that `simlock doctor` shows no
+  clipboard warning.
+- Have the owner [pause Simlock and stop it](../../installation/simlock.md#pause-simlock),
+  then give an agent in each host device work. Confirm that it reports the
+  refusal and leaves Simlock stopped. Then have the owner end the pause and start
+  Simlock, and confirm with `simlock daemon status`.
+- On a leased iPhone, follow the guide's Maestro steps with a flow longer than 5
+  minutes. Confirm that the flow passes, that the session keeps the device and
+  that `close` works afterwards. Check how the guide's block
+  [stops Maestro](#stop-a-maestro-flow-with-stand-ins) without a device.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
 - Leave a session idle until it loses its device, then recover by the guide.
@@ -73,6 +84,33 @@ are the following:
 
 These checks establish virtual-device evidence, never physical-device or
 application regression testing.
+
+## Stop a Maestro flow with stand-ins
+
+Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
+
+This runs the guide's Maestro block with stand-ins for `maestro` and
+`agent-device`, so it uses no device. Run it from the repository root:
+
+```bash
+stand=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-maestro.XXXXXXXX") && printf 'Scratch directory: %s\n' "$stand"
+printf '#!/bin/sh\nsleep 597 &\nwait\n' > "$stand/maestro"
+printf '#!/bin/sh\n[ ! -e "$0.fail" ]\n' > "$stand/agent-device"
+chmod +x "$stand/maestro" "$stand/agent-device"
+awk '/^ *```bash$/{b="";f=1;next} /^ *```$/{if(f&&b~/flow=\$!/)printf "%s",b;f=0} f{b=b $0 "\n"}' \
+  config/dot_agents/docs/mobile-devices.md > "$stand/block.sh"
+PATH="$stand:$PATH" bash "$stand/block.sh"
+PATH="$stand:$PATH" zsh -f "$stand/block.sh"
+touch "$stand/agent-device.fail"
+PATH="$stand:$PATH" bash "$stand/block.sh"
+pgrep -fl 'sleep 597'
+```
+
+The first two runs print `stopping Maestro: it still ran after the last wait`, and the
+third prints `stopping Maestro: a wait failed`. Each ends with `maestro exit 137`,
+and the last command prints nothing. If it prints a process, the block left
+Maestro's child running: end that process, and fix the block. Then
+[remove the scratch directory](./verification-commands.md#remove-a-scratch-directory).
 
 ## Restore and verify mobile devices
 

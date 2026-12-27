@@ -111,6 +111,8 @@ setup, or to apply only a local source edit, skip to step 3:
 
    Check any unexpected removals before applying. When the preview adds Simlock's files on a Mac, first do
    [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
+   A Mac that still has Simlock's old login service follows
+   [Switch a Mac](./docs/installation/simlock.md#switch-a-mac) instead, which has steps before the apply.
    On `axmb`, before the first apply that places the `pm` command, also do
    [its path checks](./docs/installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
