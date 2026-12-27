@@ -241,6 +241,26 @@ source on each machine. On both Macs, check that `~/.local/bin/agent-quota`
 has mode `0755` and passes `sh -n`. On Windows only the direct Node invocation
 in the child session guide applies.
 
+For the Mac shortcut's directory permissions, use separate scratch homes with
+`umask 022` for both `axmb` and `pbmb`. Inspect managed paths and the diff before
+each apply. Cover fresh directories, existing `0700` and `0755` directories,
+both mixed-mode combinations, and a `0700` parent with `bin` absent. Expect
+both directories to reach `0700`; a private directory has no mode change in
+the preview. Seed unrelated files and nested directories at both levels and
+compare their bytes and modes after apply. The shortcut stays `0755`. Verify
+the targets, then repeat the apply and require an empty diff.
+
+Also start from an applied base with both directories at `0755` and the
+shortcut already installed. Expect only the two directory mode changes in
+status and diff. Apply just those directories with `--recursive=false`, then
+check their `0700` modes and the unchanged shortcut and unrelated entries.
+Compare the wrapper bytes with the base and use a scratch Node stub to check
+the script path, argument forwarding and exit status. On `axpc`, check both
+fresh and seeded scratch destinations: `.local` is ignored, no path below it
+is managed or created, and existing bytes and modes survive. Compare each
+profile's sorted managed file paths with the base and require exact equality.
+An OS override on macOS verifies profile selection, not native Windows ACLs.
+
 Trace these cases through the rendered task, child model and Rex guides
 for both a child and an independent session.
 
