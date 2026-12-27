@@ -157,7 +157,11 @@ export function createStore({ root, platform = process.platform, env = process.e
   async function retire(name, remove) {
     const release = await tryLock(name);
     if (!release) return;
-    await remove();
+    try { await remove(); }
+    catch (error) {
+      await release();
+      throw error;
+    }
     await rm(folderOf(name), { recursive: true, force: true, maxRetries: 3 });
   }
 

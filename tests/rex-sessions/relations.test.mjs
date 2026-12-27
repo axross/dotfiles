@@ -299,3 +299,13 @@ test('an old move goes only when no record and no message is reached through it'
   await messages.sweep();
   assert.deepEqual(left(), [2, 3, 5, 9]);
 });
+
+test('a lock whose subject could not be removed is released and kept', { skip }, async t => {
+  const world = await createWorld(t);
+  const store = createStore({ root: world.stateRoot });
+  await store.init();
+  await assert.rejects(store.retire('message:msg-0000000000000001', async () => { throw new Error('busy'); }), /busy/);
+  const release = await store.tryLock('message:msg-0000000000000001');
+  assert.ok(release);
+  await release();
+});
