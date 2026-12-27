@@ -7,6 +7,8 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { form } from './fixtures/messages.mjs';
 
 const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 
@@ -109,7 +111,10 @@ test('a worktree outside the usual folders needs the human\'s yes, also through 
     assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
   }
   assert.equal(declined.questions.length, 2);
-  assert.ok(declined.questions[1].message.includes(join(outside, 'topic')));
+  const question = form(declined.questions[1].message);
+  assert.equal(question.title, 'Create the worktree outside the usual folders?');
+  assert.ok(question.details.startsWith(`Path: ${join(outside, 'topic')}\n`), question.details);
+  assert.ok(rowsOf(question.details) <= ROWS);
   assert.ok(!existsSync(join(outside, 'topic')));
   assert.deepEqual(world.branches(), ['main']);
 
@@ -129,7 +134,9 @@ test('another repository needs the human\'s yes, once per conversation', { skip 
   const declined = world.connect(caller);
   const waiting = await declined.call('start_session', onClaude({ workspace: workspace('a') }));
   assert.equal(waiting.status, 'needs_human');
-  assert.match(declined.questions[0].message, /another repository/);
+  const { title, details } = form(declined.questions[0].message);
+  assert.equal(title, 'Start a session in another repository?');
+  assert.match(details, /^Session: Trace retries\nRepository: \//);
   assert.equal(world.launched().length, 0);
   assert.ok(!existsSync(join(other, '.claude')));
 

@@ -4,13 +4,9 @@ import { CONVERSATION_ID } from './contract.mjs';
 import { redact } from './errors.mjs';
 import { claudeSessionFile, scanPanes, titleShows } from './identity.mjs';
 import { pathFor, processName } from './platform.mjs';
+import { COLUMNS, oneLine } from './questions.mjs';
 import { digest } from './store.mjs';
 
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
-// characters that reorder or hide text where a human reads it. U+200C and U+200D stay: emoji and some scripts
-// need them.
-export const HIDING_CHARACTERS = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u206f\ufeff\u{e0000}-\u{e007f}]/u;
-const UNSHOWABLE = new RegExp(`${CONTROL_CHARACTERS.source}|${HIDING_CHARACTERS.source}`, 'gu');
 const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 const HISTORY_FILE = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 
@@ -84,8 +80,8 @@ export async function otherSessions(context, records, exclude) {
     const conversation = host === 'claude'
       ? await claudeConversationOf(foreground.pid, context.identity)
       : await codexConversationOf(context, pane, foreground.pid, known);
-    // a label is shown in a question to the human, so it stays one line.
-    const label = value => redact(value ?? '').replace(UNSHOWABLE, ' ');
+    // a label is shown in a question to the human, so it stays one line that fits its row.
+    const label = value => oneLine(redact(value ?? ''), COLUMNS - 'Rex session: '.length);
     const names = { session: label(pane.sessionLabel), tab: label(await tabName(pane)), pane: label(pane.label) };
     return {
       host, conversation, ...names,

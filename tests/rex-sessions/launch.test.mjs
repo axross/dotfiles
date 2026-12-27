@@ -6,6 +6,7 @@ import test from 'node:test';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
 import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { form } from './fixtures/messages.mjs';
 
 test('a child is started in a new tab, accepts its assignment and only then is it started', { skip }, async t => {
   const world = await createWorld(t);
@@ -170,6 +171,9 @@ test('a directory start asks first and gives a private directory outside any che
   const { answer, accepted } = await world.startAndAccept(parent, newRequest({ kind: 'independent', workspace: { type: 'directory' } }));
   assert.equal(answer.status, 'started');
   assert.equal(parent.questions.length, 1);
+  const { title, details } = form(parent.questions[0].message);
+  assert.equal(title, 'Start a session in a new private directory?');
+  assert.equal(details, 'Session: Trace retries\nIt would run outside any repository.');
   assert.ok(answer.directory.startsWith(`${world.stateRoot}-work/Trace-retries-`));
   assert.equal(statSync(answer.directory).mode & 0o777, 0o700);
   assert.equal(accepted.directory, answer.directory);

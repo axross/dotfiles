@@ -76,7 +76,7 @@ export function createServer(options) {
     const caller = await provePane(host, { ...identity, rex: tools.rex });
     const context = {
       store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, waitMs, pollMs, readWaitMs, testLaunchArgs,
-      ask: createAsker(connection, { timeout: questionTimeout }),
+      ask: createAsker(connection, { host: caller.host, timeout: questionTimeout }),
     };
     if (name === 'accept_assignment') return acceptAssignment(context, args);
     if (name === 'list_sessions') return listSessions(context, args);

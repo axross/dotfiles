@@ -9,7 +9,7 @@ import { createMessages } from '../../config/dot_agents/bin/rex-sessions/message
 import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, OTHER, note, read, report, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, OTHER, form, note, read, report, resend } from './fixtures/messages.mjs';
 
 const NEXT = '77777777-7777-4777-8777-777777777777';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -264,7 +264,9 @@ test('the question over the limit sends only on a yes', { skip }, async t => {
   const declined = await parent.call('send_message', note(launchId));
   assert.equal(declined.status, 'needs_human', JSON.stringify(declined));
   assert.equal(world.messages().length, stored);
-  assert.match(parent.questions.at(-1).message, /More than 20 messages/);
+  const question = form(parent.questions.at(-1).message);
+  assert.equal(question.title, 'Send one more message, over the hourly limit?');
+  assert.equal(question.details, `More than 20 messages passed within the last hour between\nthis session and its child of ${launchId}.`);
   reply = YES;
   assert.equal((await parent.call('send_message', note(launchId))).status, 'pending');
 });

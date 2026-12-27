@@ -4,8 +4,9 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
+import { ROWS } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, OTHER, note, read, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
 
 const cut = conversation => `${conversation.slice(0, 29)}...`;
 // an id as Codex makes them: a UUIDv7, whose first 48 bits are the start time.
@@ -50,14 +51,26 @@ test('an unrelated session is messaged only after the human saw the recipient an
   assert.equal(world.messages().length, 0);
   assert.deepEqual(world.inbox(OTHER), []);
   const { message: question, requestedSchema } = client.questions[0];
-  assert.match(question, /Claude Code session in Rex session "Main", tab "Work", pane "Review"\?/);
-  assert.ok(question.endsWith(`\n\n${EXACT}`));
+  assert.deepEqual(form(question), {
+    title: 'Send this message to another Claude Code session?',
+    details: `Rex session: Main\nTab: Work\nPane: Review\n\n${EXACT}`,
+  });
   assert.equal(requestedSchema.properties.choice.default, 'no');
   assert.equal((await world.connect(caller, { capabilities: {} }).call('send_message', note(to))).status, 'needs_human');
 
   const long = await client.call('send_message', note(to, 'x'.repeat(UNRELATED_TEXT_LIMIT + 1)));
-  assert.match(long.reason, /over the limit of 1500 for a session that is not your parent or child/);
+  assert.match(long.reason, /1001 characters in 14 rows, over the limit of 1000 characters and 30 rows of 76 columns/);
+  const tall = await client.call('send_message', note(to, `${'a\n'.repeat(ROWS)}a`));
+  assert.match(tall.reason, /61 characters in 31 rows, over the limit of 1000 characters and 30 rows/);
+  // wide characters take two columns each.
+  const wide = await client.call('send_message', note(to, `${'\u3042'.repeat(39)}\n`.repeat(15)));
+  assert.match(wide.reason, /600 characters in 31 rows/);
   assert.equal(client.questions.length, 1);
+  // a Codex caller reads the same question in its own form.
+  const codex = world.connect(world.addSession({ host: 'codex', conversation: '55555555-5555-4555-8555-555555555555' }));
+  const listed = (await codex.call('list_sessions', { include_others: true })).others.find(other => other.host === 'claude' && other.name.endsWith('Review'));
+  assert.equal((await codex.call('send_message', note(listed.to, `${'a\n'.repeat(ROWS - 1)}a`))).status, 'needs_human');
+  assert.equal(form(codex.questions[0].message, 'codex').title, 'Send this message to another Claude Code session?');
 
   reply = YES;
   world.takeNotices(OTHER);
@@ -91,9 +104,9 @@ test('nothing that reorders or hides text reaches the question to the human', { 
   const joined = '\u{1F469}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e';
   assert.equal((await client.call('send_message', note(to, joined))).status, 'pending');
   const [{ message: question }] = client.questions;
-  assert.ok(question.endsWith(`\n\n${joined}`));
+  assert.ok(form(question).details.endsWith(`\n\n${joined}`));
   assert.ok(![...question].some(character => HIDDEN.includes(character)));
-  assert.match(question, /pane "Re view {4}"/);
+  assert.match(question, /^Pane: Re view {4}$/m);
 });
 
 test('a Codex session whose title cuts its id is completed from the names of its history files', { skip }, async t => {

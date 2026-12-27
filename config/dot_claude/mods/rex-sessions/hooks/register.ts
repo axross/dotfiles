@@ -1,5 +1,6 @@
 // the session's side of the rex-sessions tools: it shows the server that it runs, turns a notice file into
-// a plugin prompt, reports a /clear and keeps the tools from subagents. it makes no model call.
+// a plugin prompt, reports a /clear, keeps the tools from subagents and prints the server's questions to the
+// human. it makes no model call.
 
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -19,12 +20,35 @@ import { stateRoot } from './state-root.mjs'
 
 // written out, so that `claude plugin validate` can read which calls the hook gates.
 const OUR_TOOLS = /^mcp__plugin_rex-sessions_rex-sessions__/
+// how Claude Code names this plugin's server.
+const OUR_SERVER = 'plugin:rex-sessions:rex-sessions'
+// `$.ui.log` draws the first 2,000 characters of a call.
+const LOG_CHARACTERS = 1900
+const UNPRINTED = 'rex-sessions could not print its question, so it declined it.'
 
 // all of this may start over with a reload, which runs session.start again.
 let root: string | undefined // set only in an interactive terminal session
 let marked = { id: '', at: 0 }
 let cleared = ''
 let isBusy = false
+
+/** the lines of a question, each short enough for one `$.ui.log` call, which draws no line break. */
+function logLines(message: string): string[] {
+  const lines: string[] = []
+  for (const line of message.split(/\r\n|\r|\n/)) {
+    let piece = ''
+    // by code point, so that no surrogate pair is cut.
+    for (const character of line.replaceAll('\t', '    ')) {
+      if (piece.length + character.length > LOG_CHARACTERS) {
+        lines.push(piece)
+        piece = ''
+      }
+      piece += character
+    }
+    lines.push(piece || ' ')
+  }
+  return lines
+}
 
 async function readRoot($: EngineInterface): Promise<string | undefined> {
   const isWindows = (await $.session.info()).platform === 'windows'
@@ -141,6 +165,15 @@ export const register: Register = on => {
     if (e.source === 'clear') await follow($, cleared, e.session_id).catch(() => {})
     return next(e)
   })
+
+  // Claude Code's dialog shows the first three lines of a question, so all of it goes above the dialog. a
+  // block declines the question, so that nothing is accepted unseen. `$.ui.log` answers nothing, so only a
+  // failure that throws here is seen.
+  on('classic.Elicitation', ($, e, next) => {
+    if (e.mcp_server_name !== OUR_SERVER) return next(e)
+    for (const line of logLines(e.message)) $.ui.log(line)
+    return next(e)
+  }).catch(($, e, next) => (next.called || e.mcp_server_name !== OUR_SERVER ? next(e) : { block: UNPRINTED }))
 
   on('tool.call', { tool: OUR_TOOLS }, ($, e, next) =>
     // a subagent's or a teammate's loop has an agent id; the main conversation has none.

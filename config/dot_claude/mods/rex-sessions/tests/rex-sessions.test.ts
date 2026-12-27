@@ -1,4 +1,5 @@
-// the mod's side of the rex-sessions tools: its mark, its notices, a /clear and the subagent refusal.
+// the mod's side of the rex-sessions tools: its mark, its notices, a /clear, the subagent refusal and the
+// printing of questions.
 
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
@@ -29,6 +30,8 @@ function world(on: On) {
     submitted: 'entered' as 'entered' | 'dropped' | 'fails',
     called: 0,
     isDiskFull: false,
+    printed: [] as string[],
+    asked: 0,
   }
   const missing = () => {
     throw new Error('ENOENT')
@@ -63,6 +66,14 @@ function world(on: On) {
     self.prompts.push({ text: e.text, wait: (e as { wait?: unknown }).wait })
     if (self.submitted === 'fails') throw new Error('gone')
     return (self.submitted === 'dropped' ? { drop: 'no' } : { text: e.text }) as never
+  })
+  on('ui.log', (_, e) => {
+    self.printed.push(e.text)
+    return { value: undefined } as never
+  })
+  on('classic.Elicitation', () => {
+    self.asked++
+    return {} as never
   })
   on('tool.call', () => {
     self.called++
@@ -209,5 +220,41 @@ describe('who may call the tools', () => {
     await $.tool.call({ tool: TOOL } as never)
     await $.tool.call({ tool: 'mcp__other__list', agentId: 'agent-1' } as never)
     expect(self.called).toBe(2)
+  })
+})
+
+describe('a question of the server', () => {
+  const ask = ($: Engine, message: string, mcp_server_name = 'plugin:rex-sessions:rex-sessions') =>
+    $.classic.Elicitation({ mcp_server_name, message, mode: 'form' })
+
+  test('is printed whole above the dialog, a line a call, and still asked', async ($, on) => {
+    const self = world(on)
+    await ask($, 'Title\nRead the full question printed above this box.\n\n\ta  b\r\nend')
+    expect(self.printed).toEqual(['Title', 'Read the full question printed above this box.', ' ', '    a  b', 'end'])
+    expect(self.asked).toBe(1)
+  })
+
+  test('has a long line split at 1,900 characters, never inside a surrogate pair', async ($, on) => {
+    const self = world(on)
+    const line = `${'x'.repeat(1899)}\u{1F600}${'y'.repeat(4000)}`
+    await ask($, line)
+    expect(self.printed.map(piece => piece.length)).toEqual([1899, 1900, 1900, 202])
+    expect(self.printed.join('')).toBe(line)
+    expect(self.printed[1]!.startsWith('\u{1F600}')).toBe(true)
+  })
+
+  test('that the printing fails on is declined', async ($, on) => {
+    const self = world(on)
+    // no text to print: the hook throws before anything is shown.
+    const result = await ask($, undefined as never)
+    expect(result).toEqual({ block: 'rex-sessions could not print its question, so it declined it.' })
+    expect(self.asked).toBe(0)
+  })
+
+  test('of another server is neither printed nor declined', async ($, on) => {
+    const self = world(on)
+    for (const name of ['other', 'rex-sessions', 'plugin:other:rex-sessions']) await ask($, 'Title', name)
+    expect(self.printed).toEqual([])
+    expect(self.asked).toBe(3)
   })
 })

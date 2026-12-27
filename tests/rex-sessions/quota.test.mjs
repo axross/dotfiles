@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { choose, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { form } from './fixtures/messages.mjs';
 
 const start = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 const again = { request: { action: 'continue', request_key: 'key-1' } };
@@ -16,7 +18,10 @@ test('an unknown quota asks the human, and only a named provider launches, once'
       const [question] = client.questions;
       assert.deepEqual(question.requestedSchema.properties.choice.enum, offers);
       assert.equal(question.requestedSchema.properties.choice.default, 'do not start');
-      assert.match(question.message, /claude/);
+      const { title, details } = form(question.message);
+      assert.equal(title, 'Which provider should start this session?');
+      assert.match(details, /claude/);
+      assert.ok(rowsOf(details) <= ROWS, details);
       // the chosen provider is not replaced when it fails.
       assert.equal(answer.status, 'failed', JSON.stringify(answer));
       assert.equal(answer.attempts.length, 1);

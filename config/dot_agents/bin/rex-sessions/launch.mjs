@@ -2,6 +2,7 @@
 import { Refusal, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
+import { COLUMNS, oneLine } from './questions.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -35,6 +36,8 @@ export function checkTestArguments(value) {
   return result;
 }
 
+// a value in a question takes two rows at most.
+const field = (name, value) => `${name}: ${oneLine(value, 2 * COLUMNS - name.length - 2)}`;
 const labelOf = ({ name, issue }) => issue ? `${/^#?\d+$/.test(issue) ? `#${issue.replace('#', '')}` : issue} ${name}` : name;
 const isMine = (record, caller) => isCaller(record.parent, caller);
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
@@ -85,7 +88,7 @@ export function createLauncher(context) {
   const { store, caller, tools, platform, stateRoot, codexHome, ask, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
   const { rex, git } = tools;
 
-  const confirm = async (message, yes = 'yes') => await ask({ message, choices: ['no', yes], safe: 'no', signal }) === yes;
+  const confirm = async (title, details) => await ask({ title, details, choices: ['no', 'yes'], safe: 'no', signal }) === 'yes';
 
   async function needsHuman(record, question, extra) {
     const updated = await store.update(record.launch_id, current => { current.question = question; });
@@ -163,13 +166,14 @@ export function createLauncher(context) {
   async function approveWorkspace(record) {
     if (record.workspace.type === 'directory') {
       if (record.approvals.directory) return null;
-      if (!await confirm(`Start a session "${record.label}" in a new private directory, outside any repository?`)) {
+      if (!await confirm('Start a session in a new private directory?', [field('Session', record.label), 'It would run outside any repository.'])) {
         return needsHuman(record, 'the human has to allow a session in a private directory');
       }
       await store.update(record.launch_id, current => { current.approvals.directory = true; });
     } else if (record.repository !== record.own_repository && !record.approvals.repository) {
       const approved = (await store.list()).some(other => isMine(other, caller) && other.approvals.repository && other.repository === record.repository);
-      if (!approved && !await confirm(`Start a session in another repository, ${redact(record.repository)}?`)) {
+      const other = [field('Session', record.label), field('Repository', redact(record.repository))];
+      if (!approved && !await confirm('Start a session in another repository?', other)) {
         return needsHuman(record, 'the human has to allow a session in another repository');
       }
       await store.update(record.launch_id, current => { current.approvals.repository = true; });
@@ -187,7 +191,8 @@ export function createLauncher(context) {
     }
     const hosts = selection.offered.map(offer => offer.host);
     const chosen = await ask({
-      message: `The quota does not decide who runs "${record.label}".\n${selection.lines.join('\n')}\nStart it with which provider?`,
+      title: 'Which provider should start this session?',
+      details: [field('Session', record.label), 'The quota does not decide.', ...selection.lines.map(line => oneLine(line, 2 * COLUMNS))],
       choices: [NO_START, ...hosts], safe: NO_START, signal,
     });
     const offer = selection.offered.find(entry => entry.host === chosen);
@@ -207,7 +212,8 @@ export function createLauncher(context) {
         repository: await openRepository(git, record.repository, platform), host: choice.host, codexHome, stateRoot, platform,
       });
     if (place.outside && record.approvals.outside !== place.real) {
-      if (!await confirm(`Create the worktree at ${place.real}? It lies outside the repository and the hosts' worktree folders.`)) {
+      const outside = [field('Path', place.real), 'It lies outside the repository and the hosts\' worktree folders.'];
+      if (!await confirm('Create the worktree outside the usual folders?', outside)) {
         return needsHuman(record, 'the human has to allow a worktree outside the usual folders');
       }
     }
