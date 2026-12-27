@@ -10,6 +10,9 @@ const SESSION_FILE_BYTES = 64 * 1024;
 const SHORTEST_CUT_TITLE_ID = 32; // 29 characters and "..."
 const SCAN_WIDTH = 8;
 
+// whether `entry` of a record is the caller: its conversation, or one that the caller's /clear followed.
+export const isCaller = (entry, caller) => Boolean(entry) && entry.host === caller.host && caller.conversations.includes(entry.conversation);
+
 export function ancestry(table, pid) {
   const chain = [];
   const seen = new Set([pid]);
@@ -20,15 +23,22 @@ export function ancestry(table, pid) {
   return chain;
 }
 
-async function claudeConversation(pid, { env, home, platform }) {
+// what Claude Code publishes for one process, or undefined.
+export async function claudeSessionFile(pid, { env, home, platform }) {
+  if (!Number.isSafeInteger(pid)) return undefined;
   const path = pathFor(platform);
   const configuration = isAbsolutePath(env.CLAUDE_CONFIG_DIR, platform) ? env.CLAUDE_CONFIG_DIR : path.join(home, '.claude');
   // only this one file is opened: the folder also holds key files, which are never listed or read.
   const file = path.join(configuration, 'sessions', `${pid}.json`);
-  let session;
   try {
-    if ((await stat(file)).size <= SESSION_FILE_BYTES) session = JSON.parse(await readFile(file, 'utf8'));
-  } catch { /* reported below */ }
+    if ((await stat(file)).size <= SESSION_FILE_BYTES) return JSON.parse(await readFile(file, 'utf8'));
+  } catch { /* none */ }
+  return undefined;
+}
+
+async function claudeConversation(pid, dependencies) {
+  const { platform } = dependencies;
+  const session = await claudeSessionFile(pid, dependencies);
   if (!UUID.test(session?.sessionId ?? '')) throw new Refusal('cannot tell who is calling: Claude Code publishes no session for its process');
   return { conversation: session.sessionId, cwd: isAbsolutePath(session.cwd, platform) ? session.cwd : null };
 }

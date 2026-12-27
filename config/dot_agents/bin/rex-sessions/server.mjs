@@ -6,7 +6,10 @@ import { createGit } from './git.mjs';
 import { identifyHost, provePane } from './identity.mjs';
 import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
+import { createMessages } from './messages.mjs';
+import { readMessage, sendMessage } from './messaging.mjs';
 import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
+import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
 import { createAsker } from './questions.mjs';
 import { createRex } from './rex.mjs';
@@ -17,14 +20,19 @@ import { projectFolders } from './workspace.mjs';
 
 const WAIT_MS = 110_000;
 const POLL_MS = 3_000;
+// how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
+const READ_WAIT_MS = 5_000;
+const PRESENCE_GRACE_MS = 5_000;
 
 export function createServer(options) {
   const {
     input, output, env = process.env, home = homedir(), platform = process.platform, testLaunchArgs = {},
     selfPid = process.pid, waitMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
+    readWaitMs = READ_WAIT_MS, presenceGraceMs = PRESENCE_GRACE_MS,
   } = options;
   const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform);
   const store = createStore({ root: stateRoot, platform, env });
+  const messages = createMessages({ store });
   const identity = {
     env, home, platform, selfPid,
     processTable: options.processTable ?? (() => processTable(platform, env)),
@@ -58,19 +66,23 @@ export function createServer(options) {
     const host = await identifyHost(meta, identity);
     if (host.host === 'codex') await assertSandboxCannotWrite(host.sandbox, stateRoot, platform);
     await store.init();
+    // a failed clean-up never stops a call: an expired text is refused whether or not it was removed.
+    await messages.sweep().catch(() => {});
+    if (host.host === 'claude') await requirePresence(stateRoot, host.conversation, presenceGraceMs);
+    host.conversations = [host.conversation, ...host.host === 'claude' ? await predecessors(stateRoot, host.conversation) : []];
     const repositories = (await store.list()).map(record => record.repository);
     const spec = args.request?.workspace;
     const tools = await toolbox([host.cwd, process.cwd(), spec?.repository, ...repositories].filter(Boolean));
     const caller = await provePane(host, { ...identity, rex: tools.rex });
-    const context = { store, caller, tools, platform, stateRoot, codexHome, signal, waitMs, pollMs, testLaunchArgs };
+    const context = {
+      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, waitMs, pollMs, readWaitMs, testLaunchArgs,
+      ask: createAsker(connection, { timeout: questionTimeout }),
+    };
     if (name === 'accept_assignment') return acceptAssignment(context, args);
     if (name === 'list_sessions') return listSessions(context, args);
-    const start = createLauncher({
-      ...context,
-      ask: createAsker(connection, { timeout: questionTimeout }),
-      probeOptions: { env: tools.env, home },
-    });
-    return start(args.request);
+    if (name === 'send_message') return sendMessage(context, args);
+    if (name === 'read_message') return readMessage(context, args);
+    return createLauncher({ ...context, probeOptions: { env: tools.env, home } })(args.request);
   }
 
   const text = (value, isError) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], ...isError ? { isError: true } : {} });
@@ -84,5 +96,7 @@ export function createServer(options) {
   }
 
   const connection = createConnection({ input, output, tools: TOOLS, callTool });
+  // at its start every server removes what passed its age, and makes the folders before the mod writes in them.
+  store.init().then(() => messages.sweep()).catch(() => {});
   return connection;
 }

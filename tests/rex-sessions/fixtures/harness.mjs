@@ -1,7 +1,7 @@
 // a temporary machine: a home, a repository with an origin, stand-in programs and a fake rex world.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { chmod, mkdtemp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -132,8 +132,18 @@ export async function createWorld(t, { quota = {} } = {}) {
   save(world);
   await setQuota(quota);
 
+  // the presence mark that the mod keeps for a Claude Code conversation.
+  function mark(conversation, ageMs = 0) {
+    const file = join(stateRoot, 'presence', conversation);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '');
+    const at = new Date(Date.now() - ageMs);
+    utimesSync(file, at, at);
+  }
+
   // a session that is already running in a pane, with the server process below its program.
-  function addSession({ host = 'claude', conversation = CALLER_CONVERSATION, cwd = repo, between = [], inPane = true } = {}) {
+  function addSession({ host = 'claude', conversation = CALLER_CONVERSATION, cwd = repo, between = [], inPane = true, mod = true } = {}) {
+    if (host === 'claude' && mod) mark(conversation);
     return update(value => {
       const shell = value.nextPid++;
       let parent = shell;
@@ -204,7 +214,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   const settings = (session, { waitMs = 250, ...options } = {}) => ({
     env: { ...env, ...options.env }, home, selfPid: session.serverPid, waitMs, pollMs: options.pollMs ?? 20, questionTimeout: options.questionTimeout ?? 5000,
-    testLaunchArgs: options.testLaunchArgs ?? {},
+    readWaitMs: options.readWaitMs ?? 200, presenceGraceMs: options.presenceGraceMs ?? 100, testLaunchArgs: options.testLaunchArgs ?? {},
   });
 
   function connect(session, options = {}) {
@@ -228,6 +238,56 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
 
   const launched = () => read().blocks.filter(block => block.command);
+
+  // the text files, as the servers keep them.
+  const messages = () => {
+    const folder = join(stateRoot, 'messages');
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(join(folder, name), 'utf8')));
+  };
+  const inbox = conversation => {
+    const folder = join(stateRoot, 'inbox', conversation);
+    return existsSync(folder) ? readdirSync(folder).sort() : [];
+  };
+
+  // stands in for the mods: takes each notice of these conversations, and returns what it took.
+  function takeNotices(...conversations) {
+    const taken = [];
+    const timer = setInterval(() => {
+      for (const conversation of conversations) {
+        for (const name of inbox(conversation).filter(entry => entry.endsWith('.json'))) {
+          const file = join(stateRoot, 'inbox', conversation, name);
+          try {
+            taken.push({ conversation, ...JSON.parse(readFileSync(file, 'utf8')) });
+            rmSync(file);
+          } catch { /* withdrawn meanwhile */ }
+        }
+      }
+    }, 10);
+    t.after(() => clearInterval(timer));
+    return taken;
+  }
+
+  // the program of a session ends: its pane and processes are gone.
+  function close(session) {
+    update(value => {
+      value.blocks = value.blocks.filter(block => block.block_id !== session.blockId);
+      value.processes = value.processes.filter(entry => entry.pid !== session.hostPid);
+    });
+    rmSync(join(stateRoot, 'presence', session.conversation), { force: true });
+  }
+
+  // a Claude Code session goes on in another conversation. a /clear is reported by the mod, a resume is not.
+  function become(session, conversation, { isCleared = false, mod = true } = {}) {
+    rmSync(join(stateRoot, 'presence', session.conversation), { force: true });
+    writeFileSync(join(home, '.claude', 'sessions', `${session.hostPid}.json`), JSON.stringify({ sessionId: conversation, cwd: session.cwd ?? repo }));
+    if (mod) mark(conversation);
+    if (isCleared) {
+      mkdirSync(join(stateRoot, 'moves'), { recursive: true });
+      writeFileSync(join(stateRoot, 'moves', `${conversation}.json`), JSON.stringify({ from: session.conversation, to: conversation }));
+    }
+    return { ...session, conversation };
+  }
 
   async function until(condition, what = 'the condition') {
     for (let attempt = 0; attempt < 2000; attempt++) {
@@ -257,8 +317,8 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
 
   return {
-    root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, addSession, sessionIn, codexMeta, connect,
-    spawnServer, launched, until, launchIdOf, startAndAccept, script, realGit,
+    root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, mark, addSession, sessionIn, codexMeta, connect,
+    spawnServer, messages, inbox, takeNotices, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
     branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
     records: async () => {
       const folder = join(stateRoot, 'records');

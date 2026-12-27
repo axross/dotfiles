@@ -1,0 +1,116 @@
+// message texts, kept apart from the launch records: one file each, changed under one lock per message.
+import { randomBytes } from 'node:crypto';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
+import { atomicWrite, digest } from './store.mjs';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const TEXT_TTL_MS = 7 * DAY_MS;
+// what is left of a message without its text: who it was for, so that the answer can say what became of it.
+const TOMBSTONE_MS = 30 * DAY_MS;
+const PRESENCE_KEPT_MS = DAY_MS;
+const HOUR_MS = 60 * 60 * 1000;
+export const HOURLY_LIMIT = 20;
+
+export const newMessageId = () => `msg-${randomBytes(8).toString('hex')}`;
+export const isExpired = createdAt => Date.now() - createdAt >= TEXT_TTL_MS;
+const party = ({ host, conversation }) => `${host}:${conversation}`;
+export const pairOf = (a, b) => digest(...[party(a), party(b)].sort()).slice(0, 32);
+
+const withoutText = (message, gone) => {
+  const { text, ...rest } = message;
+  return { ...rest, gone };
+};
+
+const olderThan = async (file, age) => {
+  try { return Date.now() - (await stat(file)).mtimeMs >= age; }
+  catch { return false; }
+};
+
+const names = async folder => {
+  try { return await readdir(folder); }
+  catch { return []; }
+};
+
+export function createMessages({ store }) {
+  const folder = join(store.root, 'messages');
+  const fileOf = id => join(folder, `${id}.json`);
+
+  // the message as its file holds it, or null for none and for a file that cannot be read.
+  async function stored(id) {
+    if (!MESSAGE_ID.test(id)) return null;
+    let message;
+    try { message = JSON.parse(await readFile(fileOf(id), 'utf8')); }
+    catch { return null; }
+    return message?.version === 1 && message.message_id === id && message.from && message.to ? message : null;
+  }
+
+  // a text past its age reads as expired, whether or not it was removed yet.
+  async function read(id) {
+    const message = await stored(id);
+    return message && !message.gone && isExpired(message.created_at) ? withoutText(message, 'expired') : message;
+  }
+
+  const write = message => atomicWrite(fileOf(message.message_id), message);
+
+  async function list() {
+    const ids = (await names(folder)).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5));
+    return (await Promise.all(ids.map(read))).filter(Boolean);
+  }
+
+  // reading and withdrawing take this lock, so exactly one of them wins.
+  const locked = (id, action) => store.withLock(`message:${id}`, async () => action(await read(id)));
+
+  // takes the text back unless it was read. true when the recipient can never read it.
+  const withdraw = id => locked(id, async message => {
+    if (!message || message.read_at) return !message;
+    if (!message.gone) await write(withoutText(message, 'withdrawn'));
+    return true;
+  });
+
+  // the notices sent between two sessions within the last hour.
+  const recentSends = async pair => (await list())
+    .filter(message => pairOf(message.from, message.to) === pair)
+    .flatMap(message => message.sends)
+    .filter(at => Date.now() - at < HOUR_MS).length;
+
+  // removes what passed its age: texts, then what is left of them, and the mod's leftovers.
+  async function sweep() {
+    for (const name of await names(folder)) {
+      const id = name.replace(/\.json$/, '');
+      const file = join(folder, name);
+      if (!MESSAGE_ID.test(id)) {
+        if (await olderThan(file, TEXT_TTL_MS)) await rm(file, { force: true });
+        continue;
+      }
+      const message = await stored(id);
+      if (!message) {
+        if (await olderThan(file, TEXT_TTL_MS)) await rm(file, { force: true });
+      } else if (Date.now() - message.created_at >= TOMBSTONE_MS) await rm(file, { force: true });
+      else if (message.text !== undefined && isExpired(message.created_at)) {
+        await locked(id, current => current && write(current));
+      }
+    }
+    for (const conversation of await names(join(store.root, INBOX))) {
+      const inbox = join(store.root, INBOX, conversation);
+      for (const name of await names(inbox)) {
+        if (await olderThan(join(inbox, name), TEXT_TTL_MS)) await rm(join(inbox, name), { force: true });
+      }
+    }
+    for (const name of await names(join(store.root, PRESENCE))) {
+      const file = join(store.root, PRESENCE, name);
+      if (await olderThan(file, PRESENCE_KEPT_MS)) await rm(file, { force: true });
+    }
+    // a report's summary is text too. the outcome stays.
+    for (const record of await store.list()) {
+      if (record.summary === undefined || !isExpired(record.reported_at)) continue;
+      await store.update(record.launch_id, current => {
+        delete current.summary;
+        current.summary_expired = true;
+      });
+    }
+  }
+
+  return { read, write, list, locked, withdraw, recentSends, sweep };
+}

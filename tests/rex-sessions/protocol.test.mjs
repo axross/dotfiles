@@ -64,13 +64,29 @@ test('a mixed, incomplete or unexpected form is refused', () => {
   assert.notEqual(check(tool('accept_assignment'), { launch_id: 'launch-1' }), null);
 });
 
+test('each message form holds its own fields alone', () => {
+  const send = message => check(tool('send_message'), { message });
+  for (const message of [
+    { type: 'note', to: 'parent', text: 'a' }, { type: 'note', to: 'launch-0123456789abcdef', text: 'a' },
+    { type: 'note', to: 'peer-0123456789ab', text: 'a' }, { type: 'report', outcome: 'abandoned', text: 'a' },
+    { type: 'resend', message_id: 'msg-0123456789abcdef' },
+  ]) assert.equal(send(message), null, JSON.stringify(message));
+  for (const message of [
+    { type: 'note', to: 'parent', text: 'a', outcome: 'done' }, { type: 'note', text: 'a' }, { type: 'note', to: 'someone', text: 'a' },
+    { type: 'report', outcome: 'done', text: 'a', to: 'parent' }, { type: 'report', outcome: 'fine', text: 'a' },
+    { type: 'report', outcome: 'done', text: '' }, { type: 'resend', message_id: 'msg-0123456789abcdef', text: 'a' },
+    { type: 'resend', message_id: '../x' }, { type: 'question', text: 'a' },
+  ]) assert.notEqual(send(message), null, JSON.stringify(message));
+});
+
 test('the tool definitions stay small, with a plain object at the top', () => {
-  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 4600);
+  // release_session takes the rest of the 8 KB that all six may use.
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 6656);
   for (const { inputSchema } of TOOLS) {
     assert.equal(inputSchema.type, 'object');
     assert.ok(!inputSchema.oneOf && !inputSchema.anyOf && !inputSchema.allOf);
   }
-  assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions']);
+  assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions', 'send_message', 'read_message']);
 });
 
 test('the protocol answers both hosts\' openings', async t => {
@@ -90,7 +106,7 @@ test('the protocol answers both hosts\' openings', async t => {
     assert.ok(result.capabilities.tools);
   }
   assert.deepEqual((await ask({ method: 'ping' })).result, {});
-  assert.equal((await ask({ method: 'tools/list' })).result.tools.length, 3);
+  assert.equal((await ask({ method: 'tools/list' })).result.tools.length, 5);
   assert.equal((await ask('not json')).error.code, -32700);
 });
 
@@ -111,7 +127,7 @@ test('the entry serves over standard input, and takes only its two registration 
   const run = (args, input = '') => spawnSync(process.execPath, [entry, ...args], { input, env: world.env, encoding: 'utf8' });
   const served = run(['--state-dir', join(world.root, 'state')], `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
   assert.equal(served.status, 0, served.stderr);
-  assert.equal(JSON.parse(served.stdout).result.tools.length, 3);
+  assert.equal(JSON.parse(served.stdout).result.tools.length, 5);
   const relaxing = join(world.root, 'args.json');
   writeFileSync(relaxing, JSON.stringify({ claude: ['--dangerously-skip-permissions'] }));
   for (const args of [['--state-dir', 'relative'], ['--unknown'], ['--test-launch-args', relaxing], ['--test-launch-args', join(world.root, 'absent')]]) {

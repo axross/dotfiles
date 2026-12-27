@@ -1,5 +1,6 @@
 // binds the session that a launch opened to its record, once, and hands it the assignment.
 import { Refusal } from './errors.mjs';
+import { isCaller } from './identity.mjs';
 import { sleep } from './store.mjs';
 
 const CREATING_CHECKS = 100;
@@ -30,7 +31,6 @@ function assignment(record) {
 }
 
 export async function acceptAssignment({ store, caller }, { launch_id: id }) {
-  const isSame = child => child.host === caller.host && child.conversation === caller.conversation;
   let record = await store.read(id);
   if (!record) throw new Refusal('there is no launch with that id');
   // the launching server may still be writing down the pane it just opened.
@@ -40,7 +40,7 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
   }
   record = await store.update(id, current => {
     if (current.child) {
-      if (!isSame(current.child)) throw new Refusal('this assignment is bound to another conversation');
+      if (!isCaller(current.child, caller)) throw new Refusal('this assignment is bound to another conversation');
       return false;
     }
     if (current.stage !== 'launched') throw new Refusal(`this launch cannot be accepted now (${current.stage})`);

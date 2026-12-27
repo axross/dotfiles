@@ -42,10 +42,11 @@ export function createStore({ root, platform = process.platform, env = process.e
   const records = join(root, 'records');
   const locks = join(root, 'locks');
   const emptyHooks = join(root, 'empty-hooks');
+  const messaging = ['messages', 'presence', 'inbox', 'moves'].map(name => join(root, name));
   let ownStart;
 
   async function init() {
-    for (const directory of [root, records, locks, emptyHooks]) {
+    for (const directory of [root, records, locks, emptyHooks, ...messaging]) {
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const info = await lstat(directory);
       if (!info.isDirectory()) throw new Refusal('the state directory is not a plain directory');

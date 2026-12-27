@@ -1,5 +1,5 @@
 // a stand-in for the rex command line over a world kept in one JSON file.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { lockWorld } from './world-lock.mjs';
 
@@ -39,7 +39,13 @@ function createPane(sessionId, windowId, directory, label, argv, environment) {
     command: argv, env: environment, cwd: directory,
   });
   world.processes.push({ pid, ppid: 1, name: host });
-  if (host === 'claude') writeFileSync(join(world.home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ sessionId: conversation, cwd: directory }));
+  if (host === 'claude') {
+    writeFileSync(join(world.home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ sessionId: conversation, cwd: directory }));
+    // the opened session's mod marks itself at its start.
+    const presence = join(world.home, '.local', 'state', 'rex-sessions', 'presence');
+    mkdirSync(presence, { recursive: true });
+    writeFileSync(join(presence, conversation), '');
+  }
   if (world.behaviour.change) writeFileSync(join(directory, 'changed.txt'), 'work');
   return id;
 }

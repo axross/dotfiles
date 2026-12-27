@@ -207,6 +207,7 @@ test('only the pane that the launch opened can accept, once, and the same conver
   const cleared = world.sessionIn(pane.block_id);
   const { writeFileSync } = await import('node:fs');
   writeFileSync(join(world.home, '.claude', 'sessions', `${cleared.hostPid}.json`), JSON.stringify({ sessionId: cleared.conversation, cwd: cleared.cwd }));
+  world.mark(cleared.conversation);
   assert.match((await world.connect(cleared).call('accept_assignment', { launch_id: launchId })).reason, /another conversation/);
   assert.match((await child.call('accept_assignment', { launch_id: 'launch-0000000000000000' })).reason, /no launch/);
 });

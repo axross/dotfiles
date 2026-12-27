@@ -1,5 +1,6 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
 import { Refusal, redact } from './errors.mjs';
+import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
 import { checkScreen, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -34,7 +35,7 @@ export function checkTestArguments(value) {
 }
 
 const labelOf = ({ name, issue }) => issue ? `${/^#?\d+$/.test(issue) ? `#${issue.replace('#', '')}` : issue} ${name}` : name;
-const isMine = (record, caller) => record.parent.host === caller.host && record.parent.conversation === caller.conversation;
+const isMine = (record, caller) => isCaller(record.parent, caller);
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
   : value;
@@ -119,7 +120,7 @@ export function createLauncher(context) {
   async function findOrCreate(request) {
     const { action, request_key: key, ...rest } = request;
     const hash = digest(canonical(rest));
-    return store.withLock(`key:${caller.host}:${caller.conversation}:${key}`, async () => {
+    return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
       const { records, unreadable } = await store.scan();
       const existing = records.find(record => isMine(record, caller) && record.request_key === key);
       if (!existing) assertNoUnreadable(unreadable);

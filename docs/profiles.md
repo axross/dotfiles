@@ -63,12 +63,12 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive 114 files:
+All three machines receive 128 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
-- `~/.agents/bin/rex-sessions.mjs` and the eighteen modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment and list sessions. No host configuration loads it yet.
+- `~/.agents/bin/rex-sessions.mjs` and the twenty-three modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions and carry messages between them. No host configuration loads it yet.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
@@ -86,6 +86,7 @@ All three machines receive 114 files:
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
 - `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses, and the settings load the mod below.
 - `~/.claude/mods/tui-panes/`, the sixty-nine files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
+- `~/.claude/mods/rex-sessions/`, the nine files of the mod that carries the `rex-sessions` server to Claude Code and hands a session its message notices, tests included. Its `dot_claude-plugin` and `dot_mcp.json` sources deploy as `.claude-plugin` and `.mcp.json`, and `hooks/contract.mjs` renders from the server's module of that name. No setting loads it yet.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source
@@ -103,7 +104,7 @@ emulators between agent sessions:
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 123 common and macOS files
+With these three files, each Mac has 137 common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
@@ -124,7 +125,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the 114 common payloads, making 117 common
+PowerShell 5.1), to the 128 common payloads, making 131 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -167,7 +168,7 @@ directories, and every other entry in them stays with the skills CLI. Before the
 first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-With the telemetry files and the command's two files, `axmb` has 143 managed files and one managed link, and `axpc` has 131 managed files, while `pbmb` stays at 123. The credential file beside the configuration,
+With the telemetry files and the command's two files, `axmb` has 157 managed files and one managed link, and `axpc` has 145 managed files, while `pbmb` stays at 137. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
