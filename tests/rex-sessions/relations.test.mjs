@@ -211,3 +211,24 @@ test('an accepted independent session and its starter are unrelated sessions to 
   }
   assert.equal(world.messages().length, 2);
 });
+
+test('a message of an unrelated session that expired unread is counted until what is left of it goes', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const recipient = world.connect(caller);
+  const sender = world.connect(world.addSession({ conversation: OTHER }), { answer: () => YES });
+  world.takeNotices(caller.conversation);
+  const { others } = await sender.call('list_sessions', { include_others: true });
+  assert.equal((await sender.call('send_message', note(others[0].to, 'Hello.'))).status, 'pending');
+  const [{ message_id: id }] = world.messages();
+
+  const listedAfter = async days => {
+    const file = join(world.stateRoot, 'messages', `${id}.json`);
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), created_at: Date.now() - days * DAY_MS }));
+    const { unread_from_others: unread, expired_from_others: expired } = await recipient.call('list_sessions', {});
+    return [unread, expired];
+  };
+  assert.deepEqual(await listedAfter(1), [1, undefined]);
+  assert.deepEqual(await listedAfter(8), [undefined, 1]);
+  assert.deepEqual(await listedAfter(31), [undefined, undefined]);
+});

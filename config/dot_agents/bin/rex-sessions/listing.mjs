@@ -62,12 +62,12 @@ export async function listSessions(context, { include_others: includeOthers = fa
   })));
 
   // messages from sessions that are neither: they have no line of their own.
-  const unreadFromOthers = messages.filter(message => !message.launch_id && !message.read_at && !message.gone && isCaller(message.to, caller)).length;
+  const fromOthers = mailOf(messages, caller, undefined);
 
   let others;
   if (includeOthers) {
     others = (await otherSessions(context, records, relatedPanes(caller, records)))
       .map(({ name, host, folder, reference }) => ({ to: reference, name, host, folder }));
   }
-  return { parent, children, unread_from_others: unreadFromOthers || undefined, others };
+  return { parent, children, unread_from_others: fromOthers.unread || undefined, expired_from_others: fromOthers.expired, others };
 }
