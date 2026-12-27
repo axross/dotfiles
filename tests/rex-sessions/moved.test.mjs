@@ -73,3 +73,43 @@ test('a moved parent is still open to its child', { skip }, async t => {
   world.exit(caller.blockId);
   assert.equal((await child.call('list_sessions', {})).parent.open, false);
 });
+
+const inNewSession = newRequest({ agent: named('claude'), placement: 'new_session' });
+const sessionsOf = world => world.read().sessions.map(session => session.label);
+const kills = world => world.read().log.filter(args => args[0] === 'kill');
+
+test('a failed launch ends the empty session that it created', { skip }, async t => {
+  for (const [name, behaviour] of [['an error', { screen: LIMIT }], ['the pane goes with its program', { run: 'exit' }]]) {
+    await t.test(name, async tt => {
+      const world = await createWorld(tt);
+      world.update(state => { state.behaviour = behaviour; });
+      const answer = await world.connect(world.addSession(), { waitMs: 20_000 }).call('start_session', inNewSession);
+      assert.equal(answer.status, 'failed', JSON.stringify(answer));
+      assert.deepEqual(sessionsOf(world), ['Main']);
+      assert.equal(kills(world).length, 1);
+    });
+  }
+});
+
+test('a session that holds anything, or that the launch did not create, is never ended', { skip }, async t => {
+  await t.test('a pane of the human in the created session', async tt => {
+    const world = await createWorld(tt);
+    const parent = world.connect(world.addSession());
+    await parent.call('start_session', inNewSession);
+    world.update(state => {
+      const [pane] = state.blocks.filter(block => block.command);
+      pane.screen = LIMIT;
+      state.blocks.push({ block_id: 'block-human', session_id: pane.session_id, window_id: pane.window_id, label: 'mine' });
+    });
+    assert.equal((await parent.call('start_session', again)).status, 'failed');
+    assert.equal(sessionsOf(world).length, 2);
+    assert.equal(kills(world).length, 0);
+  });
+  await t.test('a session that the pane was moved to', async tt => {
+    const { world, parent, blockId } = await waiting(tt);
+    world.update(state => { state.blocks.find(block => block.block_id === blockId).screen = LIMIT; });
+    assert.equal((await parent.call('start_session', again)).status, 'failed');
+    assert.deepEqual(sessionsOf(world), ['Main', 'Elsewhere']);
+    assert.equal(kills(world).length, 0);
+  });
+});

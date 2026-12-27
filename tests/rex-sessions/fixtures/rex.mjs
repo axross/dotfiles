@@ -80,7 +80,19 @@ if (command === 'window rename') {
   world.windows.find(entry => entry.window_id === args[4]).label = args[5];
   end(0);
 }
+if (args[0] === 'kill') {
+  const id = args[1];
+  if (!world.sessions.some(entry => entry.session_id === id)) end(1);
+  world.sessions = world.sessions.filter(entry => entry.session_id !== id);
+  world.windows = world.windows.filter(entry => entry.session_id !== id);
+  world.blocks = world.blocks.filter(entry => entry.session_id !== id);
+  end(0);
+}
 if (command === 'block ls') {
+  if (args.includes('-q') && args.includes('-s')) {
+    if (!world.sessions.some(entry => entry.session_id === session)) end(1);
+    end(0, world.blocks.filter(entry => entry.session_id === session).map(entry => `${entry.block_id}\n`).join(''));
+  }
   if (args.includes('-A')) end(0, `${world.blocks.map(entry => entry.block_id).join('\n')}\n`);
   end(0, { blocks: world.blocks.filter(entry => entry.session_id === session).map(entry => ({
     block_id: entry.block_id, window_id: entry.window_id, label: entry.label, creator_name: entry.creator ?? 'com.superlogical.terminal',

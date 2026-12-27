@@ -52,6 +52,14 @@ export function createRex({ executable, env, cwd, timeout = 20_000 }) {
     throw new Refusal('the pane is listed, but the session that holds it is not found');
   }
 
+  // ends a session that holds no block: rex keeps one after its last pane closed. only for a session that the
+  // caller's own launch created. it is left when rex does not say that it is empty.
+  async function endEmptySession(session) {
+    const listed = await call(['block', 'ls', '-s', session, '-q', '--short=false']);
+    if (listed.code !== 0 || listed.stdout.trim()) return false;
+    return (await call(['kill', session])).code === 0;
+  }
+
   async function terminalPanes() {
     const result = [];
     for (const { session_id: sessionId, label: sessionLabel } of await sessions()) {
@@ -84,7 +92,7 @@ export function createRex({ executable, env, cwd, timeout = 20_000 }) {
   const closeBlock = (session, window, block) => text(['block', 'close', '-s', session, '-w', window, block]);
 
   return {
-    sessions, blocks, windows, processOf, titleOf, blockIds, locate, terminalPanes, capture,
+    sessions, blocks, windows, processOf, titleOf, blockIds, locate, endEmptySession, terminalPanes, capture,
     openTab, openSession, renameWindow, renameBlock, closeBlock,
   };
 }

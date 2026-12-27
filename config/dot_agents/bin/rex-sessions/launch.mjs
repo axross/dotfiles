@@ -281,6 +281,8 @@ export function createLauncher(context) {
     const ids = createdIds(result, placement);
     if (!ids) return paneUnknown(record);
     const pane = { ...ids, session_name: placement === 'new_session' ? label : caller.pane.sessionLabel, name: label, child_pid: null };
+    // the session is the launch's own to end, also after the pane was moved out of it.
+    if (placement === 'new_session') pane.created_session = ids.session;
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       const found = await rex.processOf(ids.session, ids.block);
@@ -417,6 +419,7 @@ export function createLauncher(context) {
 
   async function cleanUp(record) {
     const isClosed = await closePane(record);
+    if (isClosed && record.pane?.created_session) await rex.endEmptySession(record.pane.created_session);
     const kept = [];
     if (!isClosed) kept.push('the pane, which could not be proven closed');
     let isRemoved = false;
