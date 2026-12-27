@@ -83,6 +83,21 @@ test('a required filter and a configured program that cannot be switched off ref
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'failed');
 });
 
+test('a filter that is required by a setting without a value refuses the repository', { skip }, async t => {
+  const world = await createWorld(t);
+  writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
+  world.git(world.repo, 'add', '.gitattributes');
+  world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
+  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+  // git reads a name without `=` as true.
+  writeFileSync(join(world.repo, '.git', 'config'), `${readFileSync(join(world.repo, '.git', 'config'), 'utf8')}[filter "needed"]\n\trequired\n`);
+  assert.equal(world.git(world.repo, 'config', '--type=bool', 'filter.needed.required'), 'true');
+  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
+  assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.match(answer.reason, /needs the needed filter/);
+  assert.equal(world.launched().length, 0);
+});
+
 test('programs in the project folder are never run, however PATH names them', { skip }, async t => {
   const world = await createWorld(t);
   const inside = join(world.repo, 'bin');

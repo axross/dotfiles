@@ -49,7 +49,8 @@ export function createGit({ executable, env, emptyHooks }) {
     for (let index = 0; index + 1 < fields.length; index += 2) {
       const newline = fields[index + 1].indexOf('\n');
       const key = newline < 0 ? fields[index + 1] : fields[index + 1].slice(0, newline);
-      entries.push({ scope: fields[index], key, value: newline < 0 ? '' : fields[index + 1].slice(newline + 1) });
+      // null for a name without `=`, which git reads as true.
+      entries.push({ scope: fields[index], key, value: newline < 0 ? null : fields[index + 1].slice(newline + 1) });
     }
     return entries.filter(entry => entry.scope !== 'command');
   }
@@ -71,7 +72,7 @@ export function createGit({ executable, env, emptyHooks }) {
         const [, name, variable] = filter;
         overrides.push([`filter.${name}.${variable}`, variable === 'required' ? 'false' : '']);
         if (variable === 'required') {
-          if (['', 'false', 'no', 'off', '0'].includes(value.toLowerCase())) required.delete(name);
+          if (value !== null && ['', 'false', 'no', 'off', '0'].includes(value.toLowerCase())) required.delete(name);
           else required.add(name);
         }
       }
