@@ -9,6 +9,8 @@ import { isAbsolutePath, isWithin, pathFor, realPath, samePath } from './platfor
 const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|\/\.|\.lock(\/|$)|\/$|\.$))[A-Za-z0-9._/+-]{1,200}$/;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 const HEX_ATTEMPTS = 32;
+// a path that leads into a folder of this name leads into a git directory, this repository's or another's.
+const GIT_FOLDER = /[\\/]\.git([\\/]|$)/i;
 
 export async function exists(file) {
   try { await stat(file); return true; }
@@ -16,6 +18,28 @@ export async function exists(file) {
     if (error.code === 'ENOENT') return false;
     throw error;
   }
+}
+
+// the checkouts behind a linked worktree, from the git directory that its `.git` file names: the main checkout,
+// and the superproject when the repository is a submodule's. read from files alone, as no git is chosen yet.
+async function checkoutsBehind(gitDirectory, platform) {
+  const path = pathFor(platform);
+  const common = gitDirectory.match(/^(.+)[\\/]worktrees[\\/][^\\/]+$/)?.[1];
+  if (!common) return [];
+  const found = [];
+  if (path.basename(common) === '.git') found.push(path.dirname(common));
+  else {
+    for (const file of ['config.worktree', 'config']) {
+      const content = await readFile(path.join(common, file), 'utf8').catch(() => '');
+      const value = content.match(/^\s*worktree\s*=\s*"?(.*?)"?\s*$/m)?.[1];
+      if (!value) continue;
+      found.push(path.resolve(common, value));
+      break;
+    }
+  }
+  const superproject = common.match(/^(.+?)[\\/]\.git[\\/]modules[\\/]/)?.[1];
+  if (superproject) found.push(superproject);
+  return found;
 }
 
 // the folders of the project that `directory` lies in, and the directory itself: the first repository upwards,
@@ -34,9 +58,11 @@ export async function projectFolders(directory, home, platform = process.platfor
     if (await exists(marker) && (!isOutside || isWithin(realHome, current, platform))) {
       found.push(current);
       const content = await readFile(marker, 'utf8').catch(() => '');
-      // a linked worktree names its main checkout in the file that marks it.
-      const main = content.match(/^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/)?.[1];
-      if (main && isAbsolutePath(main, platform)) found.push(await realPath(main, platform));
+      // a linked worktree names its git directory in the file that marks it.
+      const linked = content.match(/^gitdir: (.+?)\s*$/m)?.[1];
+      if (linked) {
+        for (const checkout of await checkoutsBehind(path.resolve(current, linked), platform)) found.push(await realPath(checkout, platform));
+      }
       isOutside = !/^gitdir: .*\.git[\\/]modules[\\/]/.test(content);
     }
     if (path.dirname(current) === current) break;
@@ -68,14 +94,63 @@ export async function checkBranchName(repository, name, label = 'branch') {
 
 const hasRef = async (repository, ref) => (await repository.attempt(['show-ref', '--verify', '--quiet', ref])).code === 0;
 
-// the repository of `directory`, opened at its main checkout.
+// the git directory of the work tree that `at` stands in and the one that all its work trees share, or null
+// outside a repository.
+async function gitDirectories(at, platform) {
+  const result = await at.attempt(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
+  if (result.code !== 0) return null;
+  const [own, common] = result.stdout.split(/\r?\n/);
+  return { own: await realPath(own, platform), common: await realPath(common, platform) };
+}
+
+// the top of the work tree that `at` stands in, or null inside a git directory.
+async function topOf(at) {
+  const result = await at.attempt(['rev-parse', '--show-toplevel']);
+  return result.code === 0 ? result.stdout.replace(/\r?\n$/, '') : null;
+}
+
+// the main checkout that the shared git directory names, or null. a submodule's says it in `core.worktree`, an
+// ordinary one lies in the checkout, and one that `--separate-git-dir` put elsewhere names none.
+async function namedCheckout(at, common, platform) {
+  const path = pathFor(platform);
+  for (const file of ['config.worktree', 'config']) {
+    const result = await at.attempt(['config', '--file', path.join(common, file), '--get', 'core.worktree']);
+    if (result.code === 0) return path.resolve(common, result.stdout.replace(/\r?\n$/, ''));
+  }
+  return path.basename(common) === '.git' ? path.dirname(common) : null;
+}
+
+// `candidate` opened as the main work tree of the repository that shares `common`, or null when git, asked from
+// inside it, does not say that it is one.
+async function provenCheckout(git, candidate, common, platform) {
+  try {
+    const root = await realPath(candidate, platform);
+    const repository = await git.open(root);
+    const directories = await gitDirectories(repository, platform);
+    const top = directories && await topOf(repository);
+    const isMain = top && samePath(directories.own, common, platform) && samePath(directories.common, common, platform)
+      && samePath(await realPath(top, platform), root, platform);
+    return isMain ? { ...repository, main: root, common } : null;
+  } catch (error) {
+    if (error instanceof Refusal) return null;
+    throw error;
+  }
+}
+
+// the repository of `directory`, opened at its main checkout. git's own list of work trees names the git
+// directory of a submodule or of `--separate-git-dir` there, so the checkout is found and then proven.
 export async function openRepository(git, directory, platform = process.platform) {
   const at = await git.open(directory);
-  if ((await at.attempt(['rev-parse', '--git-dir'])).code !== 0) throw new Refusal('the repository folder is not in a git repository');
-  const [main] = await worktrees(at);
-  if (!main || main.bare) throw new Refusal('a bare repository is not supported');
-  const root = await realPath(main.path, platform);
-  return { ...await git.open(root), main: root };
+  const directories = await gitDirectories(at, platform);
+  if (!directories) throw new Refusal('the repository folder is not in a git repository');
+  const [first] = await worktrees(at);
+  if (!first || first.bare) throw new Refusal('a bare repository is not supported');
+  const { own, common } = directories;
+  const top = samePath(own, common, platform) ? await topOf(at) : null;
+  const candidate = top ?? await namedCheckout(at, common, platform);
+  const repository = candidate && await provenCheckout(git, candidate, common, platform);
+  if (!repository) throw new Refusal('the main checkout of this repository cannot be proven, so no worktree is made there; name the main checkout as the repository');
+  return repository;
 }
 
 // what must hold before a worktree is recorded.
@@ -115,7 +190,7 @@ export async function planWorktree(spec, { repository, host, codexHome, stateRoo
   const real = await realPath(target, platform);
   const state = await realPath(stateRoot, platform);
   if (isWithin(real, state, platform) || isWithin(state, real, platform)) throw new Refusal('a worktree cannot hold, or lie in, the directory of the launch records');
-  if (isWithin(path.join(repository.main, '.git'), real, platform)) throw new Refusal('a worktree cannot lie inside the .git folder');
+  if (isWithin(repository.common, real, platform) || GIT_FOLDER.test(real)) throw new Refusal('a worktree cannot lie inside a git directory');
   const brief = `${target}.brief.md`;
   if (await exists(target)) throw new Refusal(`the worktree folder ${target} already exists`);
   if (await exists(brief)) throw new Refusal(`${brief} already exists`);
