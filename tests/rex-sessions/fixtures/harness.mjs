@@ -15,7 +15,8 @@ import { endProgram } from './world-exit.mjs';
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(fixtures, '..', '..', '..');
-const realGit = execFileSync('/bin/sh', ['-c', 'command -v git']).toString().trim();
+// only the stand-ins need it, and native Windows, which skips their tests, has no shell to ask.
+const realGit = process.platform === 'win32' ? '' : execFileSync('/bin/sh', ['-c', 'command -v git']).toString().trim();
 
 export const skip = process.platform === 'win32' && 'the stand-in programs are POSIX scripts';
 export const YES = { action: 'accept', content: { choice: 'yes' } };
