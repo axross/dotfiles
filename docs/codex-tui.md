@@ -1,7 +1,7 @@
 ---
 type: "Specification"
 title: "Codex uses its fullscreen TUI on every machine"
-description: "Which TUI Codex starts on each machine, why the configuration manages neither TUI key, how /tui and an apply interact, the dated observations behind the choice, and the history of the earlier inline setting."
+description: "Which TUI Codex starts on each machine, why the configuration manages neither TUI key, how /tui and an apply interact, the managed terminal title and what reads it, the dated observations behind the choices, and the history of the earlier inline setting."
 ---
 
 # Codex uses its fullscreen TUI on every machine
@@ -36,6 +36,20 @@ machine's `/tui` choice is its own. The template writes keys in sorted order, so
 key that Codex writes at another position can show in `chezmoi diff` as an
 order-only difference until the next apply (seen on `axmb` on 2026-12-21 for
 another Codex key).
+
+## Terminal title
+
+The managed `config.toml` sets `tui.terminal_title` to `activity`,
+`thread-name`, `project-name` and `thread-id`, in that order, on all three
+machines. The maintainer approved it on 2026-12-27 so that a Codex session can
+find its own Rex pane: the last part of the title is the conversation id, which
+the [Rex guide](../config/dot_agents/docs/rex.md.tmpl) compares with
+`CODEX_THREAD_ID` ([why](./contributing/ai-agents/child-sessions.md#codex-shared-server-decisions-of-2026-12-27)).
+
+A title chosen with `/title` is replaced at the next apply. A Codex screen that
+was opened before an apply shows no id until it is closed and its conversation
+opened again with `codex resume <id>`. With codex-cli 0.180.0 on macOS, the
+title showed the id cut to 29 characters and `...`.
 
 ## Sidebar
 

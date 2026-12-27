@@ -109,6 +109,7 @@
   {{- if and (hasKey $tui .) (eq (get $tui .) true) }}{{ $_ := unset $tui . }}{{ end -}}
 {{- end -}}
 {{- $_ := set $tui "status_line" (list "model-with-reasoning" "current-dir" "thread-name" "weekly-limit") -}}
+{{- $_ := set $tui "terminal_title" (list "activity" "thread-name" "project-name" "thread-id") -}}
 {{- $_ := set $config "tui" $tui -}}
 {{- $plugins := get $config "plugins" | default dict -}}
 {{- range list

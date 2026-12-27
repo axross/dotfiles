@@ -265,6 +265,7 @@ The modifier manages these common preferences:
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
 | agent-device address | `shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL = "http://127.0.0.1:4701/v1/agent-device"`, only on Macs, which sends agent-device to [Simlock](./installation/simlock.md). Other keys of the table and of `set` stay local. Claude Code gets the same value from `env` in `~/.claude/settings.json`. It is not set in the zsh files, so the owner's terminal keeps driving local devices. |
 | Status line | `model-with-reasoning`, `current-dir`, `thread-name`, `weekly-limit`, in that order. |
+| Terminal title | `activity`, `thread-name`, `project-name`, `thread-id`, in that order ([why](./codex-tui.md#terminal-title)). |
 | Terminal UI | Codex uses its own default TUI, fullscreen ([why](./codex-tui.md)). |
 | Desktop | GitHub light and dark themes, `STEPS_COMMANDS`, `cmdAlways`, code font size 14, context usage and suggestions. |
 | Desktop worktrees | `worktree-auto-cleanup-enabled` is false, so Codex Desktop's automatic worktree cleanup is off; its archive clean-up is separate ([why](./contributing/ai-agents/child-sessions.md#worktree-location-decision-of-2026-12-22)). |

@@ -690,7 +690,7 @@ personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
-tui.theme tui.status_line_use_colors tui.status_line
+tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes
@@ -766,7 +766,7 @@ personality service_tier windows.sandbox background_terminal_max_timeout
 shell_environment_policy.set.AGENT_DEVICE_DAEMON_BASE_URL
 features.memories features.memory_tool features.js_repl features.js_repl_tools_only features.personality
 memories.generate_memories memories.use_memories
-tui.theme tui.status_line_use_colors tui.status_line
+tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes
