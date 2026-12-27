@@ -59,7 +59,8 @@ export function processName(value) {
 
 function output(file, args, env) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { env: { ...env, LC_ALL: 'C' }, timeout: PROBE_MS, maxBuffer: PROCESS_LIST_BYTES, windowsHide: true },
+    // a fixed zone and locale: `ps` prints a start time by them, and two servers compare what it prints.
+    execFile(file, args, { env: { ...env, LC_ALL: 'C', TZ: 'UTC0' }, timeout: PROBE_MS, maxBuffer: PROCESS_LIST_BYTES, windowsHide: true },
       (error, stdout) => error ? reject(error) : resolve(stdout));
   });
 }

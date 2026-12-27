@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { codexConversation, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
-import { parseCimTable, parsePsTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { parseCimTable, parsePsTable, processStartTime } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
 
@@ -160,4 +160,11 @@ test('the sandbox that Codex reports is read as it is sent', { skip }, async () 
     ...meta, sessionId: OTHER,
     'x-codex-turn-metadata': { thread_id: CALLER_CONVERSATION, thread_source: 'subagent', parent_thread_id: OTHER },
   }), /subagent/);
+});
+
+test('a process start time reads the same in every time zone and locale', { skip }, async () => {
+  const read = env => processStartTime(process.pid, process.platform, env);
+  const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));
+  assert.ok(times[0]);
+  assert.deepEqual(times, [times[0], times[0], times[0]]);
 });
