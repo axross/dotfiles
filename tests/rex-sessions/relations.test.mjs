@@ -232,3 +232,27 @@ test('a message of an unrelated session that expired unread is counted until wha
   assert.deepEqual(await listedAfter(8), [undefined, 1]);
   assert.deepEqual(await listedAfter(31), [undefined, undefined]);
 });
+
+test('a Codex caller has a new conversation after /new, which gets no relation as a child or as a parent', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession({ host: 'codex' });
+  const parent = world.connect(caller, { waitMs: 20_000 });
+  const started = await world.startAndAccept(parent, newRequest({ agent: named('codex') }));
+  assert.equal(started.answer.status, 'started', JSON.stringify(started.answer));
+  // the same pane and process, with a title and calls that name another conversation.
+  const afterNew = (session, conversation) => {
+    world.update(state => { state.blocks.find(block => block.block_id === session.blockId).title.title = `work | ${conversation}`; });
+    return world.connect({ ...session, conversation });
+  };
+
+  const child = afterNew(started.session, NEXT);
+  const asChild = await child.call('list_sessions', {});
+  assert.deepEqual([asChild.parent, asChild.children], [undefined, []]);
+  assert.equal((await child.call('send_message', report())).status, 'refused');
+  assert.match((await child.call('accept_assignment', { launch_id: started.answer.launch_id })).reason, /bound to another conversation/);
+
+  const next = afterNew(caller, OTHER);
+  assert.deepEqual((await next.call('list_sessions', {})).children, []);
+  assert.equal((await next.call('send_message', note(started.answer.launch_id))).status, 'refused');
+  assert.match((await next.call('start_session', { request: { action: 'continue', request_key: 'key-1' } })).reason, /started no launch/);
+});
