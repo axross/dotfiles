@@ -222,8 +222,8 @@ started_worktree() (
     [ -z "$brief" ] || sed -n 's/^Worktree: //p' "$brief" || exit 1
   done) 2>/dev/null || exit 0
   printf '%s\n' "$trees" | tr -d '\r' | while IFS= read -r tree; do
-    [ -n "$tree" ] && [ "$tree" -ef "$top" ] && echo started
-  done | grep -q started
+    if [ -n "$tree" ] && [ "$tree" -ef "$top" ]; then echo started; fi
+  done | grep started >/dev/null
 )
 ```
 {{ end -}}
