@@ -241,3 +241,9 @@ test('a branch that is named like a word of an error does not hide the error', {
   assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
   assert.equal(world.launched().length, 0);
 });
+
+test('a sign-in failure keeps its recovery step after the other provider was tried', { skip }, async t => {
+  const { answer } = await start(t, { claude: 'Please run /login to sign in' });
+  assert.equal(answer.agent.host, 'codex', JSON.stringify(answer));
+  assert.match(answer.attempts[0].recovery, /\/login/);
+});

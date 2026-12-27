@@ -413,7 +413,7 @@ export function createLauncher(context) {
     }
     await store.update(record.launch_id, current => {
       const { host, model, effort } = current.choice;
-      current.attempts.push({ host, model, effort, error: current.failure.category });
+      current.attempts.push({ host, model, effort, error: current.failure.category, recovery: current.failure.recovery });
       if (current.failure.retry && isRemoved) {
         Object.assign(current, { exclude: host, choice: null, place: null, pane: null, stage: 'recorded' });
       } else {
