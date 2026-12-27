@@ -119,6 +119,29 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
   });
 
+  test('a program is waited for also where its pane went while the pull request was looked up', { skip }, async t => {
+    const made = await merged(t);
+    const file = join(made.world.root, 'world.json');
+    const vanish = `const fs=require("fs");const w=JSON.parse(fs.readFileSync(process.argv[1]));w.blocks=w.blocks.filter(b=>b.block_id!=="${made.childSession.blockId}");fs.writeFileSync(process.argv[1],JSON.stringify(w))`;
+    const session = join(made.world.home, '.claude', 'sessions', `${made.childSession.hostPid}.json`);
+    behave(made, { atGh: `'${process.execPath}' -e '${vanish}' '${file}'; rm -f '${session}'` });
+    const answer = await release(made.connectParent());
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(answer.kept[0].reason, /has not ended yet/);
+    assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
+  });
+
+  test('the caller\'s choice to keep is finished also where a contradiction and the worktree\'s state both hold', { skip }, async t => {
+    const made = await launch(t, { outcome: 'merged' });
+    made.world.git(made.folder, 'checkout', '--quiet', '-b', 'other');
+    made.endChild();
+    const parent = made.connectParent();
+    const answer = await release(parent, { resources: 'keep_all' });
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.equal(readRecord(made.world).release.settled, true);
+    assert.equal(await state(parent), 'released');
+  });
+
   for (const [name, arrange] of [
     ['a program that has not ended', made => behave(made, { close: 'linger' })],
     ['a conversation that is open elsewhere', made => made.world.addSession({ conversation: CHILD, cwd: made.folder })],

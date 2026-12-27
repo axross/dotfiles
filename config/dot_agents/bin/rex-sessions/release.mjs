@@ -462,14 +462,16 @@ async function closeLaunchPane(context, record, role, look, releasee, lists) {
     if (seen.state === 'foreign' || (seen.isBusy && role === 'parent')) return { stop: 'its pane changed, so it is left as it is' };
     // asked again, because it can have started a session while this release looked and asked.
     await assertNoHoldings(context, id, releasee);
+    // a pane that went since the look had a program, which may still run.
+    const pid = seen.pid ?? look.pane.pid;
     // written before the pane goes, so that a repeat still knows what to wait for.
-    const program = seen.pid ? { pid: seen.pid, started: await context.identity.processStartTime(seen.pid) } : null;
+    const program = pid ? { pid, started: await context.identity.processStartTime(pid) } : null;
     if (program) await update(context, id, current => { current.release.running = program; });
     if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stop: 'the pane could not be proven closed, so everything is kept' };
     await update(context, id, current => { current.release.acted = true; });
     const closed = await dropPane(context, record, lists, seen.state === 'gone' ? 'it was closed already' : 'the launch opened it');
     // a program that still runs can still write, so the workspace waits for it to end.
-    if (!await hasEnded(context, seen.pid)) return { record: closed, stays: STILL_RUNS };
+    if (!await hasEnded(context, pid)) return { record: closed, stays: STILL_RUNS };
     const ended = await update(context, id, current => { delete current.release.running; });
     return { record: ended, stays: seen.moved ? MOVED : null };
   } finally {
@@ -523,7 +525,7 @@ async function releaseLaunch(context, id, action) {
     const removes = removalsOf(plan, look, approved);
     const loss = lossOf(look, removes);
     const hasQuestion = look.keepTree ? look.isLive : Boolean(plan.ask) || (!plan.isKeptByCaller && loss.length > 0) || look.isLive;
-    if (look.keepTree && plan.keepsPane) return stop(context, id, role, 'needs_human', `${plan.contradiction}, and ${look.keepTree}; everything is kept`, { lists });
+    if (look.keepTree && plan.keepsPane) return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${plan.contradiction}, and ${look.keepTree}; everything is kept`, { isDecided: plan.isKeptByCaller, lists });
     if (hasQuestion && !(approved && loss.every(entry => approved.keys.has(entry.key)))) {
       if (questions === MAX_QUESTIONS) break;
       questions++;
