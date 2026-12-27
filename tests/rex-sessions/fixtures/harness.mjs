@@ -1,7 +1,7 @@
 // a temporary machine: a home, a repository with an origin, stand-in programs and a fake rex world.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { chmod, mkdtemp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -45,6 +45,24 @@ function sharedStandIns() {
         `exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`,
       ].join('\n'));
     }
+    return folder;
+  })();
+}
+
+// a repository with its origin, made once for a whole test file and copied into each world: making one takes
+// more than a tenth of a second of processes, and copying it takes a hundredth.
+let template;
+function templateRepository(env) {
+  return template ??= (async () => {
+    const folder = await realpath(await mkdtemp(join(tmpdir(), 'rex-repository-')));
+    process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+    const run = (...args) => execFileSync(realGit, args, { env: { ...env, HOME: folder }, stdio: 'ignore' });
+    const repo = join(folder, 'repo');
+    run('init', '--quiet', '--bare', '--initial-branch=main', join(folder, 'origin.git'));
+    run('clone', '--quiet', join(folder, 'origin.git'), repo);
+    writeFileSync(join(repo, 'README.md'), 'work\n');
+    for (const args of [['add', 'README.md'], ['commit', '--quiet', '-m', 'first'], ['push', '--quiet', 'origin', 'HEAD:main'],
+      ['remote', 'set-head', 'origin', 'main']]) run('-C', repo, ...args);
     return folder;
   })();
 }
@@ -96,14 +114,11 @@ export async function createWorld(t, { quota = {} } = {}) {
   };
   const git = (directory, ...args) => execFileSync(realGit, ['-C', directory, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 
+  const made = await templateRepository(env);
   const origin = join(root, 'origin.git');
-  execFileSync(realGit, ['init', '--quiet', '--bare', '--initial-branch=main', origin], { env });
-  execFileSync(realGit, ['clone', '--quiet', origin, repo], { env, stdio: 'ignore' });
-  writeFileSync(join(repo, 'README.md'), 'work\n');
-  git(repo, 'add', 'README.md');
-  git(repo, 'commit', '--quiet', '-m', 'first');
-  git(repo, 'push', '--quiet', 'origin', 'HEAD:main');
-  git(repo, 'remote', 'set-head', 'origin', 'main');
+  for (const name of ['origin.git', 'repo']) cpSync(join(made, name), join(root, name), { recursive: true });
+  const config = join(repo, '.git', 'config');
+  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), origin));
 
   const now = Date.now();
   const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };
