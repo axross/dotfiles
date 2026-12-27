@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
-import test from 'node:test';
+import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { CALLER_CONVERSATION, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
@@ -22,209 +22,6 @@ async function trap(world, file) {
 }
 const ran = mark => existsSync(mark) ? readFileSync(mark, 'utf8') : '';
 
-test('planted hooks, git configuration programs and filters do not run', { skip }, async t => {
-  const world = await createWorld(t);
-  writeFileSync(join(world.repo, '.gitattributes'), '* filter=planted\n');
-  world.git(world.repo, 'add', '.gitattributes');
-  world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
-
-  let mark;
-  for (const hook of ['post-checkout', 'reference-transaction', 'post-index-change', 'pre-auto-gc']) {
-    mark = await trap(world, join(world.repo, '.git', 'hooks', hook));
-  }
-  const program = join(world.root, 'program');
-  await trap(world, program);
-  const hooks = join(world.root, 'hooks');
-  mkdirSync(hooks);
-  await trap(world, join(hooks, 'post-checkout'));
-  for (const [key, value] of [
-    ['core.hooksPath', hooks], ['core.fsmonitor', program], ['core.pager', program],
-    ['filter.planted.clean', program], ['filter.planted.smudge', program], ['filter.planted.process', program],
-    ['hook.planted.command', program], ['hook.planted.event', 'post-checkout'],
-    ['hook.other.command', program], ['hook.other.event', 'reference-transaction'],
-  ]) world.git(world.repo, 'config', key, value);
-  assert.equal(ran(mark), '');
-
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
-  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
-  assert.equal(ran(mark), '');
-  assert.equal(readFileSync(join(answer.worktree, 'README.md'), 'utf8'), 'work\n');
-});
-
-test('a required filter and a configured program that cannot be switched off refuse the repository', { skip }, async t => {
-  const world = await createWorld(t);
-  const program = join(world.root, 'program');
-  const mark = await trap(world, program);
-  const parent = world.connect(world.addSession());
-  for (const [key, value] of [
-    ['core.sshCommand', program], ['credential.helper', program], ['remote.origin.uploadpack', program],
-    ['url.ext::sh.insteadOf', 'https://'], ['remote.origin.pushurl', `ext::${program}`],
-  ]) {
-    world.git(world.repo, 'config', key, value);
-    const answer = await parent.call('start_session', onClaude());
-    assert.equal(answer.status, 'refused', key);
-    assert.match(answer.reason, /would run a program/);
-    world.git(world.repo, 'config', '--unset', key);
-  }
-  assert.deepEqual(await world.records(), []);
-
-  writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-  world.git(world.repo, 'add', '.gitattributes');
-  world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
-  world.git(world.repo, 'config', 'filter.needed.smudge', program);
-  world.git(world.repo, 'config', 'filter.needed.required', 'true');
-  const answer = await parent.call('start_session', onClaude());
-  assert.equal(answer.status, 'failed', JSON.stringify(answer));
-  assert.match(answer.reason, /filter/);
-  assert.equal(ran(mark), '');
-  assert.equal(world.launched().length, 0);
-  assert.deepEqual(world.branches(), ['main']);
-  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'failed');
-});
-
-test('a filter that is required by a setting without a value refuses the repository', { skip }, async t => {
-  const world = await createWorld(t);
-  writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-  world.git(world.repo, 'add', '.gitattributes');
-  world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
-  // git reads a name without `=` as true.
-  writeFileSync(join(world.repo, '.git', 'config'), `${readFileSync(join(world.repo, '.git', 'config'), 'utf8')}[filter "needed"]\n\trequired\n`);
-  assert.equal(world.git(world.repo, 'config', '--type=bool', 'filter.needed.required'), 'true');
-  const answer = await world.connect(world.addSession()).call('start_session', onClaude());
-  assert.equal(answer.status, 'failed', JSON.stringify(answer));
-  assert.match(answer.reason, /needs the needed filter/);
-  assert.equal(world.launched().length, 0);
-});
-
-test('programs in the project folder are never run, however PATH names them', { skip }, async t => {
-  const world = await createWorld(t);
-  const inside = join(world.repo, 'bin');
-  mkdirSync(inside);
-  let mark;
-  for (const name of ['rex', 'git', 'mise', 'claude', 'codex']) {
-    mark = await trap(world, join(inside, name));
-    await trap(world, join(world.repo, name));
-  }
-  const PATH = [inside, world.repo, '.', 'bin', world.env.PATH].join(delimiter);
-  const answer = await world.connect(world.addSession(), { env: { PATH } }).call('start_session', onClaude());
-  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
-  assert.equal(world.launched()[0].command[0], join(world.stubs, 'claude'));
-  assert.equal(ran(mark), '');
-});
-
-test('a worktree outside the usual folders needs the human\'s yes, also through a link', { skip }, async t => {
-  const world = await createWorld(t);
-  const outside = join(world.root, 'elsewhere');
-  mkdirSync(outside);
-  await symlink(outside, join(world.repo, 'link'));
-  const workspace = parent => ({ type: 'new_branch', branch: 'topic', worktree_parent: parent });
-
-  const declined = world.connect(world.addSession());
-  for (const [key, parent] of [['direct', outside], ['linked', join(world.repo, 'link')]]) {
-    const answer = await declined.call('start_session', onClaude({ request_key: key, workspace: workspace(parent) }));
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
-  }
-  assert.equal(declined.questions.length, 2);
-  const question = form(declined.questions[1].message);
-  assert.equal(question.title, 'Create the worktree outside the usual folders?');
-  assert.ok(question.details.startsWith(`Path: ${join(outside, 'topic')}\n`), question.details);
-  assert.ok(rowsOf(question.details) <= ROWS);
-  assert.ok(!existsSync(join(outside, 'topic')));
-  assert.deepEqual(world.branches(), ['main']);
-
-  const allowed = world.connect(world.addSession({ conversation: '22222222-2222-4222-8222-222222222222' }), { answer: () => YES });
-  const answer = await allowed.call('start_session', onClaude({ workspace: workspace(join(world.repo, 'link')) }));
-  assert.equal(answer.status, 'unconfirmed');
-  assert.ok(existsSync(join(outside, 'topic', 'README.md')));
-});
-
-test('another repository needs the human\'s yes, once per conversation', { skip }, async t => {
-  const world = await createWorld(t);
-  const other = join(world.root, 'other');
-  execFileSync(world.realGit, ['clone', '--quiet', world.origin, other], { env: world.env });
-  const workspace = branch => ({ type: 'new_branch', branch, repository: other });
-  const caller = world.addSession();
-
-  const declined = world.connect(caller);
-  const waiting = await declined.call('start_session', onClaude({ workspace: workspace('a') }));
-  assert.equal(waiting.status, 'needs_human');
-  const { title, details } = form(declined.questions[0].message);
-  assert.equal(title, 'Start a session in another repository?');
-  assert.match(details, /^Session: Trace retries\nRepository: \//);
-  assert.equal(world.launched().length, 0);
-  assert.ok(!existsSync(join(other, '.claude')));
-
-  const allowed = world.connect(caller, { answer: () => YES });
-  assert.equal((await allowed.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } })).status, 'unconfirmed');
-  assert.equal((await allowed.call('start_session', onClaude({ request_key: 'key-2', workspace: workspace('b') }))).status, 'unconfirmed');
-  assert.equal(allowed.questions.length, 1);
-});
-
-test('a directory workspace without a yes creates nothing', { skip }, async t => {
-  const world = await createWorld(t);
-  for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeout: 100 }]) {
-    const answer = await world.connect(world.addSession(), options).call('start_session', newRequest({ workspace: { type: 'directory' } }));
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
-    assert.ok(!existsSync(`${world.stateRoot}-work`));
-  }
-  assert.equal(world.launched().length, 0);
-});
-
-test('test launch arguments with a usual option or setting that relaxes approvals or the sandbox are refused', () => {
-  for (const args of [
-    ['--dangerously-skip-permissions'], ['--permission-mode', 'bypassPermissions'], ['--sandbox', 'danger-full-access'], ['-s', 'x'],
-    ['--ask-for-approval', 'never'], ['-a', 'never'], ['--full-auto'], ['--yolo'], ['--add-dir', '/'], ['-c', 'approval_policy=never'],
-    ['-c', 'sandbox_mode="danger-full-access"'], ['--dangerously-bypass-approvals-and-sandbox'],
-    ['--config=approval_policy="never"'], ['--config=sandbox_mode=danger-full-access'], ['-capproval_policy=never'],
-    ['-c=sandbox_mode=danger-full-access'], ['-sdanger-full-access'], ['-anever'], ['--sandbox=danger-full-access'],
-    ['-c', '"approval_policy"="never"'], ['-c', " 'sandbox_mode' = 'danger-full-access'"],
-    ['-c', 'sandbox_workspace_write . network_access=true'], ['--config', '"permissions".workspace={}'],
-  ]) assert.throws(() => checkTestArguments({ codex: args }), JSON.stringify(args));
-  assert.throws(() => checkTestArguments({ other: [] }));
-  for (const args of [['--plugin-dir', '/tmp/mod'], ['--settings-note=sandbox'], ['-c', 'tui.theme="permissions"'], ['--config=model_verbosity=low']]) {
-    assert.deepEqual(checkTestArguments({ claude: args }), { claude: args });
-  }
-});
-
-test('the registration\'s test arguments are added to the host they name', { skip }, async t => {
-  const world = await createWorld(t);
-  const client = world.connect(world.addSession(), { testLaunchArgs: { claude: ['--plugin-dir', '/x'], codex: ['--never'] } });
-  await client.call('start_session', newRequest({ agent: named('claude') }));
-  const [pane] = world.launched();
-  assert.deepEqual(pane.command.slice(5, -1), ['--plugin-dir', '/x']);
-});
-
-// the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
-test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
-  const guide = readFileSync(join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
-  const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
-  const world = await createWorld(t);
-  const isStarted = directory => {
-    try {
-      execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
-      return true;
-    } catch { return false; }
-  };
-  const parent = world.connect(world.addSession(), { answer: () => YES });
-  const own = join(world.root, 'own');
-  world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'own', own);
-  for (const [key, overrides] of [
-    ['claude', {}],
-    ['codex', { agent: named('codex') }],
-    ['chosen', { workspace: { type: 'new_branch', branch: 'chosen', worktree_path: join(world.root, 'deep', 'chosen') } }],
-    ['directory', { workspace: { type: 'directory' } }],
-  ]) {
-    const answer = await parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key }, ...overrides }));
-    assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
-    assert.equal(isStarted(answer.worktree ?? answer.directory), true, key);
-  }
-  assert.equal(isStarted(own), false);
-  assert.equal(isStarted(world.repo), false);
-});
-
 // a checkout outside the home that keeps tools, such as Homebrew, with `name` moved into it from the stand-ins.
 async function toolCheckout(world, name) {
   const prefix = join(world.root, 'prefix');
@@ -234,177 +31,383 @@ async function toolCheckout(world, name) {
   return { prefix, path: [join(prefix, 'bin'), world.env.PATH].join(delimiter) };
 }
 
-test('a project below a tool\'s own checkout keeps the tools of that checkout usable', { skip }, async t => {
-  const world = await createWorld(t);
-  const { prefix, path } = await toolCheckout(world, 'rex');
-  const nested = join(prefix, 'taps', 'mine');
-  world.git(world.root, 'init', '--quiet', nested);
-  const parent = world.connect(world.addSession({ cwd: nested }), { env: { PATH: path } });
-  assert.deepEqual((await parent.call('list_sessions', {})).children, []);
-});
-
-test('no launch record stops a call or takes away a tool that the call needs', { skip }, async t => {
-  const world = await createWorld(t);
-  const { prefix, path } = await toolCheckout(world, 'rex');
-  const locked = join(world.root, 'locked');
-  mkdirSync(join(locked, 'repo'), { recursive: true });
-  const record = (id, conversation, repository) => writeFileSync(join(world.stateRoot, 'records', `launch-${id}.json`), JSON.stringify({
-    version: 1, launch_id: `launch-${id}`, created_at: 1, stage: 'failed', kind: 'child', label: 'Old', attempts: [], repository,
-    parent: { host: 'claude', conversation, session: 'session-1', window: 'window-1', block: 'block-0' },
-  }));
-  const parent = world.connect(world.addSession(), { env: { PATH: path } });
-  await parent.call('list_sessions', {});
-  // one of another conversation and one of this one, each of a repository that cannot be read, and one of a
-  // repository below the checkout that holds rex.
-  record('0000000000000001', '22222222-2222-4222-8222-222222222222', join(locked, 'repo'));
-  record('0000000000000002', CALLER_CONVERSATION, join(locked, 'repo'));
-  record('0000000000000003', CALLER_CONVERSATION, join(prefix, 'taps', 'mine'));
-  chmodSync(locked, 0o000);
-  try {
-    const listed = await parent.call('list_sessions', {});
-    assert.equal(listed.children?.length, 2, JSON.stringify(listed));
-  } finally { chmodSync(locked, 0o700); }
-});
-
-test('the folders of a project reach its superproject, and every checkout above it inside the home', { skip }, async t => {
-  const world = await createWorld(t);
-  const make = (path, marker) => {
-    mkdirSync(path, { recursive: true });
-    if (marker) writeFileSync(join(path, '.git'), marker);
-    else mkdirSync(join(path, '.git'), { recursive: true });
-    return path;
-  };
-  const tools = make(join(world.root, 'tools'));
-  const outer = make(join(tools, 'outer'));
-  const submodule = make(join(outer, 'sub'), 'gitdir: ../.git/modules/sub\n');
-  assert.deepEqual(await projectFolders(submodule, world.home), [submodule, submodule, outer]);
-  const work = make(join(world.home, 'work'));
-  const clone = make(join(work, 'vendor', 'clone'));
-  assert.deepEqual(await projectFolders(clone, world.home), [clone, clone, work]);
-});
-
 // `count` folder names of 40 characters below `base`.
 const deep = (base, count) => join(base, ...Array.from({ length: count }, (_, index) => `${String(index).padStart(2, '0')}-${'x'.repeat(37)}`));
 
-test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {
-  const world = await createWorld(t);
-  const parent = world.connect(world.addSession());
-  const ask = (key, workspace) => parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key, ...workspace } }));
+// each test has a world of its own, so a few run at once.
+describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
+  test('planted hooks, git configuration programs and filters do not run', { skip }, async t => {
+    const world = await createWorld(t);
+    writeFileSync(join(world.repo, '.gitattributes'), '* filter=planted\n');
+    world.git(world.repo, 'add', '.gitattributes');
+    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
+    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
 
-  // several rows of a worktree folder and of a repository.
-  const folder = deep(join(world.root, 'elsewhere'), 6);
-  assert.equal((await ask('a', { worktree_path: folder })).status, 'needs_human');
-  assert.ok(form(parent.questions.at(-1).message).details.startsWith(`Path: ${folder}\n`), parent.questions.at(-1).message);
-  const other = deep(join(world.root, 'repositories'), 6);
-  execFileSync(world.realGit, ['clone', '--quiet', world.origin, other], { env: world.env });
-  assert.equal((await ask('b', { repository: other })).status, 'needs_human');
-  assert.ok(form(parent.questions.at(-1).message).details.endsWith(`\nRepository: ${other}`), parent.questions.at(-1).message);
+    let mark;
+    for (const hook of ['post-checkout', 'reference-transaction', 'post-index-change', 'pre-auto-gc']) {
+      mark = await trap(world, join(world.repo, '.git', 'hooks', hook));
+    }
+    const program = join(world.root, 'program');
+    await trap(world, program);
+    const hooks = join(world.root, 'hooks');
+    mkdirSync(hooks);
+    await trap(world, join(hooks, 'post-checkout'));
+    for (const [key, value] of [
+      ['core.hooksPath', hooks], ['core.fsmonitor', program], ['core.pager', program],
+      ['filter.planted.clean', program], ['filter.planted.smudge', program], ['filter.planted.process', program],
+      ['hook.planted.command', program], ['hook.planted.event', 'post-checkout'],
+      ['hook.other.command', program], ['hook.other.event', 'reference-transaction'],
+    ]) world.git(world.repo, 'config', key, value);
+    assert.equal(ran(mark), '');
 
-  const hidden = await ask('c', { worktree_path: join(world.root, 'else\u200bwhere') });
-  assert.equal(hidden.status, 'refused', JSON.stringify(hidden));
-  assert.match(hidden.reason, /Path holds a character that a question cannot show/);
-  assert.equal(parent.questions.length, 2);
-  assert.equal((await world.records()).length, 2);
-});
+    const answer = await world.connect(world.addSession()).call('start_session', onClaude());
+    assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+    assert.equal(ran(mark), '');
+    assert.equal(readFileSync(join(answer.worktree, 'README.md'), 'utf8'), 'work\n');
+  });
 
-test('a worktree folder that leads elsewhere by the time it is made is refused', { skip }, async t => {
-  const world = await createWorld(t);
-  const allowed = join(world.root, 'allowed');
-  const elsewhere = join(world.root, 'elsewhere');
-  mkdirSync(allowed);
-  mkdirSync(elsewhere);
-  // while the branch is fetched, the allowed folder becomes a link to another one.
-  await rm(join(world.stubs, 'git'));
-  await world.script(join(world.stubs, 'git'),
-    `case " $* " in *" fetch "*) rmdir '${allowed}' && ln -s '${elsewhere}' '${allowed}' ;; esac\nexec '${world.realGit}' "$@"`);
-  const parent = world.connect(world.addSession(), { answer: () => YES });
-  const answer = await parent.call('start_session', onClaude({ workspace: { type: 'new_branch', branch: 'topic', worktree_parent: allowed } }));
-  assert.equal(answer.status, 'failed', JSON.stringify(answer));
-  assert.match(answer.reason, /no longer leads where/);
-  assert.ok(!existsSync(join(elsewhere, 'topic')));
-  assert.deepEqual(world.branches(), ['main']);
-  assert.equal(world.launched().length, 0);
-});
+  test('a required filter and a configured program that cannot be switched off refuse the repository', { skip }, async t => {
+    const world = await createWorld(t);
+    const program = join(world.root, 'program');
+    const mark = await trap(world, program);
+    const parent = world.connect(world.addSession());
+    for (const [key, value] of [
+      ['core.sshCommand', program], ['credential.helper', program], ['remote.origin.uploadpack', program],
+      ['url.ext::sh.insteadOf', 'https://'], ['remote.origin.pushurl', `ext::${program}`],
+    ]) {
+      world.git(world.repo, 'config', key, value);
+      const answer = await parent.call('start_session', onClaude());
+      assert.equal(answer.status, 'refused', key);
+      assert.match(answer.reason, /would run a program/);
+      world.git(world.repo, 'config', '--unset', key);
+    }
+    assert.deepEqual(await world.records(), []);
 
-test('a branch or a folder that someone else made while the launch waited is neither used nor removed', { skip }, async t => {
-  const world = await createWorld(t);
-  let reply = { action: 'decline' };
-  const parent = world.connect(world.addSession(), { answer: () => reply });
-  const workspace = { type: 'new_branch', branch: 'fix/one', worktree_path: join(world.root, 'one') };
-  assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
-  world.git(world.repo, 'branch', '--no-track', 'fix/one', 'origin/main');
-  reply = YES;
-  const branchThere = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
-  assert.equal(branchThere.status, 'failed', JSON.stringify(branchThere));
-  assert.match(branchThere.reason, /the branch fix\/one exists and this launch has no record of making it; everything is kept/);
+    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
+    world.git(world.repo, 'add', '.gitattributes');
+    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
+    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    world.git(world.repo, 'config', 'filter.needed.smudge', program);
+    world.git(world.repo, 'config', 'filter.needed.required', 'true');
+    const answer = await parent.call('start_session', onClaude());
+    assert.equal(answer.status, 'failed', JSON.stringify(answer));
+    assert.match(answer.reason, /filter/);
+    assert.equal(ran(mark), '');
+    assert.equal(world.launched().length, 0);
+    assert.deepEqual(world.branches(), ['main']);
+    assert.equal((await parent.call('list_sessions', {})).children[0].state, 'failed');
+  });
 
-  // a folder that appears after it was chosen and before it is made.
-  const folder = join(world.root, 'two');
-  await rm(join(world.stubs, 'git'));
-  await world.script(join(world.stubs, 'git'), `case " $* " in *" fetch "*) mkdir -p '${folder}' ;; esac\nexec '${world.realGit}' "$@"`);
-  const later = { type: 'new_branch', branch: 'fix/two', worktree_path: folder };
-  const folderThere = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: later }));
-  assert.equal(folderThere.status, 'failed', JSON.stringify(folderThere));
-  assert.match(folderThere.reason, /holds something this launch did not make/);
-  assert.deepEqual(world.branches(), ['fix/one', 'main']);
-  assert.deepEqual(readdirSync(folder), []);
-  assert.equal(world.launched().length, 0);
-});
+  test('a filter that is required by a setting without a value refuses the repository', { skip }, async t => {
+    const world = await createWorld(t);
+    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
+    world.git(world.repo, 'add', '.gitattributes');
+    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
+    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    // git reads a name without `=` as true.
+    writeFileSync(join(world.repo, '.git', 'config'), `${readFileSync(join(world.repo, '.git', 'config'), 'utf8')}[filter "needed"]\n\trequired\n`);
+    assert.equal(world.git(world.repo, 'config', '--type=bool', 'filter.needed.required'), 'true');
+    const answer = await world.connect(world.addSession()).call('start_session', onClaude());
+    assert.equal(answer.status, 'failed', JSON.stringify(answer));
+    assert.match(answer.reason, /needs the needed filter/);
+    assert.equal(world.launched().length, 0);
+  });
 
-test('a clean-up removes only what the record says the launch made', { skip }, async t => {
-  const world = await createWorld(t);
-  const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
-  const root = join(world.root, 'holder');
-  const path = join(root, 'tree');
-  world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
-  const place = {
-    type: 'worktree', main: world.repo, path, brief: `${path}.brief.md`, root, branch: 'fix/kept', new_branch: true,
-    base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
-  };
-  writeFileSync(place.brief, '\nLaunch: launch-0\n');
-  await removePlace(git, place, 'launch-0');
-  assert.ok(existsSync(path) && existsSync(place.brief));
-  assert.deepEqual(world.branches(), ['fix/kept', 'main']);
-  await removePlace(git, { ...place, made: { folder: true, branch: true, brief: true, root: true } }, 'launch-0');
-  assert.ok(!existsSync(root));
-  assert.deepEqual(world.branches(), ['main']);
-});
+  test('programs in the project folder are never run, however PATH names them', { skip }, async t => {
+    const world = await createWorld(t);
+    const inside = join(world.repo, 'bin');
+    mkdirSync(inside);
+    let mark;
+    for (const name of ['rex', 'git', 'mise', 'claude', 'codex']) {
+      mark = await trap(world, join(inside, name));
+      await trap(world, join(world.repo, name));
+    }
+    const PATH = [inside, world.repo, '.', 'bin', world.env.PATH].join(delimiter);
+    const answer = await world.connect(world.addSession(), { env: { PATH } }).call('start_session', onClaude());
+    assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+    assert.equal(world.launched()[0].command[0], join(world.stubs, 'claude'));
+    assert.equal(ran(mark), '');
+  });
 
-test('the checkout has far longer than the other git calls', { skip }, async t => {
-  const world = await createWorld(t);
-  const real = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
-  const timeouts = {};
-  const git = {
-    open: async directory => {
-      const at = await real.open(directory);
-      const run = (args, options) => {
-        timeouts[args[0]] = options?.timeout;
-        return at.git(args, options);
-      };
-      return { ...at, git: run };
-    },
-  };
-  const path = join(world.root, 'tree');
-  const place = {
-    type: 'worktree', main: world.repo, path, real: path, root: null, branch: 'fix/long', new_branch: true,
-    base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
-  };
-  await ensureWorktree(git, place, 'launch-0', async () => {});
-  assert.ok(timeouts['read-tree'] >= 10 * 60_000, `${timeouts['read-tree']}`);
-});
+  test('a worktree outside the usual folders needs the human\'s yes, also through a link', { skip }, async t => {
+    const world = await createWorld(t);
+    const outside = join(world.root, 'elsewhere');
+    mkdirSync(outside);
+    await symlink(outside, join(world.repo, 'link'));
+    const workspace = parent => ({ type: 'new_branch', branch: 'topic', worktree_parent: parent });
 
-test('a fetch URL that git would hand to a program of its own refuses the repository', { skip }, async t => {
-  const world = await createWorld(t);
-  const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
-  const opening = url => {
-    world.git(world.repo, 'config', 'remote.other.url', url);
-    return git.open(world.repo);
-  };
-  for (const url of ['planted://host/repo', 'planted::repo', 'ftp://host/repo', 'git+ssh://host/repo', 'HTTPS://host/repo', 'C://repo']) {
-    await assert.rejects(opening(url), /remote\.other\.url, which would run a program/, url);
-  }
-  for (const url of [
-    'https://host/repo.git', 'http://host/repo', 'ssh://user@host:22/repo', 'git://host/repo', 'file:///srv/repo', 'git@host:owner/repo.git',
-    'host:repo', '[::1]:repo', '/srv/repo', '../repo', 'C:\\srv\\repo', 'C:/srv/repo', '\\\\server\\share\\repo', './a://b',
-  ]) await assert.doesNotReject(opening(url), url);
+    const declined = world.connect(world.addSession());
+    for (const [key, parent] of [['direct', outside], ['linked', join(world.repo, 'link')]]) {
+      const answer = await declined.call('start_session', onClaude({ request_key: key, workspace: workspace(parent) }));
+      assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+    }
+    assert.equal(declined.questions.length, 2);
+    const question = form(declined.questions[1].message);
+    assert.equal(question.title, 'Create the worktree outside the usual folders?');
+    assert.ok(question.details.startsWith(`Path: ${join(outside, 'topic')}\n`), question.details);
+    assert.ok(rowsOf(question.details) <= ROWS);
+    assert.ok(!existsSync(join(outside, 'topic')));
+    assert.deepEqual(world.branches(), ['main']);
+
+    const allowed = world.connect(world.addSession({ conversation: '22222222-2222-4222-8222-222222222222' }), { answer: () => YES });
+    const answer = await allowed.call('start_session', onClaude({ workspace: workspace(join(world.repo, 'link')) }));
+    assert.equal(answer.status, 'unconfirmed');
+    assert.ok(existsSync(join(outside, 'topic', 'README.md')));
+  });
+
+  test('another repository needs the human\'s yes, once per conversation', { skip }, async t => {
+    const world = await createWorld(t);
+    const other = join(world.root, 'other');
+    execFileSync(world.realGit, ['clone', '--quiet', world.origin, other], { env: world.env });
+    const workspace = branch => ({ type: 'new_branch', branch, repository: other });
+    const caller = world.addSession();
+
+    const declined = world.connect(caller);
+    const waiting = await declined.call('start_session', onClaude({ workspace: workspace('a') }));
+    assert.equal(waiting.status, 'needs_human');
+    const { title, details } = form(declined.questions[0].message);
+    assert.equal(title, 'Start a session in another repository?');
+    assert.match(details, /^Session: Trace retries\nRepository: \//);
+    assert.equal(world.launched().length, 0);
+    assert.ok(!existsSync(join(other, '.claude')));
+
+    const allowed = world.connect(caller, { answer: () => YES });
+    assert.equal((await allowed.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } })).status, 'unconfirmed');
+    assert.equal((await allowed.call('start_session', onClaude({ request_key: 'key-2', workspace: workspace('b') }))).status, 'unconfirmed');
+    assert.equal(allowed.questions.length, 1);
+  });
+
+  test('a directory workspace without a yes creates nothing', { skip }, async t => {
+    const world = await createWorld(t);
+    for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeout: 100 }]) {
+      const answer = await world.connect(world.addSession(), options).call('start_session', newRequest({ workspace: { type: 'directory' } }));
+      assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+      assert.ok(!existsSync(`${world.stateRoot}-work`));
+    }
+    assert.equal(world.launched().length, 0);
+  });
+
+  test('test launch arguments with a usual option or setting that relaxes approvals or the sandbox are refused', () => {
+    for (const args of [
+      ['--dangerously-skip-permissions'], ['--permission-mode', 'bypassPermissions'], ['--sandbox', 'danger-full-access'], ['-s', 'x'],
+      ['--ask-for-approval', 'never'], ['-a', 'never'], ['--full-auto'], ['--yolo'], ['--add-dir', '/'], ['-c', 'approval_policy=never'],
+      ['-c', 'sandbox_mode="danger-full-access"'], ['--dangerously-bypass-approvals-and-sandbox'],
+      ['--config=approval_policy="never"'], ['--config=sandbox_mode=danger-full-access'], ['-capproval_policy=never'],
+      ['-c=sandbox_mode=danger-full-access'], ['-sdanger-full-access'], ['-anever'], ['--sandbox=danger-full-access'],
+      ['-c', '"approval_policy"="never"'], ['-c', " 'sandbox_mode' = 'danger-full-access'"],
+      ['-c', 'sandbox_workspace_write . network_access=true'], ['--config', '"permissions".workspace={}'],
+    ]) assert.throws(() => checkTestArguments({ codex: args }), JSON.stringify(args));
+    assert.throws(() => checkTestArguments({ other: [] }));
+    for (const args of [['--plugin-dir', '/tmp/mod'], ['--settings-note=sandbox'], ['-c', 'tui.theme="permissions"'], ['--config=model_verbosity=low']]) {
+      assert.deepEqual(checkTestArguments({ claude: args }), { claude: args });
+    }
+  });
+
+  test('the registration\'s test arguments are added to the host they name', { skip }, async t => {
+    const world = await createWorld(t);
+    const client = world.connect(world.addSession(), { testLaunchArgs: { claude: ['--plugin-dir', '/x'], codex: ['--never'] } });
+    await client.call('start_session', newRequest({ agent: named('claude') }));
+    const [pane] = world.launched();
+    assert.deepEqual(pane.command.slice(5, -1), ['--plugin-dir', '/x']);
+  });
+
+  // the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
+  test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
+    const guide = readFileSync(join(import.meta.dirname, '..', '..', 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');
+    const helpers = guide.split('```sh\n').map(part => part.split('```')[0]).find(part => part.includes('started_worktree() ('));
+    const world = await createWorld(t);
+    const isStarted = directory => {
+      try {
+        execFileSync('/bin/bash', ['-c', `scratch=\n${helpers}\nstarted_worktree "$1"`, 'bash', directory], { env: world.env });
+        return true;
+      } catch { return false; }
+    };
+    const parent = world.connect(world.addSession(), { answer: () => YES });
+    const own = join(world.root, 'own');
+    world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'own', own);
+    for (const [key, overrides] of [
+      ['claude', {}],
+      ['codex', { agent: named('codex') }],
+      ['chosen', { workspace: { type: 'new_branch', branch: 'chosen', worktree_path: join(world.root, 'deep', 'chosen') } }],
+      ['directory', { workspace: { type: 'directory' } }],
+    ]) {
+      const answer = await parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key }, ...overrides }));
+      assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+      assert.equal(isStarted(answer.worktree ?? answer.directory), true, key);
+    }
+    assert.equal(isStarted(own), false);
+    assert.equal(isStarted(world.repo), false);
+  });
+
+  test('a project below a tool\'s own checkout keeps the tools of that checkout usable', { skip }, async t => {
+    const world = await createWorld(t);
+    const { prefix, path } = await toolCheckout(world, 'rex');
+    const nested = join(prefix, 'taps', 'mine');
+    world.git(world.root, 'init', '--quiet', nested);
+    const parent = world.connect(world.addSession({ cwd: nested }), { env: { PATH: path } });
+    assert.deepEqual((await parent.call('list_sessions', {})).children, []);
+  });
+
+  test('no launch record stops a call or takes away a tool that the call needs', { skip }, async t => {
+    const world = await createWorld(t);
+    const { prefix, path } = await toolCheckout(world, 'rex');
+    const locked = join(world.root, 'locked');
+    mkdirSync(join(locked, 'repo'), { recursive: true });
+    const record = (id, conversation, repository) => writeFileSync(join(world.stateRoot, 'records', `launch-${id}.json`), JSON.stringify({
+      version: 1, launch_id: `launch-${id}`, created_at: 1, stage: 'failed', kind: 'child', label: 'Old', attempts: [], repository,
+      parent: { host: 'claude', conversation, session: 'session-1', window: 'window-1', block: 'block-0' },
+    }));
+    const parent = world.connect(world.addSession(), { env: { PATH: path } });
+    await parent.call('list_sessions', {});
+    // one of another conversation and one of this one, each of a repository that cannot be read, and one of a
+    // repository below the checkout that holds rex.
+    record('0000000000000001', '22222222-2222-4222-8222-222222222222', join(locked, 'repo'));
+    record('0000000000000002', CALLER_CONVERSATION, join(locked, 'repo'));
+    record('0000000000000003', CALLER_CONVERSATION, join(prefix, 'taps', 'mine'));
+    chmodSync(locked, 0o000);
+    try {
+      const listed = await parent.call('list_sessions', {});
+      assert.equal(listed.children?.length, 2, JSON.stringify(listed));
+    } finally { chmodSync(locked, 0o700); }
+  });
+
+  test('the folders of a project reach its superproject, and every checkout above it inside the home', { skip }, async t => {
+    const world = await createWorld(t);
+    const make = (path, marker) => {
+      mkdirSync(path, { recursive: true });
+      if (marker) writeFileSync(join(path, '.git'), marker);
+      else mkdirSync(join(path, '.git'), { recursive: true });
+      return path;
+    };
+    const tools = make(join(world.root, 'tools'));
+    const outer = make(join(tools, 'outer'));
+    const submodule = make(join(outer, 'sub'), 'gitdir: ../.git/modules/sub\n');
+    assert.deepEqual(await projectFolders(submodule, world.home), [submodule, submodule, outer]);
+    const work = make(join(world.home, 'work'));
+    const clone = make(join(work, 'vendor', 'clone'));
+    assert.deepEqual(await projectFolders(clone, world.home), [clone, clone, work]);
+  });
+
+  test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {
+    const world = await createWorld(t);
+    const parent = world.connect(world.addSession());
+    const ask = (key, workspace) => parent.call('start_session', onClaude({ request_key: key, workspace: { type: 'new_branch', branch: key, ...workspace } }));
+
+    // several rows of a worktree folder and of a repository.
+    const folder = deep(join(world.root, 'elsewhere'), 6);
+    assert.equal((await ask('a', { worktree_path: folder })).status, 'needs_human');
+    assert.ok(form(parent.questions.at(-1).message).details.startsWith(`Path: ${folder}\n`), parent.questions.at(-1).message);
+    const other = deep(join(world.root, 'repositories'), 6);
+    execFileSync(world.realGit, ['clone', '--quiet', world.origin, other], { env: world.env });
+    assert.equal((await ask('b', { repository: other })).status, 'needs_human');
+    assert.ok(form(parent.questions.at(-1).message).details.endsWith(`\nRepository: ${other}`), parent.questions.at(-1).message);
+
+    const hidden = await ask('c', { worktree_path: join(world.root, 'else\u200bwhere') });
+    assert.equal(hidden.status, 'refused', JSON.stringify(hidden));
+    assert.match(hidden.reason, /Path holds a character that a question cannot show/);
+    assert.equal(parent.questions.length, 2);
+    assert.equal((await world.records()).length, 2);
+  });
+
+  test('a worktree folder that leads elsewhere by the time it is made is refused', { skip }, async t => {
+    const world = await createWorld(t);
+    const allowed = join(world.root, 'allowed');
+    const elsewhere = join(world.root, 'elsewhere');
+    mkdirSync(allowed);
+    mkdirSync(elsewhere);
+    // while the branch is fetched, the allowed folder becomes a link to another one.
+    await rm(join(world.stubs, 'git'));
+    await world.script(join(world.stubs, 'git'),
+      `case " $* " in *" fetch "*) rmdir '${allowed}' && ln -s '${elsewhere}' '${allowed}' ;; esac\nexec '${world.realGit}' "$@"`);
+    const parent = world.connect(world.addSession(), { answer: () => YES });
+    const answer = await parent.call('start_session', onClaude({ workspace: { type: 'new_branch', branch: 'topic', worktree_parent: allowed } }));
+    assert.equal(answer.status, 'failed', JSON.stringify(answer));
+    assert.match(answer.reason, /no longer leads where/);
+    assert.ok(!existsSync(join(elsewhere, 'topic')));
+    assert.deepEqual(world.branches(), ['main']);
+    assert.equal(world.launched().length, 0);
+  });
+
+  test('a branch or a folder that someone else made while the launch waited is neither used nor removed', { skip }, async t => {
+    const world = await createWorld(t);
+    let reply = { action: 'decline' };
+    const parent = world.connect(world.addSession(), { answer: () => reply });
+    const workspace = { type: 'new_branch', branch: 'fix/one', worktree_path: join(world.root, 'one') };
+    assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
+    world.git(world.repo, 'branch', '--no-track', 'fix/one', 'origin/main');
+    reply = YES;
+    const branchThere = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+    assert.equal(branchThere.status, 'failed', JSON.stringify(branchThere));
+    assert.match(branchThere.reason, /the branch fix\/one exists and this launch has no record of making it; everything is kept/);
+
+    // a folder that appears after it was chosen and before it is made.
+    const folder = join(world.root, 'two');
+    await rm(join(world.stubs, 'git'));
+    await world.script(join(world.stubs, 'git'), `case " $* " in *" fetch "*) mkdir -p '${folder}' ;; esac\nexec '${world.realGit}' "$@"`);
+    const later = { type: 'new_branch', branch: 'fix/two', worktree_path: folder };
+    const folderThere = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: later }));
+    assert.equal(folderThere.status, 'failed', JSON.stringify(folderThere));
+    assert.match(folderThere.reason, /holds something this launch did not make/);
+    assert.deepEqual(world.branches(), ['fix/one', 'main']);
+    assert.deepEqual(readdirSync(folder), []);
+    assert.equal(world.launched().length, 0);
+  });
+
+  test('a clean-up removes only what the record says the launch made', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const root = join(world.root, 'holder');
+    const path = join(root, 'tree');
+    world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
+    const place = {
+      type: 'worktree', main: world.repo, path, brief: `${path}.brief.md`, root, branch: 'fix/kept', new_branch: true,
+      base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
+    };
+    writeFileSync(place.brief, '\nLaunch: launch-0\n');
+    await removePlace(git, place, 'launch-0');
+    assert.ok(existsSync(path) && existsSync(place.brief));
+    assert.deepEqual(world.branches(), ['fix/kept', 'main']);
+    await removePlace(git, { ...place, made: { folder: true, branch: true, brief: true, root: true } }, 'launch-0');
+    assert.ok(!existsSync(root));
+    assert.deepEqual(world.branches(), ['main']);
+  });
+
+  test('the checkout has far longer than the other git calls', { skip }, async t => {
+    const world = await createWorld(t);
+    const real = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const timeouts = {};
+    const git = {
+      open: async directory => {
+        const at = await real.open(directory);
+        const run = (args, options) => {
+          timeouts[args[0]] = options?.timeout;
+          return at.git(args, options);
+        };
+        return { ...at, git: run };
+      },
+    };
+    const path = join(world.root, 'tree');
+    const place = {
+      type: 'worktree', main: world.repo, path, real: path, root: null, branch: 'fix/long', new_branch: true,
+      base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
+    };
+    await ensureWorktree(git, place, 'launch-0', async () => {});
+    assert.ok(timeouts['read-tree'] >= 10 * 60_000, `${timeouts['read-tree']}`);
+  });
+
+  test('a fetch URL that git would hand to a program of its own refuses the repository', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const opening = url => {
+      world.git(world.repo, 'config', 'remote.other.url', url);
+      return git.open(world.repo);
+    };
+    for (const url of ['planted://host/repo', 'planted::repo', 'ftp://host/repo', 'git+ssh://host/repo', 'HTTPS://host/repo', 'C://repo']) {
+      await assert.rejects(opening(url), /remote\.other\.url, which would run a program/, url);
+    }
+    for (const url of [
+      'https://host/repo.git', 'http://host/repo', 'ssh://user@host:22/repo', 'git://host/repo', 'file:///srv/repo', 'git@host:owner/repo.git',
+      'host:repo', '[::1]:repo', '/srv/repo', '../repo', 'C:\\srv\\repo', 'C:/srv/repo', '\\\\server\\share\\repo', './a://b',
+    ]) await assert.doesNotReject(opening(url), url);
+  });
 });
