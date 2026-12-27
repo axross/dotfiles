@@ -1,5 +1,6 @@
-// the arguments of the message tools, as the tests send them, and the form of a question.
+// the arguments of the message tools, as the tests send them, the form of a question and a family to send in.
 import assert from 'node:assert/strict';
+import { createWorld, named, newRequest } from './harness.mjs';
 
 export const EXACT = 'line one\nline "two"\tand \'three\' cost $HOME `x`\r\nend\n';
 export const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -40,4 +41,15 @@ export function form(message, host = 'claude') {
     assert.equal(lines.at(-1), '(end of the question)');
   }
   return { title, details: lines.slice(2, -1).join('\n') };
+}
+
+// a parent and the child that it started, both connected.
+export async function family(t, { host = 'claude', options } = {}) {
+  const world = await createWorld(t);
+  const parentSession = world.addSession();
+  const parent = world.connect(parentSession, { waitMs: 20_000, ...options });
+  const started = await world.startAndAccept(parent, newRequest({ agent: named(host) }));
+  assert.equal(started.answer.status, 'started', JSON.stringify(started.answer));
+  const child = world.connect(started.session, options);
+  return { world, parent, parentSession, child, childSession: started.session, launchId: started.answer.launch_id };
 }
