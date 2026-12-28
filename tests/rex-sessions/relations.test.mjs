@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { DAY_MS, createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
-import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip, again } from './fixtures/harness.mjs';
 import { EXACT, HIDDEN, NEXT, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
 
 
@@ -265,7 +265,7 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const next = afterNew(caller, OTHER);
     assert.deepEqual((await next.call('list_sessions', {})).children, []);
     assert.match((await next.call('send_message', note(started.answer.launch_id))).reason, /started no child/);
-    assert.match((await next.call('start_session', { request: { action: 'continue', request_key: 'key-1' } })).reason, /started no launch/);
+    assert.match((await next.call('start_session', again)).reason, /started no launch/);
   });
 
   test('the lock of a message goes with what is left of it, and an unknown id gets none', { skip }, async t => {

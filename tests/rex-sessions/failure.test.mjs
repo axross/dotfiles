@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again, continuing } from './fixtures/harness.mjs';
 
 async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
@@ -23,7 +23,7 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
 
   // the replacement fails the same way: nothing is left, and no third try is made.
   world.update(state => { state.blocks.find(block => block.command).screen = LIMIT; });
-  const failed = await parent.call('start_session', { request: { action: 'continue', launch_id: answer.launch_id } });
+  const failed = await parent.call('start_session', continuing(answer.launch_id));
   assert.equal(failed.status, 'failed');
   assert.equal(failed.attempts.length, 2);
   assert.deepEqual(failed.pane_text_as_data, [LIMIT.trim()]);
@@ -33,7 +33,7 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
   assert.deepEqual(world.branches(), ['main']);
   assert.deepEqual(readdirSync(join(world.home, '.codex', 'worktrees')), []);
   // continuing again changes nothing.
-  assert.deepEqual(await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } }), failed);
+  assert.deepEqual(await parent.call('start_session', again), failed);
 });
 
 test('an error of the provider that names no cause cleans up the launch and tries no other one', { skip }, async t => {
@@ -125,7 +125,7 @@ test('a task or reply that holds the error phrases does not fail a launch, befor
   assert.equal(waiting.status, 'unconfirmed', JSON.stringify(waiting));
   const [pane] = world.launched();
   await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
-  const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  const answer = await parent.call('start_session', continuing(waiting.launch_id));
   assert.equal(answer.status, 'started', JSON.stringify(answer));
   assert.equal(answer.warning, undefined);
   assert.equal(world.launched().length, 1);
@@ -144,7 +144,7 @@ test('a notice of another model is a failed start before acceptance and a warnin
   const [pane] = world.launched();
   await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: waiting.launch_id });
   world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = `${LIMIT}\n\n${notice}`; });
-  const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  const answer = await parent.call('start_session', continuing(waiting.launch_id));
   assert.equal(answer.status, 'started');
   assert.match(answer.warning, /tell the human/);
   assert.equal(world.launched().length, 1);
@@ -173,7 +173,7 @@ test('an untrusted mise configuration stops the launch, and the same launch cont
     assert.equal(world.launched().length, 0);
   }
   world.update(state => { state.mise = 'trusted'; });
-  const answer = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+  const answer = await parent.call('start_session', again);
   assert.equal(answer.status, 'unconfirmed');
   assert.equal(world.launched().length, 1);
   assert.equal((await world.records()).length, 1);

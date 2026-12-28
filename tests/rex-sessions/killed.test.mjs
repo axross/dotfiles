@@ -23,13 +23,11 @@ async function killAndContinue(t, { arrange, reached, repair, options }) {
 const marker = world => join(world.root, 'checkout-reached');
 const cutCheckout = {
   arrange: async world => {
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'),
       `case " $* " in *" read-tree "*) printf wo > "$2/README.md"; : > "$GIT_INDEX_FILE.lock"; : > '${marker(world)}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
   },
   reached: world => existsSync(marker(world)),
   repair: async world => {
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'), `exec '${world.realGit}' "$@"`);
   },
 };
@@ -117,7 +115,6 @@ test('a server killed during the clean-up is finished by the next call', { skip 
 
 test('a branch whose making the record does not hold is kept, and the launch says why', { skip }, async t => {
   const stub = async (world, body) => {
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'), body);
   };
   const { world, answer } = await killAndContinue(t, {

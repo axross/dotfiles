@@ -65,6 +65,7 @@ export const LIMIT = "  You've hit your weekly limit - resets Friday";
 // a start of high complexity, which the quota gives to Claude Code.
 export const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 export const again = { request: { action: 'continue', request_key: 'key-1' } };
+export const continuing = launchId => ({ request: { action: 'continue', launch_id: launchId } });
 export const runs = world => world.read().log.filter(args => args[0] === 'run').length;
 export const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
 export const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
@@ -78,7 +79,7 @@ export async function failAfter(world, change) {
   if (waiting.status !== 'needs_human') throw new Error(`the launch did not wait: ${JSON.stringify(waiting)}`);
   await change(waiting.worktree);
   world.update(state => { state.mise = 'trusted'; });
-  return parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  return parent.call('start_session', continuing(waiting.launch_id));
 }
 
 // whether the deployed guide's own helper takes `directory` for a started session's worktree.

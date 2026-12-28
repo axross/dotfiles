@@ -1,9 +1,10 @@
 // sessions that end before they accept, and panes and programs that are not as the launch expects them.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, LIMIT, onClaude, continuing } from './fixtures/harness.mjs';
 
 const BROKEN = 'Loading\n\n  cannot open the state file: disk full\n';
 
@@ -59,7 +60,7 @@ test('a later check of an unconfirmed launch finds that its program ended', { sk
   const [pane] = world.launched();
   world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).screen = BROKEN; });
   world.exit(pane.block_id);
-  const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  const answer = await parent.call('start_session', continuing(waiting.launch_id));
   assert.equal(answer.status, 'failed', JSON.stringify(answer));
   assert.match(answer.reason, /ended before/);
   assert.equal(answer.pane_text_as_data.at(-1), 'cannot open the state file: disk full');
@@ -76,7 +77,7 @@ test('a pane in which another program runs by now is not closed', { skip }, asyn
     block.child = { pid: 99_999, name: 'zsh' };
     block.screen = LIMIT;
   });
-  const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  const answer = await parent.call('start_session', continuing(waiting.launch_id));
   assert.equal(answer.status, 'failed');
   assert.match(answer.reason, /reached a usage limit/);
   assert.match(answer.kept[0], /pane/);
@@ -85,7 +86,6 @@ test('a pane in which another program runs by now is not closed', { skip }, asyn
 
 test('a missing command of one host leads to the other provider', { skip }, async t => {
   const world = await createWorld(t);
-  const { rm } = await import('node:fs/promises');
   await rm(join(world.stubs, 'claude'));
   const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'unconfirmed');

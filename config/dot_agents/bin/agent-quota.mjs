@@ -6,6 +6,10 @@ import { dirname, isAbsolute, join, resolve, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const FRESH_MS = 15 * 60 * 1000;
+// a caller recognises these in a reason, to say how a person gets past it.
+export const SPEND_CONTROL_UNREADABLE = 'local spend-control state unavailable';
+export const PROBE_BLOCKED = 'profile probe is busy or local state unavailable';
+export const NEW_CLAUDE_SESSION_STEP = 'start a new interactive Claude Code session';
 const WEEK_MS = 168 * 60 * 60 * 1000;
 const WEEK_MINUTES = WEEK_MS / 60_000;
 const LOCK_ATTEMPTS = 20;
@@ -354,7 +358,7 @@ async function claudeUnknown({ profile, oauth, state, now, refreshable = true },
   } catch {
     // a failed reminder cannot establish allowance.
   }
-  return unknown('claude', remind ? `${reason}; start a new interactive Claude Code session with the intended login and get one response to refresh the local observation` : `${reason}; awaiting new response evidence`);
+  return unknown('claude', remind ? `${reason}; ${NEW_CLAUDE_SESSION_STEP} with the intended login and get one response to refresh the local observation` : `${reason}; awaiting new response evidence`);
 }
 
 export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
@@ -558,7 +562,7 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
       return ordinaryBlocked || unresolvedBlocked || unknownState || buckets?.some(bucket => Object.hasOwn(blocks, hash(bucket.id))) ||
         Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model) || modelKey === unmappedModelKey(model));
     });
-  } catch { return unknown('codex', 'local spend-control state unavailable'); }
+  } catch { return unknown('codex', SPEND_CONTROL_UNREADABLE); }
   if (blocked || limits.ordinaryUsageAllowed === false) return unavailable('codex', 'ordinary usage or spend control blocked');
   return evidence;
 }
@@ -575,7 +579,7 @@ export async function probeCodex(options = {}) {
       catch { return unavailable('codex', 'CLI, sign-in or bounded refresh unavailable'); }
       return evaluateCodex(response, { ...options, env, home, state, now: options.now ?? Date.now() });
     });
-  } catch { return unknown('codex', 'profile probe is busy or local state unavailable'); }
+  } catch { return unknown('codex', PROBE_BLOCKED); }
 }
 
 export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now = Date.now() }) {
@@ -628,7 +632,6 @@ export function parseArgs(args) {
   return options;
 }
 
-// each provider's model and effort in the tier's row.
 export async function tierRow(tier, { home = homedir() } = {}) {
   try {
     const content = await readFile(join(home, '.agents', 'docs', 'task-models.md'), 'utf8');
@@ -656,7 +659,6 @@ export function describe(candidate) {
   return `${candidate.provider}: ${candidate.plan}, ${basis}; ${candidate.remaining}% remaining; reset ${new Date(candidate.resetsAt).toISOString()}`;
 }
 
-// the choice behind `select`, also used by the rex session tools. `models` replaces the tier row's model of a provider.
 export async function evaluateSelection(selection, options = {}, { models: replaced } = {}) {
   const env = options.env || process.env;
   const home = options.home || homedir();

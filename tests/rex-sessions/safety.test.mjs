@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { rename, rm, symlink } from 'node:fs/promises';
+import { rename, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude, continuing, again } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
 import { ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
@@ -200,7 +200,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(other, '.claude')));
 
     const allowed = world.connect(caller, { answer: () => YES });
-    assert.equal((await allowed.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } })).status, 'unconfirmed');
+    assert.equal((await allowed.call('start_session', continuing(waiting.launch_id))).status, 'unconfirmed');
     assert.equal((await allowed.call('start_session', onClaude({ request_key: 'key-2', workspace: workspace('b') }))).status, 'unconfirmed');
     assert.equal(allowed.questions.length, 1);
   });
@@ -239,7 +239,6 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(pane.command.slice(5, -1), ['--plugin-dir', '/x']);
   });
 
-  // the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
   test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
     const world = await createWorld(t);
     const parent = world.connect(world.addSession(), { answer: () => YES });
@@ -377,7 +376,6 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     mkdirSync(allowed);
     mkdirSync(elsewhere);
     // while the branch is fetched, the allowed folder becomes a link to another one.
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'),
       `case " $* " in *" fetch "*) rmdir '${allowed}' && ln -s '${elsewhere}' '${allowed}' ;; esac\nexec '${world.realGit}' "$@"`);
     const parent = world.connect(world.addSession(), { answer: () => YES });
@@ -397,13 +395,12 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
     world.git(world.repo, 'branch', '--no-track', 'fix/one', 'origin/main');
     reply = YES;
-    const branchThere = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+    const branchThere = await parent.call('start_session', again);
     assert.equal(branchThere.status, 'failed', JSON.stringify(branchThere));
     assert.match(branchThere.reason, /the branch fix\/one exists and this launch has no record of making it; everything is kept/);
 
     // a folder that appears after it was chosen and before it is made.
     const folder = join(world.root, 'two');
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'), `case " $* " in *" fetch "*) mkdir -p '${folder}' ;; esac\nexec '${world.realGit}' "$@"`);
     const later = { type: 'new_branch', branch: 'fix/two', worktree_path: folder };
     const folderThere = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: later }));

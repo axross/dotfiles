@@ -1,11 +1,11 @@
 // a stand-in for the rex command line over a world kept in one JSON file.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 const [file, ...args] = process.argv.slice(2);
-const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const unlock = lockWorld(file);
 const world = JSON.parse(readFileSync(file, 'utf8'));
 world.log.push(args);
@@ -16,7 +16,7 @@ const save = () => {
 function end(code, output, hang = 0) {
   save();
   unlock();
-  if (hang) sleep(hang);
+  if (hang) sleepSync(hang);
   if (output !== undefined) process.stdout.write(typeof output === 'string' ? output : JSON.stringify(output));
   process.exit(code);
 }

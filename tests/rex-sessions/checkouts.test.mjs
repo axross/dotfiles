@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { openRepository, planWorktree, projectFolders } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, isStartedWorktree, named, newRequest, skip } from './fixtures/harness.mjs';
+import { createWorld, isStartedWorktree, named, newRequest, skip, again } from './fixtures/harness.mjs';
 
 // one world holding every form of checkout: where a session stands, and the main checkout and git directory there.
 async function checkouts(t) {
@@ -83,11 +83,11 @@ describe('a worktree is made in the main checkout, continued and cleaned up', { 
     assert.equal(parent.questions.length, 0);
     assert.equal(world.git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), common);
     assert.equal(isStartedWorktree(world, tree), true);
-    const again = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
-    assert.deepEqual([again.status, again.worktree], ['unconfirmed', tree], JSON.stringify(again));
+    const repeated = await parent.call('start_session', again);
+    assert.deepEqual([repeated.status, repeated.worktree], ['unconfirmed', tree], JSON.stringify(repeated));
 
     world.update(state => { state.blocks.find(block => block.command).screen = 'Please run /login to sign in'; });
-    const failed = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+    const failed = await parent.call('start_session', again);
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
     assert.match(failed.reason, /sign-in of the new session failed/);
     assert.equal(failed.kept, undefined);

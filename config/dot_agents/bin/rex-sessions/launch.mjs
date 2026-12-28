@@ -517,7 +517,7 @@ export function createLauncher(context) {
           case 'preparing': await prepare(record); break;
           case 'ready': result = await checkTrust(record) ?? await openPane(record); break;
           // a server stopped between asking rex for a pane and recording it.
-          case 'creating': return await paneUnknown(record);
+          case 'creating':
           case 'pane_unknown': return await paneUnknown(record);
           case 'launched': result = await waitForStart(record); break;
           case 'accepted': return await started(record);
