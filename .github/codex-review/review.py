@@ -100,22 +100,72 @@ class API:
                 and (following is None or following <= last))
         require("prev" not in relations or relations["prev"] == page - 1)
         require("first" not in relations or relations["first"] == 1)
-        return following
+        return following, last
 
     def pages(self, path):
-        result, ids = [], set()
+        result, ids, promised = [], set(), 0
         for page in range(1, 101):
             batch, link = self.page(f"{path}?per_page=100&page={page}")
             require(isinstance(batch, list) and len(batch) <= 100)
-            following = self.next_page(link, path, page)
-            require(batch or following is None)
+            following, last = self.next_page(link, path, page)
+            require(batch or page > promised and following is None)
+            require(last is None or last >= promised)
+            promised = max(promised, following or 0, last or 0)
             for item in batch:
                 require(type(item.get("id")) is int and item["id"] not in ids)
                 ids.add(item["id"])
             result.extend(batch)
             if len(batch) < 100 and following is None:
+                require(page >= promised)
                 return result
         raise ValueError("History exceeds safe bound")
+
+
+def visible_body(body):
+    visible, comment, fence = [], False, None
+    for raw in body.replace("\r\n", "\n").split("\n"):
+        require("\r" not in raw)
+        line = raw + "\n"
+        opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", raw)
+        if fence:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}[ \t]*", raw):
+                fence = None
+            visible.append("\n")
+            continue
+        if not comment and opening:
+            require(opening[1][0] != "`" or "`" not in opening[2])
+            fence = opening[1]
+            visible.append("\n")
+            continue
+        index, cleaned = 0, []
+        while index < len(line):
+            if comment:
+                if line.startswith("-->", index):
+                    cleaned.append("   ")
+                    comment = False
+                    index += 3
+                else:
+                    require(not line.startswith("<!--", index))
+                    cleaned.append("\n" if line[index] == "\n" else " ")
+                    index += 1
+            elif line.startswith("<!--", index):
+                comment = True
+                cleaned.append("    ")
+                index += 4
+            elif line[index] == "`":
+                run = re.match(r"`+", line[index:])[0]
+                closing = re.search(r"(?<!`)" + re.escape(run) + r"(?!`)", line[index + len(run):].rstrip("\r\n"))
+                require(closing is not None and (index == 0 or line[index - 1] != "\\"))
+                end = index + len(run) + closing.end()
+                cleaned.append(line[index:end])
+                index = end
+            else:
+                require(not line.startswith(("-->", "~~~"), index) and (line[index] != "<" or not re.match(r"<[/!?A-Za-z]", line[index:])))
+                cleaned.append(line[index])
+                index += 1
+        visible.append("".join(cleaned))
+    require(not comment and fence is None)
+    return "".join(visible)
 
 
 def admission(api, event):
@@ -152,10 +202,11 @@ def admission(api, event):
     require(utc(pr["created_at"]) > utc(cutover))
     body = text(pr["body"], 100_000)
     require(event["issue"]["state"] == "open" and event["issue"]["body"] == body)
-    declarations = [line for line in body.splitlines() if line.startswith("Review route:")]
+    visible = visible_body(body)
+    declarations = [line for line in visible.split("\n") if line.startswith("Review route:")]
     require(declarations == ["Review route: codex / codex-ci"])
-    criteria = re.search(r"(?im)^## Acceptance criteria[^\S\n]*\n(.*?)(?=^## |\Z)", body, re.S)
-    require(criteria is not None and re.sub(r"<[^>]*>", "", re.sub(r"<!--.*?-->", "", criteria[1], flags=re.S)).strip())
+    criteria = re.findall(r"(?im)^## Acceptance criteria[^\S\n]*\n(.*?)(?=^## |\Z)", visible, re.S)
+    require(len(criteria) == 1 and criteria[0].strip())
     snapshot = dict(repo=repo, pr=int(number), head=head, round=int(round_number), target=branch,
                     policy=policy, base=pr["base"]["sha"], body_sha256=digest(body),
                     request=int(request["id"]), request_sha256=digest(live["body"]),
@@ -269,22 +320,29 @@ def material(api, state, body):
             skills.update({"agent-skill-authoring", "agent-skill-management"})
         if any(path.startswith("config/") for path in changed):
             head_required.update({"docs/profiles.md", "config/.chezmoidata/machines.json", "config/.chezmoiignore"})
+        machine_dependencies = {"config/.chezmoi.toml.tmpl", "config/.chezmoiignore", "config/.chezmoidata/machines.json",
+                                "config/.chezmoitemplates/check-machine"}
+        if any(path in machine_dependencies for path in changed):
+            head_dependencies.update(machine_dependencies)
+            owners.update({"docs/contributing/testing/verification-commands.md", "docs/contributing/testing/deployment-checks.md"})
         if any(path in {"config/dot_codex/modify_private_config.toml", "config/.chezmoitemplates/codex-config"} for path in changed):
             head_required.update({"config/dot_codex/modify_private_config.toml", "config/.chezmoitemplates/codex-config",
                                   "docs/contributing/testing/codex-checks.md"})
         if any(path.startswith(".github/") for path in changed):
             owners.update({"docs/governance/change-authority.md", "docs/contributing/change-delivery.md"})
             head_required.add("docs/contributing/testing/verification-commands.md")
-        if any(path.startswith(".github/codex-review/") or path == ".github/workflows/codex-review.yaml" for path in changed):
+        if any(path.startswith(".github/codex-review/") or path in {".github/workflows/codex-review.yaml", ".github/workflows/actions.lock"} for path in changed):
             head_required.add("docs/operations/ci/codex-review-adapter.md")
             head_dependencies.update({".github/workflows/codex-review.yaml", ".github/codex-review/assess.py",
                                       ".github/codex-review/review.py"})
-        if any(path.startswith(".github/actions/reviewer-gh/") or path == ".github/workflows/claude-review.yaml" for path in changed):
+        if any(path.startswith(".github/actions/reviewer-gh/") or path in {".github/workflows/claude-review.yaml", ".github/workflows/actions.lock"} for path in changed):
             head_required.add("docs/operations/ci/claude-review-adapter.md")
             head_dependencies.update({".github/workflows/claude-review.yaml", ".github/actions/reviewer-gh/action.yaml",
                                       ".github/actions/reviewer-gh/client.mjs", ".github/actions/reviewer-gh/setup.mjs",
                                       ".github/actions/reviewer-gh/finish.mjs", ".github/actions/reviewer-gh/helper.mjs"})
         exceptions = {"index.md", "global-skill-bodies.md"}
+        if ".github/workflows/actions.lock" in changed:
+            exceptions.update({"claude-ci-credentials.md", "claude-ci-review-arrangements.md"})
         exception_routes = {
             "claude-review": ["claude-ci-credentials.md", "claude-ci-review-arrangements.md"],
             "reviewer-gh": ["claude-ci-credentials.md", "claude-ci-review-arrangements.md"],
