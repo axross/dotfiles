@@ -25,6 +25,16 @@ export async function exists(file) {
   }
 }
 
+// the content of a file that says where a checkout is, or '' where there is none: no file, or the git directory
+// itself. after any other failure a project folder could be left out, so it stops the call.
+async function readPointer(file) {
+  try { return await readFile(file, 'utf8'); }
+  catch (error) {
+    if (['ENOENT', 'EISDIR'].includes(error.code)) return '';
+    throw error;
+  }
+}
+
 // the checkouts behind a linked worktree, from the git directory that its `.git` file names: the main checkout,
 // and the superproject when the repository is a submodule's. read from files alone, as no git is chosen yet.
 async function checkoutsBehind(gitDirectory, platform) {
@@ -35,7 +45,7 @@ async function checkoutsBehind(gitDirectory, platform) {
   if (path.basename(common) === '.git') found.push(path.dirname(common));
   else {
     for (const file of ['config.worktree', 'config']) {
-      const content = await readFile(path.join(common, file), 'utf8').catch(() => '');
+      const content = await readPointer(path.join(common, file));
       const value = content.match(/^\s*worktree\s*=\s*"?(.*?)"?\s*$/m)?.[1];
       if (!value) continue;
       found.push(path.resolve(common, value));
@@ -62,7 +72,7 @@ export async function projectFolders(directory, home, platform = process.platfor
     const marker = path.join(current, '.git');
     if (await exists(marker) && (!isOutside || isWithin(realHome, current, platform))) {
       found.push(current);
-      const content = await readFile(marker, 'utf8').catch(() => '');
+      const content = await readPointer(marker);
       // a linked worktree names its git directory in the file that marks it.
       const linked = content.match(/^gitdir: (.+?)\s*$/m)?.[1];
       if (linked) {
@@ -155,6 +165,13 @@ export async function openRepository(git, directory, platform = process.platform
   const candidate = top ?? await namedCheckout(at, common, platform);
   const repository = candidate && await provenCheckout(git, candidate, common, platform);
   if (!repository) throw new Refusal('the main checkout of this repository cannot be proven, so no worktree is made there; name the main checkout as the repository');
+  return repository;
+}
+
+// the repository that a record names. it was chosen, and allowed by the human, as the one at that path.
+export async function reopenRepository(git, main, platform) {
+  const repository = await openRepository(git, main, platform);
+  if (!samePath(repository.main, main, platform)) throw new Refusal(`${main} no longer leads to the repository that was chosen, so nothing is done there`);
   return repository;
 }
 
@@ -305,7 +322,7 @@ async function checkOut(checkout, place, launchId, platform) {
 // the two leaves something that no record claims, which is then kept.
 export async function ensureWorktree(git, place, launchId, keep, platform = process.platform) {
   const path = pathFor(platform);
-  const repository = await openRepository(git, place.main, platform);
+  const repository = await reopenRepository(git, place.main, platform);
   const leftover = reason => keptAt(place, reason);
   const made = { ...place.made };
   const note = async what => {
@@ -354,7 +371,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
 // `git worktree remove` would delete it without a word.
 export async function isUnchanged(git, place, platform = process.platform) {
   if (place.type === 'directory') return !await exists(place.path) || (await readdir(place.path)).length === 0;
-  const repository = await openRepository(git, place.main, platform);
+  const repository = await reopenRepository(git, place.main, platform);
   const tip = await tipOf(repository, place.branch);
   if (!await exists(place.path)) return !place.new_branch || !tip || tip === place.base_commit;
   const tree = await registration(repository, place, platform);
@@ -370,7 +387,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   if (place.type === 'directory') {
     if (made.folder && await exists(place.path)) await rmdir(place.path);
   } else {
-    const repository = await openRepository(git, place.main, platform);
+    const repository = await reopenRepository(git, place.main, platform);
     if (made.folder) {
       if (await registration(repository, place, platform)) {
         // a worktree that was never checked out reads as all files deleted, so only that one is forced.

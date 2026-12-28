@@ -6,7 +6,7 @@ import test from 'node:test';
 import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
 import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
-import { skip } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
 // waits for the notice, then reads it as the recipient would.
@@ -217,4 +217,25 @@ test('a Codex recipient that closed before it read the notice is not delivered t
   assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
   assert.match(sent.reason, /closed before it read the notice/);
   assert.equal(world.messages()[0].text, undefined);
+});
+
+test('a recipient whose pane cannot be read is not delivered to, and a report says that it is saved', { skip }, async t => {
+  const world = await createWorld(t);
+  const parentSession = world.addSession({ host: 'codex' });
+  const parent = world.connect(parentSession, { waitMs: 20_000 });
+  const { child } = await world.startAndAccept(parent, newRequest({ agent: named('claude') }));
+  // rex still lists the pane and names its program, but not its title.
+  world.update(state => { state.blocks.find(block => block.block_id === parentSession.blockId).unreadable = 'title'; });
+  for (const [args, kept] of [[note('parent'), ''], [report(), '; the outcome and the summary are in your parent\'s listing']]) {
+    const sent = await child.call('send_message', args);
+    assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
+    assert.match(sent.reason, /^a pane could not be read, so what the panes run is unproven/);
+    assert.ok(sent.reason.endsWith(kept), sent.reason);
+  }
+  assert.equal(world.messages().length, 0);
+  assert.equal((await world.records())[0].outcome, 'done');
+  // the same while the listing of other sessions is read for a recipient.
+  const stranger = world.connect(world.addSession());
+  const sent = await stranger.call('send_message', note('peer-000000000000'));
+  assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
 });

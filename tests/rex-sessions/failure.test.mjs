@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again } from './fixtures/harness.mjs';
 
 async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
@@ -149,6 +149,17 @@ test('a notice of another model is a failed start before acceptance and a warnin
   assert.match(answer.warning, /tell the human/);
   assert.equal(world.launched().length, 1);
   assert.deepEqual(world.branches().sort(), ['fix/retries', 'main']);
+});
+
+test('an accepted session whose pane cannot be read is started with a warning', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest({ agent: named('claude') }));
+  assert.equal(answer.status, 'started', JSON.stringify(answer));
+  world.update(state => { state.blocks = state.blocks.filter(block => !block.command); });
+  const later = await parent.call('start_session', again);
+  assert.equal(later.status, 'started', JSON.stringify(later));
+  assert.match(later.warning ?? '', /could not be read, so it was not checked for errors/);
 });
 
 test('an untrusted mise configuration stops the launch, and the same launch continues once trusted', { skip }, async t => {

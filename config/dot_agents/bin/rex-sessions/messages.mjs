@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
+import { reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
 import { atomicWrite, digest, namesIn } from './store.mjs';
 
@@ -36,10 +37,14 @@ export function createMessages({ store }) {
   // the message as its file holds it, or null for none and for a file that cannot be read.
   async function stored(id) {
     if (!MESSAGE_ID.test(id)) return null;
-    let message;
-    try { message = JSON.parse(await readFile(fileOf(id), 'utf8')); }
-    catch { return null; }
-    return message?.version === 1 && message.message_id === id && message.from && message.to ? message : null;
+    try {
+      const message = JSON.parse(await readFile(fileOf(id), 'utf8'));
+      if (message?.version === 1 && message.message_id === id && message.from && message.to) return message;
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+    }
+    reportFailure('a message file is unreadable');
+    return null;
   }
 
   // a text past its age reads as expired, whether or not it was removed yet.

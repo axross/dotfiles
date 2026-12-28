@@ -9,7 +9,7 @@ import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
   checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
-  removePlace, resolveStart, untrustedByMise, writeBrief,
+  removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
@@ -239,7 +239,7 @@ export function createLauncher(context) {
     const place = record.workspace.type === 'directory'
       ? planDirectory(record.label, { stateRoot, platform })
       : await planWorktree(record.workspace, {
-        repository: await openRepository(git, record.repository, platform), host: choice.host, codexHome, stateRoot, platform,
+        repository: await reopenRepository(git, record.repository, platform), host: choice.host, codexHome, stateRoot, platform,
       });
     if (place.outside && record.approvals.outside !== place.real) {
       if (!await confirm(outsideQuestion(place.real))) {
@@ -262,7 +262,7 @@ export function createLauncher(context) {
     if (place.type === 'directory') await ensureDirectory(git, place, keep, platform);
     else {
       if (!place.base_commit) {
-        place = await resolveStart(await openRepository(git, place.main, platform), place, record.workspace.base);
+        place = await resolveStart(await reopenRepository(git, place.main, platform), place, record.workspace.base);
         await store.update(record.launch_id, current => { current.place = place; });
       }
       await ensureWorktree(git, place, record.launch_id, keep, platform);
@@ -369,7 +369,8 @@ export function createLauncher(context) {
       }
     }
     const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
-    const lines = [...check?.failure?.lines ?? [], ...check?.notices ?? []];
+    if (!check) return answer(record, 'started', { warning: 'the pane could not be read, so it was not checked for errors; tell the human' });
+    const lines = [...check.failure?.lines ?? [], ...check.notices];
     return answer(record, 'started', lines.length ? {
       warning: 'the pane shows an error or a notice of another model; tell the human',
       pane_text_as_data: lines,

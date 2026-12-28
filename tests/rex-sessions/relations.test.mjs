@@ -115,6 +115,13 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     assert.equal(question.details, `More than 20 messages passed within the last hour between\nthis session and its child of ${launchId}.`);
     reply = YES;
     assert.equal((await parent.call('send_message', note(launchId))).status, 'pending');
+    // a report that the human does not allow is saved all the same, and its answer says so.
+    reply = { action: 'decline' };
+    const child = world.connect(started.session, { answer: () => reply });
+    await fill(world, world.messages().find(message => message.message_id !== 'msg-00000000000000ff'), 20);
+    const saved = await child.call('send_message', report());
+    assert.equal(saved.status, 'needs_human', JSON.stringify(saved));
+    assert.match(saved.reason, /in your parent's listing/);
   });
 
   test('a text past its age cannot be read, and the next server run removes it', { skip }, async t => {

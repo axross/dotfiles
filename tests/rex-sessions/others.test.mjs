@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
 import { ROWS } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
-import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, JOINED, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
+import { YES, choose, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { EXACT, HIDDEN, JOINED, NEXT, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
 
 const cut = conversation => `${conversation.slice(0, 29)}...`;
 // an id as Codex makes them: a UUIDv7, whose first 48 bits are the start time.
@@ -85,6 +85,78 @@ test('an unrelated session is messaged only after the human saw the recipient an
   const received = await recipient.call('read_message', read(sent.message_id));
   assert.deepEqual([received.from, received.text], ['other', EXACT]);
   assert.match((await client.call('send_message', note('peer-000000000000'))).reason, /no open session has that reference/);
+});
+
+// two panes of one history: a /clear in `First`, and its earlier conversation open again in `Second`.
+async function clearedAndResumed(t, { isSecondFirst, answer }) {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession(), { answer: (params, count) => answer(world, second, count) });
+  world.become(stranger(world, { label: 'First' }), NEXT, { isCleared: true });
+  const second = stranger(world, { label: 'Second' });
+  if (isSecondFirst) world.update(state => { state.blocks.reverse(); });
+  const { others } = await client.call('list_sessions', { include_others: true });
+  const { to } = others.find(other => other.name.endsWith('/ Second'));
+  return { world, client, to, taken: world.takeNotices(OTHER, NEXT) };
+}
+
+const panesAsked = client => client.questions.map(question => question.message.match(/^Pane: (.*)$/m)[1]);
+
+test('the question names the pane that gets the notice, whichever pane of a cleared history is listed first', { skip }, async t => {
+  for (const isSecondFirst of [false, true]) {
+    await t.test(isSecondFirst ? 'listed second to first' : 'listed first to second', async tt => {
+      const { client, to, taken } = await clearedAndResumed(tt, { isSecondFirst, answer: () => YES });
+      const sent = await client.call('send_message', note(to));
+      assert.equal(sent.status, 'pending', JSON.stringify(sent));
+      assert.deepEqual(panesAsked(client), ['Second']);
+      assert.deepEqual(taken.map(notice => notice.conversation), [OTHER]);
+    });
+  }
+});
+
+test('a recipient that closes while the question is open is asked about anew', { skip }, async t => {
+  for (const [reply, status, conversations] of [['yes', 'pending', [NEXT]], ['no', 'needs_human', []]]) {
+    await t.test(reply, async tt => {
+      const answer = (world, second, count) => {
+        if (count > 1) return choose(reply);
+        world.close(second);
+        return YES;
+      };
+      const { client, to, taken } = await clearedAndResumed(tt, { isSecondFirst: true, answer });
+      const sent = await client.call('send_message', note(to));
+      assert.equal(sent.status, status, JSON.stringify(sent));
+      assert.deepEqual(panesAsked(client), ['Second', 'First']);
+      assert.deepEqual(taken.map(notice => notice.conversation), conversations);
+    });
+  }
+});
+
+test('a conversation that two panes run is not messaged, since either could take the notice', { skip }, async t => {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession(), { answer: () => YES });
+  stranger(world, { label: 'One' });
+  stranger(world, { label: 'Two' });
+  const [{ to }] = (await client.call('list_sessions', { include_others: true })).others;
+  const sent = await client.call('send_message', note(to));
+  assert.match(sent.reason ?? '', /no pane can be proven to run its session/, JSON.stringify(sent));
+  assert.equal(client.questions.length, 0);
+  assert.equal(world.messages().length, 0);
+});
+
+test('a question says of a tab name that rex does not give that it could not be read', { skip }, async t => {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession(), { answer: () => ({ action: 'decline' }) });
+  stranger(world);
+  const [{ to }] = (await client.call('list_sessions', { include_others: true })).others;
+  world.update(state => { state.behaviour.windows = 'fail'; });
+  await client.call('send_message', note(to));
+  assert.match(client.questions[0].message, /^Tab: \(could not be read\)$/m);
+  // a tab that simply has no name reads as before.
+  world.update(state => {
+    state.behaviour.windows = undefined;
+    for (const window of state.windows) delete window.label;
+  });
+  await client.call('send_message', note(to));
+  assert.match(client.questions[1].message, /^Tab: $/m);
 });
 
 test('nothing that reorders or hides text reaches the question to the human', { skip }, async t => {

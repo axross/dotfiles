@@ -81,7 +81,8 @@ export async function otherSessions(context, records, exclude) {
   const tabs = new Map();
   const tabName = async pane => {
     if (!tabs.has(pane.sessionId)) tabs.set(pane.sessionId, rex.windows(pane.sessionId).catch(() => []));
-    return (await tabs.get(pane.sessionId)).find(window => window.window_id === pane.windowId)?.label;
+    const window = (await tabs.get(pane.sessionId)).find(entry => entry.window_id === pane.windowId);
+    return window && (window.label ?? '');
   };
   const panes = context.caller.panes.filter(pane => !exclude.has(pane.blockId));
   const processes = paneProcesses(context.identity);
@@ -95,7 +96,9 @@ export async function otherSessions(context, records, exclude) {
       : await codexConversationOf(context, pane, await processes.ends(foreground.pid), known);
     // a label is shown in a question to the human, so it stays one line that fits its row.
     const label = value => oneLine(redact(value ?? ''), COLUMNS - 'Rex session: '.length);
-    const names = { session: label(pane.sessionLabel), tab: label(await tabName(pane)), pane: label(pane.label) };
+    const tab = await tabName(pane);
+    // no tab name at all says that rex did not give it, which a question has to say.
+    const names = { session: label(pane.sessionLabel), tab: tab === undefined ? undefined : label(tab), pane: label(pane.label) };
     return {
       host, conversation, ...names,
       name: [names.session, names.tab, names.pane].filter(Boolean).join(' / '),

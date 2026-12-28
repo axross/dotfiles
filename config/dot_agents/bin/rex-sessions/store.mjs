@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { INBOX, LAUNCH_ID, MOVES, PRESENCE } from './contract.mjs';
-import { Refusal } from './errors.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { isAlive, processStartTime } from './platform.mjs';
 
 const RECORD_BYTES = 1024 * 1024;
@@ -18,7 +18,10 @@ export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // the names in a folder, or none for a folder that cannot be listed.
 export const namesIn = async folder => {
   try { return await readdir(folder); }
-  catch { return []; }
+  catch (error) {
+    if (error.code !== 'ENOENT') reportFailure('a state folder cannot be listed');
+    return [];
+  }
 };
 
 export async function atomicWrite(file, value) {
@@ -95,6 +98,7 @@ export function createStore({ root, platform = process.platform, env = process.e
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         result.unreadable.push(recordPath(id));
+        reportFailure('a launch record is unreadable');
       }
     }
     result.records.sort((a, b) => a.created_at - b.created_at);
@@ -105,7 +109,11 @@ export function createStore({ root, platform = process.platform, env = process.e
 
   async function isHeld(content) {
     let owner;
-    try { owner = JSON.parse(content); } catch { return false; }
+    try { owner = JSON.parse(content); }
+    catch {
+      reportFailure('a lock file is unreadable');
+      return false;
+    }
     if (owner.released || !Number.isSafeInteger(owner.pid) || !isAlive(owner.pid)) return false;
     const started = await processStartTime(owner.pid, platform, env);
     // an unreadable start time cannot prove that the process id was reused.

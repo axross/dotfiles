@@ -2,7 +2,7 @@
 import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
 import { WAIT_MS } from './contract.mjs';
-import { Refusal, errorReason } from './errors.mjs';
+import { Refusal, errorReason, reportFailure } from './errors.mjs';
 import { createGit } from './git.mjs';
 import { identifyHost, isCaller, provePane } from './identity.mjs';
 import { createLauncher } from './launch.mjs';
@@ -18,6 +18,8 @@ import { assertSandboxCannotWrite } from './sandbox.mjs';
 import { TOOLS, check } from './schemas.mjs';
 import { createStore } from './store.mjs';
 import { projectFolders, recordFolders } from './workspace.mjs';
+
+const reportSweep = () => reportFailure('the clean-up of old files failed');
 
 const POLL_MS = 3_000;
 // how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
@@ -68,7 +70,7 @@ export function createServer(options) {
     if (host.host === 'codex') await assertSandboxCannotWrite(host.sandbox, stateRoot, platform);
     await store.init();
     // a failed clean-up never stops a call: an expired text is refused whether or not it was removed.
-    await messages.sweep().catch(() => {});
+    await messages.sweep().catch(reportSweep);
     if (host.host === 'claude') await requirePresence(stateRoot, host.conversation, presenceGraceMs);
     host.conversations = [host.conversation, ...host.host === 'claude' ? await predecessors(stateRoot, host.conversation) : []];
     // only the caller's own records can lead this call to another folder.
@@ -99,6 +101,6 @@ export function createServer(options) {
 
   const connection = createConnection({ input, output, tools: TOOLS, callTool });
   // at its start every server removes what passed its age, and makes the folders before the mod writes in them.
-  store.init().then(() => messages.sweep()).catch(() => {});
+  store.init().then(() => messages.sweep()).catch(reportSweep);
   return connection;
 }

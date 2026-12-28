@@ -15,6 +15,9 @@ export function redact(text) {
     .replace(EMAILS, '[redacted]');
 }
 
+// a failure that no answer carries, in fixed words: no content, id or path.
+export const reportFailure = failure => process.stderr.write(`rex-sessions: ${failure}\n`);
+
 const REASON_CHARACTERS = 300;
 
 // the text of an unexpected error, as short as an answer carries it.

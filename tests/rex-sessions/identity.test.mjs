@@ -169,6 +169,16 @@ test('the sandbox that Codex reports is read as it is sent', { skip }, async () 
   }), /subagent/);
 });
 
+test('turn metadata that cannot be read refuses the call, since it says whether a subagent calls', () => {
+  const meta = { threadId: CALLER_CONVERSATION, sessionId: CALLER_CONVERSATION };
+  for (const value of ['{ broken', '7', '[]', 7]) {
+    assert.throws(() => codexConversation({ ...meta, 'x-codex-turn-metadata': value }), /turn metadata that cannot be read/, JSON.stringify(value));
+  }
+  for (const value of [undefined, '{}', {}]) {
+    assert.equal(codexConversation({ ...meta, 'x-codex-turn-metadata': value }).conversation, CALLER_CONVERSATION);
+  }
+});
+
 test('a process start time reads the same in every time zone and locale', { skip }, async () => {
   const read = env => processStartTime(process.pid, process.platform, env);
   const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));

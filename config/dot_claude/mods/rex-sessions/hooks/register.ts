@@ -27,6 +27,7 @@ const OUR_SERVER = 'plugin:rex-sessions:rex-sessions'
 // `$.ui.log` draws the first 2,000 characters of a call.
 const LOG_CHARACTERS = 1900
 const UNPRINTED = 'rex-sessions could not print its question, so it declined it.'
+const UNFOLLOWED = 'rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'
 
 // all of this may start over with a reload, which runs session.start again.
 let root: string | undefined // set only in an interactive terminal session
@@ -109,7 +110,8 @@ async function claim($: EngineInterface, id: string): Promise<void> {
     }
     // only the checked id and relation go on: nothing else of the file reaches the conversation.
     if (notice?.message_id !== messageId || !isRelation(notice.relation)) {
-      await $.fs.remove(claimed).catch(() => {})
+      // marked, not removed: the sender is then not told that the recipient has yet to read it.
+      await $.fs.rename(claimed, `${folder}/${name}${DROPPED_SUFFIX}`).catch(() => {})
       continue
     }
     // not awaited: a busy turn can hold it, and the next notice must not wait.
@@ -128,7 +130,16 @@ async function tick($: EngineInterface): Promise<void> {
 /** the new conversation of a /clear goes on with what the old one had. */
 async function follow($: EngineInterface, from: string, to: string): Promise<void> {
   if (!root || from === to || !CONVERSATION_ID.test(from) || !CONVERSATION_ID.test(to)) return
-  await $.fs.write(`${root}/${MOVES}/${to}.json`, JSON.stringify({ from, to }))
+  const move = `${root}/${MOVES}/${to}.json`
+  try {
+    // written beside its place and renamed into it, so that the server reads no part of it.
+    await $.fs.write(`${move}.tmp`, JSON.stringify({ from, to }))
+    await $.fs.rename(`${move}.tmp`, move)
+  } catch {
+    await $.fs.remove(`${move}.tmp`).catch(() => {})
+    $.ui.log(UNFOLLOWED)
+    return
+  }
   await mark($, to)
   for (const name of await list($, `${root}/${INBOX}/${from}`)) {
     if (name.endsWith('.json')) {

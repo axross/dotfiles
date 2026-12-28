@@ -2,7 +2,7 @@
 import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CONVERSATION_ID, MOVES, PRESENCE, PRESENCE_STALE_MS } from './contract.mjs';
-import { Refusal } from './errors.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { namesIn, sleep } from './store.mjs';
 
 const MOVE_BYTES = 1024;
@@ -31,10 +31,15 @@ async function movedFrom(root, id) {
   try {
     const file = join(root, MOVES, `${id}.json`);
     const info = await stat(file);
-    if (info.size > MOVE_BYTES) return null;
-    const { from, to } = JSON.parse(await readFile(file, 'utf8'));
-    return to === id && CONVERSATION_ID.test(from) ? { from, at: info.mtimeMs } : null;
-  } catch { return null; }
+    if (info.size <= MOVE_BYTES) {
+      const { from, to } = JSON.parse(await readFile(file, 'utf8'));
+      if (to === id && CONVERSATION_ID.test(from)) return { from, at: info.mtimeMs };
+    }
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+  }
+  reportFailure('a move record is unreadable');
+  return null;
 }
 
 // the conversations that this one followed, newest first.
