@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -56,17 +57,23 @@ class API:
         self.prefix = f"/repos/{repo}"
         self.opener = urllib.request.build_opener(NoRedirect)
 
-    def call(self, path, data=None):
+    def request(self, path, data=None, accept="application/vnd.github+json", limit=4_000_000):
         require(path.startswith(self.prefix + "/") or path == self.prefix)
         request = urllib.request.Request("https://api.github.com" + path,
             data=None if data is None else json.dumps(data).encode(),
             headers={"Authorization": "Bearer " + ENV["GH_TOKEN"],
-                     "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                     "Accept": accept, "X-GitHub-Api-Version": "2022-11-28",
                      "Content-Type": "application/json"})
         with self.opener.open(request, timeout=30) as response:
-            raw = response.read(4_000_001)
-            require(len(raw) <= 4_000_000)
-            return json.loads(raw)
+            raw = response.read(limit + 1)
+            require(len(raw) <= limit)
+            return raw
+
+    def call(self, path, data=None):
+        return json.loads(self.request(path, data))
+
+    def diff(self, number):
+        return self.request(f"{self.prefix}/pulls/{number}", accept="application/vnd.github.diff", limit=MAX_PACKET).decode()
 
     def pages(self, path):
         result, ids = [], set()
@@ -108,14 +115,18 @@ def admission(api, event):
             and pr["head"]["repo"]["full_name"] == repo and pr["base"]["repo"]["full_name"] == repo
             and pr["base"]["repo"]["default_branch"] == branch
             and pr["base"]["ref"] == branch and pr["head"]["sha"] == head
-            and pr["base"]["sha"] == policy)
+            and re.fullmatch(SHA, pr["base"]["sha"]))
+    if pr["base"]["sha"] != policy:
+        comparison = api.call(f"{api.prefix}/compare/{pr['base']['sha']}...{policy}")
+        require(comparison["status"] == "ahead" and comparison["merge_base_commit"]["sha"] == pr["base"]["sha"])
     cutover = ENV["CODEX_REVIEW_ENABLED_FROM"]
     require(utc(pr["created_at"]) > utc(cutover))
     body = text(pr["body"], 100_000)
+    require(event["issue"]["state"] == "open" and event["issue"]["body"] == body)
     declarations = [line for line in body.splitlines() if line.startswith("Review route:")]
     require(declarations == ["Review route: codex / codex-ci"])
     criteria = re.search(r"(?im)^## Acceptance criteria[^\S\n]*\n(.*?)(?=^## |\Z)", body, re.S)
-    require(criteria is not None and criteria[1].strip())
+    require(criteria is not None and re.sub(r"<[^>]*>", "", re.sub(r"<!--.*?-->", "", criteria[1], flags=re.S)).strip())
     snapshot = dict(repo=repo, pr=int(number), head=head, round=int(round_number), target=branch,
                     policy=policy, base=pr["base"]["sha"], body_sha256=digest(body),
                     request=int(request["id"]), request_sha256=digest(live["body"]),
@@ -163,6 +174,18 @@ def git(args, cwd, env):
     return result.stdout
 
 
+def matching_diff(platform, local):
+    """Only the platform's abbreviated index hashes may differ."""
+    left, right = platform.split("\n"), local.split("\n")
+    require(len(left) == len(right))
+    for actual, expected in zip(left, right):
+        if actual == expected:
+            continue
+        pattern = r"index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})( [0-7]{6})?"
+        a, b = re.fullmatch(pattern, actual), re.fullmatch(pattern, expected)
+        require(a and b and b[1].startswith(a[1]) and b[2].startswith(a[2]) and a[3] == b[3])
+
+
 def material(api, state, body):
     """Never check out a proposed path or follow a proposed symlink."""
     with tempfile.TemporaryDirectory(prefix="codex-material-") as folder:
@@ -173,12 +196,15 @@ def material(api, state, body):
         git(["init", "--bare", "repo"], folder, env)
         bare = str(Path(folder) / "repo")
         git(["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
-             f"https://github.com/{state['repo']}.git", state["policy"], state["head"]], bare, env)
+             f"https://github.com/{state['repo']}.git", state["policy"], state["head"], state["base"]], bare, env)
+        git(["merge-base", "--is-ancestor", state["base"], state["policy"]], bare, env)
         merge = git(["merge-base", state["policy"], state["head"]], bare, env).decode().strip()
         require(re.fullmatch(SHA, merge))
-        diff = git(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=3",
+        local_diff = git(["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--full-index", "--unified=3",
                     merge, state["head"], "--"], bare, env).decode()
-        require(diff and "GIT binary patch" not in diff and "Binary files " not in diff)
+        diff = api.diff(state["pr"])
+        require(diff and not re.search(r"(?m)^(?:GIT binary patch|Binary files )", diff))
+        matching_diff(diff, local_diff)
 
         def files(revision):
             records = git(["ls-tree", "-rz", "--full-tree", revision], bare, env).decode().split("\0")
@@ -195,23 +221,64 @@ def material(api, state, body):
                   ".agents/skills/software-development/SKILL.md"}
         owners.update(f".agents/skills/software-development/references/{name}.md" for name in
                       ["verification", "code-quality", "topic-specific-skills", "current-docs", "change-management"])
+        head_required = {"AGENTS.md", "CLAUDE.md", "REVIEW.md"}
         skills = {"code-review"}
         if any(path.endswith((".md", ".md.tmpl")) for path in changed):
+            skills.add("technical-document-authoring")
+        if any(path.startswith("docs/") for path in changed):
             owners.add("docs/contributing/documentation.md")
-            skills.update({"technical-document-authoring", "living-project-documentation"})
+            skills.add("living-project-documentation")
         if any(path.startswith((".github/", "config/")) or path.endswith((".py", ".js", ".mjs", ".sh", ".ps1")) for path in changed):
             skills.update({"application-security", "code-maintainability", "shell-script-authoring"})
             owners.add(".agents/skills/software-development/references/comments.md")
         if any("skills/" in path or path == "skills-lock.json" for path in changed):
             skills.update({"agent-skill-authoring", "agent-skill-management"})
-        policy_paths = [path for path in trusted if path in owners
-                        or any(path.startswith(f".agents/skills/{skill}/") for skill in skills)
-                        or path.startswith("docs/governance/skill-exceptions/")
-                        or (path.startswith("docs/") and path in changed)]
-        require(all(path in policy_paths for path in ["AGENTS.md", "CLAUDE.md", "REVIEW.md",
-                    ".agents/skills/code-review/SKILL.md", ".agents/skills/software-development/SKILL.md",
-                    "docs/contributing/ai-agents/subagents.md", "docs/contributing/configuration-safety.md"]))
-        policies = {path: read(state["policy"], path) for path in sorted(policy_paths) if trusted[path] == "100644"}
+        if any(path.startswith("config/") for path in changed):
+            head_required.update({"docs/profiles.md", "config/.chezmoidata/machines.json", "config/.chezmoiignore"})
+        if any(path in {"config/dot_codex/modify_private_config.toml", "config/.chezmoitemplates/codex-config"} for path in changed):
+            head_required.update({"config/dot_codex/modify_private_config.toml", "config/.chezmoitemplates/codex-config",
+                                  "docs/contributing/testing/codex-checks.md"})
+        if any(path.startswith(".github/") for path in changed):
+            head_required.add("docs/contributing/testing/verification-commands.md")
+        if any(path.startswith(".github/codex-review/") or path == ".github/workflows/codex-review.yaml" for path in changed):
+            head_required.add("docs/operations/ci/codex-review-adapter.md")
+        if any(path.startswith(".github/actions/reviewer-gh/") or path == ".github/workflows/claude-review.yaml" for path in changed):
+            head_required.add("docs/operations/ci/claude-review-adapter.md")
+        exceptions = {"index.md", "global-skill-bodies.md"}
+        exception_routes = {
+            "claude-review": ["claude-ci-credentials.md", "claude-ci-review-arrangements.md"],
+            "reviewer-gh": ["claude-ci-credentials.md", "claude-ci-review-arrangements.md"],
+            "mise": ["mise-trust-and-install-release.md"],
+            "mobile": ["device-queue-waits.md"],
+            "codex-questions": ["codex-human-waits.md"],
+            "issue-metadata": ["github-issue-metadata-writes.md"],
+            "github-issues": ["github-issue-metadata-writes.md"],
+            "skill-exceptions": ["register-policy.md"],
+        }
+        for token, entries in exception_routes.items():
+            if any(token in path for path in changed):
+                exceptions.update(entries)
+        if any(path.startswith("config/") for path in changed):
+            exceptions.add("machine-change-issue-links.md")
+        owners.update("docs/governance/skill-exceptions/" + name for name in exceptions)
+        owners.update(head_required)
+        owners.update(f".agents/skills/{skill}/SKILL.md" for skill in skills)
+        require(all(path in trusted and trusted[path] == "100644" for path in owners))
+        require(all(path in proposed and proposed[path] in {"100644", "100755"} for path in head_required))
+        omitted = {".agents/skills/living-project-documentation/references/bootstrapping.md"}
+        if not any(path.startswith("docs/") and path.endswith(("index.md", "glossary.md")) for path in changed):
+            omitted.add(".agents/skills/living-project-documentation/references/documentation-structure.md")
+        policy_paths = [path for path in trusted if (path in owners
+                        or any(path == f".agents/skills/{skill}/SKILL.md" or
+                               path.startswith(f".agents/skills/{skill}/references/") and path.endswith(".md")
+                               and "/examples/" not in path and "/scripts/" not in path for skill in skills)
+                        or (path.startswith("docs/") and path in changed)) and path not in omitted]
+        policies = {}
+        for path in sorted(policy_paths):
+            require(trusted[path] == "100644")
+            value = read(state["policy"], path)
+            require(value.strip() and "\0" not in value)
+            policies[path] = value
         hashes = re.findall(r"^([0-9a-f]{64}) \*(\.(?:claude|codex)/agents/[^\s]+)$",
                             policies["docs/contributing/ai-agents/subagents.md"], re.M)
         require(len(hashes) == 6)
@@ -223,11 +290,15 @@ def material(api, state, body):
         # Resolve local links/imports named on changed lines, rather than dumping
         # whole documentation directories into a fixed model context.
         neighbors = set()
-        current_path = None
+        current_path, in_hunk = None, False
         for line in diff.split("\n"):
-            if line.startswith("+++ b/"):
+            if line.startswith("diff --git "):
+                current_path, in_hunk = None, False
+            elif not in_hunk and (line.startswith("+++ b/") or line.startswith("--- a/")):
                 current_path = line[6:]
-            elif current_path and line[:1] in {"+", "-"} and not line.startswith(("+++", "---")):
+            elif line.startswith("@@ "):
+                in_hunk = True
+            elif current_path and in_hunk and line[:1] in {"+", "-"}:
                 for linked in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)|[\"'](\.{1,2}/[^\"']+)[\"']", line[1:]):
                     target = posixpath.normpath(posixpath.join(posixpath.dirname(current_path), next(item for item in linked if item)))
                     if target in proposed:
@@ -237,19 +308,23 @@ def material(api, state, body):
                 neighbors.update(candidate for candidate in proposed
                                  if str(PurePosixPath(candidate).parent) == str(PurePosixPath(path).parent))
         content = {}
-        for path in sorted(set(changed + list(neighbors) + [path for _, path in hashes])):
+        for path in sorted(set(changed + list(neighbors) + list(head_required) + [path for _, path in hashes])):
             if path in proposed:
                 require(proposed[path] in {"100644", "100755", "120000"})
                 value = read(state["head"], path)
                 require("\0" not in value)
-                content[path] = dict(mode=proposed[path], text=value)
+                require(path not in head_required or value.strip())
+                if path not in changed and policies.get(path) == value:
+                    content[path] = dict(mode=proposed[path], same_bytes_as_trusted_policy=path, sha256=digest(value))
+                else:
+                    content[path] = dict(mode=proposed[path], text=value)
         packet = dict(identity=state, merge_base=merge, trusted_policy=policies,
                       untrusted_pr_body=body, untrusted_diff=diff, untrusted_head_files=content,
                       changed_paths=changed, subagent_hashes=hash_evidence,
-                      available_trusted_paths=sorted(trusted),
+                      required_head_paths=sorted(head_required),
                       skill_catalog={path: re.search(r"(?m)^description: (.+)$", read(state["policy"], path))[1]
                                      for path in trusted if path.endswith("/SKILL.md")},
-                      context="Full changed head files, local links/imports on changed lines and non-document directory neighbors supplied; symlinks are literal data. Report any additional required context or applicable policy not supplied as missing with reachability.")
+                      context="Full changed head files, local links/imports on changed lines and non-document directory neighbors supplied; symlinks are literal data. A head entry with same_bytes_as_trusted_policy names identical full bytes in trusted_policy, independently read at head and SHA-256 checked. Report any additional required context or applicable policy not supplied as missing with reachability.")
         # The receipt is admission evidence, never model input.
         packet["identity"] = {key: value for key, value in state.items() if key != "receipt"}
         encoded = json.dumps(packet, ensure_ascii=True)
@@ -258,32 +333,55 @@ def material(api, state, body):
 
 
 def anchors(diff, changed):
-    result, path, old, new, in_hunk = set(), None, 0, 0, False
+    result, path, old, new, old_left, new_left = set(), None, 0, 0, 0, 0
     for line in diff.split("\n"):
         if line.startswith("diff --git "):
-            path, in_hunk = None, False
-        elif not in_hunk and (line.startswith("+++ b/") or line.startswith("--- a/")):
+            require(old_left == new_left == 0)
+            path = None
+        elif line.startswith("@@ "):
+            require(old_left == new_left == 0)
+            match = re.match(r"@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@", line)
+            require(match is not None and path is not None)
+            old, old_left, new, new_left = int(match[1]), int(match[2] or 1), int(match[3]), int(match[4] or 1)
+        elif old_left or new_left:
+            if line.startswith("\\ No newline at end of file"):
+                continue
+            require(path and line[:1] in {" ", "+", "-"})
+            if line[0] == "-":
+                require(old_left > 0)
+                result.add((path, "LEFT", old))
+            if line[0] != "+":
+                old_left -= 1
+                old += 1
+            if line[0] != "-":
+                require(new_left > 0)
+                result.add((path, "RIGHT", new))
+                new_left -= 1
+                new += 1
+            require(old_left >= 0 and new_left >= 0)
+        elif line.startswith("+++ b/") or line.startswith("--- a/"):
             candidate = line[6:]
             require(candidate in changed)
             path = candidate
-        elif line.startswith("@@ "):
-            match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
-            require(match is not None and path is not None)
-            old, new = map(int, match.groups())
-            in_hunk = True
-        elif in_hunk and path and line[:1] in {" ", "+", "-"}:
-            if line[0] != "+":
-                result.add((path, "LEFT", old))
-                old += 1
-            if line[0] != "-":
-                result.add((path, "RIGHT", new))
-                new += 1
+    require(old_left == new_left == 0)
     return result
 
 
+def model_text(value, limit):
+    value = text(value, limit)
+    require(value.strip() and all(char == "\n" or unicodedata.category(char) not in {"Cc", "Cf", "Cs"} for char in value))
+    require(not re.search(r"@(?:claude|codex)\b|/codex-ci-review\b|<!--\s*(?:ai-agent|codex-ci-receipt)", value, re.I))
+    require(not re.search(r"\b[0-9]+\s+(?:important|nits?)\b|\b(?:important|nits?)\s*[:=]\s*[0-9]+", value, re.I))
+    return value
+
+
+def literal(value):
+    fence = "`" * max(3, max((len(run) + 1 for run in re.findall(r"`+", value)), default=0))
+    return fence + "text\n" + value + "\n" + fence
+
+
 def output(value, valid_anchors):
-    require(isinstance(value, dict) and set(value) == {"summary", "findings", "limitations"})
-    require(text(value["summary"], 6000).strip())
+    require(isinstance(value, dict) and set(value) == {"findings", "limitations"})
     require(isinstance(value["findings"], list) and len(value["findings"]) <= 40)
     require(isinstance(value["limitations"], list) and len(value["limitations"]) <= 40)
     inline, unanchored, counts = [], [], {"Important": 0, "Nit": 0}
@@ -292,13 +390,12 @@ def output(value, valid_anchors):
         severity = finding["severity"]
         require(severity in counts)
         counts[severity] += 1
-        title, detail = text(finding["title"], 120), text(finding["body"], 3000)
-        require(title.strip() and detail.strip())
+        title, detail = model_text(finding["title"], 120), model_text(finding["body"], 3000)
         reason = text(finding["anchor_reason"], 1000)
-        rendered = f"**{severity}: {title}**\n\n{detail}"
+        rendered = f"**{severity}**\n\n" + literal(title + "\n\n" + detail)
         if finding["path"] is None:
-            require(finding["line"] is None and finding["side"] is None and reason.strip())
-            unanchored.append(rendered + "\n\nNo diff anchor: " + reason)
+            require(finding["line"] is None and finding["side"] is None)
+            unanchored.append(rendered + "\n\nNo diff anchor:\n" + literal(model_text(reason, 1000)))
         else:
             path, side, line = finding["path"], finding["side"], finding["line"]
             require(isinstance(path, str) and type(line) is int and side in {"LEFT", "RIGHT"}
@@ -308,9 +405,10 @@ def output(value, valid_anchors):
     for item in value["limitations"]:
         require(isinstance(item, dict) and set(item) == {"material", "reason", "reachable"}
                 and type(item["reachable"]) is bool)
-        limitations.append(f"- {text(item['material'], 500)}: {text(item['reason'], 1500)} (reachable: {str(item['reachable']).lower()})")
+        limitations.append("Reachable: " + str(item["reachable"]).lower() + "\n\n" +
+                           literal(model_text(item["material"], 500) + "\n\n" + model_text(item["reason"], 1500)))
     require(len({json.dumps(item, sort_keys=True) for item in inline}) == len(inline))
-    return inline, "\n\n".join([f"{counts['Important']} important, {counts['Nit']} nits", value["summary"],
+    return inline, "\n\n".join([f"{counts['Important']} important, {counts['Nit']} nits",
                                 "Unanchored findings:\n" + ("\n\n".join(unanchored) or "None."),
                                 "Limitations and missing required material:\n" + ("\n".join(limitations) or "None reported.")])
 
