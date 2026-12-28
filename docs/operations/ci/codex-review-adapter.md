@@ -53,11 +53,15 @@ with no shell, subagents, hooks, external tools or web. The assessment limit is
 the API secret; only receipt and publication jobs receive PR write access.
 Neither write job runs the model. There is no OIDC or contents-write grant.
 
-The bounded packet supplies trusted default-branch policy separately from
-inert PR material outside instruction discovery. It includes the complete
-merge-base diff, reviewed head files, required neighboring context and PR
-criteria. Six definition hashes are compared with trusted policy. Overflow or
-unavailable required input stops assessment. PR code, settings, hooks and
+The packet is limited to 600,000 encoded bytes, including trusted default-branch
+policy. PR material stays outside instruction discovery. It includes the complete
+merge-base diff, changed head files, PR criteria, direct local links and imports
+identified on changed lines, and directory neighbors of non-document changes.
+Six definition hashes are compared with trusted policy. Overflow or unavailable
+mandatory inputs stop assessment before inference. A broad change can exceed
+the limit even with a small diff. Check the supplied material against the
+applicable policy and dependencies. Any missing required context blocks
+completion even if the model reports no findings. PR code, settings, hooks and
 instructions are never executed or loaded. Streams are privately redirected;
 credentials and raw inputs must not reach public logs. No telemetry is exported.
 
