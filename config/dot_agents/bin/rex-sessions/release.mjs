@@ -621,7 +621,7 @@ async function makeIndependent(context) {
       if (current.release?.acted) throw new Refusal('a release of this session has begun');
       current.kind = 'independent';
     });
-    return { status: 'independent', launch_id: own.launch_id, reason: 'tell your parent that it no longer waits for a report' };
+    return { status: 'independent', launch_id: own.launch_id, reason: 'you can no longer message your parent, so ask the human to tell it not to wait for a report' };
   });
 }
 
