@@ -75,17 +75,18 @@ after repair to verify publication and the round's completion evidence.
 
 ## Codex review route
 
-The maintainer provisions the dedicated `OPENAI_API_KEY` secret and the strict
-UTC `CODEX_REVIEW_ENABLED_FROM` variable under [Codex activation](./codex-review-adapter.md#activate-or-disable-the-route).
-An absent variable disables inference and blocks selected Codex rounds without
-fallback. Setup, rotation and activation need explicit authority; adoption
-alone establishes none of them. API usage is billed separately from ChatGPT.
-Only the inference step receives the key. This delivery records no setup or
-live evidence; a future authorized run must verify request, receipt and posts.
+| Name | Kind | Purpose |
+| ---- | ---- | ------- |
+| `OPENAI_API_KEY` | Secret | Dedicated inference API key |
+| `CODEX_REVIEW_ENABLED_FROM` | Variable | UTC activation cutover |
+
+[Codex activation](./codex-review-adapter.md#activate-or-disable-the-route)
+owns setup and costs; [Codex recovery](./codex-review-adapter.md#recover-without-repeating-inference)
+owns stopped rounds.
 
 ## Usage records of a review round
 
-The review job sends each round's
+The Claude CI review job sends each round's
 [usage records](./claude-review-adapter.md#usage-records) to the destination
 that these three settings name. The maintainer sets them up. No observation of
 any is recorded here.
@@ -172,9 +173,9 @@ requests.
   so an agent does not renew it unasked. Renewing sets a fresh six months, and
   the read-back above is then updated:
   `gh api -X PUT repos/axross/dotfiles/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
-- **It complements the review guards.** The workflow also checks the requester,
+- **It complements Claude CI's review guards.** The Claude workflow checks the requester,
   PR author and trusted target, restricts tools and enables subprocess isolation.
-  No additional commenter guard or per-pull-request lock is added.
+  No additional commenter guard or per-pull-request lock is added to Claude CI.
 - **It leaves earlier text.** Older PR comments remain readable through
   `gh pr view --comments`. The plugin's extra issue and search commands are
   denied. The protection lapses if the limit expires or is removed.

@@ -32,12 +32,15 @@ If its history is unresolved, stop for maintainer resolution.
 ## Request and inspect a round
 
 Use only [the dedicated request](../../governance/post-push-review.md#codex-ci-review).
-The workflow accepts a newly created PR comment by an owner, member or
-collaborator. It checks the live request and declaration, activation, trusted
-same-repository author and head, open PR, default target and exact revisions.
-The live PR body must match the comment event's body snapshot. GitHub's stored
-PR base SHA can lag the verified default-branch policy commit; admission checks
-its ancestry and stability rather than requiring equality with that commit.
+Admission requires:
+
+- A newly created PR comment by an owner, member or collaborator.
+- A live request and declaration matching the event snapshots, including the PR body.
+- An active route and open, trusted same-repository PR targeting the default branch.
+- Verified head and policy revisions, with a stable PR base SHA.
+
+The stored base SHA can lag the policy commit. Admission verifies its ancestry
+rather than requiring equality with that commit.
 Forks, stale requests, mixed commands, reruns and repeated rounds are rejected.
 Per-PR serialization continues through publication.
 
@@ -57,28 +60,43 @@ the API secret; only receipt and publication jobs receive PR write access.
 Neither write job runs the model. There is no OIDC or contents-write grant.
 
 The packet is limited to 600,000 encoded bytes, including trusted default-branch
-policy. PR material stays outside instruction discovery. The complete GitHub PR
-diff is checked against the local merge-base diff. The packet includes that
-complete diff, changed head files, PR criteria, direct local links and imports
-identified on changed lines, and directory neighbors of non-document changes.
-Six definition hashes are compared with trusted policy. Overflow or unavailable
-mandatory inputs stop assessment before inference. A broad change can exceed
-the limit even with a small diff. Check the supplied material against the
+policy. PR material stays outside instruction discovery. The packet carries:
+
+- Trusted policy and six definition-hash comparisons against it.
+- The complete GitHub PR diff, checked against the local merge-base diff.
+- Full changed head files and PR criteria.
+- Direct local links and imports identified on changed lines.
+- Directory neighbors of non-document changes.
+
+Overflow or unavailable mandatory inputs stop assessment before inference.
+A broad change can exceed the limit even with a small diff. Check the supplied material against the
 applicable policy and dependencies. Any missing required context blocks
 completion even if the model reports no findings. PR code, settings, hooks and
 instructions are never executed or loaded. Streams are privately redirected;
 credentials and raw inputs must not reach public logs. No telemetry is exported.
 
-The publisher treats output as untrusted data. It validates the schema, limits
-and diff anchors, derives destination and commit from trusted admission, then
-rechecks request, revisions, body and prior publication. It submits one COMMENT
-review with inline findings, Important/Nit tally including zero, unanchored
-findings, missing material, reachability and correlation identifiers. Finding
-and limitation text is rendered literally. The publisher builds the summary
-from validated records and trusted identities, accepting no free-form model
-summary. It verifies
-submitted state, author, exact content, commit and every page of inline posts,
-then rechecks currency. Any gap leaves review incomplete.
+The publisher treats output as untrusted data. Before writing, it:
+
+- Validates the result schema, limits and diff anchors.
+- Derives destination and commit from trusted admission.
+- Rechecks the request and material identities against live state and prior publication.
+
+The publisher builds one COMMENT review from validated records and trusted identities:
+
+- Diff-anchored inline findings and unanchored findings.
+- Important/Nit tally, including zero.
+- Missing material and reachability.
+- Correlation identifiers.
+
+Finding and limitation text is rendered literally; no free-form model summary
+is accepted. After submission, the publisher verifies:
+
+- Submitted state and author.
+- Exact review content and commit.
+- Every page of inline posts.
+- Current request and material identities.
+
+Any gap leaves review incomplete.
 
 Save [round evidence](../../governance/post-push-review.md#codex-ci-review) in run
 state. Job status, available packet bytes and observed model consumption are
@@ -111,12 +129,14 @@ syntax without writing bytecode:
 python3 -c 'import ast,pathlib; [ast.parse(p.read_text()) for p in pathlib.Path(".github/codex-review").glob("*.py")]'
 ```
 
-Exercise the actual admission, receipt, packet and publisher steps in scratch with synthetic
-events, paginated API stubs, dummy credentials and fake model output. Cover
-both creation routes, manual and bot authors, handoff, ambiguity, activation
-boundaries and the fifth-request boundary. Cover duplicate/rerun, cancellation,
-receipt readback and history failure, request deletion/edit, drift, hostile
-input, overflow, invalid anchors and partial or uncertain publication.
+Exercise the actual workflow steps in scratch with synthetic events and paginated API
+stubs. Use dummy credentials and fake model output. Cover these cases:
+
+- Selection: both creation routes, manual and bot authors, handoff and ambiguity.
+- Boundaries: activation cutover and the fifth request.
+- Receipt recovery: duplicate/rerun, cancellation, failed readback or history, edited/deleted requests.
+- Assessment: hostile input and overflow.
+- Publication: invalid anchors, drift and partial or uncertain delivery.
 
 Exercise the pinned CLI with an isolated local response stub and dummy key.
 Attempt a sentinel command and require that it never runs. Check both public

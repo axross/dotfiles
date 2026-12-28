@@ -50,13 +50,8 @@ A resuming executor MUST use this procedure before acting on saved state:
    existing request or valid result before considering a new assessment, then
    use [Orchestration's checkpoint qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification)
    for the selected assignment. Resumption does not itself start another review.
-   Preserve the original creation-time host/provider even after a host change.
-   Reconcile the declaration, original record, all request/receipt/result history
-   and shared budget under [route selection](../../governance/post-push-review.md#creation-time-selection).
-   Missing, conflicting or unverifiable origin, or erased history inconsistent
-   with independent run state, stops either provider until maintainer resolution.
-   Disabled Codex blocks its selected rounds; never infer fallback or retry a
-   consumed round from a missing result.
+   Follow [creation-time selection](../../governance/post-push-review.md#creation-time-selection)
+   before any review request or host handoff.
 5. Determine from the run's history whether the
    [**Machines applied after merge** field is required](./run-state-checkpoints.md#write-a-checkpoint):
    it is required only from the first checkpoint that names an affected machine.
