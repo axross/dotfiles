@@ -197,8 +197,11 @@ a machine. Before it, the maintainer finishes, or cleans up by hand, every
 session that the earlier shell procedure started there. Those sessions have no
 launch record, so the tools can neither receive their reports nor release them,
 and the guide that they followed is gone after the apply. Ask before the apply
-and keep the machine pending until the answer. After the apply, an open session
-gets the tools only once it restarts, and Codex's shared background process may
+and keep the machine pending until the answer. A session that is open during the
+apply can still hold the earlier procedure in its context and start a child
+without a record, so also ask the maintainer to close or restart every open agent
+session right after the apply, and to start no child from one before that. An open
+session gets the tools only once it restarts, and Codex's shared background process may
 need a restart too.
 
 ### Apply on a confirmed machine

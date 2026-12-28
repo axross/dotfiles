@@ -69,7 +69,7 @@ To continue a launch, call `start_session` with `action: "continue"` and its
 | Answer | Do |
 | --- | --- |
 | `started` | A child: go on, or wait for its report. An independent session: you have no further duty for it. |
-| `failed` | Tell the human the reason, any recovery step and what was kept. Once the cause is gone, continue once. The same answer again is final: release the launch, and start anew only as the human allows, with a new `request_key`. |
+| `failed` | Tell the human the reason, any recovery step and what was kept. When the reason is an error of a tool, git or the network, continue once after its cause is gone. Any other failure is final, and so is the same answer again: release the launch, and start anew only as the human allows, with a new `request_key`. |
 | `unconfirmed` | Tell the human where it runs and the reason. Continue when the reason says to, or later when another call is working on it. When it has not accepted yet, or its pane could not be read, continue once, after the human looked at its pane. When a pane may exist that is not recorded, do not continue: release the launch, which asks the human whether they looked. When the human gives the start up, release it. |
 | `needs_human` | Tell the human the reason and any recovery step, and continue once they have acted. When they decline, release the launch. Never grant mise trust or sign in for them. |
 
@@ -168,8 +168,9 @@ A replaced session is released by its parent when it is a child, after its
 report, and otherwise by itself once its human says so.
 
 Release only what you recorded creating, and ask the human before anything would
-be lost. That covers resources without a launch record, such as those of a
-session that the human started. When the conversation that owns a launch is gone
+be lost. The tools refuse resources without a launch record, such as those of a
+session that the human started. Tell the human what you created there, and
+remove it yourself only once they say yes. When the conversation that owns a launch is gone
 for good, the human cleans up what it left. Do not edit the per-project entries
 in `~/.claude.json` or `~/.codex/config.toml`.
 
@@ -194,7 +195,8 @@ pull requests and commits.
 - When the tools cannot prove your pane because several panes show this
   conversation, ask the human to leave it on one screen only: resuming it adds
   another. Otherwise ask them to bring it back on screen, or to resume it with
-  plain `codex resume <id>`.
+  plain `codex resume <id>`. If the pane is still refused, tell them that the
+  shared process may need a restart, unless another app started it.
 - `rex is not on PATH` means that the shared process was started without Rex's
   `PATH`: ask the human to restart it from inside Rex.
 - Only the human restarts the shared process.
