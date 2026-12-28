@@ -65,7 +65,6 @@ export function createGit({ executable, env, emptyHooks }) {
     return entries.filter(entry => entry.scope !== 'command');
   }
 
-  // reads the repository's configuration, refuses what would run one of its programs and switches the rest off.
   async function open(directory) {
     const entries = await configuration(directory);
     for (const { scope, key, value } of entries) {

@@ -119,10 +119,9 @@ export function shimAncestors(chain, platform = process.platform) {
   return platform === 'win32' && mise?.name === 'mise' && shim?.name === program?.name ? [mise, shim] : [];
 }
 
-// the program that the shim `pid` started, at the end of that chain downwards, or null. unlike a look upwards, this
-// picks a process that the caller did not name, so it takes only the chain that the Rex guide takes: a program
-// in a `shims` folder, its only `mise` child and that one's only child of the shim's own name, none older than the
-// process that started it, which would be a reused process id.
+// the program at the end of the shim chain below `pid`, or null. unlike a look upwards, this picks a process that
+// the caller did not name, so only the Rex guide's whole chain counts, and none older than its parent, which
+// would be a reused process id.
 export function shimmedProgram(table, pid) {
   const shim = table.get(pid);
   if (!shim?.path?.toLowerCase().replaceAll('/', '\\').endsWith(`\\shims\\${shim.name}.exe`)) return null;

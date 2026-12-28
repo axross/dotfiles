@@ -15,7 +15,6 @@ export const digest = (...parts) => createHash('sha256').update(JSON.stringify(p
 export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// the names in a folder, or none for a folder that cannot be listed.
 export const namesIn = async folder => {
   try { return await readdir(folder); }
   catch (error) {
@@ -39,7 +38,7 @@ export async function atomicWrite(file, value) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-async function readOptional(file) {
+export async function readOptional(file) {
   try { return await readFile(file, 'utf8'); }
   catch (error) {
     if (error.code === 'ENOENT') return null;
@@ -125,7 +124,6 @@ export function createStore({ root, platform = process.platform, env = process.e
   const folderOf = name => join(locks, digest(name).slice(0, 32));
   const numbersIn = async folder => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
 
-  // the highest number of a lock's folder, and whether a running process holds it.
   async function holderOf(folder) {
     for (;;) {
       const highest = Math.max(0, ...await numbersIn(folder));
@@ -185,7 +183,6 @@ export function createStore({ root, platform = process.platform, env = process.e
     await rm(folderOf(name), { recursive: true, force: true, maxRetries: 3 });
   }
 
-  // whether a running process holds the lock. it takes nothing.
   async function isLocked(name) {
     try { return (await holderOf(folderOf(name))).isTaken; }
     catch (error) {

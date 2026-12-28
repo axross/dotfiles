@@ -31,7 +31,6 @@ export const POLL_MS = 1_000;
 export const HEARTBEAT_MS = 10_000;
 export const PRESENCE_STALE_MS = 30_000;
 
-// who the sender is to the recipient.
 const SENDERS = { parent: 'your parent session', child: 'a child session of yours', other: 'another session' };
 
 // the second line of a question to the human in Claude Code. the server writes it for the dialog, which shows

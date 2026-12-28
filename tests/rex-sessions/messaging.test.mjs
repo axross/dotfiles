@@ -7,7 +7,6 @@ import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mj
 import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
-// waits for the notice, then reads it as the recipient would.
 async function sendAndRead(world, sender, recipient, conversation, args) {
   const before = new Set(world.messages().map(message => message.message_id));
   const sending = sender.call('send_message', args);

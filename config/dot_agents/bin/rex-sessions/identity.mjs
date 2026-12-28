@@ -190,7 +190,6 @@ async function codexPane(caller, panes, dependencies) {
   return pane;
 }
 
-// the one rex pane of the caller, proven. returns it with every terminal pane that was listed.
 export async function provePane(caller, dependencies) {
   const panes = await dependencies.rex.terminalPanes();
   const pane = caller.host === 'codex'

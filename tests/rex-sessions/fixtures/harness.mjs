@@ -12,6 +12,7 @@ import { lockWorld } from './world-lock.mjs';
 import { processTableOf } from './world-table.mjs';
 import { readLines } from '../../../config/dot_agents/bin/rex-sessions/protocol.mjs';
 import { endProgram } from './world-exit.mjs';
+import { sleep } from '../../../config/dot_agents/bin/rex-sessions/store.mjs';
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(fixtures, '..', '..', '..');
@@ -292,7 +293,6 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   const launched = () => read().blocks.filter(block => block.command);
 
-  // the text files, as the servers keep them.
   const messages = () => {
     const folder = join(stateRoot, 'messages');
     if (!existsSync(folder)) return [];
@@ -365,14 +365,13 @@ export async function createWorld(t, { quota = {} } = {}) {
     for (let attempt = 0; attempt < 2000; attempt++) {
       const value = condition();
       if (value) return value;
-      await new Promise(resolve => setTimeout(resolve, 5));
+      await sleep(5);
     }
     throw new Error(`timed out waiting for ${what}`);
   }
 
   const launchIdOf = pane => pane.command.at(-1).match(/launch-[0-9a-f]{16}/)[0];
 
-  // starts, lets the opened session accept, and returns both answers.
   async function startAndAccept(parent, request) {
     const before = new Set(launched().map(block => block.block_id));
     const pending = parent.call('start_session', request);
