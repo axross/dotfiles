@@ -2,13 +2,17 @@
 // guide. only what the host says itself counts: what the session was told, reads and says can hold any words.
 import { redact } from './errors.mjs';
 
-export const ERROR_PATTERN = /selected model|restricted by your organization|is not available|model is not supported|model_not_found|model rerouted|switched (to|back to)|hit your [a-z0-9 -]*limit|reached your [a-z0-9 -]*limit|usage limit reached|credit balance|out of (usage )?credits|requires usage credits|not logged in|login expired|run \/login|sign in again|sign in with|select login method|authentication required|invalid api key|api error|unexpected status/i;
+const SIGN_IN = /not logged in|login expired|run \/login|sign in again|sign in with|select login method|authentication required|invalid api key/i;
+const PROVIDER_ERROR = /api error|unexpected status/i;
+// of a model, then of a usage limit.
+const MODEL_OR_LIMIT = /selected model|restricted by your organization|is not available|model is not supported|model_not_found|model rerouted|switched (to|back to)|hit your [a-z0-9 -]*limit|reached your [a-z0-9 -]*limit|usage limit reached|credit balance|out of (usage )?credits|requires usage credits/;
+export const ERROR_PATTERN = new RegExp([MODEL_OR_LIMIT, SIGN_IN, PROVIDER_ERROR].map(pattern => pattern.source).join('|'), 'i');
 const NOT_THE_SESSIONS_OWN = /(^|[^a-z0-9_/\\-])(mcp|retrying|reconnecting)($|[^a-z0-9_/\\-])/i;
 const CLASSIFIER = /safeguard|safety|flagged|classifier|usage policy/i;
 const CATEGORIES = [
-  ['sign_in', /not logged in|login expired|run \/login|sign in again|sign in with|select login method|authentication required|invalid api key/i],
+  ['sign_in', SIGN_IN],
   ['usage_limit', /limit|credit/i],
-  ['provider_error', /api error|unexpected status/i],
+  ['provider_error', PROVIDER_ERROR],
 ];
 // what an API error goes on to say of its cause. only a model, a sign-in or a usage limit lets the other provider
 // be tried; any other error of a provider does not.
