@@ -128,6 +128,7 @@ function respond(world, args) {
     const id = args.at(-1);
     if (found(id).window_id !== option('-w')) end(3);
     if (world.behaviour.close === 'hang') end(1, '', 30_000);
+    if (world.behaviour.close === 'fail') end(1, '');
     if (world.behaviour.close !== 'ignore') {
       // the program of a closed pane ends with it.
       if (world.behaviour.close !== 'linger') endProgram(world, found(id), 1);

@@ -1,13 +1,13 @@
 // what removing a launch's worktree, branch or directory would lose, read from git and the files. nothing here
 // removes anything; `tipQualifies` fetches from origin. each thing has a key, so that a later look can tell
 // whether there is more to lose.
-import { lstat, readFile, readdir } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { FETCH_MS, gitFolders, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, isSamePath } from './platform.mjs';
-import { digest } from './store.mjs';
-import { exists, isUnpopulated, openRepository, registration } from './workspace.mjs';
+import { digest, readOptional } from './store.mjs';
+import { exists, isUnpopulated, registration, reopenRepository } from './workspace.mjs';
 
 const OPERATIONS = [
   ['rebase-merge', 'a rebase in progress'], ['rebase-apply', 'a rebase or am in progress'], ['MERGE_HEAD', 'a merge in progress'],
@@ -227,8 +227,8 @@ async function registrations(repository, place, platform) {
 
 // the `.git` file that a linked worktree's git folder points to, or null.
 async function gitFileOf(folder) {
-  const written = await readFile(join(folder, 'gitdir'), 'utf8').catch(() => '');
-  return written.trim() ? resolve(folder, written.trim()) : null;
+  const written = await readOptional(join(folder, 'gitdir'));
+  return written?.trim() ? resolve(folder, written.trim()) : null;
 }
 
 // where the launch's worktree went with `git worktree move`, or null. it is told by the branch, or by the name
@@ -284,7 +284,7 @@ async function registrationLoss(repository, place, platform) {
 // removal of the folder loses; `stashes` stay in the repository but lose their place. where everything stays
 // anyway, `isKept` leaves what would be lost unread.
 export async function worktreeState(git, place, platform = process.platform, { isKept = false } = {}) {
-  const repository = await openRepository(git, place.main, platform);
+  const repository = await reopenRepository(git, place.main, platform);
   const tip = (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${place.branch}`])).stdout.trim();
   const state = { repository, tip, exists: await exists(place.path), tree: null, inside: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, leadsElsewhere: false, movedTo: null, unreadable: null };
   if (!place.made?.folder) {

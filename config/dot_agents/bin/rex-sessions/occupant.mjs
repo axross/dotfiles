@@ -1,7 +1,7 @@
 // who is in the pane of a launch by now, and whether a conversation is open anywhere. a pane is closed only
 // when it still provably holds what the launch put there.
 import { ancestry, claudeSessionFile, paneProcesses, panesShowing, titleShows } from './identity.mjs';
-import { Refusal } from './errors.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { predecessors, successors } from './presence.mjs';
 import { processName } from './platform.mjs';
 import { hasExited } from './rex.mjs';
@@ -131,7 +131,10 @@ export async function closePane(context, record, seen) {
   const isGone = async () => !(await listedBlocks(context)).has(block);
   try {
     await rex.closeBlock(seen.at.session, seen.at.window, block);
-  } catch { /* the listing says what became of it. */ }
+  } catch {
+    // the listing says what became of the pane.
+    reportFailure('rex could not close a pane');
+  }
   for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
     if (await isGone()) return true;
     await sleep(context.pollMs);

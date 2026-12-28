@@ -110,7 +110,11 @@ export function createGit({ executable, env, emptyHooks }) {
 // where git keeps what it knows of the repository, and of each linked worktree.
 export async function gitFolders(repository) {
   const common = (await repository.git(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
-  const names = await readdir(join(common, 'worktrees')).catch(() => []);
+  const names = await readdir(join(common, 'worktrees')).catch(error => {
+    // no linked worktree was ever added. after another failure one could be missed, so it stops the caller.
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
   return { common, linked: names.map(name => join(common, 'worktrees', name)) };
 }
 

@@ -128,6 +128,18 @@ export async function failAfter(world, change) {
   return parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
 }
 
+// what `action` writes to standard error.
+export async function reported(t, action) {
+  const written = [];
+  const spy = t.mock.method(process.stderr, 'write', text => {
+    written.push(String(text));
+    return true;
+  });
+  try { await action(); }
+  finally { spy.mock.restore(); }
+  return written;
+}
+
 // whether the deployed guide's own helper takes `directory` for a started session's worktree.
 export function isStartedWorktree(world, directory) {
   const guide = readFileSync(join(repositoryRoot, 'config', 'dot_agents', 'docs', 'mise-disposable-directories.md.tmpl'), 'utf8');

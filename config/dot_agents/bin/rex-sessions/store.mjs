@@ -39,7 +39,7 @@ export async function atomicWrite(file, value) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-async function readOptional(file) {
+export async function readOptional(file) {
   try { return await readFile(file, 'utf8'); }
   catch (error) {
     if (error.code === 'ENOENT') return null;

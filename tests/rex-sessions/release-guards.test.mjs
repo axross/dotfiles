@@ -150,6 +150,39 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.equal(made.hasFolder(), true);
   });
 
+  test('a branch that moves while the question is open is asked about again, also where less would be lost', { skip }, async t => {
+    const made = await launch(t, { outcome: 'done' });
+    commit(made.world, made.folder, 'first.txt');
+    const parent = made.connectParent({ answer: answering(
+      () => { made.world.git(made.folder, 'reset', '--quiet', '--hard', made.base); return accept(ALL); }, 'keep') });
+    const answer = await release(parent, { resources: 'remove_all' });
+    assert.deepEqual(why(answer), ['kept', CHOSEN]);
+    assert.equal(parent.questions.length, 2);
+    assert.equal(made.hasBranch(), true);
+  });
+
+  const reportsFailure = made => ({ ...readRecord(made.world), outcome: 'failed', summary: 'It failed.', reported_at: Date.now() });
+  const REPORTED_SINCE = 'it sent its final report meanwhile, so release it again';
+
+  test('a report that arrives while the human confirms the proposed outcome stops the release', { skip }, async t => {
+    const made = await merged(t, { outcome: undefined });
+    const parent = made.connectParent({ answer: () => { writeFileSync(recordFile(made.world), JSON.stringify(reportsFailure(made))); return accept('yes'); } });
+    const answer = await release(parent, { outcome: 'merged' });
+    assert.deepEqual(why(answer), ['kept', REPORTED_SINCE]);
+    assert.deepEqual(answer.report, { outcome: 'failed', summary: 'It failed.' });
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+  });
+
+  test('a report that arrives while the pull request is read stops the release before the pane closes', { skip }, async t => {
+    const made = await merged(t, { outcome: undefined });
+    const file = join(made.world.root, 'reported.json');
+    writeFileSync(file, JSON.stringify(reportsFailure(made)));
+    made.world.update(state => { state.behaviour.atGh = `cp '${file}' '${recordFile(made.world)}'`; });
+    const answer = await release(made.connectParent({ answer: answering('yes') }), { outcome: 'merged' });
+    assert.deepEqual(why(answer), ['kept', REPORTED_SINCE]);
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+  });
+
   test('a pane that is proven gone is no longer recorded, also when everything else is kept', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'work.txt'), 'x');
