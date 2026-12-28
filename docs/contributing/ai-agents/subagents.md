@@ -139,7 +139,7 @@ The Claude reviewer serves plan and pre-push review privately. Only an assignmen
 post-push review of a named PR permits one COMMENT-type review. It starts and messages no other actor except returning
 to its caller. The [delivery grant](../../governance/change-authority.md#authorizing-delivery-operations) owns these
 limits, [post-push policy](../../governance/post-push-review.md#not-counted) decides which instances count, and [Claude
-CI](../../governance/post-push-review.md#claude-ci-review) remains the default without using this definition.
+CI](../../governance/post-push-review.md#claude-ci-review) remains the default for Claude Code origin without using this definition.
 
 Investigator keeps large logs, threads, trees and history out of the caller's context under [Investigator assignments](./host-delivery.md#investigator-assignments).
 

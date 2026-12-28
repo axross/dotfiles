@@ -43,8 +43,9 @@ with at most four questions; the host's requirement for sequential questions tak
 2. **Draft PR delivery and post-gate subagents:** "pull request with subagents", "pull request without subagents",
    or "neither". State that without subagents pre-push review is unmet, the PR stays draft and the run ends reporting
    that unmet gate.
-3. **Post-push review:** the [policy-selected Claude CI](../../governance/post-push-review.md#the-post-push-review),
-   or the alternative reviewer subagent only when the human selects it.
+3. **Post-push review:** the [creation-time policy selection](../../governance/post-push-review.md#creation-time-selection),
+   or the alternative reviewer subagent only when the human selects it. A
+   takeover preserves the original host/provider pair.
 4. **Watching PR activity** until ready or a reported stop: name local `gh event listen` or the cloud Claude Code Remote
    subscription.
 
@@ -63,7 +64,7 @@ Apply each delivery, route and watching answer within those conditions:
 
 - **With subagents:** the human explicitly requests this run's PR and required post-gate subagents.
 - **Without subagents:** implement and fix single-agent under the [draft exception](../change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable).
-  Claude CI can still run; the alternative child cannot. The run never marks the PR ready and reports unmet gates.
+  The selected CI route can still run; the alternative child cannot. The run never marks the PR ready and reports unmet gates.
 - **Neither:** no PR or post-gate subagent; report pre-push and post-push review unmet. Branch handling follows
   [Change authority](../../governance/change-authority.md#authorizing-delivery-operations); route/watching answers are discarded.
 - **Route declined:** keep the PR draft and report post-push review unmet.

@@ -38,6 +38,18 @@ instead of deleting the section.
 
 Part of #
 
+## Review route
+
+<!--
+At creation, declare the original host/provider pair on one standalone line:
+Format: Review route: HOST / PROVIDER
+Use docs/governance/post-push-review.md#creation-time-selection to select it.
+Agents also record PR identity and the pair in run state. Preserve the original
+selection through handoffs; resolve missing/conflicting origin before requesting
+either provider. Never put a review trigger in this body. Dependabot is verified
+by bot identity instead.
+-->
+
 ## Acceptance criteria
 
 <!--
@@ -68,7 +80,7 @@ The checks selected by docs/contributing/testing/verification-commands.md,
 including its applicable task guides, that you ran for the changed surface,
 per machine and OS pair: the command or procedure, the observed result and the
 tested commit (or a durable link to that revision). Say what you could not run, such as native Windows runtime
-behavior, and what remains unverified. This repository has no CI beyond the Claude review workflow, so nothing
+behavior, and what remains unverified. This repository has no CI beyond its review workflows, so nothing
 else reports a result for this change. After a push, tie prior evidence to its
 original revision and obtain current evidence before marking the new revision
 verified. Omit command transcripts.

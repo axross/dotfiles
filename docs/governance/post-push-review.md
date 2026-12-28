@@ -7,8 +7,8 @@ description: "Bind the plan, pre-push and post-push review terms to this project
 # Post-push review
 
 Every draft pull request is reviewed after its push through one route per
-round. The default route is the Claude CI review, whichever host authored the
-change. Check the provider's posted result and the evidence of what it
+round. Select the default from the original authoring host and the maintainer's
+activation cutover. Check the provider's posted result and the evidence of what it
 reviewed before closing the gate.
 
 ## Review terms
@@ -35,36 +35,53 @@ owns a created child's brief, permissions, return channel and lifecycle. Its
 [checkpoint qualification](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification)
 checks access to required material. On resumption, preserve a valid current
 result or pending request under [Scope and Authority](../../.agents/skills/multiagent-orchestration/SKILL.md#scope-and-authority).
-Apply child procedures only to a route that creates one; the Claude CI review
-creates no caller-owned child. When the maintainer selects the Claude Code
+Apply child procedures only to a route that creates one; neither CI route
+creates a caller-owned child. When the maintainer selects the Claude Code
 subagent route, [the limits on the review subagent](#limits-on-the-review-subagent)
 apply to it. The review is reachable only through the run's draft pull request,
 so a run that has not opened it has not reached this gate and is not complete.
 
-The route is the same for every authoring host:
+### Creation-time selection
+
+At PR creation, an agent MUST declare `Review route: HOST / PROVIDER` in the PR
+description and record that pair with the repository, PR number, creation time
+and original run locator in recoverable run state. Use the following values:
 
 | Authoring host | Default review provider | Request |
 | --- | --- | --- |
-| Claude Code | Claude CI review | Post the Claude CI review trigger, `@claude review`, as a dedicated top-level pull request comment. |
-| Codex | Claude CI review | The same comment. |
-| Manual (no agent host) | Claude CI review | The same comment. |
+| `claude-code` | `claude-ci` | Dedicated Claude CI review trigger comment. |
+| `codex` created strictly after activation | `codex-ci` | Dedicated Codex CI review command below. |
+| `codex` created at or before the cutover, or before first activation | `claude-ci` | Dedicated Claude CI review trigger comment. |
+| `manual` (no agent host) | `claude-ci` | The manual author declares the pair in the description. |
+| Verified Dependabot identity | `claude-ci` | Verify the bot identity; no agent-origin declaration is inferred. |
+
+The maintainer records the cutover in `CODEX_REVIEW_ENABLED_FROM`, using strict
+UTC `YYYY-MM-DDTHH:mm:ssZ`, after provisioning the dedicated key. See
+[activation](../operations/ci/codex-review-adapter.md#activate-or-disable-the-route).
+Record the cutover used for selection; later edits never reselect an existing PR.
+If Codex is disabled after selection, its rounds stop until re-enabled.
+An absent variable after activation means disabled, not preactivation. New PRs
+still use the recorded cutover; unresolved cutover history stops selection.
 
 The Claude Code review subagent is an explicitly selected alternative for a
 Claude Code run, not the default and not an automatic fallback. It is selected
 only by the maintainer, for a named run, and the selection is recorded as
-below. No other provider is a route of this repository.
+below. Preserve that choice at handoff, including a takeover by another host.
 
-Before the first request, an agent run MUST record its authoring host and
-selected provider in recoverable Loop Engineering run state through
-the [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md). For a manually authored PR, the author MUST
-record "manual" and "Claude CI review" in the PR
-description before requesting review and keep that record current across
-rounds. Before each later request, confirm that the recorded host and provider
-remain unchanged; if the maintainer explicitly changes the provider, append
-that decision to the run state or PR description and update the selection
-first. Each round invokes exactly one provider. A failed, silent, or
+Before **every** request, the requester MUST reconcile the creation record,
+current declaration, complete request/result history and any recorded maintainer
+resolution. Missing, mixed, conflicting or unverifiable origin stops requests to
+either provider until the maintainer resolves it. An account, branch, commit,
+mutable issue-session field or successor host cannot establish origin. GitHub
+authenticates an account, not its client: this procedure trusts authorized
+requesters to reconcile the declaration with the original run. A deliberately
+false declaration or independent direct Claude invocation remains possible.
+Append a maintainer's route resolution before changing the declaration or
+selection. Each round invokes exactly one provider. A failed, silent, or
 unavailable selected route blocks the review gate; it never causes an automatic
-request to another provider. A run requests at most four rounds. When the
+request to another provider. A run requests at most four rounds across providers,
+including failed, cancelled and incomplete requests. Reconcile that shared
+budget before requesting. When the
 fourth round has not converged, the run records the unresolved findings and
 checks and reports a decision-waiting stop; a further round needs a human
 direction stating how many it allows, as the
@@ -141,9 +158,36 @@ The Claude CI review takes no assignment that could ask for reachability. The
 delivery agent or manual PR author judges whether the route could have given
 Claude each reported unchecked item, treating unobserved input as unknown.
 
+### Codex CI review
+
+Only a PR selected for `codex-ci` uses this route. Its description carries the
+exact standalone line `Review route: codex / codex-ci`. Request a round with
+one standalone `/codex-ci-review PR HEAD ROUND` comment, substituting decimal
+PR and round numbers and the full lowercase head SHA. The only optional extra
+line is the leading `<!-- ai-agent -->` marker. Never combine provider commands.
+This is the repository's Action route, not the hosted integration.
+
+Follow [the Codex adapter](../operations/ci/codex-review-adapter.md) for admission,
+receipt, assessment, publication and recovery. Before requesting, save the
+target, base, head and complete PR body. The receipt consumes the round across
+heads; neither deletion, cancellation, rerun nor failure permits reuse.
+Correlate the request ID, receipt, run and attempt with:
+
+- repository, PR, target, trusted policy commit, base, head and body identity;
+- the submitted COMMENT review and verified author, content and commit;
+- all pages of its inline posts, required gaps and final currency checks.
+
+A receipt or successful job is not a review. Missing inputs, unavailable
+required coverage, drift, uncertain history or partial publication keep the PR
+draft. Apply [coverage evidence](#review-coverage-evidence) and the shared budget;
+the result records missing material and reachability. Available packet material
+does not establish observed model consumption. Local checks establish no live
+publication; the first separately authorized live run records confirmed posts
+and remaining gaps in run state.
+
 ### Claude CI review
 
-The default route runs Anthropic's official code-review plugin synchronously
+This route runs Anthropic's official code-review plugin synchronously
 with comments enabled through [`claude-review.yaml`](../../.github/workflows/claude-review.yaml).
 The reviewer follows the workflow's system prompts and the verified target's
 review rules. Only the default branch currently

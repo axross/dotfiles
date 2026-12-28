@@ -118,15 +118,14 @@ The run MUST, in order:
    change except the last;
 3. request the post-push review on the route
    [post-push review](../governance/post-push-review.md#the-post-push-review)
-   selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
-   requested with a dedicated `@claude review` pull request comment, whichever
-   host authored the change;
+   selects. Declare and record the original host/provider at PR creation;
+   reconcile that record, history, activation and shared budget before the
+   dedicated request. Preserve the selection through pushes and handoffs;
 4. wait for the review result as
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
    sets out for the host. Do not assume the pull request listener covers the
-   Claude CI review: it runs from a comment event, which `gh event listen` does
-   not deliver for the pull request, so that section's mechanism for watching
-   the workflow run governs;
+   selected CI review: its comment-triggered run belongs to the default branch,
+   so that section's separate workflow-run watch governs;
 5. address the review's findings and request a fresh review after each fix
    batch, up to the four-round cap;
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed

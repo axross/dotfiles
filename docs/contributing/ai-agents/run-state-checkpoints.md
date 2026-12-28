@@ -56,6 +56,15 @@ file beyond the fields below. Public storage does not promise reviewer
 invisibility, so a checkpoint never carries a secret, a private skill body or a
 machine-local path that is not already public in this repository.
 
+At PR creation, preserve the original host/provider pair with repository, PR,
+creation time, original run locator and activation cutover used. Before each
+request and at handoff, retain the unchanged selection, any maintainer
+resolution and the shared consumed-request count, including failures. For
+Codex retain request ID, receipt, run/attempt, target, policy/base/head/body
+identities and verified publication evidence under [the review policy](../../governance/post-push-review.md#codex-ci-review).
+Keep model consumption unknown unless observed. Store request locators, never
+trigger literals. The mutable issue-session field cannot replace this record.
+
 Add the **Machines applied after merge** field to every checkpoint from the first
 one that names an affected machine:
 

@@ -1,13 +1,13 @@
 ---
 type: "Specification"
 title: "Secrets"
-description: "The repository secrets and variables the Claude CI review reads, what is verified about their setup and what to check when no review appears."
+description: "The repository secrets and variables the review workflows read, what is verified about setup and what to check when no review appears."
 ---
 
 # Secrets
 
 Every secret and variable this repository's automation reads, by exact name, in
-one place. The repository has one workflow, and every entry is one of its
+one place. Every entry is one of the two review workflows'
 settings. This document owns the inventory; it does not own how the accounts
 behind the entries are created.
 
@@ -19,7 +19,7 @@ as the **Secret** or **Variable** that each entry names.
 [`claude-review.yaml`](../../../.github/workflows/claude-review.yaml) reads
 the repository secret `CLAUDE_CODE_OAUTH_TOKEN` and passes it to the action's
 `claude_code_oauth_token` input when a pull request comment requests the
-default Claude CI review. The explicitly selected Claude Code `reviewer`
+selected Claude CI review. The explicitly selected Claude Code `reviewer`
 subagent route does not use this workflow or its repository secret.
 
 | Name | Kind | Required | While absent |
@@ -72,6 +72,16 @@ and secrets remain the maintainer's to change.
 
 Return to [the adapter](./claude-review-adapter.md#action-admission-and-missing-results)
 after repair to verify publication and the round's completion evidence.
+
+## Codex review route
+
+The maintainer provisions the dedicated `OPENAI_API_KEY` secret and the strict
+UTC `CODEX_REVIEW_ENABLED_FROM` variable under [Codex activation](./codex-review-adapter.md#activate-or-disable-the-route).
+An absent variable disables inference and blocks selected Codex rounds without
+fallback. Setup, rotation and activation need explicit authority; adoption
+alone establishes none of them. API usage is billed separately from ChatGPT.
+Only the inference step receives the key. This delivery records no setup or
+live evidence; a future authorized run must verify request, receipt and posts.
 
 ## Usage records of a review round
 

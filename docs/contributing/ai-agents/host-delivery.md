@@ -39,9 +39,8 @@ describes.
 The awaited results are the same on every authoring host: the pull request's
 GitHub checks, if any exist, and the post-push review. Under the
 [post-push review policy](../../governance/post-push-review.md#the-post-push-review)
-that review is the [Claude CI review](../../governance/post-push-review.md#claude-ci-review),
-requested with an `@claude review` comment, for Claude Code, Codex and a manual
-change alike. The explicitly selected
+that review follows the [creation-time host/provider selection](../../governance/post-push-review.md#creation-time-selection).
+Preserve the original selection when the delivery host changes. The explicitly selected
 [alternative Claude Code review subagent](../../governance/post-push-review.md#alternative-claude-code-review-subagent)
 is awaited through its own completion notification instead. This repository has
 no CI beyond that review, so a pull request can have no
@@ -64,6 +63,10 @@ in `--event`. The full IDs for the supported pull request events are:
 - `com.github.pull_request.merge_conflict.v1`
 - `com.github.pull_request.check_suite.status.changed.v1`
 
+Include `com.github.pull_request.comment.created.v1` when the installed
+`gh event listen --help` lists it (observed with gh 2.108.0); it delivers
+top-level comments, not inline review comments. Keep the five events above.
+
 On Claude Code, run the listener without `--follow` through the Bash tool with `run_in_background`. Wait for its
 attached status line with Monitor, not a sleep loop, and read the PR's current state after every attached line,
 including reconnects, under the machine guide. The session resumes when the listener exits.
@@ -74,14 +77,16 @@ is not a successful check or a completed review.
 [Post-push review](../../governance/post-push-review.md#review-coverage-evidence)
 governs review-completion evidence.
 
-The Claude CI review needs one more step. Its workflow is triggered by an
+Either CI review needs one more step. Its workflow is triggered by an
 `issue_comment` event, so its run belongs to the default branch and is not a
-check suite on the pull request's head, and its output is comments and inline
-review comments that no `gh event listen` event delivers for the pull request.
+check suite on the pull request's head. A comment or review notification does
+not establish workflow completion or delivery of all inline findings.
 This is the [guide's polling exception](../../../config/dot_agents/docs/github-waits.md#waiting-on-github)
 for a wait with no matching listener event. After posting the trigger comment:
 
-1. Find the run it started, matching `createdAt` to a time after the comment:
+1. Find the selected workflow's run, matching the request, PR and request time.
+   For Claude use the command below; for Codex replace the workflow filename
+   with `codex-review.yaml`. Never correlate solely by the run's head SHA:
 
    ```sh
    gh run list --workflow claude-review.yaml --event issue_comment --limit 5 \
@@ -110,7 +115,7 @@ instead. The [host mechanics](./claude-code.md#host-mechanics) describe subagent
 
 The two subscription tools are pre-approved in [`.claude/settings.json`](../../../.claude/settings.json) when the
 session reads it, as [The Settings File](./sessions.md#the-settings-file) describes. A permission rule supplies neither
-consent nor a grant. Await the Claude CI workflow run as described under Local sessions above.
+consent nor a grant. Await the selected CI workflow run as described under Local sessions above.
 
 On Codex and other hosts, inspect the actual session's tools to establish which
 awaited results a subscription can deliver. Codex Cloud's
@@ -170,7 +175,7 @@ states.
 
 Plan review and pre-push review use a fresh `reviewer` instance per round on
 Claude Code and the `reviewer` subagent on Codex, each returning its report
-privately. The post-push review is the Claude CI review on both hosts; the
+privately. Post-push review follows the original creation-time selection; the
 Claude Code `reviewer` posts only under the explicitly selected alternative.
 
 ### Investigator assignments
@@ -292,7 +297,7 @@ to fall back on: the driver MUST use
 An unavailable plan or pre-push Reviewer is recorded rather than replaced with
 self-approval. The post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review):
-an unavailable or silent Claude CI review blocks the gate with no automatic
+an unavailable or silent selected CI review blocks the gate with no automatic
 fallback to the review subagent or any other route.
 On Claude Code, an unavailable `reviewer` leaves the explicitly selected child
 route unmet; the Claude CI route is assessed independently, as the

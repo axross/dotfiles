@@ -65,7 +65,7 @@ The grant's targets are:
   existing pull request
 - the review provider the post-push review mapping selects, as
   [the post-push review](./post-push-review.md#the-post-push-review) states:
-  the Claude CI review by default, or the route the maintainer explicitly
+  the creation-time Claude or Codex CI selection, or the route the maintainer explicitly
   selected for the run
 - for a Claude Code run on an explicitly selected subagent route, the
   `reviewer` subagent instances this run spawns for that pull request, one per
@@ -207,14 +207,12 @@ grant to flip its pull request to ready.
   section takes effect only once the maintainer merges it; a run on a branch
   that edits the grant keeps working under the merged text.
 
-Creating the draft pull request and pushing fixes while it is open start no
-workflow in this repository: the only workflow, `claude-review.yaml`, runs on every new
-pull request comment and skips unless its gate passes, which only a review
-request comment from an owner, member or collaborator does. The repository has
-no other CI.
+Creating a draft pull request or pushing fixes starts no review. The Claude
+and Codex workflows admit dedicated new comment requests under their separate
+gates. The repository has no CI beyond those reviews.
 
-The Claude CI review is the default post-push review request for every
-authoring host. A request for it is a dedicated top-level comment that starts
+The Claude CI review remains the selected route for Claude Code, manual and
+verified Dependabot contributions, and earlier Codex PRs. A request for it is a dedicated top-level comment that starts
 the `claude-review.yaml` job, which can:
 
 - start Claude only for a pull request from this repository by an owner,
@@ -257,6 +255,27 @@ the `claude-review.yaml` job, which can:
   records this risk. The grant excludes all other writes, including edits
   to code, pull request creation and comments on other targets
 - incur charges through the Anthropic action
+
+After adoption of this amendment and maintainer activation, the grant also
+covers eligible future Codex CI rounds on this repository's selected PRs:
+
+- API charges through the dedicated `OPENAI_API_KEY` and transmission of the
+  bounded review packet to OpenAI, billed separately from ChatGPT;
+- one GitHub Actions receipt notification before inference and one submitted
+  advisory COMMENT review, including validated inline findings and ordinary
+  GitHub notifications, bound to that PR, head, request and round;
+- the isolated assessment and separate receipt/publisher jobs described by
+  [the Codex adapter](../operations/ci/codex-review-adapter.md).
+
+This extension takes effect only after merge and activation. It preserves the
+shared four-request cap, including failures. It grants no live trial during
+this delivery, telemetry export, setup, secret or variable change, subscription
+or additional round. The maintainer accepts that GitHub authenticates the
+requester's account rather than client origin, that an independent direct
+Claude invocation remains possible, and that a privileged actor can erase
+receipt/request history. Reconcile independent run state and stop on a
+discrepancy, as [route selection](./post-push-review.md#creation-time-selection)
+requires. Disabling Codex blocks its selected rounds without fallback.
 
 The selected Claude Code review subagent, when the maintainer explicitly
 selects that alternative, may:
@@ -390,7 +409,7 @@ automatically.
 
 Merge mechanics, as of the ruleset read back on 2026-12-11 (see
 [Secrets](../operations/ci/secrets.md#protection-of-the-default-branch)): the
-ruleset on the default branch requires one approving review. Neither Claude CI
+ruleset on the default branch requires one approving review. Neither CI route
 nor agent runs supply an approval under the
 [review arrangements](../../REVIEW.md#adopted-review-arrangements). The
 maintainer cannot approve their own pull request, so a merge goes through the

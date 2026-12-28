@@ -50,6 +50,13 @@ A resuming executor MUST use this procedure before acting on saved state:
    existing request or valid result before considering a new assessment, then
    use [Orchestration's checkpoint qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification)
    for the selected assignment. Resumption does not itself start another review.
+   Preserve the original creation-time host/provider even after a host change.
+   Reconcile the declaration, original record, all request/receipt/result history
+   and shared budget under [route selection](../../governance/post-push-review.md#creation-time-selection).
+   Missing, conflicting or unverifiable origin, or erased history inconsistent
+   with independent run state, stops either provider until maintainer resolution.
+   Disabled Codex blocks its selected rounds; never infer fallback or retry a
+   consumed round from a missing result.
 5. Determine from the run's history whether the
    [**Machines applied after merge** field is required](./run-state-checkpoints.md#write-a-checkpoint):
    it is required only from the first checkpoint that names an affected machine.
@@ -84,10 +91,9 @@ Nothing outside the session holds the loop. No hook inspects branch or pull
 request state: the managed session-start hook only puts mise's shims on `PATH`,
 and the project-entry hook only reminds a cloud session to read `AGENTS.md` (see
 [Sessions](./sessions.md#the-project-entry-hook)). This repository
-has no CI beyond the Claude review workflow, which runs on every new pull
-request comment and skips its Review job unless an owner, member or
-collaborator posts a review request (see the
-[adapter](../../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)). The catches that remain are
+has no CI beyond its [review workflows](../../operations/ci/index.md), which
+admit dedicated comment requests and do not detect interrupted delivery.
+The catches that remain are
 human: the maintainer notices a missing draft pull request, or an open tracking
 issue whose run-state comment shows an affected machine still `pending` or
 `handed to the maintainer`. A run that resumes reads its run state and finishes
