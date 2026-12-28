@@ -71,26 +71,26 @@ export async function observePane(context, record) {
   const { pane, child } = record;
   if (!pane) return { state: mayHavePane(record) ? 'unrecorded' : 'none' };
   const { rex } = context.tools;
-  const at = await rex.locate(pane.block);
-  if (!at) {
+  const location = await rex.locate(pane.block);
+  if (!location) {
     await listedBlocks(context);
     return { state: 'gone' };
   }
-  const found = await rex.processOf(at.session, pane.block);
-  const moved = Boolean(pane.moved) || at.session !== pane.session || at.window !== pane.window;
-  const seen = { at, moved, pid: found.child?.pid ?? null };
+  const found = await rex.processOf(location.session, pane.block);
+  const isMoved = Boolean(pane.moved) || location.session !== pane.session || location.window !== pane.window;
+  const seen = { location, isMoved, pid: found.child?.pid ?? null };
   if (hasExited(found)) return { ...seen, state: 'exited' };
   // a launch that no session accepted is known by the process that it started.
   if (!child) return { ...seen, state: pane.child_pid && found.child?.pid === pane.child_pid ? 'ours' : 'foreign' };
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
   const conversations = await conversationsOf(context.store, child);
   if (child.host === 'codex') {
-    const title = await rex.titleOf(at.session, pane.block);
+    const title = await rex.titleOf(location.session, pane.block);
     const isCodex = processName(found.foreground?.name) === 'codex';
     const pids = isCodex ? await paneProcesses(context.identity).ends(found.foreground.pid) : [];
     const isShown = isCodex && conversations.some(conversation => titleShows(title, conversation, pids));
     let isBusy = false;
-    if (isShown) isBusy = isCodexBusy(await rex.capture(at.session, at.window, pane.block));
+    if (isShown) isBusy = isCodexBusy(await rex.capture(location.session, location.window, pane.block));
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
   }
   const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
@@ -117,11 +117,11 @@ export async function hasEnded(context, pid) {
 }
 
 // whether the program that a pane was closed on still runs. another with its number started at another time.
-export async function stillRuns({ identity }, { pid, started }) {
+export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
   if (!(await identity.processTable()).has(pid)) return false;
   const startedAt = await identity.processStartedAt(pid);
   // an unreadable start time cannot prove that the process id was reused.
-  return !started || !startedAt || startedAt === started;
+  return !recordedStartedAt || !startedAt || startedAt === recordedStartedAt;
 }
 
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.
@@ -130,7 +130,7 @@ export async function closePane(context, record, seen) {
   const { block } = record.pane;
   const isGone = async () => !(await listedBlocks(context)).has(block);
   try {
-    await rex.closeBlock(seen.at.session, seen.at.window, block);
+    await rex.closeBlock(seen.location.session, seen.location.window, block);
   } catch {
     // the listing says what became of the pane.
     reportFailure('rex could not close a pane');

@@ -4,8 +4,8 @@
 import { readdir } from 'node:fs/promises';
 import { errorReason, redact, Refusal, reportFailure } from './errors.mjs';
 import { isCaller } from './identity.mjs';
-import { directoryLoss, movedTo, tipQualifies, unmergedCommits, worktreeState } from './loss.mjs';
-import { closePane, conversationsOf, hasEnded, isOpenAnywhere, isOpenElsewhere, mayHavePane, observePane, stillRuns } from './occupant.mjs';
+import { directoryLoss, movedTo, isTipQualified, unmergedCommits, worktreeState } from './loss.mjs';
+import { closePane, conversationsOf, hasEnded, isOpenAnywhere, isOpenElsewhere, mayHavePane, observePane, isStillRunning } from './occupant.mjs';
 import { isLookedAfter } from './others.mjs';
 import { realPath, isSamePath } from './platform.mjs';
 import { readPull } from './pulls.mjs';
@@ -42,7 +42,7 @@ const placeLine = place => `${place.type === 'directory' ? 'Directory' : 'Worktr
 
 // whether a launch still holds something that its session has to release first. a release that came to a
 // decision, such as keeping a branch, has dealt with what it kept, but never with a pane.
-const holds = record => Boolean(record.pane) || mayHavePane(record) ||
+const isHolding = record => Boolean(record.pane) || mayHavePane(record) ||
   (!record.release?.settled && Object.values(made(record)).some(Boolean));
 
 function result(id, status, lists, extra = {}) {
@@ -51,11 +51,11 @@ function result(id, status, lists, extra = {}) {
 const emptyLists = () => ({ closed: [], removed: [], kept: [] });
 const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 
-// what is left of a launch, as entries of the result. without `withPane`, a session's own pane is left out,
+// what is left of a launch, as entries of the result. without `isPaneListed`, a session's own pane is left out,
 // which it is told about in another way.
-function leftOf(record, reason, { withPane = true } = {}) {
+function leftOf(record, reason, { isPaneListed }) {
   const kept = [];
-  if (record.pane && withPane) kept.push(item(paneName(record), reason));
+  if (record.pane && isPaneListed) kept.push(item(paneName(record), reason));
   if (record.place && made(record).folder) kept.push(item(workspaceName(record.place), reason));
   if (record.place && made(record).branch) kept.push(item(`the branch ${record.place.branch}`, reason));
   return kept;
@@ -89,22 +89,22 @@ async function alreadyReleased(context, id) {
 async function assertNoHoldings(context, id, releasee) {
   if (!releasee) return;
   const held = (await context.store.list())
-    .filter(record => record.launch_id !== id && isLookedAfter(record, releasee) && holds(record))
+    .filter(record => record.launch_id !== id && isLookedAfter(record, releasee) && isHolding(record))
     .map(record => record.launch_id);
   if (held.length) throw new Refusal(`its own launches still hold resources, so release them first: ${held.join(', ')}`);
 }
 
-const yes = (context, title, details) => isAllowed(context.ask, { title, details }, context.signal);
+const askYes = (context, title, details) => isAllowed(context.ask, { title, details }, context.signal);
 
 // the confirmations that a release without a report, or without a parent, needs before anything is looked at.
-async function confirm(context, record, role, outcome) {
+async function confirmRelease(context, record, role, outcome) {
   const session = sessionLine(record);
   if (role === 'parent' && !record.outcome) {
-    return await yes(context, 'Release your child that sent no final report?', [session, `Launch: ${record.launch_id}`, `Proposed outcome: ${outcome}`,
+    return await askYes(context, 'Release your child that sent no final report?', [session, `Launch: ${record.launch_id}`, `Proposed outcome: ${outcome}`,
       'Say yes only if its task has ended with that outcome.']) ? null : 'the human did not confirm the outcome';
   }
   if (role === 'self' && record.kind === 'child') {
-    return await yes(context, 'Is your parent gone and your work finished?', [session, 'The parent session is open in no pane that could be found.',
+    return await askYes(context, 'Is your parent gone and your work finished?', [session, 'The parent session is open in no pane that could be found.',
       'Say yes only if it is gone for good and this session\'s work is finished.']) ? null : 'the human did not confirm that the parent is gone and the work finished';
   }
   return null;
@@ -124,43 +124,43 @@ function checkOutcome(record, role, outcome) {
 // workspace and the branch, so that what would be lost with them is not read.
 async function observe(context, record, role, { isKept = false } = {}) {
   const { tools: { git }, platform } = context;
-  const look = { things: { tree: [], branch: [] }, stashes: [], hasTree: false, hasBranch: false, isClean: true, keepTree: null };
+  const look = { things: { tree: [], branch: [] }, stashes: [], hasTree: false, hasBranch: false, isClean: true, keptTreeReason: null };
   look.pane = role === 'self' ? { state: 'own' } : await observePane(context, record);
-  if (role !== 'self' && await isOpenElsewhere(context, record, look.pane)) look.keepTree = 'its conversation is open elsewhere';
-  if (role !== 'self' && look.pane.moved) look.keepTree = MOVED;
+  if (role !== 'self' && await isOpenElsewhere(context, record, look.pane)) look.keptTreeReason = 'its conversation is open elsewhere';
+  if (role !== 'self' && look.pane.isMoved) look.keptTreeReason = MOVED;
   // an earlier call closed the pane and saw its program still running.
-  if (role !== 'self' && record.release?.running && ['none', 'gone'].includes(look.pane.state) && await stillRuns(context, record.release.running)) {
-    look.keepTree = STILL_RUNS;
+  if (role !== 'self' && record.release?.running && ['none', 'gone'].includes(look.pane.state) && await isStillRunning(context, record.release.running)) {
+    look.keptTreeReason = STILL_RUNS;
   }
-  if (look.pane.state === 'foreign') look.keepTree = 'its pane does not provably run what the launch started there';
+  if (look.pane.state === 'foreign') look.keptTreeReason = 'its pane does not provably run what the launch started there';
   look.isLive = role === 'starter' && look.pane.state === 'ours';
 
   const { place } = record;
   if (!place) return look;
   if (place.type === 'directory') {
-    const state = made(record).folder && !isKept ? await directoryLoss(place) : { exists: false, things: [] };
-    look.hasTree = state.exists;
+    const state = made(record).folder && !isKept ? await directoryLoss(place) : { hasFolder: false, things: [] };
+    look.hasTree = state.hasFolder;
     look.things.tree = state.things.map(entry => ({ ...entry, kind: 'entry' }));
     return look;
   }
   if (!await exists(place.main)) {
-    look.keepTree = 'its repository cannot be found';
+    look.keptTreeReason = 'its repository cannot be found';
     return look;
   }
   const state = await worktreeState(git, place, platform, { isKept });
   look.state = state;
-  look.hasTree = Boolean(made(record).folder) && (state.exists || Boolean(state.tree));
+  look.hasTree = Boolean(made(record).folder) && (state.hasFolder || Boolean(state.tree));
   look.hasBranch = Boolean(made(record).branch) && Boolean(state.tip);
   look.isClean = state.isClean;
   look.things.tree = [...state.things, ...state.stashes];
   look.stashes = state.stashes;
-  if (state.movedTo) look.keepTree = `it was moved to ${redact(state.movedTo)}, so it is not removed`;
-  else if (state.leadsElsewhere) look.keepTree = 'the worktree folder no longer leads where it did';
-  else if (state.unreadable) look.keepTree = `it cannot be read as a worktree of its own (${state.unreadable})`;
-  else if (state.inside.length) look.keepTree = `another worktree lies inside it (${redact(state.inside[0])})`;
+  if (state.movedTo) look.keptTreeReason = `it was moved to ${redact(state.movedTo)}, so it is not removed`;
+  else if (state.isRedirected) look.keptTreeReason = 'the worktree folder no longer leads where it did';
+  else if (state.unreadableReason) look.keptTreeReason = `it cannot be read as a worktree of its own (${state.unreadableReason})`;
+  else if (state.nestedWorktrees.length) look.keptTreeReason = `another worktree lies inside it (${redact(state.nestedWorktrees[0])})`;
   // a checkout that someone made at this path since is on a branch of its own.
   else if (state.tree?.branch && state.tree.branch !== `refs/heads/${place.branch}`) {
-    look.keepTree = `it is on the branch ${redact(state.tree.branch.replace(/^refs\/heads\//, ''))}, so it is not taken for the launch's worktree`;
+    look.keptTreeReason = `it is on the branch ${redact(state.tree.branch.replace(/^refs\/heads\//, ''))}, so it is not taken for the launch's worktree`;
   }
   return look;
 }
@@ -191,10 +191,10 @@ async function planFor(context, record, role, look, action, cache) {
   let row;
   if (role === 'starter') {
     // a launch that no session accepted goes as far as nothing would be lost.
-    row = action.builds_on ? { row: 1, worktree: false, branch: false, reason: 'an open change builds on the branch' } : { worktree: true, branch: true };
+    row = action.builds_on ? { row: 1, isTreeRemoved: false, isBranchRemoved: false, reason: 'an open change builds on the branch' } : { isTreeRemoved: true, isBranchRemoved: true };
   } else if (place?.type !== 'worktree' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
     // a directory has no branch, and where nothing is left there is nothing for the table to decide.
-    row = { worktree: true, branch: true };
+    row = { isTreeRemoved: true, isBranchRemoved: true };
   } else {
     // these decide without the pull request; a question that follows still says what its state is.
     const isSettledByReport = action.builds_on || outcome === 'failed' || outcome === 'abandoned';
@@ -202,10 +202,10 @@ async function planFor(context, record, role, look, action, cache) {
     if (found.unanswered) return found;
     cache.found = found;
     const head = found.pull?.head;
-    cache.qualifies ??= new Map();
+    cache.qualifications ??= new Map();
     const key = `${look.state.tip} ${head}`;
-    if (!cache.qualifies.has(key)) cache.qualifies.set(key, await tipQualifies(look.state.repository, place.branch, look.state.tip, head));
-    row = decide({ outcome, buildsOn: action.builds_on, lookup: found.lookup, pull: found.pull, isClean: look.isClean, qualifies: cache.qualifies.get(key) });
+    if (!cache.qualifications.has(key)) cache.qualifications.set(key, await isTipQualified(look.state.repository, place.branch, look.state.tip, head));
+    row = decide({ outcome, isBuiltOn: action.builds_on, lookup: found.lookup, pull: found.pull, isClean: look.isClean, isTipQualified: cache.qualifications.get(key) });
     if (row.row === 2) {
       cache.pull ??= await readPull(look.state.repository, place.branch, context.tools);
       if (cache.pull.pull?.state === 'open') row.ask += ', and the pull request is open and stays open';
@@ -230,35 +230,35 @@ async function unmergedOf(record, look, role, cache) {
 // the caller's choice keeps or removes otherwise than the table; what it removes beyond the table is asked.
 // `worktree` and `branch` say what the plan removes, `ask` why the human is asked in any case.
 function applyChoice(row, resources) {
-  const plan = { row: row.row, ask: row.ask, reason: row.reason, keepsPane: row.keepsPane, contradiction: row.keepsPane ? row.ask : undefined, worktree: row.worktree ?? false, branch: row.branch ?? false, offersAll: true };
-  if (resources === 'keep_all') return { ...plan, ask: undefined, worktree: false, branch: false, isKeptByCaller: true };
-  if (resources === 'keep_branch') return { ...plan, branch: false, offersAll: false };
-  const isBeyond = resources === 'remove_all' ? !(plan.worktree && plan.branch) : resources === 'remove_worktree' && !plan.worktree;
+  const plan = { row: row.row, ask: row.ask, reason: row.reason, isPaneKept: row.isPaneKept, contradiction: row.isPaneKept ? row.ask : undefined, isTreeRemoved: row.isTreeRemoved ?? false, isBranchRemoved: row.isBranchRemoved ?? false, isAllOffered: true };
+  if (resources === 'keep_all') return { ...plan, ask: undefined, isTreeRemoved: false, isBranchRemoved: false, isKeptByCaller: true };
+  if (resources === 'keep_branch') return { ...plan, isBranchRemoved: false, isAllOffered: false };
+  const isBeyond = resources === 'remove_all' ? !(plan.isTreeRemoved && plan.isBranchRemoved) : resources === 'remove_worktree' && !plan.isTreeRemoved;
   if (isBeyond) plan.ask = plan.ask ?? `you asked for more to be removed than the table removes${plan.reason ? `: ${plan.reason}` : ''}`;
-  if (resources === 'remove_worktree') return { ...plan, worktree: true, branch: false, offersAll: false };
-  if (resources === 'remove_all') return { ...plan, worktree: true, branch: true };
+  if (resources === 'remove_worktree') return { ...plan, isTreeRemoved: true, isBranchRemoved: false, isAllOffered: false };
+  if (resources === 'remove_all') return { ...plan, isTreeRemoved: true, isBranchRemoved: true };
   return plan;
 }
 
 // what a removal as `removes` says would lose, and the process that closing would end.
 function lossOf(look, removes) {
-  const things = [...removes.worktree && look.hasTree ? look.things.tree : [], ...removes.branch && look.hasBranch ? look.things.branch : []];
+  const things = [...removes.isTreeRemoved && look.hasTree ? look.things.tree : [], ...removes.isBranchRemoved && look.hasBranch ? look.things.branch : []];
   if (look.isLive) things.push({ kind: 'process', key: `process:${look.pane.pid}`, name: 'the session still runs in its pane, and closing it ends it' });
   return [...new Map(things.map(entry => [entry.key, entry])).values()];
 }
 
 // what is removed once the human chose, or what the plan says without a question.
 function removalsOf(plan, look, approved) {
-  if (approved?.choice === KEEP) return { worktree: false, branch: false };
-  if (approved) return { worktree: true, branch: approved.choice === REMOVE_ALL && look.hasBranch };
-  return { worktree: plan.worktree, branch: plan.branch && look.hasBranch };
+  if (approved?.choice === KEEP) return { isTreeRemoved: false, isBranchRemoved: false };
+  if (approved) return { isTreeRemoved: true, isBranchRemoved: approved.choice === REMOVE_ALL && look.hasBranch };
+  return { isTreeRemoved: plan.isTreeRemoved, isBranchRemoved: plan.isBranchRemoved && look.hasBranch };
 }
 
 function questionOf(context, record, look, plan, cache) {
   const { place } = record;
-  const canDeleteBranch = look.hasBranch && plan.offersAll;
+  const canDeleteBranch = look.hasBranch && plan.isAllOffered;
   const choices = [KEEP, ...canDeleteBranch || !look.hasBranch ? [REMOVE_ALL] : [], ...look.hasTree && look.hasBranch ? [REMOVE_WORKTREE] : []];
-  const things = lossOf(look, { worktree: true, branch: choices.includes(REMOVE_ALL) });
+  const things = lossOf(look, { isTreeRemoved: true, isBranchRemoved: choices.includes(REMOVE_ALL) });
   const title = place ? 'Remove what this session\'s launch created?' : 'Close a session that is still running?';
   const pull = cache.found?.pull;
   const head = [
@@ -294,9 +294,9 @@ async function removeWorkspace(context, place, look, approved) {
   const { tools: { git }, platform, stateRoot } = context;
   if (place.type === 'directory') return removeDirectory(place, stateRoot, platform);
   // force only for what the human chose to lose, or for a worktree whose checkout never ran.
-  const loses = look.state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
-  const force = approved && look.state.things.some(entry => entry.kind === 'locked') ? 2 : look.state.isUnpopulated || (approved && loses) ? 1 : 0;
-  return removeWorktree(git, place, force, platform);
+  const hasLoss = look.state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
+  const forceCount = approved && look.state.things.some(entry => entry.kind === 'locked') ? 2 : look.state.isUnpopulated || (approved && hasLoss) ? 1 : 0;
+  return removeWorktree(git, place, forceCount, platform);
 }
 
 // Windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
@@ -341,8 +341,8 @@ async function remove(context, record, role, look, removes, approved, lists) {
     await update(context, id, current => { current.place.made.branch = false; });
     lists.removed.push(item(`the branch ${place.branch}`, 'the launch created it'));
   };
-  if (removes.worktree && look.hasTree && !signal?.aborted && !await attempted(lists, workspaceName(place), removeTree)) return false;
-  return !removes.branch || signal?.aborted || attempted(lists, `the branch ${place.branch}`, removeBranch);
+  if (removes.isTreeRemoved && look.hasTree && !signal?.aborted && !await attempted(lists, workspaceName(place), removeTree)) return false;
+  return !removes.isBranchRemoved || signal?.aborted || attempted(lists, `the branch ${place.branch}`, removeBranch);
 }
 
 const repositoryOf = (context, place) => reopenRepository(context.tools.git, place.main, context.platform);
@@ -381,7 +381,7 @@ async function removeRest(context, record) {
 
 // why what is left stays, once a call has done all that it does.
 function keptReason(action, plan, look, approved, hasFailed) {
-  if (look.keepTree) return look.keepTree;
+  if (look.keptTreeReason) return look.keptTreeReason;
   if (hasFailed) return 'the removal stopped before it was reached';
   if (plan.isKeptByCaller || ['keep_branch', 'remove_worktree'].includes(action.resources)) return CALLER_KEPT;
   if (approved && approved.choice !== KEEP) return HUMAN_KEPT;
@@ -403,7 +403,7 @@ async function settle(context, id, role, lists, reason, isDecided) {
     else delete current.release.settled;
   });
   const named = new Set(lists.kept.map(entry => entry.what));
-  lists.kept.push(...leftOf(record, reason, { withPane: role !== 'self' }).filter(entry => !named.has(entry.what)));
+  lists.kept.push(...leftOf(record, reason, { isPaneListed: role !== 'self' }).filter(entry => !named.has(entry.what)));
   return false;
 }
 
@@ -411,7 +411,7 @@ async function settle(context, id, role, lists, reason, isDecided) {
 async function stop(context, id, role, status, reason, { isDecided = false, lists = emptyLists() } = {}) {
   if (isDecided) await update(context, id, current => { current.release.settled = true; });
   const record = await context.store.read(id);
-  lists.kept.push(...leftOf(record, reason, { withPane: role !== 'self' }));
+  lists.kept.push(...leftOf(record, reason, { isPaneListed: role !== 'self' }));
   return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' && await isFolderGone(record) ? { tell: ownTab(context, 'gone') } : {} });
 }
 
@@ -432,7 +432,7 @@ function ownTab(context, state) {
 async function confirmNoPane(context, record) {
   const { launch_id: id, label, place, placement } = record;
   const where = placement === 'new_session' ? 'a Rex session named' : 'a tab named';
-  const isConfirmed = await yes(context, 'Did you look for this launch\'s pane?', [
+  const isConfirmed = await askYes(context, 'Did you look for this launch\'s pane?', [
     sessionLine(record), `Launch: ${id}`,
     `Its pane would be ${where} ${shown(label, COLUMNS - 32)}.`,
     ...place ? [placeLine(place)] : [],
@@ -462,31 +462,31 @@ async function dropPane(context, record, lists, how) {
   return update(context, record.launch_id, current => { current.pane = null; });
 }
 
-// closes the launch's pane, once it still shows what the look showed. `stop` says why everything stays as it
-// is, `again` that the look has to be repeated, and `stays` why the workspace stays with the pane closed.
+// closes the launch's pane, once it still shows what the look showed. `stopReason` says why everything stays as it
+// is, `isRepeat` that the look has to be repeated, and `stayReason` why the workspace stays with the pane closed.
 async function closeLaunchPane(context, record, role, action, look, releasee, lists) {
   const id = record.launch_id;
-  if (look.pane.state === 'foreign') return { stop: look.keepTree };
-  if (!await markRelease(context, id, role, { closing: true })) return { again: true };
+  if (look.pane.state === 'foreign') return { stopReason: look.keptTreeReason };
+  if (!await markRelease(context, id, role, { closing: true })) return { isRepeat: true };
   try {
-    if (context.signal?.aborted) return { stop: CANCELLED };
+    if (context.signal?.aborted) return { stopReason: CANCELLED };
     const seen = await observePane(context, record);
-    if (seen.state === 'foreign' || (seen.isBusy && role === 'parent')) return { stop: 'its pane changed, so it is left as it is' };
+    if (seen.state === 'foreign' || (seen.isBusy && role === 'parent')) return { stopReason: 'its pane changed, so it is left as it is' };
     // asked again, because it can have started a session while this release looked and asked.
     await assertNoHoldings(context, id, releasee);
-    if (isReportedSince(await context.store.read(id), role, action)) return { stop: REPORTED_SINCE };
+    if (isReportedSince(await context.store.read(id), role, action)) return { stopReason: REPORTED_SINCE };
     // a pane that went since the look had a program, which may still run.
     const pid = seen.pid ?? look.pane.pid;
     // written before the pane goes, so that a repeat still knows what to wait for.
     const program = pid ? { pid, started: await context.identity.processStartedAt(pid) } : null;
     if (program) await update(context, id, current => { current.release.running = program; });
-    if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stop: 'the pane could not be proven closed, so everything is kept' };
+    if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stopReason: 'the pane could not be proven closed, so everything is kept' };
     await update(context, id, current => { current.release.acted = true; });
     const closed = await dropPane(context, record, lists, seen.state === 'gone' ? 'it was closed already' : 'the launch opened it');
     // a program that still runs can still write, so the workspace waits for it to end.
-    if (!await hasEnded(context, pid)) return { record: closed, stays: STILL_RUNS };
+    if (!await hasEnded(context, pid)) return { record: closed, stayReason: STILL_RUNS };
     const ended = await update(context, id, current => { delete current.release.running; });
-    return { record: ended, stays: seen.moved ? MOVED : null };
+    return { record: ended, stayReason: seen.isMoved ? MOVED : null };
   } finally {
     await update(context, id, current => { delete current.release.closing; });
   }
@@ -512,15 +512,15 @@ async function releaseLaunch(context, id, action) {
   if (role === 'parent' && (await observePane(context, record)).isBusy) {
     throw new Refusal('the child is in the middle of a turn or waits for its human, so nothing is closed; release it when it is at rest');
   }
-  const unconfirmed = await confirm(context, record, role, action.outcome);
+  const unconfirmed = await confirmRelease(context, record, role, action.outcome);
   if (unconfirmed) return stop(context, id, role, 'needs_human', `${unconfirmed}; nothing was changed`);
 
   const lists = emptyLists();
   const cache = {};
   const isKept = action.resources === 'keep_all';
   let approved = null;
-  let questions = 0;
-  for (let looks = 0; looks < MAX_LOOKS; looks++) {
+  let questionCount = 0;
+  for (let lookCount = 0; lookCount < MAX_LOOKS; lookCount++) {
     if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED);
     record = await store.read(id);
     if (role === 'starter' && record.child) throw new Refusal('a session accepted this launch meanwhile, so it is now released as a session that was accepted');
@@ -535,20 +535,20 @@ async function releaseLaunch(context, id, action) {
     if (plan.unanswered) return stop(context, id, role, 'needs_human', `${plan.unanswered}; everything is kept`, { lists });
 
     // where the workspace has to stay anyway, there is nothing to ask about it.
-    if (look.keepTree) Object.assign(plan, { ask: plan.keepsPane ? plan.ask : undefined, worktree: false, branch: false });
+    if (look.keptTreeReason) Object.assign(plan, { ask: plan.isPaneKept ? plan.ask : undefined, isTreeRemoved: false, isBranchRemoved: false });
     const removes = removalsOf(plan, look, approved);
     const loss = lossOf(look, removes);
-    const hasQuestion = look.keepTree ? look.isLive : Boolean(plan.ask) || (!plan.isKeptByCaller && loss.length > 0) || look.isLive;
-    if (look.keepTree && plan.keepsPane) return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${plan.contradiction}, and ${look.keepTree}; everything is kept`, { isDecided: plan.isKeptByCaller, lists });
+    const hasQuestion = look.keptTreeReason ? look.isLive : Boolean(plan.ask) || (!plan.isKeptByCaller && loss.length > 0) || look.isLive;
+    if (look.keptTreeReason && plan.isPaneKept) return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${plan.contradiction}, and ${look.keptTreeReason}; everything is kept`, { isDecided: plan.isKeptByCaller, lists });
     // the branch that was chosen for removal is the one at the commit that it was at then.
     const isStale = approved?.choice === REMOVE_ALL && look.hasBranch && look.state.tip !== approved.tip;
     if (isStale || (hasQuestion && !(approved && loss.every(entry => approved.keys.has(entry.key))))) {
-      if (questions === MAX_QUESTIONS) break;
-      questions++;
+      if (questionCount === MAX_QUESTIONS) break;
+      questionCount++;
       // where nothing is to be removed and only the running session is asked about.
-      if (plan.isKeptByCaller || look.keepTree || (!plan.ask && !plan.worktree && !plan.branch)) {
+      if (plan.isKeptByCaller || look.keptTreeReason || (!plan.ask && !plan.isTreeRemoved && !plan.isBranchRemoved)) {
         const session = [sessionLine(record), 'Its worktree or directory and its branch stay.'];
-        if (!await yes(context, 'Close a session that is still running?', session)) {
+        if (!await askYes(context, 'Close a session that is still running?', session)) {
           return stop(context, id, role, 'needs_human', 'the human did not allow closing the running session; everything is kept', { lists });
         }
         approved = { choice: KEEP, keys: new Set(loss.map(entry => entry.key)) };
@@ -558,37 +558,37 @@ async function releaseLaunch(context, id, action) {
       const choice = await context.ask(question);
       if (!choice) return stop(context, id, role, 'needs_human', 'the question was not answered, so everything is kept', { lists });
       if (choice === KEEP) return stop(context, id, role, 'kept', 'the human chose to keep everything', { isDecided: true, lists });
-      const chosen = { worktree: true, branch: choice === REMOVE_ALL && look.hasBranch };
+      const chosen = { isTreeRemoved: true, isBranchRemoved: choice === REMOVE_ALL && look.hasBranch };
       approved = { choice, keys: new Set(lossOf(look, chosen).map(entry => entry.key)), tip: look.state?.tip };
       continue;
     }
 
     const isAllKept = approved?.choice === KEEP;
-    const final = isAllKept || look.keepTree || plan.isKeptByCaller ? { worktree: false, branch: false } : removes;
+    const final = isAllKept || look.keptTreeReason || plan.isKeptByCaller ? { isTreeRemoved: false, isBranchRemoved: false } : removes;
     // a contradiction keeps the pane, unless the human chose a removal or the caller keeps it on purpose.
-    if (plan.keepsPane && !approved) return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${plan.contradiction}; everything is kept`, { isDecided: plan.isKeptByCaller, lists });
+    if (plan.isPaneKept && !approved) return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${plan.contradiction}; everything is kept`, { isDecided: plan.isKeptByCaller, lists });
 
     if (role !== 'self' && record.pane) {
       const closing = await closeLaunchPane(context, record, role, action, look, releasee, lists);
-      if (closing.again) continue;
-      if (closing.stop) return stop(context, id, role, 'kept', closing.stop, { lists });
+      if (closing.isRepeat) continue;
+      if (closing.stopReason) return stop(context, id, role, 'kept', closing.stopReason, { lists });
       record = closing.record;
-      if (closing.stays) {
-        Object.assign(final, { worktree: false, branch: false });
-        look.keepTree ??= closing.stays;
+      if (closing.stayReason) {
+        Object.assign(final, { isTreeRemoved: false, isBranchRemoved: false });
+        look.keptTreeReason ??= closing.stayReason;
       }
     }
 
     // a last look once the session is gone: nothing that was added since is lost.
     let hasFailed = false;
-    if (final.worktree || final.branch) {
+    if (final.isTreeRemoved || final.isBranchRemoved) {
       if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED, { lists });
       const last = await observe(context, record, role === 'self' ? role : 'closed');
-      if (last.keepTree) look.keepTree = last.keepTree;
+      if (last.keptTreeReason) look.keptTreeReason = last.keptTreeReason;
       else {
         if (last.hasBranch) last.things.branch = [...await unmergedOf(record, last, role, cache), ...last.stashes];
         const now = lossOf(last, final);
-        const isMore = now.some(entry => !approved?.keys.has(entry.key)) || (final.branch && last.state?.tip !== look.state?.tip);
+        const isMore = now.some(entry => !approved?.keys.has(entry.key)) || (final.isBranchRemoved && last.state?.tip !== look.state?.tip);
         // more to lose than before: everything stays, and the human is asked about what is there now.
         if (isMore) continue;
         // the branch is deleted only at the tip that was judged, not at one that it has moved to since.
@@ -600,7 +600,7 @@ async function releaseLaunch(context, id, action) {
     const reason = keptReason(action, plan, look, approved, hasFailed);
     const isChosen = Boolean(approved || plan.reason) || ['keep_branch', 'remove_worktree'].includes(action.resources);
     const report = reportOf(record);
-    const isGone = await settle(context, id, role, lists, reason, plan.isKeptByCaller || (!look.keepTree && !hasFailed && isChosen));
+    const isGone = await settle(context, id, role, lists, reason, plan.isKeptByCaller || (!look.keptTreeReason && !hasFailed && isChosen));
     const folder = await isFolderGone(record) ? 'gone' : lists.isEmptied ? 'emptied' : null;
     const tell = role === 'self' ? { tell: ownTab(context, folder) } : {};
     return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...report, ...tell });
@@ -614,7 +614,7 @@ async function makeIndependent(context) {
   if (!own) throw new Refusal('no launch started this session');
   if (own.kind !== 'child') throw new Refusal('this session is independent already');
   return withDrive(context, own.launch_id, async () => {
-    if (!await yes(context, 'Make this child session independent?', [sessionLine(own),
+    if (!await askYes(context, 'Make this child session independent?', [sessionLine(own),
       'It sends no final report, and its parent can no longer release it.', 'It releases itself when you say that its work is finished.'])) {
       return { status: 'needs_human', launch_id: own.launch_id, reason: 'the human did not allow it; nothing changed' };
     }

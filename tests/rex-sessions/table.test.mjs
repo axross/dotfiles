@@ -6,12 +6,12 @@ import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 const merged = { state: 'merged' };
 const open = { state: 'open' };
 const closed = { state: 'closed' };
-const facts = { outcome: 'done', lookup: 'read', pull: merged, isClean: true, qualifies: true };
+const facts = { outcome: 'done', lookup: 'read', pull: merged, isClean: true, isTipQualified: true };
 const row = overrides => decide({ ...facts, ...overrides });
-const does = ({ row: number, worktree, branch, ask }) => ask ? [number, 'ask'] : [number, worktree, branch];
+const does = ({ row: number, isTreeRemoved, isBranchRemoved, ask }) => ask ? [number, 'ask'] : [number, isTreeRemoved, isBranchRemoved];
 
 test('row 1: an open change that builds on the branch keeps the worktree and the branch, whatever the report', () => {
-  for (const outcome of ['merged', 'closed', 'done', 'failed', 'abandoned']) assert.deepEqual(does(row({ outcome, buildsOn: true })), [1, false, false]);
+  for (const outcome of ['merged', 'closed', 'done', 'failed', 'abandoned']) assert.deepEqual(does(row({ outcome, isBuiltOn: true })), [1, false, false]);
 });
 
 test('row 2: a failed or abandoned report asks, whatever the state', () => {
@@ -34,7 +34,7 @@ test('row 4: each contradiction between the report and the state keeps the pane 
   const cases = [['merged', null], ['closed', null], ['merged', open], ['closed', open], ['done', open], ['merged', closed]];
   for (const [outcome, pull] of cases) {
     const decided = row({ outcome, pull });
-    assert.deepEqual([decided.row, decided.keepsPane, Boolean(decided.ask)], [4, true, true], `${outcome} ${pull?.state}`);
+    assert.deepEqual([decided.row, decided.isPaneKept, Boolean(decided.ask)], [4, true, true], `${outcome} ${pull?.state}`);
   }
 });
 
@@ -52,7 +52,7 @@ test('row 7: merged, with a tip that qualifies and a clean worktree, removes bot
 });
 
 test('row 8: merged with a tip that does not qualify or a dirty worktree, or closed without merging, asks', () => {
-  for (const overrides of [{ qualifies: false }, { isClean: false }, { outcome: 'closed', pull: closed }, { outcome: 'done', pull: closed }]) {
+  for (const overrides of [{ isTipQualified: false }, { isClean: false }, { outcome: 'closed', pull: closed }, { outcome: 'done', pull: closed }]) {
     assert.deepEqual(does(row(overrides)), [8, 'ask'], JSON.stringify(overrides));
   }
 });

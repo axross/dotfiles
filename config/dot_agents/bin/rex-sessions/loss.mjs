@@ -1,5 +1,5 @@
 // what removing a launch's worktree, branch or directory would lose, read from git and the files. nothing here
-// removes anything; `tipQualifies` fetches from origin. each thing has a key, so that a later look can tell
+// removes anything; `isTipQualified` fetches from origin. each thing has a key, so that a later look can tell
 // whether there is more to lose.
 import { lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -49,8 +49,8 @@ export async function walk(folder, prefix = '') {
 }
 
 export async function directoryLoss(place) {
-  if (!await exists(place.path)) return { exists: false, things: [] };
-  return { exists: true, things: (await walk(place.path)).map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name)) };
+  if (!await exists(place.path)) return { hasFolder: false, things: [] };
+  return { hasFolder: true, things: (await walk(place.path)).map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name)) };
 }
 
 // the entries of `git status --porcelain -z`; a rename or a copy is followed by the path it came from.
@@ -162,8 +162,8 @@ async function stashesOf(repository, branches, commits) {
   const found = [];
   for (let index = 0; index + 2 < fields.length; index += 3) {
     const [commit, parents, subject] = [fields[index].trim(), fields[index + 1], fields[index + 2]];
-    const onBranch = branches.some(branch => subject.startsWith(`WIP on ${branch}: `) || subject.startsWith(`On ${branch}: `));
-    if (onBranch || commits.has(parents.split(' ')[0])) found.push(thing('stash', commit, subject));
+    const isOnBranch = branches.some(branch => subject.startsWith(`WIP on ${branch}: `) || subject.startsWith(`On ${branch}: `));
+    if (isOnBranch || commits.has(parents.split(' ')[0])) found.push(thing('stash', commit, subject));
   }
   return found;
 }
@@ -208,7 +208,7 @@ export async function unmergedCommits(repository, tip, head) {
 }
 
 // true when the branch's tip is in the pull request's head, after fetching it when it is not the tip itself.
-export async function tipQualifies(repository, branch, tip, head) {
+export async function isTipQualified(repository, branch, tip, head) {
   if (!tip || !head) return false;
   if (tip !== head) await repository.attempt(['fetch', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`], { timeout: FETCH_MS });
   return await isAncestor(repository, tip, head) === 0;
@@ -217,12 +217,12 @@ export async function tipQualifies(repository, branch, tip, head) {
 // the registration of the worktree, and the registrations that lie inside its folder.
 async function registrations(repository, place, platform) {
   const real = await realPath(place.path, platform);
-  const inside = [];
+  const nestedWorktrees = [];
   for (const entry of await worktrees(repository)) {
     const path = await realPath(entry.path, platform);
-    if (!isSamePath(path, real, platform) && isWithin(real, path, platform)) inside.push(entry.path);
+    if (!isSamePath(path, real, platform) && isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
   }
-  return { tree: await registration(repository, place, platform), inside };
+  return { tree: await registration(repository, place, platform), nestedWorktrees };
 }
 
 // the `.git` file that a linked worktree's git folder points to, or null.
@@ -286,21 +286,21 @@ async function registrationLoss(repository, place, platform) {
 export async function worktreeState(git, place, platform = process.platform, { isKept = false } = {}) {
   const repository = await reopenRepository(git, place.main, platform);
   const tip = (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${place.branch}`])).stdout.trim();
-  const state = { repository, tip, exists: await exists(place.path), tree: null, inside: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, leadsElsewhere: false, movedTo: null, unreadable: null };
+  const state = { repository, tip, hasFolder: await exists(place.path), tree: null, nestedWorktrees: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, isRedirected: false, movedTo: null, unreadableReason: null };
   if (!place.made?.folder) {
-    state.exists = false;
+    state.hasFolder = false;
     state.stashes = await stashesOf(repository, [place.branch], new Set());
     return state;
   }
   Object.assign(state, await registrations(repository, place, platform));
-  state.leadsElsewhere = !isSamePath(await realPath(place.path, platform), place.real, platform);
+  state.isRedirected = !isSamePath(await realPath(place.path, platform), place.real, platform);
   state.movedTo = await movedTo(repository, place, platform);
   let checkout = null;
-  if (state.tree && state.exists && !state.leadsElsewhere) {
+  if (state.tree && state.hasFolder && !state.isRedirected) {
     try { checkout = await openRoot(git, place.path, platform); }
     catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      state.unreadable = error.message;
+      state.unreadableReason = error.message;
     }
   }
   if (isKept) return state;
@@ -332,7 +332,7 @@ export async function worktreeState(git, place, platform = process.platform, { i
       state.things.push(...await namedCommits(repository, only, 'detached'));
     }
   } else if (state.tree) {
-    if (!state.exists) {
+    if (!state.hasFolder) {
       state.things.push(...await registrationLoss(repository, place, platform));
       state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
     }

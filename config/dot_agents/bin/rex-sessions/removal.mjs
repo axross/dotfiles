@@ -8,12 +8,12 @@ import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { readOptional } from './store.mjs';
 import { exists, isOurBrief, registration, reopenRepository } from './workspace.mjs';
 
-// `force` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
-export async function removeWorktree(git, place, force, platform) {
+// `forceCount` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
+export async function removeWorktree(git, place, forceCount, platform) {
   const repository = await reopenRepository(git, place.main, platform);
   // resolved again directly before it is removed: a link put there since must not lead the removal elsewhere.
   if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
-  if (await registration(repository, place, platform)) await repository.git(['worktree', 'remove', ...Array(force).fill('--force'), '--', place.path]);
+  if (await registration(repository, place, platform)) await repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path]);
   // a folder that git does not know is removed only when it is empty.
   else if (await exists(place.path)) await rmdir(place.path);
 }
