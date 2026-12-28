@@ -3,7 +3,7 @@
 export const HOSTS = ['claude', 'codex'];
 export const LAUNCH_ID = /^launch-[0-9a-f]{16}$/;
 // the longest text of a message.
-export const TEXT_LIMIT = 8000;
+export const TEXT_CHARACTERS = 8000;
 // the hex digits of the reference of another session, which follows `peer-`.
 export const REFERENCE_DIGITS = 12;
 // what a call of the start tool may take: the wait for an acceptance, and all that leads to it.
@@ -11,6 +11,11 @@ export const WAIT_MS = 110_000;
 export const NOTICE_MARKER = '[rex-sessions message';
 export const MESSAGE_ID = /^msg-[0-9a-f]{16}$/;
 export const CONVERSATION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// the state directory, taken from the home directory alone, so that no environment variable can move the records.
+export const defaultStateRoot = (home, isWindows) => (isWindows
+  ? `${home}\\AppData\\Local\\rex-sessions`
+  : `${home}/.local/state/rex-sessions`);
 
 // the folders of the state directory that both sides use.
 export const PRESENCE = 'presence';

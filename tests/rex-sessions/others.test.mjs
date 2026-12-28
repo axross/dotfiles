@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { UNRELATED_TEXT_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
+import { UNRELATED_TEXT_CHARACTERS } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
 import { ROWS } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { YES, choose, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, HIDDEN, JOINED, NEXT, OTHER, form, note, read, resend } from './fixtures/messages.mjs';
@@ -58,7 +58,7 @@ test('an unrelated session is messaged only after the human saw the recipient an
   assert.equal(requestedSchema.properties.choice.default, 'no');
   assert.equal((await world.connect(caller, { capabilities: {} }).call('send_message', note(to))).status, 'needs_human');
 
-  const long = await client.call('send_message', note(to, 'x'.repeat(UNRELATED_TEXT_LIMIT + 1)));
+  const long = await client.call('send_message', note(to, 'x'.repeat(UNRELATED_TEXT_CHARACTERS + 1)));
   assert.match(long.reason, /1001 characters in 14 rows, over the limit of 1000 characters and 30 rows of 76 columns/);
   const tall = await client.call('send_message', note(to, `${'a\n'.repeat(ROWS)}a`));
   assert.match(tall.reason, /61 characters in 31 rows, over the limit of 1000 characters and 30 rows/);
@@ -185,8 +185,8 @@ test('nothing that reorders or hides text reaches the question to the human', { 
 test('a Codex session whose title cuts its id is completed from the names of its history files', { skip }, async t => {
   const world = await createWorld(t);
   // a minute before midnight, local time: the file may lie in the next day's folder.
-  const at = new Date(2026, 5, 10, 23, 59).getTime();
-  const id = codexId(at);
+  const startedAt = new Date(2026, 5, 10, 23, 59).getTime();
+  const id = codexId(startedAt);
   const session = stranger(world, { host: 'codex', conversation: id, title: cut(id) });
   const client = world.connect(world.addSession(), { answer: () => YES });
   const reference = async () => (await client.call('list_sessions', { include_others: true })).others[0].to;
@@ -200,7 +200,7 @@ test('a Codex session whose title cuts its id is completed from the names of its
   history(world, 9, id);
   assert.equal(await reference(), to, 'the same id twice is still one');
 
-  const twin = history(world, 10, codexId(at, '012340000000'));
+  const twin = history(world, 10, codexId(startedAt, '012340000000'));
   assert.equal(await reference(), undefined, 'two ids match the title');
   assert.match((await client.call('send_message', note(to))).reason, /no open session has that reference/);
   rmSync(twin.file);
@@ -218,7 +218,7 @@ test('a Codex session whose title cuts its id is completed from the names of its
 
   // the pane shows another conversation by the time of the next send.
   world.update(state => {
-    state.blocks.find(block => block.block_id === session.blockId).title.title = `work | ${cut(codexId(at + 1000))}`;
+    state.blocks.find(block => block.block_id === session.blockId).title.title = `work | ${cut(codexId(startedAt + 1000))}`;
   });
   assert.match((await client.call('send_message', note(to))).reason, /no open session has that reference/);
   assert.equal(world.read().queued.length, 1);

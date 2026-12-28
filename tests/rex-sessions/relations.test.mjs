@@ -294,8 +294,8 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const file = to => join(world.stateRoot, 'moves', `${conversation(to)}.json`);
     const move = async (from, to, days) => {
       await writeFile(file(to), JSON.stringify({ from: conversation(from), to: conversation(to) }));
-      const at = new Date(Date.now() - days * DAY_MS);
-      await utimes(file(to), at, at);
+      const movedAt = new Date(Date.now() - days * DAY_MS);
+      await utimes(file(to), movedAt, movedAt);
     };
     // two moves after the record's conversation, one after a message's, then an old and a recent one of others.
     for (const [from, to, days] of [[1, 2, 8], [2, 3, 8], [4, 5, 8], [6, 7, 8], [8, 9, 1]]) await move(from, to, days);

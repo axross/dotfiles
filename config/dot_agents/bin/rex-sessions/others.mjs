@@ -31,11 +31,11 @@ export const relatedPanes = (caller, records) => new Set([
 async function historyIds({ codexHome, platform }, cut) {
   // a UUIDv7 begins with its start time in milliseconds.
   if (cut[14] !== '7') return [];
-  const started = new Date(Number.parseInt(cut.slice(0, 8) + cut.slice(9, 13), 16));
+  const startedAt = new Date(Number.parseInt(cut.slice(0, 8) + cut.slice(9, 13), 16));
   const ids = new Set();
   for (const offset of [-1, 0, 1]) {
     // the folders are named after local days.
-    const day = new Date(started.getFullYear(), started.getMonth(), started.getDate() + offset);
+    const day = new Date(startedAt.getFullYear(), startedAt.getMonth(), startedAt.getDate() + offset);
     const folder = pathFor(platform).join(codexHome, 'sessions', String(day.getFullYear()), twoDigits(day.getMonth() + 1), twoDigits(day.getDate()));
     let names;
     try { names = await readdir(folder); }
@@ -65,10 +65,8 @@ async function codexConversationOf(context, pane, pids, known) {
 }
 
 async function claudeConversationOf(pid, context) {
-  try {
-    const session = await claudeSessionFile(pid, context);
-    return CONVERSATION_ID.test(session?.sessionId ?? '') ? session.sessionId : undefined;
-  } catch { return undefined; }
+  const session = await claudeSessionFile(pid, context);
+  return CONVERSATION_ID.test(session?.sessionId ?? '') ? session.sessionId : undefined;
 }
 
 const knownCodex = records => [...new Set(records.flatMap(record => [record.parent, record.child])

@@ -100,14 +100,14 @@ function failedAnswer(record) {
 
 export function createLauncher(context) {
   const { store, caller, tools, platform, stateRoot, codexHome, signal, waitMs, pollMs, testLaunchArgs, probeOptions } = context;
-  let { deadline } = context;
+  let { callExpiredAt } = context;
   const { rex, git } = tools;
 
   // the human's time to answer is not taken from the call's.
   async function ask(question) {
-    const asked = Date.now();
+    const askedAt = Date.now();
     try { return await context.ask(question); }
-    finally { deadline += Date.now() - asked; }
+    finally { callExpiredAt += Date.now() - askedAt; }
   }
 
   const confirm = question => isAllowed(ask, question, signal);
@@ -281,13 +281,13 @@ export function createLauncher(context) {
     });
   }
 
-  function createdIds(result, placement) {
+  function createdPane(result, placement) {
     if (result.code !== 0) return null;
     try {
       const value = JSON.parse(result.stdout);
-      const created = placement === 'new_session' ? value.initial_windows[0] : value;
-      const ids = { session: placement === 'new_session' ? value.session_id : caller.pane.sessionId, window: created.window_id, block: created.block_ids[0] };
-      return Object.values(ids).every(id => typeof id === 'string' && id) ? ids : null;
+      const opened = placement === 'new_session' ? value.initial_windows[0] : value;
+      const created = { session: placement === 'new_session' ? value.session_id : caller.pane.sessionId, window: opened.window_id, block: opened.block_ids[0] };
+      return Object.values(created).every(id => typeof id === 'string' && id) ? created : null;
     } catch { return null; }
   }
 
@@ -317,19 +317,19 @@ export function createLauncher(context) {
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
-    const ids = createdIds(result, placement);
-    if (!ids) return paneUnknown(record);
-    const pane = { ...ids, session_name: placement === 'new_session' ? label : caller.pane.sessionLabel, name: label, child_pid: null };
+    const created = createdPane(result, placement);
+    if (!created) return paneUnknown(record);
+    const pane = { ...created, session_name: placement === 'new_session' ? label : caller.pane.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
-    if (placement === 'new_session') pane.created_session = ids.session;
+    if (placement === 'new_session') pane.created_session = created.session;
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
-      const found = await rex.processOf(ids.session, ids.block);
+      const found = await rex.processOf(created.session, created.block);
       await store.update(id, current => { current.pane.child_pid = found.child?.pid ?? null; });
     } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
-      if (placement === 'new_session') await rex.renameBlock(ids.session, ids.window, ids.block, label);
-      else await rex.renameWindow(ids.session, ids.window, label);
+      if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
+      else await rex.renameWindow(created.session, created.window, label);
     } catch { /* a missing name does not stop the launch. */ }
     return null;
   }
@@ -386,7 +386,7 @@ export function createLauncher(context) {
   // waits for the acceptance. returns an answer, or null when the launch has started to fail.
   async function waitForStart(record) {
     const id = record.launch_id;
-    const until = Math.min(deadline, Date.now() + waitMs);
+    const waitExpiredAt = Math.min(callExpiredAt, Date.now() + waitMs);
     let notices = [];
     const unconfirmed = async reason => answer(await store.read(id), 'unconfirmed', {
       reason,
@@ -431,7 +431,7 @@ export function createLauncher(context) {
         // only after the screen showed no error, which has a category and a fallback of its own.
         if (isOver) return endBeforeAcceptance(lastLines(screen));
       }
-      if (Date.now() >= until) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
+      if (Date.now() >= waitExpiredAt) return unconfirmed('it has not accepted its assignment yet; the pane stays, and a prompt there may wait for the human');
       await sleep(pollMs);
     }
   }
@@ -442,9 +442,9 @@ export function createLauncher(context) {
     if (!pane) return true;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
     try {
-      const at = await locatePane(record);
-      if (at) {
-        const { session, window } = at.pane;
+      const located = await locatePane(record);
+      if (located) {
+        const { session, window } = located.pane;
         const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
@@ -502,7 +502,7 @@ export function createLauncher(context) {
       const record = await store.read(id);
       // a call that was cancelled, or whose input closed, starts no further stage. the one that ran has ended.
       if (signal?.aborted) return cancelled(record);
-      if (done && Date.now() >= deadline && LONG_STAGES.includes(record.stage)) {
+      if (done && Date.now() >= callExpiredAt && LONG_STAGES.includes(record.stage)) {
         return answer(record, 'unconfirmed', { reason: 'the call ran out of time before the launch was finished; continue it' });
       }
       let result = null;

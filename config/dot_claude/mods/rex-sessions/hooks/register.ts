@@ -15,10 +15,10 @@ import {
   POLL_MS,
   PRESENCE,
   READ_ABOVE,
+  defaultStateRoot,
   isRelation,
   noticeText,
 } from './contract.mjs'
-import { stateRoot } from './state-root.mjs'
 
 // written out, so that `claude plugin validate` can read which calls the hook gates.
 const OUR_TOOLS = /^mcp__plugin_rex-sessions_rex-sessions__/
@@ -28,11 +28,13 @@ const OUR_SERVER = 'plugin:rex-sessions:rex-sessions'
 const LOG_CHARACTERS = 1900
 const UNPRINTED = 'rex-sessions could not print its question, so it declined it.'
 const UNFOLLOWED = 'rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'
+// empty for the default. a live test sets this to the absolute path that it has .mcp.json pass as --state-dir.
+const STATE_DIR = ''
 
 // all of this may start over with a reload, which runs session.start again.
 let root: string | undefined // set only in an interactive terminal session
-let marked = { id: '', at: 0 }
-let cleared = ''
+let marked = { id: '', markedAt: 0 }
+let clearedId = ''
 let isBusy = false
 
 /** the lines of a question, each short enough for one `$.ui.log` call, which draws no line break. */
@@ -58,13 +60,13 @@ function logLines(message: string): string[] {
 async function readRoot($: EngineInterface): Promise<string | undefined> {
   const isWindows = (await $.session.info()).platform === 'windows'
   const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  return home ? stateRoot(home, isWindows) : undefined
+  return home ? STATE_DIR || defaultStateRoot(home, isWindows) : undefined
 }
 
 async function mark($: EngineInterface, id: string): Promise<void> {
-  const at = await $.clock.now()
-  await $.fs.write(`${root}/${PRESENCE}/${id}`, String(at))
-  marked = { id, at }
+  const markedAt = await $.clock.now()
+  await $.fs.write(`${root}/${PRESENCE}/${id}`, String(markedAt))
+  marked = { id, markedAt }
 }
 
 async function list($: EngineInterface, folder: string): Promise<string[]> {
@@ -123,7 +125,7 @@ async function tick($: EngineInterface): Promise<void> {
   if (!root) return
   const id = await $.session.id()
   if (!CONVERSATION_ID.test(id)) return
-  if (id !== marked.id || (await $.clock.now()) - marked.at >= HEARTBEAT_MS) await mark($, id)
+  if (id !== marked.id || (await $.clock.now()) - marked.markedAt >= HEARTBEAT_MS) await mark($, id)
   await claim($, id)
 }
 
@@ -178,15 +180,15 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     if (root) {
       // a /clear raises no session.start; the SessionStart hook below follows it.
-      cleared = e.reason === 'clear' ? e.sessionId : ''
-      marked = { id: '', at: 0 }
+      clearedId = e.reason === 'clear' ? e.sessionId : ''
+      marked = { id: '', markedAt: 0 }
       await $.fs.remove(`${root}/${PRESENCE}/${e.sessionId}`).catch(() => {})
     }
     return next(e)
   })
 
   on('classic.SessionStart', async ($, e, next) => {
-    if (e.source === 'clear') await follow($, cleared, e.session_id).catch(() => {})
+    if (e.source === 'clear') await follow($, clearedId, e.session_id).catch(() => {})
     return next(e)
   })
 

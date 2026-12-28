@@ -4,7 +4,7 @@ import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, writeFile } f
 import { join } from 'node:path';
 import { INBOX, LAUNCH_ID, MOVES, PRESENCE } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
-import { isAlive, processStartTime } from './platform.mjs';
+import { isAlive, processStartedAt } from './platform.mjs';
 
 const RECORD_BYTES = 1024 * 1024;
 const LOCK_WAIT_MS = 15_000;
@@ -52,7 +52,7 @@ export function createStore({ root, platform = process.platform, env = process.e
   const locks = join(root, 'locks');
   const emptyHooks = join(root, 'empty-hooks');
   const messaging = ['messages', PRESENCE, INBOX, MOVES].map(name => join(root, name));
-  let ownStart;
+  let ownStartedAt;
 
   async function init() {
     for (const directory of [root, records, locks, emptyHooks, ...messaging]) {
@@ -115,9 +115,9 @@ export function createStore({ root, platform = process.platform, env = process.e
       return false;
     }
     if (owner.released || !Number.isSafeInteger(owner.pid) || !isAlive(owner.pid)) return false;
-    const started = await processStartTime(owner.pid, platform, env);
+    const startedAt = await processStartedAt(owner.pid, platform, env);
     // an unreadable start time cannot prove that the process id was reused.
-    return !owner.started || !started || started === owner.started;
+    return !owner.started || !startedAt || startedAt === owner.started;
   }
 
   // a lock is the highest numbered file of its folder. numbers are never reused while the highest is kept,
@@ -138,14 +138,14 @@ export function createStore({ root, platform = process.platform, env = process.e
   async function contend(name) {
     const folder = folderOf(name);
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    ownStart ??= await processStartTime(process.pid, platform, env);
+    ownStartedAt ??= await processStartedAt(process.pid, platform, env);
     for (;;) {
       const { highest, isTaken } = await holderOf(folder);
       if (isTaken) return null;
       const mine = highest + 1;
       const file = join(folder, String(mine));
       const temporary = join(folder, `${randomBytes(6).toString('hex')}.tmp`);
-      await writeFile(temporary, JSON.stringify({ pid: process.pid, started: ownStart }), { mode: 0o600, flag: 'wx' });
+      await writeFile(temporary, JSON.stringify({ pid: process.pid, started: ownStartedAt }), { mode: 0o600, flag: 'wx' });
       try { await link(temporary, file); }
       catch (error) {
         if (error.code === 'EEXIST') continue;
@@ -195,10 +195,10 @@ export function createStore({ root, platform = process.platform, env = process.e
   }
 
   async function withLock(name, action) {
-    const deadline = Date.now() + LOCK_WAIT_MS;
+    const expiredAt = Date.now() + LOCK_WAIT_MS;
     let release;
     while (!(release = await tryLock(name))) {
-      if (Date.now() > deadline) throw new Refusal('another call holds the lock; try again');
+      if (Date.now() > expiredAt) throw new Refusal('another call holds the lock; try again');
       await sleep(LOCK_RETRY_MS);
     }
     try { return await action(); }

@@ -151,12 +151,11 @@ describe('a cancelled send_message', { concurrency: true, skip }, () => {
   test('directly before the notice sends none, and takes a new message back but not a resent one', async t => {
     const world = await createWorld(t);
     const withdrawn = [];
-    const queued = [];
     const context = {
       signal: AbortSignal.abort(), store: { root: world.stateRoot },
       // no earlier notice of the resent messages is known to have gone out.
       messages: { withdraw: async id => withdrawn.push(id) > 0, read: async () => null },
-      tools: { find: async () => { queued.push('codex'); return join(world.stubs, 'codex'); }, env: {}, home: world.home },
+      tools: { find: async () => join(world.stubs, 'codex'), env: {}, home: world.home },
     };
     for (const host of ['claude', 'codex']) {
       const target = { relation: 'parent', to: { host, conversation: 'conversation' } };

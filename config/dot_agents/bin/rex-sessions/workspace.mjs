@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } f
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { CHECKOUT_MS, FETCH_MS, worktrees } from './git.mjs';
-import { isAbsolutePath, isWithin, pathFor, realPath, samePath } from './platform.mjs';
+import { isAbsolutePath, isSamePath, isWithin, pathFor, realPath } from './platform.mjs';
 
 const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|\/\.|\.lock(\/|$)|\/$|\.$))[A-Za-z0-9._/+-]{1,200}$/;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -143,8 +143,8 @@ async function provenCheckout(git, candidate, common, platform) {
     const repository = await git.open(root);
     const directories = await gitDirectories(repository, platform);
     const top = directories && await topOf(repository);
-    const isMain = top && samePath(directories.own, common, platform) && samePath(directories.common, common, platform)
-      && samePath(await realPath(top, platform), root, platform);
+    const isMain = top && isSamePath(directories.own, common, platform) && isSamePath(directories.common, common, platform)
+      && isSamePath(await realPath(top, platform), root, platform);
     return isMain ? { ...repository, main: root, common } : null;
   } catch (error) {
     if (error instanceof Refusal) return null;
@@ -161,7 +161,7 @@ export async function openRepository(git, directory, platform = process.platform
   const [first] = await worktrees(at);
   if (!first || first.bare) throw new Refusal('a bare repository is not supported');
   const { own, common } = directories;
-  const top = samePath(own, common, platform) ? await topOf(at) : null;
+  const top = isSamePath(own, common, platform) ? await topOf(at) : null;
   const candidate = top ?? await namedCheckout(at, common, platform);
   const repository = candidate && await provenCheckout(git, candidate, common, platform);
   if (!repository) throw new Refusal('the main checkout of this repository cannot be proven, so no worktree is made there; name the main checkout as the repository');
@@ -171,7 +171,7 @@ export async function openRepository(git, directory, platform = process.platform
 // the repository that a record names. it was chosen, and allowed by the human, as the one at that path.
 export async function reopenRepository(git, main, platform) {
   const repository = await openRepository(git, main, platform);
-  if (!samePath(repository.main, main, platform)) throw new Refusal(`${main} no longer leads to the repository that was chosen, so nothing is done there`);
+  if (!isSamePath(repository.main, main, platform)) throw new Refusal(`${main} no longer leads to the repository that was chosen, so nothing is done there`);
   return repository;
 }
 
@@ -179,12 +179,12 @@ export async function reopenRepository(git, main, platform) {
 export async function checkBranches(repository, spec) {
   await checkBranchName(repository, spec.branch);
   if (spec.base !== undefined) await checkBranchName(repository, spec.base, 'base');
-  const exists = await hasRef(repository, `refs/heads/${spec.branch}`);
+  const hasBranch = await hasRef(repository, `refs/heads/${spec.branch}`);
   if (spec.type === 'new_branch') {
-    if (exists) throw new Refusal(`the branch ${spec.branch} already exists`);
+    if (hasBranch) throw new Refusal(`the branch ${spec.branch} already exists`);
     return;
   }
-  if (!exists) throw new Refusal(`there is no local branch ${spec.branch}; to work from a remote branch, start a new branch from it`);
+  if (!hasBranch) throw new Refusal(`there is no local branch ${spec.branch}; to work from a remote branch, start a new branch from it`);
   if ((await worktrees(repository)).some(tree => tree.branch === `refs/heads/${spec.branch}`)) {
     throw new Refusal(`a worktree already uses the branch ${spec.branch}`);
   }
@@ -216,9 +216,9 @@ export async function planWorktree(spec, { repository, host, codexHome, stateRoo
   const brief = briefOf(target);
   if (await exists(target)) throw new Refusal(`the worktree folder ${target} already exists`);
   if (await exists(brief)) throw new Refusal(`${brief} already exists`);
-  const outside = !isWithin(repository.main, real, platform) && !isWithin(await realPath(codexPlaces, platform), real, platform);
+  const isOutside = !isWithin(repository.main, real, platform) && !isWithin(await realPath(codexPlaces, platform), real, platform);
   return {
-    type: 'worktree', main: repository.main, path: target, real, brief, root, outside,
+    type: 'worktree', main: repository.main, path: target, real, brief, root, outside: isOutside,
     branch: spec.branch, new_branch: spec.type === 'new_branch', base: null, base_commit: null,
   };
 }
@@ -252,7 +252,7 @@ async function checkFilters(repository, commit) {
 async function registration(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const tree of await worktrees(repository)) {
-    if (samePath(await realPath(tree.path, platform), real, platform)) return tree;
+    if (isSamePath(await realPath(tree.path, platform), real, platform)) return tree;
   }
   return null;
 }
@@ -330,7 +330,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
     made[what] = true;
   };
   const stays = async () => {
-    if (!samePath(await realPath(place.path, platform), place.real, platform)) throw leftover('the worktree folder no longer leads where it did when it was chosen');
+    if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw leftover('the worktree folder no longer leads where it did when it was chosen');
   };
   if (!made.folder && await exists(place.path)) throw leftover('the worktree folder holds something this launch did not make');
   let tree = await registration(repository, place, platform);

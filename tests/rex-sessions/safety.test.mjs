@@ -207,7 +207,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   test('a directory workspace without a yes creates nothing', { skip }, async t => {
     const world = await createWorld(t);
-    for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeout: 100 }]) {
+    for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeoutMs: 100 }]) {
       const answer = await world.connect(world.addSession(), options).call('start_session', newRequest({ workspace: { type: 'directory' } }));
       assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
       assert.ok(!existsSync(`${world.stateRoot}-work`));

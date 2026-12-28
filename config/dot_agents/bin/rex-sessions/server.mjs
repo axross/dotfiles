@@ -1,7 +1,7 @@
 // one server per calling session. copies share only the private state directory.
 import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
-import { WAIT_MS } from './contract.mjs';
+import { WAIT_MS, defaultStateRoot } from './contract.mjs';
 import { Refusal, errorReason, reportFailure } from './errors.mjs';
 import { createGit } from './git.mjs';
 import { identifyHost, isCaller, provePane } from './identity.mjs';
@@ -9,7 +9,7 @@ import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
 import { createMessages } from './messages.mjs';
 import { readMessage, sendMessage } from './messaging.mjs';
-import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
+import { childEnvironment, findExecutable, isAbsolutePath, pathFor, processArgs, processTable } from './platform.mjs';
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
 import { createAsker } from './questions.mjs';
@@ -21,7 +21,7 @@ import { projectFolders, recordFolders } from './workspace.mjs';
 
 const reportSweep = () => reportFailure('the clean-up of old files failed');
 
-const POLL_MS = 3_000;
+const WAIT_POLL_MS = 3_000;
 // how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
 const READ_WAIT_MS = 5_000;
 const PRESENCE_GRACE_MS = 5_000;
@@ -29,10 +29,10 @@ const PRESENCE_GRACE_MS = 5_000;
 export function createServer(options) {
   const {
     input, output, env = process.env, home = homedir(), platform = process.platform, testLaunchArgs = {},
-    selfPid = process.pid, waitMs = WAIT_MS, callMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
+    selfPid = process.pid, waitMs = WAIT_MS, callMs = WAIT_MS, pollMs = WAIT_POLL_MS, questionTimeoutMs,
     readWaitMs = READ_WAIT_MS, presenceGraceMs = PRESENCE_GRACE_MS,
   } = options;
-  const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform);
+  const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform === 'win32');
   const store = createStore({ root: stateRoot, platform, env });
   const messages = createMessages({ store });
   const identity = {
@@ -61,7 +61,7 @@ export function createServer(options) {
   }
 
   async function dispatch(name, args, meta, signal) {
-    const deadline = Date.now() + callMs;
+    const callExpiredAt = Date.now() + callMs;
     const tool = TOOLS.find(entry => entry.name === name);
     if (!tool) throw new Refusal('there is no such tool');
     const invalid = check(tool.inputSchema, args);
@@ -79,8 +79,8 @@ export function createServer(options) {
     const tools = await toolbox([host.cwd, process.cwd(), spec?.repository].filter(Boolean), own);
     const caller = await provePane(host, { ...identity, rex: tools.rex });
     const context = {
-      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, deadline, waitMs, pollMs, readWaitMs, testLaunchArgs,
-      ask: createAsker(connection, { host: caller.host, timeout: questionTimeout }),
+      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, callExpiredAt, waitMs, pollMs, readWaitMs, testLaunchArgs,
+      ask: createAsker(connection, { host: caller.host, timeout: questionTimeoutMs }),
     };
     if (name === 'accept_assignment') return acceptAssignment(context, args);
     if (name === 'list_sessions') return listSessions(context, args);

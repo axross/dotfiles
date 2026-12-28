@@ -12,16 +12,16 @@ const PRESENCE_POLL_MS = 200;
 export async function isPresent(root, conversation) {
   if (!CONVERSATION_ID.test(conversation)) return false;
   try {
-    const age = Date.now() - (await stat(join(root, PRESENCE, conversation))).mtimeMs;
-    return age <= PRESENCE_STALE_MS;
+    const ageMs = Date.now() - (await stat(join(root, PRESENCE, conversation))).mtimeMs;
+    return ageMs <= PRESENCE_STALE_MS;
   } catch { return false; }
 }
 
 // a mark goes stale while the machine sleeps, so the mod gets a moment to refresh it.
 export async function requirePresence(root, conversation, graceMs) {
-  const deadline = Date.now() + graceMs;
+  const expiredAt = Date.now() + graceMs;
   while (!await isPresent(root, conversation)) {
-    if (Date.now() >= deadline) throw new Refusal('the rex-sessions mod is not running in this Claude Code session, so these tools refuse; tell the human');
+    if (Date.now() >= expiredAt) throw new Refusal('the rex-sessions mod is not running in this Claude Code session, so these tools refuse; tell the human');
     await sleep(Math.min(PRESENCE_POLL_MS, graceMs));
   }
 }
@@ -33,7 +33,7 @@ async function movedFrom(root, id) {
     const info = await stat(file);
     if (info.size <= MOVE_BYTES) {
       const { from, to } = JSON.parse(await readFile(file, 'utf8'));
-      if (to === id && CONVERSATION_ID.test(from)) return { from, at: info.mtimeMs };
+      if (to === id && CONVERSATION_ID.test(from)) return { from, movedAt: info.mtimeMs };
     }
   } catch (error) {
     if (error.code === 'ENOENT') return null;
@@ -65,17 +65,17 @@ async function allMoves(root) {
   return moves;
 }
 
-// removes the moves past `age` that lead nowhere: only one that starts at a conversation in `named`, or at one
+// removes the moves past `ageMs` that lead nowhere: only one that starts at a conversation in `named`, or at one
 // that followed such a conversation, can change who a caller or a recipient is taken to be.
-export async function pruneMoves(root, named, age) {
+export async function pruneMoves(root, named, ageMs) {
   const moves = await allMoves(root);
   const needed = new Set(named);
   for (let size = 0; size !== needed.size;) {
     size = needed.size;
     for (const { from, to } of moves) if (needed.has(from)) needed.add(to);
   }
-  for (const { from, to, at } of moves) {
-    if (!needed.has(from) && Date.now() - at >= age) await rm(join(root, MOVES, `${to}.json`), { force: true });
+  for (const { from, to, movedAt } of moves) {
+    if (!needed.has(from) && Date.now() - movedAt >= ageMs) await rm(join(root, MOVES, `${to}.json`), { force: true });
   }
 }
 
@@ -92,5 +92,5 @@ export async function successors(root, conversation) {
       queue.push(move.to);
     }
   }
-  return found.sort((a, b) => b.at - a.at).map(move => move.to);
+  return found.sort((a, b) => b.movedAt - a.movedAt).map(move => move.to);
 }

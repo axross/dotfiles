@@ -6,7 +6,7 @@ import { dirname, join, win32 } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { ancestry, codexConversation, panesShowing, provePane, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
-import { parseCimTable, parsePsTable, processStartTime, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { parseCimTable, parsePsTable, processStartedAt, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { otherSessions } from '../../config/dot_agents/bin/rex-sessions/others.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
@@ -103,11 +103,11 @@ test('both process listings are read into one table', () => {
   assert.deepEqual(posix.get(501), { pid: 501, ppid: 1, name: 'claude' });
   assert.equal(posix.get(502).name, 'zsh');
   const windows = parseCimTable(JSON.stringify([
-    { ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe', ExecutablePath: null, Started: null },
-    { ProcessId: 8, ParentProcessId: 7, Name: 'mise.exe', ExecutablePath: 'C:\\mise\\mise.exe', Started: 638_700_000_000_000_000 },
+    { ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe', ExecutablePath: null, StartedAt: null },
+    { ProcessId: 8, ParentProcessId: 7, Name: 'mise.exe', ExecutablePath: 'C:\\mise\\mise.exe', StartedAt: 638_700_000_000_000_000 },
   ]));
   assert.deepEqual(windows.get(7), { pid: 7, ppid: 4, name: 'claude' });
-  assert.deepEqual(windows.get(8), { pid: 8, ppid: 7, name: 'mise', path: 'C:\\mise\\mise.exe', started: 638_700_000_000_000_000 });
+  assert.deepEqual(windows.get(8), { pid: 8, ppid: 7, name: 'mise', path: 'C:\\mise\\mise.exe', startedAt: 638_700_000_000_000_000 });
 });
 
 test('a Codex sandbox that could write the launch records is refused', { skip }, async t => {
@@ -180,17 +180,17 @@ test('turn metadata that cannot be read refuses the call, since it says whether 
 });
 
 test('a process start time reads the same in every time zone and locale', { skip }, async () => {
-  const read = env => processStartTime(process.pid, process.platform, env);
+  const read = env => processStartedAt(process.pid, process.platform, env);
   const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));
   assert.ok(times[0]);
   assert.deepEqual(times, [times[0], times[0], times[0]]);
 });
 
 // a Windows pane where the human typed `claude` or `codex`: a shell, mise's shim, mise.exe and the program.
-function shimmed(name, { shim = `C:\\Users\\me\\AppData\\Local\\mise\\shims\\${name}.exe`, extra = [], started = 4 } = {}) {
+function shimmed(name, { shim = `C:\\Users\\me\\AppData\\Local\\mise\\shims\\${name}.exe`, extra = [], startedAt = 4 } = {}) {
   const rows = [
-    { pid: 1, ppid: 0, name: 'pwsh', started: 1 }, { pid: 10, ppid: 1, name, path: shim, started: 2 },
-    { pid: 11, ppid: 10, name: 'mise', started: 3 }, { pid: 12, ppid: 11, name, started }, { pid: 13, ppid: 12, name: 'node', started: 5 },
+    { pid: 1, ppid: 0, name: 'pwsh', startedAt: 1 }, { pid: 10, ppid: 1, name, path: shim, startedAt: 2 },
+    { pid: 11, ppid: 10, name: 'mise', startedAt: 3 }, { pid: 12, ppid: 11, name, startedAt }, { pid: 13, ppid: 12, name: 'node', startedAt: 5 },
     ...extra,
   ];
   return new Map(rows.map(row => [row.pid, row]));
@@ -201,9 +201,9 @@ test('a shim is followed only down the exact chain that it starts, and only when
   assert.equal(shimmedProgram(shimmed('codex', { shim: 'c:/tools/SHIMS/Codex.exe' }), 10), 12);
   for (const [why, options] of [
     ['a program that is not in a shims folder', { shim: 'C:\\Users\\me\\.local\\bin\\claude.exe' }],
-    ['a second mise below it', { extra: [{ pid: 20, ppid: 10, name: 'mise', started: 6 }] }],
-    ['a second program below mise', { extra: [{ pid: 20, ppid: 11, name: 'claude', started: 6 }] }],
-    ['a program older than mise, which reused its id', { started: 2 }],
+    ['a second mise below it', { extra: [{ pid: 20, ppid: 10, name: 'mise', startedAt: 6 }] }],
+    ['a second program below mise', { extra: [{ pid: 20, ppid: 11, name: 'claude', startedAt: 6 }] }],
+    ['a program older than mise, which reused its id', { startedAt: 2 }],
   ]) assert.equal(shimmedProgram(shimmed('claude', options), 10), null, why);
   assert.equal(shimmedProgram(shimmed('claude'), 12), null, 'the program itself');
 });

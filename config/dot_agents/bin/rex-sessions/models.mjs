@@ -27,8 +27,8 @@ export async function chooseModel({ agent, exclude }, options) {
   // codex says which efforts each model takes. no source says it for claude, so its efforts are checked per host
   // only: one that the named model does not take is not refused here.
   let listed = [];
-  const probes = isNamed && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
-  const result = await evaluateSelection(selection, probes, isNamed ? { models: { [agent.host]: agent.model } } : {});
+  const selectionOptions = isNamed && agent.host === 'codex' ? { ...options, onModels: models => { listed = models; } } : options;
+  const result = await evaluateSelection(selection, selectionOptions, isNamed ? { models: { [agent.host]: agent.model } } : {});
   const efforts = listed.find(entry => entry?.model === agent.model)?.supportedReasoningEfforts?.map(entry => entry?.reasoningEffort);
   if (efforts?.length && !efforts.includes(agent.effort)) {
     return { status: 'unsupported', reason: `${agent.model} does not support the effort ${agent.effort}; it takes ${efforts.join(', ')}` };

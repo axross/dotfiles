@@ -15,14 +15,6 @@ export function isAbsolutePath(value, platform = process.platform) {
   return isAgentQuotaAbsolutePath(value, platform) && !value.includes('\0');
 }
 
-// taken from the home directory alone, so that no environment variable can move the records.
-export function defaultStateRoot(home, platform = process.platform) {
-  const path = pathFor(platform);
-  return platform === 'win32'
-    ? path.join(home, 'AppData', 'Local', 'rex-sessions')
-    : path.join(home, '.local', 'state', 'rex-sessions');
-}
-
 // resolves every link of the part that exists and keeps the rest as written.
 export async function realPath(value, platform = process.platform) {
   const path = pathFor(platform);
@@ -41,7 +33,7 @@ export async function realPath(value, platform = process.platform) {
 
 const folded = (value, platform) => platform === 'win32' ? value.toLowerCase() : value;
 
-export function samePath(a, b, platform = process.platform) {
+export function isSamePath(a, b, platform = process.platform) {
   return folded(a, platform) === folded(b, platform);
 }
 
@@ -85,13 +77,13 @@ export function parseCimTable(text) {
   return new Map(rows.map(row => [row.ProcessId, {
     pid: row.ProcessId, ppid: row.ParentProcessId, name: processName(row.Name),
     // neither is given for every process.
-    ...row.ExecutablePath ? { path: row.ExecutablePath } : {}, ...row.Started ? { started: row.Started } : {},
+    ...row.ExecutablePath ? { path: row.ExecutablePath } : {}, ...row.StartedAt ? { startedAt: row.StartedAt } : {},
   }]));
 }
 
 export async function processTable(platform = process.platform, env = process.env) {
   return platform === 'win32'
-    ? parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='Started';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env))
+    ? parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='StartedAt';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env))
     : parsePsTable(await output('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
 }
 
@@ -105,7 +97,7 @@ export async function processArgs(pid, platform = process.platform, env = proces
 }
 
 // null when it cannot be read. it tells a reused process id from the recorded process.
-export async function processStartTime(pid, platform = process.platform, env = process.env) {
+export async function processStartedAt(pid, platform = process.platform, env = process.env) {
   if (!Number.isSafeInteger(pid)) return null;
   try {
     const text = platform === 'win32'
@@ -135,7 +127,7 @@ export function shimmedProgram(table, pid) {
   const shim = table.get(pid);
   if (!shim?.path?.toLowerCase().replaceAll('/', '\\').endsWith(`\\shims\\${shim.name}.exe`)) return null;
   const onlyChild = (parent, name) => {
-    const found = [...table.values()].filter(entry => entry.ppid === parent.pid && entry.name === name && entry.started >= parent.started);
+    const found = [...table.values()].filter(entry => entry.ppid === parent.pid && entry.name === name && entry.startedAt >= parent.startedAt);
     return found.length === 1 ? found[0] : null;
   };
   const mise = onlyChild(shim, 'mise');

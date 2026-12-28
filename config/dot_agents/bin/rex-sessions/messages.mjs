@@ -25,8 +25,8 @@ const withoutText = (message, gone) => {
   return { ...rest, gone };
 };
 
-const olderThan = async (file, age) => {
-  try { return Date.now() - (await stat(file)).mtimeMs >= age; }
+const isOlderThan = async (file, ageMs) => {
+  try { return Date.now() - (await stat(file)).mtimeMs >= ageMs; }
   catch { return false; }
 };
 
@@ -75,7 +75,7 @@ export function createMessages({ store }) {
   const recentSends = async pair => (await list())
     .filter(message => pairOf(message.from, message.to) === pair)
     .flatMap(message => message.sends)
-    .filter(at => Date.now() - at < HOUR_MS).length;
+    .filter(sentAt => Date.now() - sentAt < HOUR_MS).length;
 
   // removes what passed its age: texts, then what is left of them, and the mod's leftovers.
   async function sweep() {
@@ -83,14 +83,14 @@ export function createMessages({ store }) {
       const id = name.replace(/\.json$/, '');
       const file = join(folder, name);
       if (!MESSAGE_ID.test(id)) {
-        if (await olderThan(file, TEXT_TTL_MS)) await rm(file, { force: true });
+        if (await isOlderThan(file, TEXT_TTL_MS)) await rm(file, { force: true });
         continue;
       }
       const message = await stored(id);
       // ids are random and never given again, so the lock of a removed message goes with it.
       const remove = () => store.retire(`message:${id}`, () => rm(file, { force: true }));
       if (!message) {
-        if (await olderThan(file, TEXT_TTL_MS)) await remove();
+        if (await isOlderThan(file, TEXT_TTL_MS)) await remove();
       } else if (Date.now() - message.created_at >= TOMBSTONE_MS) await remove();
       else if (message.text !== undefined && isExpired(message.created_at)) {
         await locked(id, current => current && write(current));
@@ -99,12 +99,12 @@ export function createMessages({ store }) {
     for (const conversation of await namesIn(join(store.root, INBOX))) {
       const inbox = join(store.root, INBOX, conversation);
       for (const name of await namesIn(inbox)) {
-        if (await olderThan(join(inbox, name), TEXT_TTL_MS)) await rm(join(inbox, name), { force: true });
+        if (await isOlderThan(join(inbox, name), TEXT_TTL_MS)) await rm(join(inbox, name), { force: true });
       }
     }
     for (const name of await namesIn(join(store.root, PRESENCE))) {
       const file = join(store.root, PRESENCE, name);
-      if (await olderThan(file, PRESENCE_KEPT_MS)) await rm(file, { force: true });
+      if (await isOlderThan(file, PRESENCE_KEPT_MS)) await rm(file, { force: true });
     }
     // a report's summary is text too. the outcome stays.
     const { records, unreadable } = await store.scan();

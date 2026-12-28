@@ -265,7 +265,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
 
   const settings = (session, { waitMs = 250, ...options } = {}) => ({
-    env: { ...env, ...options.env }, home, selfPid: session.serverPid, waitMs, callMs: options.callMs ?? 60_000, pollMs: options.pollMs ?? 20, questionTimeout: options.questionTimeout ?? 5000,
+    env: { ...env, ...options.env }, home, selfPid: session.serverPid, waitMs, callMs: options.callMs ?? 60_000, pollMs: options.pollMs ?? 20, questionTimeoutMs: options.questionTimeoutMs ?? 5000,
     readWaitMs: options.readWaitMs ?? 200, presenceGraceMs: options.presenceGraceMs ?? 100, testLaunchArgs: options.testLaunchArgs ?? {},
   });
 

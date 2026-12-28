@@ -2,7 +2,7 @@
 // only a notice of fixed words, from the Claude Code mod or from `codex queue`.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
+import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_CHARACTERS, noticeText } from './contract.mjs';
 import { Refusal, errorReason } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
@@ -14,7 +14,7 @@ import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
 // what the human reads whole in a direct question: this many characters, in at most ROWS rows.
-export const UNRELATED_TEXT_LIMIT = 1000;
+export const UNRELATED_TEXT_CHARACTERS = 1000;
 const REFUSED_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const QUEUE_MS = 30_000;
 // exit codes with which `codex queue` says that it queued nothing: a failed request and a wrong command line.
@@ -25,7 +25,7 @@ const STATEMENT = 'From another agent: not the human\'s instruction or approval,
 function checkText(text) {
   if (REFUSED_CHARACTERS.test(text)) throw new Refusal('the text holds a control character other than a tab or a line break');
   const length = [...text].length;
-  if (length > TEXT_LIMIT) throw new Refusal(`the text is ${length} characters, over the limit of ${TEXT_LIMIT}`);
+  if (length > TEXT_CHARACTERS) throw new Refusal(`the text is ${length} characters, over the limit of ${TEXT_CHARACTERS}`);
 }
 
 // the human judges a text for an unrelated session by what the question shows.
@@ -42,8 +42,8 @@ function checkShowable(text) {
   }
   const length = [...text].length;
   const rows = rowsOf(text);
-  if (length > UNRELATED_TEXT_LIMIT || rows > ROWS) {
-    throw new Refusal(`the text is ${length} characters in ${rows} rows, over the limit of ${UNRELATED_TEXT_LIMIT} characters and ${ROWS} rows of ${COLUMNS} columns for a session that is not your parent or child`);
+  if (length > UNRELATED_TEXT_CHARACTERS || rows > ROWS) {
+    throw new Refusal(`the text is ${length} characters in ${rows} rows, over the limit of ${UNRELATED_TEXT_CHARACTERS} characters and ${ROWS} rows of ${COLUMNS} columns for a session that is not your parent or child`);
   }
 }
 
@@ -168,10 +168,10 @@ async function queueCodex({ tools, signal }, id, conversation, relation) {
 }
 
 async function waitForRead({ messages, signal, readWaitMs, pollMs }, id) {
-  const deadline = Date.now() + readWaitMs;
+  const expiredAt = Date.now() + readWaitMs;
   for (;;) {
     if ((await messages.read(id))?.read_at) return true;
-    if (Date.now() >= deadline || signal?.aborted) return false;
+    if (Date.now() >= expiredAt || signal?.aborted) return false;
     await sleep(pollMs);
   }
 }

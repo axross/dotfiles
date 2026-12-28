@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
 import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
-import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
@@ -18,11 +16,6 @@ async function sendAndRead(world, sender, recipient, conversation, args) {
   const received = await recipient.call('read_message', read(message.message_id));
   return { answer: await sending, received };
 }
-
-test('the server and the mod agree on the state directory', () => {
-  assert.equal(stateRoot('/Users/me', false), defaultStateRoot('/Users/me', 'darwin'));
-  assert.equal(stateRoot('C:\\Users\\me', true), defaultStateRoot('C:\\Users\\me', 'win32'));
-});
 
 test('a note reaches a Claude Code child and its parent exactly, and the notice holds none of it', { skip }, async t => {
   const { world, parent, parentSession, child, childSession, launchId } = await family(t, { options: { readWaitMs: 20_000 } });
