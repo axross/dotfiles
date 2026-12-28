@@ -124,3 +124,11 @@ export async function launch(t, {
     records: () => readdirSync(join(world.stateRoot, 'records')),
   };
 }
+
+// an answer's status with why: its own reason, or else those of what it kept.
+export const why = answer => [answer.status, ...new Set(answer.reason ? [answer.reason] : answer.kept.map(entry => entry.reason))];
+export const CHOSEN = 'the human chose to keep everything';
+export const UNANSWERED = 'the question was not answered, so everything is kept';
+export const NO_PULL_REQUEST = 'no pull request: the branch stays';
+export const UNKNOWN_PULL = 'the state of the pull request is not known; everything is kept';
+export const BY_CALLER = 'the caller chose to keep it';

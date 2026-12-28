@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { CHILD, answering, launch, release, writeRecord } from './fixtures/release.mjs';
+import { answering, CHILD, launch, NO_PULL_REQUEST, release, why, writeRecord } from './fixtures/release.mjs';
 
 const OTHER = '44444444-4444-4444-8444-444444444444';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -74,7 +74,7 @@ test('a child in the middle of a turn, or waiting for its human, is left as it i
   }
   assert.deepEqual(everything(made), [true, true, true]);
   sessionFile(made, { sessionId: CHILD, cwd: made.folder, status: 'shell' });
-  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.deepEqual(why(await release(made.connectParent())), ['kept', NO_PULL_REQUEST]);
   assert.equal(made.paneOpen(), false);
 });
 
@@ -84,7 +84,7 @@ test('a Codex child is proven by the title of its pane, and left while its scree
   assert.match((await release(made.connectParent())).reason, /in the middle of a turn/);
   paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER}`; });
   const foreign = await release(made.connectParent());
-  assert.equal(foreign.status, 'kept', JSON.stringify(foreign));
+  assert.deepEqual(why(foreign), ['kept', 'its pane does not provably run what the launch started there']);
   assert.equal(made.closed(), false);
   paneIs(made, block => { block.title.title = `work | ${CHILD}`; });
   await release(made.connectParent());
@@ -111,7 +111,7 @@ test('the drawn form of a running turn or an open question is read, not words of
   paneIs(made, block => {
     block.screen = `• The hint says esc to interrupt, and a form says enter to submit.\n• Press esc to cancel there.\n${below(5)}`;
   });
-  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.deepEqual(why(await release(made.connectParent())), ['kept', NO_PULL_REQUEST]);
   assert.equal(made.paneOpen(), false);
 });
 

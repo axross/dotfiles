@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, independent, launch, readRecord, recordFile, release, writeRecord } from './fixtures/release.mjs';
+import { accept, answering, BY_CALLER, CHOSEN, independent, launch, NO_PULL_REQUEST, readRecord, recordFile, release, why, writeRecord } from './fixtures/release.mjs';
 
 const STRANGER = '99999999-9999-4999-8999-999999999999';
 const self = (connection, extra) => release(connection, { target: 'self', ...extra });
@@ -23,12 +23,12 @@ test('a child without a report is released only on the outcome that the human co
   const made = await launch(t);
   assert.match((await release(made.connectParent())).reason, /give the outcome that you propose/);
   const declined = made.connectParent({ answer: answering('no') });
-  assert.equal((await release(declined, { outcome: 'done' })).status, 'needs_human');
+  assert.deepEqual(why(await release(declined, { outcome: 'done' })), ['needs_human', 'the human did not confirm the outcome; nothing was changed']);
   assert.match(declined.questions[0].message, /sent no final report[\s\S]*Proposed outcome: done/);
   assert.equal(declined.questions[0].requestedSchema.properties.choice.default, 'no');
   assert.deepEqual(everything(made), [true, true, true]);
   const confirmed = await release(made.connectParent({ answer: answering('yes') }), { outcome: 'done' });
-  assert.equal(confirmed.status, 'kept', JSON.stringify(confirmed));
+  assert.deepEqual(why(confirmed), ['kept', NO_PULL_REQUEST]);
   assert.deepEqual(everything(made), [false, false, true]);
 });
 
@@ -43,11 +43,11 @@ test('a child releases itself only when its parent is open nowhere and the human
   assert.match((await self(child, { outcome: 'done' })).reason, /your parent session is open/);
   assert.deepEqual(child.questions, []);
   made.world.close(made.parentSession);
-  assert.equal((await self(child, { outcome: 'done' })).status, 'needs_human');
+  assert.deepEqual(why(await self(child, { outcome: 'done' })), ['needs_human', 'the human did not confirm that the parent is gone and the work finished; nothing was changed']);
   assert.match(child.questions[0].message, /Is your parent gone and your work finished\?/);
   assert.equal(made.hasFolder(), true);
   const released = await self(child, { outcome: 'done' });
-  assert.equal(released.status, 'kept', JSON.stringify(released));
+  assert.deepEqual(why(released), ['kept', NO_PULL_REQUEST]);
   assert.deepEqual(everything(made), [true, false, true]);
   assert.match(released.tell, /folder is gone[\s\S]*another working directory[\s\S]*Close this session's pane yourself: Rex session Main/);
 });
@@ -58,7 +58,7 @@ test('an independent session releases its own worktree, and its pane stays', { s
   assert.match((await self(made.connectChild())).reason, /give the outcome of your own work/);
   const parent = made.connectChild();
   const released = await self(parent, { outcome: 'done' });
-  assert.equal(released.status, 'kept', JSON.stringify(released));
+  assert.deepEqual(why(released), ['kept', NO_PULL_REQUEST]);
   assert.deepEqual(parent.questions, []);
   assert.equal(made.closed(), false);
   assert.deepEqual(everything(made), [true, false, true]);
@@ -79,7 +79,7 @@ test('an independent session removes its own branch by choice, and hears on a re
 test('a session whose folder stays is not told that it is gone', { skip }, async t => {
   const made = await launch(t, { kind: 'independent' });
   const released = await self(made.connectChild(), { outcome: 'done', resources: 'keep_all' });
-  assert.equal(released.status, 'kept', JSON.stringify(released));
+  assert.deepEqual(why(released), ['kept', BY_CALLER]);
   assert.match(released.tell, /Close this session's pane yourself/);
   assert.doesNotMatch(released.tell, /gone/);
 });
@@ -88,7 +88,7 @@ test('a child becomes independent only after the human\'s yes, and its parent th
   const made = await launch(t, { outcome: 'done' });
   assert.match((await independent(made.connectParent())).reason, /no launch started this session/);
   const declined = made.connectChild({ answer: answering('no') });
-  assert.equal((await independent(declined)).status, 'needs_human');
+  assert.deepEqual(why(await independent(declined)), ['needs_human', 'the human did not allow it; nothing changed']);
   assert.equal(readRecord(made.world).kind, 'child');
   const agreed = await independent(made.connectChild({ answer: answering('yes') }));
   assert.equal(agreed.status, 'independent', JSON.stringify(agreed));
@@ -117,7 +117,7 @@ test('a session releases its own children first', { skip }, async t => {
   assert.deepEqual(everything(made), [true, true, true]);
   // a child whose release came to a decision no longer holds its parent back, whatever it kept.
   writeRecord(made.world, record => { record.release = { settled: true }; }, id);
-  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.deepEqual(why(await release(made.connectParent())), ['kept', NO_PULL_REQUEST]);
 });
 
 // the parent of `made` as a child of a session of its own, so that releasing it has to find what it holds.
@@ -156,7 +156,7 @@ test('the starter releases a launch that no session accepted, and only with a ye
     await t.test(kind, async tt => {
       const made = await launch(tt, { kind, accepted: false });
       const parent = made.connectParent({ answer: answering('keep', 'remove everything named') });
-      assert.equal((await release(parent)).status, 'kept');
+      assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
       assert.match(parent.questions[0].message, /the session still runs in its pane/);
       assert.deepEqual(everything(made), [true, true, true]);
       const released = await release(parent);
@@ -181,7 +181,7 @@ test('what a session that never accepted left in its worktree is asked about', {
   made.world.exit(made.childSession.blockId);
   writeFileSync(join(made.folder, 'work.txt'), 'x');
   const parent = made.connectParent({ answer: answering(accept('keep')['content'].choice) });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /file: work\.txt/);
   assert.deepEqual(everything(made), [true, true, true]);
 });
@@ -205,7 +205,7 @@ test('the human who finds no pane of such a launch lets it go on under the usual
   writeFileSync(join(made.folder, 'work.txt'), 'x');
   const parent = made.connectParent({ answer: answering('yes', 'keep') });
   const kept = await release(parent);
-  assert.equal(kept.status, 'kept', JSON.stringify(kept));
+  assert.deepEqual(why(kept), ['kept', CHOSEN]);
   const [first, second] = parent.questions.map(question => question.message);
   assert.match(first, /Did you look for this launch's pane\?/);
   assert.match(first, /Session: Trace retries[\s\S]*Launch: launch-0000000000000001[\s\S]*a tab named Trace retries[\s\S]*Worktree: .*fix-retries/);
@@ -225,7 +225,7 @@ test('anything but that yes keeps everything', { skip }, async t => {
   const made = await launch(t, { accepted: false, stage: 'creating' });
   writeRecord(made.world, record => { record.pane = null; });
   const parent = made.connectParent({ answer: answering('no') });
-  assert.equal((await release(parent)).status, 'needs_human');
+  assert.deepEqual(why(await release(parent)), ['needs_human', 'a pane may exist that the record does not name, so nothing is removed; tell the human to look for it']);
   assert.equal(parent.questions.length, 1);
   assert.equal(readRecord(made.world).release, undefined);
   assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);

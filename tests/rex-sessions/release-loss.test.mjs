@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, commit, launch, release } from './fixtures/release.mjs';
+import { accept, answering, CHOSEN, commit, launch, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -15,21 +15,21 @@ test('uncommitted files, tracked or not, stay under every answer but a choice to
   writeFileSync(join(made.folder, 'README.md'), 'changed\n');
   writeFileSync(join(made.folder, 'notes.txt'), 'new\n');
   const answers = [
-    ['keep', () => accept('keep'), 'kept'],
-    ['declined', () => ({ action: 'decline' }), 'needs_human'],
-    ['dismissed', () => ({ action: 'cancel' }), 'needs_human'],
-    ['empty', () => ({ action: 'accept', content: {} }), 'needs_human'],
-    ['unexpected', () => accept('yes'), 'needs_human'],
-    ['expired', () => null, 'needs_human'],
+    ['keep', () => accept('keep'), 'kept', CHOSEN],
+    ['declined', () => ({ action: 'decline' }), 'needs_human', UNANSWERED],
+    ['dismissed', () => ({ action: 'cancel' }), 'needs_human', UNANSWERED],
+    ['empty', () => ({ action: 'accept', content: {} }), 'needs_human', UNANSWERED],
+    ['unexpected', () => accept('yes'), 'needs_human', UNANSWERED],
+    ['expired', () => null, 'needs_human', UNANSWERED],
   ];
-  for (const [name, reply, status] of answers) {
-    const parent = made.connectParent({ answer: reply, questionTimeout: 100 });
+  for (const [name, reply, status, reason] of answers) {
+    const parent = made.connectParent({ answer: reply, questionTimeoutMs: 100 });
     const result = await release(parent);
-    assert.equal(result.status, status, `${name}: ${JSON.stringify(result)}`);
+    assert.deepEqual(why(result), [status, reason], name);
     assert.deepEqual(everything(made), [true, true, true], name);
   }
   const unable = await release(made.connectParent({ capabilities: {} }));
-  assert.equal(unable.status, 'needs_human');
+  assert.deepEqual(why(unable), ['needs_human', UNANSWERED]);
   assert.equal(made.closed(), false);
 
   const parent = made.connectParent({ answer: answering(ALL) });
@@ -79,7 +79,7 @@ test('commits of a detached HEAD are named before the worktree goes', { skip }, 
   made.world.git(made.folder, 'checkout', '--quiet', '--detach');
   commit(made.world, made.folder, 'loose.txt');
   const parent = made.connectParent({ answer: answering('keep') });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /1 commit of a detached HEAD\n[\s\S]*add loose\.txt/);
   assert.equal(made.hasFolder(), true);
 });
@@ -90,7 +90,7 @@ test('a submodule that was checked out is named, as its repository goes with the
   world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', world.origin, 'library');
   world.git(folder, 'commit', '--quiet', '-m', 'add a submodule');
   const parent = made.connectParent({ answer: answering('keep', ALL) });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /1 submodule\n[\s\S]*submodule: library/);
   writeFileSync(join(folder, 'library', 'README.md'), 'changed inside\n');
   const result = await release(parent);
@@ -108,7 +108,7 @@ test('files and commits added while the question is open are not lost: the human
     'keep',
   ) });
   const result = await release(parent);
-  assert.equal(result.status, 'kept', JSON.stringify(result));
+  assert.deepEqual(why(result), ['kept', CHOSEN]);
   assert.equal(parent.questions.length, 3);
   assert.match(parent.questions[1].message, /file: second\.txt/);
   assert.match(parent.questions[2].message, /1 unmerged commit/);
@@ -121,7 +121,7 @@ test('a file that changes again and again is asked about three times, and then e
   const grow = () => { writeFileSync(join(made.folder, 'log.txt'), 'x'.repeat(10), { flag: 'a' }); return accept(ALL); };
   const parent = made.connectParent({ answer: answering(grow, grow, grow, grow) });
   const result = await release(parent);
-  assert.equal(result.status, 'needs_human', JSON.stringify(result));
+  assert.deepEqual(why(result), ['needs_human', 'there was more to lose after each answer, so everything is kept']);
   assert.equal(parent.questions.length, 3);
   assert.deepEqual(everything(made), [true, true, true]);
 });

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { CHILD, LAUNCH, accept, answering, aroundGit, commit, launch, pulls, readRecord, recordFile, release } from './fixtures/release.mjs';
+import { accept, answering, aroundGit, CHILD, CHOSEN, commit, launch, LAUNCH, pulls, readRecord, recordFile, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -31,7 +31,7 @@ describe('release guards', { concurrency: 4 }, () => {
     at(made, 'block close', { run: `echo late > '${made.folder}/late.txt'` });
     const parent = made.connectParent();
     const answer = await release(parent);
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: late\.txt/);
     assert.equal(existsSync(join(made.folder, 'late.txt')), true);
   });
@@ -134,7 +134,7 @@ describe('release guards', { concurrency: 4 }, () => {
     writeFileSync(join(made.folder, 'first.txt'), 'x');
     const parent = made.connectParent({ answer: answering(() => { writeFileSync(join(made.folder, 'late.txt'), 'x'); return accept(ALL); }, 'keep') });
     const answer = await release(parent);
-    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.match(parent.questions[1].message, /file: late\.txt/);
     assert.equal(existsSync(join(made.folder, 'late.txt')), true);
   });
@@ -145,7 +145,7 @@ describe('release guards', { concurrency: 4 }, () => {
     commit(made.world, made.folder, 'first.txt');
     const parent = made.connectParent({ answer: answering(() => { commit(made.world, made.folder, 'late.txt'); return accept(ALL); }, 'keep') });
     const answer = await release(parent);
-    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.match(parent.questions[1].message, /add late\.txt/);
     assert.equal(made.hasFolder(), true);
   });

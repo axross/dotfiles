@@ -5,7 +5,7 @@ import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, aroundGit, commit, launch, pulls, release, writeRecord } from './fixtures/release.mjs';
+import { answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 
@@ -18,7 +18,7 @@ test('any file in a private directory needs the question, and a link in it is re
   mkdirSync(join(made.folder, 'sub'));
   symlinkSync(made.world.root, join(made.folder, 'sub', 'link'));
   const parent = made.connectParent({ answer: answering('keep', ALL) });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /- 1 file in the directory\nfile: sub\/link/);
   assert.deepEqual(parent.questions[0].requestedSchema.properties.choice.enum, ['keep', ALL]);
   const result = await release(parent);
@@ -46,7 +46,7 @@ test('a directory or a worktree that was swapped for a link is left, and so is w
       renameSync(made.folder, moved);
       symlinkSync(target, made.folder);
       const result = await release(made.connectParent({ answer: answering(ALL) }));
-      assert.notEqual(result.status, 'released', JSON.stringify(result));
+      assert.deepEqual(why(result), ['kept', `the ${type === 'directory' ? 'directory' : 'worktree folder'} no longer leads where it did`], JSON.stringify(result));
       assert.equal(readFileSync(join(target, 'keep.txt'), 'utf8'), 'mine\n');
       assert.ok(existsSync(moved));
     });
@@ -58,7 +58,7 @@ test('a branch that another checkout holds is not deleted', { skip }, async t =>
   made.world.git(made.world.repo, 'worktree', 'remove', made.folder);
   made.world.git(made.world.repo, 'checkout', '--quiet', 'fix/retries');
   const result = await release(made.connectParent(), { resources: 'keep_branch' });
-  assert.equal(result.status, 'kept', JSON.stringify(result));
+  assert.deepEqual(why(result), ['kept', BY_CALLER]);
   const again = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
   assert.equal(made.hasBranch(), true);
   assert.match(again.kept[0].reason, /checked out|moved/);

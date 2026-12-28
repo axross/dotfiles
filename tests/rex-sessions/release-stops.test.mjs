@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { CHILD, LAUNCH, accept, answering, aroundGit, commit, independent, launch, pulls, readRecord, recordFile, release, writeRecord } from './fixtures/release.mjs';
+import { accept, answering, aroundGit, CHILD, commit, independent, launch, LAUNCH, NO_PULL_REQUEST, pulls, readRecord, recordFile, release, why, writeRecord } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -137,21 +137,21 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     made.endChild();
     const parent = made.connectParent();
     const answer = await release(parent, { resources: 'keep_all' });
-    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['kept', 'the report is merged, and the branch has no pull request, and it is on the branch other, so it is not taken for the launch\'s worktree; everything is kept']);
     assert.equal(readRecord(made.world).release.settled, true);
     assert.equal(await state(parent), 'released');
   });
 
-  for (const [name, arrange] of [
-    ['a program that has not ended', made => behave(made, { close: 'linger' })],
-    ['a conversation that is open elsewhere', made => made.world.addSession({ conversation: CHILD, cwd: made.folder })],
-    ['a removal that failed', made => aroundGit(made.world, 'worktree remove', { before: 'exit 1' })],
+  for (const [name, arrange, reasons] of [
+    ['a program that has not ended', made => behave(made, { close: 'linger' }), ['the program of its pane has not ended yet, so release again']],
+    ['a conversation that is open elsewhere', made => made.world.addSession({ conversation: CHILD, cwd: made.folder }), ['its conversation is open elsewhere']],
+    ['a removal that failed', made => aroundGit(made.world, 'worktree remove', { before: 'exit 1' }), ['git worktree failed: exit 1', 'the removal stopped before it was reached']],
   ]) {
     test(`${name} leaves a launch unfinished, which its starter still has to release`, { skip }, async t => {
       const made = await merged(t);
       await arrange(made);
       const parent = made.connectParent();
-      assert.equal((await release(parent)).status, 'kept');
+      assert.deepEqual(why(await release(parent)), ['kept', ...reasons]);
       assert.ok(!readRecord(made.world).release.settled);
       if (!made.paneOpen()) assert.equal(await state(parent), 'releasing');
     });
@@ -160,7 +160,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
   test('what the human or the table decided to keep is finished', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'kept');
+    assert.deepEqual(why(await release(parent)), ['kept', NO_PULL_REQUEST]);
     assert.equal(readRecord(made.world).release.settled, true);
     assert.equal(await state(parent), 'released');
   });

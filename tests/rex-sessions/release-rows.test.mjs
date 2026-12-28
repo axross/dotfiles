@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, commit, ghCalls, launch, pulls, readRecord, release } from './fixtures/release.mjs';
+import { answering, CHOSEN, commit, ghCalls, launch, pulls, readRecord, release, why } from './fixtures/release.mjs';
 
 const whats = list => list.map(entry => entry.what).join('\n');
 
@@ -61,7 +61,7 @@ test('row 4: a contradiction keeps the pane, the worktree and the branch, and as
   const made = await launch(t, { outcome: 'merged' });
   const parent = made.connectParent({ answer: answering('keep') });
   const answer = await release(parent);
-  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /the report is merged, and the branch has no pull request/);
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch(), made.closed()], [true, true, true, false]);
 });
@@ -70,14 +70,14 @@ test('row 4: only the human\'s choice of removal closes and removes', { skip }, 
   const made = await launch(t, { outcome: 'done' });
   pulls(made.world, { state: 'OPEN', head: made.head() });
   const answer = await release(made.connectParent({ answer: answering('remove the worktree, keep the branch') }));
-  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['kept', 'the human chose to keep it']);
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, false, true]);
 });
 
 test('row 5: a closed report on a merged pull request asks', { skip }, async t => {
   const made = await merged(t, { outcome: 'closed' });
   const parent = made.connectParent({ answer: answering('keep') });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /the report is closed, and the pull request was merged/);
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, true, true]);
 });
@@ -98,7 +98,7 @@ test('row 8: a commit that the merged pull request lacks is named, and stays unl
   const made = await merged(t);
   commit(made.world, made.folder, 'later.txt');
   const parent = made.connectParent({ answer: answering('keep') });
-  assert.equal((await release(parent)).status, 'kept');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /1 unmerged commit\n[\s\S]*commit: [0-9a-f]+ add later\.txt/);
   assert.equal(made.hasBranch(), true);
 });

@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, aroundGit, commit, launch, pulls, release } from './fixtures/release.mjs';
+import { answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, NO_PULL_REQUEST, pulls, release, UNKNOWN_PULL, why } from './fixtures/release.mjs';
 
 async function merged(t, options = {}) {
   const made = await launch(t, { outcome: 'merged', ...options });
@@ -13,18 +13,18 @@ async function merged(t, options = {}) {
   return made;
 }
 
-for (const [name, arrange, why] of [
+for (const [name, arrange, cause] of [
   ['a remote that is not on GitHub', () => {}, /origin is not on GitHub/],
   ['gh that fails', made => made.world.update(state => { state.behaviour.gh = 'fail'; }), /gh could not list/],
   ['several pull requests of the branch', made => pulls(made.world, { state: 'MERGED', head: made.base }, { state: 'OPEN', head: made.base }), /several pull requests/],
 ]) {
   test(`row 3: ${name} puts the state to the human, and no answer keeps everything`, { skip }, async t => {
-    const made = await launch(t, { outcome: 'merged', github: !why.source.startsWith('origin') });
+    const made = await launch(t, { outcome: 'merged', github: !cause.source.startsWith('origin') });
     arrange(made);
     const parent = made.connectParent();
     const answer = await release(parent);
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
-    assert.match(parent.questions[0].message.replace(/\s+/g, ' '), why);
+    assert.deepEqual(why(answer), ['needs_human', UNKNOWN_PULL]);
+    assert.match(parent.questions[0].message.replace(/\s+/g, ' '), cause);
     assert.deepEqual(parent.questions[0].requestedSchema.properties.choice.default, 'unknown');
     assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, true, true]);
   });
@@ -53,7 +53,7 @@ test('a pull request of a fork\'s branch of the same name is not taken for this 
   commit(made.world, made.folder, 'feature.txt');
   pulls(made.world, { state: 'MERGED', head: made.head(), owner: 'somebody-else' });
   const answer = await release(made.connectParent());
-  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['kept', NO_PULL_REQUEST]);
   assert.equal(made.hasBranch(), true);
 });
 
@@ -68,7 +68,7 @@ test('the caller\'s choice keeps more without a question, and removes more only 
   // without a pull request the table keeps the branch, so that removing it takes the human's yes.
   const more = await launch(t, { outcome: 'done' });
   const parent = more.connectParent({ answer: answering('keep', 'remove everything named') });
-  assert.equal((await release(parent, { resources: 'remove_all' })).status, 'kept');
+  assert.deepEqual(why(await release(parent, { resources: 'remove_all' })), ['kept', CHOSEN]);
   assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [1, true, true]);
   assert.equal((await release(parent, { resources: 'remove_all' })).status, 'released');
   assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [2, false, false]);
@@ -93,7 +93,7 @@ test('more pull requests of the branch\'s name than one listing holds cannot be 
   pulls(made.world, ...Array.from({ length: 120 }, () => ({ state: 'CLOSED', head: made.base, owner: 'somebody-else' })));
   const parent = made.connectParent();
   const answer = await release(parent);
-  assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['needs_human', UNKNOWN_PULL]);
   assert.match(parent.questions[0].message.replace(/\s+/g, ' '), /too many pull requests/);
 });
 
@@ -101,7 +101,7 @@ test('a removal beyond the table leads to the question, also where nothing would
   const made = await launch(t, { outcome: 'done' });
   const parent = made.connectParent({ answer: answering('keep') });
   const answer = await release(parent, { resources: 'remove_all' });
-  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /you asked for more to be removed/);
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, true, true]);
 });
@@ -109,7 +109,7 @@ test('a removal beyond the table leads to the question, also where nothing would
 test('keeping everything by the caller closes the pane, and a release that kept the worktree can be repeated', { skip }, async t => {
   const made = await merged(t);
   const kept = await release(made.connectParent(), { resources: 'keep_all' });
-  assert.equal(kept.status, 'kept', JSON.stringify(kept));
+  assert.deepEqual(why(kept), ['kept', BY_CALLER]);
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, true, true]);
   const again = await release(made.connectParent());
   assert.equal(again.status, 'released', JSON.stringify(again));

@@ -6,7 +6,7 @@ import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, aroundGit, commit, launch, pulls, release } from './fixtures/release.mjs';
+import { accept, answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 const ALL = 'remove everything named';
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
@@ -54,7 +54,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     made.world.git(made.folder, 'add', 'staged.txt');
     for (const name of readdirSync(made.folder)) if (name !== '.git') rmSync(join(made.folder, name), { recursive: true });
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: staged\.txt/);
     assert.equal(made.hasFolder(), true);
   });
@@ -79,7 +79,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     writeFileSync(join(folder, 'work.txt'), 'x');
     const parent = made.connectParent();
     const answer = await release(parent);
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /put aside[\s\S]*signed work/);
     assert.equal(existsSync(mark), false);
   });
@@ -91,7 +91,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     filterIn(made.world, sub, command);
     writeFileSync(join(sub, 'file'), 'bbbb\n');
     const parent = made.connectParent({ answer: answering('keep', ALL) });
-    assert.equal((await release(parent)).status, 'kept');
+    assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
     assert.match(parent.questions[0].message, /submodule: sub/);
     const answer = await release(parent);
     assert.equal(answer.status, 'released', JSON.stringify(answer));
@@ -107,7 +107,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
       const parent = made.connectParent({ answer: answering(
         () => { writeFileSync(join(inside, 'file'), 'cccccc\n'); return accept(ALL); }, 'keep') });
       const answer = await release(parent);
-      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.deepEqual(why(answer), ['kept', CHOSEN]);
       assert.equal(parent.questions.length, 2);
       assert.equal(readFileSync(join(inside, 'file'), 'utf8'), 'cccccc\n');
     });
@@ -119,7 +119,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     made.world.git(sub, 'commit', '--quiet', '--allow-empty', '-m', 'more');
     made.world.git(made.folder, 'add', 'sub');
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: sub\n/);
   });
 
@@ -129,7 +129,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     made.world.git(made.folder, 'submodule', '--quiet', 'deinit', '-f', 'sub');
     writeFileSync(join(sub, 'notes.txt'), 'x');
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: sub\/notes\.txt/);
   });
 
@@ -140,7 +140,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const parent = made.connectParent({ answer: answering(
       () => { writeFileSync(join(sub, 'late.txt'), 'x'); return accept(ALL); }, 'keep') });
     const answer = await release(parent);
-    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.equal(parent.questions.length, 2);
     assert.match(parent.questions[0].message, /submodule: sub \(cannot be read\)/);
   });
@@ -151,7 +151,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     rmSync(made.folder, { recursive: true });
     const parent = made.connectParent();
     const answer = await release(parent);
-    assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
+    assert.deepEqual(why(answer), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /submodule data of this worktree/);
   });
 
@@ -162,7 +162,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     writeFileSync(join(made.world.git(made.folder, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'), `${made.base}\n`);
     rmSync(made.folder, { recursive: true });
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /a merge in progress[\s\S]*file: staged\.txt/);
   });
 
@@ -196,7 +196,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     made.world.git(made.world.repo, 'remote', 'add', 'fork', 'https://github.com/forker/widgets.git');
     pulls(made.world, { state: 'OPEN', head: made.head(), owner: 'forker' });
     const parent = made.connectParent();
-    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /the pull request is open/);
     assert.deepEqual(everything(made), [true, true, true]);
   });
@@ -228,7 +228,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
       try { made.world.git(other, ...start); } catch { /* a rebase that stops reports a failure. */ }
       assert.doesNotMatch(made.world.git(made.world.repo, 'worktree', 'list'), /\[fix\/retries\]/);
       const answer = await release(made.connectParent());
-      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.deepEqual(why(answer), ['kept', 'it moved, or a checkout has it checked out, rebases it or bisects it']);
       assert.equal(made.hasBranch(), true);
     });
   }
@@ -246,7 +246,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     writeFileSync(join(world.root, 'no-listing'), '');
     const parent = made.connectParent({ answer: answering(ALL) });
     const kept = await release(parent, { resources: 'keep_all' });
-    assert.equal(kept.status, 'kept', JSON.stringify(kept));
+    assert.deepEqual(why(kept), ['kept', BY_CALLER]);
     assert.deepEqual(parent.questions, []);
     assert.equal(made.hasFolder(), true);
     execFileSync('/bin/rm', [join(world.root, 'no-listing')]);

@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { named, newRequest, createWorld, skip } from './fixtures/harness.mjs';
-import { LAUNCH, accept, answering, launch, release, writeRecord } from './fixtures/release.mjs';
+import { accept, answering, BY_CALLER, CHOSEN, launch, LAUNCH, NO_PULL_REQUEST, release, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
 
 const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
 
@@ -54,7 +54,7 @@ test('a report that arrives while the release asks goes into the result and stay
   } });
   writeFileSync(join(made.folder, 'work.txt'), 'x');
   const answer = await release(parent, { outcome: 'done' });
-  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
   assert.deepEqual(answer.report, { outcome: 'failed', summary: 'It did not work.' });
   assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
 });
@@ -88,10 +88,10 @@ test('a released launch leaves no record and no text, and its request key starts
 
   const released = await parent.call('release_session', { action: { type: 'release', target: launchId } });
   // origin is a folder here, so the state comes from the human, who is not there.
-  assert.equal(released.status, 'needs_human', JSON.stringify(released));
+  assert.deepEqual(why(released), ['needs_human', UNKNOWN_PULL]);
   const human = world.connect(world.addSession(), { answer: answering('no pull request') });
   const done = await human.call('release_session', { action: { type: 'release', target: launchId } });
-  assert.equal(done.status, 'kept', JSON.stringify(done));
+  assert.deepEqual(why(done), ['kept', NO_PULL_REQUEST]);
   const removed = await world.connect(world.addSession(), { answer: answering('no pull request', 'remove everything named') })
     .call('release_session', { action: { type: 'release', target: launchId, resources: 'remove_all' } });
   assert.equal(removed.status, 'released', JSON.stringify(removed));
@@ -113,10 +113,10 @@ test('a session releases itself from the folder that it removes, and its server 
   const made = await launch(t, { kind: 'independent' });
   const child = made.world.spawnServer(made.childSession, { cwd: made.folder });
   const released = await release(child, { target: 'self', outcome: 'done' });
-  assert.equal(released.status, 'kept', JSON.stringify(released));
+  assert.deepEqual(why(released), ['kept', NO_PULL_REQUEST]);
   assert.equal(existsSync(made.folder), false);
   const listed = await child.call('list_sessions', {});
   assert.deepEqual(listed.children, [], JSON.stringify(listed));
   const again = await release(child, { target: 'self', outcome: 'done', resources: 'keep_all' });
-  assert.equal(again.status, 'kept', JSON.stringify(again));
+  assert.deepEqual(why(again), ['kept', BY_CALLER]);
 });
