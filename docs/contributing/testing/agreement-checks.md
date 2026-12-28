@@ -81,11 +81,11 @@ Run the mobile guide checks in the shell that ran
 selects both Mac profiles and skips the excluded Windows target.
 Also confirm that the two agreement copies are
 identical (`cmp`), that `CLAUDE.md` starts with the `@~/.agents/AGENTS.md` import on its first line, and that every
-skill link in the rendered text is a home-relative path. `rex.md`, `rex-naming.md`,
+skill link in the rendered text is a home-relative path. `rex-naming.md`,
 `github-issues.md` and `mise-disposable-directories.md` are templates with an OS
 branch, so also read each rendered file for `axmb` (Bash/Zsh blocks in the Rex
-and GitHub issues guides, POSIX shell blocks in `mise-disposable-directories.md`)
-and for `axpc` (PowerShell blocks). The
+naming and GitHub issues guides, POSIX shell blocks in
+`mise-disposable-directories.md`) and for `axpc` (PowerShell blocks). The
 `Sessions and Subagents` section is at most 3,072 bytes, measured from its
 heading to the next heading in the rendered agreement:
 
@@ -170,6 +170,13 @@ done
 check_disposable_core "$check_home/.agents/AGENTS.md"
 ```
 
+The rendered `rex.md` is at most 12,288 bytes on each machine, because a session
+reads it whole before it starts, messages or releases another:
+
+```bash
+chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/rex.md" | wc -c
+```
+
 The whole rendered agreement is at most 32,768 bytes on each of the three
 machines. That is Codex's 32 KiB `project_doc_max_bytes` default, which also
 counts the repository's own files ([why the agreement stays short](../ai-agents/child-sessions.md#why-the-agreement-section-is-short));
@@ -182,8 +189,8 @@ chezmoi "${check_args[@]}" cat "$check_home/.agents/AGENTS.md" | wc -c
 
 The deployed procedures name no project, issue or machine and link no page under
 `docs/`, as [Choose the owner](../documentation.md#choose-the-owner) requires.
-Check the naming, installation, GitHub wait, disposable-directory, child-session
-model, task model, Codex reply and three visual-deliverables guides on all three
+Check the child-session, naming, installation, GitHub wait,
+disposable-directory, child-session model, task model, Codex reply and three visual-deliverables guides on all three
 machines,
 using the helper defined above. The GitHub issues guide is excepted for the
 account `axross` and the machine's own name, so it has its own name check below
@@ -194,6 +201,7 @@ a permitted link cannot hide another link on the same line.
 
 ```bash
 check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
+  "$check_home/.agents/docs/rex.md" \
   "$check_home/.agents/docs/rex-naming.md" \
   "$check_home/.agents/docs/installing-tools.md" \
   "$check_home/.agents/docs/github-waits.md" \
@@ -206,6 +214,7 @@ check_absent -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' \
   "$check_home/.agents/docs/visual-deliverables-codex.md" && {
   query_rc=0
   doc_links=$(grep -ohE '\]\([^)]*docs/[^)]*\)' \
+    "$check_home/.agents/docs/rex.md" \
     "$check_home/.agents/docs/rex-naming.md" \
     "$check_home/.agents/docs/installing-tools.md" \
     "$check_home/.agents/docs/github-waits.md" \
@@ -326,7 +335,7 @@ Check each reply path:
 These are document checks. Report observed live controls separately and do not
 infer them from rendering.
 
-`rex.md`, `rex-naming.md` and `github-issues.md` embed Bash/Zsh and PowerShell scripts;
+`rex-naming.md` and `github-issues.md` embed Bash/Zsh and PowerShell scripts;
 `mise-disposable-directories.md` embeds POSIX shell and PowerShell scripts.
 These procedures are their only callers, so check that each parses. Do it for
 a macOS render and a Windows render: run the [setup
@@ -336,21 +345,18 @@ extracts the fenced `sh` blocks (macOS) or `powershell` blocks (Windows) of each
 document into its own new directory under the scratch directory the setup
 printed. It checks rendering and extraction separately, rejects unsupported
 fence languages and requires the expected count for every guide before parsing.
-Only the Rex child guide also has one non-executable `text` fence; require
-exactly that count and zero `text` fences in the other guides.
-The expected counts are Rex child 14, naming 6 on macOS or 7 on Windows,
+The expected counts are Rex child 0, naming 6 on macOS or 7 on Windows,
 installation 0, GitHub waits 0, GitHub issues 8, child-session models 0, task
-models 0 and disposable directories 11: totals 39 and 40. A zero is valid only
-for the four documented zero cases; empty extraction of a scripted guide fails. Use a fresh scratch setup for another
+models 0 and disposable directories 11: totals 25 and 26. A zero is valid only
+for the five documented zero cases; empty extraction of a scripted guide fails. Use a fresh scratch setup for another
 extraction attempt:
 
 ```bash
 if [ "$target_os" = windows ]; then doc_lang=powershell doc_ext=ps1; else doc_lang=sh doc_ext=sh; fi
 for doc in rex rex-naming installing-tools github-waits github-issues child-session-models task-models mise-disposable-directories; do
   case "$doc" in
-    rex) expected=14 ;;
     rex-naming) if [ "$target_os" = windows ]; then expected=7; else expected=6; fi ;;
-    installing-tools|github-waits|child-session-models|task-models) expected=0 ;;
+    rex|installing-tools|github-waits|child-session-models|task-models) expected=0 ;;
     github-issues) expected=8 ;;
     mise-disposable-directories) expected=11 ;;
   esac
@@ -368,28 +374,21 @@ source, destination, language, extension, expected = sys.argv[1:]
 blocks = []
 body = None
 kind = None
-text_count = 0
 for line in Path(source).read_text(encoding="utf-8").splitlines(keepends=True):
     fence = line.rstrip("\r\n")
     if body is not None:
         if fence == "```":
-            if kind == language:
-                blocks.append("".join(body))
-            else:
-                text_count += 1
+            blocks.append("".join(body))
             body = None
         else:
             body.append(line)
     elif fence.startswith("```"):
         kind = fence[3:]
-        if kind not in (language, "text"):
+        if kind != language:
             sys.exit("unsupported fence: " + fence)
         body = []
 if body is not None:
     sys.exit("unclosed fence")
-expected_text = 1 if Path(source).name == "rex-rendered.md" else 0
-if text_count != expected_text:
-    sys.exit("unexpected text fence count")
 if len(blocks) != int(expected):
     sys.exit(f"unexpected block count: {source}: {len(blocks)} != {expected}")
 manifest = {}
@@ -412,7 +411,7 @@ done
 Before either parse loop, define this helper in the same shell invocation as
 the loop. It requires the exact per-guide files and extraction hashes, including
 the documented zero cases. Missing, partial, extra or unreadable inputs fail
-before parsing; the totals are 39 on macOS and 40 on Windows:
+before parsing; the totals are 25 on macOS and 26 on Windows:
 
 ```bash
 check_extracted_files() {
@@ -426,7 +425,7 @@ root, target = sys.argv[1:]
 if target not in ("darwin", "windows"):
     sys.exit("unsupported parse target")
 extension = "ps1" if target == "windows" else "sh"
-counts = {"rex": 14, "rex-naming": 7 if target == "windows" else 6,
+counts = {"rex": 0, "rex-naming": 7 if target == "windows" else 6,
           "installing-tools": 0, "github-waits": 0, "github-issues": 8,
           "child-session-models": 0, "task-models": 0, "mise-disposable-directories": 11}
 if {p.name for p in Path(root).glob(f"*-blocks-{target}")} != {f"{g}-blocks-{target}" for g in counts}:
@@ -449,8 +448,8 @@ PY
 ```
 
 On `darwin`, run `bash -n` and `zsh -n` on every extracted file across all
-guide directories, including the currently empty installation, GitHub wait,
-child-session model and task model directories. An unmatched glob is skipped:
+guide directories, including the currently empty Rex child, installation, GitHub
+wait, child-session model and task model directories. An unmatched glob is skipped:
 
 ```bash
 check_extracted_files || exit "$?"

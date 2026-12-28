@@ -749,8 +749,9 @@ remaining steps, so that message stays `delivery` and the one after it starts
 `gh` whether the pull request was merged before the message, without delaying the
 turn; with no answer within three seconds, or sooner where Codex waits for its
 hook at `Interrupt` and `SessionEnd`, or when the agent itself merged, the message
-starts `planning_research`. A notification, an agent's message and a child
-session's report are not a person's message.
+starts `planning_research`. A notification, an agent's message, a
+`rex-sessions` notice and a `[child-session report` line are not a person's
+message.
 
 A change by a subagent moves the main conversation too, as does a subagent that
 reads a pull request's diff, which then counts as review itself. A subagent

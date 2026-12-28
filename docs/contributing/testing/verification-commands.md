@@ -311,7 +311,9 @@ Code mod, and git works in throwaway repositories, so the tests use no account
 and no pane of the machine. The tests that need those stand-ins are skipped on
 Windows. Check that the rendered `~/.agents/bin/rex-sessions.mjs` and its modules
 match the source on each machine, and the mod's `hooks/contract.mjs` with them.
-No host configuration loads the server or the mod yet.
+Claude Code and Codex load the server from the rendered home, so a change to their
+registration also takes the [Claude checks](./claude-checks.md) and the [Codex
+checks](./codex-checks.md).
 
 ### Claude mod
 

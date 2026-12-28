@@ -190,6 +190,17 @@ the agreement copy `~/.codex/AGENTS.md` alone is the unchanged case, as is any
 other change. If the command fails, for example because the run's checkout lacks
 the machine's commit, stop for that machine.
 
+### Finish sessions that the earlier procedure started
+
+This step applies to the apply that first registers the `rex-sessions` server on
+a machine. Before it, the maintainer finishes, or cleans up by hand, every
+session that the earlier shell procedure started there. Those sessions have no
+launch record, so the tools can neither receive their reports nor release them,
+and the guide that they followed is gone after the apply. Ask before the apply
+and keep the machine pending until the answer. After the apply, an open session
+gets the tools only once it restarts, and Codex's shared background process may
+need a restart too.
+
 ### Apply on a confirmed machine
 
 Before any backup, preview or apply, MUST complete the

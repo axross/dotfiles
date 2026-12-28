@@ -15,7 +15,7 @@ repository (`config/dot_claude/mods/tui-panes/`) and deployed to
 repository, `agent-usage`, loads beside it for
 [agent usage telemetry](./agent-usage-telemetry.md); it is no part of what this
 page describes. A third one, `rex-sessions`, is deployed on all three machines,
-carries the MCP server of that name and is loaded by no setting yet. No
+carries the MCP server of that name and is loaded by the same setting. No
 third-party mod is installed. `tui-panes` is written
 against Claude Code 2.1.354; no check of an earlier version is recorded.
 
@@ -23,7 +23,7 @@ The managed `~/.claude/settings.json` turns it on with four values:
 
 | Setting | Effect |
 | --- | --- |
-| `env.CLAUDE_CODE_PLUGIN_DIRS` = `~/.claude/mods/tui-panes` | Loads the mod in each session. On `axmb` and `axpc` the value also lists `~/.claude/mods/agent-usage`, after a `:` on macOS and a `;` on Windows. |
+| `env.CLAUDE_CODE_PLUGIN_DIRS` lists `~/.claude/mods/tui-panes` | Loads the mod in each session. The value lists `~/.claude/mods/rex-sessions` after it, and on `axmb` and `axpc` `~/.claude/mods/agent-usage` after that, separated by `:` on macOS and `;` on Windows. |
 | `theme` = `custom:tui-panes:dark` | Selects the [theme the mod carries](#colors). |
 | `env.CLAUDE_CODE_ENABLE_TODO_TOOLS` = `1` | Gives every model the [task tools](#the-task-tools-and-claude-codes-own-lists) that fill the tasks tab. |
 | `env.CLAUDE_CODE_ENABLE_TASKS` = `0` | Picks the kind of task tool for which Claude Code [draws no list of its own](#the-task-tools-and-claude-codes-own-lists). |

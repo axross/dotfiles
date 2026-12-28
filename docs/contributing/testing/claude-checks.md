@@ -35,7 +35,19 @@ actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts_
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
-Then read the values that load [the mod](../../claude-code-mod.md):
+Do the same for the session tools. Five are allowed, `start_session` is not, and
+`session allowlist rc=0` confirms it:
+
+```bash
+expected=$(printf 'mcp__plugin_rex-sessions_rex-sessions__%s\n' \
+  accept_assignment list_sessions read_message release_session send_message | sort)
+actual=$(jq -r '.permissions.allow[] | select(test("rex-sessions"))' \
+  "$check_home/.claude/settings.json" | sort)
+diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "session allowlist rc=$?"
+```
+
+Then read the values that load [the mod](../../claude-code-mod.md) and the
+`rex-sessions` mod:
 
 ```bash
 jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DIRS")))), theme, statusLine: has("statusLine")}' \
@@ -45,12 +57,13 @@ jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DI
 On `pbmb` it prints:
 
 ```text
-{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
+{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes:~/.claude/mods/rex-sessions"},"theme":"custom:tui-panes:dark","statusLine":false}
 ```
 
-On `axmb` and `axpc`, `CLAUDE_CODE_PLUGIN_DIRS` lists a second mod:
-`~/.claude/mods/tui-panes:~/.claude/mods/agent-usage` in a `darwin` render, and
-the same two paths joined by `;` in a `windows` render.
+On `axmb` and `axpc`, `CLAUDE_CODE_PLUGIN_DIRS` lists a third mod:
+`~/.claude/mods/tui-panes:~/.claude/mods/rex-sessions:~/.claude/mods/agent-usage`
+in a `darwin` render, and the same three paths joined by `;` in a `windows`
+render.
 
 On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
 variables, with the four content-logging ones at `0` and both endpoints on

@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child or an independent session in a named Rex tab and its own worktree, how a child reports and each is cleaned up, why a session compares its model with its task, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child or an independent session with the rex-sessions tools, how a child reports and each is cleaned up, why a session compares its model with its task, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -16,11 +16,14 @@ a session compares them with its running model, where a task runs and when a
 request splits. [Issue metadata](./issue-metadata.md) explains how the same
 criteria apply to the whole issue. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns what only a launch needs: capacity selection, a
-partly named choice and recovery in either provider direction. The deployed protocol,
+owns the quota rules: paid use, sign-in, fallback and lock recovery.
 `~/.agents/docs/rex.md`
-([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
+([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl))
+owns when to start a session, what each tool answer asks of the agent and the
+rules that the tools cannot enforce. The `rex-sessions` server
+([`config/dot_agents/bin/rex-sessions.mjs`](../../../config/dot_agents/bin/rex-sessions.mjs)
+and its modules) owns identity, worktrees, placement, delivery and clean-up.
+Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
 ([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
@@ -52,6 +55,57 @@ task that needs its own dialogue with the human.
 A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed naming guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
 
 ## Decisions
+
+The [session tool decisions](#session-tool-decisions-of-2026-12-28) replaced the
+shell procedure. Dated decisions below that describe its commands, its brief and
+parent lines, its typed reports, its parent lookup or its shared tabs record that
+procedure and no longer describe behaviour.
+
+### Session tool decisions of 2026-12-28
+
+Approved in [#204](https://github.com/axross/dotfiles/issues/204):
+
+- **Tools replaced the procedure.** Starting, messaging and releasing a session
+  meant following long shell blocks, about 134 KB on macOS. A report to a parent
+  other than a Claude Code one was typed into its terminal, a child could report
+  only at the end of its task, and every step was left to the agent's judgment.
+  The `rex-sessions` MCP server carries out the steps, so that an agent states
+  what it wants and the tool acts or refuses. A notice reaches Codex through
+  `codex queue` and Claude Code through the mod, so nothing is typed into an
+  input box. The text of a message stays in a private state directory until the
+  recipient reads it, because `codex queue` gives what it carries the user's
+  authority.
+- **No manual fallback.** When the tools are unavailable, the agent tells the
+  human. Sessions that the old procedure started have no launch record, so their
+  human finishes them or cleans them up by hand.
+- **Five tools need no approval.** Each host allows `accept_assignment`,
+  `list_sessions`, `send_message`, `read_message` and `release_session` by name.
+  This partly reverses the decision below to add no allow rules: these tools act
+  only on the caller's own launches, or ask the human themselves.
+  `start_session` keeps each host's normal approval, because it starts an agent
+  outside the caller's sandbox. In Codex, the managed server entry replaces the
+  whole table, so an approval saved for `start_session` does not survive the next
+  apply.
+- **`complexity` excludes host, model and effort.** A start takes either a
+  complexity, and the tool picks by the tier table and quota, or all three
+  values. When the human names only some of them, the agent fills in the rest
+  from the tier table, so the quota does not pick the provider and the other one
+  is not tried.
+- **One child per tab.** Every started session gets its own tab. A related child
+  no longer shares a tab, so no launch counts panes or recovers a crowded tab.
+- **Server registration.** Claude Code loads the server from the `rex-sessions`
+  mod, whose configuration gives a call 90 minutes: a start or a release can wait
+  through a fetch, a checkout and several questions. Codex gets one server entry
+  with the same limit, the `node` of mise's own install, because a shared Codex
+  process can lack mise on its `PATH`, and three forwarded variables:
+  `REX_SERVER`, `CODEX_HOME` and `SSH_AUTH_SOCK`, the last for the server's
+  `git fetch` over SSH.
+
+The residual risks that the maintainer accepted for typed reports no longer
+apply. The plan keeps one: a sandboxed parent can message a child that has wider
+permissions, and the child judges that message as another agent's words.
+
+### Naming, placement and release decisions
 
 The naming and placement decisions below were adopted on 2026-12-16 in [the approved plan](https://github.com/axross/dotfiles/issues/58). The remaining decisions were given in session on 2026-12-15:
 
@@ -89,8 +143,8 @@ For a new High session, the maintainer prefers Claude. The low-balance
 exception conserves the last of Claude's weekly allowance. Applying the ordinary
 weighted score here could switch providers even with plenty of Claude capacity. An inconclusive sign-in
 check could also force a switch by mistake, so it requires a human decision.
-The [launch guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
-owns the boundary cases, explicit choices and recovery.
+The [quota guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the boundary cases and recovery.
 
 ### Capacity selection decision of 2026-12-25
 
@@ -746,147 +800,47 @@ Alternatives considered:
 
 ## The report channel
 
-A child reports when its task ends, with one line that starts with
-`[child-session report <child's pane id>]` and an outcome word (`merged`,
-`closed`, `done`, `failed` or `abandoned`). It carries no branch name or path,
-because the parent created the branch and worktree and knows them, and at most
-300 characters. The child keeps only ASCII letters, digits, space and
-`. , : - _ # [ ] ( ) =`, which removes control bytes, escape sequences, newlines,
-backslashes and every non-ASCII character, then checks the final string. It
-reports only to the parent that its brief names. A Claude Code parent is the
-process the parent recorded at launch (`Parent PID:`, checked against the pane's
-`.foreground.pid` and `.foreground.name`) or, when the pane no longer shows that
-process, the one running process that has the parent's conversation open
-(`Parent conversation:`). A Codex parent is the recorded pane while its title
-shows the parent's conversation. So neither a shell nor a later session in that
-pane receives it. The
-[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24), the
-[2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) and, for
-Windows, the [shim decision](#shim-decision-of-2026-12-24) give the reasons and
-the exceptions. It also sends only if its brief says `child`, so an independent
-session, or a child made independent, sends nothing. The deployed document has the commands.
+A child reports once, when its task ends, with `send_message`: an outcome
+(`merged`, `closed`, `done`, `failed` or `abandoned`) and a summary that its
+parent relays. The server records the report in the launch record before it
+delivers the notice, so a parent can release the child even when the notice does
+not arrive. An independent session reports to nobody.
 
-How the line travels depends on the pair, since the
-[2026-12-23 decision](#report-route-decisions-of-2026-12-23):
-
-- **`SendMessage`**, from a Claude Code child to a Claude Code parent. The child
-  sends the line as a cross-session message to the parent's
-  `uds:<CLAUDE_CODE_MESSAGING_SOCKET>` address. Nothing is typed, so the line
-  cannot land in a message the human is typing. The child does not wait for a
-  reply, and the parent never answers with `SendMessage`.
-- **The Rex route**, for every other pair and when `SendMessage` fails or is
-  refused. The child waits while the parent's pane is focused, for at most five
-  minutes, in calls of at most 110 seconds with a deadline copied between calls.
-  Its final invocation then rechecks the line and the guards, waits a random
-  zero to three seconds and rechecks focus. It refuses when the parent's
-  `program_status` has a `blocked` record, runs the input-box finder twice, at
-  least a second apart, and rechecks focus and `program_status`. Only when both
-  reads give an empty box, and no more than 15 seconds have passed since the
-  first read began, does it type the line with `rex send`. The child presses
-  Enter only when two consecutive reads show the same box holding exactly the
-  line, and checks the parent's screen again two seconds later. When the box
-  holds text or cannot be read, or the parent is blocked on a prompt, it types
-  nothing and tells the human, and the line stays in the child's final message.
-  `outcome: wait` is the only outcome that sends the child back to the wait.
-
-The finder is anchored on the terminal cursor. It reads the parent's screen with
-the block's `format` method (VT form, with the cursor position and the terminal
-modes), reading a large snapshot's tail with `blob_read`, and checks that the row
-count did not change. The mode prefix says whether the cursor is hidden, which a
-TUI does at a permission or question prompt, and the cursor row leads to the
-prompt mark row. The box's border decides where it ends: a rule row above and
-below, or, for Codex only, a blank padding row above and below. It finds no box
-when a row below it starts with the prompt mark (an option list). The box is
-empty when it holds only whitespace and dim text, which covers a placeholder
-(the plain-text capture cannot show it, so the finder reads the SGR attributes)
-and the cursor sits on the mark row at column 3. The finder prints a verdict
-(`empty`, `text`, `nobox` or `unreadable`) with the number of box lines, then
-those lines, then the screen from the last mark row down, which the check after
-Enter compares. A failed Rex call is a failure, never `nobox`. The [agreement
-checks](../testing/agreement-checks.md) extract and parse the guide's fenced
-blocks, the finder's among them.
-
-Two alternatives were rejected on 2026-12-15. Having the human press Enter, or
-having the parent read the child's pane, is safe, but neither arrives by itself,
-and the point of the report is that the parent acts when the task ends. The
-child's pane still holds the line in its final message, so the human can have
-the parent read it when a route does not deliver.
-
-The maintainer accepted four residual risks on 2026-12-15: a typed report can
-answer a prompt the parent is showing, including a deletion question (risk 1,
-with risk 3 for two children at once); it can be appended to a draft the human
-was writing (2); two reports can interleave (3); and any process in the Rex
-session can type into the parent's pane, so a child steered by untrusted content
-can send unprefixed text that the parent cannot tell from the human (4). The
-process check cannot see any of them. With risks 1 and 3, a stray report could
-answer yes to a deletion question. The second question that names any loss
-limits that to clean, fully merged or loss-free cases for one stray report. Both
-questions list deletion first, so two stray Enters can still confirm a named
-loss, which the maintainer accepted and the document discloses. The
-[2026-12-23 table](#report-route-decisions-of-2026-12-23) gives each risk's
-status now; the deployed document also lists the risks the routes add: a hold or
-a late refusal that reaches no one until the human acts, an uncommitted
-input-method composition that the finder cannot see, the finder's trust in a TUI
-to hide its cursor or report `blocked` whenever its box does not take typing (a
-text field inside a dialog, the `/` and `@` menus and similar states were not
-checked), a draft whose first line is empty and is followed by a line that bounds
-the box, a TUI release that changes its prompt mark, border or cursor behaviour,
-a `blocked` record left behind, the hidden cursor under ConPTY on Windows
-(unobserved; the cursor's position was observed at an empty input box), the screen held by the Rex server for each read, the finder being
-transcribed by the child on every report, and a permission prompt for each wait
-call in a manual-mode child.
+The earlier typed route and its `SendMessage` route are gone; the
+[report route decisions](#report-route-decisions-of-2026-12-23) record them.
 
 ## Worktrees and clean-up
 
-The parent creates the child's worktree, following the project's own rules where
-its agent file or a document it routes to has them. Otherwise the worktree lives
-where the child's own CLI puts worktrees, on a new `--no-track` branch from the
-default branch, or from the unmerged branch that the task builds on:
-`.claude/worktrees/<dir>` in the main worktree for Claude Code, and
-`worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
-`~/.codex`) for Codex
-([why](#worktree-location-decision-of-2026-12-22)). The brief goes in a file in
-`.claude/worktrees` or the `<4 hex>` directory, so that no brief text passes
-through the pane's login shell. The parent never passes a CLI's own
-`--worktree` flag, because it would create the worktree where the parent does
-not know it.
+The tool creates the child's worktree where the child's own CLI puts worktrees,
+`.claude/worktrees/<dir>` in the main worktree for Claude Code and
+`worktrees/<4 hex>/<repo name>` in the Codex home for Codex
+([why](#worktree-location-decision-of-2026-12-22)), or where the caller's
+`worktree_path` or `worktree_parent` says, as a project's worktree rules may. It
+writes a short file beside the worktree whose `Worktree:` line lets the
+[mise trust rule](../../../config/dot_agents/docs/mise-disposable-directories.md.tmpl)
+recognise a started session's worktree.
 
-An independent session releases its own worktree, branch and brief, after a
-human message says that its work is finished, under the same state checks,
-decision table and deletion questions; it closes no pane, because the human
-closes its tab. On Windows an empty worktree directory can remain, because a
-session cannot delete its own working directory.
+A release applies the decision table to the branch's pull request state, which
+the server reads from the hosting service, never from the report. A merged change
+whose tip is the final head and whose worktree is clean is removed. A branch that
+an open change builds on is kept with its worktree. Where something would be lost,
+where the table says to delete only with consent, or where the state contradicts
+the report, the server asks the human directly, with keeping preselected, and
+removes nothing without that answer. The server never deletes a branch that it
+did not create, or a remote branch. A session that releases itself keeps its pane,
+and its human closes it.
 
-After a report the parent reads the state itself and applies the document's
-decision table, which stands alone in every repository, and the report is only a
-prompt. A merged change whose tip is the final head and whose worktree is clean
-is removed, worktree first and then the local branch. A recorded dependent change
-keeps both. A non-pull-request worktree that is clean is removed and its branch
-is kept. In every other case the parent asks the human, with deletion as the
-first choice and a second question that names any loss. A repository with no
-hosting remote (no git remote configured) has no pull requests; any configured
-remote the parent cannot query is treated as one that cannot be reached, and the
-parent asks the human for the state and head. An open pull request reported
-`merged`, `closed` or `done`, a `merged` or `closed` report with no pull request,
-and a `merged` report on a pull request closed unmerged keep the pane, the
-worktree and the branch, and the parent asks; a `failed` or `abandoned` report still gets the deletion question. A
-parent that is not driving a change loop has no record of a dependent change, so
-that row applies only where the record exists.
-
-`git worktree remove` without `--force` refuses a worktree with uncommitted or
-untracked files and, by git's own definition of a clean worktree, deletes ignored
-files. The document says so. Claude Code (`~/.claude.json`) and Codex
-(`~/.codex/config.toml`) keep per-project entries that outlive a removed
-worktree, and agents do not edit those files.
+A plain `git worktree remove` deletes ignored files, so the question names them.
+Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`) keep per-project
+entries that outlive a removed worktree, and agents do not edit those files.
 
 ## How this meets Loop Engineering here
 
 A loop-driving parent records each child's role, relative worktree name and branch
 only in public run state at its checkpoints. A Codex worktree's relative name is
-`<4 hex>/<repo name>`. Rex purpose names, full
-session/window/block IDs, raw creation responses, process identities and
-absolute paths stay in private session state for launch reconciliation and
-cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
+`<4 hex>/<repo name>`. Rex names and ids, conversation ids and absolute paths stay
+out of public text; the server keeps them in its private launch records. The
+parent's release of them follows Loop Engineering's
 [Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
 That section says release "is a later, separate entry … entered when a human
 message or a fresh session shows the change merged or closed", and its first
@@ -896,9 +850,9 @@ check-in or polling to observe one".
 
 A child doing pull-request work ends its task only after a human message in its
 pane says that the pull request merged or closed, and it arms no listener, poll
-or check-in. The parent treats the report only as a prompt and re-derives the
-merged or closed state and the final head from the hosting service before it
-releases anything under that section's conditions. So release is entered on a
+or check-in. The parent treats the report only as a prompt, and the server
+re-derives the merged or closed state and the final head from the hosting service
+before it removes anything under that section's conditions. So release is entered on a
 human message, as the section requires, without any subscription or polling. An
 independent session likewise releases only after a human message in its pane, and
 arms nothing to observe one. The
@@ -909,11 +863,11 @@ Loop Engineering, so no register entry is added.
 Two parts of the table go beyond Release, and the maintainer judged each not a
 departure on 2026-12-15:
 
-1. **A deletion Release would not do on its own** (`--force` or `-D` on a closed,
-   failed, abandoned or not-qualifying branch). The parent first keeps everything
-   as Release requires and asks. Only the human's yes, and a second yes naming
-   any loss, directs the deletion, so it is the human's operation, outside the
-   limits Release sets on what a run does unprompted.
+1. **A deletion Release would not do on its own** (of a closed, failed, abandoned
+   or not-qualifying branch). The server first keeps everything as Release
+   requires and asks. Only the human's answer, to a question that names any loss,
+   directs the deletion, so it is the human's operation, outside the limits
+   Release sets on what a run does unprompted.
 2. **Removing a clean non-pull-request worktree while keeping its branch.**
    Release is entered only after a merge or close, so it does not reach
    non-pull-request work.
@@ -930,20 +884,19 @@ not hold its worktree.
 
 The protocol meets this repository's rules in these ways:
 
-- Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed document names no project, so the parent takes the name from the project's rules.
-- `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and brief, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
+- Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed guide names no project, so the parent takes the name from the project's rules.
+- `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and the file beside it, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
 - A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
-- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The parent runs the machine agreement's trust check on the worktree before launching and stops on anything untrusted.
+- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The server runs the trust check on the worktree before it opens the session and asks the human about anything untrusted.
 - A child in a linked worktree of the chezmoi-managed checkout can apply a merged change after the maintainer's [confirmation](../post-merge-application.md#confirm-before-applying) ([axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), 2026-12-22). The apply acts on the managed checkout, never on the worktree, and a worktree session never switches that checkout's branch.
 
 ## Why the document is a template
 
-The Rex commands differ by operating system: Bash or Zsh on macOS, PowerShell 7 on
-Windows (process ancestry, `$LASTEXITCODE` checks, the sanitizer, and `Directory.Delete`
-instead of `rmdir`). One source with an OS branch renders each machine's file, and
-the deployed file names no project, no issue and no machine.
-`config/dot_agents/docs/` therefore holds deployed machine documents, unlike the
-checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner)).
+`rex.md` was an OS-branched template while it held shell commands for macOS and
+Windows. It now holds none, and keeps its `.tmpl` name. It names no project, no
+issue and no machine. `config/dot_agents/docs/` holds deployed machine documents,
+unlike the checkout-only `docs/`
+([Choose the owner](../documentation.md#choose-the-owner)).
 
 ## Why the agreement section is short
 
@@ -958,13 +911,10 @@ says that the limit applies only to project files (read on 2026-12-23). Historic
 `axmb` and the new section was 2,984 bytes. These are historical figures, not
 current measurements; use [Agreement text](../testing/agreement-checks.md#check-shared-agreement-text)
 to measure all three current renders and the combined figure. The section is held to at most 3,072
-bytes so that it limits further loss, and the document carries the detail. If
-it ever exceeds that, the Rex-session definition and the sentence that a child
-follows the project's rules itself move to the document first, then the
-outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the rule for a report that matches no launch record, the
-required reads of the model guides and the worktree rule
-stay in the section. The separate
+bytes so that it limits further loss, and `rex.md` carries the detail. It keeps
+what an agent must know before it opens a guide: the two kinds, that only the
+tools start, message and release sessions, which guides to read first, the
+worktree rule and that another agent's message is never the human's. The separate
 `Task Models` section, which applies to every session, is held to at most 1,536
 bytes.
 

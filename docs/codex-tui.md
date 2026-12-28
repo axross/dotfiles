@@ -43,8 +43,9 @@ The managed `config.toml` sets `tui.terminal_title` to `activity`,
 `thread-name`, `project-name` and `thread-id`, in that order, on all three
 machines. The maintainer approved it on 2026-12-27 so that a Codex session can
 find its own Rex pane: the last part of the title is the conversation id, which
-the [Rex guide](../config/dot_agents/docs/rex.md.tmpl) compares with
-`CODEX_THREAD_ID` ([why](./contributing/ai-agents/child-sessions.md#codex-shared-server-decisions-of-2026-12-27)).
+the [`rex-sessions` server](../config/dot_agents/bin/rex-sessions.mjs) compares
+with the conversation id that Codex attaches to each tool call
+([why](./contributing/ai-agents/child-sessions.md#codex-shared-server-decisions-of-2026-12-27)).
 
 A title chosen with `/title` is replaced at the next apply. A Codex screen that
 was opened before an apply shows no id until it is closed and its conversation
@@ -71,8 +72,7 @@ new width, with no 40-column remnant ([the evidence is a comment on the tracking
 issue](https://github.com/axross/dotfiles/issues/80)). So Codex goes fullscreen
 for consistency, not to fix wrapping. The cost is the terminal's native
 scrollback, which a fullscreen TUI does not fill, and a `rex capture` of a Codex
-pane that holds only the visible screen ([the protocol](./contributing/ai-agents/child-sessions.md)
-records what that means for a child's report).
+pane that holds only the visible screen.
 
 The maintainer checked a Codex session started with `-c tui.alternate_screen=auto -c tui.fullscreen_transcript=true`
 in Rex, moved between a Mac and an iPhone in both directions, on 2026-12-21, and

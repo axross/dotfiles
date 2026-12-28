@@ -47,6 +47,13 @@ limit to report. Run these checks:
      `model_auto_compact_token_limit = 244800`.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
+   - `mcp_servers.rex-sessions` is the only MCP server entry. Its `command` is
+     the `node` of mise's own install under the destination home (`node.exe`
+     on `axpc`), its `args` name `~/.agents/bin/rex-sessions.mjs` there,
+     `env_vars` is `REX_SERVER`, `CODEX_HOME` and `SSH_AUTH_SOCK`,
+     `tool_timeout_sec` is `5400`, and `tools` gives `approval_mode = "approve"`
+     to exactly `accept_assignment`, `list_sessions`, `send_message`,
+     `read_message` and `release_session`.
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`, and its
      `terminal_title` is `activity`, `thread-name`, `project-name` and
      `thread-id`, in that order.
@@ -68,6 +75,9 @@ limit to report. Run these checks:
    - `[otel]` with a key the template does not set, such as `environment`, and
      another value for one it sets. `axmb` and `axpc` keep the first and replace
      the second; `pbmb` keeps both.
+   - Another MCP server over stdio and one over HTTP, which every machine keeps
+     as they were, and a `rex-sessions` entry with a
+     `tools.start_session` approval, which every machine replaces.
    - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"`, `sidebar_width_percent = 50` and another
      `terminal_title`, which every machine replaces with the list of step 1.
 
