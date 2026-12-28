@@ -1,0 +1,101 @@
+name: Codex CI review
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: codex-ci-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  receipt:
+    if: >-
+      github.run_attempt == 1 && github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      contains(github.event.comment.body, '/codex-ci-review ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      admission: ${{ steps.receipt.outputs.admission }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reserve one round before inference
+        id: receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEX_REVIEW_ENABLED_FROM: ${{ vars.CODEX_REVIEW_ENABLED_FROM }}
+        run: python3 .github/codex-review/review.py receipt
+
+  assess:
+    needs: receipt
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Recheck admission and prepare inert review packet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEX_REVIEW_ENABLED_FROM: ${{ vars.CODEX_REVIEW_ENABLED_FROM }}
+          ADMISSION: ${{ needs.receipt.outputs.admission }}
+        run: python3 .github/codex-review/review.py packet "$RUNNER_TEMP/codex-packet.json"
+      - name: Set up pinned CLI and local Responses proxy
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11
+        with:
+          codex-version: '0.180.0'
+          codex-home: ${{ runner.temp }}/codex-proxy
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+      - name: Recheck immediately before inference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEX_REVIEW_ENABLED_FROM: ${{ vars.CODEX_REVIEW_ENABLED_FROM }}
+          ADMISSION: ${{ needs.receipt.outputs.admission }}
+        run: python3 .github/codex-review/review.py check
+      - name: Assess without public model streams
+        run: python3 .github/codex-review/assess.py
+      - name: Transfer only the untrusted structured result
+        uses: actions/upload-artifact@v7
+        with:
+          name: codex-result-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/codex-result.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [receipt, assess]
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: codex-result-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/codex-result
+      - name: Independently validate, publish and read back one COMMENT review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODEX_REVIEW_ENABLED_FROM: ${{ vars.CODEX_REVIEW_ENABLED_FROM }}
+          ADMISSION: ${{ needs.receipt.outputs.admission }}
+        run: python3 .github/codex-review/review.py publish "$RUNNER_TEMP/codex-result/codex-result.json"

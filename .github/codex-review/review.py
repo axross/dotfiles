@@ -1,0 +1,384 @@
+"""Trusted admission, bounded review material, and advisory publication for Codex CI."""
+
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import posixpath
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+
+SHA = r"[0-9a-f]{40}"
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+MAX_PACKET = 600_000
+MAX_RESULT = 100_000
+ENV = os.environ
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Codex review guard rejected input")
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def unique_object(pairs):
+    require(len(dict(pairs)) == len(pairs))
+    return dict(pairs)
+
+
+def text(value, limit):
+    require(isinstance(value, str) and len(value.encode()) <= limit)
+    return value
+
+
+def utc(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value))
+    return dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("Unexpected API redirect")
+
+
+class API:
+    def __init__(self, repo):
+        require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo))
+        self.prefix = f"/repos/{repo}"
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def call(self, path, data=None):
+        require(path.startswith(self.prefix + "/") or path == self.prefix)
+        request = urllib.request.Request("https://api.github.com" + path,
+            data=None if data is None else json.dumps(data).encode(),
+            headers={"Authorization": "Bearer " + ENV["GH_TOKEN"],
+                     "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                     "Content-Type": "application/json"})
+        with self.opener.open(request, timeout=30) as response:
+            raw = response.read(4_000_001)
+            require(len(raw) <= 4_000_000)
+            return json.loads(raw)
+
+    def pages(self, path):
+        result, ids = [], set()
+        for page in range(1, 101):
+            batch = self.call(f"{self.prefix}{path}?per_page=100&page={page}")
+            require(isinstance(batch, list) and len(batch) <= 100)
+            for item in batch:
+                require(type(item.get("id")) is int and item["id"] not in ids)
+                ids.add(item["id"])
+            result.extend(batch)
+            if len(batch) < 100:
+                return result
+        raise ValueError("History exceeds safe bound")
+
+
+def admission(api, event):
+    require(ENV["GITHUB_RUN_ATTEMPT"] == "1" and event["action"] == "created")
+    repo = ENV["GITHUB_REPOSITORY"]
+    require(event["repository"]["full_name"] == repo and "pull_request" in event["issue"])
+    request = event["comment"]
+    match = re.fullmatch(r"(?:<!-- ai-agent -->\n)?/codex-ci-review ([1-9][0-9]*) (" + SHA + r") ([1-9][0-9]*)", request["body"])
+    require(match is not None)
+    number, head, round_number = match.groups()
+    require(len(number) <= 9 and len(round_number) <= 6 and int(number) == event["issue"]["number"])
+    live = api.call(f"{api.prefix}/issues/comments/{int(request['id'])}")
+    require(live["id"] == request["id"] and live["body"] == request["body"]
+            and live["user"]["login"] == request["user"]["login"]
+            and live["author_association"] in TRUSTED and request["author_association"] in TRUSTED
+            and live["created_at"] == live["updated_at"]
+            and live["issue_url"] == f"https://api.github.com{api.prefix}/issues/{number}")
+    metadata = api.call(api.prefix)
+    branch = metadata["default_branch"]
+    require(branch == event["repository"]["default_branch"])
+    policy = api.call(f"{api.prefix}/commits/{urllib.parse.quote(branch, safe='')}")["sha"]
+    require(re.fullmatch(SHA, policy) and policy == ENV["GITHUB_SHA"])
+    pr = api.call(f"{api.prefix}/pulls/{number}")
+    require(pr["number"] == int(number) and pr["state"] == "open"
+            and pr["author_association"] in TRUSTED and pr["user"]["type"] == "User"
+            and pr["head"]["repo"]["full_name"] == repo and pr["base"]["repo"]["full_name"] == repo
+            and pr["base"]["repo"]["default_branch"] == branch
+            and pr["base"]["ref"] == branch and pr["head"]["sha"] == head
+            and pr["base"]["sha"] == policy)
+    cutover = ENV["CODEX_REVIEW_ENABLED_FROM"]
+    require(utc(pr["created_at"]) > utc(cutover))
+    body = text(pr["body"], 100_000)
+    declarations = [line for line in body.splitlines() if line.startswith("Review route:")]
+    require(declarations == ["Review route: codex / codex-ci"])
+    criteria = re.search(r"(?im)^## Acceptance criteria[^\S\n]*\n(.*?)(?=^## |\Z)", body, re.S)
+    require(criteria is not None and criteria[1].strip())
+    snapshot = dict(repo=repo, pr=int(number), head=head, round=int(round_number), target=branch,
+                    policy=policy, base=pr["base"]["sha"], body_sha256=digest(body),
+                    request=int(request["id"]), request_sha256=digest(live["body"]),
+                    requester=live["user"]["login"], author=pr["user"]["login"],
+                    cutover=cutover, run=ENV["GITHUB_RUN_ID"], attempt=1)
+    require(re.fullmatch(r"[1-9][0-9]*", snapshot["run"]))
+    return snapshot, body
+
+
+def receipt_key(state):
+    return f"<!-- codex-ci-receipt {state['repo']}#{state['pr']} round {state['round']} -->"
+
+
+def receipt_body(state):
+    identity = {key: value for key, value in state.items() if key != "receipt"}
+    return receipt_key(state) + "\nCodex CI round reserved before inference. Failure or cancellation consumes this round.\n" + json.dumps(identity, sort_keys=True)
+
+
+def bot(item):
+    return item["user"]["login"] == "github-actions[bot]" and item["user"]["type"] == "Bot"
+
+
+def receipts(api, state):
+    return [item for item in api.pages(f"/issues/{state['pr']}/comments")
+            if bot(item) and receipt_key(state) in text(item.get("body"), 200_000)]
+
+
+def check_receipt(api, state):
+    matches = receipts(api, state)
+    require(len(matches) == 1 and matches[0]["id"] == state["receipt"]
+            and matches[0]["body"] == receipt_body(state))
+
+
+def current(api, event, state):
+    fresh, body = admission(api, event)
+    require(fresh == {key: value for key, value in state.items() if key != "receipt"})
+    check_receipt(api, state)
+    return body
+
+
+def git(args, cwd, env):
+    result = subprocess.run(["git", "--no-pager", *args], cwd=cwd, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    require(len(result.stdout) <= MAX_PACKET)
+    return result.stdout
+
+
+def material(api, state, body):
+    """Never check out a proposed path or follow a proposed symlink."""
+    with tempfile.TemporaryDirectory(prefix="codex-material-") as folder:
+        env = {"PATH": ENV["PATH"], "HOME": folder, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
+               "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
+               "GIT_CONFIG_VALUE_0": "AUTHORIZATION: basic " + base64.b64encode(("x-access-token:" + ENV["GH_TOKEN"]).encode()).decode()}
+        git(["init", "--bare", "repo"], folder, env)
+        bare = str(Path(folder) / "repo")
+        git(["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+             f"https://github.com/{state['repo']}.git", state["policy"], state["head"]], bare, env)
+        merge = git(["merge-base", state["policy"], state["head"]], bare, env).decode().strip()
+        require(re.fullmatch(SHA, merge))
+        diff = git(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=3",
+                    merge, state["head"], "--"], bare, env).decode()
+        require(diff and "GIT binary patch" not in diff and "Binary files " not in diff)
+
+        def files(revision):
+            records = git(["ls-tree", "-rz", "--full-tree", revision], bare, env).decode().split("\0")
+            return {record.split("\t", 1)[1]: record.split(" ", 1)[0] for record in records if record}
+
+        def read(revision, path):
+            return git(["show", f"{revision}:{path}"], bare, env).decode()
+
+        trusted, proposed = files(state["policy"]), files(state["head"])
+        changed = git(["diff", "--name-only", "-z", "--no-renames", merge, state["head"], "--"], bare, env).decode().split("\0")[:-1]
+        owners = {"AGENTS.md", "CLAUDE.md", "REVIEW.md", "README.md", "skills-lock.json",
+                  "docs/contributing/configuration-safety.md", "docs/contributing/ai-agents/claude-code.md",
+                  "docs/contributing/ai-agents/subagents.md", "docs/governance/post-push-review.md",
+                  ".agents/skills/software-development/SKILL.md"}
+        owners.update(f".agents/skills/software-development/references/{name}.md" for name in
+                      ["verification", "code-quality", "topic-specific-skills", "current-docs", "change-management"])
+        skills = {"code-review"}
+        if any(path.endswith((".md", ".md.tmpl")) for path in changed):
+            owners.add("docs/contributing/documentation.md")
+            skills.update({"technical-document-authoring", "living-project-documentation"})
+        if any(path.startswith((".github/", "config/")) or path.endswith((".py", ".js", ".mjs", ".sh", ".ps1")) for path in changed):
+            skills.update({"application-security", "code-maintainability", "shell-script-authoring"})
+            owners.add(".agents/skills/software-development/references/comments.md")
+        if any("skills/" in path or path == "skills-lock.json" for path in changed):
+            skills.update({"agent-skill-authoring", "agent-skill-management"})
+        policy_paths = [path for path in trusted if path in owners
+                        or any(path.startswith(f".agents/skills/{skill}/") for skill in skills)
+                        or path.startswith("docs/governance/skill-exceptions/")
+                        or (path.startswith("docs/") and path in changed)]
+        require(all(path in policy_paths for path in ["AGENTS.md", "CLAUDE.md", "REVIEW.md",
+                    ".agents/skills/code-review/SKILL.md", ".agents/skills/software-development/SKILL.md",
+                    "docs/contributing/ai-agents/subagents.md", "docs/contributing/configuration-safety.md"]))
+        policies = {path: read(state["policy"], path) for path in sorted(policy_paths) if trusted[path] == "100644"}
+        hashes = re.findall(r"^([0-9a-f]{64}) \*(\.(?:claude|codex)/agents/[^\s]+)$",
+                            policies["docs/contributing/ai-agents/subagents.md"], re.M)
+        require(len(hashes) == 6)
+        hash_evidence = []
+        for expected, path in hashes:
+            require(path in proposed and proposed[path] == "100644")
+            actual = digest(read(state["head"], path))
+            hash_evidence.append(dict(path=path, expected=expected, actual=actual, matches=actual == expected))
+        # Resolve local links/imports named on changed lines, rather than dumping
+        # whole documentation directories into a fixed model context.
+        neighbors = set()
+        current_path = None
+        for line in diff.split("\n"):
+            if line.startswith("+++ b/"):
+                current_path = line[6:]
+            elif current_path and line[:1] in {"+", "-"} and not line.startswith(("+++", "---")):
+                for linked in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)|[\"'](\.{1,2}/[^\"']+)[\"']", line[1:]):
+                    target = posixpath.normpath(posixpath.join(posixpath.dirname(current_path), next(item for item in linked if item)))
+                    if target in proposed:
+                        neighbors.add(target)
+        for path in changed:
+            if not path.endswith((".md", ".md.tmpl")):
+                neighbors.update(candidate for candidate in proposed
+                                 if str(PurePosixPath(candidate).parent) == str(PurePosixPath(path).parent))
+        content = {}
+        for path in sorted(set(changed + list(neighbors) + [path for _, path in hashes])):
+            if path in proposed:
+                require(proposed[path] in {"100644", "100755", "120000"})
+                value = read(state["head"], path)
+                require("\0" not in value)
+                content[path] = dict(mode=proposed[path], text=value)
+        packet = dict(identity=state, merge_base=merge, trusted_policy=policies,
+                      untrusted_pr_body=body, untrusted_diff=diff, untrusted_head_files=content,
+                      changed_paths=changed, subagent_hashes=hash_evidence,
+                      available_trusted_paths=sorted(trusted),
+                      skill_catalog={path: re.search(r"(?m)^description: (.+)$", read(state["policy"], path))[1]
+                                     for path in trusted if path.endswith("/SKILL.md")},
+                      context="Full changed head files, local links/imports on changed lines and non-document directory neighbors supplied; symlinks are literal data. Report any additional required context or applicable policy not supplied as missing with reachability.")
+        # The receipt is admission evidence, never model input.
+        packet["identity"] = {key: value for key, value in state.items() if key != "receipt"}
+        encoded = json.dumps(packet, ensure_ascii=True)
+        require(len(encoded.encode()) <= MAX_PACKET)
+        return encoded, anchors(diff, changed)
+
+
+def anchors(diff, changed):
+    result, path, old, new, in_hunk = set(), None, 0, 0, False
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            path, in_hunk = None, False
+        elif not in_hunk and (line.startswith("+++ b/") or line.startswith("--- a/")):
+            candidate = line[6:]
+            require(candidate in changed)
+            path = candidate
+        elif line.startswith("@@ "):
+            match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+            require(match is not None and path is not None)
+            old, new = map(int, match.groups())
+            in_hunk = True
+        elif in_hunk and path and line[:1] in {" ", "+", "-"}:
+            if line[0] != "+":
+                result.add((path, "LEFT", old))
+                old += 1
+            if line[0] != "-":
+                result.add((path, "RIGHT", new))
+                new += 1
+    return result
+
+
+def output(value, valid_anchors):
+    require(isinstance(value, dict) and set(value) == {"summary", "findings", "limitations"})
+    require(text(value["summary"], 6000).strip())
+    require(isinstance(value["findings"], list) and len(value["findings"]) <= 40)
+    require(isinstance(value["limitations"], list) and len(value["limitations"]) <= 40)
+    inline, unanchored, counts = [], [], {"Important": 0, "Nit": 0}
+    for finding in value["findings"]:
+        require(isinstance(finding, dict) and set(finding) == {"severity", "title", "body", "path", "side", "line", "anchor_reason"})
+        severity = finding["severity"]
+        require(severity in counts)
+        counts[severity] += 1
+        title, detail = text(finding["title"], 120), text(finding["body"], 3000)
+        require(title.strip() and detail.strip())
+        reason = text(finding["anchor_reason"], 1000)
+        rendered = f"**{severity}: {title}**\n\n{detail}"
+        if finding["path"] is None:
+            require(finding["line"] is None and finding["side"] is None and reason.strip())
+            unanchored.append(rendered + "\n\nNo diff anchor: " + reason)
+        else:
+            path, side, line = finding["path"], finding["side"], finding["line"]
+            require(isinstance(path, str) and type(line) is int and side in {"LEFT", "RIGHT"}
+                    and (path, side, line) in valid_anchors and not reason)
+            inline.append(dict(path=path, side=side, line=line, body=rendered))
+    limitations = []
+    for item in value["limitations"]:
+        require(isinstance(item, dict) and set(item) == {"material", "reason", "reachable"}
+                and type(item["reachable"]) is bool)
+        limitations.append(f"- {text(item['material'], 500)}: {text(item['reason'], 1500)} (reachable: {str(item['reachable']).lower()})")
+    require(len({json.dumps(item, sort_keys=True) for item in inline}) == len(inline))
+    return inline, "\n\n".join([f"{counts['Important']} important, {counts['Nit']} nits", value["summary"],
+                                "Unanchored findings:\n" + ("\n\n".join(unanchored) or "None."),
+                                "Limitations and missing required material:\n" + ("\n".join(limitations) or "None reported.")])
+
+
+def publish(api, event, state, value):
+    body = current(api, event, state)
+    _, valid_anchors = material(api, state, body)
+    inline, assessment = output(value, valid_anchors)
+    token = f"Codex CI round {state['round']} · request {state['request']} · run {state['run']}/1"
+    reviews = api.pages(f"/pulls/{state['pr']}/reviews")
+    require(not any(token in (item.get("body") or "") for item in reviews))
+    summary = (f"<!-- ai-agent -->\n{token}\n\n" + assessment + "\n\nReviewed identities:\n" +
+               json.dumps(state, sort_keys=True) + "\n\nMaterial supplied: trusted policy, PR criteria, complete merge-base diff, changed head files, local links/imports on changed lines, non-document directory neighbors and six subagent hash comparisons. Availability does not prove observed model consumption.")
+    text(summary, 60_000)
+    current(api, event, state)
+    posted = api.call(f"{api.prefix}/pulls/{state['pr']}/reviews",
+                      dict(commit_id=state["head"], event="COMMENT", body=summary, comments=inline))
+    require(type(posted.get("id")) is int)
+    review = api.call(f"{api.prefix}/pulls/{state['pr']}/reviews/{posted['id']}")
+    require(bot(review) and review["state"] == "COMMENTED" and review["commit_id"] == state["head"]
+            and review["body"] == summary and review.get("submitted_at"))
+    comments = api.pages(f"/pulls/{state['pr']}/reviews/{posted['id']}/comments")
+    require(len(comments) == len(inline))
+    expected = sorted((item["path"], item["side"], item["line"], item["body"]) for item in inline)
+    actual = []
+    for item in comments:
+        require(bot(item) and item["original_commit_id"] == state["head"]
+                and item["pull_request_review_id"] == posted["id"])
+        actual.append((item["path"], item["side"], item["original_line"], item["body"]))
+    require(sorted(actual) == expected)
+    current(api, event, state)
+    print(f"Verified advisory review {posted['id']}; PR {state['pr']}; head {state['head']}; round {state['round']}")
+
+
+def main():
+    operation = sys.argv[1]
+    event = json.loads(Path(ENV["GITHUB_EVENT_PATH"]).read_text())
+    api = API(ENV["GITHUB_REPOSITORY"])
+    if operation == "receipt":
+        state, _ = admission(api, event)
+        require(not receipts(api, state))
+        created = api.call(f"{api.prefix}/issues/{state['pr']}/comments", {"body": receipt_body(state)})
+        require(type(created.get("id")) is int)
+        state["receipt"] = created["id"]
+        current(api, event, state)
+        with open(ENV["GITHUB_OUTPUT"], "a") as handle:
+            handle.write("admission=" + base64.b64encode(json.dumps(state).encode()).decode() + "\n")
+        print("Reserved Codex CI round and verified receipt")
+    else:
+        state = json.loads(base64.b64decode(ENV["ADMISSION"], validate=True))
+        body = current(api, event, state)
+        if operation == "check":
+            print("Reconfirmed current admission and reserved round")
+        elif operation == "packet":
+            packet, _ = material(api, state, body)
+            Path(sys.argv[2]).write_text(packet)
+        elif operation == "publish":
+            raw = Path(sys.argv[2]).read_bytes()
+            require(len(raw) <= MAX_RESULT)
+            publish(api, event, state, json.loads(raw, object_pairs_hook=unique_object))
+        else:
+            raise ValueError("Unknown operation")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # API failures and model text can contain private inputs: never echo them.
+        print("Codex CI stopped; admission, material or publication could not be confirmed.", file=sys.stderr)
+        sys.exit(1)
