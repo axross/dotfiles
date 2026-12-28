@@ -1,11 +1,11 @@
 // a failure that no answer carries leaves a fixed line on standard error: no content, id or path.
 import assert from 'node:assert/strict';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { claudeSessionFile } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
 import { createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { predecessors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
+import { isPresent, predecessors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
 import { createStore, namesIn } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, createWorld, skip } from './fixtures/harness.mjs';
 import { OTHER } from './fixtures/messages.mjs';
@@ -68,6 +68,16 @@ test('a stored file that cannot be read is reported, and a missing one is not', 
   assert.deepEqual(await reported(t, async () => assert.equal(await store.isLocked('held'), false)), [line('a lock file is unreadable')]);
 
   assert.deepEqual(await reported(t, async () => assert.deepEqual(await namesIn(message), [])), [line('a state folder cannot be listed')]);
+});
+
+test('a presence mark that cannot be read is reported', { skip: skip || process.getuid?.() === 0 }, async t => {
+  const { world } = await stateOf(t);
+  const folder = join(world.stateRoot, 'presence');
+  const asked = () => reported(t, async () => assert.equal(await isPresent(world.stateRoot, OTHER), false));
+  assert.deepEqual(await asked(), []);
+  chmodSync(folder, 0o000);
+  try { assert.deepEqual(await asked(), [line('a presence mark cannot be read')]); }
+  finally { chmodSync(folder, 0o700); }
 });
 
 test('a clean-up of old files that fails is reported, and the call goes on', { skip }, async t => {

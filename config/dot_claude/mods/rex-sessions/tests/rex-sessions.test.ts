@@ -30,6 +30,8 @@ function world(on: On) {
     submitted: 'entered' as 'entered' | 'dropped' | 'fails',
     called: 0,
     isDiskFull: false,
+    // a path that nothing can be renamed from.
+    stuck: '',
     printed: [] as string[],
     written: [] as string[],
     asked: 0,
@@ -52,6 +54,7 @@ function world(on: On) {
   })
   on('fs.rename', (_, e) => {
     const from = asWritten(e.from)
+    if (from === self.stuck) throw new Error('EACCES')
     const text = self.files.get(from) ?? missing()
     self.files.delete(from)
     self.files.set(asWritten(e.to), text)
@@ -226,6 +229,18 @@ describe('a /clear', () => {
     self.isDiskFull = true
     await $.classic.SessionStart({ source: 'clear', session_id: SECOND })
     expect(self.printed).toEqual(['rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'])
+  })
+
+  test('that leaves a waiting notice behind is said to the human', async ($, on) => {
+    const self = world(on)
+    await start($)
+    await $.session.end({ reason: 'clear', sessionId: FIRST, resume: {} } as never)
+    self.sessionId = SECOND
+    self.stuck = `${ROOT}/inbox/${FIRST}/${ID}.json`
+    self.files.set(self.stuck, '{}')
+    await $.classic.SessionStart({ source: 'clear', session_id: SECOND })
+    expect(self.printed).toEqual(['rex-sessions could not carry a waiting notice over this /clear; list the sessions to see what is unread.'])
+    expect(self.files.has(`${ROOT}/moves/${SECOND}.json`)).toBe(true)
   })
 
   test('a resume of another conversation is not followed', async ($, on) => {

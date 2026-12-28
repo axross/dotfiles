@@ -28,6 +28,7 @@ const OUR_SERVER = 'plugin:rex-sessions:rex-sessions'
 const LOG_CHARACTERS = 1900
 const UNPRINTED = 'rex-sessions could not print its question, so it declined it.'
 const UNFOLLOWED = 'rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'
+const UNCARRIED = 'rex-sessions could not carry a waiting notice over this /clear; list the sessions to see what is unread.'
 // empty for the default. a live test sets this to the absolute path that it has .mcp.json pass as --state-dir.
 const STATE_DIR = ''
 
@@ -142,12 +143,15 @@ async function follow($: EngineInterface, from: string, to: string): Promise<voi
     $.ui.log(UNFOLLOWED)
     return
   }
-  await mark($, to)
+  // a mark that fails is made again by the next tick.
+  await mark($, to).catch(() => {})
+  let isCarried = true
   for (const name of await list($, `${root}/${INBOX}/${from}`)) {
     if (name.endsWith('.json')) {
-      await $.fs.rename(`${root}/${INBOX}/${from}/${name}`, `${root}/${INBOX}/${to}/${name}`).catch(() => {})
+      await $.fs.rename(`${root}/${INBOX}/${from}/${name}`, `${root}/${INBOX}/${to}/${name}`).catch(() => { isCarried = false })
     }
   }
+  if (!isCarried) $.ui.log(UNCARRIED)
 }
 
 export const register: Register = on => {

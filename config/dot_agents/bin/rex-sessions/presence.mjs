@@ -14,7 +14,10 @@ export async function isPresent(root, conversation) {
   try {
     const ageMs = Date.now() - (await stat(join(root, PRESENCE, conversation))).mtimeMs;
     return ageMs <= PRESENCE_STALE_MS;
-  } catch { return false; }
+  } catch (error) {
+    if (error.code !== 'ENOENT') reportFailure('a presence mark cannot be read');
+    return false;
+  }
 }
 
 // a mark goes stale while the machine sleeps, so the mod gets a moment to refresh it.
