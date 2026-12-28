@@ -63,7 +63,7 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive 128 files:
+All three machines receive 126 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
@@ -111,7 +111,7 @@ emulators between agent sessions:
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 137 common and macOS files
+With these three files, each Mac has 135 common and macOS files
 and thirteen procedures. The shared guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
@@ -132,7 +132,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the 128 common payloads, making 131 common
+PowerShell 5.1), to the 126 common payloads, making 129 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -175,7 +175,7 @@ directories, and every other entry in them stays with the skills CLI. Before the
 first apply, follow
 [the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
 
-With the telemetry files and the command's two files, `axmb` has 157 managed files and one managed link, and `axpc` has 145 managed files, while `pbmb` stays at 137. The credential file beside the configuration,
+With the telemetry files and the command's two files, `axmb` has 155 managed files and one managed link, and `axpc` has 143 managed files, while `pbmb` stays at 135. The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
