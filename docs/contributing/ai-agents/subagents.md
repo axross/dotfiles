@@ -41,7 +41,7 @@ matter and instructions, including the [model choices approved on 2026-12-28](ht
 **Guidelines:**
 
 - MUST keep each of the six files byte-identical to the adopted revision below. A change requires a maintainer
-  decision and an update to both files of the pair unless the maintainer grants an exception.
+  decision and an update to both files of the pair.
 - MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
 
 For [#211](https://github.com/axross/dotfiles/issues/211) only, the maintainer exempted the three Codex model
@@ -62,8 +62,9 @@ f946a754bb27858db603ffefbde2c9881cbe48fe906851fdbb3627dd922dfc02 *.codex/agents/
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
 `-b` hashes the bytes as they are and puts `*` before each path on every platform; without it, the mode and that mark
-depend on the platform. The LF checkout and output format were observed on Windows (`axpc`, `shasum` 6.04, 2026-12-23)
-and macOS (`axmb`, `shasum` 6.02, 2026-12-28). A checkout made before the attribute existed may need a
+depend on the platform. The LF checkout and output format were observed with Git 2.56.1 on both Windows
+(`axpc`, `shasum` 6.04, 2026-12-23) and macOS (`axmb`, `shasum` 6.02, 2026-12-28).
+A checkout made before the attribute existed may need a
 [one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
 
 Each pair uses host-specific syntax and model IDs. Claude Code selects `sonnet` with `effort`. Codex selects
