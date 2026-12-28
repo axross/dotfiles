@@ -58,8 +58,8 @@ A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **p
 
 The [session tool decisions](#session-tool-decisions-of-2026-12-28) replaced the
 shell procedure. Dated decisions below that describe its commands, its brief and
-parent lines, its typed reports, its parent lookup or its shared tabs record that
-procedure and no longer describe behaviour.
+parent lines, its typed reports, its parent lookup, its limits on messages or its
+shared tabs record that procedure and no longer describe behaviour.
 
 ### Session tool decisions of 2026-12-28
 
@@ -75,6 +75,13 @@ Approved in [#204](https://github.com/axross/dotfiles/issues/204):
   input box. The text of a message stays in a private state directory until the
   recipient reads it, because `codex queue` gives what it carries the user's
   authority.
+- **Parent and child message freely.** The maintainer decided at the design that
+  a parent and its child send each other messages without asking, such as a
+  finding that the other's work needs or a question that the other agent can
+  answer, and no mere acknowledgements. Decisions and approvals still go to the
+  human. Any other session is messaged only on the human's instruction, and the
+  tool asks the human for each such message. This delivers the report during a
+  task that [#134](https://github.com/axross/dotfiles/issues/134) holds.
 - **No manual fallback.** When the tools are unavailable, the agent tells the
   human. Sessions that the old procedure started have no launch record, so their
   human finishes them or cleans them up by hand.
@@ -223,9 +230,8 @@ or new dependency.
 Recovery works in either provider direction so that the initial capacity
 choice does not prevent using an available alternative. The deployed
 [fallback procedure](../../../config/dot_agents/docs/child-session-models.md#fall-back)
-owns eligibility, attempt limits and pins; the
-[Rex failure steps](../../../config/dot_agents/docs/rex.md.tmpl#launch-failure)
-preserve the existing identity, absence and loss-free cleanup safeguards.
+owns eligibility, attempt limits and pins, and the `rex-sessions` server keeps
+the identity, absence and loss-free clean-up safeguards of a failed start.
 User-started sessions, subagent selection, task splitting and live migration
 are outside this change.
 
@@ -628,6 +634,8 @@ The maintainer decided these, under
   delivery of [#117](https://github.com/axross/dotfiles/issues/117). Until then
   the child tells the human in its own pane.
   [#134](https://github.com/axross/dotfiles/issues/134) holds that report.
+  Superseded on 2026-12-28 by the
+  [session tool decisions](#session-tool-decisions-of-2026-12-28).
 
 They supersede these earlier rules:
 
@@ -806,7 +814,8 @@ parent relays. The server records the report in the launch record before it
 delivers the notice, so a parent can release the child even when the notice does
 not arrive. An independent session reports to nobody.
 
-The earlier typed route and its `SendMessage` route are gone; the
+During a task, a parent and its child exchange notes with the same tool. The
+earlier typed route and its `SendMessage` route are gone; the
 [report route decisions](#report-route-decisions-of-2026-12-23) record them.
 
 ## Worktrees and clean-up
@@ -830,7 +839,8 @@ removes nothing without that answer. The server never deletes a branch that it
 did not create, or a remote branch. A session that releases itself keeps its pane,
 and its human closes it.
 
-A plain `git worktree remove` deletes ignored files, so the question names them.
+Ignored files are not counted as a loss: removing a worktree takes them without a
+question, and the result names them.
 Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`) keep per-project
 entries that outlive a removed worktree, and agents do not edit those files.
 
