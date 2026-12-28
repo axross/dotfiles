@@ -2,30 +2,21 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { LAUNCH, accept, commit, launch, pulls, readRecord, release } from './fixtures/release.mjs';
+import { accept, ALL, commit, everything, LAUNCH, merged, readRecord, release } from './fixtures/release.mjs';
 
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
-
-// a launch on GitHub whose pull request is merged at the branch's tip, so that a release removes everything.
-async function merged(t, options) {
-  const made = await launch(t, { outcome: 'merged', ...options });
-  commit(made.world, made.folder, 'feature.txt');
-  pulls(made.world, { state: 'MERGED', head: made.head() });
-  return made;
-}
-
-// a git that stops at the command that matches, as a server that is killed there would.
-async function hangGit(made, pattern) {
+// a git that stops at the command that matches, or right after it, as a server that is killed there would.
+async function hangGit(made, pattern, { isAfter = false } = {}) {
   const { world } = made;
   const marker = join(world.root, 'reached');
   const plain = async body => {
     await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'), body);
   };
-  await plain(`case " $* " in *" ${pattern} "*) : > '${marker}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
+  const done = isAfter ? `'${world.realGit}' "$@"; ` : '';
+  await plain(`case " $* " in *" ${pattern} "*) ${done}: > '${marker}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
   return { reached: () => existsSync(marker), repair: () => plain(`exec '${world.realGit}' "$@"`) };
 }
 
@@ -62,6 +53,18 @@ for (const [name, pattern] of [
   });
 }
 
+test('a worktree that took the freed git folder name is not taken for the removed one by the next server', { skip }, async t => {
+  const made = await merged(t);
+  const { world, folder } = made;
+  await killAt(made, await hangGit(made, 'worktree remove', { isAfter: true }));
+  const namesake = join(world.root, 'namesake', basename(folder));
+  world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'namesake', namesake);
+  const { place } = readRecord(world);
+  assert.deepEqual([place.made.folder, world.git(namesake, 'rev-parse', '--absolute-git-dir')], [true, place.git_directory]);
+  await finishes(made);
+  assert.equal(existsSync(namesake), true);
+});
+
 test('a server killed while it closes the pane or reads the state is followed by one that finishes', { skip }, async t => {
   // what the record says of the release as the server dies: nothing yet, or that the pane is being closed.
   for (const [name, behaviour, reached, left] of [
@@ -87,7 +90,7 @@ test('a cancelled call starts no further step, and says what is left to a repeat
   let parent;
   parent = made.connectParent({ answer: () => {
     parent.input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 } })}\n`);
-    return accept('remove everything named');
+    return accept(ALL);
   } });
   release(parent);
   await made.world.until(() => parent.questions.length, 'the question');

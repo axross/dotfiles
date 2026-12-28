@@ -263,8 +263,8 @@ export function createLauncher(context) {
 
   async function prepare(record) {
     let { place } = record;
-    const keep = async what => {
-      place = { ...place, made: { ...place.made, [what]: true } };
+    const keep = async (what, found) => {
+      place = { ...place, ...found, made: { ...place.made, [what]: true } };
       await store.update(record.launch_id, current => { current.place = place; });
     };
     if (place.type === 'directory') await ensureDirectory(git, place, keep, platform);

@@ -5,10 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, CHOSEN, commit, launch, release, UNANSWERED, why } from './fixtures/release.mjs';
-
-const ALL = 'remove everything named';
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+import { accept, ALL, answering, CHOSEN, commit, everything, launch, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 test('uncommitted files, tracked or not, stay under every answer but a choice to delete', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });

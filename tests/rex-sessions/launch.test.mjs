@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
+import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
@@ -65,6 +66,10 @@ test('a High start runs Claude Code in the repository\'s worktree folder, and a 
   const brief = await readFile(`${answer.worktree}.brief.md`, 'utf8');
   assert.ok(brief.includes(`\nWorktree: ${answer.worktree}\n`));
   assert.ok(!brief.includes('retry storm'));
+  // what a release follows when the worktree is moved.
+  const [record] = await world.records();
+  assert.equal(record.place.git_directory, world.git(answer.worktree, 'rev-parse', '--absolute-git-dir'));
+  assert.equal(await readFile(join(record.place.git_directory, LAUNCH_MARK), 'utf8'), `${answer.launch_id}\n`);
 });
 
 test('a Low start uses the Low row', { skip }, async t => {

@@ -3,7 +3,7 @@
 import { COLUMNS, ROWS, couldEndQuestion, oneLine, questionText, rowsOf } from './questions.mjs';
 
 export const KEEP = 'keep';
-export const REMOVE_ALL = 'remove everything named';
+export const REMOVE_ALL = 'remove everything, shown or not';
 export const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 
 const COUNTED = {

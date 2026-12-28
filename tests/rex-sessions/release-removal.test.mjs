@@ -5,11 +5,7 @@ import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
-
-const ALL = 'remove everything named';
-
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
 
 test('any file in a private directory needs the question, and a link in it is removed, not followed', { skip }, async t => {
   const made = await launch(t, { type: 'directory', outcome: 'done' });
@@ -74,7 +70,12 @@ test('no hook or configured program of the repository runs while it is released'
   }
   made.world.git(made.world.repo, 'config', 'core.fsmonitor', `: > '${marker}'`);
   made.world.git(made.world.repo, 'config', 'filter.probe.clean', `: > '${marker}'; cat`);
-  writeFileSync(join(made.world.repo, '.git', 'info', 'attributes'), '* filter=probe\n');
+  made.world.git(made.world.repo, 'config', 'extensions.worktreeConfig', 'true');
+  made.world.git(made.folder, 'config', '--worktree', 'filter.own.clean', `: > '${marker}'; cat`);
+  writeFileSync(join(made.world.repo, '.git', 'info', 'attributes'), '* filter=probe\nREADME.md filter=own\n');
+  // git has to read a file whose date changed through the filter to say whether it changed. the date changes after
+  // the release's own reading, which refreshes what git holds of it.
+  await aroundGit(made.world, 'worktree remove', { before: `touch -t 200001010000 '${join(made.folder, 'README.md')}'` });
   const result = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
   assert.equal(result.status, 'released', JSON.stringify(result));
   assert.equal(existsSync(marker), false);
@@ -131,6 +132,6 @@ test('a session that cannot delete its own directory removes what is in it and n
   writeRecord(made.world, record => { record.place.brief = brief; });
   await chmod(work, 0o500);
   // writable again before the world is cleared away.
-  try { emptied(await release(made.connectChild({ answer: answering('remove everything named') }), { target: 'self', outcome: 'done' }), made); }
+  try { emptied(await release(made.connectChild({ answer: answering(ALL) }), { target: 'self', outcome: 'done' }), made); }
   finally { await chmod(work, 0o700); }
 });

@@ -4,15 +4,13 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { named, newRequest, createWorld, skip } from './fixtures/harness.mjs';
-import { accept, answering, BY_CALLER, CHOSEN, launch, LAUNCH, NO_PULL_REQUEST, release, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
-
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+import { accept, ALL, answering, BY_CALLER, CHOSEN, everything, launch, LAUNCH, NO_PULL_REQUEST, release, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
 
 // holds the question of a first release open while something else calls.
 async function whileAsking(made, meanwhile) {
   let finish;
   const open = new Promise(resolve => { finish = resolve; });
-  const first = made.connectParent({ answer: async () => { await open; return accept('remove everything named'); } });
+  const first = made.connectParent({ answer: async () => { await open; return accept(ALL); } });
   const pending = release(first);
   await made.world.until(() => first.questions.length, 'the question');
   await meanwhile();
@@ -92,7 +90,7 @@ test('a released launch leaves no record and no text, and its request key starts
   const human = world.connect(world.addSession(), { answer: answering('no pull request') });
   const done = await human.call('release_session', { action: { type: 'release', target: launchId } });
   assert.deepEqual(why(done), ['kept', NO_PULL_REQUEST]);
-  const removed = await world.connect(world.addSession(), { answer: answering('no pull request', 'remove everything named') })
+  const removed = await world.connect(world.addSession(), { answer: answering('no pull request', ALL) })
     .call('release_session', { action: { type: 'release', target: launchId, resources: 'remove_all' } });
   assert.equal(removed.status, 'released', JSON.stringify(removed));
   assert.deepEqual(await world.records(), []);

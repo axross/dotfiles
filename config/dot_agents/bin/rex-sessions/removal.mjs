@@ -6,14 +6,16 @@ import { Refusal, reportFailure } from './errors.mjs';
 import { gitFolders, worktrees } from './git.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { readOptional } from './store.mjs';
-import { exists, isOurBrief, registration, reopenRepository } from './workspace.mjs';
+import { exists, isOurBrief, registration, removeRegisteredWorktree, reopenRepository } from './workspace.mjs';
+
+export const REDIRECTED = 'the worktree folder no longer leads where it did';
 
 // `forceCount` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
 export async function removeWorktree(git, place, forceCount, platform) {
   const repository = await reopenRepository(git, place.main, platform);
   // resolved again directly before it is removed: a link put there since must not lead the removal elsewhere.
-  if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
-  if (await registration(repository, place, platform)) await repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path]);
+  if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal(REDIRECTED);
+  if (await registration(repository, place, platform)) await removeRegisteredWorktree(git, repository, place.path, Array(forceCount).fill('--force'));
   // a folder that git does not know is removed only when it is empty.
   else if (await exists(place.path)) await rmdir(place.path);
 }
@@ -48,7 +50,6 @@ export async function removeBrief(place, launchId) {
   if (await isOurBrief(place.brief, launchId)) await rm(place.brief, { force: true });
 }
 
-// the parent folder that the launch made, only when nothing else is in it.
 export async function removeRoot(place) {
   try { await rmdir(place.root); }
   catch (error) {

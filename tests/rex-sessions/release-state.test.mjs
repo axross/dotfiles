@@ -4,14 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, NO_PULL_REQUEST, pulls, release, UNKNOWN_PULL, why } from './fixtures/release.mjs';
-
-async function merged(t, options = {}) {
-  const made = await launch(t, { outcome: 'merged', ...options });
-  if (options.commits !== false) commit(made.world, made.folder, 'feature.txt');
-  pulls(made.world, { state: 'MERGED', head: made.head() });
-  return made;
-}
+import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, merged, NO_PULL_REQUEST, pulls, release, UNKNOWN_PULL, why } from './fixtures/release.mjs';
 
 for (const [name, arrange, cause] of [
   ['a remote that is not on GitHub', () => {}, /origin is not on GitHub/],
@@ -67,7 +60,7 @@ test('the caller\'s choice keeps more without a question, and removes more only 
 
   // without a pull request the table keeps the branch, so that removing it takes the human's yes.
   const more = await launch(t, { outcome: 'done' });
-  const parent = more.connectParent({ answer: answering('keep', 'remove everything named') });
+  const parent = more.connectParent({ answer: answering('keep', ALL) });
   assert.deepEqual(why(await release(parent, { resources: 'remove_all' })), ['kept', CHOSEN]);
   assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [1, true, true]);
   assert.equal((await release(parent, { resources: 'remove_all' })).status, 'released');

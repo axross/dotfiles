@@ -6,10 +6,7 @@ import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, aroundGit, BY_CALLER, CHOSEN, commit, launch, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
-
-const ALL = 'remove everything named';
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+import { accept, ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, everything, launch, NO_PULL_REQUEST, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 // a program that leaves a mark when it runs.
 function marker(world) {
@@ -188,6 +185,22 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
       assert.match(answer.kept[0].reason, /moved to .*\/moved/);
       assert.deepEqual([existsSync(moved), made.hasBranch(), existsSync(made.brief)], [true, true, true]);
+    }
+  });
+
+  test('of two worktrees with one folder name, only the launch\'s own is reported as moved', { skip }, async t => {
+    for (const isMoved of [false, true]) {
+      await t.test(isMoved ? 'moved' : 'removed', async tt => {
+        const made = await launch(tt, { outcome: 'done', withNamesake: true });
+        const { world, folder } = made;
+        if (isMoved) world.git(world.repo, 'worktree', 'move', folder, join(world.root, 'moved'));
+        else world.git(world.repo, 'worktree', 'remove', folder);
+        const answer = await release(made.connectParent());
+        assert.equal(answer.status, 'kept', JSON.stringify(answer));
+        if (isMoved) assert.match(answer.kept[0].reason, /moved to .*\/moved,/);
+        else assert.deepEqual(why(answer), ['kept', NO_PULL_REQUEST]);
+        assert.deepEqual([existsSync(made.brief), existsSync(made.namesake)], [isMoved, true]);
+      });
     }
   });
 

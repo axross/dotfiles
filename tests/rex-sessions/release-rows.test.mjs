@@ -2,17 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { answering, CHOSEN, commit, ghCalls, launch, pulls, readRecord, release, why } from './fixtures/release.mjs';
+import { ALL, answering, CHOSEN, commit, ghCalls, launch, merged, pulls, readRecord, release, why } from './fixtures/release.mjs';
 
 const whats = list => list.map(entry => entry.what).join('\n');
-
-// a launch on GitHub whose pull request is merged at the branch's tip.
-async function merged(t, options = {}) {
-  const made = await launch(t, { outcome: 'merged', ...options });
-  if (options.commits !== false) commit(made.world, made.folder, 'feature.txt');
-  pulls(made.world, { state: 'MERGED', head: made.head() });
-  return made;
-}
 
 test('row 7: a merged pull request at the tip of a clean worktree removes all that the launch made, without a question', { skip }, async t => {
   const { world, folder, brief, head, hasBranch, paneOpen, connectParent, records } = await merged(t);
@@ -50,7 +42,7 @@ test('row 1: an open change on the branch closes the pane and keeps the worktree
 test('row 2: a failed report asks even where nothing would be lost, and says that an open pull request stays', { skip }, async t => {
   const made = await launch(t, { outcome: 'failed' });
   pulls(made.world, { state: 'OPEN', head: made.head() });
-  const parent = made.connectParent({ answer: answering('remove everything named') });
+  const parent = made.connectParent({ answer: answering(ALL) });
   const answer = await release(parent);
   assert.equal(answer.status, 'released', JSON.stringify(answer));
   assert.match(parent.questions[0].message, /the report is failed, and the pull request is open and\s+stays open/);
@@ -107,7 +99,7 @@ test('row 8: a pull request closed without merging asks', { skip }, async t => {
   const made = await launch(t, { outcome: 'closed' });
   commit(made.world, made.folder, 'feature.txt');
   pulls(made.world, { state: 'CLOSED', head: made.head() });
-  const parent = made.connectParent({ answer: answering('remove everything named') });
+  const parent = made.connectParent({ answer: answering(ALL) });
   const answer = await release(parent);
   assert.equal(answer.status, 'released', JSON.stringify(answer));
   assert.match(parent.questions[0].message, /closed without merging/);

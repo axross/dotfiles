@@ -8,7 +8,7 @@ const GITHUB = /^(?:https:\/\/(?:[^/@]*@)?github\.com\/|ssh:\/\/git@github\.com(
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
 const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 
-export function githubRepository(url) {
+function githubRepository(url) {
   const [, owner, name] = GITHUB.exec(url) ?? [];
   return owner ? { owner, name } : null;
 }

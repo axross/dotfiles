@@ -1,24 +1,12 @@
 // what happens between a look and the step that follows it: each case has the world change at that moment.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { accept, answering, aroundGit, CHILD, CHOSEN, commit, launch, LAUNCH, pulls, readRecord, recordFile, release, UNANSWERED, why } from './fixtures/release.mjs';
+import { accept, ALL, answering, aroundGit, CHILD, CHOSEN, commit, everything, launch, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why } from './fixtures/release.mjs';
 
-const ALL = 'remove everything named';
-const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
 const at = (made, command, hook) => made.world.update(state => { state.behaviour.at = { [command]: hook }; });
-const sessionFile = (made, pid) => join(made.world.home, '.claude', 'sessions', `${pid}.json`);
-
-// a launch whose pull request is merged at the branch's tip, so that a release removes everything without asking.
-async function merged(t, options) {
-  const made = await launch(t, { outcome: 'merged', ...options });
-  commit(made.world, made.folder, 'feature.txt');
-  pulls(made.world, { state: 'MERGED', head: made.head() });
-  return made;
-}
 
 // a record of a launch of the child's own that still has its pane.
 const ownLaunch = made => writeFileSync(recordFile(made.world, 'launch-00000000000000aa'), JSON.stringify({ ...readRecord(made.world),
@@ -46,7 +34,7 @@ describe('release guards', { concurrency: 4 }, () => {
 
   test('a pane that changes while the state is looked up is not closed', { skip }, async t => {
     const made = await merged(t);
-    made.world.update(state => { state.behaviour.atGh = `rm -f '${sessionFile(made, made.childSession.hostPid)}'`; });
+    made.world.update(state => { state.behaviour.atGh = `rm -f '${made.childSessionFile}'`; });
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /its pane changed/, JSON.stringify(answer));
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
@@ -66,7 +54,7 @@ describe('release guards', { concurrency: 4 }, () => {
 
   test('a conversation that opens elsewhere as its pane closes keeps the worktree', { skip }, async t => {
     const made = await merged(t);
-    at(made, 'block close', { processes: [{ pid: 5000, ppid: 1, name: 'claude' }], run: `printf '{"sessionId":"${CHILD}"}' > '${sessionFile(made, 5000)}'` });
+    at(made, 'block close', { processes: [{ pid: 5000, ppid: 1, name: 'claude' }], run: `printf '{"sessionId":"${CHILD}"}' > '${sessionFile(made.world, 5000)}'` });
     const answer = await release(made.connectParent());
     assert.equal(answer.status, 'kept', JSON.stringify(answer));
     assert.match(answer.kept[0].reason, /open elsewhere/);
@@ -102,7 +90,7 @@ describe('release guards', { concurrency: 4 }, () => {
       state.processes.push({ pid: 7000, ppid: 1, name: 'claude' });
       block.child = { pid: 7000, name: 'claude' };
     });
-    writeFileSync(sessionFile(made, 7000), JSON.stringify({ sessionId: CHILD }));
+    writeFileSync(sessionFile(made.world, 7000), JSON.stringify({ sessionId: CHILD }));
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /does not provably run/, JSON.stringify(answer));
     assert.equal(made.closed(), false);

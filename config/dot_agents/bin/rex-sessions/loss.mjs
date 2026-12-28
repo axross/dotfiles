@@ -2,12 +2,12 @@
 // removes anything; `isTipQualified` fetches from origin. each thing has a key, so that a later look can tell
 // whether there is more to lose.
 import { lstat, readdir } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { FETCH_MS, gitFolders, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, isSamePath } from './platform.mjs';
 import { digest, readOptional } from './store.mjs';
-import { exists, isUnpopulated, registration, reopenRepository } from './workspace.mjs';
+import { LAUNCH_MARK, exists, gitDirectoryOf, isUnpopulated, registration, reopenRepository, tipOf } from './workspace.mjs';
 
 const OPERATIONS = [
   ['rebase-merge', 'a rebase in progress'], ['rebase-apply', 'a rebase or am in progress'], ['MERGE_HEAD', 'a merge in progress'],
@@ -21,7 +21,6 @@ const LISTING_BYTES = 256 * 1024 * 1024;
 
 const thing = (kind, key, name) => ({ kind, key: `${kind}:${key}`, name });
 
-// size and time of a file, or of everything below a folder. links are not followed.
 async function stampOf(path) {
   let info;
   try { info = await lstat(path); }
@@ -33,8 +32,7 @@ async function stampOf(path) {
   return digest((await walk(path)).map(entry => [entry.name, entry.stamp]));
 }
 
-// every file and link below `folder`, without following a link.
-export async function walk(folder, prefix = '') {
+async function walk(folder, prefix = '') {
   const found = [];
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
@@ -77,16 +75,18 @@ async function held(checkout) {
   });
 }
 
-// gitlinks that are staged and not committed. both sides come from git's own data, not from the submodule.
-async function stagedLinks(checkout) {
-  const fields = records(await checkout.git(['diff-index', '--cached', '--raw', '--no-renames', '--ignore-submodules=none', '-z', 'HEAD', '--'], { maxBytes: LISTING_BYTES }));
-  const found = [];
+// what is staged and not committed, by git's own data. `gitDirectory` names a worktree whose folder is gone.
+async function stagedChanges(repository, gitDirectory) {
+  const fields = records(await repository.git([...gitDirectory ? [`--git-dir=${gitDirectory}`] : [], 'diff-index', '--cached', '--raw', '--no-renames', '--ignore-submodules=none', '-z', 'HEAD', '--'], { maxBytes: LISTING_BYTES }));
+  const changes = [];
   for (let index = 0; index + 1 < fields.length; index += 2) {
     const [before, after, , sha] = fields[index].slice(1).split(' ');
-    if (before === GITLINK || after === GITLINK) found.push({ sha, path: fields[index + 1] });
+    changes.push({ before, after, sha, path: fields[index + 1] });
   }
-  return found;
+  return changes;
 }
+
+const stagedThing = ({ path, sha }) => thing('file', `staged:${path}:${sha}`, path);
 
 // what differs from what git holds in one checkout, and its gitlinks. git is kept out of the submodules, where
 // their own configuration would count without these tools' settings; `submodulesOf` looks into each.
@@ -95,7 +95,7 @@ async function changesOf(checkout, root) {
   const files = [];
   const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
   for (const { code, path } of changes) files.push(thing('file', `${code}:${path}:${await stampOf(join(root, path))}`, path));
-  for (const { sha, path } of await stagedLinks(checkout)) files.push(thing('file', `staged:${path}:${sha}`, path));
+  files.push(...(await stagedChanges(checkout)).filter(change => [change.before, change.after].includes(GITLINK)).map(stagedThing));
   // files that git was told not to look at.
   for (const { tag, mode, sha, path } of entries) {
     if (!/^[a-zS]$/.test(tag) || mode === GITLINK || await stampOf(join(root, path)) === 'gone') continue;
@@ -207,14 +207,12 @@ export async function unmergedCommits(repository, tip, head) {
   return namedCommits(repository, listed.length ? listed : [tip], 'commit');
 }
 
-// true when the branch's tip is in the pull request's head, after fetching it when it is not the tip itself.
 export async function isTipQualified(repository, branch, tip, head) {
   if (!tip || !head) return false;
   if (tip !== head) await repository.attempt(['fetch', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`], { timeout: FETCH_MS });
   return await isAncestor(repository, tip, head) === 0;
 }
 
-// the registration of the worktree, and the registrations that lie inside its folder.
 async function registrations(repository, place, platform) {
   const real = await realPath(place.path, platform);
   const nestedWorktrees = [];
@@ -231,19 +229,13 @@ async function gitFileOf(folder) {
   return written?.trim() ? resolve(folder, written.trim()) : null;
 }
 
-// where the launch's worktree went with `git worktree move`, or null. it is told by the branch, or by the name
-// that git gave its git folder after the folder that it was made at.
-export async function movedTo(repository, place, platform = process.platform) {
-  if (await exists(place.path) || await registration(repository, place, platform)) return null;
-  const [, ...linked] = await worktrees(repository);
-  const onBranch = linked.find(tree => tree.branch === `refs/heads/${place.branch}`);
-  if (onBranch) return await exists(onBranch.path) ? onBranch.path : null;
-  const { common } = await gitFolders(repository);
-  const gitFile = await gitFileOf(join(common, 'worktrees', basename(place.path)));
+export async function movedTo(place, launchId) {
+  if (!place.git_directory || await exists(place.path)) return null;
+  if ((await readOptional(join(place.git_directory, LAUNCH_MARK)))?.trim() !== launchId) return null;
+  const gitFile = await gitFileOf(place.git_directory);
   return gitFile && await exists(gitFile) ? dirname(gitFile) : null;
 }
 
-// the git folder of the linked worktree that is registered at `place`, or null.
 async function gitFolderOf(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const folder of (await gitFolders(repository)).linked) {
@@ -271,21 +263,17 @@ async function submoduleData(folder) {
 async function registrationLoss(repository, place, platform) {
   const folder = await gitFolderOf(repository, place, platform);
   if (!folder) return [];
-  const staged = [];
   // without an index, the checkout never ran.
-  if (await exists(join(folder, 'index'))) {
-    const fields = records(await repository.git([`--git-dir=${folder}`, 'diff-index', '--cached', '--raw', '--no-renames', '--ignore-submodules=none', '-z', 'HEAD', '--'], { maxBytes: LISTING_BYTES }));
-    for (let index = 0; index + 1 < fields.length; index += 2) staged.push(thing('file', `staged:${fields[index + 1]}:${fields[index].split(' ')[3]}`, fields[index + 1]));
-  }
+  const staged = await exists(join(folder, 'index')) ? (await stagedChanges(repository, folder)).map(stagedThing) : [];
   return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(folder)];
 }
 
 // everything that stands in the way of, or goes with, the removal of a launch's worktree. `things` is what a
 // removal of the folder loses; `stashes` stay in the repository but lose their place. where everything stays
 // anyway, `isKept` leaves what would be lost unread.
-export async function worktreeState(git, place, platform = process.platform, { isKept = false } = {}) {
+export async function worktreeState(git, place, launchId, platform = process.platform, { isKept = false } = {}) {
   const repository = await reopenRepository(git, place.main, platform);
-  const tip = (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${place.branch}`])).stdout.trim();
+  const tip = await tipOf(repository, place.branch);
   const state = { repository, tip, hasFolder: await exists(place.path), tree: null, nestedWorktrees: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, isRedirected: false, movedTo: null, unreadableReason: null };
   if (!place.made?.folder) {
     state.hasFolder = false;
@@ -294,7 +282,7 @@ export async function worktreeState(git, place, platform = process.platform, { i
   }
   Object.assign(state, await registrations(repository, place, platform));
   state.isRedirected = !isSamePath(await realPath(place.path, platform), place.real, platform);
-  state.movedTo = await movedTo(repository, place, platform);
+  state.movedTo = await movedTo(place, launchId);
   let checkout = null;
   if (state.tree && state.hasFolder && !state.isRedirected) {
     try { checkout = await openRoot(git, place.path, platform); }
@@ -313,7 +301,7 @@ export async function worktreeState(git, place, platform = process.platform, { i
   if (checkout) {
     const root = place.path;
     state.isUnpopulated = await isUnpopulated(git, root, platform);
-    const gitDirectory = (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
+    const gitDirectory = await gitDirectoryOf(checkout);
     if (!state.isUnpopulated) {
       const { files, links } = await changesOf(checkout, root);
       const submodules = await submodulesOf(git, root, links, platform);

@@ -1,7 +1,8 @@
 // a launch as a release finds it, and what the release tests send. `launch` writes what a start leaves behind,
 // without running one, so that each case takes a fraction of the time.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { LAUNCH_MARK } from '../../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { createWorld } from './harness.mjs';
 
 export const CHILD = '33333333-3333-4333-8333-333333333333';
@@ -28,7 +29,7 @@ export const commit = (world, folder, file, text = 'work\n') => {
 };
 
 // makes origin look like a GitHub repository. its fetches fail at once, as for a deleted remote branch.
-export function onGitHub(world) {
+function onGitHub(world) {
   writeFileSync(join(world.home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
   world.git(world.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
 }
@@ -58,13 +59,17 @@ export function writeRecord(world, change, id = LAUNCH) {
 // a parent session and the record, worktree or directory and pane of one launch of it.
 export async function launch(t, {
   kind = 'child', accepted = true, outcome, type = 'worktree', branch = BRANCH, existing = false, stage, host = 'claude', github = true,
+  parentHost = 'claude', withNamesake = false,
 } = {}) {
   const world = await createWorld(t);
-  const parentSession = world.addSession();
+  const parentSession = world.addSession({ host: parentHost });
   const base = world.git(world.repo, 'rev-parse', 'HEAD');
   const folder = type === 'worktree' ? join(world.repo, '.claude', 'worktrees', branch.replaceAll('/', '-'))
     : join(`${world.stateRoot}-work`, 'trace-0a1b2c');
   const brief = `${folder}.brief.md`;
+  // another worktree with the folder's name, made first, so that git numbers the git folder of the launch's own.
+  const namesake = join(world.root, 'namesake', basename(folder));
+  if (withNamesake) world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'namesake', namesake);
   let place;
   if (type === 'worktree') {
     if (existing) world.git(world.repo, 'branch', branch);
@@ -72,7 +77,9 @@ export async function launch(t, {
     place = {
       type, main: world.repo, path: folder, real: folder, brief, root: null, outside: false, branch, new_branch: !existing,
       base: existing ? null : 'origin/main', base_commit: base, made: { folder: true, brief: true, ...existing ? {} : { branch: true } },
+      git_directory: world.git(folder, 'rev-parse', '--absolute-git-dir'),
     };
+    writeFileSync(join(place.git_directory, LAUNCH_MARK), `${LAUNCH}\n`);
   } else {
     mkdirSync(folder, { recursive: true });
     place = { type, path: folder, brief, root: null, outside: false, made: { folder: true, brief: true } };
@@ -95,7 +102,7 @@ export async function launch(t, {
     kind, label: 'Trace retries', placement: 'same_session', task: 'Trace.', reply_language: 'Japanese', issue: null, forbid: [],
     agent: { mode: 'auto', complexity: 'moderate' }, workspace: { type: 'new_branch', branch },
     repository: type === 'worktree' ? world.repo : null, own_repository: type === 'worktree' ? world.repo : null,
-    parent: { host: 'claude', conversation: parentSession.conversation, session: 'session-1', window: 'window-1', block: parentSession.blockId },
+    parent: { host: parentHost, conversation: parentSession.conversation, session: 'session-1', window: 'window-1', block: parentSession.blockId },
     approvals: {}, attempts: [], choice: { host, model: 'claude-sonnet-5-6', effort: 'high' }, place, pane,
     child: accepted ? { host, conversation: CHILD, accepted_at: Date.now() } : null,
     outcome: outcome ?? null, ...outcome ? { summary: 'Traced it.', reported_at: Date.now() } : {},
@@ -109,7 +116,8 @@ export async function launch(t, {
   const head = () => world.git(world.repo, 'rev-parse', `refs/heads/${branch}`);
   const blocks = () => world.read().blocks.map(block => block.block_id);
   return {
-    world, parentSession, childSession, folder, brief, branch, base, head, connectParent, connectChild,
+    world, parentSession, childSession, folder, namesake, brief, branch, base, head, connectParent, connectChild,
+    childSessionFile: sessionFile(world, childSession.hostPid),
     paneOpen: () => blocks().includes(childSession.blockId),
     closed: () => world.read().log.some(args => args[0] === 'block' && args[1] === 'close'),
     hasBranch: () => world.branches().includes(branch),
@@ -125,8 +133,23 @@ export async function launch(t, {
   };
 }
 
+// a launch on GitHub whose pull request is merged at the branch's tip, so that a release removes everything
+// without asking.
+export async function merged(t, { commits = true, ...options } = {}) {
+  const made = await launch(t, { outcome: 'merged', ...options });
+  if (commits) commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'MERGED', head: made.head() });
+  return made;
+}
+
+// where the Claude Code process `pid` publishes its session.
+export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
+
+export const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+
 // an answer's status with why: its own reason, or else those of what it kept.
 export const why = answer => [answer.status, ...new Set(answer.reason ? [answer.reason] : answer.kept.map(entry => entry.reason))];
+export const ALL = 'remove everything, shown or not';
 export const CHOSEN = 'the human chose to keep everything';
 export const UNANSWERED = 'the question was not answered, so everything is kept';
 export const NO_PULL_REQUEST = 'no pull request: the branch stays';

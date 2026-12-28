@@ -8,7 +8,8 @@ import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
-// what Claude Code publishes while no turn runs and nothing waits on the human.
+// what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
+// session started in the background still runs, and closing its pane ends it.
 const CLAUDE_AT_REST = ['idle', 'shell'];
 // the line that Codex draws while a turn runs, such as "• Working (14s • esc to interrupt)". the prompt and a
 // wrapped status line stand below it, so it is looked for further up than a question's keys.
@@ -24,7 +25,6 @@ export async function conversationsOf(store, { host, conversation }) {
   return [...new Set([conversation, ...await successors(store.root, conversation), ...await predecessors(store.root, conversation)])];
 }
 
-// the running Claude Code processes that publish one of these conversations, wherever they are.
 async function claudeProcesses({ identity }, conversations) {
   const table = await identity.processTable();
   const found = [];
@@ -38,7 +38,6 @@ async function claudeProcesses({ identity }, conversations) {
   return found;
 }
 
-// the panes whose program shows one of these Codex conversations.
 async function codexPanes({ identity, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes();
   return (await Promise.all(conversations.map(conversation => panesShowing({ ...identity, rex }, panes, conversation)))).flat();
@@ -50,7 +49,7 @@ export async function isOpenAnywhere(context, host, conversations) {
     : (await claudeProcesses(context, conversations)).length > 0;
 }
 
-// every block of every session. the caller's own pane shows that the listing is complete.
+// the caller's own pane shows that the listing is complete.
 async function listedBlocks(context) {
   const blocks = await context.tools.rex.blockIds();
   if (!blocks.has(context.caller.pane.blockId)) throw new Refusal('the list of panes lacks this session\'s own, so nothing is proven');
@@ -96,10 +95,10 @@ export async function observePane(context, record) {
   const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
   // a status that this code does not know counts as busy.
   const isBusy = inPane.some(entry => entry.status !== undefined && !CLAUDE_AT_REST.includes(entry.status));
-  return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy };
+  const hasBackgroundCommand = inPane.some(entry => entry.status === 'shell');
+  return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy, hasBackgroundCommand };
 }
 
-// true when the child's conversation is open outside the pane of its launch.
 export async function isOpenElsewhere(context, record, seen) {
   if (!record.child) return false;
   const conversations = await conversationsOf(context.store, record.child);
@@ -107,7 +106,6 @@ export async function isOpenElsewhere(context, record, seen) {
   return (await claudeProcesses(context, conversations)).some(entry => !seen.pid || !entry.chain.includes(seen.pid));
 }
 
-// whether the program of a closed pane has left the process table, given a moment to do so.
 export async function hasEnded(context, pid) {
   for (let attempt = 0; pid && attempt < CLOSE_CHECKS; attempt++) {
     if (!(await context.identity.processTable()).has(pid)) return true;
@@ -116,7 +114,7 @@ export async function hasEnded(context, pid) {
   return !pid;
 }
 
-// whether the program that a pane was closed on still runs. another with its number started at another time.
+// another program with the number of the one that was closed on started at another time.
 export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
   if (!(await identity.processTable()).has(pid)) return false;
   const startedAt = await identity.processStartedAt(pid);

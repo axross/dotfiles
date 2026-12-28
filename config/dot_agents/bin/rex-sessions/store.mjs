@@ -228,7 +228,6 @@ export function createStore({ root, platform = process.platform, env = process.e
     await retire(`record:${record.launch_id}`, async () => {});
   }
 
-  // the launch that a request key of one of the caller's conversations was used for, or null.
   async function releasedKey({ host, conversations }, key) {
     for (const conversation of conversations) {
       const content = await readOptional(join(released, `${keyDigest({ host, conversation }, key)}.json`));
@@ -237,7 +236,6 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  // the first released launch that `matches`, given its entry and the digests of the caller's conversations.
   async function releasedEntry({ host, conversations }, matches) {
     const own = conversations.map(conversation => partyDigest({ host, conversation }));
     for (const name of await readdir(released)) {
@@ -248,11 +246,10 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  // whether `id` is a released launch of the caller's, as its starter or its session.
   const releasedLaunch = async (id, caller) => Boolean(await releasedEntry(caller,
     (entry, own) => entry.launch_id === id && entry.parties.some(party => own.includes(party))));
 
-  // the released launch that started the caller's session, or null. its parties are the parent and then the session.
+  // the parties of a released launch are the parent and then the session.
   const releasedSession = async caller => (await releasedEntry(caller, (entry, own) => own.includes(entry.parties[1])))?.launch_id ?? null;
 
   return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch, releasedSession };
