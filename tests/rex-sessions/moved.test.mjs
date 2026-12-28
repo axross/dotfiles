@@ -1,7 +1,8 @@
 // a pane that the human moved to another tab or rex session is still the launch's.
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip, LIMIT, again } from './fixtures/harness.mjs';
+import { YES, createWorld, named, newRequest, skip, LIMIT, again } from './fixtures/harness.mjs';
 import { note, read } from './fixtures/messages.mjs';
 
 const onNamedClaude = newRequest({ agent: named('claude') });
@@ -61,6 +62,22 @@ test('a moved child is listed where it is, is seen to end there and still gets m
   assert.deepEqual([continued.status, continued.session.name], ['started', 'Elsewhere']);
   world.exit(pane.block_id);
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'ended');
+});
+
+test('a parent that is moved while a question is open gets its child beside it', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const parent = world.connect(caller, {
+    answer: () => {
+      world.move(caller.blockId);
+      return YES;
+    },
+  });
+  const workspace = { type: 'new_branch', branch: 'topic', worktree_path: join(world.root, 'elsewhere') };
+  const answer = await parent.call('start_session', newRequest({ agent: named('claude'), workspace }));
+  assert.equal(answer.status, 'unconfirmed', JSON.stringify(answer));
+  assert.equal(answer.session.name, 'Elsewhere');
+  assert.equal(world.launched()[0].session_id, world.read().blocks.find(block => block.block_id === caller.blockId).session_id);
 });
 
 test('a moved parent is still open to its child', { skip }, async t => {

@@ -281,12 +281,13 @@ export function createLauncher(context) {
     });
   }
 
-  function createdPane(result, placement) {
+  // `sessionId` is the rex session that a new tab was asked for in.
+  function createdPane(result, placement, sessionId) {
     if (result.code !== 0) return null;
     try {
       const value = JSON.parse(result.stdout);
       const opened = placement === 'new_session' ? value.initial_windows[0] : value;
-      const created = { session: placement === 'new_session' ? value.session_id : caller.pane.sessionId, window: opened.window_id, block: opened.block_ids[0] };
+      const created = { session: placement === 'new_session' ? value.session_id : sessionId, window: opened.window_id, block: opened.block_ids[0] };
       return Object.values(created).every(id => typeof id === 'string' && id) ? created : null;
     } catch { return null; }
   }
@@ -301,7 +302,10 @@ export function createLauncher(context) {
       });
       return null;
     }
-    await rex.blockIds(); // rex answers, so a creation that fails from here on is uncertain.
+    // where the caller is now: a human can have moved its pane while a question was open. rex answers, too, so a
+    // creation that fails from here on is uncertain.
+    const own = (await rex.terminalPanes()).find(pane => pane.blockId === caller.pane.blockId);
+    if (!own) throw new Refusal('the pane of this session is no longer listed, so no pane is opened');
     // asked again inside the record's lock: no pane is asked for once the call was cancelled.
     const creating = await store.update(id, current => {
       if (signal?.aborted) return false;
@@ -310,16 +314,16 @@ export function createLauncher(context) {
     });
     if (creating.stage !== 'creating') return cancelled(creating);
     const options = {
-      session: caller.pane.sessionId,
+      session: own.sessionId,
       directory: record.place.path,
       label,
       env: platform === 'win32' ? [...LAUNCH_ENV, 'PATH'] : LAUNCH_ENV,
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
-    const created = createdPane(result, placement);
+    const created = createdPane(result, placement, own.sessionId);
     if (!created) return paneUnknown(record);
-    const pane = { ...created, session_name: placement === 'new_session' ? label : caller.pane.sessionLabel, name: label, child_pid: null };
+    const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
     if (placement === 'new_session') pane.created_session = created.session;
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });

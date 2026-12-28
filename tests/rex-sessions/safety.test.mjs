@@ -1,7 +1,7 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
@@ -10,7 +10,7 @@ import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/lau
 import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { ensureWorktree, isUnchanged, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 // a program that leaves a mark when anything runs it.
 async function trap(world, file) {
@@ -335,6 +335,18 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     mkdirSync(folder);
     writeFileSync(join(folder, '.git'), 'gitdir: elsewhere\n', { mode: 0o000 });
     await assert.rejects(projectFolders(folder, world.home), { code: 'EACCES' });
+  });
+
+  test('a brief that cannot be read is not taken for another\'s, and stops the call', { skip: skip || process.getuid?.() === 0 }, async t => {
+    const world = await createWorld(t);
+    const brief = join(world.home, 'brief.md');
+    writeFileSync(brief, 'of nobody\n', { mode: 0o000 });
+    const place = { type: 'directory', path: join(world.home, 'gone'), brief, made: { brief: true } };
+    await assert.rejects(removePlace(null, place, 'launch-0'), { code: 'EACCES' });
+    await assert.rejects(writeBrief(place, 'launch-0', async () => {}), { code: 'EACCES' });
+    // one that is gone meanwhile is no brief of this launch, and nothing is left to remove.
+    rmSync(brief);
+    await removePlace(null, place, 'launch-0');
   });
 
   test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {

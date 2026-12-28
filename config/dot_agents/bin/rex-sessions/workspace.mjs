@@ -406,7 +406,10 @@ export async function removePlace(git, place, launchId, platform = process.platf
 
 async function isOurBrief(file, launchId) {
   try { return (await readFile(file, 'utf8')).includes(`\nLaunch: ${launchId}\n`); }
-  catch { return false; }
+  catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
 }
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.

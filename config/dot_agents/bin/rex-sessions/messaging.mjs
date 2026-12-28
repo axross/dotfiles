@@ -96,7 +96,9 @@ export async function prove(context, { to }) {
 // when no pane, or more than one, can be proven to run it.
 async function placeOf(context, conversation, host) {
   const records = await context.store.list();
-  const others = await otherSessions(context, records, new Set([context.caller.pane.blockId]));
+  // listed now, not as the call found them: panes move and open while a question is up.
+  const caller = { ...context.caller, panes: await context.tools.rex.terminalPanes() };
+  const others = await otherSessions({ ...context, caller }, records, new Set([caller.pane.blockId]));
   const panes = others.filter(other => other.host === host && other.conversation === conversation);
   return panes.length === 1 ? panes[0] : null;
 }

@@ -100,6 +100,8 @@ if (command === 'block ls') {
 }
 if (command === 'block call') {
   const entry = found(option('-b'));
+  // as rex does, a pane is found only in the session that holds it.
+  if (entry.session_id !== session) end(3);
   // the whole pane, or the one read that is named.
   if (entry.unreadable === true || entry.unreadable === args.at(-1)) end(1);
   end(0, args.at(-1) === 'process'
