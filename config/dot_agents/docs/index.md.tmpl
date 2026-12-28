@@ -22,22 +22,17 @@ Choose a model for a task, in any session:
 ## Rex sessions
 
 {{ if eq .chezmoi.os "windows" -}}
-Start with the [PowerShell 7 setup for `Test-Exit`](./rex-naming.md#rex-naming).
+For ordinary naming, start with the [PowerShell 7 setup for `Test-Exit`](./rex-naming.md#rex-naming).
 
 {{ end -}}
-Choose ordinary naming or the launch and recovery steps of a child or independent session:
+Name an ordinary shell, or start and release child and independent sessions:
 
 - [Name an ordinary session, tab or pane](./rex-naming.md#name-sessions-tabs-and-panes).
-- [Check parent and child identity](./rex.md#am-i-a-parent-or-a-child).
-- [Choose a started session's model at launch](./child-session-models.md).
-- [Select a provider, including High's low-balance exception](./child-session-models.md#select-a-provider).
-- [Recover an interrupted quota check](./child-session-models.md#recover-an-interrupted-quota-check).
-- [Choose launch arguments](./rex.md#launch-arguments).
-- [Start a child or independent session](./rex.md#start-the-child).
-- [Recover a child's location](./rex.md#record-and-recover-the-child-location) or [handle launch failure](./rex.md#launch-failure).
-- [Report to the parent](./rex.md#report-to-the-parent) by `SendMessage` or the Rex route.
-- [Receive reports](./rex.md#receiving-reports) and [release resources](./rex.md#clean-up) using the decision table.
-- [Release your own resources](./rex.md#release-your-own-resources), [make a child independent](./rex.md#make-a-child-independent) or [handle a child's own children](./rex.md#children-of-a-child).
+- [Start a session](./rex.md#start-a-session) and [read its answer](./rex.md#what-each-start-answer-asks).
+- [Accept an assignment](./rex.md#when-you-were-started), [send and read messages](./rex.md#messages) and [look after children](./rex.md#children).
+- [End a child's task](./rex.md#end-a-childs-task) or [make a child independent](./rex.md#make-a-child-independent).
+- [Release a child or yourself](./rex.md#clean-up).
+- [Resolve a quota matter](./child-session-models.md), such as an [interrupted quota check](./child-session-models.md#recover-an-interrupted-quota-check).
 
 ## Tool installation
 

@@ -8,10 +8,11 @@ description: "Name ordinary Rex sessions, tabs and panes with platform prerequis
 
 Use this guide before creating any Rex session, tab or pane, including ordinary
 shells. The machine agreement at `~/.agents/AGENTS.md`, section "Sessions and
-Subagents", owns the naming obligation. For a launch of a child or independent session, also read
-[Rex child sessions](./rex.md) before acting. Ordinary naming can skip that
-launch, reporting and cleanup procedure. For other Rex tasks, consult
-`~/.agents/skills/rex/SKILL.md` when installed, or use `rex skill show`.
+Subagents", owns the naming obligation. The `rex-sessions` tools name what they
+create for a started session, which renames nothing;
+[Rex child sessions](./rex.md) covers those sessions. For other Rex tasks,
+consult `~/.agents/skills/rex/SKILL.md` when installed, or use
+`rex skill show`.
 
 {{ if eq .chezmoi.os "windows" -}}
 Its commands are PowerShell 7 commands, for this machine. They are the expected form until they have run natively; the macOS version record follows these prerequisites. Claude Code runs them through its PowerShell tool. Native commands do not stop a PowerShell script when they fail, so each block calls `Test-Exit` after one. A host's shell tool may not keep functions between calls, so define it in the same invocation (one tool call) as each block that uses it, ahead of the block:
