@@ -1,7 +1,7 @@
 // who is calling, from what the host publishes and never from a tool argument.
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { CONVERSATION_ID, HOSTS } from './contract.mjs';
+import { CONVERSATION_ID, HOSTS, SANDBOX_META } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
 import { isAbsolutePath, pathFor, processName, shimAncestors, shimmedProgram } from './platform.mjs';
 
@@ -65,7 +65,7 @@ export function codexConversation(meta, { platform = process.platform } = {}) {
   if ((meta.sessionId && meta.sessionId !== thread) || turn.thread_source === 'subagent' || turn.parent_thread_id || turn.subagent_kind) {
     throw new Refusal('a subagent cannot use these tools');
   }
-  const state = meta['codex/sandbox-state-meta'] ?? null;
+  const state = meta[SANDBOX_META] ?? null;
   let cwd = state?.sandboxCwd ?? null;
   if (typeof cwd === 'string' && cwd.startsWith('file:')) {
     try { cwd = fileURLToPath(cwd); } catch { cwd = null; }
@@ -190,7 +190,6 @@ async function codexPane(caller, panes, dependencies) {
   return pane;
 }
 
-// the one rex pane of the caller, proven. returns it with every terminal pane that was listed.
 export async function provePane(caller, dependencies) {
   const panes = await dependencies.rex.terminalPanes();
   const pane = caller.host === 'codex'

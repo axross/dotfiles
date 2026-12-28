@@ -1,7 +1,7 @@
 // a cancelled call, and one whose input closed, starts nothing further and sends no notice.
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
-import { rename, rm } from 'node:fs/promises';
+import { rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test, { describe } from 'node:test';
@@ -18,8 +18,7 @@ async function gate(world, name, word, folder = world.stubs) {
   const reached = join(world.root, `${name}-reached`);
   const go = join(world.root, `${name}-go`);
   let real = world.realGit;
-  if (name === 'git') await rm(stub);
-  else await rename(stub, real = `${stub}.stand-in`);
+  if (name !== 'git') await rename(stub, real = `${stub}.stand-in`);
   await world.script(stub, `case " $* " in *" ${word} "*) : > '${reached}'; while [ ! -e '${go}' ]; do /bin/sleep 0.01; done ;; esac\nexec '${real}' "$@"`);
   return { reached: () => world.until(() => existsSync(reached), `${name} ${word}`), open: () => writeFileSync(go, '') };
 }

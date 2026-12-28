@@ -1,5 +1,5 @@
 {
-  "comment": "The shape that Codex 0.180.0 sent with a tool call in a workspace-write session, with paths replaced.",
+  "comment": "the shape that Codex 0.180.0 sent with a tool call in a workspace-write session, with paths replaced.",
   "permissionProfile": {
     "type": "managed",
     "file_system": {

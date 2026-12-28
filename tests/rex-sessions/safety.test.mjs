@@ -1,16 +1,16 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { rename, rm, symlink } from 'node:fs/promises';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { rename, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude, continuing, again } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { ensureWorktree, isUnchanged, projectFolders, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 // a program that leaves a mark when anything runs it.
 async function trap(world, file) {
@@ -29,6 +29,18 @@ async function toolCheckout(world, name) {
   return { prefix, path: [join(prefix, 'bin'), world.env.PATH].join(delimiter) };
 }
 
+// commits what is staged and gives it to the origin, which a start fetches from.
+function publish(world, message) {
+  world.git(world.repo, 'commit', '--quiet', '-m', message);
+  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+}
+
+function filterEveryFile(world, filter) {
+  writeFileSync(join(world.repo, '.gitattributes'), `* filter=${filter}\n`);
+  world.git(world.repo, 'add', '.gitattributes');
+  publish(world, 'attributes');
+}
+
 // gives the repository, and its origin, a submodule at `part`.
 function addSubmodule(world) {
   const library = join(world.root, 'library');
@@ -37,8 +49,7 @@ function addSubmodule(world) {
   world.git(library, 'add', 'a');
   world.git(library, 'commit', '--quiet', '-m', 'a');
   world.git(world.repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'part');
-  world.git(world.repo, 'commit', '--quiet', '-m', 'part');
-  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+  publish(world, 'part');
 }
 
 const initialize = (world, tree) => world.git(tree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--quiet', '--init');
@@ -66,10 +77,7 @@ const deep = (base, count) => join(base, ...Array.from({ length: count }, (_, in
 describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
   test('planted hooks, git configuration programs and filters do not run', { skip }, async t => {
     const world = await createWorld(t);
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=planted\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'planted');
 
     let mark;
     for (const hook of ['post-checkout', 'reference-transaction', 'post-index-change', 'pre-auto-gc']) {
@@ -111,10 +119,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     }
     assert.deepEqual(await world.records(), []);
 
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'needed');
     world.git(world.repo, 'config', 'filter.needed.smudge', program);
     world.git(world.repo, 'config', 'filter.needed.required', 'true');
     const answer = await parent.call('start_session', onClaude());
@@ -128,10 +133,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   test('a filter that is required by a setting without a value refuses the repository', { skip }, async t => {
     const world = await createWorld(t);
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'needed');
     // git reads a name without `=` as true.
     writeFileSync(join(world.repo, '.git', 'config'), `${readFileSync(join(world.repo, '.git', 'config'), 'utf8')}[filter "needed"]\n\trequired\n`);
     assert.equal(world.git(world.repo, 'config', '--type=bool', 'filter.needed.required'), 'true');
@@ -200,7 +202,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(other, '.claude')));
 
     const allowed = world.connect(caller, { answer: () => YES });
-    assert.equal((await allowed.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } })).status, 'unconfirmed');
+    assert.equal((await allowed.call('start_session', continuing(waiting.launch_id))).status, 'unconfirmed');
     assert.equal((await allowed.call('start_session', onClaude({ request_key: 'key-2', workspace: workspace('b') }))).status, 'unconfirmed');
     assert.equal(allowed.questions.length, 1);
   });
@@ -239,7 +241,6 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(pane.command.slice(5, -1), ['--plugin-dir', '/x']);
   });
 
-  // the helper that decides whether a directory is a started session's worktree, taken from the deployed guide.
   test('the mise rule recognises a worktree made here as a started session\'s', { skip }, async t => {
     const world = await createWorld(t);
     const parent = world.connect(world.addSession(), { answer: () => YES });
@@ -337,6 +338,18 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     await assert.rejects(projectFolders(folder, world.home), { code: 'EACCES' });
   });
 
+  test('a brief that cannot be read is not taken for another\'s, and stops the call', { skip: skip || process.getuid?.() === 0 }, async t => {
+    const world = await createWorld(t);
+    const brief = join(world.home, 'brief.md');
+    writeFileSync(brief, 'of nobody\n', { mode: 0o000 });
+    const place = { type: 'directory', path: join(world.home, 'gone'), brief, made: { brief: true } };
+    await assert.rejects(removePlace(null, place, 'launch-0'), { code: 'EACCES' });
+    await assert.rejects(writeBrief(place, 'launch-0', async () => {}), { code: 'EACCES' });
+    // one that is gone meanwhile is no brief of this launch, and nothing is left to remove.
+    rmSync(brief);
+    await removePlace(null, place, 'launch-0');
+  });
+
   test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {
     const world = await createWorld(t);
     const parent = world.connect(world.addSession());
@@ -365,7 +378,6 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     mkdirSync(allowed);
     mkdirSync(elsewhere);
     // while the branch is fetched, the allowed folder becomes a link to another one.
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'),
       `case " $* " in *" fetch "*) rmdir '${allowed}' && ln -s '${elsewhere}' '${allowed}' ;; esac\nexec '${world.realGit}' "$@"`);
     const parent = world.connect(world.addSession(), { answer: () => YES });
@@ -385,13 +397,12 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
     world.git(world.repo, 'branch', '--no-track', 'fix/one', 'origin/main');
     reply = YES;
-    const branchThere = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
+    const branchThere = await parent.call('start_session', again);
     assert.equal(branchThere.status, 'failed', JSON.stringify(branchThere));
     assert.match(branchThere.reason, /the branch fix\/one exists and this launch has no record of making it; everything is kept/);
 
     // a folder that appears after it was chosen and before it is made.
     const folder = join(world.root, 'two');
-    await rm(join(world.stubs, 'git'));
     await world.script(join(world.stubs, 'git'), `case " $* " in *" fetch "*) mkdir -p '${folder}' ;; esac\nexec '${world.realGit}' "$@"`);
     const later = { type: 'new_branch', branch: 'fix/two', worktree_path: folder };
     const folderThere = await parent.call('start_session', newRequest({ request_key: 'key-2', workspace: later }));
@@ -493,6 +504,32 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(world.branches(), ['fix/kept', 'main']);
     await removePlace(git, { ...place, made: { folder: true, branch: true, brief: true, root: true } }, 'launch-0');
     assert.ok(!existsSync(root));
+    assert.deepEqual(world.branches(), ['main']);
+  });
+
+  test('a clean-up runs no program that only the worktree\'s own configuration names', { skip }, async t => {
+    const world = await createWorld(t);
+    filterEveryFile(world, 'own');
+    world.git(world.repo, 'config', 'extensions.worktreeConfig', 'true');
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'tree');
+    const place = {
+      type: 'worktree', main: world.repo, path, real: path, branch: 'fix/own', new_branch: true,
+      base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {},
+    };
+    await ensureWorktree(git, place, 'launch-0', async what => { place.made[what] = true; });
+    const program = join(world.root, 'program');
+    const mark = await trap(world, program);
+    world.git(path, 'config', '--worktree', 'core.sshCommand', program);
+    await assert.rejects(removePlace(git, place, 'launch-0'), /would run a program/);
+    assert.ok(existsSync(path));
+    world.git(path, 'config', '--worktree', '--unset', 'core.sshCommand');
+    world.git(path, 'config', '--worktree', 'filter.own.clean', program);
+    // git has to read a file whose date changed through the filter to say whether it changed.
+    utimesSync(join(path, 'README.md'), 0, 0);
+    await removePlace(git, place, 'launch-0');
+    assert.equal(ran(mark), '');
+    assert.ok(!existsSync(path));
     assert.deepEqual(world.branches(), ['main']);
   });
 

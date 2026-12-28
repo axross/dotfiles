@@ -12,6 +12,7 @@ import { lockWorld } from './world-lock.mjs';
 import { processTableOf } from './world-table.mjs';
 import { readLines } from '../../../config/dot_agents/bin/rex-sessions/protocol.mjs';
 import { endProgram } from './world-exit.mjs';
+import { sleep } from '../../../config/dot_agents/bin/rex-sessions/store.mjs';
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(fixtures, '..', '..', '..');
@@ -112,6 +113,7 @@ export const LIMIT = "  You've hit your weekly limit - resets Friday";
 // a start of high complexity, which the quota gives to Claude Code.
 export const onClaude = overrides => newRequest({ agent: { mode: 'auto', complexity: 'high' }, ...overrides });
 export const again = { request: { action: 'continue', request_key: 'key-1' } };
+export const continuing = launchId => ({ request: { action: 'continue', launch_id: launchId } });
 export const runs = world => world.read().log.filter(args => args[0] === 'run').length;
 export const logged = (word, verb) => world => world.read().log.some(args => args[0] === word && (!verb || args[1] === verb));
 export const worktreeOf = world => join(world.repo, '.claude', 'worktrees', 'fix-retries');
@@ -125,7 +127,7 @@ export async function failAfter(world, change) {
   if (waiting.status !== 'needs_human') throw new Error(`the launch did not wait: ${JSON.stringify(waiting)}`);
   await change(waiting.worktree);
   world.update(state => { state.mise = 'trusted'; });
-  return parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
+  return parent.call('start_session', continuing(waiting.launch_id));
 }
 
 // what `action` writes to standard error.
@@ -347,7 +349,6 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   const launched = () => read().blocks.filter(block => block.command);
 
-  // the text files, as the servers keep them.
   const messages = () => {
     const folder = join(stateRoot, 'messages');
     if (!existsSync(folder)) return [];
@@ -420,14 +421,13 @@ export async function createWorld(t, { quota = {} } = {}) {
     for (let attempt = 0; attempt < 2000; attempt++) {
       const value = condition();
       if (value) return value;
-      await new Promise(resolve => setTimeout(resolve, 5));
+      await sleep(5);
     }
     throw new Error(`timed out waiting for ${what}`);
   }
 
   const launchIdOf = pane => pane.command.at(-1).match(/launch-[0-9a-f]{16}/)[0];
 
-  // starts, lets the opened session accept, and returns both answers.
   async function startAndAccept(parent, request) {
     const before = new Set(launched().map(block => block.block_id));
     const pending = parent.call('start_session', request);

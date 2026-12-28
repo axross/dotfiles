@@ -94,7 +94,7 @@ export function createRex({ executable, env, cwd }) {
   const closeBlock = (session, window, block) => text(['block', 'close', '-s', session, '-w', window, block]);
 
   return {
-    sessions, blocks, windows, processOf, titleOf, blockIds, locate, endEmptySession, terminalPanes, capture,
+    windows, processOf, titleOf, blockIds, locate, endEmptySession, terminalPanes, capture,
     openTab, openSession, renameWindow, renameBlock, closeBlock,
   };
 }

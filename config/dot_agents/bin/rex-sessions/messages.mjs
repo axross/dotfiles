@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
 import { reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
-import { atomicWrite, digest, namesIn } from './store.mjs';
+import { MESSAGES, atomicWrite, digest, namesIn } from './store.mjs';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TEXT_TTL_MS = 7 * DAY_MS;
@@ -31,10 +31,9 @@ const isOlderThan = async (file, ageMs) => {
 };
 
 export function createMessages({ store }) {
-  const folder = join(store.root, 'messages');
+  const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
-  // the message as its file holds it, or null for none and for a file that cannot be read.
   async function stored(id) {
     if (!MESSAGE_ID.test(id)) return null;
     try {
@@ -71,13 +70,11 @@ export function createMessages({ store }) {
     return true;
   });
 
-  // the notices sent between two sessions within the last hour.
   const recentSends = async pair => (await list())
     .filter(message => pairOf(message.from, message.to) === pair)
     .flatMap(message => message.sends)
     .filter(sentAt => Date.now() - sentAt < HOUR_MS).length;
 
-  // removes what passed its age: texts, then what is left of them, and the mod's leftovers.
   async function sweep() {
     for (const name of await namesIn(folder)) {
       const id = name.replace(/\.json$/, '');

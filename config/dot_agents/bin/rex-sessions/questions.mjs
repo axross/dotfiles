@@ -15,9 +15,8 @@ const CODEX_HINT = '(if you do not see "end of the question" below, make the pan
 const CODEX_END = '(end of the question; if you do not see this line, make the pane taller)';
 const CLAUDE_END = '(end of the question)';
 
-// what a human does not see, or what reorders what is seen: every code point that is ignored by default, such
-// as a tag, a filler or a variation selector, and the separators that are not line breaks here. the two
-// joiners and the emoji selector are needed by emoji and by some scripts, so they are judged by their place.
+// what a human does not see, or what reorders what is seen, such as a tag, a filler or a variation selector.
+// emoji and some scripts need the two joiners and the emoji selector, so those are judged by their place.
 const IGNORABLE = /(?![\u200c\u200d\ufe0f])[\p{Default_Ignorable_Code_Point}\u2028\u2029\ufff9-\ufffb]/u;
 // the scripts in which a joiner changes how the letters beside it are drawn.
 const JOINING_SCRIPTS = [

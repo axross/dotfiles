@@ -5,6 +5,7 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 import { CHECKOUT_MS, FETCH_MS, worktrees } from './git.mjs';
 import { isAbsolutePath, isSamePath, isWithin, pathFor, realPath } from './platform.mjs';
+import { readOptional } from './store.mjs';
 
 const BRANCH = /^(?![-/.])(?!.*(\.\.|\/\/|\/\.|\.lock(\/|$)|\/$|\.$))[A-Za-z0-9._/+-]{1,200}$/;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -57,10 +58,9 @@ async function checkoutsBehind(gitDirectory, platform) {
   return found;
 }
 
-// the folders of the project that `directory` lies in, and the directory itself: the first repository upwards,
-// the main checkout of a linked worktree, and the superproject of a submodule. a checkout further up counts only
-// inside the home directory: elsewhere, such as /opt/homebrew, it is a tool's own, whose programs must stay
-// usable. a folder that holds the home directory is left out, or nothing in the home could run.
+// `directory` and the checkouts of its project. a checkout further up counts only inside the home directory:
+// elsewhere, such as /opt/homebrew, it is a tool's own, whose programs must stay usable. a folder that holds the
+// home directory is left out, or nothing in the home could run.
 export async function projectFolders(directory, home, platform = process.platform) {
   if (!isAbsolutePath(directory, platform)) return [];
   const path = pathFor(platform);
@@ -223,7 +223,6 @@ export async function planWorktree(spec, { repository, host, codexHome, stateRoo
   };
 }
 
-// fetches, then fixes the commit the worktree starts from. nothing is created yet.
 export async function resolveStart(repository, place, base) {
   if ((await repository.attempt(['remote', 'get-url', 'origin'])).code !== 0) throw new Refusal('the repository has no origin remote to start from');
   await repository.git(['fetch', '--quiet', '--no-recurse-submodules', 'origin'], { timeout: FETCH_MS });
@@ -280,9 +279,8 @@ const isEmptyFolder = async file => {
   catch { return false; }
 };
 
-// whether a worktree differs from its commit, `untracked` being what `status` counts besides tracked files. git
-// drops the fixed settings in a submodule and runs what the submodule's own configuration names, so `status` does
-// not look into one. the launch initializes none, so any sign of one is a change, as is a staged one.
+// git drops the fixed settings in a submodule and runs what the submodule's own configuration names, so `status`
+// does not look into one. the launch initializes none, so any sign of one is a change, as is a staged one.
 async function isChanged(checkout, folder, untracked, platform) {
   const path = pathFor(platform);
   if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
@@ -337,7 +335,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   let tree = await registration(repository, place, platform);
   // a worktree whose folder is gone is only a leftover entry.
   if (tree && !await exists(place.path)) {
-    await repository.git(['worktree', 'remove', '--', place.path]);
+    await removeRegisteredWorktree(git, repository, place.path);
     tree = null;
   }
   if (!tree) {
@@ -368,6 +366,13 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   await checkOut(await git.open(place.path), place, launchId, platform);
 }
 
+// `git worktree remove` runs `status` inside the worktree, which also reads what only that worktree configures, so
+// that one is opened too. a folder that is gone configures nothing.
+export async function removeRegisteredWorktree(git, repository, folder, flags = []) {
+  const alsoOff = await exists(folder) ? (await git.open(folder)).overrides : [];
+  await repository.git(['worktree', 'remove', ...flags, '--', folder], { alsoOff });
+}
+
 // true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
 // `git worktree remove` would delete it without a word.
 export async function isUnchanged(git, place, platform = process.platform) {
@@ -393,7 +398,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
       if (await registration(repository, place, platform)) {
         // a worktree that was never checked out reads as all files deleted, so only that one is forced.
         const isForced = await exists(place.path) && await isUnpopulated(git, place.path, platform);
-        await repository.git(['worktree', 'remove', ...isForced ? ['--force'] : [], '--', place.path]);
+        await removeRegisteredWorktree(git, repository, place.path, isForced ? ['--force'] : []);
       } else if (await exists(place.path)) await rmdir(place.path);
     }
     // deletes the branch only while it is still where the launch created it.
@@ -405,10 +410,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   if (made.root) await rmdir(place.root).catch(() => {});
 }
 
-export async function isOurBrief(file, launchId) {
-  try { return (await readFile(file, 'utf8')).includes(`\nLaunch: ${launchId}\n`); }
-  catch { return false; }
-}
+export const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.
 export async function writeBrief(place, launchId, keep) {
@@ -420,7 +422,6 @@ export async function writeBrief(place, launchId, keep) {
   await keep('brief');
 }
 
-// what an answer says of a launch's place.
 export const placeFields = place => ({
   worktree: place?.type === 'worktree' ? place.path : undefined,
   branch: place?.branch,

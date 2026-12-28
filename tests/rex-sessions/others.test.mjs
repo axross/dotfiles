@@ -130,6 +130,29 @@ test('a recipient that closes while the question is open is asked about anew', {
   }
 });
 
+test('what the human moves or opens while the question is open is seen before the message goes', { skip }, async t => {
+  for (const [change, status] of [['another pane is moved', 'pending'], ['a second pane runs the conversation', 'not_delivered']]) {
+    await t.test(change, async tt => {
+      const world = await createWorld(tt);
+      let bystander;
+      const client = world.connect(world.addSession(), {
+        answer: () => {
+          if (status === 'pending') world.move(bystander.blockId);
+          else stranger(world, { label: 'Again' });
+          return YES;
+        },
+      });
+      stranger(world);
+      world.takeNotices(OTHER);
+      const [{ to }] = (await client.call('list_sessions', { include_others: true })).others;
+      bystander = stranger(world, { conversation: NEXT, label: 'Bystander' });
+      const sent = await client.call('send_message', note(to));
+      assert.equal(sent.status, status, JSON.stringify(sent));
+      assert.equal(client.questions.length, 1);
+    });
+  }
+});
+
 test('a conversation that two panes run is not messaged, since either could take the notice', { skip }, async t => {
   const world = await createWorld(t);
   const client = world.connect(world.addSession(), { answer: () => YES });

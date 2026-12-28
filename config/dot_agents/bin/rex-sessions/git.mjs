@@ -67,7 +67,6 @@ export function createGit({ executable, env, emptyHooks }) {
     return entries.filter(entry => entry.scope !== 'command');
   }
 
-  // reads the repository's configuration, refuses what would run one of its programs and switches the rest off.
   async function open(directory) {
     const entries = await configuration(directory);
     for (const { scope, key, value } of entries) {
@@ -92,7 +91,8 @@ export function createGit({ executable, env, emptyHooks }) {
       if (hook) overrides.push([`hook.${hook[1]}.enabled`, 'false']);
     }
 
-    const attempt = (args, options) => raw(directory, args, overrides, options);
+    // `alsoOff` is the `overrides` of another checkout that the command acts in.
+    const attempt = (args, { alsoOff = [], ...options } = {}) => raw(directory, args, [...overrides, ...alsoOff], options);
     async function git(args, options) {
       const result = await attempt(args, options);
       if (result.code !== 0) {
@@ -101,7 +101,7 @@ export function createGit({ executable, env, emptyHooks }) {
       }
       return result.stdout;
     }
-    return { directory, git, attempt, required };
+    return { directory, git, attempt, required, overrides };
   }
 
   return { open };

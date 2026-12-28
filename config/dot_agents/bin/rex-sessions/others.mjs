@@ -72,7 +72,6 @@ async function claudeConversationOf(pid, context) {
 const knownCodex = records => [...new Set(records.flatMap(record => [record.parent, record.child])
   .filter(entry => entry?.host === 'codex').map(entry => entry.conversation))];
 
-// every terminal pane outside `exclude` that runs an agent.
 export async function otherSessions(context, records, exclude) {
   const { rex } = context.tools;
   const known = knownCodex(records);

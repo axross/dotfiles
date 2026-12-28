@@ -1,6 +1,7 @@
 // stands in for `codex app-server` and `codex queue`.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { sleepSync } from './sleep-sync.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 const [file, command, ...args] = process.argv.slice(2);
@@ -14,7 +15,7 @@ if (command === 'queue') {
   renameSync(`${file}.queue`, file);
   unlock();
   const mode = world.behaviour.queue;
-  if (mode === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);
+  if (mode === 'hang') sleepSync(60_000);
   // 'refuse' is the unknown id, 'crash' an end that says nothing about the queue.
   process.exit(mode === 'refuse' ? 1 : mode === 'crash' ? 101 : 0);
 }

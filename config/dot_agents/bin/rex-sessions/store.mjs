@@ -6,6 +6,8 @@ import { INBOX, LAUNCH_ID, MOVES, PRESENCE } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
 import { isAlive, processStartedAt } from './platform.mjs';
 
+// the folder of the state directory that holds the message texts.
+export const MESSAGES = 'messages';
 const RECORD_BYTES = 1024 * 1024;
 const LOCK_WAIT_MS = 15_000;
 const LOCK_RETRY_MS = 25;
@@ -15,7 +17,6 @@ export const digest = (...parts) => createHash('sha256').update(JSON.stringify(p
 export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// the names in a folder, or none for a folder that cannot be listed.
 export const namesIn = async folder => {
   try { return await readdir(folder); }
   catch (error) {
@@ -54,7 +55,7 @@ export function createStore({ root, platform = process.platform, env = process.e
   // what is left of a released launch: its id and digests of who it was for, so that its request key is not
   // taken for a new one.
   const released = join(root, 'released');
-  const messaging = ['messages', PRESENCE, INBOX, MOVES].map(name => join(root, name));
+  const messaging = [MESSAGES, PRESENCE, INBOX, MOVES].map(name => join(root, name));
   let ownStartedAt;
 
   async function init() {
@@ -128,7 +129,6 @@ export function createStore({ root, platform = process.platform, env = process.e
   const folderOf = name => join(locks, digest(name).slice(0, 32));
   const numbersIn = async folder => (await readdir(folder)).filter(entry => /^\d+$/.test(entry)).map(Number);
 
-  // the highest number of a lock's folder, and whether a running process holds it.
   async function holderOf(folder) {
     for (;;) {
       const highest = Math.max(0, ...await numbersIn(folder));
@@ -188,7 +188,6 @@ export function createStore({ root, platform = process.platform, env = process.e
     await rm(folderOf(name), { recursive: true, force: true, maxRetries: 3 });
   }
 
-  // whether a running process holds the lock. it takes nothing.
   async function isLocked(name) {
     try { return (await holderOf(folderOf(name))).isTaken; }
     catch (error) {

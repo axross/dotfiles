@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import test from 'node:test';
 import { YES, createWorld, named, newRequest, skip, again, logged, onClaude, runs, worktreeOf } from './fixtures/harness.mjs';
+import { sleep } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 
 test('a repeated key starts nothing new, other content is refused and keys belong to one conversation', { skip }, async t => {
   const world = await createWorld(t);
@@ -96,7 +97,7 @@ test('a call that ran out of time begins nothing that takes long, and each conti
 test('the time that the human takes to answer is not taken from the call', { skip }, async t => {
   const world = await createWorld(t);
   const answer = async () => {
-    await new Promise(resolve => setTimeout(resolve, 5000));
+    await sleep(5000);
     return YES;
   };
   const result = await world.connect(world.addSession(), { callMs: 4000, questionTimeoutMs: 20_000, answer })

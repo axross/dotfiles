@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -217,7 +217,6 @@ test('only the pane that the launch opened can accept, once, and the same conver
   // the same pane after its conversation changed cannot take the assignment over.
   world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).conversation = '33333333-3333-4333-8333-333333333333'; });
   const cleared = world.sessionIn(pane.block_id);
-  const { writeFileSync } = await import('node:fs');
   writeFileSync(join(world.home, '.claude', 'sessions', `${cleared.hostPid}.json`), JSON.stringify({ sessionId: cleared.conversation, cwd: cleared.cwd }));
   world.mark(cleared.conversation);
   assert.match((await world.connect(cleared).call('accept_assignment', { launch_id: launchId })).reason, /another conversation/);

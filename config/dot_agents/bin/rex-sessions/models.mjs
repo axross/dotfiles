@@ -1,5 +1,7 @@
 // host, model and effort of a start: the tier table and agent-quota decide, or the human named them.
-import { describe, evaluateSelection } from '../agent-quota.mjs';
+import {
+  NEW_CLAUDE_SESSION_STEP, PROBE_BLOCKED, SPEND_CONTROL_UNREADABLE, describe, evaluateSelection,
+} from '../agent-quota.mjs';
 import { Refusal } from './errors.mjs';
 
 const EFFORTS = {
@@ -50,10 +52,11 @@ export async function chooseModel({ agent, exclude }, options) {
 }
 
 export function quotaRecovery(lines) {
-  if (lines.some(line => /busy or local|local spend-control state/.test(line))) {
+  const says = (...fragments) => lines.some(line => fragments.some(fragment => line.includes(fragment)));
+  if (says(PROBE_BLOCKED, SPEND_CONTROL_UNREADABLE)) {
     return 'An interrupted agent-quota check may have left a lock. Follow "Recover an interrupted quota check" in ~/.agents/docs/child-session-models.md.';
   }
-  if (lines.some(line => /interactive Claude Code session/.test(line))) {
+  if (says(NEW_CLAUDE_SESSION_STEP)) {
     return 'Start a new interactive Claude Code session with the intended login and get one response, then continue this launch.';
   }
   return undefined;
