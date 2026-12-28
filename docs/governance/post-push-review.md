@@ -65,8 +65,10 @@ still use the recorded cutover; unresolved cutover history stops selection.
 
 The Claude Code review subagent is an explicitly selected alternative for a
 Claude Code run, not the default and not an automatic fallback. It is selected
-only by the maintainer, for a named run, and the selection is recorded as
-below. Preserve that choice at handoff, including a takeover by another host.
+only by the maintainer, for a named run. Declare
+`Review route: claude-code / claude-code-review-subagent` and record that pair
+with the selection decision in run state. Preserve that choice at handoff,
+including a takeover by another host.
 
 Before **every** request, the requester MUST reconcile the creation record,
 current declaration, complete request/result history and any recorded maintainer

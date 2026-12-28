@@ -84,14 +84,27 @@ not establish workflow completion or delivery of all inline findings.
 This is the [guide's polling exception](../../../config/dot_agents/docs/github-waits.md#waiting-on-github)
 for a wait with no matching listener event. After posting the trigger comment:
 
-1. Find the selected workflow's run, matching the request, PR and request time.
-   For Claude use the command below; for Codex replace the workflow filename
-   with `codex-review.yaml`. Never correlate solely by the run's head SHA:
+1. Find the selected workflow's run. For Claude, preserve the request-time
+   correlation:
 
    ```sh
    gh run list --workflow claude-review.yaml --event issue_comment --limit 5 \
      --json databaseId,createdAt,status,url
    ```
+
+   For Codex, request the displayed run title:
+
+   ```sh
+   gh run list --workflow codex-review.yaml --event issue_comment --limit 100 \
+     --json databaseId,displayTitle,createdAt,status,url
+   ```
+
+   Require `displayTitle` to equal `Codex CI PR <PR> request <comment ID>` for
+   the saved PR and request comment ID. Search older pages back to the request
+   time if necessary; the newest bounded list cannot establish absence. If the
+   matching run has not appeared, continue permitted discovery under the same
+   watching consent and Waiting Bound until it matches or that bound stops the
+   wait. Never select the newest unrelated run or correlate solely by head SHA.
 
 2. Wait for that run with `gh run watch <databaseId> --exit-status`, run in the
    background (on Claude Code, the Bash tool's `run_in_background`). `gh run

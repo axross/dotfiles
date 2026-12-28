@@ -35,6 +35,9 @@ Use only [the dedicated request](../../governance/post-push-review.md#codex-ci-r
 The workflow accepts a newly created PR comment by an owner, member or
 collaborator. It checks the live request and declaration, activation, trusted
 same-repository author and head, open PR, default target and exact revisions.
+The live PR body must match the comment event's body snapshot. GitHub's stored
+PR base SHA can lag the verified default-branch policy commit; admission checks
+its ancestry and stability rather than requiring equality with that commit.
 Forks, stale requests, mixed commands, reruns and repeated rounds are rejected.
 Per-PR serialization continues through publication.
 
@@ -54,8 +57,9 @@ the API secret; only receipt and publication jobs receive PR write access.
 Neither write job runs the model. There is no OIDC or contents-write grant.
 
 The packet is limited to 600,000 encoded bytes, including trusted default-branch
-policy. PR material stays outside instruction discovery. It includes the complete
-merge-base diff, changed head files, PR criteria, direct local links and imports
+policy. PR material stays outside instruction discovery. The complete GitHub PR
+diff is checked against the local merge-base diff. The packet includes that
+complete diff, changed head files, PR criteria, direct local links and imports
 identified on changed lines, and directory neighbors of non-document changes.
 Six definition hashes are compared with trusted policy. Overflow or unavailable
 mandatory inputs stop assessment before inference. A broad change can exceed
@@ -69,7 +73,10 @@ The publisher treats output as untrusted data. It validates the schema, limits
 and diff anchors, derives destination and commit from trusted admission, then
 rechecks request, revisions, body and prior publication. It submits one COMMENT
 review with inline findings, Important/Nit tally including zero, unanchored
-findings, missing material, reachability and correlation identifiers. It verifies
+findings, missing material, reachability and correlation identifiers. Finding
+and limitation text is rendered literally. The publisher builds the summary
+from validated records and trusted identities, accepting no free-form model
+summary. It verifies
 submitted state, author, exact content, commit and every page of inline posts,
 then rechecks currency. Any gap leaves review incomplete.
 
@@ -116,6 +123,4 @@ Attempt a sentinel command and require that it never runs. Check both public
 streams for key and raw-input sentinels on success and failure. Inspect captured
 requests for forbidden tools and complete material. Run [documentation checks](../../contributing/documentation.md#check-the-docs)
 and inspect each updated caller. These checks prove only the exercised local
-boundaries, not model review quality or live publication. Reconcile overlapping
-guidance and locks with [#207](https://github.com/axross/dotfiles/issues/207)
-before merge; [#151](https://github.com/axross/dotfiles/issues/151) remains on hold.
+boundaries, not model review quality or live publication.

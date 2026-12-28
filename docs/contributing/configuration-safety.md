@@ -33,7 +33,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `tests/agent-usage/` | The checks for that telemetry |
 | `tests/rex-sessions/` | Checks of the MCP server, `config/dot_agents/bin/rex-sessions.mjs` and its modules, that starts and lists agent sessions in Rex and carries messages between them. The tests of its Claude Code mod live in `config/dot_claude/mods/rex-sessions/tests/` |
 | `docs/` | Checkout-only living documentation in OKF format |
-| `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |
+| `REVIEW.md`, `.github/` | Review policy, pull request template, Claude and Codex CI review workflows and their helpers |
 | `.claude/agents/`, `.codex/agents/` | Project subagents for both hosts |
 | `.claude/settings.json`, `.claude/hooks/` | The committed Claude Code project settings and its hook |
 | `skills-lock.json`, `.agents/skills/`, `.claude/skills/` | The committed project skill set |
