@@ -12,6 +12,14 @@ their answer names the recovery step that applies. Read this guide when a person
 or agent must resolve a quota matter: paid use, sign-in or a lock.
 [Rex child sessions](./rex.md) says how a session is started.
 
+## Ultra conditions
+
+## Confirm an Ultra launch
+
+These headings remain for earlier links. Ultra is historical and asks no launch
+question: [Task models](./task-models.md#ultra-conditions) explains. Use Low,
+Moderate or High.
+
 ## Select a provider
 
 To check a choice by hand, run the local selector with the tier. It selects a
