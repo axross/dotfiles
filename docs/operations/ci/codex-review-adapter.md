@@ -59,7 +59,7 @@ with no shell, subagents, hooks, external tools or web. The assessment limit is
 the API secret; only receipt and publication jobs receive PR write access.
 Neither write job runs the model. There is no OIDC or contents-write grant.
 
-The packet is limited to 600,000 encoded bytes, including trusted default-branch
+The packet is limited to 750,000 encoded bytes, including trusted default-branch
 policy. PR material stays outside instruction discovery. The packet carries:
 
 - Trusted policy and six definition-hash comparisons against it.
