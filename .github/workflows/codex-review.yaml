@@ -8,7 +8,13 @@ on:
 permissions: {}
 
 concurrency:
-  group: codex-ci-${{ github.repository }}-${{ github.event.issue.number }}
+  group: >-
+    codex-ci-${{ github.repository }}-${{
+      github.run_attempt == 1 && github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (startsWith(github.event.comment.body, '/codex-ci-review ') ||
+       startsWith(github.event.comment.body, fromJSON('"<!-- ai-agent -->\n/codex-ci-review "'))) &&
+      format('pr-{0}', github.event.issue.number) || format('skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -16,7 +22,8 @@ jobs:
     if: >-
       github.run_attempt == 1 && github.event.issue.pull_request &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-      contains(github.event.comment.body, '/codex-ci-review ')
+      (startsWith(github.event.comment.body, '/codex-ci-review ') ||
+       startsWith(github.event.comment.body, fromJSON('"<!-- ai-agent -->\n/codex-ci-review "')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

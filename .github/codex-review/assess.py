@@ -1,5 +1,3 @@
-"""Launch the pinned CLI without workspace discovery or public model streams."""
-
 import json
 import os
 from pathlib import Path
@@ -8,11 +6,13 @@ import subprocess
 import sys
 import tempfile
 
+from review import MAX_PACKET, MAX_RESULT
+
 
 def main():
     runner_temp = Path(os.environ["RUNNER_TEMP"])
     packet = (runner_temp / "codex-packet.json").read_bytes()
-    if not packet or len(packet) > 600_000:
+    if not packet or len(packet) > MAX_PACKET:
         raise ValueError("Packet exceeds bound")
     cli = shutil.which("codex")
     node = shutil.which("node")
@@ -23,7 +23,7 @@ def main():
         raise ValueError("Missing local proxy")
     with tempfile.TemporaryDirectory(prefix="codex-assessment-", dir=runner_temp) as folder:
         root = Path(folder)
-        # The Action installs an npm launcher whose shebang needs setup-node.
+        # the Action installs an npm launcher whose shebang needs setup-node
         env = dict(PATH=f"{Path(node).parent}:/usr/bin:/bin", HOME=folder, CODEX_HOME=folder, TMPDIR=folder)
         version = subprocess.check_output([cli, "--version"], cwd=folder, env=env, stderr=subprocess.DEVNULL)
         if version.strip() != b"codex-cli 0.180.0":
@@ -57,12 +57,12 @@ def main():
                         "Name every required item not checked and why, with reachability. No finding is a verdict. "
                         "No shell, subagents, hooks, external tools, web, file access, questions or publication is permitted. "
                         "Return only the schema-constrained assessment.\n")
-        # Both streams can echo raw prompts or upstream errors, including on failure.
+        # both streams can echo raw prompts or upstream errors, including on failure
         completed = subprocess.run(args + ["-"], cwd=folder, env=env,
                                    input=instructions.encode() + packet,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1700)
         result = root / "result.json"
-        if completed.returncode or not result.is_file() or result.stat().st_size > 100_000:
+        if completed.returncode or not result.is_file() or result.stat().st_size > MAX_RESULT:
             raise ValueError("Assessment unavailable")
         shutil.copyfile(result, runner_temp / "codex-result.json")
     print("Codex assessment completed; private streams discarded")
