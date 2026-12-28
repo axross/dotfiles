@@ -101,6 +101,7 @@ test('a child becomes independent only after the human\'s yes, and its parent th
   assert.equal(readRecord(made.world).kind, 'child');
   const agreed = await independent(made.connectChild({ answer: answering('yes') }));
   assert.equal(agreed.status, 'independent', JSON.stringify(agreed));
+  assert.match(agreed.reason, /can no longer message your parent/);
   assert.equal(readRecord(made.world).kind, 'independent');
   assert.match((await release(made.connectParent())).reason, /independent session releases itself/);
   assert.match((await independent(made.connectChild())).reason, /independent already/);
