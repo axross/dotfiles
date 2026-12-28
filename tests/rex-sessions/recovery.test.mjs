@@ -71,6 +71,7 @@ test('a named launch that failed answers the same after any number of calls', { 
   const parent = world.connect(world.addSession());
   const first = await parent.call('start_session', newRequest({ agent: named('claude') }));
   assert.equal(first.status, 'failed');
+  assert.match(first.reason, /sign-in of the new session failed/);
   assert.deepEqual(await parent.call('start_session', again), first);
   assert.equal(runs(world), 1);
 });

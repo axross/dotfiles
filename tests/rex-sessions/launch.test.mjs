@@ -84,9 +84,15 @@ test('a named host, model and effort are used as given, without trying the other
 test('a model of the other host, or an effort the host lacks, is refused before anything is created', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
-  for (const agent of [{ ...named('claude'), model: 'gpt-6.2-sol' }, { ...named('codex'), model: 'claude-sonnet-5-6' }, { ...named('claude'), effort: 'ultra' }, { ...named('codex'), model: 'gpt-6; rm' }]) {
+  for (const [agent, reason] of [
+    [{ ...named('claude'), model: 'gpt-6.2-sol' }, /gpt-6\.2-sol is not a model of claude/],
+    [{ ...named('codex'), model: 'claude-sonnet-5-6' }, /claude-sonnet-5-6 is not a model of codex/],
+    [{ ...named('claude'), effort: 'ultra' }, /claude has no effort ultra/],
+    [{ ...named('codex'), model: 'gpt-6; rm' }, /gpt-6; rm is not a model of codex/],
+  ]) {
     const answer = await parent.call('start_session', newRequest({ agent }));
     assert.equal(answer.status, 'refused');
+    assert.match(answer.reason, reason);
   }
   assert.deepEqual(await world.records(), []);
   assert.equal(world.launched().length, 0);
@@ -145,21 +151,22 @@ test('an existing branch, a named base and a chosen folder are honoured', { skip
   assert.equal(reused.accepted.base, undefined);
   assert.equal(world.git(reused.answer.worktree, 'symbolic-ref', '--short', 'HEAD'), 'existing');
 
-  for (const workspace of [
-    { type: 'new_branch', branch: 'existing' },
-    { type: 'existing_branch', branch: 'absent' },
-    { type: 'existing_branch', branch: 'main' },
-    { type: 'new_branch', branch: '../escape' },
-    { type: 'new_branch', branch: '-x' },
-    { type: 'new_branch', branch: 'ok', base: '--upload-pack=x' },
-    { type: 'new_branch', branch: 'ok', worktree_path: 'relative' },
-    { type: 'new_branch', branch: 'ok', worktree_path: join(world.repo, 'exact') },
-    { type: 'new_branch', branch: 'ok', worktree_path: join(world.stateRoot, 'inside') },
-    { type: 'new_branch', branch: 'ok', worktree_path: world.home },
-    { type: 'new_branch', branch: 'ok', repository: world.root },
+  for (const [workspace, reason] of [
+    [{ type: 'new_branch', branch: 'existing' }, /the branch existing already exists/],
+    [{ type: 'existing_branch', branch: 'absent' }, /no local branch absent/],
+    [{ type: 'existing_branch', branch: 'main' }, /a worktree already uses the branch main/],
+    [{ type: 'new_branch', branch: '../escape' }, /^branch is not an accepted branch name/],
+    [{ type: 'new_branch', branch: '-x' }, /^branch is not an accepted branch name/],
+    [{ type: 'new_branch', branch: 'ok', base: '--upload-pack=x' }, /^base is not an accepted branch name/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: 'relative' }, /worktree_path must be an absolute path/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: join(world.repo, 'exact') }, /the worktree folder .* already exists/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: join(world.stateRoot, 'inside') }, /directory of the launch records/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: world.home }, /directory of the launch records/],
+    [{ type: 'new_branch', branch: 'ok', repository: world.root }, /is not in a git repository/],
   ]) {
     const answer = await parent.call('start_session', newRequest({ request_key: 'key-3', workspace }));
     assert.equal(answer.status, 'refused', JSON.stringify(workspace));
+    assert.match(answer.reason, reason);
   }
   assert.equal((await world.records()).length, 2);
   assert.equal(world.launched().length, 2);
@@ -198,9 +205,10 @@ test('only the pane that the launch opened can accept, once, and the same conver
   world.update(state => {
     const entry = state.blocks.find(block => block.block_id === pane.block_id);
     entry.foreground.name = 'codex';
+    entry.title.title = `work | ${entry.conversation}`;
     state.processes.find(process => process.pid === entry.child.pid).name = 'codex';
   });
-  assert.equal((await world.connect({ ...codex, host: 'codex' }).call('accept_assignment', { launch_id: launchId })).status, 'refused');
+  assert.match((await world.connect({ ...codex, host: 'codex' }).call('accept_assignment', { launch_id: launchId })).reason, /pane that this launch opened/);
   world.update(state => { state.processes.find(process => process.pid === codex.hostPid).name = 'claude'; });
 
   const child = world.connect(world.sessionIn(pane.block_id));

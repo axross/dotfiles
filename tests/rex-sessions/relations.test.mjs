@@ -47,8 +47,8 @@ describe('relations between sessions', { concurrency: 4 }, () => {
 
     // a conversation that was only opened there is nobody's child.
     const resumed = world.become(back, OTHER);
-    assert.equal((await world.connect(resumed).call('send_message', report())).status, 'refused');
-    assert.equal((await nextParent.call('send_message', note(launchId))).status, 'not_delivered');
+    assert.match((await world.connect(resumed).call('send_message', report())).reason, /no parent to send to/);
+    assert.match((await nextParent.call('send_message', note(launchId))).reason, /closed, cannot be proven/);
   });
 
   test('a report stays with the parent even when it cannot be delivered, and only a child sends one', { skip }, async t => {
@@ -57,12 +57,15 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const answer = await child.call('send_message', report('failed', 'The fix does not hold.'));
     assert.equal(answer.status, 'not_delivered', JSON.stringify(answer));
     assert.match(answer.reason, /in your parent's listing/);
-    const listed = await world.connect(world.addSession()).call('list_sessions', {});
+    const reopened = world.connect(world.addSession());
+    const listed = await reopened.call('list_sessions', {});
     assert.deepEqual([listed.children[0].outcome, listed.children[0].summary], ['failed', 'The fix does not hold.']);
     assert.equal(listed.children[0].launch_id, launchId);
     const stranger = world.connect(world.addSession({ conversation: OTHER }));
-    for (const args of [report(), note('parent'), note(launchId)]) assert.equal((await stranger.call('send_message', args)).status, 'refused');
-    assert.equal((await parent.call('send_message', report())).status, 'refused');
+    for (const [args, reason] of [[report(), /no parent to send to/], [note('parent'), /no parent to send to/], [note(launchId), /started no child/]]) {
+      assert.match((await stranger.call('send_message', args)).reason, reason);
+    }
+    assert.match((await reopened.call('send_message', report())).reason, /no parent to send to/);
   });
 
   test('a text that is too long or holds a control character is refused with the reason', { skip }, async t => {
@@ -185,7 +188,7 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const refused = await world.connect(session).call('list_sessions', {});
     assert.match(refused.reason, /mod is not running/);
     world.mark(session.conversation, 60_000);
-    assert.equal((await world.connect(session).call('start_session', newRequest())).status, 'refused');
+    assert.match((await world.connect(session).call('start_session', newRequest())).reason, /mod is not running/);
     assert.equal(world.launched().length, 0);
     setTimeout(() => world.mark(session.conversation), 300);
     assert.equal((await client.call('list_sessions', {})).status, undefined);
@@ -249,12 +252,12 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const child = afterNew(started.session, NEXT);
     const asChild = await child.call('list_sessions', {});
     assert.deepEqual([asChild.parent, asChild.children], [undefined, []]);
-    assert.equal((await child.call('send_message', report())).status, 'refused');
+    assert.match((await child.call('send_message', report())).reason, /no parent to send to/);
     assert.match((await child.call('accept_assignment', { launch_id: started.answer.launch_id })).reason, /bound to another conversation/);
 
     const next = afterNew(caller, OTHER);
     assert.deepEqual((await next.call('list_sessions', {})).children, []);
-    assert.equal((await next.call('send_message', note(started.answer.launch_id))).status, 'refused');
+    assert.match((await next.call('send_message', note(started.answer.launch_id))).reason, /started no child/);
     assert.match((await next.call('start_session', { request: { action: 'continue', request_key: 'key-1' } })).reason, /started no launch/);
   });
 

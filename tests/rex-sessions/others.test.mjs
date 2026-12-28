@@ -84,7 +84,7 @@ test('an unrelated session is messaged only after the human saw the recipient an
   assert.equal(client.questions.length, 3);
   const received = await recipient.call('read_message', read(sent.message_id));
   assert.deepEqual([received.from, received.text], ['other', EXACT]);
-  assert.equal((await client.call('send_message', note('peer-000000000000'))).status, 'not_delivered');
+  assert.match((await client.call('send_message', note('peer-000000000000'))).reason, /no open session has that reference/);
 });
 
 test('nothing that reorders or hides text reaches the question to the human', { skip }, async t => {
@@ -130,7 +130,7 @@ test('a Codex session whose title cuts its id is completed from the names of its
 
   const twin = history(world, 10, codexId(at, '012340000000'));
   assert.equal(await reference(), undefined, 'two ids match the title');
-  assert.equal((await client.call('send_message', note(to))).status, 'not_delivered');
+  assert.match((await client.call('send_message', note(to))).reason, /no open session has that reference/);
   rmSync(twin.file);
 
   if (process.getuid?.() !== 0) {
@@ -148,7 +148,7 @@ test('a Codex session whose title cuts its id is completed from the names of its
   world.update(state => {
     state.blocks.find(block => block.block_id === session.blockId).title.title = `work | ${cut(codexId(at + 1000))}`;
   });
-  assert.equal((await client.call('send_message', note(to))).status, 'not_delivered');
+  assert.match((await client.call('send_message', note(to))).reason, /no open session has that reference/);
   assert.equal(world.read().queued.length, 1);
 });
 

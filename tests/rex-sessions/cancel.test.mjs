@@ -117,6 +117,7 @@ describe('a cancelled start', { concurrency: true, skip }, () => {
     // a later call finds it, and judges it as ever.
     const found = await client.call('start_session', again);
     assert.equal(found.status, 'failed', JSON.stringify(found));
+    assert.match(found.reason, /reached a usage limit/);
   });
 });
 
@@ -127,7 +128,7 @@ describe('a cancelled send_message', { concurrency: true, skip }, () => {
 
   test('while the recipient is proven sends no notice and stores nothing', async t => {
     const { world, parent, launchId } = await codexFamily(t);
-    const held = await gate(world, 'rex', 'block ls');
+    const held = await gate(world, 'rex', 'title');
     parent.call('send_message', note(launchId));
     await held.reached();
     await cancel(parent, SEND);
@@ -159,8 +160,10 @@ describe('a cancelled send_message', { concurrency: true, skip }, () => {
     };
     for (const host of ['claude', 'codex']) {
       const target = { relation: 'parent', to: { host, conversation: 'conversation' } };
-      assert.equal((await deliver(context, `new-${host}`, target, 'conversation')).status, 'not_delivered');
-      assert.equal((await deliver(context, `resent-${host}`, target, 'conversation', { isResend: true })).status, 'unknown');
+      const fresh = await deliver(context, `new-${host}`, target, 'conversation');
+      const resent = await deliver(context, `resent-${host}`, target, 'conversation', { isResend: true });
+      assert.deepEqual([fresh.status, resent.status], ['not_delivered', 'unknown']);
+      for (const answer of [fresh, resent]) assert.match(answer.reason, /cancelled before the notice went out/);
     }
     assert.deepEqual(withdrawn, ['new-claude', 'new-codex']);
     assert.deepEqual(world.inbox('conversation'), []);

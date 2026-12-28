@@ -130,21 +130,23 @@ test('a Codex sandbox that could write the launch records is refused', { skip },
     profile(world.repo, [write(world.repo)]),
   ]) await accepted(client(options));
 
-  for (const options of [
-    workspace(world.home),
-    workspace(world.repo, { writable_roots: [world.home] }),
-    workspace(world.repo, { writable_roots: [join(world.stateRoot, 'records')] }),
-    workspace(world.repo, { exclude_tmpdir_env_var: false }),
-    profile(world.repo, [write(world.home)]),
-    profile(world.repo, [{ path: { type: 'glob_pattern', pattern: '**' }, access: 'write' }]),
+  const canWrite = /sandbox can write to the directory that holds the launch records/;
+  const unreported = /writable folders of the sandboxed calling session are not reported/;
+  for (const [options, reason] of [
+    [workspace(world.home), canWrite],
+    [workspace(world.repo, { writable_roots: [world.home] }), canWrite],
+    [workspace(world.repo, { writable_roots: [join(world.stateRoot, 'records')] }), canWrite],
+    [workspace(world.repo, { exclude_tmpdir_env_var: false }), canWrite],
+    [profile(world.repo, [write(world.home)]), canWrite],
+    [profile(world.repo, [{ path: { type: 'glob_pattern', pattern: '**' }, access: 'write' }]), /writable entry that cannot be checked/],
     // the data that would settle it is missing.
-    { mode: 'workspace-write', state: { sandboxCwd: world.repo } },
-    { mode: 'workspace-write', state: null },
-    { mode: null, state: null },
+    [{ mode: 'workspace-write', state: { sandboxCwd: world.repo } }, unreported],
+    [{ mode: 'workspace-write', state: null }, unreported],
+    [{ mode: null, state: null }, /sandbox of the calling session is not reported/],
   ]) {
     const answer = await client(options).call('list_sessions', {});
     assert.equal(answer.status, 'refused', JSON.stringify(options));
-    assert.match(answer.reason, /refusing to act/);
+    assert.match(answer.reason, reason, JSON.stringify(options));
   }
 });
 
@@ -159,7 +161,7 @@ test('the sandbox that Codex reports is read as it is sent', { skip }, async () 
   assert.deepEqual(writableRoots(sandbox).sort(), [repository, repository, '/tmp', tmpdir()].sort());
   await assertSandboxCannotWrite(sandbox, '/srv/home/.local/state/rex-sessions');
   for (const inside of [join(repository, 'state'), '/tmp/state', join(tmpdir(), 'state')]) {
-    await assert.rejects(assertSandboxCannotWrite(sandbox, inside), /refusing to act/);
+    await assert.rejects(assertSandboxCannotWrite(sandbox, inside), /sandbox can write to the directory/);
   }
   assert.throws(() => codexConversation({
     ...meta, sessionId: OTHER,
