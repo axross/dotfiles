@@ -7,9 +7,10 @@ description: "How a started session's provider is picked from quota observations
 # Child session models
 
 The `rex-sessions` tools pick the provider of a started session from the tier's
-row in [Task models](./task-models.md#tiers) and fresh quota observations, and
-their answer names the recovery step that applies. Read this guide when a person
-or agent must resolve a quota matter: paid use, sign-in or a lock.
+row in [Task models](./task-models.md#tiers) and fresh quota observations. Of
+the sign-in and quota failures, only a failed sign-in and some quota states come
+with a recovery step. Read this guide when a person or agent must resolve a
+quota matter: paid use, sign-in or a lock.
 [Rex child sessions](./rex.md) says how a session is started.
 
 ## Ultra conditions
@@ -109,7 +110,8 @@ human to investigate. Do not enable paid use to make a candidate usable.
 
 When a start fails for a missing CLI, a missing or inaccessible model, a sign-in
 failure or a usage limit, the tool tries the other eligible provider once, in
-either direction, unless the human named the host, model or effort. An
+either direction, unless the human named the host, model or effort, or picked
+the provider when the tool asked about an unknown quota. An
 interrupted, timed-out or uncertain start is not proof of unavailability. When
 no confirmed usable alternative remains, preserve the work and ask.
 

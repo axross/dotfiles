@@ -103,8 +103,10 @@ Approved in [#204](https://github.com/axross/dotfiles/issues/204):
 - **Server registration.** Claude Code loads the server from the `rex-sessions`
   mod, whose configuration gives a call 90 minutes: a start or a release can wait
   through a fetch, a checkout and several questions. Codex gets one server entry
-  with the same limit, the `node` of mise's own install, because a shared Codex
-  process can lack mise on its `PATH`, and three forwarded variables:
+  with the same limit. Both run the `node` of mise's own install by full path,
+  from one template: a shared Codex process can lack mise on its `PATH`, and a
+  project can put another `node` first on the `PATH` of a Claude Code session.
+  Codex also forwards three variables:
   `REX_SERVER`, `CODEX_HOME` and `SSH_AUTH_SOCK`, the last for the server's
   `git fetch` over SSH.
 
@@ -897,7 +899,7 @@ The protocol meets this repository's rules in these ways:
 - Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed guide names no project, so the parent takes the name from the project's rules.
 - `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and the file beside it, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
 - A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
-- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The server runs the trust check on the worktree before it opens the session and asks the human about anything untrusted.
+- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The server runs the trust check on the worktree before it opens the session, and answers `needs_human`, opening none, when anything is untrusted or the check cannot run.
 - A child in a linked worktree of the chezmoi-managed checkout can apply a merged change after the maintainer's [confirmation](../post-merge-application.md#confirm-before-applying) ([axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), 2026-12-22). The apply acts on the managed checkout, never on the worktree, and a worktree session never switches that checkout's branch.
 
 ## Why the document is a template

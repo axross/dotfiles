@@ -272,8 +272,8 @@ The exception stays narrow:
   investigator), a plain file copy of a checkout, the maintainer's own checkouts,
   home, or any directory outside a disposable directory.
 - It does not cover the worktree of a started child or independent session.
-  The `rex-sessions` server asks the human about any untrusted directory there
-  before it opens the session, and a session or a subagent that works in such a
+  The `rex-sessions` server answers `needs_human` about an untrusted directory
+  there and opens no session while mise lists it, and a session or a subagent that works in such a
   worktree never applies the exception to a linked worktree. Which worktree is a
   started session's is decided on disk, by a `<worktree>.brief.md` file whose
   `Worktree:` line names it, which the server writes; the `REX_SESSION_BRIEF` and
