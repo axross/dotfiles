@@ -35,16 +35,18 @@ Prepare and accept role contributions under these requirements:
 
 ### Differences between the two definitions
 
-Verified by diffing each of the three pairs in full on 2026-12-11, front matter and instruction text. The six files were
-adopted from the maintainer's other project, and the maintainer decided on 2026-12-11 that each stays byte-identical to
-the file adopted from there. The differences below are therefore inherited, not chosen here.
+The maintainer adopted six files from another project on 2026-12-11. The comparison below covers each pair's front
+matter and instructions, including the [model choices approved on 2026-12-28](https://github.com/axross/dotfiles/issues/211#issuecomment-8139342829).
 
 **Guidelines:**
 
-- MUST keep each of the six files byte-identical to the adopted revision, the form it had when the maintainer adopted it
-  on 2026-12-11, unless the maintainer decides otherwise. The byte-identical rule has one owner; other pages link here.
-  A change to one file needs that decision and then goes into both files of its pair.
+- MUST keep each of the six files byte-identical to the adopted revision below. A change requires a maintainer
+  decision and an update to both files of the pair unless the maintainer grants an exception.
 - MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
+
+For [#211](https://github.com/axross/dotfiles/issues/211) only, the maintainer exempted the three Codex model
+settings from the 2026-12-11 byte lock and paired update requirement. All three Claude Code files retain their
+original hashes. This decision sets a new baseline for the six files. Future changes require a fresh decision.
 
 The adopted revision, as the SHA-256 of each file. `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` run from
 the checkout root in a POSIX shell (Git Bash on Windows) must print exactly these values:
@@ -53,25 +55,24 @@ the checkout root in a POSIX shell (Git Bash on Windows) must print exactly thes
 a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents/implementer.md
 69ce67bc958aaa4cfe593b79920b42179c60e33aa39c1121452abac789ad880e *.claude/agents/investigator.md
 76aebd080c9ab9e95337f5bd2f2406f5fa39d2d7a338b938dbc89f6dc112ebb1 *.claude/agents/reviewer.md
-356e60077b128fb9cc8745d1f3ee215eb5e4d240d6354196f02d6f5d3c855493 *.codex/agents/implementer.toml
-68c92a6fe11e21a47de624507b1365a4e2dc0008151c46d8d220f816d8dcddff *.codex/agents/investigator.toml
-04128e9077ea6bab466150e3ca4c840084ead8967bceb5f7a375e6c9ed8b6ac0 *.codex/agents/reviewer.toml
+e4832bb720ee18ffdf125a660e223efde5d7d8eceb3b9d1e451aa631389ac10d *.codex/agents/implementer.toml
+f946a754bb27858db603ffefbde2c9881cbe48fe906851fdbb3627dd922dfc02 *.codex/agents/investigator.toml
+88c80e8efe19800c439ef1ce6b4fb421376160d268c0e6ae37e62786136d7712 *.codex/agents/reviewer.toml
 ```
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
 `-b` hashes the bytes as they are and puts `*` before each path on every platform; without it, the mode and that mark
-depend on the platform. The LF checkout and the Windows output were observed on `axpc` on 2026-12-23 with `shasum` 6.04
-and Git 2.56.1; the output on macOS follows from `shasum`'s source and has not been observed. A checkout made before the
-attribute existed may need a [one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
+depend on the platform. The LF checkout and output format were observed on Windows (`axpc`, `shasum` 6.04, 2026-12-23)
+and macOS (`axmb`, `shasum` 6.02, 2026-12-28). A checkout made before the attribute existed may need a
+[one-time refresh](#refresh-a-checkout-that-still-has-crlf-definitions).
 
-Host syntax differs in every pair's front matter. The Claude Code files give `model: sonnet` and an `effort`. The Codex
-files give `model_reasoning_effort` and, except for the `reviewer`, `model = "gpt-6.1-sol"`. The Codex `reviewer` names
-no model and so inherits the parent's.
+Each pair uses host-specific syntax and model IDs. Claude Code selects `sonnet` with `effort`. Codex selects
+`gpt-6.2-sol` with `model_reasoning_effort` for every role. Both hosts use `high` for investigation and implementation
+and `xhigh` for review.
 
 The adopted definitions differ as follows:
 
-- **`implementer`.** The descriptions and the instruction text are the same in both. Only the host syntax of the front
-  matter differs.
+- **`implementer`.** The descriptions and instructions match. The front matter differs as described above.
 - **`investigator`.** The descriptions are the same.
   - Host-enforced difference, not syntax: the Claude Code front matter sets `disallowedTools: Edit, Write, NotebookEdit,
     Agent`, which removes those tools from the agent. The Codex file sets `sandbox_mode = "read-only"`, which is a

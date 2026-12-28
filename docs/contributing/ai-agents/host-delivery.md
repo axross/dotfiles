@@ -227,11 +227,12 @@ the Codex Reviewer posts nothing, and post-push review on Codex follows
 | Implementer | Implement the supplied brief. Verify and self-review before creating cohesive local commits. | No plan changes or external publication; return missing decisions to the caller. |
 | Reviewer | Inspect the actual change against its requirements and report located, severity-labelled findings and unchecked scope. | Return only the review; no mutation or delegation. Advisory review does not replace post-push review. |
 
-Investigator and Implementer declare `model = "gpt-6.1-sol"` and
-`model_reasoning_effort = "high"`. Reviewer declares
-`model_reasoning_effort = "xhigh"` and does not pin a model.
-Claude's model aliases, such as `sonnet` and `opus`, are not Codex model
-selections. The role's effort setting takes precedence over inherited effort.
+All three Codex roles declare `model = "gpt-6.2-sol"`. Investigator and Implementer
+use `model_reasoning_effort = "high"`. Reviewer uses `model_reasoning_effort = "xhigh"`.
+The reviewer selects Sol even when the parent uses another model. Under
+[Codex's selection rules](https://learn.chatgpt.com/docs/agent-configuration/subagents),
+the role's model and effort override the corresponding spawn settings, `[agents]`
+defaults and parent settings.
 Report declared settings separately from evidence of what a worker actually
 ran, under
 [Multiagent Orchestration's Model and Effort Certainty contract](../../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
