@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { stateRoot } from '../../config/dot_claude/mods/rex-sessions/hooks/state-root.mjs';
 import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
-import { defaultStateRoot } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
-import { skip } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
 // waits for the notice, then reads it as the recipient would.
@@ -18,11 +16,6 @@ async function sendAndRead(world, sender, recipient, conversation, args) {
   const received = await recipient.call('read_message', read(message.message_id));
   return { answer: await sending, received };
 }
-
-test('the server and the mod agree on the state directory', () => {
-  assert.equal(stateRoot('/Users/me', false), defaultStateRoot('/Users/me', 'darwin'));
-  assert.equal(stateRoot('C:\\Users\\me', true), defaultStateRoot('C:\\Users\\me', 'win32'));
-});
 
 test('a note reaches a Claude Code child and its parent exactly, and the notice holds none of it', { skip }, async t => {
   const { world, parent, parentSession, child, childSession, launchId } = await family(t, { options: { readWaitMs: 20_000 } });
@@ -55,7 +48,7 @@ test('an unread message is pending, counted in the listing, and only its recipie
     assert.equal(answer.status, 'refused');
     assert.match(answer.reason, /no message with that id for this conversation/);
   }
-  assert.equal((await stranger.call('send_message', resend(up.message_id))).status, 'refused');
+  assert.match((await stranger.call('send_message', resend(up.message_id))).reason, /you sent no message with that id/);
   assert.equal((await parent.call('read_message', read(up.message_id))).text, EXACT);
   assert.equal((await parent.call('list_sessions', {})).children[0].unread, 0);
   assert.equal((await child.call('send_message', resend(up.message_id))).status, 'delivered');
@@ -78,10 +71,11 @@ test('a Codex recipient gets the notice through codex queue, after its pane is p
   retitle(NEXT);
   const lost = await parent.call('send_message', note(launchId));
   assert.equal(lost.status, 'not_delivered', JSON.stringify(lost));
+  assert.match(lost.reason, /closed, cannot be proven/);
   assert.equal(world.read().queued.length, 1);
   const renewed = world.connect({ ...childSession, conversation: NEXT });
-  assert.equal((await renewed.call('read_message', read(sent.message_id))).status, 'refused');
-  assert.equal((await renewed.call('send_message', report())).status, 'refused');
+  assert.match((await renewed.call('read_message', read(sent.message_id))).reason, /no message with that id for this conversation/);
+  assert.match((await renewed.call('send_message', report())).reason, /no parent to send to/);
   retitle(childSession.conversation);
   assert.equal((await parent.call('send_message', note(launchId))).status, 'pending');
 });
@@ -129,6 +123,7 @@ test('a closed session or one without a running mod is not delivered to, and its
   world.mark(childSession.conversation, 60_000);
   const stale = await parent.call('send_message', note(launchId));
   assert.equal(stale.status, 'not_delivered', JSON.stringify(stale));
+  assert.match(stale.reason, /cannot take notices/);
   assert.equal(world.messages().length, 0);
 
   // the session closes after the notice was written and before the mod took it.
@@ -138,6 +133,7 @@ test('a closed session or one without a running mod is not delivered to, and its
   world.close(childSession);
   const closed = await sending;
   assert.equal(closed.status, 'not_delivered', JSON.stringify(closed));
+  assert.match(closed.reason, /closed before it took the notice/);
   assert.deepEqual(world.inbox(childSession.conversation), []);
   const [message] = world.messages();
   assert.equal(message.text, undefined);
@@ -149,7 +145,8 @@ test('a closed session or one without a running mod is not delivered to, and its
   const fresh = await parent.call('send_message', note(launchId, 'still there?'));
   assert.equal(fresh.status, 'unknown', JSON.stringify(fresh));
   assert.equal((await reopened.call('read_message', read(fresh.message_id))).text, 'still there?');
-  assert.equal((await child.call('list_sessions', {})).status, 'refused');
+  // the server of the closed process has nothing above it any more.
+  assert.match((await child.call('list_sessions', {})).reason, /no Claude Code or Codex process is above/);
 });
 
 test('a claimed notice of a process that ended is unknown, and one still claimed by a live one is pending', { skip }, async t => {
@@ -193,6 +190,7 @@ test('an error after the message was written answers unknown with its id, and a 
   await writeFile(inbox, '');
   const sent = await parent.call('send_message', note(launchId));
   assert.equal(sent.status, 'unknown', JSON.stringify(sent));
+  assert.match(sent.reason, /the send was interrupted/);
   assert.equal(sent.message_id, world.messages()[0].message_id);
   assert.equal((await parent.call('send_message', resend(sent.message_id))).status, 'unknown');
   await rm(inbox);
@@ -212,4 +210,25 @@ test('a Codex recipient that closed before it read the notice is not delivered t
   assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
   assert.match(sent.reason, /closed before it read the notice/);
   assert.equal(world.messages()[0].text, undefined);
+});
+
+test('a recipient whose pane cannot be read is not delivered to, and a report says that it is saved', { skip }, async t => {
+  const world = await createWorld(t);
+  const parentSession = world.addSession({ host: 'codex' });
+  const parent = world.connect(parentSession, { waitMs: 20_000 });
+  const { child } = await world.startAndAccept(parent, newRequest({ agent: named('claude') }));
+  // rex still lists the pane and names its program, but not its title.
+  world.update(state => { state.blocks.find(block => block.block_id === parentSession.blockId).unreadable = 'title'; });
+  for (const [args, kept] of [[note('parent'), ''], [report(), '; the outcome and the summary are in your parent\'s listing']]) {
+    const sent = await child.call('send_message', args);
+    assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
+    assert.match(sent.reason, /^a pane could not be read, so what the panes run is unproven/);
+    assert.ok(sent.reason.endsWith(kept), sent.reason);
+  }
+  assert.equal(world.messages().length, 0);
+  assert.equal((await world.records())[0].outcome, 'done');
+  // the same while the listing of other sessions is read for a recipient.
+  const stranger = world.connect(world.addSession());
+  const sent = await stranger.call('send_message', note('peer-000000000000'));
+  assert.equal(sent.status, 'not_delivered', JSON.stringify(sent));
 });

@@ -86,7 +86,7 @@ All three machines receive 135 files:
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
 - `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses, and the settings load the mod below.
 - `~/.claude/mods/tui-panes/`, the sixty-nine files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
-- `~/.claude/mods/rex-sessions/`, the nine files of the mod that carries the `rex-sessions` server to Claude Code, hands a session its message notices and prints the server's questions to the human, tests included. Its `dot_claude-plugin` and `dot_mcp.json` sources deploy as `.claude-plugin` and `.mcp.json`, and `hooks/contract.mjs` renders from the server's module of that name. No setting loads it yet.
+- `~/.claude/mods/rex-sessions/`, the seven files of the mod that carries the `rex-sessions` server to Claude Code, hands a session its message notices and prints the server's questions to the human, tests included. Its `dot_claude-plugin` and `dot_mcp.json` sources deploy as `.claude-plugin` and `.mcp.json`, and `hooks/contract.mjs` renders from the server's module of that name. No setting loads it yet.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source

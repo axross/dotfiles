@@ -145,10 +145,12 @@ test('a refused call is an error result that says why', { skip }, async t => {
   const world = await createWorld(t);
   const client = world.connect(world.addSession());
   await client.ready;
-  for (const [name, args] of [['release_session', {}], ['start_session', {}]]) {
-    const { result } = await client.request('tools/call', { name, arguments: args });
+  for (const [name, reason] of [['remove_session', /there is no such tool/], ['release_session', /arguments\.action is required/], ['start_session', /arguments\.request is required/]]) {
+    const { result } = await client.request('tools/call', { name, arguments: {} });
     assert.equal(result.isError, true);
-    assert.equal(JSON.parse(result.content[0].text).status, 'refused');
+    const answer = JSON.parse(result.content[0].text);
+    assert.equal(answer.status, 'refused');
+    assert.match(answer.reason, reason);
   }
 });
 

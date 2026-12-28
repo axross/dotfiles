@@ -5,7 +5,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { FETCH_MS, gitFolders, worktrees } from './git.mjs';
-import { isWithin, pathFor, realPath, samePath } from './platform.mjs';
+import { isWithin, pathFor, realPath, isSamePath } from './platform.mjs';
 import { digest } from './store.mjs';
 import { exists, isUnpopulated, openRepository, registration } from './workspace.mjs';
 
@@ -110,7 +110,7 @@ async function changesOf(checkout, root) {
 async function openRoot(git, folder, platform) {
   const checkout = await git.open(folder);
   const top = (await checkout.git(['rev-parse', '--show-toplevel'])).trim();
-  if (!samePath(await realPath(top, platform), await realPath(folder, platform), platform)) throw new Refusal('it is not a repository of its own');
+  if (!isSamePath(await realPath(top, platform), await realPath(folder, platform), platform)) throw new Refusal('it is not a repository of its own');
   return checkout;
 }
 
@@ -220,7 +220,7 @@ async function registrations(repository, place, platform) {
   const inside = [];
   for (const entry of await worktrees(repository)) {
     const path = await realPath(entry.path, platform);
-    if (!samePath(path, real, platform) && isWithin(real, path, platform)) inside.push(entry.path);
+    if (!isSamePath(path, real, platform) && isWithin(real, path, platform)) inside.push(entry.path);
   }
   return { tree: await registration(repository, place, platform), inside };
 }
@@ -248,7 +248,7 @@ async function gitFolderOf(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const folder of (await gitFolders(repository)).linked) {
     const gitFile = await gitFileOf(folder);
-    if (gitFile && samePath(await realPath(dirname(gitFile), platform), real, platform)) return folder;
+    if (gitFile && isSamePath(await realPath(dirname(gitFile), platform), real, platform)) return folder;
   }
   return null;
 }
@@ -293,7 +293,7 @@ export async function worktreeState(git, place, platform = process.platform, { i
     return state;
   }
   Object.assign(state, await registrations(repository, place, platform));
-  state.leadsElsewhere = !samePath(await realPath(place.path, platform), place.real, platform);
+  state.leadsElsewhere = !isSamePath(await realPath(place.path, platform), place.real, platform);
   state.movedTo = await movedTo(repository, place, platform);
   let checkout = null;
   if (state.tree && state.exists && !state.leadsElsewhere) {

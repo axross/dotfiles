@@ -71,6 +71,7 @@ test('a named launch that failed answers the same after any number of calls', { 
   const parent = world.connect(world.addSession());
   const first = await parent.call('start_session', newRequest({ agent: named('claude') }));
   assert.equal(first.status, 'failed');
+  assert.match(first.reason, /sign-in of the new session failed/);
   assert.deepEqual(await parent.call('start_session', again), first);
   assert.equal(runs(world), 1);
 });
@@ -98,7 +99,7 @@ test('the time that the human takes to answer is not taken from the call', { ski
     await new Promise(resolve => setTimeout(resolve, 5000));
     return YES;
   };
-  const result = await world.connect(world.addSession(), { callMs: 4000, questionTimeout: 20_000, answer })
+  const result = await world.connect(world.addSession(), { callMs: 4000, questionTimeoutMs: 20_000, answer })
     .call('start_session', newRequest({ agent: named(), workspace: { type: 'directory' } }));
   assert.equal(result.status, 'unconfirmed', JSON.stringify(result));
   assert.ok(result.pane, JSON.stringify(result));
@@ -108,9 +109,9 @@ test('the other provider\'s try has no more time than what is left of the call',
   const world = await createWorld(t);
   world.update(state => { state.behaviour.screens = { claude: '  Usage limit reached' }; });
   const caller = world.addSession();
-  const before = Date.now();
+  const calledAt = Date.now();
   const first = await world.connect(caller, { callMs: 3000, waitMs: 8000 }).call('start_session', onClaude());
-  assert.ok(Date.now() - before < 7000, `the call took ${Date.now() - before} ms`);
+  assert.ok(Date.now() - calledAt < 7000, `the call took ${Date.now() - calledAt} ms`);
   assert.equal(first.status, 'unconfirmed', JSON.stringify(first));
   const result = await world.connect(caller).call('start_session', again);
   assert.deepEqual([result.status, result.agent.host, result.attempts.length], ['unconfirmed', 'codex', 1]);

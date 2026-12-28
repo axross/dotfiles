@@ -31,6 +31,7 @@ test('a moved pane that shows an error is closed where it is now', { skip }, asy
   world.update(state => { state.blocks.find(block => block.block_id === blockId).screen = LIMIT; });
   const answer = await parent.call('start_session', again);
   assert.equal(answer.status, 'failed', JSON.stringify(answer));
+  assert.match(answer.reason, /reached a usage limit/);
   assert.equal(answer.kept, undefined);
   assert.equal(world.launched().length, 0);
 });
@@ -78,12 +79,13 @@ const sessionsOf = world => world.read().sessions.map(session => session.label);
 const kills = world => world.read().log.filter(args => args[0] === 'kill');
 
 test('a failed launch ends the empty session that it created', { skip }, async t => {
-  for (const [name, behaviour] of [['an error', { screen: LIMIT }], ['the pane goes with its program', { run: 'exit' }]]) {
+  for (const [name, behaviour, reason] of [['an error', { screen: LIMIT }, /reached a usage limit/], ['the pane goes with its program', { run: 'exit' }, /ended before it accepted/]]) {
     await t.test(name, async tt => {
       const world = await createWorld(tt);
       world.update(state => { state.behaviour = behaviour; });
       const answer = await world.connect(world.addSession(), { waitMs: 20_000 }).call('start_session', inNewSession);
       assert.equal(answer.status, 'failed', JSON.stringify(answer));
+      assert.match(answer.reason, reason);
       assert.deepEqual(sessionsOf(world), ['Main']);
       assert.equal(kills(world).length, 1);
     });
@@ -100,14 +102,14 @@ test('a session that holds anything, or that the launch did not create, is never
       pane.screen = LIMIT;
       state.blocks.push({ block_id: 'block-human', session_id: pane.session_id, window_id: pane.window_id, label: 'mine' });
     });
-    assert.equal((await parent.call('start_session', again)).status, 'failed');
+    assert.match((await parent.call('start_session', again)).reason, /reached a usage limit/);
     assert.equal(sessionsOf(world).length, 2);
     assert.equal(kills(world).length, 0);
   });
   await t.test('a session that the pane was moved to', async tt => {
     const { world, parent, blockId } = await waiting(tt);
     world.update(state => { state.blocks.find(block => block.block_id === blockId).screen = LIMIT; });
-    assert.equal((await parent.call('start_session', again)).status, 'failed');
+    assert.match((await parent.call('start_session', again)).reason, /reached a usage limit/);
     assert.deepEqual(sessionsOf(world), ['Main', 'Elsewhere']);
     assert.equal(kills(world).length, 0);
   });

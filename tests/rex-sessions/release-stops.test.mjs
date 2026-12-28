@@ -92,7 +92,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
   test('a repeat waits for the program that the first call waited for, and not for another with its number', { skip }, async t => {
     const made = await merged(t);
     const pid = made.childSession.hostPid;
-    const start = started => made.world.update(value => { Object.assign(value.processes.find(entry => entry.pid === pid), { started }); });
+    const start = started => made.world.update(value => { Object.assign(value.processes.find(entry => entry.pid === pid), { startedAt: started }); });
     start('Mon Dec 28 07:00:00 2026');
     behave(made, { close: 'linger' });
     const parent = made.connectParent();

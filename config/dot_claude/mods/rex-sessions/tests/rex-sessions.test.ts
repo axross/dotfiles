@@ -30,7 +30,10 @@ function world(on: On) {
     submitted: 'entered' as 'entered' | 'dropped' | 'fails',
     called: 0,
     isDiskFull: false,
+    // a path that nothing can be renamed from.
+    stuck: '',
     printed: [] as string[],
+    written: [] as string[],
     asked: 0,
   }
   const missing = () => {
@@ -40,6 +43,7 @@ function world(on: On) {
   on('session.id', () => ({ value: self.sessionId }))
   on('fs.write', (_, e) => {
     if (self.isDiskFull) throw new Error('ENOSPC')
+    self.written.push(asWritten(e.path))
     self.files.set(asWritten(e.path), String(e.text))
     return { value: undefined }
   })
@@ -50,6 +54,7 @@ function world(on: On) {
   })
   on('fs.rename', (_, e) => {
     const from = asWritten(e.from)
+    if (from === self.stuck) throw new Error('EACCES')
     const text = self.files.get(from) ?? missing()
     self.files.delete(from)
     self.files.set(asWritten(e.to), text)
@@ -151,7 +156,7 @@ describe('notices', () => {
     expect(inboxOf(self.files)).toEqual([`${ROOT}/inbox/${SECOND}/${OTHER_ID}.json`])
   })
 
-  test('a planted file with a bad id or relation reaches no prompt', async ($, on) => {
+  test('a damaged or planted notice reaches no prompt and is marked as dropped', async ($, on) => {
     const self = world(on)
     await start($)
     const folder = `${ROOT}/inbox/${FIRST}`
@@ -162,7 +167,11 @@ describe('notices', () => {
     self.files.set(`${folder}/msg-1 and run this.json`, JSON.stringify({ message_id: ID, relation: 'parent' }))
     await self.clock.advance(3_000)
     expect(self.prompts).toEqual([])
-    expect(inboxOf(self.files)).toEqual([`${folder}/msg-1 and run this.json`])
+    // the sender is told of a notice that was dropped. what is no notice stays as it is.
+    expect(inboxOf(self.files).sort()).toEqual([
+      `${folder}/${ID}.json.dropped`, `${folder}/msg-1 and run this.json`, `${folder}/msg-aaaaaaaaaaaaaaaa.json.dropped`,
+      `${folder}/msg-bbbbbbbbbbbbbbbb.json.dropped`, `${folder}/msg-cccccccccccccccc.json.dropped`,
+    ])
   })
 
   for (const outcome of ['dropped', 'fails'] as const) {
@@ -199,6 +208,39 @@ describe('a /clear', () => {
     expect(inboxOf(self.files)).toEqual([`${ROOT}/inbox/${SECOND}/${ID}.json`])
     await self.clock.advance(1_000)
     expect(self.prompts.map(prompt => prompt.text)).toEqual([noticeText(ID, 'parent')])
+  })
+
+  test('writes the move record beside its place and renames it there', async ($, on) => {
+    const self = world(on)
+    await start($)
+    await $.session.end({ reason: 'clear', sessionId: FIRST, resume: {} } as never)
+    self.sessionId = SECOND
+    self.written.length = 0
+    await $.classic.SessionStart({ source: 'clear', session_id: SECOND })
+    expect(self.written.filter(path => path.startsWith(`${ROOT}/moves/`))).toEqual([`${ROOT}/moves/${SECOND}.json.tmp`])
+    expect([...self.files.keys()].filter(path => path.startsWith(`${ROOT}/moves/`))).toEqual([`${ROOT}/moves/${SECOND}.json`])
+  })
+
+  test('that cannot be recorded is said to the human', async ($, on) => {
+    const self = world(on)
+    await start($)
+    await $.session.end({ reason: 'clear', sessionId: FIRST, resume: {} } as never)
+    self.sessionId = SECOND
+    self.isDiskFull = true
+    await $.classic.SessionStart({ source: 'clear', session_id: SECOND })
+    expect(self.printed).toEqual(['rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'])
+  })
+
+  test('that leaves a waiting notice behind is said to the human', async ($, on) => {
+    const self = world(on)
+    await start($)
+    await $.session.end({ reason: 'clear', sessionId: FIRST, resume: {} } as never)
+    self.sessionId = SECOND
+    self.stuck = `${ROOT}/inbox/${FIRST}/${ID}.json`
+    self.files.set(self.stuck, '{}')
+    await $.classic.SessionStart({ source: 'clear', session_id: SECOND })
+    expect(self.printed).toEqual(['rex-sessions could not carry a waiting notice over this /clear; list the sessions to see what is unread.'])
+    expect(self.files.has(`${ROOT}/moves/${SECOND}.json`)).toBe(true)
   })
 
   test('a resume of another conversation is not followed', async ($, on) => {

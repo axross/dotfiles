@@ -31,11 +31,11 @@ export const relatedPanes = (caller, records) => new Set([
 async function historyIds({ codexHome, platform }, cut) {
   // a UUIDv7 begins with its start time in milliseconds.
   if (cut[14] !== '7') return [];
-  const started = new Date(Number.parseInt(cut.slice(0, 8) + cut.slice(9, 13), 16));
+  const startedAt = new Date(Number.parseInt(cut.slice(0, 8) + cut.slice(9, 13), 16));
   const ids = new Set();
   for (const offset of [-1, 0, 1]) {
     // the folders are named after local days.
-    const day = new Date(started.getFullYear(), started.getMonth(), started.getDate() + offset);
+    const day = new Date(startedAt.getFullYear(), startedAt.getMonth(), startedAt.getDate() + offset);
     const folder = pathFor(platform).join(codexHome, 'sessions', String(day.getFullYear()), twoDigits(day.getMonth() + 1), twoDigits(day.getDate()));
     let names;
     try { names = await readdir(folder); }
@@ -65,10 +65,8 @@ async function codexConversationOf(context, pane, pids, known) {
 }
 
 async function claudeConversationOf(pid, context) {
-  try {
-    const session = await claudeSessionFile(pid, context);
-    return CONVERSATION_ID.test(session?.sessionId ?? '') ? session.sessionId : undefined;
-  } catch { return undefined; }
+  const session = await claudeSessionFile(pid, context);
+  return CONVERSATION_ID.test(session?.sessionId ?? '') ? session.sessionId : undefined;
 }
 
 const knownCodex = records => [...new Set(records.flatMap(record => [record.parent, record.child])
@@ -81,7 +79,8 @@ export async function otherSessions(context, records, exclude) {
   const tabs = new Map();
   const tabName = async pane => {
     if (!tabs.has(pane.sessionId)) tabs.set(pane.sessionId, rex.windows(pane.sessionId).catch(() => []));
-    return (await tabs.get(pane.sessionId)).find(window => window.window_id === pane.windowId)?.label;
+    const window = (await tabs.get(pane.sessionId)).find(entry => entry.window_id === pane.windowId);
+    return window && (window.label ?? '');
   };
   const panes = context.caller.panes.filter(pane => !exclude.has(pane.blockId));
   const processes = paneProcesses(context.identity);
@@ -95,7 +94,9 @@ export async function otherSessions(context, records, exclude) {
       : await codexConversationOf(context, pane, await processes.ends(foreground.pid), known);
     // a label is shown in a question to the human, so it stays one line that fits its row.
     const label = value => oneLine(redact(value ?? ''), COLUMNS - 'Rex session: '.length);
-    const names = { session: label(pane.sessionLabel), tab: label(await tabName(pane)), pane: label(pane.label) };
+    const tab = await tabName(pane);
+    // no tab name at all says that rex did not give it, which a question has to say.
+    const names = { session: label(pane.sessionLabel), tab: tab === undefined ? undefined : label(tab), pane: label(pane.label) };
     return {
       host, conversation, ...names,
       name: [names.session, names.tab, names.pane].filter(Boolean).join(' / '),

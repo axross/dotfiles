@@ -1,5 +1,5 @@
 // the tools as the hosts see them. the server checks every call against these same schemas.
-import { HOSTS, LAUNCH_ID, MESSAGE_ID, REFERENCE_DIGITS, TEXT_LIMIT, WAIT_MS } from './contract.mjs';
+import { HOSTS, LAUNCH_ID, MESSAGE_ID, REFERENCE_DIGITS, TEXT_CHARACTERS, WAIT_MS } from './contract.mjs';
 import { OUTCOMES } from './table.mjs';
 
 const object = (properties, required, extra) => ({ type: 'object', properties, required, additionalProperties: false, ...extra });
@@ -12,7 +12,7 @@ const REQUEST_KEY = string('^[A-Za-z0-9][A-Za-z0-9._:-]*$', 64, 'unique; a repea
 const BRANCH = { type: 'string' };
 const PATH = { type: 'string' };
 const MESSAGE = string(MESSAGE_ID.source, 20);
-const TEXT = { type: 'string', maxLength: TEXT_LIMIT, description: 'plain text' };
+const TEXT = { type: 'string', maxLength: TEXT_CHARACTERS, description: 'plain text' };
 const PLACE = { repository: { ...PATH, description: 'default: yours' }, worktree_parent: PATH, worktree_path: PATH };
 const ONE_PLACE = { not: { required: ['worktree_parent', 'worktree_path'] } };
 

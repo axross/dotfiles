@@ -78,6 +78,7 @@ test('a pane in which another program runs by now is not closed', { skip }, asyn
   });
   const answer = await parent.call('start_session', { request: { action: 'continue', launch_id: waiting.launch_id } });
   assert.equal(answer.status, 'failed');
+  assert.match(answer.reason, /reached a usage limit/);
   assert.match(answer.kept[0], /pane/);
   assert.equal(world.launched().length, 1);
 });
@@ -97,6 +98,7 @@ test('a pane that cannot be proven closed is kept with its worktree', { skip }, 
   world.update(state => { state.behaviour = { screen: LIMIT, close: 'ignore' }; });
   const answer = await world.connect(world.addSession()).call('start_session', onClaude());
   assert.equal(answer.status, 'failed');
+  assert.match(answer.reason, /reached a usage limit/);
   assert.equal(answer.kept.length, 2);
   assert.equal(world.launched().length, 1);
   assert.ok(existsSync(answer.worktree));

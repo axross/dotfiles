@@ -2,5 +2,5 @@
 export const processTableOf = read => ({
   processTable: async () => new Map(read().processes.map(entry => [entry.pid, entry])),
   processArgs: async pid => read().processes.find(entry => entry.pid === pid)?.args ?? '',
-  processStartTime: async pid => read().processes.find(entry => entry.pid === pid)?.started ?? null,
+  processStartedAt: async pid => read().processes.find(entry => entry.pid === pid)?.startedAt ?? null,
 });

@@ -21,6 +21,7 @@ test('an unknown quota asks the human, and only a named provider launches, once'
       assert.ok(rowsOf(details) <= ROWS, details);
       // the chosen provider is not replaced when it fails.
       assert.equal(answer.status, 'failed', JSON.stringify(answer));
+      assert.match(answer.reason, /reached a usage limit/);
       assert.equal(answer.attempts.length, 1);
       assert.equal(client.questions.length, 1);
     });

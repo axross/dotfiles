@@ -7,7 +7,7 @@ import { isCaller } from './identity.mjs';
 import { directoryLoss, movedTo, tipQualifies, unmergedCommits, worktreeState } from './loss.mjs';
 import { closePane, conversationsOf, hasEnded, isOpenAnywhere, isOpenElsewhere, mayHavePane, observePane, stillRuns } from './occupant.mjs';
 import { isLookedAfter } from './others.mjs';
-import { realPath, samePath } from './platform.mjs';
+import { realPath, isSamePath } from './platform.mjs';
 import { readPull } from './pulls.mjs';
 import { KEEP, REMOVE_ALL, REMOVE_WORKTREE, lossDetails, shown } from './release-question.mjs';
 import { COLUMNS, isAllowed } from './questions.mjs';
@@ -465,7 +465,7 @@ async function closeLaunchPane(context, record, role, look, releasee, lists) {
     // a pane that went since the look had a program, which may still run.
     const pid = seen.pid ?? look.pane.pid;
     // written before the pane goes, so that a repeat still knows what to wait for.
-    const program = pid ? { pid, started: await context.identity.processStartTime(pid) } : null;
+    const program = pid ? { pid, started: await context.identity.processStartedAt(pid) } : null;
     if (program) await update(context, id, current => { current.release.running = program; });
     if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stop: 'the pane could not be proven closed, so everything is kept' };
     await update(context, id, current => { current.release.acted = true; });

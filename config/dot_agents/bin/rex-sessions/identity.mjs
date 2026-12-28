@@ -2,7 +2,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { CONVERSATION_ID, HOSTS } from './contract.mjs';
-import { Refusal } from './errors.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { isAbsolutePath, pathFor, processName, shimAncestors, shimmedProgram } from './platform.mjs';
 
 const SESSION_FILE_BYTES = 64 * 1024;
@@ -31,7 +31,10 @@ export async function claudeSessionFile(pid, { env, home, platform }) {
   const file = path.join(configuration, 'sessions', `${pid}.json`);
   try {
     if ((await stat(file)).size <= SESSION_FILE_BYTES) return JSON.parse(await readFile(file, 'utf8'));
-  } catch { /* none */ }
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+  }
+  reportFailure('a session file of Claude Code is unreadable');
   return undefined;
 }
 
@@ -42,11 +45,17 @@ async function claudeConversation(pid, dependencies) {
   return { conversation: session.sessionId, cwd: isAbsolutePath(session.cwd, platform) ? session.cwd : null };
 }
 
+// what Codex says of the turn. it tells a subagent's call apart, so one that cannot be read refuses the call.
 function turnMetadata(meta) {
-  const value = meta?.['x-codex-turn-metadata'];
-  if (typeof value !== 'string') return value ?? {};
-  try { return JSON.parse(value) ?? {}; }
-  catch { return {}; }
+  let value = meta?.['x-codex-turn-metadata'] ?? {};
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); }
+    catch { value = null; }
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Refusal('cannot tell who is calling: Codex sent turn metadata that cannot be read');
+  }
+  return value;
 }
 
 export function codexConversation(meta, { platform = process.platform } = {}) {
@@ -94,7 +103,7 @@ export async function scanPanes(rex, panes, read) {
     try { return await read(pane); }
     catch (error) {
       if (!(await rex.blockIds()).has(pane.blockId)) return null;
-      throw new Refusal(`a pane could not be read, so this session's own pane is unproven (${error.message})`);
+      throw new Refusal(`a pane could not be read, so what the panes run is unproven (${error.message})`);
     }
   })).filter(Boolean);
 }

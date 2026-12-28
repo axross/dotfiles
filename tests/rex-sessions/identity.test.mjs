@@ -6,7 +6,7 @@ import { dirname, join, win32 } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { ancestry, codexConversation, panesShowing, provePane, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
-import { parseCimTable, parsePsTable, processStartTime, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { parseCimTable, parsePsTable, processStartedAt, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { otherSessions } from '../../config/dot_agents/bin/rex-sessions/others.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
@@ -103,11 +103,11 @@ test('both process listings are read into one table', () => {
   assert.deepEqual(posix.get(501), { pid: 501, ppid: 1, name: 'claude' });
   assert.equal(posix.get(502).name, 'zsh');
   const windows = parseCimTable(JSON.stringify([
-    { ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe', ExecutablePath: null, Started: null },
-    { ProcessId: 8, ParentProcessId: 7, Name: 'mise.exe', ExecutablePath: 'C:\\mise\\mise.exe', Started: 638_700_000_000_000_000 },
+    { ProcessId: 7, ParentProcessId: 4, Name: 'claude.exe', ExecutablePath: null, StartedAt: null },
+    { ProcessId: 8, ParentProcessId: 7, Name: 'mise.exe', ExecutablePath: 'C:\\mise\\mise.exe', StartedAt: 638_700_000_000_000_000 },
   ]));
   assert.deepEqual(windows.get(7), { pid: 7, ppid: 4, name: 'claude' });
-  assert.deepEqual(windows.get(8), { pid: 8, ppid: 7, name: 'mise', path: 'C:\\mise\\mise.exe', started: 638_700_000_000_000_000 });
+  assert.deepEqual(windows.get(8), { pid: 8, ppid: 7, name: 'mise', path: 'C:\\mise\\mise.exe', startedAt: 638_700_000_000_000_000 });
 });
 
 test('a Codex sandbox that could write the launch records is refused', { skip }, async t => {
@@ -130,21 +130,23 @@ test('a Codex sandbox that could write the launch records is refused', { skip },
     profile(world.repo, [write(world.repo)]),
   ]) await accepted(client(options));
 
-  for (const options of [
-    workspace(world.home),
-    workspace(world.repo, { writable_roots: [world.home] }),
-    workspace(world.repo, { writable_roots: [join(world.stateRoot, 'records')] }),
-    workspace(world.repo, { exclude_tmpdir_env_var: false }),
-    profile(world.repo, [write(world.home)]),
-    profile(world.repo, [{ path: { type: 'glob_pattern', pattern: '**' }, access: 'write' }]),
+  const canWrite = /sandbox can write to the directory that holds the launch records/;
+  const unreported = /writable folders of the sandboxed calling session are not reported/;
+  for (const [options, reason] of [
+    [workspace(world.home), canWrite],
+    [workspace(world.repo, { writable_roots: [world.home] }), canWrite],
+    [workspace(world.repo, { writable_roots: [join(world.stateRoot, 'records')] }), canWrite],
+    [workspace(world.repo, { exclude_tmpdir_env_var: false }), canWrite],
+    [profile(world.repo, [write(world.home)]), canWrite],
+    [profile(world.repo, [{ path: { type: 'glob_pattern', pattern: '**' }, access: 'write' }]), /writable entry that cannot be checked/],
     // the data that would settle it is missing.
-    { mode: 'workspace-write', state: { sandboxCwd: world.repo } },
-    { mode: 'workspace-write', state: null },
-    { mode: null, state: null },
+    [{ mode: 'workspace-write', state: { sandboxCwd: world.repo } }, unreported],
+    [{ mode: 'workspace-write', state: null }, unreported],
+    [{ mode: null, state: null }, /sandbox of the calling session is not reported/],
   ]) {
     const answer = await client(options).call('list_sessions', {});
     assert.equal(answer.status, 'refused', JSON.stringify(options));
-    assert.match(answer.reason, /refusing to act/);
+    assert.match(answer.reason, reason, JSON.stringify(options));
   }
 });
 
@@ -159,7 +161,7 @@ test('the sandbox that Codex reports is read as it is sent', { skip }, async () 
   assert.deepEqual(writableRoots(sandbox).sort(), [repository, repository, '/tmp', tmpdir()].sort());
   await assertSandboxCannotWrite(sandbox, '/srv/home/.local/state/rex-sessions');
   for (const inside of [join(repository, 'state'), '/tmp/state', join(tmpdir(), 'state')]) {
-    await assert.rejects(assertSandboxCannotWrite(sandbox, inside), /refusing to act/);
+    await assert.rejects(assertSandboxCannotWrite(sandbox, inside), /sandbox can write to the directory/);
   }
   assert.throws(() => codexConversation({
     ...meta, sessionId: OTHER,
@@ -167,18 +169,28 @@ test('the sandbox that Codex reports is read as it is sent', { skip }, async () 
   }), /subagent/);
 });
 
+test('turn metadata that cannot be read refuses the call, since it says whether a subagent calls', () => {
+  const meta = { threadId: CALLER_CONVERSATION, sessionId: CALLER_CONVERSATION };
+  for (const value of ['{ broken', '7', '[]', 7]) {
+    assert.throws(() => codexConversation({ ...meta, 'x-codex-turn-metadata': value }), /turn metadata that cannot be read/, JSON.stringify(value));
+  }
+  for (const value of [undefined, '{}', {}]) {
+    assert.equal(codexConversation({ ...meta, 'x-codex-turn-metadata': value }).conversation, CALLER_CONVERSATION);
+  }
+});
+
 test('a process start time reads the same in every time zone and locale', { skip }, async () => {
-  const read = env => processStartTime(process.pid, process.platform, env);
+  const read = env => processStartedAt(process.pid, process.platform, env);
   const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));
   assert.ok(times[0]);
   assert.deepEqual(times, [times[0], times[0], times[0]]);
 });
 
 // a Windows pane where the human typed `claude` or `codex`: a shell, mise's shim, mise.exe and the program.
-function shimmed(name, { shim = `C:\\Users\\me\\AppData\\Local\\mise\\shims\\${name}.exe`, extra = [], started = 4 } = {}) {
+function shimmed(name, { shim = `C:\\Users\\me\\AppData\\Local\\mise\\shims\\${name}.exe`, extra = [], startedAt = 4 } = {}) {
   const rows = [
-    { pid: 1, ppid: 0, name: 'pwsh', started: 1 }, { pid: 10, ppid: 1, name, path: shim, started: 2 },
-    { pid: 11, ppid: 10, name: 'mise', started: 3 }, { pid: 12, ppid: 11, name, started }, { pid: 13, ppid: 12, name: 'node', started: 5 },
+    { pid: 1, ppid: 0, name: 'pwsh', startedAt: 1 }, { pid: 10, ppid: 1, name, path: shim, startedAt: 2 },
+    { pid: 11, ppid: 10, name: 'mise', startedAt: 3 }, { pid: 12, ppid: 11, name, startedAt }, { pid: 13, ppid: 12, name: 'node', startedAt: 5 },
     ...extra,
   ];
   return new Map(rows.map(row => [row.pid, row]));
@@ -189,9 +201,9 @@ test('a shim is followed only down the exact chain that it starts, and only when
   assert.equal(shimmedProgram(shimmed('codex', { shim: 'c:/tools/SHIMS/Codex.exe' }), 10), 12);
   for (const [why, options] of [
     ['a program that is not in a shims folder', { shim: 'C:\\Users\\me\\.local\\bin\\claude.exe' }],
-    ['a second mise below it', { extra: [{ pid: 20, ppid: 10, name: 'mise', started: 6 }] }],
-    ['a second program below mise', { extra: [{ pid: 20, ppid: 11, name: 'claude', started: 6 }] }],
-    ['a program older than mise, which reused its id', { started: 2 }],
+    ['a second mise below it', { extra: [{ pid: 20, ppid: 10, name: 'mise', startedAt: 6 }] }],
+    ['a second program below mise', { extra: [{ pid: 20, ppid: 11, name: 'claude', startedAt: 6 }] }],
+    ['a program older than mise, which reused its id', { startedAt: 2 }],
   ]) assert.equal(shimmedProgram(shimmed('claude', options), 10), null, why);
   assert.equal(shimmedProgram(shimmed('claude'), 12), null, 'the program itself');
 });

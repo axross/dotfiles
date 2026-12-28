@@ -1,15 +1,15 @@
 // one server per calling session. copies share only the private state directory.
 import { homedir } from 'node:os';
 import { acceptAssignment } from './assignment.mjs';
-import { WAIT_MS } from './contract.mjs';
-import { Refusal, errorReason } from './errors.mjs';
+import { WAIT_MS, defaultStateRoot } from './contract.mjs';
+import { Refusal, errorReason, reportFailure } from './errors.mjs';
 import { createGit } from './git.mjs';
 import { identifyHost, isCaller, provePane } from './identity.mjs';
 import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
 import { createMessages } from './messages.mjs';
 import { readMessage, sendMessage } from './messaging.mjs';
-import { childEnvironment, defaultStateRoot, findExecutable, isAbsolutePath, pathFor, processArgs, processStartTime, processTable } from './platform.mjs';
+import { childEnvironment, findExecutable, isAbsolutePath, pathFor, processArgs, processStartedAt, processTable } from './platform.mjs';
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
 import { releaseSession } from './release.mjs';
@@ -20,7 +20,9 @@ import { TOOLS, check } from './schemas.mjs';
 import { createStore } from './store.mjs';
 import { projectFolders, recordFolders } from './workspace.mjs';
 
-const POLL_MS = 3_000;
+const reportSweep = () => reportFailure('the clean-up of old files failed');
+
+const WAIT_POLL_MS = 3_000;
 // how long a send waits for the recipient to read, and a Claude Code call for the mod's mark.
 const READ_WAIT_MS = 5_000;
 const PRESENCE_GRACE_MS = 5_000;
@@ -28,17 +30,17 @@ const PRESENCE_GRACE_MS = 5_000;
 export function createServer(options) {
   const {
     input, output, env = process.env, home = homedir(), platform = process.platform, testLaunchArgs = {},
-    selfPid = process.pid, waitMs = WAIT_MS, callMs = WAIT_MS, pollMs = POLL_MS, questionTimeout,
+    selfPid = process.pid, waitMs = WAIT_MS, callMs = WAIT_MS, pollMs = WAIT_POLL_MS, questionTimeoutMs,
     readWaitMs = READ_WAIT_MS, presenceGraceMs = PRESENCE_GRACE_MS,
   } = options;
-  const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform);
+  const stateRoot = options.stateRoot ?? defaultStateRoot(home, platform === 'win32');
   const store = createStore({ root: stateRoot, platform, env });
   const messages = createMessages({ store });
   const identity = {
     env, home, platform, selfPid,
     processTable: options.processTable ?? (() => processTable(platform, env)),
     processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
-    processStartTime: options.processStartTime ?? (pid => processStartTime(pid, platform, env)),
+    processStartedAt: options.processStartedAt ?? (pid => processStartedAt(pid, platform, env)),
   };
   const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
 
@@ -61,7 +63,7 @@ export function createServer(options) {
   }
 
   async function dispatch(name, args, meta, signal) {
-    const deadline = Date.now() + callMs;
+    const callExpiredAt = Date.now() + callMs;
     const tool = TOOLS.find(entry => entry.name === name);
     if (!tool) throw new Refusal('there is no such tool');
     const invalid = check(tool.inputSchema, args);
@@ -70,7 +72,7 @@ export function createServer(options) {
     if (host.host === 'codex') await assertSandboxCannotWrite(host.sandbox, stateRoot, platform);
     await store.init();
     // a failed clean-up never stops a call: an expired text is refused whether or not it was removed.
-    await messages.sweep().catch(() => {});
+    await messages.sweep().catch(reportSweep);
     if (host.host === 'claude') await requirePresence(stateRoot, host.conversation, presenceGraceMs);
     host.conversations = [host.conversation, ...host.host === 'claude' ? await predecessors(stateRoot, host.conversation) : []];
     // only the caller's own records can lead this call to another folder.
@@ -79,8 +81,8 @@ export function createServer(options) {
     const tools = await toolbox([host.cwd, process.cwd(), spec?.repository].filter(Boolean), own);
     const caller = await provePane(host, { ...identity, rex: tools.rex });
     const context = {
-      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, deadline, waitMs, pollMs, readWaitMs, testLaunchArgs,
-      ask: createAsker(connection, { host: caller.host, timeout: questionTimeout }),
+      store, messages, caller, tools, identity, platform, stateRoot, codexHome, signal, callExpiredAt, waitMs, pollMs, readWaitMs, testLaunchArgs,
+      ask: createAsker(connection, { host: caller.host, timeout: questionTimeoutMs }),
     };
     if (name === 'accept_assignment') return acceptAssignment(context, args);
     if (name === 'list_sessions') return listSessions(context, args);
@@ -102,6 +104,6 @@ export function createServer(options) {
 
   const connection = createConnection({ input, output, tools: TOOLS, callTool });
   // at its start every server removes what passed its age, and makes the folders before the mod writes in them.
-  store.init().then(() => messages.sweep()).catch(() => {});
+  store.init().then(() => messages.sweep()).catch(reportSweep);
   return connection;
 }

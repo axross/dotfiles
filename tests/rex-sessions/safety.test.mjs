@@ -1,7 +1,7 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { rename, rm, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
@@ -207,7 +207,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   test('a directory workspace without a yes creates nothing', { skip }, async t => {
     const world = await createWorld(t);
-    for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeout: 100 }]) {
+    for (const options of [{}, { capabilities: {} }, { answer: () => ({ action: 'accept', content: {} }) }, { answer: () => null, questionTimeoutMs: 100 }]) {
       const answer = await world.connect(world.addSession(), options).call('start_session', newRequest({ workspace: { type: 'directory' } }));
       assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
       assert.ok(!existsSync(`${world.stateRoot}-work`));
@@ -306,6 +306,35 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     const work = make(join(world.home, 'work'));
     const clone = make(join(work, 'vendor', 'clone'));
     assert.deepEqual(await projectFolders(clone, world.home), [clone, clone, work]);
+  });
+
+  test('a repository that was swapped while the human was asked about it gets no worktree', { skip }, async t => {
+    const world = await createWorld(t);
+    const [other, third] = ['other', 'third'].map(name => {
+      const folder = join(world.root, name);
+      execFileSync(world.realGit, ['clone', '--quiet', world.origin, folder], { env: world.env });
+      return folder;
+    });
+    const parent = world.connect(world.addSession(), {
+      answer: () => {
+        renameSync(other, `${other}-was`);
+        symlinkSync(third, other);
+        return YES;
+      },
+    });
+    const answer = await parent.call('start_session', onClaude({ workspace: { type: 'new_branch', branch: 'topic', repository: other } }));
+    assert.equal(answer.status, 'failed', JSON.stringify(answer));
+    assert.match(answer.reason, /no longer leads to the repository that was chosen/);
+    assert.equal(world.launched().length, 0);
+    assert.equal(world.git(third, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'), 'main');
+  });
+
+  test('a file that marks a checkout and cannot be read stops the search for project folders', { skip: skip || process.getuid?.() === 0 }, async t => {
+    const world = await createWorld(t);
+    const folder = join(world.home, 'locked');
+    mkdirSync(folder);
+    writeFileSync(join(folder, '.git'), 'gitdir: elsewhere\n', { mode: 0o000 });
+    await assert.rejects(projectFolders(folder, world.home), { code: 'EACCES' });
   });
 
   test('a question about a path shows the whole path, and one that it cannot show whole is refused', { skip }, async t => {

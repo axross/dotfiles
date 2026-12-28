@@ -89,6 +89,7 @@ describe('a worktree is made in the main checkout, continued and cleaned up', { 
     world.update(state => { state.blocks.find(block => block.command).screen = 'Please run /login to sign in'; });
     const failed = await parent.call('start_session', { request: { action: 'continue', request_key: 'key-1' } });
     assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.match(failed.reason, /sign-in of the new session failed/);
     assert.equal(failed.kept, undefined);
     assert.ok(!existsSync(tree) && !existsSync(`${tree}.brief.md`));
     assert.equal(world.git(main, 'branch', '--list', 'fix/retries'), '');

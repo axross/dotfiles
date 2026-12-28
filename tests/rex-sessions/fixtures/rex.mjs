@@ -89,7 +89,7 @@ function respond(world, args) {
   }
 
   if (command === 'session ls') end(0, { sessions: world.sessions });
-  if (command === 'window ls') end(0, { windows: world.windows.filter(entry => entry.session_id === session) });
+  if (command === 'window ls') end(world.behaviour.windows === 'fail' ? 1 : 0, { windows: world.windows.filter(entry => entry.session_id === session) });
   if (command === 'window rename') {
     world.windows.find(entry => entry.window_id === args[4]).label = args[5];
     end(0);
@@ -114,7 +114,8 @@ function respond(world, args) {
   }
   if (command === 'block call') {
     const entry = found(option('-b'));
-    if (entry.unreadable) end(1);
+    // the whole pane, or the one read that is named.
+    if (entry.unreadable === true || entry.unreadable === args.at(-1)) end(1);
     end(0, args.at(-1) === 'process'
       ? { child: entry.child, foreground: entry.foreground, ancestors: [], last_exit: entry.last_exit }
       : entry.title);

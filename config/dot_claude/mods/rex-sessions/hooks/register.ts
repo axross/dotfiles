@@ -15,10 +15,10 @@ import {
   POLL_MS,
   PRESENCE,
   READ_ABOVE,
+  defaultStateRoot,
   isRelation,
   noticeText,
 } from './contract.mjs'
-import { stateRoot } from './state-root.mjs'
 
 // written out, so that `claude plugin validate` can read which calls the hook gates.
 const OUR_TOOLS = /^mcp__plugin_rex-sessions_rex-sessions__/
@@ -27,11 +27,15 @@ const OUR_SERVER = 'plugin:rex-sessions:rex-sessions'
 // `$.ui.log` draws the first 2,000 characters of a call.
 const LOG_CHARACTERS = 1900
 const UNPRINTED = 'rex-sessions could not print its question, so it declined it.'
+const UNFOLLOWED = 'rex-sessions could not record this /clear, so this session no longer has its parent, children and messages.'
+const UNCARRIED = 'rex-sessions could not carry a waiting notice over this /clear; list the sessions to see what is unread.'
+// empty for the default. a live test sets this to the absolute path that it has .mcp.json pass as --state-dir.
+const STATE_DIR = ''
 
 // all of this may start over with a reload, which runs session.start again.
 let root: string | undefined // set only in an interactive terminal session
-let marked = { id: '', at: 0 }
-let cleared = ''
+let marked = { id: '', markedAt: 0 }
+let clearedId = ''
 let isBusy = false
 
 /** the lines of a question, each short enough for one `$.ui.log` call, which draws no line break. */
@@ -57,13 +61,13 @@ function logLines(message: string): string[] {
 async function readRoot($: EngineInterface): Promise<string | undefined> {
   const isWindows = (await $.session.info()).platform === 'windows'
   const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  return home ? stateRoot(home, isWindows) : undefined
+  return home ? STATE_DIR || defaultStateRoot(home, isWindows) : undefined
 }
 
 async function mark($: EngineInterface, id: string): Promise<void> {
-  const at = await $.clock.now()
-  await $.fs.write(`${root}/${PRESENCE}/${id}`, String(at))
-  marked = { id, at }
+  const markedAt = await $.clock.now()
+  await $.fs.write(`${root}/${PRESENCE}/${id}`, String(markedAt))
+  marked = { id, markedAt }
 }
 
 async function list($: EngineInterface, folder: string): Promise<string[]> {
@@ -109,7 +113,8 @@ async function claim($: EngineInterface, id: string): Promise<void> {
     }
     // only the checked id and relation go on: nothing else of the file reaches the conversation.
     if (notice?.message_id !== messageId || !isRelation(notice.relation)) {
-      await $.fs.remove(claimed).catch(() => {})
+      // marked, not removed: the sender is then not told that the recipient has yet to read it.
+      await $.fs.rename(claimed, `${folder}/${name}${DROPPED_SUFFIX}`).catch(() => {})
       continue
     }
     // not awaited: a busy turn can hold it, and the next notice must not wait.
@@ -121,20 +126,32 @@ async function tick($: EngineInterface): Promise<void> {
   if (!root) return
   const id = await $.session.id()
   if (!CONVERSATION_ID.test(id)) return
-  if (id !== marked.id || (await $.clock.now()) - marked.at >= HEARTBEAT_MS) await mark($, id)
+  if (id !== marked.id || (await $.clock.now()) - marked.markedAt >= HEARTBEAT_MS) await mark($, id)
   await claim($, id)
 }
 
 /** the new conversation of a /clear goes on with what the old one had. */
 async function follow($: EngineInterface, from: string, to: string): Promise<void> {
   if (!root || from === to || !CONVERSATION_ID.test(from) || !CONVERSATION_ID.test(to)) return
-  await $.fs.write(`${root}/${MOVES}/${to}.json`, JSON.stringify({ from, to }))
-  await mark($, to)
+  const move = `${root}/${MOVES}/${to}.json`
+  try {
+    // written beside its place and renamed into it, so that the server reads no part of it.
+    await $.fs.write(`${move}.tmp`, JSON.stringify({ from, to }))
+    await $.fs.rename(`${move}.tmp`, move)
+  } catch {
+    await $.fs.remove(`${move}.tmp`).catch(() => {})
+    $.ui.log(UNFOLLOWED)
+    return
+  }
+  // a mark that fails is made again by the next tick.
+  await mark($, to).catch(() => {})
+  let isCarried = true
   for (const name of await list($, `${root}/${INBOX}/${from}`)) {
     if (name.endsWith('.json')) {
-      await $.fs.rename(`${root}/${INBOX}/${from}/${name}`, `${root}/${INBOX}/${to}/${name}`).catch(() => {})
+      await $.fs.rename(`${root}/${INBOX}/${from}/${name}`, `${root}/${INBOX}/${to}/${name}`).catch(() => { isCarried = false })
     }
   }
+  if (!isCarried) $.ui.log(UNCARRIED)
 }
 
 export const register: Register = on => {
@@ -167,15 +184,15 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     if (root) {
       // a /clear raises no session.start; the SessionStart hook below follows it.
-      cleared = e.reason === 'clear' ? e.sessionId : ''
-      marked = { id: '', at: 0 }
+      clearedId = e.reason === 'clear' ? e.sessionId : ''
+      marked = { id: '', markedAt: 0 }
       await $.fs.remove(`${root}/${PRESENCE}/${e.sessionId}`).catch(() => {})
     }
     return next(e)
   })
 
   on('classic.SessionStart', async ($, e, next) => {
-    if (e.source === 'clear') await follow($, cleared, e.session_id).catch(() => {})
+    if (e.source === 'clear') await follow($, clearedId, e.session_id).catch(() => {})
     return next(e)
   })
 

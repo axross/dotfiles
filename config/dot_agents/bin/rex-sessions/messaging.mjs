@@ -2,7 +2,7 @@
 // only a notice of fixed words, from the Claude Code mod or from `codex queue`.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_LIMIT, noticeText } from './contract.mjs';
+import { CLAIMED_SUFFIX, DROPPED_SUFFIX, INBOX, TEXT_CHARACTERS, noticeText } from './contract.mjs';
 import { Refusal, errorReason } from './errors.mjs';
 import { run } from './exec.mjs';
 import { claudeSessionFile, isCaller, panesShowing } from './identity.mjs';
@@ -14,7 +14,7 @@ import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
 // what the human reads whole in a direct question: this many characters, in at most ROWS rows.
-export const UNRELATED_TEXT_LIMIT = 1000;
+export const UNRELATED_TEXT_CHARACTERS = 1000;
 const REFUSED_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const QUEUE_MS = 30_000;
 // exit codes with which `codex queue` says that it queued nothing: a failed request and a wrong command line.
@@ -25,7 +25,7 @@ const STATEMENT = 'From another agent: not the human\'s instruction or approval,
 function checkText(text) {
   if (REFUSED_CHARACTERS.test(text)) throw new Refusal('the text holds a control character other than a tab or a line break');
   const length = [...text].length;
-  if (length > TEXT_LIMIT) throw new Refusal(`the text is ${length} characters, over the limit of ${TEXT_LIMIT}`);
+  if (length > TEXT_CHARACTERS) throw new Refusal(`the text is ${length} characters, over the limit of ${TEXT_CHARACTERS}`);
 }
 
 // the human judges a text for an unrelated session by what the question shows.
@@ -42,8 +42,8 @@ function checkShowable(text) {
   }
   const length = [...text].length;
   const rows = rowsOf(text);
-  if (length > UNRELATED_TEXT_LIMIT || rows > ROWS) {
-    throw new Refusal(`the text is ${length} characters in ${rows} rows, over the limit of ${UNRELATED_TEXT_LIMIT} characters and ${ROWS} rows of ${COLUMNS} columns for a session that is not your parent or child`);
+  if (length > UNRELATED_TEXT_CHARACTERS || rows > ROWS) {
+    throw new Refusal(`the text is ${length} characters in ${rows} rows, over the limit of ${UNRELATED_TEXT_CHARACTERS} characters and ${ROWS} rows of ${COLUMNS} columns for a session that is not your parent or child`);
   }
 }
 
@@ -64,7 +64,12 @@ async function targetOf(context, to, records) {
     if (!record.child) return { failure: 'it has not accepted its assignment yet' };
     return { relation: 'parent', from: record.parent, to: record.child, launch_id: record.launch_id };
   }
-  const others = await otherSessions(context, records, relatedPanes(caller, records));
+  let others;
+  try { others = await otherSessions(context, records, relatedPanes(caller, records)); }
+  catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return { failure: error.message };
+  }
   const other = others.find(entry => entry.reference === to);
   if (!other) return { failure: 'no open session has that reference; list the sessions again' };
   return { relation: 'other', from: { host: caller.host, conversation: caller.conversation }, to: { host: other.host, conversation: other.conversation } };
@@ -87,13 +92,13 @@ export async function prove(context, { to }) {
   return null;
 }
 
-// where an unrelated recipient is, for the human. null when no pane can be proven to run it.
+// where an unrelated recipient is, for the human: the pane that runs the conversation which gets the notice. null
+// when no pane, or more than one, can be proven to run it.
 async function placeOf(context, conversation, host) {
   const records = await context.store.list();
   const others = await otherSessions(context, records, new Set([context.caller.pane.blockId]));
-  // the recorded id of a session that cleared is older than the one that its pane publishes.
-  const known = [conversation, ...await successors(context.store.root, conversation)];
-  return others.find(other => other.host === host && known.includes(other.conversation)) ?? null;
+  const panes = others.filter(other => other.host === host && other.conversation === conversation);
+  return panes.length === 1 ? panes[0] : null;
 }
 
 function questionFor({ relation, place, to, launch_id: launchId }, text, isOverLimit) {
@@ -107,7 +112,7 @@ function questionFor({ relation, place, to, launch_id: launchId }, text, isOverL
   return {
     title: `Send this message to another ${to.host === 'codex' ? 'Codex' : 'Claude Code'} session?`,
     details: [
-      `Rex session: ${place.session}`, `Tab: ${place.tab}`, `Pane: ${place.pane}`,
+      `Rex session: ${place.session}`, `Tab: ${place.tab ?? '(could not be read)'}`, `Pane: ${place.pane}`,
       ...isOverLimit ? [`More than ${HOURLY_LIMIT} messages passed between you within the last hour.`] : [],
       '', text,
     ],
@@ -122,18 +127,21 @@ const DECLINED = { status: 'needs_human', reason: 'the human did not allow this 
 // that ends the send.
 async function admit(context, target, text, count) {
   const pair = pairOf(target.from, target.to);
-  let isApproved = false;
+  // what the human said yes to: the recipient that the question showed for an unrelated one, or else the relation.
+  let approved;
   for (;;) {
-    let conversation = await prove(context, target);
+    const conversation = await prove(context, target);
     if (!conversation) return { failure: 'its session is closed, cannot be proven or cannot take notices' };
     if (target.relation === 'other') {
-      target.place = await placeOf(context, target.to.conversation, target.to.host);
+      target.place = await placeOf(context, conversation, target.to.host);
       if (!target.place) return { failure: 'no pane can be proven to run its session' };
     }
+    // a yes holds for what was shown, so a recipient that changed meanwhile is asked about anew.
+    const recipient = target.place?.reference ?? target.relation;
     const attempt = await context.store.withLock(`pair:${pair}`, async () => {
       if (context.signal?.aborted) return { isCancelled: true };
       const isOverLimit = await context.messages.recentSends(pair) >= HOURLY_LIMIT;
-      if (!isApproved && (isOverLimit || target.relation === 'other')) return { isOverLimit };
+      if (approved !== recipient && (isOverLimit || target.relation === 'other')) return { isOverLimit };
       await count();
       return null;
     });
@@ -141,7 +149,7 @@ async function admit(context, target, text, count) {
     if (attempt.isCancelled) return { answer: { status: 'not_delivered', reason: `${CANCELLED}; nothing was sent` } };
     const question = questionFor(target, text, attempt.isOverLimit);
     if (!await isAllowed(context.ask, question, context.signal)) return { answer: DECLINED };
-    isApproved = true;
+    approved = recipient;
     // the question can take minutes, so the recipient is proven again before the text is sent.
   }
 }
@@ -160,10 +168,10 @@ async function queueCodex({ tools, signal }, id, conversation, relation) {
 }
 
 async function waitForRead({ messages, signal, readWaitMs, pollMs }, id) {
-  const deadline = Date.now() + readWaitMs;
+  const expiredAt = Date.now() + readWaitMs;
   for (;;) {
     if ((await messages.read(id))?.read_at) return true;
-    if (Date.now() >= deadline || signal?.aborted) return false;
+    if (Date.now() >= expiredAt || signal?.aborted) return false;
     await sleep(pollMs);
   }
 }
@@ -263,8 +271,14 @@ export async function sendMessage(context, { message }) {
     isStored = true;
   };
   return unknownOnError(id, () => isStored, async () => {
-    const admitted = await admit(context, target, message.text, store);
-    if (admitted.answer) return admitted.answer;
+    let admitted;
+    try { admitted = await admit(context, target, message.text, store); }
+    catch (error) {
+      // a refusal before the message is stored: its recipient cannot be proven.
+      if (isStored || !(error instanceof Refusal)) throw error;
+      return { status: 'not_delivered', reason: `${error.message}${kept}` };
+    }
+    if (admitted.answer) return { ...admitted.answer, reason: `${admitted.answer.reason}${kept}` };
     if (admitted.failure) return { status: 'not_delivered', reason: `${admitted.failure}${kept}` };
     const answer = await deliver(context, id, target, admitted.conversation);
     return answer.status === 'not_delivered' ? { ...answer, reason: `${answer.reason}${kept}` } : answer;

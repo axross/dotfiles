@@ -4,14 +4,14 @@ import { lstat, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { gitFolders, worktrees } from './git.mjs';
-import { pathFor, realPath, samePath } from './platform.mjs';
+import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { exists, isOurBrief, openRepository, registration } from './workspace.mjs';
 
 // `force` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
 export async function removeWorktree(git, place, force, platform) {
   const repository = await openRepository(git, place.main, platform);
   // resolved again directly before it is removed: a link put there since must not lead the removal elsewhere.
-  if (!samePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
+  if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal('the worktree folder no longer leads where it did');
   if (await registration(repository, place, platform)) await repository.git(['worktree', 'remove', ...Array(force).fill('--force'), '--', place.path]);
   // a folder that git does not know is removed only when it is empty.
   else if (await exists(place.path)) await rmdir(place.path);
@@ -59,7 +59,7 @@ export async function removeDirectory(place, stateRoot, platform) {
   const work = `${stateRoot}-work`;
   const expected = path.join(await realPath(work, platform), path.basename(place.path));
   const isOwn = path.dirname(place.path) === work && (await lstat(place.path)).isDirectory() &&
-    samePath(await realPath(place.path, platform), expected, platform);
+    isSamePath(await realPath(place.path, platform), expected, platform);
   if (!isOwn) throw new Refusal('the directory no longer leads where it did');
   // what is in it goes first: a folder that a program is in stays, empty, when the rest is gone.
   for (const name of await readdir(place.path)) await rm(join(place.path, name), { recursive: true, maxRetries: 3 });

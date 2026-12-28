@@ -3,12 +3,13 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
 const TERMINAL = 'com.superlogical.terminal';
+const CALL_MS = 20_000;
 
 // a pane can stay after its program ended: rex then names no program and keeps how it exited.
 export const hasExited = found => !found?.child && Boolean(found?.last_exit);
 
-export function createRex({ executable, env, cwd, timeout = 20_000 }) {
-  const call = args => run(executable, args, { env, cwd, timeout });
+export function createRex({ executable, env, cwd }) {
+  const call = args => run(executable, args, { env, cwd, timeout: CALL_MS });
   const commandOf = args => `rex ${args.slice(0, 2).join(' ')}`;
   const failure = (args, result) => new Refusal(`${commandOf(args)} failed: ${redact(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)}`);
   async function text(args) {
