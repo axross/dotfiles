@@ -26,7 +26,8 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const before = await parent.call('send_message', note(launchId, 'sent before the clear'));
     const cleared = world.become(childSession, NEXT, { isCleared: true });
     const child = world.connect(cleared);
-    assert.equal((await child.call('list_sessions', {})).parent.unread, 1);
+    const { parent: line } = await child.call('list_sessions', {});
+    assert.deepEqual([line.unread, line.unread_ids], [1, [before.message_id]]);
     assert.equal((await child.call('read_message', read(before.message_id))).text, 'sent before the clear');
     assert.equal((await child.call('accept_assignment', { launch_id: launchId })).launch_id, launchId);
     const after = await parent.call('send_message', note(launchId));

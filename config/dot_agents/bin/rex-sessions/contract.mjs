@@ -6,7 +6,8 @@ export const LAUNCH_ID = /^launch-[0-9a-f]{16}$/;
 export const TEXT_CHARACTERS = 8000;
 // the hex digits of the reference of another session, which follows `peer-`.
 export const REFERENCE_DIGITS = 12;
-// what a call of the start tool may take: the wait for an acceptance, and all that leads to it.
+// how long a call of the start tool waits for an acceptance, and after which it begins no further long stage. a
+// fetch or a checkout that is under way then runs on, so that a call can take far longer.
 export const WAIT_MS = 110_000;
 // the capability under which Codex reports the sandbox of a call, which has to be asked for.
 export const SANDBOX_META = 'codex/sandbox-state-meta';

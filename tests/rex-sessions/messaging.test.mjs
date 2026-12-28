@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
+import { CLAIMED_SUFFIX, noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
 import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
@@ -38,10 +38,13 @@ test('an unread message is pending, counted in the listing, and only its recipie
   const up = await child.call('send_message', note('parent'));
   const down = await parent.call('send_message', note(launchId));
   assert.deepEqual([up.status, down.status], ['pending', 'pending']);
-  assert.equal((await parent.call('list_sessions', {})).children[0].unread, 1);
-  assert.equal((await child.call('list_sessions', {})).parent.unread, 1);
+  const ofParent = await parent.call('list_sessions', {});
+  const ofChild = await child.call('list_sessions', {});
+  assert.deepEqual([ofParent.children[0].unread, ofParent.children[0].unread_ids], [1, [up.message_id]]);
+  assert.deepEqual([ofChild.parent.unread, ofChild.parent.unread_ids], [1, [down.message_id]]);
 
   const stranger = world.connect(world.addSession({ conversation: OTHER }));
+  assert.doesNotMatch(JSON.stringify(await stranger.call('list_sessions', { include_others: true })), /msg-/);
   for (const [client, id] of [[stranger, up.message_id], [child, up.message_id], [parent, down.message_id], [parent, 'msg-0000000000000000']]) {
     const answer = await client.call('read_message', read(id));
     assert.equal(answer.status, 'refused');
@@ -51,6 +54,41 @@ test('an unread message is pending, counted in the listing, and only its recipie
   assert.equal((await parent.call('read_message', read(up.message_id))).text, EXACT);
   assert.equal((await parent.call('list_sessions', {})).children[0].unread, 0);
   assert.equal((await child.call('send_message', resend(up.message_id))).status, 'delivered');
+});
+
+test('a message whose claimed notice was lost with its process is named in the listing, and can be read', { skip }, async t => {
+  const { world, parent, childSession, launchId } = await family(t);
+  const sent = await parent.call('send_message', note(launchId));
+  // as the mod claims a notice, whose process then ends before the submission enters.
+  const notice = join(world.stateRoot, 'inbox', childSession.conversation, `${sent.message_id}.json`);
+  await rename(notice, `${notice}${CLAIMED_SUFFIX}`);
+  world.close(childSession);
+
+  const resumed = world.connect(world.addSession({ conversation: childSession.conversation, cwd: childSession.cwd }));
+  const { parent: line } = await resumed.call('list_sessions', {});
+  assert.deepEqual(line.unread_ids, [sent.message_id]);
+  assert.equal((await resumed.call('read_message', read(line.unread_ids[0]))).text, EXACT);
+});
+
+test('the listing names the oldest unread messages and counts the rest', { skip }, async t => {
+  const { world, parent, child, childSession, launchId } = await family(t);
+  world.takeNotices(childSession.conversation);
+  const ids = [];
+  for (let number = 0; number < 7; number++) ids.push((await parent.call('send_message', note(launchId, `note ${number}`))).message_id);
+  const { parent: line } = await child.call('list_sessions', {});
+  assert.deepEqual([line.unread, line.unread_ids, line.unread_more], [7, ids.slice(0, 5), 2]);
+});
+
+test('a message of a launch that the listing no longer shows is named with those of other sessions', { skip }, async t => {
+  const { world, parent, parentSession, childSession, launchId } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const child = world.connect(childSession, { answer: () => ({ action: 'accept', content: { choice: 'yes' } }) });
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal((await child.call('release_session', { action: { type: 'make_independent' } })).status, 'independent');
+
+  const listed = await parent.call('list_sessions', {});
+  assert.deepEqual([listed.children, listed.unread_from_others, listed.unread_ids_from_others], [[], 1, [sent.message_id]]);
+  assert.equal((await parent.call('read_message', read(sent.message_id))).launch_id, launchId);
 });
 
 test('a Codex recipient gets the notice through codex queue, after its pane is proven', { skip }, async t => {
