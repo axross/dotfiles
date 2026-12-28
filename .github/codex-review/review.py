@@ -17,7 +17,7 @@ import urllib.request
 
 SHA = r"[0-9a-f]{40}"
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
-MAX_PACKET = 600_000
+MAX_PACKET = 750_000
 MAX_RESULT = 100_000
 ENV = os.environ
 
@@ -57,7 +57,7 @@ class API:
         self.prefix = f"/repos/{repo}"
         self.opener = urllib.request.build_opener(NoRedirect)
 
-    def request(self, path, data=None, accept="application/vnd.github+json", limit=4_000_000):
+    def request(self, path, data=None, accept="application/vnd.github+json", limit=4_000_000, with_headers=False):
         require(path.startswith(self.prefix + "/") or path == self.prefix)
         request = urllib.request.Request("https://api.github.com" + path,
             data=None if data is None else json.dumps(data).encode(),
@@ -67,7 +67,7 @@ class API:
         with self.opener.open(request, timeout=30) as response:
             raw = response.read(limit + 1)
             require(len(raw) <= limit)
-            return raw
+            return (raw, response.headers) if with_headers else raw
 
     def call(self, path, data=None):
         return json.loads(self.request(path, data))
@@ -75,16 +75,47 @@ class API:
     def diff(self, number):
         return self.request(f"{self.prefix}/pulls/{number}", accept="application/vnd.github.diff", limit=MAX_PACKET).decode()
 
+    def page(self, path):
+        raw, headers = self.request(self.prefix + path, with_headers=True)
+        return json.loads(raw), headers.get("Link", "")
+
+    def next_page(self, link, path, page):
+        require(isinstance(link, str))
+        relations = {}
+        for part in link.split(",") if link else []:
+            match = re.fullmatch(r'\s*<([^>]+)>;\s*rel="(next|last|first|prev)"\s*', part)
+            require(match and match[2] not in relations)
+            url = urllib.parse.urlsplit(match[1])
+            paths = {self.prefix + path}
+            repo_id = ENV.get("GITHUB_REPOSITORY_ID", "")
+            if re.fullmatch(r"[1-9][0-9]*", repo_id):
+                paths.add(f"/repositories/{repo_id}{path}")
+            query = urllib.parse.parse_qs(url.query, keep_blank_values=True)
+            require(url.scheme == "https" and url.netloc == "api.github.com" and url.path in paths and not url.fragment
+                    and set(query) == {"page", "per_page"} and query["per_page"] == ["100"]
+                    and len(query["page"]) == 1 and re.fullmatch(r"[1-9][0-9]*", query["page"][0]))
+            relations[match[2]] = int(query["page"][0])
+        following = relations.get("next")
+        require(following is None or following == page + 1)
+        last = relations.get("last")
+        require(last is None or last >= page and (following is not None or last == page)
+                and (following is None or following <= last))
+        require("prev" not in relations or relations["prev"] == page - 1)
+        require("first" not in relations or relations["first"] == 1)
+        return following
+
     def pages(self, path):
         result, ids = [], set()
         for page in range(1, 101):
-            batch = self.call(f"{self.prefix}{path}?per_page=100&page={page}")
+            batch, link = self.page(f"{path}?per_page=100&page={page}")
             require(isinstance(batch, list) and len(batch) <= 100)
+            following = self.next_page(link, path, page)
+            require(batch or following is None)
             for item in batch:
                 require(type(item.get("id")) is int and item["id"] not in ids)
                 ids.add(item["id"])
             result.extend(batch)
-            if len(batch) < 100:
+            if len(batch) < 100 and following is None:
                 return result
         raise ValueError("History exceeds safe bound")
 
@@ -150,7 +181,9 @@ def bot(item):
 
 
 def receipts(api, state):
-    return [item for item in api.pages(f"/issues/{state['pr']}/comments")
+    history = api.pages(f"/issues/{state['pr']}/comments")
+    require(any(item["id"] == state["request"] and digest(text(item.get("body"), 200_000)) == state["request_sha256"] for item in history))
+    return [item for item in history
             if bot(item) and receipt_key(state) in text(item.get("body"), 200_000)]
 
 
@@ -215,14 +248,17 @@ def material(api, state, body):
 
         trusted, proposed = files(state["policy"]), files(state["head"])
         changed = git(["diff", "--name-only", "-z", "--no-renames", merge, state["head"], "--"], bare, env).decode().split("\0")[:-1]
-        owners = {"AGENTS.md", "CLAUDE.md", "REVIEW.md", "README.md", "skills-lock.json",
+        owners = {"AGENTS.md", "CLAUDE.md", "REVIEW.md", "README.md", "skills-lock.json", "docs/index.md",
                   "docs/contributing/configuration-safety.md", "docs/contributing/ai-agents/claude-code.md",
                   "docs/contributing/ai-agents/subagents.md", "docs/governance/post-push-review.md",
-                  ".agents/skills/software-development/SKILL.md"}
+                  ".agents/skills/software-development/SKILL.md", ".agents/skills/professional-behavior/SKILL.md"}
         owners.update(f".agents/skills/software-development/references/{name}.md" for name in
                       ["verification", "code-quality", "topic-specific-skills", "current-docs", "change-management"])
+        owners.update(f".agents/skills/professional-behavior/references/{name}.md" for name in
+                      ["accuracy-discipline", "uncertainty-triage", "external-research", "reporting"])
         head_required = {"AGENTS.md", "CLAUDE.md", "REVIEW.md"}
-        skills = {"code-review"}
+        head_dependencies = set()
+        skills = {"code-review", "quality-assurance"}
         if any(path.endswith((".md", ".md.tmpl")) for path in changed):
             skills.add("technical-document-authoring")
         if any(path.startswith("docs/") for path in changed):
@@ -239,11 +275,17 @@ def material(api, state, body):
             head_required.update({"config/dot_codex/modify_private_config.toml", "config/.chezmoitemplates/codex-config",
                                   "docs/contributing/testing/codex-checks.md"})
         if any(path.startswith(".github/") for path in changed):
+            owners.update({"docs/governance/change-authority.md", "docs/contributing/change-delivery.md"})
             head_required.add("docs/contributing/testing/verification-commands.md")
         if any(path.startswith(".github/codex-review/") or path == ".github/workflows/codex-review.yaml" for path in changed):
             head_required.add("docs/operations/ci/codex-review-adapter.md")
+            head_dependencies.update({".github/workflows/codex-review.yaml", ".github/codex-review/assess.py",
+                                      ".github/codex-review/review.py"})
         if any(path.startswith(".github/actions/reviewer-gh/") or path == ".github/workflows/claude-review.yaml" for path in changed):
             head_required.add("docs/operations/ci/claude-review-adapter.md")
+            head_dependencies.update({".github/workflows/claude-review.yaml", ".github/actions/reviewer-gh/action.yaml",
+                                      ".github/actions/reviewer-gh/client.mjs", ".github/actions/reviewer-gh/setup.mjs",
+                                      ".github/actions/reviewer-gh/finish.mjs", ".github/actions/reviewer-gh/helper.mjs"})
         exceptions = {"index.md", "global-skill-bodies.md"}
         exception_routes = {
             "claude-review": ["claude-ci-credentials.md", "claude-ci-review-arrangements.md"],
@@ -264,15 +306,18 @@ def material(api, state, body):
         owners.update(head_required)
         owners.update(f".agents/skills/{skill}/SKILL.md" for skill in skills)
         require(all(path in trusted and trusted[path] == "100644" for path in owners))
-        require(all(path in proposed and proposed[path] in {"100644", "100755"} for path in head_required))
+        require(all(path in proposed and proposed[path] in {"100644", "100755"} for path in head_required | head_dependencies))
         omitted = {".agents/skills/living-project-documentation/references/bootstrapping.md"}
         if not any(path.startswith("docs/") and path.endswith(("index.md", "glossary.md")) for path in changed):
             omitted.add(".agents/skills/living-project-documentation/references/documentation-structure.md")
-        policy_paths = [path for path in trusted if (path in owners
-                        or any(path == f".agents/skills/{skill}/SKILL.md" or
-                               path.startswith(f".agents/skills/{skill}/references/") and path.endswith(".md")
-                               and "/examples/" not in path and "/scripts/" not in path for skill in skills)
-                        or (path.startswith("docs/") and path in changed)) and path not in omitted]
+        for skill in skills:
+            body_path = f".agents/skills/{skill}/SKILL.md"
+            for reference in re.findall(r"\]\(\./(references/[^)#]+\.md)(?:#[^)]*)?\)", read(state["policy"], body_path)):
+                path = f".agents/skills/{skill}/{reference}"
+                if path not in omitted:
+                    owners.add(path)
+        require(all(path in trusted and trusted[path] == "100644" for path in owners))
+        policy_paths = owners | {path for path in changed if path.startswith("docs/") and path in trusted}
         policies = {}
         for path in sorted(policy_paths):
             require(trusted[path] == "100644")
@@ -287,8 +332,6 @@ def material(api, state, body):
             require(path in proposed and proposed[path] == "100644")
             actual = digest(read(state["head"], path))
             hash_evidence.append(dict(path=path, expected=expected, actual=actual, matches=actual == expected))
-        # Resolve local links/imports named on changed lines, rather than dumping
-        # whole documentation directories into a fixed model context.
         neighbors = set()
         current_path, in_hunk = None, False
         for line in diff.split("\n"):
@@ -308,12 +351,12 @@ def material(api, state, body):
                 neighbors.update(candidate for candidate in proposed
                                  if str(PurePosixPath(candidate).parent) == str(PurePosixPath(path).parent))
         content = {}
-        for path in sorted(set(changed + list(neighbors) + list(head_required) + [path for _, path in hashes])):
+        for path in sorted(set(changed + list(neighbors) + list(head_required | head_dependencies) + [path for _, path in hashes])):
             if path in proposed:
                 require(proposed[path] in {"100644", "100755", "120000"})
                 value = read(state["head"], path)
                 require("\0" not in value)
-                require(path not in head_required or value.strip())
+                require(path not in head_required | head_dependencies or value.strip())
                 if path not in changed and policies.get(path) == value:
                     content[path] = dict(mode=proposed[path], same_bytes_as_trusted_policy=path, sha256=digest(value))
                 else:
@@ -321,11 +364,10 @@ def material(api, state, body):
         packet = dict(identity=state, merge_base=merge, trusted_policy=policies,
                       untrusted_pr_body=body, untrusted_diff=diff, untrusted_head_files=content,
                       changed_paths=changed, subagent_hashes=hash_evidence,
-                      required_head_paths=sorted(head_required),
+                      required_head_paths=sorted(head_required), required_head_dependencies=sorted(head_dependencies),
                       skill_catalog={path: re.search(r"(?m)^description: (.+)$", read(state["policy"], path))[1]
                                      for path in trusted if path.endswith("/SKILL.md")},
-                      context="Full changed head files, local links/imports on changed lines and non-document directory neighbors supplied; symlinks are literal data. A head entry with same_bytes_as_trusted_policy names identical full bytes in trusted_policy, independently read at head and SHA-256 checked. Report any additional required context or applicable policy not supplied as missing with reachability.")
-        # The receipt is admission evidence, never model input.
+                      context="Full changed head files, known CI caller groups, local links/imports on changed lines and non-document directory neighbors supplied; symlinks are literal data. A head entry with same_bytes_as_trusted_policy names identical full bytes in trusted_policy, independently read at head and SHA-256 checked. Report any additional required context or applicable policy not supplied as missing with reachability.")
         packet["identity"] = {key: value for key, value in state.items() if key != "receipt"}
         encoded = json.dumps(packet, ensure_ascii=True)
         require(len(encoded.encode()) <= MAX_PACKET)
@@ -477,6 +519,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        # API failures and model text can contain private inputs: never echo them.
+        # api failures and model text can contain private inputs: never echo them.
         print("Codex CI stopped; admission, material or publication could not be confirmed.", file=sys.stderr)
         sys.exit(1)
