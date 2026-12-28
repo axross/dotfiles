@@ -223,20 +223,20 @@ export async function createWorld(t, { quota = {} } = {}) {
     } finally { unlock(); }
   };
 
-  function setQuota({ claude = 'usable', codex = 'usable', claudeUsed = 40, codexUsed = 40 } = {}) {
+  function setQuota({ claude = 'usable', codex = 'usable' } = {}) {
     update(value => {
       value.claudeAuth = { loggedIn: claude !== 'signed-out', authMethod: claude === 'api-key' ? 'api_key' : 'oauth', orgId: account.organizationUuid, email: account.emailAddress, planTier: 'max' };
       value.codexAccount = { account: { type: codex === 'api-key' ? 'apiKey' : 'chatgpt', planType: 'pro' } };
       value.codexLimits = {
         accountId: 'account', ordinaryUsageAllowed: codex === 'unknown' ? undefined : true,
         rateLimits: { limitId: 'codex', planType: 'pro', spendControlReached: false,
-          primary: { usedPercent: codex === 'exhausted' ? 100 : codexUsed, windowDurationMins: 10080, resetsAt: Math.floor(now / 1000) + 86400 } },
+          primary: { usedPercent: codex === 'exhausted' ? 100 : 40, windowDurationMins: 10080, resetsAt: Math.floor(now / 1000) + 86400 } },
       };
     });
     if (claude === 'unknown') return rm(observation, { force: true });
     writeFileSync(observation, JSON.stringify({ version: 1, observedAt: Date.now(), unknown: false, limits: [
       { kind: 'session', percentUsed: claude === 'exhausted' ? 100 : 10, resetsAt: now + 3_600_000 },
-      { kind: 'weekly', percentUsed: claudeUsed, resetsAt: now + 86_400_000 },
+      { kind: 'weekly', percentUsed: 40, resetsAt: now + 86_400_000 },
     ] }));
   }
   save(world);
@@ -444,7 +444,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
 
   return {
-    root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, mark, addSession, sessionIn, codexMeta, connect,
+    root, home, stubs, repo, origin, stateRoot, env, git, read, update, mark, addSession, sessionIn, codexMeta, connect,
     spawnServer, messages, inbox, takeNotices, move, exit, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
     branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
     records: async () => {

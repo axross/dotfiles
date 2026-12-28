@@ -57,13 +57,19 @@ test('one unreadable record leaves the others usable, stops a new start and is n
 });
 
 test('a creation that fails or answers nothing usable keeps everything', { skip }, async t => {
-  const world = await createWorld(t);
-  world.update(state => { state.behaviour.run = 'fail-after'; });
-  const result = await world.connect(world.addSession()).call('start_session', onClaude());
-  assert.equal(result.status, 'unconfirmed');
-  assert.match(result.reason, /pane may exist/);
-  assert.ok(existsSync(result.worktree));
-  assert.equal(world.launched().length, 1);
+  for (const mode of ['fail-after', 'garbled', 'unnamed']) {
+    await t.test(mode, async tt => {
+      const world = await createWorld(tt);
+      world.update(state => { state.behaviour.run = mode; });
+      const result = await world.connect(world.addSession()).call('start_session', onClaude());
+      assert.equal(result.status, 'unconfirmed', JSON.stringify(result));
+      assert.match(result.reason, /pane may exist/);
+      assert.ok(existsSync(result.worktree));
+      assert.equal(world.launched().length, 1);
+      const [record] = await world.records();
+      assert.equal(record.stage, 'pane_unknown');
+    });
+  }
 });
 
 test('a named launch that failed answers the same after any number of calls', { skip }, async t => {

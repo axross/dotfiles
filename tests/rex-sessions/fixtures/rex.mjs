@@ -84,6 +84,8 @@ function respond(world, args) {
     const id = createPane(sessionId, windowId, directory, isNewSession ? '' : option('--label'), argv, environment);
     if (mode === 'exit') world.blocks = world.blocks.filter(entry => entry.block_id !== id);
     if (mode === 'fail-after') end(1, '');
+    if (mode === 'garbled') end(0, 'created a pane');
+    if (mode === 'unnamed') end(0, { window_id: windowId, block_ids: [], revision: 1 });
     end(0, isNewSession ? { session_id: sessionId, initial_windows: [{ window_id: windowId, block_ids: [id] }] } : { window_id: windowId, block_ids: [id], revision: 1 },
       mode === 'hang-after' ? 30_000 : 0);
   }
