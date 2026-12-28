@@ -507,6 +507,32 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(world.branches(), ['main']);
   });
 
+  test('a clean-up runs no program that only the worktree\'s own configuration names', { skip }, async t => {
+    const world = await createWorld(t);
+    filterEveryFile(world, 'own');
+    world.git(world.repo, 'config', 'extensions.worktreeConfig', 'true');
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'tree');
+    const place = {
+      type: 'worktree', main: world.repo, path, real: path, branch: 'fix/own', new_branch: true,
+      base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {},
+    };
+    await ensureWorktree(git, place, 'launch-0', async what => { place.made[what] = true; });
+    const program = join(world.root, 'program');
+    const mark = await trap(world, program);
+    world.git(path, 'config', '--worktree', 'core.sshCommand', program);
+    await assert.rejects(removePlace(git, place, 'launch-0'), /would run a program/);
+    assert.ok(existsSync(path));
+    world.git(path, 'config', '--worktree', '--unset', 'core.sshCommand');
+    world.git(path, 'config', '--worktree', 'filter.own.clean', program);
+    // git has to read a file whose date changed through the filter to say whether it changed.
+    utimesSync(join(path, 'README.md'), 0, 0);
+    await removePlace(git, place, 'launch-0');
+    assert.equal(ran(mark), '');
+    assert.ok(!existsSync(path));
+    assert.deepEqual(world.branches(), ['main']);
+  });
+
   test('the checkout has far longer than the other git calls', { skip }, async t => {
     const world = await createWorld(t);
     const real = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });

@@ -334,7 +334,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   let tree = await registration(repository, place, platform);
   // a worktree whose folder is gone is only a leftover entry.
   if (tree && !await exists(place.path)) {
-    await repository.git(['worktree', 'remove', '--', place.path]);
+    await removeRegisteredWorktree(git, repository, place.path);
     tree = null;
   }
   if (!tree) {
@@ -365,6 +365,13 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   await checkOut(await git.open(place.path), place, launchId, platform);
 }
 
+// `git worktree remove` runs `status` inside the worktree, which also reads what only that worktree configures, so
+// that one is opened too. a folder that is gone configures nothing.
+export async function removeRegisteredWorktree(git, repository, folder, flags = []) {
+  const alsoOff = await exists(folder) ? (await git.open(folder)).overrides : [];
+  await repository.git(['worktree', 'remove', ...flags, '--', folder], { alsoOff });
+}
+
 // true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
 // `git worktree remove` would delete it without a word.
 export async function isUnchanged(git, place, platform = process.platform) {
@@ -390,7 +397,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
       if (await registration(repository, place, platform)) {
         // a worktree that was never checked out reads as all files deleted, so only that one is forced.
         const isForced = await exists(place.path) && await isUnpopulated(git, place.path, platform);
-        await repository.git(['worktree', 'remove', ...isForced ? ['--force'] : [], '--', place.path]);
+        await removeRegisteredWorktree(git, repository, place.path, isForced ? ['--force'] : []);
       } else if (await exists(place.path)) await rmdir(place.path);
     }
     // deletes the branch only while it is still where the launch created it.
