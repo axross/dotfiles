@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 
 import * as core from '../../config/.chezmoitemplates/agent-usage-core.mjs'
+import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs'
 
 const HOME = '/home/u'
 const REPO = '/home/u/code/repo'
@@ -560,6 +561,13 @@ for (const make of [claude, codex]) {
     })
   })
 }
+
+test('a session notice and an old child report are not messages of a person', () => {
+  for (const text of [noticeText('m1', 'child'), '[child-session report block 3] done', '[child-session note block 3] x']) {
+    assert.equal(core.isPersonMessage({ text }), false, text)
+  }
+  assert.equal(core.isPersonMessage({ text: 'what does [rex-sessions message mean?' }), true)
+})
 
 describe("Codex's log", () => {
   const read = (entry, meta = mainMeta, calls = {}, agentTypeOf = async () => null) =>

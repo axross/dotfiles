@@ -97,6 +97,7 @@ const MACHINE_MARKERS = [
   'Another Claude session',
   '[child-session report',
   '[child-session note',
+  '[rex-sessions message',
   '[orchestrator notice',
 ]
 
