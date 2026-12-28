@@ -28,6 +28,11 @@ provider, not a model or effort.
 - macOS shell — `node "$HOME/.agents/bin/agent-quota.mjs" select --tier Moderate`
 - Windows PowerShell — `& "$env:LOCALAPPDATA\mise\installs\node\latest\node.exe" "$HOME\.agents\bin\agent-quota.mjs" select --tier Moderate`
 
+If a path is missing, stop and check the installation. Never substitute a
+program in the project directory. A Codex session in a workspace sandbox
+requests escalated execution for the selector, which needs the network and
+writes per-user state: a restricted probe can make a provider look unavailable.
+
 A host that the human named, or implied by a named model, is passed with
 `--host claude` or `--host codex`. A pin never authorizes paid overflow, a
 change of tier or a conflicting replacement. When the selector asks for human

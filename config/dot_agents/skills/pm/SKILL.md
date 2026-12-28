@@ -77,7 +77,7 @@ A task with no repository, such as a topic-only investigation, runs in a private
 
 ## Route work outside the scope
 
-Another session's name can suggest who handles a request. Only the names that `list_sessions` with `include_others` shows and confirmed assignments count.
+Another session's name can suggest who handles a request. Only the names of the sessions that you started, as `list_sessions` shows them without `include_others`, and confirmed assignments count.
 
 | Matching sessions | Offer |
 | --- | --- |
