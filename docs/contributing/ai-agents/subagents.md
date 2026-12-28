@@ -45,7 +45,7 @@ matter and instructions, including the [model choices approved on 2026-12-28](ht
 - MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
 
 For [#211](https://github.com/axross/dotfiles/issues/211) only, the maintainer exempted the three Codex model
-settings from the 2026-12-11 byte lock and paired update requirement. All three Claude Code files retain their
+settings from the 2026-12-11 byte-identical rule and paired update requirement. All three Claude Code files retain their
 original hashes. This decision sets a new baseline for the six files. Future changes require a fresh decision.
 
 The adopted revision, as the SHA-256 of each file. `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` run from
