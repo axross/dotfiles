@@ -1,0 +1,100 @@
+// the only place that knows the rex command line.
+import { run } from './exec.mjs';
+import { Refusal, redact } from './errors.mjs';
+
+const TERMINAL = 'com.superlogical.terminal';
+const CALL_MS = 20_000;
+
+// a pane can stay after its program ended: rex then names no program and keeps how it exited.
+export const hasExited = found => !found?.child && Boolean(found?.last_exit);
+
+export function createRex({ executable, env, cwd }) {
+  const call = args => run(executable, args, { env, cwd, timeout: CALL_MS });
+  const commandOf = args => `rex ${args.slice(0, 2).join(' ')}`;
+  const failure = (args, result) => new Refusal(`${commandOf(args)} failed: ${redact(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)}`);
+  async function text(args) {
+    const result = await call(args);
+    if (result.code !== 0) throw failure(args, result);
+    return result.stdout;
+  }
+  async function json(args) {
+    const output = await text(args);
+    try { return JSON.parse(output); }
+    catch { throw new Refusal(`${commandOf(args)} returned invalid data`); }
+  }
+  const list = (value, key) => {
+    if (!Array.isArray(value?.[key])) throw new Refusal('rex returned a list in an unexpected form');
+    return value[key];
+  };
+
+  const sessions = async () => list(await json(['session', 'ls', '--json']), 'sessions');
+  const blocks = async session => list(await json(['block', 'ls', '-s', session, '--json']), 'blocks');
+  const windows = async session => list(await json(['window', 'ls', '-s', session, '--json']), 'windows');
+  const processOf = (session, block) => json(['block', 'call', '-s', session, '-b', block, 'process']);
+  const titleOf = (session, block) => json(['block', 'call', '-s', session, '-b', block, 'title']);
+
+  // every block id of every session. an empty answer proves nothing, so it is refused.
+  async function blockIds() {
+    const ids = (await text(['block', 'ls', '-A', '-q', '--short=false'])).split('\n').map(line => line.trim()).filter(Boolean);
+    if (!ids.length) throw new Refusal('rex listed no block at all');
+    return new Set(ids);
+  }
+
+  // where a block is by now, since a human can move a pane to another tab or session; null when it is in no
+  // session. it throws when that is unsure.
+  async function locate(block) {
+    if (!(await blockIds()).has(block)) return null;
+    for (const { session_id: session, label } of await sessions()) {
+      let found;
+      try { found = await blocks(session); }
+      catch { continue; }
+      const entry = found.find(candidate => candidate.block_id === block);
+      if (entry) return { session, window: entry.window_id, session_name: label };
+    }
+    throw new Refusal('the pane is listed, but the session that holds it is not found');
+  }
+
+  // ends a session that holds no block: rex keeps one after its last pane closed. only for a session that the
+  // caller's own launch created. it is left when rex does not say that it is empty.
+  async function endEmptySession(session) {
+    const listed = await call(['block', 'ls', '-s', session, '-q', '--short=false']);
+    if (listed.code !== 0 || listed.stdout.trim()) return false;
+    return (await call(['kill', session])).code === 0;
+  }
+
+  async function terminalPanes() {
+    const result = [];
+    for (const { session_id: sessionId, label: sessionLabel } of await sessions()) {
+      let found;
+      try { found = await blocks(sessionId); }
+      catch (error) {
+        // a session that is gone by now holds no pane.
+        if (!(await sessions()).some(session => session.session_id === sessionId)) continue;
+        throw error;
+      }
+      for (const block of found) {
+        if (block.creator_name !== TERMINAL) continue;
+        result.push({ sessionId, sessionLabel, windowId: block.window_id, blockId: block.block_id, label: block.label || '' });
+      }
+    }
+    return result;
+  }
+
+  const capture = (session, window, block) => text(['capture', '-s', session, '-w', window, '-b', block, '--trim', '--unwrap']);
+  const environment = assignments => assignments.flatMap(assignment => ['--env', assignment]);
+
+  // creating calls return the raw result: after any failure a pane may still exist.
+  const openTab = ({ session, directory, label, env: assignments, command }) =>
+    call(['run', '-s', session, '--focus=false', '-c', directory, ...environment(assignments), '--label', label, '--json', '--', ...command]);
+  const openSession = ({ directory, label, env: assignments, command }) =>
+    call(['new', label, '-c', directory, '--window', label, ...environment(assignments), '--json', '--', ...command]);
+
+  const renameWindow = (session, window, label) => text(['window', 'rename', '-s', session, window, label]);
+  const renameBlock = (session, window, block, label) => text(['block', 'rename', '-s', session, '-w', window, block, label]);
+  const closeBlock = (session, window, block) => text(['block', 'close', '-s', session, '-w', window, block]);
+
+  return {
+    windows, processOf, titleOf, blockIds, locate, endEmptySession, terminalPanes, capture,
+    openTab, openSession, renameWindow, renameBlock, closeBlock,
+  };
+}

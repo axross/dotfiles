@@ -1,0 +1,35 @@
+import { spawn } from 'node:child_process';
+
+const OUTPUT_BYTES = 8 * 1024 * 1024;
+const DEFAULT_MS = 30_000;
+
+// runs one program with an argument array. a failed start and a timeout are results, not exceptions.
+export function run(executable, args, { cwd, env, input, timeout = DEFAULT_MS } = {}) {
+  return new Promise(resolve => {
+    const chunks = { stdout: [], stderr: [] };
+    let size = 0;
+    let isDone = false;
+    const finish = (code, isUncertain = false) => {
+      if (isDone) return;
+      isDone = true;
+      clearTimeout(timer);
+      if (isUncertain) child?.kill('SIGKILL');
+      resolve({ code, isUncertain, stdout: Buffer.concat(chunks.stdout).toString(), stderr: Buffer.concat(chunks.stderr).toString() });
+    };
+    let child;
+    const timer = setTimeout(() => finish(null, true), timeout);
+    try { child = spawn(executable, args, { cwd, env, windowsHide: true, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }); }
+    catch { return finish(null); }
+    for (const name of ['stdout', 'stderr']) child[name].on('data', chunk => {
+      size += chunk.length;
+      if (size > OUTPUT_BYTES) return finish(null, true);
+      chunks[name].push(chunk);
+    });
+    child.on('error', () => finish(null));
+    child.on('close', code => finish(code, code === null));
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    }
+  });
+}

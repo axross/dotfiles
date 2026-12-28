@@ -1,0 +1,20 @@
+{
+  "comment": "the shape that Codex 0.180.0 sent with a tool call in a workspace-write session, with paths replaced.",
+  "permissionProfile": {
+    "type": "managed",
+    "file_system": {
+      "type": "restricted",
+      "entries": [
+        { "path": { "type": "special", "value": { "kind": "root" } }, "access": "read" },
+        { "path": { "type": "path", "path": "@REPOSITORY@" }, "access": "write" },
+        { "path": { "type": "special", "value": { "kind": "slash_tmp" } }, "access": "write" },
+        { "path": { "type": "special", "value": { "kind": "tmpdir" } }, "access": "write" },
+        { "path": { "type": "path", "path": "@REPOSITORY@/.git" }, "access": "read", "missing_path_behavior": "skip" },
+        { "path": { "type": "path", "path": "@REPOSITORY@/.agents" }, "access": "read", "missing_path_behavior": "skip" },
+        { "path": { "type": "path", "path": "@REPOSITORY@/.codex" }, "access": "read", "missing_path_behavior": "skip" }
+      ]
+    },
+    "network": "restricted"
+  },
+  "sandboxCwd": "@REPOSITORY_URL@"
+}

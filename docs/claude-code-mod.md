@@ -14,7 +14,9 @@ repository (`config/dot_claude/mods/tui-panes/`) and deployed to
 `~/.claude/mods/tui-panes/`. On `axmb` and `axpc` a second mod of this
 repository, `agent-usage`, loads beside it for
 [agent usage telemetry](./agent-usage-telemetry.md); it is no part of what this
-page describes. No third-party mod is installed. `tui-panes` is written
+page describes. A third one, `rex-sessions`, is deployed on all three machines,
+carries the MCP server of that name and is loaded by no setting yet. No
+third-party mod is installed. `tui-panes` is written
 against Claude Code 2.1.354; no check of an earlier version is recorded.
 
 The managed `~/.claude/settings.json` turns it on with four values:

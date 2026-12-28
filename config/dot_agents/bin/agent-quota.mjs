@@ -6,6 +6,10 @@ import { dirname, isAbsolute, join, resolve, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const FRESH_MS = 15 * 60 * 1000;
+// a caller recognises these in a reason, to say how a person gets past it.
+export const SPEND_CONTROL_UNREADABLE = 'local spend-control state unavailable';
+export const PROBE_BLOCKED = 'profile probe is busy or local state unavailable';
+export const NEW_CLAUDE_SESSION_STEP = 'start a new interactive Claude Code session';
 const WEEK_MS = 168 * 60 * 60 * 1000;
 const WEEK_MINUTES = WEEK_MS / 60_000;
 const LOCK_ATTEMPTS = 20;
@@ -16,6 +20,7 @@ const CLAUDE_BINDING_SALT_BYTES = 16;
 const CLAUDE_BINDING_PATTERN = /^[a-f0-9]{32}\.[a-f0-9]{64}$/;
 const EPOCH_MS_THRESHOLD = 1e12; // smaller numeric timestamps use epoch seconds.
 const PROBE_MS = 10_000;
+const MODELS_WAIT_MS = 2000;
 const COMPARISON_TOLERANCE = 5;
 const HIGH_CLAUDE_WEEKLY_MINIMUM = 5;
 const SCORE_EPSILON = 1e-9;
@@ -59,7 +64,7 @@ export function planWeight(provider, plan) {
   return planInfo(provider, plan)[1];
 }
 
-function isAbsolutePath(value, platform = process.platform) {
+export function isAbsolutePath(value, platform = process.platform) {
   return typeof value === 'string' && (platform === 'win32'
     ? /^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/i.test(value)
     : isAbsolute(value));
@@ -143,8 +148,11 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label, l
     let size = 0;
     let isDone = false;
     let isClosed = false;
+    let handlers;
     const finish = (error, value) => {
       if (isDone) return;
+      // a handler that already holds all that was asked for ends with it instead.
+      if (error && handlers?.completeHeld?.()) return;
       isDone = true;
       clearTimeout(timer);
       stopProbe(child, !isClosed);
@@ -152,7 +160,6 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label, l
     };
     const timer = setTimeout(() => finish(new Error(`${label} probe timed out`)), timeout);
     for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.on('error', () => finish(new Error(`${label} probe stream failed`)));
-    let handlers;
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
       if (isDone) return;
       size += chunk.length;
@@ -188,11 +195,17 @@ export async function runJson(command, args, { env = process.env, home = homedir
   });
 }
 
-export async function codexExchange({ env = process.env, home = homedir(), timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'] } = {}) {
+// `onModels` also asks the same app-server for its models, for a caller that needs their efforts.
+export async function codexExchange({ env = process.env, home = homedir(), timeout = PROBE_MS, command = 'codex', commandArgs = ['app-server'], onModels } = {}) {
   return boundedProbe(command, commandArgs, { env, home, timeout, stdin: 'pipe', label: 'Codex' }, ({ child, finish, isFinished }) => {
     let pending = '';
     const results = {};
     const expected = new Set([1]);
+    let modelsTimer;
+    const complete = () => {
+      clearTimeout(modelsTimer);
+      finish(null, { account: results[2], limits: results[3] });
+    };
     const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
     return {
       read: chunk => {
@@ -208,6 +221,12 @@ export async function codexExchange({ env = process.env, home = homedir(), timeo
           if (!Object.hasOwn(message, 'id')) continue;
           if (!expected.has(message.id)) return finish(new Error('Codex returned an unsolicited or duplicate response'));
           expected.delete(message.id);
+          // the model list is extra: without it, or with an error for it, the account answers stand.
+          if (message.id === 4) {
+            if (Array.isArray(message.result?.data)) onModels(message.result.data);
+            if (results[2] && results[3]) return complete();
+            continue;
+          }
           if (message.error || !Object.hasOwn(message, 'result')) return finish(new Error('Codex account probe failed'));
           if (!isObject(message.result)) return finish(new Error('Codex returned invalid result data'));
           if (message.id === 1) {
@@ -216,11 +235,23 @@ export async function codexExchange({ env = process.env, home = homedir(), timeo
             send({ method: 'initialized' });
             send({ id: 2, method: 'account/read', params: { refreshToken: false } });
             send({ id: 3, method: 'account/rateLimits/read' });
+            if (onModels) {
+              expected.add(4);
+              send({ id: 4, method: 'model/list', params: { includeHidden: true, limit: 200 } });
+            }
           } else results[message.id] = message.result;
         }
-        if (results[2] && results[3]) finish(null, { account: results[2], limits: results[3] });
+        if (isFinished() || !results[2] || !results[3]) return;
+        if (!expected.has(4)) complete();
+        else modelsTimer ??= setTimeout(complete, MODELS_WAIT_MS);
       },
       close: () => finish(new Error('Codex probe ended before a complete response')),
+      // the account answers are in once the model list is waited for.
+      completeHeld: () => {
+        if (modelsTimer === undefined) return false;
+        complete();
+        return true;
+      },
       start: () => send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agent-quota', version: '1.0.0' }, capabilities: { experimentalApi: true } } }),
     };
   });
@@ -327,7 +358,7 @@ async function claudeUnknown({ profile, oauth, state, now, refreshable = true },
   } catch {
     // a failed reminder cannot establish allowance.
   }
-  return unknown('claude', remind ? `${reason}; start a new interactive Claude Code session with the intended login and get one response to refresh the local observation` : `${reason}; awaiting new response evidence`);
+  return unknown('claude', remind ? `${reason}; ${NEW_CLAUDE_SESSION_STEP} with the intended login and get one response to refresh the local observation` : `${reason}; awaiting new response evidence`);
 }
 
 export async function probeClaude({ env = process.env, home = homedir(), now: fixedNow, clock = Date.now, state = stateDirectory(env, home), run = runJson, model } = {}) {
@@ -531,7 +562,7 @@ export async function evaluateCodex({ account, limits }, { env = process.env, ho
       return ordinaryBlocked || unresolvedBlocked || unknownState || buckets?.some(bucket => Object.hasOwn(blocks, hash(bucket.id))) ||
         Object.values(blocks).some(modelKey => modelKey === null || modelKey === hash(model) || modelKey === unmappedModelKey(model));
     });
-  } catch { return unknown('codex', 'local spend-control state unavailable'); }
+  } catch { return unknown('codex', SPEND_CONTROL_UNREADABLE); }
   if (blocked || limits.ordinaryUsageAllowed === false) return unavailable('codex', 'ordinary usage or spend control blocked');
   return evidence;
 }
@@ -548,7 +579,7 @@ export async function probeCodex(options = {}) {
       catch { return unavailable('codex', 'CLI, sign-in or bounded refresh unavailable'); }
       return evaluateCodex(response, { ...options, env, home, state, now: options.now ?? Date.now() });
     });
-  } catch { return unknown('codex', 'profile probe is busy or local state unavailable'); }
+  } catch { return unknown('codex', PROBE_BLOCKED); }
 }
 
 export function choose(candidates, { tier, host, exclude, order = PROVIDERS, now = Date.now() }) {
@@ -601,26 +632,54 @@ export function parseArgs(args) {
   return options;
 }
 
-export async function tierConfiguration(tier, { home = homedir() } = {}) {
+export async function tierRow(tier, { home = homedir() } = {}) {
   try {
     const content = await readFile(join(home, '.agents', 'docs', 'task-models.md'), 'utf8');
-    if (Buffer.byteLength(content) > MAX_BYTES) return { models: {}, order: [] };
+    if (Buffer.byteLength(content) > MAX_BYTES) return { models: {}, efforts: {}, order: [] };
     const row = content.split('\n').find(line => new RegExp(`^\\|\\s*${tier}\\s*\\|`, 'i').test(line));
     const models = {};
+    const efforts = {};
     const order = [];
     for (const cell of row?.split('|').slice(FIRST_CHOICE_CELL) || []) {
-      const model = cell.match(/`([^`]+)`/);
+      const [model, effort] = cell.matchAll(/`([^`]+)`/g);
       const provider = /Claude Code/i.test(cell) ? 'claude' : /Codex/i.test(cell) ? 'codex' : null;
-      if (model && provider && !Object.hasOwn(models, provider)) { models[provider] = model[1]; order.push(provider); }
+      if (model && provider && !Object.hasOwn(models, provider)) {
+        models[provider] = model[1];
+        efforts[provider] = effort?.[1];
+        order.push(provider);
+      }
     }
-    return { models, order };
-  } catch { return { models: {}, order: [] }; }
+    return { models, efforts, order };
+  } catch { return { models: {}, efforts: {}, order: [] }; }
 }
 
-function describe(candidate) {
+export function describe(candidate) {
   if (candidate.status !== 'usable') return `${candidate.provider}: ${candidate.status}; ${candidate.reason}`;
   const basis = candidate.weight === null ? 'unknown capacity' : `${candidate.weight} capacity units`;
   return `${candidate.provider}: ${candidate.plan}, ${basis}; ${candidate.remaining}% remaining; reset ${new Date(candidate.resetsAt).toISOString()}`;
+}
+
+export async function evaluateSelection(selection, options = {}, { models: replaced } = {}) {
+  const env = options.env || process.env;
+  const home = options.home || homedir();
+  const state = options.state || stateDirectory(env, home);
+  const configured = await tierRow(selection.tier, { home });
+  const models = { ...configured.models, ...replaced };
+  const providers = eligibleProviders(selection.tier);
+  const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
+    if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
+    return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
+  }));
+  const decisionNow = options.now ?? Date.now();
+  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.validUntil <= decisionNow);
+  if (claudeIndex !== -1) {
+    const identity = await claudeIdentity(env, home);
+    candidates[claudeIndex] = identity.oauth?.organizationUuid
+      ? await claudeUnknown({ ...identity, state, now: decisionNow }, 'limits expired before selection')
+      : unknown('claude', 'limits expired before selection');
+  }
+  const result = choose(candidates, { ...selection, order: configured.order, now: decisionNow });
+  return { ...result, models, efforts: configured.efforts };
 }
 
 export async function main(args = process.argv.slice(2), options = {}) {
@@ -644,22 +703,7 @@ export async function main(args = process.argv.slice(2), options = {}) {
     try { return await observeClaude(JSON.parse(input), { env, home, state }) ? 0 : 1; }
     catch { return 1; }
   }
-  const selection = parseArgs(args);
-  const { models, order } = await tierConfiguration(selection.tier, { home });
-  const providers = eligibleProviders(selection.tier);
-  const candidates = await Promise.all(providers.filter(provider => provider !== selection.exclude && (!selection.host || provider === selection.host)).map(async provider => {
-    if (!models[provider]) return unknown(provider, 'matching task-models row unavailable');
-    return (provider === 'claude' ? probeClaude : probeCodex)({ ...options, env, home, state, model: models[provider] });
-  }));
-  const decisionNow = options.now ?? Date.now();
-  const claudeIndex = candidates.findIndex(candidate => candidate.provider === 'claude' && candidate.validUntil <= decisionNow);
-  if (claudeIndex !== -1) {
-    const identity = await claudeIdentity(env, home);
-    candidates[claudeIndex] = identity.oauth?.organizationUuid
-      ? await claudeUnknown({ ...identity, state, now: decisionNow }, 'limits expired before selection')
-      : unknown('claude', 'limits expired before selection');
-  }
-  const result = choose(candidates, { ...selection, order, now: decisionNow });
+  const result = await evaluateSelection(parseArgs(args), options);
   const output = options.output || (text => process.stdout.write(text));
   for (const candidate of result.considered) output(`${describe(candidate)}\n`);
   if (result.status === 'ask') { output(`Human input required: ${result.reason}.\n`); return 2; }

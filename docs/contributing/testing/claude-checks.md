@@ -1,15 +1,16 @@
 ---
 type: "Procedure"
 title: "Claude checks"
-description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes and agent-usage mods in isolated state."
+description: "Check rendered Claude settings, the session-start hook, the monthly budget script and the tui-panes, agent-usage and rex-sessions mods in isolated state."
 ---
 
 # Claude checks
 
 Contributors use this guide to check rendered Claude settings, the session-start
 hook, the monthly budget script, the
-[tui-panes mod](../../claude-code-mod.md) and the agent-usage mod of
-[agent usage telemetry](../../agent-usage-telemetry.md) in isolated state.
+[tui-panes mod](../../claude-code-mod.md), the agent-usage mod of
+[agent usage telemetry](../../agent-usage-telemetry.md) and the rex-sessions mod
+in isolated state.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -197,20 +198,22 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Run these against a rendered copy of each mod that the change touches: the source
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
-and `agent-usage` also renders its core from a template. A mod's files are the
+`agent-usage` also renders its core from a template, and `rex-sessions` renders
+its `hooks/contract.mjs` from the MCP server's module. A mod's files are the
 same on every machine that receives it, so one rendered `axmb` home is enough;
-`pbmb` has no `agent-usage`. Some changes to either mod also need the
+`pbmb` has no `agent-usage`. Some changes to a mod also need the
 [native Windows test run](#native-windows-tests-of-a-mod). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
-mod="$check_home/.claude/mods/tui-panes" # or .../mods/agent-usage
+mod="$check_home/.claude/mods/tui-panes" # or .../mods/agent-usage, .../mods/rex-sessions
 CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin validate "$mod"; echo "validate rc=$?"
 CLAUDE_CONFIG_DIR="$check_tmp/claude-config" claude plugin test "$mod"; echo "test rc=$?"
 ```
 
-Both print `rc=0`, and the tests report `0 fail`. In Claude Code 2.1.354,
-validation of either mod passes with one warning, for the missing author.
+Both print `rc=0`, and the tests report `0 fail`. Validation of each mod passes
+with one warning, for the missing author, as observed in Claude Code 2.1.354 for
+`tui-panes` and `agent-usage` and in 2.1.358 for `rex-sessions`.
 Validation also lists what the plugin directory would refuse (no README or license), which
 concerns publishing; these mods are not published. Report the `claude --version`
 that ran them. A change to the rules that `agent-usage` shares with the Codex
@@ -266,7 +269,10 @@ on `axpc`. A change to `agent-usage` needs that run when it touches any of these
 - how the mod builds, lists or reads file paths
 - how the rules that the mod shares with the Codex hook do so
 
-Other changes to either mod need no native run of these tests. Claude Code
+A change to `rex-sessions` needs that run when it touches the mod's test host, a
+test's own file hook, or how the mod builds, lists or reads file paths.
+
+Other changes to a mod need no native run of these tests. Claude Code
 2.1.357 on `axpc` rewrote a path before the hooks saw it, to one with a drive
 letter and backslashes, so a test that passes on a Mac can fail there. Without
 access to `axpc`, report the Windows tests as unchecked.
@@ -278,7 +284,7 @@ and finding `git` and `gh`. The others, and the mod's own Windows branches, are
 checked, if at all, only by [real sessions](../../agent-usage-telemetry.md#live-checks).
 
 The run uses a temporary copy and applies nothing to a real home. `MOD` below is
-`tui-panes` or `agent-usage`, and `NAME` is a name of your choice. Run steps 5
+`tui-panes`, `agent-usage` or `rex-sessions`, and `NAME` is a name of your choice. Run steps 5
 and 6 after a failure too.
 
 1. Render and apply `axpc`

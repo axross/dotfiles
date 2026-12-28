@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
+import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { form } from './fixtures/messages.mjs';
+
+test('a child is started in a new tab, accepts its assignment and only then is it started', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer, accepted, pane } = await world.startAndAccept(parent, newRequest({ forbid: ['push'], issue: '204' }));
+
+  assert.equal(answer.status, 'started');
+  assert.deepEqual([answer.agent.host, answer.agent.model, answer.agent.effort], ['codex', 'gpt-6.2-sol', 'high']);
+  assert.match(answer.agent.reason, /weekly headroom/);
+  const worktree = join(world.home, '.codex', 'worktrees');
+  assert.ok(answer.worktree.startsWith(worktree) && answer.worktree.endsWith('/repo'));
+  assert.equal(answer.branch, 'fix/retries');
+  assert.equal(answer.session.name, 'Main');
+  assert.equal(answer.tab.name, '#204 Trace retries');
+  assert.equal(answer.pane.id, pane.block_id);
+  assert.equal(accepted.task, 'Trace the retry storm and say why.');
+  assert.equal(accepted.kind, 'child');
+  assert.equal(accepted.base, 'origin/main');
+  assert.equal(accepted.branch_existed, false);
+  assert.equal(accepted.reply_language, 'Japanese');
+  assert.match(accepted.limits, /forbids: push/);
+  assert.match(accepted.report, /release your own children/);
+  assert.match(accepted.messages, /reply language/);
+
+  // a tab beside the caller, without taking the focus, with the fallback stopped and no relaxing flag.
+  const run = world.read().log.find(args => args[0] === 'run');
+  assert.deepEqual(run.slice(0, 5), ['run', '-s', 'session-1', '--focus=false', '-c']);
+  assert.deepEqual(pane.env, ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1']);
+  assert.deepEqual(pane.command.slice(0, -1), [join(world.stubs, 'codex'), '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort=high']);
+  assert.equal(pane.command.at(-1), launchPrompt(answer.launch_id));
+  assert.doesNotMatch(pane.command.join(' '), /dangerously|approval|sandbox|permission|retry storm/);
+  assert.equal(world.read().windows.at(-1).label, '#204 Trace retries');
+
+  // the new branch starts at origin's default branch and tracks nothing.
+  assert.equal(world.git(answer.worktree, 'rev-parse', 'HEAD'), world.git(world.repo, 'rev-parse', 'origin/main'));
+  assert.equal(world.git(world.repo, 'for-each-ref', '--format=%(upstream)', 'refs/heads/fix/retries'), '');
+  assert.equal(readFileSync(join(answer.worktree, 'README.md'), 'utf8'), 'work\n');
+
+  // private state.
+  assert.equal(statSync(world.stateRoot).mode & 0o777, 0o700);
+  assert.equal(statSync(join(world.stateRoot, 'records', `${answer.launch_id}.json`)).mode & 0o777, 0o600);
+  const [record] = await world.records();
+  assert.equal(record.stage, 'accepted');
+  assert.equal(record.child.conversation, pane.conversation);
+  assert.ok(!JSON.stringify(answer).includes(record.parent.conversation));
+  assert.ok(!JSON.stringify(answer).includes(record.child.conversation));
+});
+
+test('a High start runs Claude Code in the repository\'s worktree folder, and a brief names the worktree', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer, pane } = await world.startAndAccept(parent, newRequest({ agent: { mode: 'auto', complexity: 'high' } }));
+  assert.deepEqual([answer.agent.host, answer.agent.model, answer.agent.effort], ['claude', 'claude-opus-5-6', 'medium']);
+  assert.equal(answer.worktree, join(world.repo, '.claude', 'worktrees', 'fix-retries'));
+  assert.deepEqual(pane.command.slice(0, -1), [join(world.stubs, 'claude'), '--model', 'claude-opus-5-6', '--effort', 'medium']);
+  const brief = await readFile(`${answer.worktree}.brief.md`, 'utf8');
+  assert.ok(brief.includes(`\nWorktree: ${answer.worktree}\n`));
+  assert.ok(!brief.includes('retry storm'));
+});
+
+test('a Low start uses the Low row', { skip }, async t => {
+  const world = await createWorld(t);
+  const answer = await world.connect(world.addSession()).call('start_session', newRequest({ agent: { mode: 'auto', complexity: 'low' } }));
+  assert.deepEqual([answer.agent.host, answer.agent.model, answer.agent.effort], ['codex', 'gpt-6.1-terra', 'high']);
+});
+
+test('a named host, model and effort are used as given, without trying the other provider', { skip }, async t => {
+  const world = await createWorld(t);
+  const agent = { mode: 'named', host: 'claude', model: 'claude-fable-5-2[1m]', effort: 'max' };
+  const answer = await world.connect(world.addSession()).call('start_session', newRequest({ agent }));
+  assert.equal(answer.status, 'unconfirmed');
+  assert.deepEqual(answer.agent, { host: 'claude', model: agent.model, effort: 'max', reason: 'named by the human' });
+});
+
+test('a model of the other host, or an effort the host lacks, is refused before anything is created', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  for (const [agent, reason] of [
+    [{ ...named('claude'), model: 'gpt-6.2-sol' }, /gpt-6\.2-sol is not a model of claude/],
+    [{ ...named('codex'), model: 'claude-sonnet-5-6' }, /claude-sonnet-5-6 is not a model of codex/],
+    [{ ...named('claude'), effort: 'ultra' }, /claude has no effort ultra/],
+    [{ ...named('codex'), model: 'gpt-6; rm' }, /gpt-6; rm is not a model of codex/],
+  ]) {
+    const answer = await parent.call('start_session', newRequest({ agent }));
+    assert.equal(answer.status, 'refused');
+    assert.match(answer.reason, reason);
+  }
+  assert.deepEqual(await world.records(), []);
+  assert.equal(world.launched().length, 0);
+});
+
+test('a waiting launch answers unconfirmed and keeps its pane; continuing turns it into started', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  const first = await parent.call('start_session', newRequest());
+  assert.equal(first.status, 'unconfirmed');
+  const [pane] = world.launched();
+  await world.connect(world.sessionIn(pane.block_id)).call('accept_assignment', { launch_id: first.launch_id });
+  for (const request of [{ action: 'continue', launch_id: first.launch_id }, { action: 'continue', request_key: 'key-1' }]) {
+    const answer = await parent.call('start_session', { request });
+    assert.equal(answer.status, 'started');
+    assert.equal(answer.launch_id, first.launch_id);
+    assert.equal(answer.warning, undefined);
+  }
+  assert.equal(world.launched().length, 1);
+});
+
+test('new_session opens a named Rex session', { skip }, async t => {
+  const world = await createWorld(t);
+  const answer = await world.connect(world.addSession()).call('start_session', newRequest({ placement: 'new_session', issue: 'ABC-12' }));
+  assert.equal(answer.status, 'unconfirmed');
+  const state = world.read();
+  const create = state.log.find(args => args[0] === 'new');
+  assert.deepEqual(create.slice(0, 3), ['new', 'ABC-12 Trace retries', '-c']);
+  assert.equal(create[create.indexOf('--window') + 1], 'ABC-12 Trace retries');
+  assert.equal(state.sessions.at(-1).label, 'ABC-12 Trace retries');
+  assert.equal(answer.session.name, 'ABC-12 Trace retries');
+  assert.equal(world.launched()[0].label, 'ABC-12 Trace retries');
+});
+
+test('an existing branch, a named base and a chosen folder are honoured', { skip }, async t => {
+  const world = await createWorld(t);
+  world.git(world.repo, 'switch', '--quiet', '-c', 'unmerged');
+  world.git(world.repo, 'commit', '--quiet', '--allow-empty', '-m', 'unmerged work');
+  const unmerged = world.git(world.repo, 'rev-parse', 'HEAD');
+  world.git(world.repo, 'switch', '--quiet', 'main');
+  world.git(world.repo, 'branch', 'existing', 'origin/main');
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+
+  const stacked = await world.startAndAccept(parent, newRequest({
+    workspace: { type: 'new_branch', branch: 'stacked', base: 'unmerged', worktree_parent: join(world.repo, 'trees') },
+  }));
+  assert.equal(stacked.answer.worktree, join(world.repo, 'trees', 'stacked'));
+  assert.equal(stacked.accepted.base, 'unmerged');
+  assert.equal(world.git(stacked.answer.worktree, 'rev-parse', 'HEAD'), unmerged);
+
+  const reused = await world.startAndAccept(parent, newRequest({
+    request_key: 'key-2', workspace: { type: 'existing_branch', branch: 'existing', worktree_path: join(world.repo, 'exact') },
+  }));
+  assert.equal(reused.answer.worktree, join(world.repo, 'exact'));
+  assert.equal(reused.accepted.branch_existed, true);
+  assert.equal(reused.accepted.base, undefined);
+  assert.equal(world.git(reused.answer.worktree, 'symbolic-ref', '--short', 'HEAD'), 'existing');
+
+  for (const [workspace, reason] of [
+    [{ type: 'new_branch', branch: 'existing' }, /the branch existing already exists/],
+    [{ type: 'existing_branch', branch: 'absent' }, /no local branch absent/],
+    [{ type: 'existing_branch', branch: 'main' }, /a worktree already uses the branch main/],
+    [{ type: 'new_branch', branch: '../escape' }, /^branch is not an accepted branch name/],
+    [{ type: 'new_branch', branch: '-x' }, /^branch is not an accepted branch name/],
+    [{ type: 'new_branch', branch: 'ok', base: '--upload-pack=x' }, /^base is not an accepted branch name/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: 'relative' }, /worktree_path must be an absolute path/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: join(world.repo, 'exact') }, /the worktree folder .* already exists/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: join(world.stateRoot, 'inside') }, /directory of the launch records/],
+    [{ type: 'new_branch', branch: 'ok', worktree_path: world.home }, /directory of the launch records/],
+    [{ type: 'new_branch', branch: 'ok', repository: world.root }, /is not in a git repository/],
+  ]) {
+    const answer = await parent.call('start_session', newRequest({ request_key: 'key-3', workspace }));
+    assert.equal(answer.status, 'refused', JSON.stringify(workspace));
+    assert.match(answer.reason, reason);
+  }
+  assert.equal((await world.records()).length, 2);
+  assert.equal(world.launched().length, 2);
+});
+
+test('a directory start asks first and gives a private directory outside any checkout', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000, answer: () => YES });
+  const { answer, accepted } = await world.startAndAccept(parent, newRequest({ kind: 'independent', workspace: { type: 'directory' } }));
+  assert.equal(answer.status, 'started');
+  assert.equal(parent.questions.length, 1);
+  const { title, details } = form(parent.questions[0].message);
+  assert.equal(title, 'Start a session in a new private directory?');
+  assert.equal(details, 'Session: Trace retries\nIt would run outside any repository.');
+  assert.ok(answer.directory.startsWith(`${world.stateRoot}-work/Trace-retries-`));
+  assert.equal(statSync(answer.directory).mode & 0o777, 0o700);
+  assert.equal(accepted.directory, answer.directory);
+  assert.equal(accepted.branch, undefined);
+  assert.match(accepted.report, /report to nobody/);
+});
+
+test('only the pane that the launch opened can accept, once, and the same conversation again', { skip }, async t => {
+  const world = await createWorld(t);
+  const caller = world.addSession();
+  const parent = world.connect(caller);
+  const first = await parent.call('start_session', newRequest({ agent: named('claude') }));
+  const launchId = first.launch_id;
+  const [pane] = world.launched();
+
+  const other = world.addSession({ conversation: '22222222-2222-4222-8222-222222222222' });
+  for (const client of [parent, world.connect(other)]) {
+    assert.match((await client.call('accept_assignment', { launch_id: launchId })).reason, /pane that this launch opened/);
+  }
+  // the right pane, but the other host.
+  const codex = world.sessionIn(pane.block_id);
+  world.update(state => {
+    const entry = state.blocks.find(block => block.block_id === pane.block_id);
+    entry.foreground.name = 'codex';
+    entry.title.title = `work | ${entry.conversation}`;
+    state.processes.find(process => process.pid === entry.child.pid).name = 'codex';
+  });
+  assert.match((await world.connect({ ...codex, host: 'codex' }).call('accept_assignment', { launch_id: launchId })).reason, /pane that this launch opened/);
+  world.update(state => { state.processes.find(process => process.pid === codex.hostPid).name = 'claude'; });
+
+  const child = world.connect(world.sessionIn(pane.block_id));
+  assert.equal((await child.call('accept_assignment', { launch_id: launchId })).launch_id, launchId);
+  assert.equal((await child.call('accept_assignment', { launch_id: launchId })).launch_id, launchId);
+  // the same pane after its conversation changed cannot take the assignment over.
+  world.update(state => { state.blocks.find(block => block.block_id === pane.block_id).conversation = '33333333-3333-4333-8333-333333333333'; });
+  const cleared = world.sessionIn(pane.block_id);
+  writeFileSync(join(world.home, '.claude', 'sessions', `${cleared.hostPid}.json`), JSON.stringify({ sessionId: cleared.conversation, cwd: cleared.cwd }));
+  world.mark(cleared.conversation);
+  assert.match((await world.connect(cleared).call('accept_assignment', { launch_id: launchId })).reason, /another conversation/);
+  assert.match((await child.call('accept_assignment', { launch_id: 'launch-0000000000000000' })).reason, /no launch/);
+});
+
+test('the launch prompt and labels hold nothing that the start check reads as an error', () => {
+  assert.doesNotMatch(launchPrompt('launch-0123456789abcdef'), ERROR_PATTERN);
+});
