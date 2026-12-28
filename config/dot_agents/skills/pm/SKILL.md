@@ -77,7 +77,7 @@ A task with no repository, such as a topic-only investigation, runs in a private
 
 ## Route work outside the scope
 
-Another session's name can suggest who handles a request. Only the names of the sessions in your own Rex session and confirmed assignments count. `list_sessions` with `include_others: true` shows your children and, under `others`, the other open sessions, each with a `name` that begins with its Rex session. Your Rex session is the `session` of a child that you started in your own.
+Another session's name can suggest who handles a request. Only the names of the sessions in your own Rex session and confirmed assignments count. `list_sessions` with `include_others: true` shows your children and, under `others`, the other open sessions. `in_your_rex_session` says which of those are in yours.
 
 | Matching sessions | Offer |
 | --- | --- |
@@ -88,7 +88,6 @@ Another session's name can suggest who handles a request. Only the names of the 
 **Guidelines:**
 
 - MUST consult nothing but those names and assignments, not other conversations, and ask about uncertain ownership.
-- MUST ask the user which Rex session is yours when no child shows it, and which sessions are in it when the names do not settle that.
 - MUST wait for the choice. An addition updates the scope and routes the original request once through the launch checks above. A deferral leaves the scope unchanged.
 - MUST propose a handoff as the target and a short summary only, and get the user's confirmation of the recipient and the entire text before any send.
 - MUST send it with `send_message` to that session, never by typing into an input box. When the tool cannot reach it, give the user the confirmed text to forward.
