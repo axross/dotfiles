@@ -1,0 +1,9 @@
+{{- /* the full path of node from mise's own install, for a server that a PATH must not choose: a shared
+      Codex process can lack mise on it, and a project can put its own node first. called with the root data. */ -}}
+{{- $separator := "/" -}}
+{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|//|\\\\)` .chezmoi.destDir) -}}
+  {{- $separator = "\\" -}}
+{{- end -}}
+{{- $node := list ".local" "share" "mise" "installs" "node" "latest" "bin" "node" -}}
+{{- if eq .machine "axpc" }}{{ $node = list "AppData" "Local" "mise" "installs" "node" "latest" "node.exe" }}{{ end -}}
+{{- printf "%s%s%s" (replace "/" $separator .chezmoi.destDir | trimSuffix $separator) $separator (join $separator $node) -}}

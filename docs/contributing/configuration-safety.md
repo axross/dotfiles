@@ -25,6 +25,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/dot_claude/` | Installed Claude settings, hook, the tui-panes, agent-usage and rex-sessions mods, the monthly budget script and host mechanics |
 | `config/dot_agents/skills/pm/`, `config/dot_claude/skills/symlink_pm` | The global `pm` command and its Claude Code link, deployed on `axmb` alone |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
+| `config/.chezmoitemplates/mise-node` | The full path of mise's own `node`, which the `rex-sessions` server entries of Claude Code and Codex run |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device and Simlock with bound Node and `android-cli`, and Windows additions, deployed as mise's global config |
 | `config/private_dot_simlock/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings and start script on the Macs |
 | `config/.powershell/` | The PowerShell profile body that the two Windows profile templates include |

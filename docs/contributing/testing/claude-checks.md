@@ -46,6 +46,15 @@ actual=$(jq -r '.permissions.allow[] | select(test("rex-sessions"))' \
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "session allowlist rc=$?"
 ```
 
+On each profile, the `rex-sessions` mod's server command is the `node` of mise's
+own install under the rendered home, the same as the `command` of the Codex entry:
+`.local/share/mise/installs/node/latest/bin/node`, or
+`AppData/Local/mise/installs/node/latest/node.exe` on `axpc`.
+
+```bash
+jq -r '.mcpServers["rex-sessions"].command' "$check_home/.claude/mods/rex-sessions/.mcp.json"
+```
+
 Then read the values that load [the mod](../../claude-code-mod.md) and the
 `rex-sessions` mod:
 
@@ -212,8 +221,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Run these against a rendered copy of each mod that the change touches: the source
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
 `agent-usage` also renders its core from a template, and `rex-sessions` renders
-its `hooks/contract.mjs` from the MCP server's module. A mod's files are the
-same on every machine that receives it, so one rendered `axmb` home is enough;
+its `hooks/contract.mjs` from the MCP server's module and its `.mcp.json` from
+the machine's path of mise's `node`. A mod's files are the
+same on every machine that receives it, that path aside, so one rendered `axmb`
+home is enough;
 `pbmb` has no `agent-usage`. Some changes to a mod also need the
 [native Windows test run](#native-windows-tests-of-a-mod). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):

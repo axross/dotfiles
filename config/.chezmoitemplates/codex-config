@@ -181,9 +181,7 @@
 {{- $_ := set $config "projects" $projects -}}
 
 {{- /* the rex-sessions server. the whole entry is managed, so that no saved approval reaches
-      start_session. node is mise's own install: a shared Codex process can lack mise on PATH. */ -}}
-{{- $node := list ".local" "share" "mise" "installs" "node" "latest" "bin" "node" -}}
-{{- if eq .machine "axpc" }}{{ $node = list "AppData" "Local" "mise" "installs" "node" "latest" "node.exe" }}{{ end -}}
+      start_session. */ -}}
 {{- $approvals := dict -}}
 {{- range list "accept_assignment" "list_sessions" "send_message" "read_message" "release_session" -}}
   {{- $_ := set $approvals . (dict "approval_mode" "approve") -}}
@@ -191,7 +189,7 @@
 {{- /* a start can wait through a fetch, a checkout and several questions: about 65 minutes. */ -}}
 {{- $servers := get $config "mcp_servers" | default dict -}}
 {{- $_ := set $servers "rex-sessions" (dict
-  "command" (printf "%s%s%s" $home $separator (join $separator $node))
+  "command" (includeTemplate "mise-node" .)
   "args" (list (printf "%s%s%s" $home $separator (join $separator (list ".agents" "bin" "rex-sessions.mjs"))))
   "env_vars" (list "REX_SERVER" "CODEX_HOME" "SSH_AUTH_SOCK")
   "tool_timeout_sec" 5400
