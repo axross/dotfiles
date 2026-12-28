@@ -6,6 +6,8 @@ import { INBOX, LAUNCH_ID, MOVES, PRESENCE } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
 import { isAlive, processStartedAt } from './platform.mjs';
 
+// the folder of the state directory that holds the message texts.
+export const MESSAGES = 'messages';
 const RECORD_BYTES = 1024 * 1024;
 const LOCK_WAIT_MS = 15_000;
 const LOCK_RETRY_MS = 25;
@@ -50,7 +52,7 @@ export function createStore({ root, platform = process.platform, env = process.e
   const records = join(root, 'records');
   const locks = join(root, 'locks');
   const emptyHooks = join(root, 'empty-hooks');
-  const messaging = ['messages', PRESENCE, INBOX, MOVES].map(name => join(root, name));
+  const messaging = [MESSAGES, PRESENCE, INBOX, MOVES].map(name => join(root, name));
   let ownStartedAt;
 
   async function init() {

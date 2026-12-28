@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
 import { reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
-import { atomicWrite, digest, namesIn } from './store.mjs';
+import { MESSAGES, atomicWrite, digest, namesIn } from './store.mjs';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TEXT_TTL_MS = 7 * DAY_MS;
@@ -31,7 +31,7 @@ const isOlderThan = async (file, ageMs) => {
 };
 
 export function createMessages({ store }) {
-  const folder = join(store.root, 'messages');
+  const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
   async function stored(id) {

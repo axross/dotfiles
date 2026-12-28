@@ -1,5 +1,7 @@
 // MCP over standard input and output: newline-delimited JSON-RPC in both directions.
 
+import { SANDBOX_META } from './contract.mjs';
+
 const PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
 const PARSE_ERROR = -32700;
 const UNKNOWN_METHOD = -32601;
@@ -57,7 +59,7 @@ export function createConnection({ input, output, tools, callTool }) {
       return {
         protocolVersion: PROTOCOL_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSIONS.at(-1),
         // the second capability makes Codex report the caller's sandbox with each call.
-        capabilities: { tools: {}, experimental: { 'codex/sandbox-state-meta': {} } },
+        capabilities: { tools: {}, experimental: { [SANDBOX_META]: {} } },
         serverInfo: { name: 'rex-sessions', version: '1.0.0' },
       };
     },

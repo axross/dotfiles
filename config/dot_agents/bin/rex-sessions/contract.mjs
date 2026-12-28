@@ -8,6 +8,8 @@ export const TEXT_CHARACTERS = 8000;
 export const REFERENCE_DIGITS = 12;
 // what a call of the start tool may take: the wait for an acceptance, and all that leads to it.
 export const WAIT_MS = 110_000;
+// the capability under which Codex reports the sandbox of a call, which has to be asked for.
+export const SANDBOX_META = 'codex/sandbox-state-meta';
 export const NOTICE_MARKER = '[rex-sessions message';
 export const MESSAGE_ID = /^msg-[0-9a-f]{16}$/;
 export const CONVERSATION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
