@@ -232,14 +232,10 @@ use `model_reasoning_effort = "high"`. Reviewer uses `model_reasoning_effort = "
 The maintainer pinned Sol for all three roles so the reviewer uses the same model
 as the investigator and implementer even when the parent uses another model.
 
-[Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents) selects
-the model and reasoning effort independently, using the first value it finds
-for each setting in this order.
-
-1. The role definition.
-2. Explicit settings when spawning the agent.
-3. The corresponding `[agents]` defaults.
-4. The parent agent's settings.
+For these roles, [Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+uses the model and reasoning effort in the role definition even when the caller
+specifies different values at spawn time. The role settings also override the
+`[agents]` defaults and the parent agent's settings.
 
 Report declared settings separately from evidence of what a worker actually
 ran, under
