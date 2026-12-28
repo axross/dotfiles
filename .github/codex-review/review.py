@@ -1,5 +1,3 @@
-"""Trusted admission, bounded review material, and advisory publication for Codex CI."""
-
 import base64
 import datetime as dt
 import hashlib
@@ -208,7 +206,7 @@ def git(args, cwd, env):
 
 
 def matching_diff(platform, local):
-    """Only the platform's abbreviated index hashes may differ."""
+    # only the platform's abbreviated index hashes may differ
     left, right = platform.split("\n"), local.split("\n")
     require(len(left) == len(right))
     for actual, expected in zip(left, right):
@@ -220,7 +218,7 @@ def matching_diff(platform, local):
 
 
 def material(api, state, body):
-    """Never check out a proposed path or follow a proposed symlink."""
+    # never check out a proposed path or follow a proposed symlink
     with tempfile.TemporaryDirectory(prefix="codex-material-") as folder:
         env = {"PATH": ENV["PATH"], "HOME": folder, "GIT_CONFIG_NOSYSTEM": "1",
                "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
@@ -462,7 +460,7 @@ def publish(api, event, state, value):
     token = f"Codex CI round {state['round']} · request {state['request']} · run {state['run']}/1"
     reviews = api.pages(f"/pulls/{state['pr']}/reviews")
     require(not any(token in (item.get("body") or "") for item in reviews))
-    summary = (f"<!-- ai-agent -->\n{token}\n\n" + assessment + "\n\nReviewed identities:\n" +
+    summary = (f"<!-- ai-agent -->\n{assessment}\n\n{token}\n\nReviewed identities:\n" +
                json.dumps(state, sort_keys=True) + "\n\nMaterial supplied: trusted policy, PR criteria, complete merge-base diff, changed head files, local links/imports on changed lines, non-document directory neighbors and six subagent hash comparisons. Availability does not prove observed model consumption.")
     text(summary, 60_000)
     current(api, event, state)

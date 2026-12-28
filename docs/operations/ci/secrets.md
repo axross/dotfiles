@@ -75,6 +75,8 @@ after repair to verify publication and the round's completion evidence.
 
 ## Codex review route
 
+The Codex workflow reads these repository settings.
+
 | Name | Kind | Purpose |
 | ---- | ---- | ------- |
 | `OPENAI_API_KEY` | Secret | Dedicated inference API key |
