@@ -38,8 +38,8 @@ A conversation holds the role, the scope and a launch record for each child. Com
 - MUST, when the user wants a child stopped or made independent, tell them to say so in that child's pane. Never close a pane to stop a child.
 - MUST carry the role, scope and launch records into every compaction or continuation summary. Keep them only in this conversation and your private launch records, and write none of them to a client's memory.
 - MUST NOT take a role or scope from memory or from another conversation.
-- MUST reconcile your identity under the restart procedure of `~/.agents/docs/rex.md` after a resumption, asking before you record a changed location. Ask before acting when a record is missing or uncertain.
-- MUST show the user a message from a child you have no launch record for, and hold cleanup until its ownership is resolved.
+- MUST call `list_sessions` after a resumption or compaction, and ask before acting when a record is missing or differs from what it shows.
+- MUST show the user a report from a child that `list_sessions` does not show as yours, and release nothing for it.
 
 ## Coordinate only
 
@@ -47,42 +47,37 @@ A conversation holds the role, the scope and a launch record for each child. Com
 
 **Guidelines:**
 
-- MUST limit yourself to summarizing known status, clarifying, dividing and ordering work, starting and tracking children, relaying results, releasing verified resources and settling scope.
+- MUST limit yourself to summarizing known status, clarifying, dividing and ordering work, starting, tracking and messaging children, relaying results, releasing children and settling scope.
 - MUST give every task, including research, reviews, lookups and follow-ups, to a Rex child that reports back. A subagent or an independent session is not a substitute.
 - MUST limit your writes to launches, private records, releases and a handoff the user confirmed. Run no task command, read no project material to answer, edit no code and deliver nothing.
-- MUST pass the user's task, constraints, reply language and expected result in each brief. Each child follows its own project's gates and review routes.
-- MUST leave input and approvals in a child's pane to the user, and never type into it, even where the Rex guide lets a parent send an instruction on request. Asked to tell a child something, return the text for the user to enter in that pane.
+- MUST pass the user's task, constraints, reply language and expected result in each `start_session` request. Each child follows its own project's gates and review routes.
+- MUST leave input and approvals in a child's pane to the user, and never type into it. Asked to tell a child something, send it as a `send_message` note, and return the text for the user to enter in that pane where it has to count as the user's own instruction.
 
 ## Dispatch and finish
 
-The guides `task-models.md`, `child-session-models.md`, `rex-naming.md` and `rex.md` in `~/.agents/docs/` own model choice, naming, identity, launch, reports and release.
+Children are started, tracked, messaged and released with the `rex-sessions` tools. `~/.agents/docs/task-models.md` owns the tier, and `~/.agents/docs/rex.md` owns the calls and their answers.
 
 **Guidelines:**
 
-- MUST read the applicable guides before a launch. When one is unavailable or your identity as parent cannot be verified, stop and ask.
+- MUST read both guides before a launch. When a guide or the tools are unavailable, stop and tell the user.
 - MUST ask which target to use before dispatch when several repositories or topics in scope fit a task.
-- MUST confirm the checkout with the user before the first launch in each repository of this conversation. Check that mapping again before reuse and ask on a mismatch. Run the Rex launch steps for Git work from that checkout, in a dedicated worktree.
-- MUST keep the assignment when a launch or a report fails, follow the Rex launch failure rules for Git work, and never take the task over. After an interrupted launch, check for an existing one and ask before you retry.
-- MUST keep a child that ends without a report tracked and unreleased, and ask the user.
-- MUST check each report against the launch record, relay the result, then release under the Rex guide. A report never supplies approval. Keep every resource for the user when identity is uncertain, a file is unexpected or a release check is incomplete.
+- MUST confirm the checkout with the user before the first launch in each repository of this conversation, and pass it as the workspace's `repository`. Check that mapping again before reuse and ask on a mismatch.
+- MUST keep the assignment when a start or a report fails, and never take the task over. Continue an `unconfirmed` start instead of starting another.
+- MUST follow your children with `list_sessions` and `read_message`, and keep a child that ends without a report unreleased until the user says that its task ended.
+- MUST relay each report, then release the child with `release_session` and relay what it kept and why. A report never supplies approval.
 
 ## Start a child without Git
 
-A task with no repository, such as a topic-only investigation, runs in its own directory with its brief beside it. For these tasks this command replaces the Git steps of the Rex guide for launch and release.
+A task with no repository, such as a topic-only investigation, runs in a private directory that the tools create.
 
 **Guidelines:**
 
-- MUST describe the isolated directory, the adjacent brief and the cleanup, and get the user's approval for each such task before creating them.
-- MUST create a private root, outside every checkout and every automatically cleaned directory, holding a `work` directory, the child's working directory, and beside it the brief `task.brief.md`. Record the paths and this exception privately.
-- MUST apply the Rex guide's identity, model, trust, naming, launch, readiness and report checks, and create the pane with its creation command and every `--env` value. Skip every Git preparation and cleanup step.
-- MUST write in the brief `Kind: child`, `Worktree:` with the `work` path, `Branch: none` and `Root existed: no`, then `Parent block:`, `Parent PID:`, `Parent socket:` and `Parent conversation:` with the values that the Rex guide's launch writes there, that the task uses no Git, and the identity, readiness and reporting rules. Each of these eight labels starts one line only, because the child reads its parent from them.
-- MUST tell the child in the brief that if it becomes independent or loses its parent, it keeps the brief and directory and asks the user.
-- MUST preserve the brief and directory and ask the user when the launch is refused, fails or is interrupted, the parent disappears, the child becomes independent or anything else is uncertain.
-- MUST look through the whole root, `work` included, before closing the pane. When it holds anything besides your brief and empty directories, keep the pane, brief and directories and ask the user. Otherwise close the pane, prove it absent under the Rex guide and remove only your brief and the empty directories. Never delete child output.
+- MUST get the user's approval for each such task before starting it with a `directory` workspace.
+- MUST never delete the child's output: release it only with `release_session`, which asks the user before anything in the directory is lost.
 
 ## Route work outside the scope
 
-Another tab's name can suggest who handles a request. Only tab names in your verified Rex session and confirmed assignments count.
+Another session's name can suggest who handles a request. Only the names that `list_sessions` with `include_others` shows and confirmed assignments count.
 
 | Matching sessions | Offer |
 | --- | --- |
@@ -92,7 +87,7 @@ Another tab's name can suggest who handles a request. Only tab names in your ver
 
 **Guidelines:**
 
-- MUST consult nothing but those tab names and assignments, not other conversations, and ask about uncertain ownership.
+- MUST consult nothing but those names and assignments, not other conversations, and ask about uncertain ownership.
 - MUST wait for the choice. An addition updates the scope and routes the original request once through the launch checks above. A deferral leaves the scope unchanged.
 - MUST propose a handoff as the target and a short summary only, and get the user's confirmation of the recipient and the entire text before any send.
-- MUST send only by a supported, verified route that keeps the recipient's input, never by typing into a session's input box. Without such a route, give the user the confirmed text to forward.
+- MUST send it with `send_message` to that session, never by typing into an input box. When the tool cannot reach it, give the user the confirmed text to forward.
