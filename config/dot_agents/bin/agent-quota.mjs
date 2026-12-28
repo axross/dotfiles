@@ -144,8 +144,11 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label, l
     let size = 0;
     let isDone = false;
     let isClosed = false;
+    let handlers;
     const finish = (error, value) => {
       if (isDone) return;
+      // a handler that already holds all that was asked for ends with it instead.
+      if (error && handlers?.completeHeld?.()) return;
       isDone = true;
       clearTimeout(timer);
       stopProbe(child, !isClosed);
@@ -153,7 +156,6 @@ async function boundedProbe(command, args, { env, home, timeout, stdin, label, l
     };
     const timer = setTimeout(() => finish(new Error(`${label} probe timed out`)), timeout);
     for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.on('error', () => finish(new Error(`${label} probe stream failed`)));
-    let handlers;
     for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
       if (isDone) return;
       size += chunk.length;
@@ -240,6 +242,12 @@ export async function codexExchange({ env = process.env, home = homedir(), timeo
         else modelsTimer ??= setTimeout(complete, MODELS_WAIT_MS);
       },
       close: () => finish(new Error('Codex probe ended before a complete response')),
+      // the account answers are in once the model list is waited for.
+      completeHeld: () => {
+        if (modelsTimer === undefined) return false;
+        complete();
+        return true;
+      },
       start: () => send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agent-quota', version: '1.0.0' }, capabilities: { experimentalApi: true } } }),
     };
   });

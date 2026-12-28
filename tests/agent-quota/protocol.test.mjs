@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { codexExchange } from '../../config/dot_agents/bin/agent-quota.mjs';
 
-async function exchange(t, body, timeout = 1000) {
+async function exchange(t, body, timeout = 1000, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'agent-quota-protocol-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, 'fake-codex.mjs');
   await writeFile(file, body);
-  return codexExchange({ command: process.execPath, commandArgs: [file], timeout });
+  return codexExchange({ command: process.execPath, commandArgs: [file], timeout, ...options });
 }
 
 test('App Server exchange initializes then reads active account and limits without a thread', async t => {
@@ -47,6 +47,36 @@ test('App Server malformed, denied, incomplete, excessive and timed-out exchange
     ["setTimeout(()=>{},10000)", /timed out/, 30],
   ]) {
     await assert.rejects(exchange(t, body, timeout), error => expected.test(error.message) && !error.message.includes('PRIVATE-MARKER'));
+  }
+});
+
+// answers the account requests, then does `models` with the request for the model list.
+const appServer = models => `
+  import {createInterface} from 'node:readline';
+  const send = message => process.stdout.write(JSON.stringify(message)+'\\n');
+  createInterface({input:process.stdin}).on('line', line => {
+    const {id, method} = JSON.parse(line);
+    if (method === 'initialize') send({id, result:{}});
+    else if (method === 'account/read') send({id, result:{account:{type:'chatgpt'}}});
+    else if (method === 'account/rateLimits/read') send({id, result:{ordinaryUsageAllowed:true}});
+    else if (method === 'model/list') setTimeout(() => { ${models} }, 100);
+  });
+`;
+
+test('App Server account answers stand however the wait for the model list ends', async t => {
+  for (const [ending, models, timeout] of [
+    // under the two seconds that the model list is waited for.
+    ['the probe times out', '', 1900],
+    ['the app-server closes', 'process.exit(0)', 10_000],
+    ['the list is not JSON', "process.stdout.write('{bad\\n')", 10_000],
+    ['the list is over the output bound', "process.stdout.write('x'.repeat(3_000_000))", 10_000],
+  ]) {
+    await t.test(ending, async tt => {
+      let listed;
+      const result = await exchange(tt, appServer(models), timeout, { onModels: entries => { listed = entries; } });
+      assert.deepEqual(result, { account: { account: { type: 'chatgpt' } }, limits: { ordinaryUsageAllowed: true } });
+      assert.equal(listed, undefined);
+    });
   }
 });
 
