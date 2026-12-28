@@ -29,6 +29,18 @@ async function toolCheckout(world, name) {
   return { prefix, path: [join(prefix, 'bin'), world.env.PATH].join(delimiter) };
 }
 
+// commits what is staged and gives it to the origin, which a start fetches from.
+function publish(world, message) {
+  world.git(world.repo, 'commit', '--quiet', '-m', message);
+  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+}
+
+function filterEveryFile(world, filter) {
+  writeFileSync(join(world.repo, '.gitattributes'), `* filter=${filter}\n`);
+  world.git(world.repo, 'add', '.gitattributes');
+  publish(world, 'attributes');
+}
+
 // gives the repository, and its origin, a submodule at `part`.
 function addSubmodule(world) {
   const library = join(world.root, 'library');
@@ -37,8 +49,7 @@ function addSubmodule(world) {
   world.git(library, 'add', 'a');
   world.git(library, 'commit', '--quiet', '-m', 'a');
   world.git(world.repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', library, 'part');
-  world.git(world.repo, 'commit', '--quiet', '-m', 'part');
-  world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+  publish(world, 'part');
 }
 
 const initialize = (world, tree) => world.git(tree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--quiet', '--init');
@@ -66,10 +77,7 @@ const deep = (base, count) => join(base, ...Array.from({ length: count }, (_, in
 describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
   test('planted hooks, git configuration programs and filters do not run', { skip }, async t => {
     const world = await createWorld(t);
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=planted\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'planted');
 
     let mark;
     for (const hook of ['post-checkout', 'reference-transaction', 'post-index-change', 'pre-auto-gc']) {
@@ -111,10 +119,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     }
     assert.deepEqual(await world.records(), []);
 
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'needed');
     world.git(world.repo, 'config', 'filter.needed.smudge', program);
     world.git(world.repo, 'config', 'filter.needed.required', 'true');
     const answer = await parent.call('start_session', onClaude());
@@ -128,10 +133,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   test('a filter that is required by a setting without a value refuses the repository', { skip }, async t => {
     const world = await createWorld(t);
-    writeFileSync(join(world.repo, '.gitattributes'), '* filter=needed\n');
-    world.git(world.repo, 'add', '.gitattributes');
-    world.git(world.repo, 'commit', '--quiet', '-m', 'attributes');
-    world.git(world.repo, 'push', '--quiet', 'origin', 'HEAD:main');
+    filterEveryFile(world, 'needed');
     // git reads a name without `=` as true.
     writeFileSync(join(world.repo, '.git', 'config'), `${readFileSync(join(world.repo, '.git', 'config'), 'utf8')}[filter "needed"]\n\trequired\n`);
     assert.equal(world.git(world.repo, 'config', '--type=bool', 'filter.needed.required'), 'true');
