@@ -770,12 +770,13 @@ rules and their reasons:
   one, each child checks for an active owner, and only the child writes the
   issue's metadata.
 - Each brief asks for a summary with the source revision, limits, reviews and
-  open points, and the coordinator relays it before it releases anything,
-  because a Rex report is one short line.
+  open points, and the coordinator relays it before it releases anything unless
+  the human has given the work up, because a Rex report is one short line.
 - The coordinator checks the child's ended identity or absence and the whole
   workspace, including ignored files, before closing the pane, and rechecks
-  the workspace before removal. A worktree that git calls clean is removed
-  with its ignored files, a local settings file included. Unknowns or
+  the workspace before removal. Removing a worktree that Git calls clean would
+  also delete its ignored files, including local settings, so the coordinator
+  holds release when those files are unexplained. Unknowns or
   unexplained files keep every resource and require a question. The checks
   precede the decision table, which is unchanged.
 - After a failed launch the coordinator asks before the Rex failure rules clean

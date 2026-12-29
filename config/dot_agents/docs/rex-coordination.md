@@ -39,7 +39,7 @@ Read the row for what you are doing:
 
 | Stage | Read | Can skip |
 | --- | --- | --- |
-| Start the role, or answer a status question | Coordination instructions | Every machine guide, this one included |
+| Start the role, or answer a question about known progress | Coordination instructions | Every machine guide, this one included; after resumption, follow the Resume row |
 | Launch a child | Coordination instructions, this guide, [Task models](./task-models.md), [Child session models](./child-session-models.md), [Rex naming](./rex-naming.md), [Rex child sessions](./rex.md), and [Installing tools](./installing-tools.md) before the trust check | The Rex guide's [Receiving reports](./rex.md#receiving-reports), and its [Clean up](./rex.md#clean-up) unless the launch fails |
 | Receive a report and release | Coordination instructions, this guide, the Rex guide's Receiving reports and Clean up, [Rex naming's platform prerequisites](./rex-naming.md#rex-naming), and [Disposable directories](./mise-disposable-directories.md) when you ran mise there | Task models, Child session models and the rest of Rex naming |
 | Resume | Coordination instructions, this guide, the Rex guide's [After a restart](./rex.md#after-a-restart) with the identity check that it runs, and Rex naming's platform prerequisites | Task models, Child session models and the rest of Rex naming |
@@ -85,6 +85,12 @@ Complete these checks in order:
 - MUST confirm the checkout with the human before the first launch in each
   repository. Check that mapping again before you reuse it, and ask on a
   mismatch.
+- Before running the repository launch block for a Codex child on macOS,
+  MUST replace the failure handler for
+  `git worktree add` with `{ rc=$?; (exit "$rc"); }`, omitting
+  its automatic `rmdir "$root"`. Preserve the nonzero status and retain the new
+  root. On failure, follow [After a failed launch](#after-a-failed-launch) and
+  ask the human before any cleanup.
 - For a task in a repository, run the Rex guide's
   [Launch arguments](./rex.md#launch-arguments) and
   [Start the child](./rex.md#start-the-child) from that confirmed checkout, in a
@@ -151,15 +157,15 @@ for a task that ended without a report:
    it with the current state. MUST show an unmatched or inconsistent report to
    the human, keep everything and ask before release. A decision-table row that
    would close a pane does not override this hold.
-2. When a child ends without a report, MUST keep it tracked and unreleased and
-   ask the human. The Rex guide's no-report fallback requires that answer; it
+2. MUST keep a child tracked and unreleased and ask the human when it ends
+   without a report. The Rex guide's no-report fallback requires that answer; it
    does not release resources silently or bypass any check below.
 3. MUST relay the result with its limits and review history before you release
    anything, unless the human has given the work up. A report is one short line,
    so relay the child's final summary with it.
-4. When the child's screen no longer shows the whole summary, say that the relay
-   is incomplete, and MUST ask the human before you release.
-5. Before closing the pane, MUST verify the child's ended identity or absence
+4. Say that the relay is incomplete when the child's screen no longer shows the
+   whole summary, and MUST ask the human before you release.
+5. MUST verify the child's ended identity or absence before closing the pane
    through the Rex guide's [location checks](./rex.md#record-and-recover-the-child-location),
    [start check](./rex.md#check-the-start) and
    [Clean up](./rex.md#clean-up), as applicable. MUST inspect the whole workspace,
@@ -168,11 +174,11 @@ for a task that ended without a report:
    marks ignored paths with `!!`. Look inside ignored directories to account
    for their contents. Recheck identity or absence and the workspace immediately
    before removal too.
-6. Installed dependencies and build output are expected. For any other file
-   that the delivered work does not account for, such as a local settings file,
-   or when identity, absence or workspace contents cannot be verified, MUST keep
-   the pane, worktree, branch and brief, and ask the human. A task without Git
-   follows [Keep or release](#keep-or-release) as well.
+6. MUST keep the pane, worktree, branch and brief, and ask the human when
+   identity, absence or workspace contents cannot be verified, or when any file
+   other than installed dependencies or build output is not accounted for by
+   the delivered work, such as a local settings file. Follow
+   [Keep or release](#keep-or-release) for a task without Git as well.
 
 ## Tasks without Git
 
@@ -224,11 +230,12 @@ Nothing here is under version control, so when in doubt, keep it:
 - MUST keep the brief and the directory and ask the human when the launch is
   refused, fails or is interrupted, the parent disappears, the child becomes
   independent or anything else is uncertain.
-- After the relay, MUST look through the whole root, `work` and hidden files
-  included, before you close the pane.
-- When the root holds anything besides the brief and empty directories, MUST keep
-  the pane, the brief and the directories, and ask the human.
-- Otherwise close the pane and prove it absent by step 3 of the Rex guide's
+- MUST look through the whole root, `work` and hidden files included, after the
+  relay and before you close the pane.
+- MUST keep the pane, the brief and the directories, and ask the human when the
+  root holds anything besides the brief and empty directories.
+- Close the pane only when the root holds nothing besides the brief and empty
+  directories, and prove it absent by step 3 of the Rex guide's
   [Clean up](./rex.md#clean-up). Look through the whole root again immediately
   before removal; keep everything and ask on new files or uncertainty. Remove
   only the brief and the empty directories, without a recursive removal.
@@ -255,9 +262,9 @@ The role must survive compaction and a restart:
 
 The coordination instructions say which choices to offer. For Rex, add these:
 
-- Only tab names in your verified Rex session and confirmed assignments suggest
-  who handles a request outside the scope.
+- Use only tab names in your verified Rex session and confirmed assignments to
+  suggest who handles a request outside the scope.
   `rex window ls -s <session-id> --json` lists the tabs of your Rex session.
-- No route that keeps a recipient's unsent input has been verified for a handoff.
-  Give the human the confirmed text to forward, and MUST NOT type it into the
-  recipient's input box.
+- Give the human the confirmed text to forward, and MUST NOT type it into the
+  recipient's input box. No route that keeps a recipient's unsent input has been
+  verified for a handoff.

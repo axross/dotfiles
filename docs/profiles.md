@@ -112,7 +112,8 @@ emulators between agent sessions:
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
 With these three files, each Mac has 135 common and macOS files
-and thirteen procedures. The shared guide owns simulator, emulator, phone and
+and thirteen shared procedures. The extra coordination guide on `axmb` brings
+its total to fourteen procedures. The mobile-device guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
 link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
