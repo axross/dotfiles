@@ -8,7 +8,9 @@ description: "When the machine agreement takes precedence over Adaptive Communic
 
 On all three machines, agents explain the decision in ordinary chat immediately
 before asking a short question through the tool. The maintainer approved this
-preference for all hosts and projects in [issue 216](https://github.com/axross/dotfiles/issues/216#issuecomment-8179084370).
+preference for all hosts and projects by answering yes to the final question
+on plan `dab0b82a` in the Codex session identified in the
+[approval checkpoint for issue 216](https://github.com/axross/dotfiles/issues/216#issuecomment-8179084370).
 The [machine agreement](../../../config/dot_agents/AGENTS.md.tmpl#asking-through-a-question-tool)
 owns the rule and example. The [Codex guide](../../../config/dot_agents/docs/codex-questions.md)
 applies it to retries too.
