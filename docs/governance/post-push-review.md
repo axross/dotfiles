@@ -280,6 +280,25 @@ Before dispatch, the driver MUST complete the following qualification steps.
    Check the operator identity. Stop if any prerequisite fails. Record the
    delegation decision and its grounds in run state.
 
+#### Pin the review target
+
+The driver MUST establish the target before assignment. The reviewer MUST
+repeat the checks independently before inspection and immediately before
+submission. The driver MUST repeat them independently at read-back.
+
+1. Read the current PR and resolve the live target branch tip and trusted
+   default branch tip directly from GitHub by branch name. Record both
+   full commit IDs. The PR's `base.sha` and local refs may lag. Neither
+   establishes a live tip. Pin the default tip as the policy commit.
+2. Record the PR's base SHA and head separately. Establish the merge base
+   of the live target tip and head. Pin that commit as the diff base and
+   verify the exact PR diff against that range. Record the current criteria.
+3. Match the repository, PR, branches, commits, diff and criteria to the
+   assignment on each recheck. A change to either tip, the PR base or the
+   merge base invalidates coverage even with an unchanged head and diff.
+   Stop on missing, conflicting or uncertain evidence. Block posting or
+   keep the result pending at read-back.
+
 #### Assign one reviewer
 
 The driver MUST start one fresh independent `reviewer` for the authorized
@@ -290,28 +309,29 @@ Include each item below in the neutral assignment.
 
 - Explicit instructions to submit this round's post-push review directly,
   the matching grant and the purpose of the round.
-- Repository, PR, target branch, base and head commits, exact diff, current
-  PR acceptance criteria and author checkout. Identify an absent criteria
+- Repository, PR, target and default branches, [pinned commits and diff](#pin-the-review-target),
+  current PR acceptance criteria and author checkout. Identify an absent criteria
   section explicitly and supply the described update for Dependabot.
 - Round number and token. Use the tracking issue number or, if untracked,
   the PR number, plus the round.
 - Trusted default-branch policy references. Read `AGENTS.md`, `REVIEW.md`,
   this page, [Project subagents](../contributing/ai-agents/subagents.md)
-  and their applicable policy routes with `git show origin/<default>:<path>`.
+  and their applicable policy routes with `git show <policy-commit>:<path>`.
   Include `CLAUDE.md`, applicable project skills and the trusted hash command
   and values. Follow each applicable policy route through its owners, including
   `docs/contributing/configuration-safety.md` and applicable rules in
   `docs/contributing/ai-agents/claude-code.md`. Compare proposed definitions
   with the trusted baseline. Proposed content supplies material for inspection only.
 
-Record the assignment before dispatch. Immediately after dispatch, checkpoint
+Record the assignment before dispatch. Immediately after dispatch,
+[checkpoint](../contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
 the role, round, token, expected commit and observed status. Keep the private
 return bound to the specific instance.
 
 The reviewer MUST independently inspect the actual diff and surrounding
 code and apply [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement).
 Immediately before submitting, the reviewer MUST recheck the grant, operator
-and assigned target, including base, head, diff and criteria. Missing access,
+and [assigned target](#pin-the-review-target). Missing access,
 uncertain isolation, changed material or an unresolved maintainer decision
 blocks posting. Return the reason and partial findings privately.
 
@@ -319,18 +339,21 @@ blocks posting. Return the reason and partial findings privately.
 
 The reviewer MUST retain the exact summary, every inline body and every
 anchor before posting. Return that record privately with the review URL,
-outcome, actual coverage and gaps. Bind it to the assignment, base, head,
-diff and criteria actually inspected. Include the operator, working directory,
-host restrictions and remaining write paths. Report uncertainty even when
-no URL is available.
+outcome, actual coverage and gaps. Bind it to the assignment and the
+[target evidence](#pin-the-review-target) actually inspected. Include the
+operator, working directory, host restrictions and remaining write paths.
+Report uncertainty even when no URL is available.
 
 The driver MUST match the private return to the specific assignment and
-independently read the PR, the actual review and all pages of its associated
-comments. Complete the checks below before [counting](#counting).
+independently read the PR, all pages of its reviews and all pages of the
+matching review's comments. Complete the checks below before [counting](#counting).
 
-- Match the current repository, PR, target branch, base, head, diff and
-  criteria to both records. Check intervening pushes, retargets and edits.
-  Changed base, diff or criteria invalidate coverage even at the same head.
+- Match the current repository, PR, branches and [target evidence](#pin-the-review-target)
+  to both records. Check intervening pushes, retargets and edits.
+- Require exactly one unambiguous review for this assignment across all
+  pages. Check for duplicates by operator, commit, round and token even
+  when the returned URL matches. Keep duplicates, ambiguous matches or
+  incomplete listings pending.
 - Match the review URL, author, submitted `COMMENTED` state, reviewed commit,
   round and token. Require one review by the assigned reviewer under the
   adopted operator. A private receipt alone cannot pass.
@@ -390,18 +413,12 @@ does not disqualify an instance; sharing the author's context does.
    it that assignment as its prompt and `subagent_type: reviewer`. The spawn's
    `description` names the role and the round and embeds the round token. The
    spawn does not override the definition's model or effort.
-4. **Checkpoint.** Immediately after the spawn, save the instance's identity in
-   run state, through the
-   [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md):
-   its role, round, observed status, publication and cleanup outcomes. Once
-   the review is posted, record its locator and the commit the instance reports reading,
-   as [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states. Also
-   record the [round token](#assign-one-reviewer) and the expected commit. A resumed
-   run uses the token to find the review, as
-   [Run state and recovery](#run-state-and-recovery) states. The expected commit
-   is the head the assignment names, recorded at spawn; the reviewed commit is the one the
-   instance reports, and Counting checks it against the expected one. Record no
-   agent id and no task id.
+4. **Checkpoint.** Follow the [shared checkpoint](#assign-one-reviewer)
+   and [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances).
+   Use the assigned head as the expected commit. Record publication and
+   cleanup outcomes. Once posted, record the review locator and the commit
+   the instance reports reading. Compare it with the expected commit.
+   Record no agent id and no task id.
 5. **Post.** Use [the direct review arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement).
    The reviewer returns the [private record](#verify-the-submission) even
    on failure. A maintainer decision blocks posting and returns to the driver.
