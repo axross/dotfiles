@@ -164,7 +164,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   const origin = join(root, 'origin.git');
   for (const name of ['origin.git', 'repo']) cpSync(join(made, name), join(root, name), { recursive: true });
   const config = join(repo, '.git', 'config');
-  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), origin));
+  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), () => origin));
 
   const now = Date.now();
   const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };
@@ -308,7 +308,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true, cwd: options.cwd });
+      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {

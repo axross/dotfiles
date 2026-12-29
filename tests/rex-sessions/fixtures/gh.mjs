@@ -13,7 +13,9 @@ if (world.behaviour.atGh) execFileSync('/bin/sh', ['-c', world.behaviour.atGh], 
   cwd: world.home, env: { HOME: world.home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
 });
 const repository = option('--repo').replace(/^github\.com\//, '');
+const state = args.includes('--state') ? option('--state').toUpperCase() : 'OPEN';
 process.stdout.write(JSON.stringify((world.pulls ?? [])
   .filter(pull => (pull.repository ?? 'acme/widgets') === repository && pull.branch === option('--head'))
+  .filter(pull => state === 'ALL' || pull.state === state)
   .slice(0, args.includes('--limit') ? Number(option('--limit')) : 30)
   .map((pull, index) => ({ number: index + 1, state: pull.state, headRefOid: pull.head, headRepositoryOwner: { login: pull.owner ?? 'acme' } }))));

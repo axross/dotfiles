@@ -9,7 +9,7 @@ import { lockWorld } from './world-lock.mjs';
 // ends a call with its answer, from any depth of it.
 const end = (code, output, hang = 0) => { throw { code, output, hang }; };
 
-// one call: `{ code, output, hang }`, where `hang` is how long the answer takes to come.
+// save the command and process changes together before anything outside the world runs.
 function rex(file, args) {
   const unlock = lockWorld(file);
   try {
@@ -18,22 +18,14 @@ function rex(file, args) {
     try { respond(world, args); }
     catch (answer) {
       if (answer instanceof Error) throw answer;
-      meanwhile(world, args);
+      const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
+      world.processes.push(...hook?.processes ?? []);
       writeFileSync(`${file}.tmp`, JSON.stringify(world));
       renameSync(`${file}.tmp`, file);
-      return { ...answer, output: typeof answer.output === 'object' ? JSON.stringify(answer.output) : answer.output ?? '' };
+      return { ...answer, home: world.home, hook: hook?.run,
+        output: typeof answer.output === 'object' ? JSON.stringify(answer.output) : answer.output ?? '' };
     }
   } finally { unlock(); }
-}
-
-// what a test lets happen as rex answers a command, such as what a program writes as its pane closes.
-function meanwhile(world, args) {
-  const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
-  if (!hook) return;
-  world.processes.push(...hook.processes ?? []);
-  if (hook.run) execFileSync('/bin/sh', ['-c', hook.run], {
-    cwd: world.home, env: { HOME: world.home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
-  });
 }
 
 function respond(world, args) {
@@ -153,7 +145,11 @@ function respond(world, args) {
 }
 
 const [file, ...args] = process.argv.slice(2);
-const { code, output, hang } = rex(file, args);
+const { code, output, hang, home, hook } = rex(file, args);
+// what a test lets happen before rex answers, such as what a program writes as its pane closes.
+if (hook) execFileSync('/bin/sh', ['-c', hook], {
+  cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
+});
 if (hang) sleepSync(hang);
 process.stdout.write(output);
 process.exitCode = code;

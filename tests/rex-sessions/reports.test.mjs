@@ -25,7 +25,7 @@ test('concurrent worlds keep their remotes, sessions and shell hooks separate', 
     const other = world === first ? second : first;
     const hook = name => `printf '%s\\n' "$PWD" "$HOME" "$GIT_DIR" "$GIT_CONFIG_GLOBAL" > "$HOME/${name}"`;
     world.update(state => {
-      state.behaviour.at = { 'session ls': { run: hook('rex') } };
+      state.behaviour.at = { 'session ls': { run: `test ! -e ../world.json.lock && ${hook('rex')}` } };
       state.behaviour.atGh = hook('gh');
     });
     const options = { cwd: other.repo, env: { HOME: other.home, GIT_DIR: join(other.repo, '.git'), GIT_CONFIG_GLOBAL: '/dev/null' } };
@@ -38,6 +38,23 @@ test('concurrent worlds keep their remotes, sessions and shell hooks separate', 
     }
     assert.deepEqual(world.read().log, [['session', 'ls']]);
   }));
+});
+
+test('gh filters pull requests by state before applying the limit', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(value => {
+    value.pulls = ['OPEN', 'MERGED', 'OPEN'].map(state => ({ branch: 'main', state }));
+  });
+  const list = (...options) => {
+    const result = spawnSync(join(world.stubs, 'gh'), ['pr', 'list', '--repo', 'acme/widgets', '--head', 'main', ...options],
+      { cwd: world.home, env: world.env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).map(pull => pull.state);
+  };
+  assert.deepEqual(list('--limit', '2'), ['OPEN', 'OPEN']);
+  assert.deepEqual(list('--state', 'open'), ['OPEN', 'OPEN']);
+  assert.deepEqual(list('--state', 'merged', '--limit', '1'), ['MERGED']);
+  assert.deepEqual(list('--state', 'all'), ['OPEN', 'MERGED', 'OPEN']);
 });
 
 test('rex fails promptly when the world lock has no parent directory', { skip }, async t => {
