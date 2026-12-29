@@ -28,7 +28,9 @@ The agreement overrides those two conditions alone. Repeating the explanation
 makes choices harder to scan. The message and prompt together carry the required
 disclosures. Even when the message disappears from view, the prompt identifies
 the decision and each option. Follow host requirements and approval gates.
-Handle replies as usual. Keep text handoffs independently answerable. The separate
+Handle replies as usual. For text handoffs, follow Adaptive Communication’s
+[Awaiting a Reply](https://github.com/axross/skills/blob/1d021a20a58eed1762129cac9a7909d430c1d83b/skills/adaptive-communication/references/asking-the-human.md#awaiting-a-reply).
+The separate
 [Codex wait exception](./codex-human-waits.md) governs when a turn ends.
 
 ## Reassessment
