@@ -264,10 +264,8 @@ control over the published findings.
 Before dispatch, the driver MUST complete the following qualification steps.
 
 1. Apply [Direct review authority](./change-authority.md#direct-review-authority).
-   Record the exact grant, purpose, host and provider. A qualification
-   exercise under [#151](https://github.com/axross/dotfiles/issues/151)
-   always needs its own permission. Check automatic reviews before any
-   potentially triggering action. Stop on uncertainty.
+   Record the exact grant, purpose, host and provider. Check automatic
+   reviews before any potentially triggering action. Stop on uncertainty.
 2. For the new route and its trials, only the session implementing the
    change or opening the PR may start the reviewer on its own host. If
    those duties are split, designate one such driver and host before
@@ -377,8 +375,9 @@ does not disqualify an instance; sharing the author's context does.
    instructions and the role definition come from the author's checkout.
    Default-branch locators cannot override loaded instructions. Record any
    difference and disclose it in the PR. If the definition or policy under
-   review would supply its own authority, stop. A PR changing either reviewer
-   definition requires maintainer review before merge.
+   review would supply its own authority, stop. Follow
+   [Branches and Merging](./change-authority.md#branches-and-merging)
+   for changes to either definition.
 2. **Assign.** Use [Assign one reviewer](#assign-one-reviewer). Require the
    reviewer to fetch and check out the assigned commit in its separate
    worktree and stop if that is the author's checkout.
@@ -483,10 +482,10 @@ and the host's stop procedure. Missing evidence alone does not start a new
 assessment. Never repost or retry an uncertain submission. Keep any mismatch pending
 until reconciled. After a confirmed failure requiring reassessment or a fix
 batch, assign a fresh reviewer in the next authorized numbered round. Count
-failures and stop at four. Each trial needs fresh permission. Only the
-ordinary Claude Code alternative permits a successor after confirmed failure,
-reconciliation and current host qualification within the cap. Recheck the
-host's session-specific requests. An uncertain result remains pending.
+failures and stop at four. Recheck [trial authority](./change-authority.md#direct-review-authority).
+Only the ordinary Claude Code alternative permits a successor after confirmed
+failure, reconciliation and current host qualification within the cap.
+Recheck the host's session-specific requests. An uncertain result remains pending.
 
 A confirmed inability to post, a publication or correlation failure, a
 failed counting check or a missing or refused reviewer blocks the gate.

@@ -391,8 +391,8 @@ from that point, including when recovery creates a tracking issue.
 
 The maintainer reads the pull request and decides whether to merge. A
 completed post-push review run is not a blanket condition on that decision.
-A PR changing either reviewer definition requires
-[the maintainer’s review before merge](./post-push-review.md#alternative-claude-code-review-subagent). An agent still needs the required verification
+A PR changing either reviewer definition requires the maintainer’s review
+before merge. An agent still needs the required verification
 and post-push review before marking its change Ready, as specified by
 [change delivery](../contributing/change-delivery.md#after-approval-delivery-without-another-prompt).
 

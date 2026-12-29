@@ -204,10 +204,10 @@ Keep the current default and existing protections until the maintainer
 separately approves a switch. Follow the [delivery limits for #217](#after-approval-delivery-without-another-prompt).
 
 Before switching, meet #151 and local gates. For both Claude Code and Codex,
-obtain [separate authorization](../governance/change-authority.md#direct-review-authority)
-for each trial head and round. Require genuine inline and clean trials on
-each host. Verify the actual role, isolation, submission, failure recovery
-and cleanup under [Direct review](../governance/post-push-review.md#direct-review).
+follow [Direct review authority](../governance/change-authority.md#direct-review-authority).
+Require genuine inline and clean trials on each host. Verify the actual
+role, isolation, submission, failure recovery and cleanup under
+[Direct review](../governance/post-push-review.md#direct-review).
 Static checks cannot establish runtime behavior. Keep unresolved evidence
 pending. Verify both hosts again on adopted policy after a switch.
 
