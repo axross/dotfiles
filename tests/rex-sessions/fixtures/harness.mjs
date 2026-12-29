@@ -1,7 +1,7 @@
 // a temporary machine: a home, a repository with an origin, stand-in programs and a fake rex world.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { chmod, mkdtemp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -33,20 +33,67 @@ async function script(file, body) {
   await chmod(file, 0o755);
 }
 
+// rex is called dozens of times in a test, so one process answers for the whole test file.
+async function rexServer(socket) {
+  const server = spawn(process.execPath, [join(fixtures, 'rex-server.mjs'), socket], { stdio: ['pipe', 'pipe', 'inherit'] });
+  await new Promise((resolve, reject) => {
+    server.once('exit', () => reject(new Error('the stand-in rex did not start')));
+    server.stdout.once('data', resolve);
+  });
+  // neither it nor its pipes keep the test file running.
+  server.unref();
+  server.stdin.unref();
+  server.stdout.unref();
+}
+
+// after one builtin line, only netcat is started. a slow answer is waited for by the process that was called, so
+// that stopping it stops everything.
+const rexScript = socket => [
+  `r=$(printf '%s\\0' "$d/world.json" "$#" "$@" | /usr/bin/nc -U ${quoted(socket)})`,
+  'head=${r%%',
+  '*}',
+  'body=${r#*',
+  '}',
+  'status=${head% *} wait=${head#* }',
+  '[ "$wait" = 0 ] || exec /bin/sleep "$wait"',
+  "printf '%s' \"${body%x}\"",
+  'exit "$status"',
+];
+
 // the stand-ins are one script each for a whole test file, which every world links to: macOS checks a new
 // executable when it first runs, which takes far longer than the run. a script finds its world above the link.
-const STAND_INS = ['rex', 'claude', 'codex', 'mise'];
+const STAND_INS = ['rex', 'claude', 'codex', 'mise', 'gh'];
 let shared;
 function sharedStandIns() {
   return shared ??= (async () => {
     const folder = await mkdtemp(join(tmpdir(), 'rex-stand-ins-'));
     process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+    const socket = join(folder, 'rex.sock');
+    await rexServer(socket);
     for (const name of STAND_INS) {
       await script(join(folder, name), [
         'd=${0%/*}; while [ ! -f "$d/world.json" ]; do d=${d%/*}; [ -n "$d" ] || exit 127; done',
-        `exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`,
+        ...name === 'rex' ? rexScript(socket) : [`exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`],
       ].join('\n'));
     }
+    return folder;
+  })();
+}
+
+// a repository with its origin, made once for a whole test file and copied into each world: making one takes
+// more than a tenth of a second of processes, and copying it takes a hundredth.
+let template;
+function templateRepository(env) {
+  return template ??= (async () => {
+    const folder = await realpath(await mkdtemp(join(tmpdir(), 'rex-repository-')));
+    process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+    const run = (...args) => execFileSync(realGit, args, { env: { ...env, HOME: folder }, stdio: 'ignore' });
+    const repo = join(folder, 'repo');
+    run('init', '--quiet', '--bare', '--initial-branch=main', join(folder, 'origin.git'));
+    run('clone', '--quiet', join(folder, 'origin.git'), repo);
+    writeFileSync(join(repo, 'README.md'), 'work\n');
+    for (const args of [['add', 'README.md'], ['commit', '--quiet', '-m', 'first'], ['push', '--quiet', 'origin', 'HEAD:main'],
+      ['remote', 'set-head', 'origin', 'main']]) run('-C', repo, ...args);
     return folder;
   })();
 }
@@ -81,6 +128,18 @@ export async function failAfter(world, change) {
   await change(waiting.worktree);
   world.update(state => { state.mise = 'trusted'; });
   return parent.call('start_session', continuing(waiting.launch_id));
+}
+
+// what `action` writes to standard error.
+export async function reported(t, action) {
+  const written = [];
+  const spy = t.mock.method(process.stderr, 'write', text => {
+    written.push(String(text));
+    return true;
+  });
+  try { await action(); }
+  finally { spy.mock.restore(); }
+  return written;
 }
 
 // whether the deployed guide's own helper takes `directory` for a started session's worktree.
@@ -130,14 +189,11 @@ export async function createWorld(t, { quota = {} } = {}) {
   };
   const git = (directory, ...args) => execFileSync(realGit, ['-C', directory, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 
+  const made = await templateRepository(env);
   const origin = join(root, 'origin.git');
-  execFileSync(realGit, ['init', '--quiet', '--bare', '--initial-branch=main', origin], { env });
-  execFileSync(realGit, ['clone', '--quiet', origin, repo], { env, stdio: 'ignore' });
-  writeFileSync(join(repo, 'README.md'), 'work\n');
-  git(repo, 'add', 'README.md');
-  git(repo, 'commit', '--quiet', '-m', 'first');
-  git(repo, 'push', '--quiet', 'origin', 'HEAD:main');
-  git(repo, 'remote', 'set-head', 'origin', 'main');
+  for (const name of ['origin.git', 'repo']) cpSync(join(made, name), join(root, name), { recursive: true });
+  const config = join(repo, '.git', 'config');
+  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), origin));
 
   const now = Date.now();
   const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };
@@ -167,20 +223,20 @@ export async function createWorld(t, { quota = {} } = {}) {
     } finally { unlock(); }
   };
 
-  function setQuota({ claude = 'usable', codex = 'usable', claudeUsed = 40, codexUsed = 40 } = {}) {
+  function setQuota({ claude = 'usable', codex = 'usable' } = {}) {
     update(value => {
       value.claudeAuth = { loggedIn: claude !== 'signed-out', authMethod: claude === 'api-key' ? 'api_key' : 'oauth', orgId: account.organizationUuid, email: account.emailAddress, planTier: 'max' };
       value.codexAccount = { account: { type: codex === 'api-key' ? 'apiKey' : 'chatgpt', planType: 'pro' } };
       value.codexLimits = {
         accountId: 'account', ordinaryUsageAllowed: codex === 'unknown' ? undefined : true,
         rateLimits: { limitId: 'codex', planType: 'pro', spendControlReached: false,
-          primary: { usedPercent: codex === 'exhausted' ? 100 : codexUsed, windowDurationMins: 10080, resetsAt: Math.floor(now / 1000) + 86400 } },
+          primary: { usedPercent: codex === 'exhausted' ? 100 : 40, windowDurationMins: 10080, resetsAt: Math.floor(now / 1000) + 86400 } },
       };
     });
     if (claude === 'unknown') return rm(observation, { force: true });
     writeFileSync(observation, JSON.stringify({ version: 1, observedAt: Date.now(), unknown: false, limits: [
       { kind: 'session', percentUsed: claude === 'exhausted' ? 100 : 10, resetsAt: now + 3_600_000 },
-      { kind: 'weekly', percentUsed: claudeUsed, resetsAt: now + 86_400_000 },
+      { kind: 'weekly', percentUsed: 40, resetsAt: now + 86_400_000 },
     ] }));
   }
   save(world);
@@ -281,7 +337,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
+      { stdio: ['pipe', 'pipe', 'inherit'], detached: true, cwd: options.cwd });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {
@@ -388,7 +444,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   }
 
   return {
-    root, home, stubs, repo, origin, stateRoot, env, git, read, update, setQuota, mark, addSession, sessionIn, codexMeta, connect,
+    root, home, stubs, repo, origin, stateRoot, env, git, read, update, mark, addSession, sessionIn, codexMeta, connect,
     spawnServer, messages, inbox, takeNotices, move, exit, close, become, launched, until, launchIdOf, startAndAccept, script, realGit,
     branches: () => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'),
     records: async () => {

@@ -7,20 +7,8 @@ import { claudeSessionFile } from '../../config/dot_agents/bin/rex-sessions/iden
 import { createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { isPresent, predecessors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
 import { createStore, namesIn } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
-import { CALLER_CONVERSATION, createWorld, skip } from './fixtures/harness.mjs';
+import { CALLER_CONVERSATION, createWorld, reported, skip } from './fixtures/harness.mjs';
 import { OTHER } from './fixtures/messages.mjs';
-
-// what `action` writes to standard error.
-async function reported(t, action) {
-  const written = [];
-  const spy = t.mock.method(process.stderr, 'write', text => {
-    written.push(String(text));
-    return true;
-  });
-  try { await action(); }
-  finally { spy.mock.restore(); }
-  return written;
-}
 
 const line = failure => `rex-sessions: ${failure}\n`;
 
