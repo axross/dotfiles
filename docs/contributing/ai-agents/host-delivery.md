@@ -217,10 +217,9 @@ including the host-specific restrictions. The
 [byte-identical rule and the adopted hashes](subagents.md#differences-between-the-two-definitions)
 govern each file.
 
-The two reviewer definitions share a conditional posting rule.
-Codex has no ordinary direct delivery route. The
-[post-push policy](../../governance/post-push-review.md#direct-review)
-governs separately authorized trials.
+Follow [post-push route selection](../../governance/post-push-review.md#the-post-push-review)
+and [direct review authority](../../governance/change-authority.md#direct-review-authority)
+for any publication. The table below lists each role's assignment and limits.
 
 | Role | Assignment | Boundary |
 | ---- | ---------- | -------- |
@@ -286,7 +285,7 @@ Before dispatch, establish which role the host actually loads and which
 restrictions apply. Check the definition against the adopted revision and
 inspect the effective tool permissions. Record the evidence and remaining
 write paths. Stop if role identity, independence or required access is uncertain.
-A proposed role or policy cannot qualify itself.
+A proposed role or policy cannot qualify itself. Apply the host checks below.
 
 - Claude Code MUST use a separate worktree under
   [Host Mechanics](./claude-code.md#host-mechanics). Check the starting

@@ -49,6 +49,7 @@ for a maintainer-instructed review session retains these reporting rules.
 The assigned reviewer MUST submit exactly one advisory COMMENT on the
 named pull request under the shared operator. Use the review mechanism
 that supports inline findings. No APPROVE or REQUEST_CHANGES verdict.
+Apply the following rules to the submission and private return.
 
 - Start the summary and each inline body with `<!-- ai-agent -->`.
 - Follow the summary marker with the Important/Nit tally, including

@@ -99,6 +99,22 @@ a new session resumes the run, and MUST NOT stop after push to ask for it;
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 describes Claude Code's plan-gate confirmation and what its other answers mean;
 the draft exception below states what "pull request without subagents" means.
+
+For [#217](https://github.com/axross/dotfiles/issues/217), apply these limits
+before the first push, before opening the PR and before each subsequent fix,
+push or review request. Check automatic reviews before any potentially
+triggering action and stop on uncertainty. Use only adopted policy. The
+implementation PR cannot use its proposed permissions. No round may use a
+trigger comment or paid request. If no permitted route qualifies, keep the
+PR draft and report the unmet post-push gate.
+
+Follow [Tracking issue completion](#tracking-issue-completion) for the link.
+Before relying on automatic closure, require explicit maintainer acceptance
+of the [reviewed candidate](./ai-agents/subagents.md#copy-the-reviewer-pair)
+and complete verification. Confirm integration and acceptance before closing
+#217. If the required link could close the issue prematurely, stop before
+delivery and obtain the maintainer's resolution. Leave #151 open.
+
 The run MUST, in order:
 
 1. verify locally with the scratch-home checks in
@@ -115,8 +131,7 @@ The run MUST, in order:
    [Tracking issue completion](#tracking-issue-completion) sets out. A pull
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
-   change except the last. For #217, follow the
-   [reference acceptance condition](#qualify-direct-review-before-switching-routes);
+   change except the last;
 3. request the post-push review on the route
    [post-push review](../governance/post-push-review.md#the-post-push-review)
    selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
@@ -186,10 +201,7 @@ without the draft pull request, is never a completed loop.
 
 The reviewer pair prepares [#151](https://github.com/axross/dotfiles/issues/151).
 Keep the current default and existing protections until the maintainer
-separately approves a switch. The implementation PR cannot use proposed
-permissions. Check automatic reviews before any potentially triggering
-action and stop on uncertainty. Keep the PR draft when no permitted route
-qualifies under adopted policy.
+separately approves a switch. Follow the [delivery limits for #217](#after-approval-delivery-without-another-prompt).
 
 Before switching, meet #151 and local gates. For both Claude Code and Codex,
 obtain [separate authorization](../governance/change-authority.md#direct-review-authority)
@@ -204,11 +216,6 @@ account for manual, automated and other-host coverage first. Check automatic
 reviews, protections, replacement checks and rollback before retiring any
 route. Neither legacy trigger is a fallback. Keep existing holds and
 [#207](https://github.com/axross/dotfiles/issues/207) separate.
-
-For #217, use `Part of #217` so the merge leaves the issue open. Verify
-integration and explicit maintainer acceptance of the
-[reference pair](./ai-agents/subagents.md#copy-the-reviewer-pair) before
-closing the issue. Leave #151 open.
 
 ### Deliver a draft when pre-push review is unavailable
 

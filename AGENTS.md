@@ -127,8 +127,7 @@ Choose guidance from the actual session and changed surface:
 
 For direct review, MUST follow [Direct review authority](./docs/governance/change-authority.md#direct-review-authority)
 and [Direct review](./docs/governance/post-push-review.md#direct-review).
-Qualification trials require separate permission. The default remains Claude CI.
-A PR changing either reviewer definition MUST receive maintainer review before merge.
+For a change to either reviewer definition, MUST follow [Branches and Merging](./docs/governance/change-authority.md#branches-and-merging).
 
 ## Code Review Rules
 

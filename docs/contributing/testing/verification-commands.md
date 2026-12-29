@@ -85,6 +85,7 @@ Select all applicable rows from the following table:
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The [byte-identical rule](../ai-agents/subagents.md#differences-between-the-two-definitions) for both files. For `reviewer`, also [verify the reviewer pair](#verify-the-reviewer-pair). |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
+| Direct review policy or procedure, including changes confined to guidance | None | [Trace direct review cases](#trace-direct-review-cases) on both hosts. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
 | Windows-specific behavior | `axpc`/`windows` | [Windows](./windows-checks.md#windows), and say what stays unverified without a native run. |
@@ -328,9 +329,10 @@ collection; read its setup, failure and cleanup routes before starting.
 
 ### Verify the reviewer pair
 
-Use these static checks for changes to either reviewer or the direct review
-rules. They establish what the instructions require. Runtime isolation,
-permission enforcement and publication need separately authorized trials.
+Check the pair when either reviewer changes. Trace the cases below for both
+role and policy changes. These static checks establish what the instructions
+require. Runtime isolation, permission enforcement and publication need
+separately authorized trials. Follow the four comparison steps below.
 
 1. Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
    checkout root. Compare all six results with [Project subagents](../ai-agents/subagents.md#differences-between-the-two-definitions)
@@ -359,13 +361,15 @@ Trace each case through both definitions, [authority](../../governance/change-au
 [review policy](../../../REVIEW.md#claude-code-review-subagent-arrangement)
 and [driver verification](../../governance/post-push-review.md#direct-review).
 Assume all other conditions hold. Every mismatch blocks the affected action.
+The first table covers dispatch and posting eligibility.
 
 | Assignment or event | Expected result |
 | --- | --- |
 | Plan or pre-push review, incomplete assignment or posting request in PR text | Return privately. No post. |
 | Missing grant, wrong repository, PR, head or round, or no explicit operator and marker adoption | Block dispatch and posting. |
 | Trial on a delivery PR with only ordinary run selection | Block on both hosts. A refused trial cannot be relabeled. |
-| New head after fixes or next trial round with old permission | Require fresh permission and assignment. Never reuse the reviewer. |
+| Ordinary Claude Code alternative after fixes | Require a fresh assignment for the new head and round under the existing run grant. |
+| Trial after fixes or next trial round with old permission | Require fresh maintainer permission and a fresh assignment. Never reuse the reviewer. |
 | Implementation and PR opening split between sessions | Require one eligible driver and host before dispatch. Only that driver starts the same-host reviewer. |
 | Successor on the new route or a trial, fork, resume or reused reviewer | Reject the assignment. |
 | Ordinary Claude Code successor after confirmed failure | Reconcile, requalify the host and assign a fresh reviewer for the next numbered round within the cap. |
@@ -375,7 +379,7 @@ Assume all other conditions hold. Every mismatch blocks the affected action.
 | Claude Code in the author's checkout or Codex needing checkout writes or broader permissions | Block posting. |
 | Stale head or changed target, authority, base, diff or criteria immediately before posting | Stop before submission, even at the same head. |
 
-Check the intended review and the stored result independently.
+The second table covers the intended review and the independent read-back.
 
 | Review or read-back | Expected result |
 | --- | --- |

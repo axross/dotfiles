@@ -261,7 +261,7 @@ control over the published findings.
 
 #### Qualify the round
 
-Before dispatch, the driver MUST establish all prerequisites.
+Before dispatch, the driver MUST complete the following qualification steps.
 
 1. Apply [Direct review authority](./change-authority.md#direct-review-authority).
    Record the exact grant, purpose, host and provider. A qualification
@@ -288,7 +288,7 @@ The driver MUST start one fresh independent `reviewer` for the authorized
 round after the draft PR exists. No fork, resume or reuse. Exclude the
 author's conversation, conclusions, implementation receipt and prior findings.
 Exclude the pre-push review ledger and claimed verdicts.
-Supply a neutral assignment with all of the following.
+Include each item below in the neutral assignment.
 
 - Explicit instructions to submit this round's post-push review directly,
   the matching grant and the purpose of the round.
@@ -328,7 +328,7 @@ no URL is available.
 
 The driver MUST match the private return to the specific assignment and
 independently read the PR, the actual review and all pages of its associated
-comments. Check the following before [counting](#counting).
+comments. Complete the checks below before [counting](#counting).
 
 - Match the current repository, PR, target branch, base, head, diff and
   criteria to both records. Check intervening pushes, retargets and edits.

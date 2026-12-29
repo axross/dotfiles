@@ -154,13 +154,9 @@ deny-list MUST NOT be widened: review needs the issue, plan artifacts and extern
 Inaccessible required material returns as an explicit gap, not a clean result. Only the tool denial is documented as
 enforced; shell mutation and all other boundaries remain instructions, with no live enforcement evidence here.
 
-Both hosts keep plan and pre-push review private. The
-[direct review procedure](../../governance/post-push-review.md#direct-review)
-governs assignment, publication and verification. The
-[delivery grant](../../governance/change-authority.md#direct-review-authority)
-limits the ordinary alternative to Claude Code.
-[Claude CI](../../governance/post-push-review.md#claude-ci-review)
-remains the default without using this definition.
+For reviewer use, follow [review terms and route selection](../../governance/post-push-review.md#review-terms),
+[direct review authority](../../governance/change-authority.md#direct-review-authority)
+and the [direct review procedure](../../governance/post-push-review.md#direct-review).
 
 Investigator keeps large logs, threads, trees and history out of the caller's context under [Investigator assignments](./host-delivery.md#investigator-assignments).
 
