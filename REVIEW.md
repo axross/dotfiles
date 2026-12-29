@@ -39,8 +39,8 @@ return privately under Code Review's reporting rules.
 
 ## Claude Code review subagent arrangement
 
-The arrangement applies to the ordinary Claude Code alternative and
-authorized direct trials on either host.
+The arrangement applies to the ordinary Claude Code alternative, the new
+direct route and authorized trials on either host.
 [Post-push review](./docs/governance/post-push-review.md#direct-review)
 governs qualification, assignment and verification. The
 [existing exception](./docs/governance/post-push-review.md#not-counted)
@@ -51,12 +51,21 @@ before inspection and immediately before posting. Stop on uncertainty or
 any mismatch. Submit exactly one advisory COMMENT on the
 named pull request under the shared operator. Use the review mechanism
 that supports inline findings. No APPROVE or REQUEST_CHANGES verdict.
-Apply the following rules to the submission and private return.
+Only the existing ordinary Claude Code alternative outside qualification
+uses the repository's adopted operator, marker, placement and reporting
+format. In dotfiles, begin the summary with the marker in
+[AGENTS.md](./AGENTS.md) and include the round number, token, reviewed
+commit and Important/Nit tally. Follow
+[GitHub Operation](./.agents/skills/github-operation/references/identity-and-targets.md#attribute-comments-without-inventing-a-bot)
+for inline markers.
 
-- Start the summary and each inline body with `<!-- ai-agent -->`.
-- Follow the summary marker with the Important/Nit tally, including
-  `0 important, 0 nits` when there are no findings. Include the round
-  number, round token and reviewed commit.
+For the new route and all trials, start the summary and each inline body
+with `<!-- ai-agent -->`. Follow the summary marker with the Important/Nit
+tally. Include the round number, round token and reviewed commit.
+
+Apply these requirements to all direct submissions in this repository:
+
+- Include `0 important, 0 nits` when there are no findings.
 - Put every anchorable finding inline. In the summary, explain each
   unanchorable finding and why it lacks an anchor. Report gaps with
   reasons and reachability. Only complete coverage with zero findings

@@ -145,7 +145,7 @@ The run MUST, in order:
    not deliver for the pull request, so that section's mechanism for watching
    the workflow run governs;
 5. address the review's findings and request a fresh review after each fix
-   batch, up to the four-round cap;
+   batch, up to the [applicable round limit](../governance/post-push-review.md#the-post-push-review);
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)

@@ -126,7 +126,8 @@ Choose guidance from the actual session and changed surface:
   selects the review route.
 
 For direct review, MUST follow [Direct review authority](./docs/governance/change-authority.md#direct-review-authority)
-and [Direct review](./docs/governance/post-push-review.md#direct-review).
+and [Direct review](./docs/governance/post-push-review.md#direct-review) for the assigned purpose,
+including the applicable round limit and [reporting rules](./REVIEW.md#claude-code-review-subagent-arrangement).
 For a change to either reviewer definition, MUST follow [Branches and Merging](./docs/governance/change-authority.md#branches-and-merging).
 
 ## Code Review Rules

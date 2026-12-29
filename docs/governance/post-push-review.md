@@ -65,12 +65,13 @@ remain unchanged; if the maintainer explicitly changes the provider, append
 that decision to the run state or PR description and update the selection
 first. Each round invokes exactly one provider. A failed, silent, or
 unavailable selected route blocks the review gate; it never causes an automatic
-request to another provider. A run requests at most four rounds. Direct
-review stops at four, including failed rounds. If the fourth round has not
-converged, record unresolved findings and checks and report a decision-waiting
-stop. The
+request to another provider. If the fourth round has not converged, record
+unresolved findings and checks and stop autonomous addressing. For direct
+review, apply [Direct review authority](./change-authority.md#direct-review-authority)
+to the round limit. For other routes, the
 [delivery grant](./change-authority.md#authorizing-delivery-operations)
-governs any further request outside direct review.
+governs any further request. At the applicable limit, report a
+decision-waiting stop if review has not converged.
 
 Trigger literals in this document are reference documentation, not requests.
 For a comment-triggered route, write the trigger literal in exactly one GitHub
@@ -264,8 +265,9 @@ control over the published findings.
 Before dispatch, the driver MUST complete the following qualification steps.
 
 1. Apply [Direct review authority](./change-authority.md#direct-review-authority).
-   Record the exact grant, purpose, host and provider. Check automatic
-   reviews before any potentially triggering action. Stop on uncertainty.
+   Record the selection, purpose, host, grant and consecutive round history,
+   including any permitted extension. Check automatic reviews before any
+   potentially triggering action. Stop on uncertainty.
 2. For the new route and its trials, only the session implementing the
    change or opening the PR may start the reviewer on its own host. If
    those duties are split, designate one such driver and host before
@@ -307,8 +309,9 @@ author's conversation, conclusions, implementation receipt and prior findings.
 Exclude the pre-push review ledger and claimed verdicts.
 Include each item below in the neutral assignment.
 
-- Explicit instructions to submit this round's post-push review directly,
-  the matching grant and the purpose of the round.
+- Explicit instructions to submit this round's post-push review directly.
+  Supply the recorded purpose, route selection, matching grant, round history
+  and any applicable extension. Identify the adopted reporting rules.
 - Repository, PR, target and default branches, [pinned commits and diff](#pin-the-review-target),
   current PR acceptance criteria and author checkout. Identify an absent criteria
   section explicitly and supply the described update for Dependabot.
@@ -330,9 +333,10 @@ return bound to the specific instance.
 
 The reviewer MUST independently inspect the actual diff and surrounding
 code and apply [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement).
-Immediately before submitting, the reviewer MUST recheck the grant, operator
-and [assigned target](#pin-the-review-target). Missing access,
-uncertain isolation, changed material or an unresolved maintainer decision
+Immediately before submitting, the reviewer MUST recheck
+[direct review authority](./change-authority.md#direct-review-authority),
+the operator, reporting format and [assigned target](#pin-the-review-target).
+Missing access, uncertain isolation, changed material or an unresolved maintainer decision
 blocks posting. Return the reason and partial findings privately.
 
 #### Verify the submission
@@ -350,6 +354,10 @@ matching review's comments. Complete the checks below before [counting](#countin
 
 - Match the current repository, PR, branches and [target evidence](#pin-the-review-target)
   to both records. Check intervening pushes, retargets and edits.
+- Recheck purpose, recorded selection, grant and round limit under
+  [Direct review authority](./change-authority.md#direct-review-authority).
+  Check both the intended and stored review against the applicable
+  [reporting rules](../../REVIEW.md#claude-code-review-subagent-arrangement).
 - Require exactly one unambiguous review for this assignment across all
   pages. Check for duplicates by operator, commit, round and token even
   when the returned URL matches. Keep duplicates, ambiguous matches or
@@ -358,8 +366,8 @@ matching review's comments. Complete the checks below before [counting](#countin
   round and token. Require one review by the assigned reviewer under the
   adopted operator. A private receipt alone cannot pass.
 - Compare the exact stored summary and each inline body to the intended
-  submission. Require the marker on each. Match every comment to the review
-  and its original commit, file, side and line or diff position, including
+  submission. Verify the marker and its placement. Match every comment to the
+  review and its original commit, file, side and line or diff position, including
   ranges. Reject missing, extra, altered or misanchored comments.
 - Check the tally, unanchorable findings and gaps against the private
   coverage report. Apply [Review coverage evidence](#review-coverage-evidence).
@@ -498,8 +506,8 @@ and follow [Waiting Bound](../../.agents/skills/loop-engineering/references/post
 and the host's stop procedure. Missing evidence alone does not start a new
 assessment. Never repost or retry an uncertain submission. Keep any mismatch pending
 until reconciled. After a confirmed failure requiring reassessment or a fix
-batch, assign a fresh reviewer in the next authorized numbered round. Count
-failures and stop at four. Recheck [trial authority](./change-authority.md#direct-review-authority).
+batch, assign a fresh reviewer in the next authorized numbered round. Recheck
+[authority and the round limit](./change-authority.md#direct-review-authority).
 Only the ordinary Claude Code alternative permits a successor after confirmed
 failure, reconciliation and current host qualification within the cap.
 Recheck the host's session-specific requests. An uncertain result remains pending.

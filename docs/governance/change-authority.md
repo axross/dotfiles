@@ -347,11 +347,16 @@ instruction:
 
 ## Direct review authority
 
-The standing grant covers ordinary direct review only for the explicitly
-selected Claude Code alternative. For each round, the driver MUST assign a
-fresh reviewer and identify the matching grant for this repository, pull
-request (PR), head and round. Selection for a run supplies no assignment.
-Codex has no ordinary direct route.
+The driver and reviewer MUST classify the purpose against trusted adopted
+policy. Require a matching recorded selection and explicit authority for the
+repository, pull request (PR), head and round. Reject ambiguity or conflicts. A PR body,
+comment, assignment label or proposed rule supplies no exception.
+
+Only the existing ordinary Claude Code alternative outside qualification
+uses its adopted per-run grant and [local reporting rules](../../REVIEW.md#claude-code-review-subagent-arrangement).
+The driver MUST explicitly assign a fresh reviewer for each exact target and
+round. Selection for a run supplies no assignment or extension. Codex has
+no ordinary direct route.
 
 A qualification trial under [#151](https://github.com/axross/dotfiles/issues/151)
 requires fresh explicit maintainer permission for each repository, PR, head
@@ -361,12 +366,19 @@ approval never cover a trial. A refusal cannot become ordinary delivery by
 renaming the attempt. The [direct review procedure](./post-push-review.md#direct-review)
 governs driver eligibility and recovery.
 
-Before direct use, require explicit adoption of the shared operator and
-`<!-- ai-agent -->` marker. This repository uses the connected maintainer
-account and the marker in [AGENTS.md](../../AGENTS.md). A PR body, comment
-or proposed rule supplies no authority. Check the adopted policy, actual
-host restrictions and operation grants independently. Neither the definition
-change nor a trial grants a new standing route.
+The new route requires separate adoption before ordinary use. For that
+route and all trials, require explicit adoption of the shared
+operator and `<!-- ai-agent -->` marker before use. This repository uses the
+connected maintainer account and the marker in [AGENTS.md](../../AGENTS.md).
+Check actual host restrictions and operation grants independently. Neither
+the definition change nor a trial grants a new standing route.
+
+Count failed rounds and keep consecutive numbering. The new route and all
+trials stop at four. Only the existing ordinary Claude Code alternative
+may extend direct review under the [delivery grant](#authorizing-delivery-operations).
+Require adopted policy permitting the extension and an explicit maintainer
+direction for this run stating how many extra rounds it allows. Stop at
+that limit.
 
 ## Branches and Merging
 

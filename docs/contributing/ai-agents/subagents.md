@@ -50,9 +50,11 @@ original hashes. This decision sets a new baseline for the six files. Future cha
 
 For [#217](https://github.com/axross/dotfiles/issues/217), the maintainer approved
 changing both reviewer definitions together under plan
-`44bc70b575a035f5eca27297ab2844084597e1127bc5496f62ec6a17cee0bc23`.
+`a337f4e2e3bfbf0877f2ee2ef8098f0b5119377df0b4521869019124b6656246`.
 Both use one conditional posting rule so the driver can verify the reviewer's
-own submission against its private record. This decision covers the pair only.
+own submission against its private record. Only the existing ordinary Claude
+Code alternative retains the adopted format and permitted extensions. This
+decision covers the pair only.
 [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
@@ -62,10 +64,10 @@ the checkout root in a POSIX shell (Git Bash on Windows) must print exactly thes
 ```text
 a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents/implementer.md
 69ce67bc958aaa4cfe593b79920b42179c60e33aa39c1121452abac789ad880e *.claude/agents/investigator.md
-38ba091cdb3187bbe36440f01672d05a0418604d9ca9c9444153eb8c57f1afc3 *.claude/agents/reviewer.md
+f9531a6b80582029e0c299e60074ba23d396db5412ff3ec28fb9298e9ee1e225 *.claude/agents/reviewer.md
 e4832bb720ee18ffdf125a660e223efde5d7d8eceb3b9d1e451aa631389ac10d *.codex/agents/implementer.toml
 f946a754bb27858db603ffefbde2c9881cbe48fe906851fdbb3627dd922dfc02 *.codex/agents/investigator.toml
-f08fdd5e464259f3179e1f5f4c13d9f1fcd01d3e551f53306f15f6b682b5f2c4 *.codex/agents/reviewer.toml
+453026476517815d5fc46ffa71697eab997b38d603c5175ca53d6d16f5f22705 *.codex/agents/reviewer.toml
 ```
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
@@ -107,8 +109,10 @@ The adopted definitions differ as follows:
 
 ### Copy the reviewer pair
 
-Dotfiles alone maintains the pair. After review and explicit maintainer
-acceptance, record one immutable dotfiles commit and both SHA-256 values.
+Dotfiles alone maintains the pair. Show the candidate commit, both SHA-256
+values and verification limits before requesting explicit acceptance. After
+review and explicit maintainer acceptance, record one immutable dotfiles
+commit and both SHA-256 values. A replacement requires fresh acceptance.
 Use that commit for both `.claude/agents/reviewer.md` and
 `.codex/agents/reviewer.toml`. Each adopting repository MUST obtain its own
 approvals and copy both files verbatim. Follow the
