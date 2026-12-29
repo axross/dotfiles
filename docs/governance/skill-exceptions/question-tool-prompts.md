@@ -27,13 +27,14 @@ ties tool use to visibility.
 The agreement overrides those two conditions alone. Repeating the explanation
 makes choices harder to scan. The message and prompt together carry the required
 disclosures. Even when the message disappears from view, the prompt identifies
-the decision and each option. Host requirements, approval gates, reply handling
-and self-contained text handoffs still apply. The separate
+the decision and each option. Follow host requirements and approval gates.
+Handle replies as usual. Keep text handoffs independently answerable. The separate
 [Codex wait exception](./codex-human-waits.md) governs when a turn ends.
 
 ## Reassessment
 
-Recheck the installed rule and host behavior when the skill revision, prompt
-visibility or tool contract changes. Static checks establish the reading route.
-Confirm actual visibility in the client before relying on it. Narrow or remove
-the exception when the conflict ends under the [register policy](./register-policy.md).
+Recheck the installed rule and host behavior after a skill update.
+Repeat the check if prompt visibility or the tool contract changes.
+Static checks establish the reading route. Confirm actual visibility in the
+client before relying on it. Narrow or remove the exception when the conflict
+ends under the [register policy](./register-policy.md).

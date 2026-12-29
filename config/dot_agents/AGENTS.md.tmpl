@@ -171,8 +171,8 @@ subscription reuse and the cases where polling is permitted.
 
 For every tool question, including a retry, follow these rules over any skill requirement to repeat context in the prompt or keep earlier text visible. Follow host contracts and explicit field requirements.
 
-1. MUST explain the decision or missing information in an ordinary message immediately before asking. Give the relevant background, verified facts, outcomes, trade-offs and links. Distinguish concerns, guesses and recommendations from facts. For decisions, explain your recommendation.
-2. MUST ask briefly for the decision or missing information. Name the target and scope. Reuse distinct names from the message for each question and option, even in a group. When offering choices, mark the recommendation. Keep free-text questions open. MUST NOT repeat explanations, facts or links or add new context in any tool field unless required there.
+1. You MUST explain the decision or missing information in an ordinary message immediately before asking. Give relevant background and verified facts. Link to supporting material. Separate concerns and guesses from facts. For decisions, explain the outcomes and trade-offs. State your recommendation and why.
+2. You MUST ask briefly for the decision or missing information. Name the target and scope. Reuse distinct names from the message for each question and option, even in a group. Mark the recommended choice when offering options. Keep free-text questions open. You MUST NOT repeat facts or links in any tool field unless required there. The same applies to explanations and new context.
 3. MUST use an eligible question tool even if it hides the message. Treat the message and prompt together as the question for required disclosures. Before a separate deletion confirmation, name the losses again in the message. Before asking about an unlisted device, state whether it can be leased. Keep text-only questions and handoffs independently answerable.
 
 For example, send this message first.

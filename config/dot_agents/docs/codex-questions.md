@@ -14,7 +14,7 @@ Adaptive Communication at `~/.agents/skills/adaptive-communication/SKILL.md`,
 section "Asking the Human", governs delivery. For every tool question,
 including a resend, follow "Asking through a question tool" in
 `~/.agents/AGENTS.md` for where to put the explanation and how to keep the
-prompt short. That rule takes precedence on repetition and visibility.
+prompt short.
 
 The installed reference is `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
 If the project requires ending the turn for a human wait, hand off unless it
