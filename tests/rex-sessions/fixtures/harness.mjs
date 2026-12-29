@@ -33,33 +33,6 @@ async function script(file, body) {
   await chmod(file, 0o755);
 }
 
-// rex is called dozens of times in a test, so one process answers for the whole test file.
-async function rexServer(socket) {
-  const server = spawn(process.execPath, [join(fixtures, 'rex-server.mjs'), socket], { stdio: ['pipe', 'pipe', 'inherit'] });
-  await new Promise((resolve, reject) => {
-    server.once('exit', () => reject(new Error('the stand-in rex did not start')));
-    server.stdout.once('data', resolve);
-  });
-  // neither it nor its pipes keep the test file running.
-  server.unref();
-  server.stdin.unref();
-  server.stdout.unref();
-}
-
-// after one builtin line, only netcat is started. a slow answer is waited for by the process that was called, so
-// that stopping it stops everything.
-const rexScript = socket => [
-  `r=$(printf '%s\\0' "$d/world.json" "$#" "$@" | /usr/bin/nc -U ${quoted(socket)})`,
-  'head=${r%%',
-  '*}',
-  'body=${r#*',
-  '}',
-  'status=${head% *} wait=${head#* }',
-  '[ "$wait" = 0 ] || exec /bin/sleep "$wait"',
-  "printf '%s' \"${body%x}\"",
-  'exit "$status"',
-];
-
 // the stand-ins are one script each for a whole test file, which every world links to: macOS checks a new
 // executable when it first runs, which takes far longer than the run. a script finds its world above the link.
 const STAND_INS = ['rex', 'claude', 'codex', 'mise', 'gh'];
@@ -68,12 +41,10 @@ function sharedStandIns() {
   return shared ??= (async () => {
     const folder = await mkdtemp(join(tmpdir(), 'rex-stand-ins-'));
     process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
-    const socket = join(folder, 'rex.sock');
-    await rexServer(socket);
     for (const name of STAND_INS) {
       await script(join(folder, name), [
         'd=${0%/*}; while [ ! -f "$d/world.json" ]; do d=${d%/*}; [ -n "$d" ] || exit 127; done',
-        ...name === 'rex' ? rexScript(socket) : [`exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`],
+        `exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`,
       ].join('\n'));
     }
     return folder;

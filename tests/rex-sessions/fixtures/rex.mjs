@@ -1,7 +1,8 @@
-// a stand-in for the rex command line over a world kept in one JSON file. rex-server.mjs answers with it.
+// a stand-in for the rex command line over a world kept in one JSON file.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
 import { lockWorld } from './world-lock.mjs';
 
@@ -9,7 +10,7 @@ import { lockWorld } from './world-lock.mjs';
 const end = (code, output, hang = 0) => { throw { code, output, hang }; };
 
 // one call: `{ code, output, hang }`, where `hang` is how long the answer takes to come.
-export function rex(file, args) {
+function rex(file, args) {
   const unlock = lockWorld(file);
   try {
     const world = JSON.parse(readFileSync(file, 'utf8'));
@@ -30,7 +31,9 @@ function meanwhile(world, args) {
   const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
   if (!hook) return;
   world.processes.push(...hook.processes ?? []);
-  if (hook.run) execFileSync('/bin/sh', ['-c', hook.run]);
+  if (hook.run) execFileSync('/bin/sh', ['-c', hook.run], {
+    cwd: world.home, env: { HOME: world.home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
+  });
 }
 
 function respond(world, args) {
@@ -148,3 +151,9 @@ function respond(world, args) {
   if (args[0] === 'new') launch(true);
   end(2);
 }
+
+const [file, ...args] = process.argv.slice(2);
+const { code, output, hang } = rex(file, args);
+if (hang) sleepSync(hang);
+process.stdout.write(output);
+process.exitCode = code;

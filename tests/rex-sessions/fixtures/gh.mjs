@@ -9,7 +9,9 @@ writeFileSync(`${file}.gh`, `${JSON.stringify({ args, cwd: process.cwd() })}\n`,
 if (world.behaviour.gh === 'fail') process.exit(1);
 if (world.behaviour.gh === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
 // what a test lets happen while the pull request is looked up.
-if (world.behaviour.atGh) execFileSync('/bin/sh', ['-c', world.behaviour.atGh]);
+if (world.behaviour.atGh) execFileSync('/bin/sh', ['-c', world.behaviour.atGh], {
+  cwd: world.home, env: { HOME: world.home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
+});
 const repository = option('--repo').replace(/^github\.com\//, '');
 process.stdout.write(JSON.stringify((world.pulls ?? [])
   .filter(pull => (pull.repository ?? 'acme/widgets') === repository && pull.branch === option('--head'))
