@@ -163,8 +163,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   const made = await templateRepository(env);
   const origin = join(root, 'origin.git');
   for (const name of ['origin.git', 'repo']) cpSync(join(made, name), join(root, name), { recursive: true });
-  const config = join(repo, '.git', 'config');
-  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), () => origin));
+  git(repo, 'remote', 'set-url', 'origin', origin);
 
   const now = Date.now();
   const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };

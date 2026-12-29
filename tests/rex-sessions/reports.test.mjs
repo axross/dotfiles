@@ -44,17 +44,18 @@ test('gh filters pull requests by state before applying the limit', { skip }, as
   const world = await createWorld(t);
   world.update(value => {
     value.pulls = ['OPEN', 'MERGED', 'OPEN'].map(state => ({ branch: 'main', state }));
+    value.pulls[0].number = 7;
   });
   const list = (...options) => {
     const result = spawnSync(join(world.stubs, 'gh'), ['pr', 'list', '--repo', 'acme/widgets', '--head', 'main', ...options],
       { cwd: world.home, env: world.env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout).map(pull => pull.state);
+    return JSON.parse(result.stdout).map(pull => [pull.number, pull.state]);
   };
-  assert.deepEqual(list('--limit', '2'), ['OPEN', 'OPEN']);
-  assert.deepEqual(list('--state', 'open'), ['OPEN', 'OPEN']);
-  assert.deepEqual(list('--state', 'merged', '--limit', '1'), ['MERGED']);
-  assert.deepEqual(list('--state', 'all'), ['OPEN', 'MERGED', 'OPEN']);
+  assert.deepEqual(list('--limit', '2'), [[7, 'OPEN'], [3, 'OPEN']]);
+  assert.deepEqual(list('--state', 'open'), [[7, 'OPEN'], [3, 'OPEN']]);
+  assert.deepEqual(list('--state', 'merged', '--limit', '1'), [[2, 'MERGED']]);
+  assert.deepEqual(list('--state', 'all'), [[7, 'OPEN'], [2, 'MERGED'], [3, 'OPEN']]);
 });
 
 test('rex fails promptly when the world lock has no parent directory', { skip }, async t => {
