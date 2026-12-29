@@ -165,20 +165,29 @@ for a task that ended without a report:
    so relay the child's final summary with it.
 4. Say that the relay is incomplete when the child's screen no longer shows the
    whole summary, and MUST ask the human before you release.
-5. MUST verify the child's ended identity or absence before closing the pane
-   through the Rex guide's [location checks](./rex.md#record-and-recover-the-child-location),
-   [start check](./rex.md#check-the-start) and
-   [Clean up](./rex.md#clean-up), as applicable. MUST inspect the whole workspace,
-   including untracked and ignored files. For a worktree,
+5. MUST inspect the whole workspace before applying the decision table. Include
+   untracked and ignored files. For a worktree,
    `git -C <worktree> status --porcelain --ignored --untracked-files=normal`
    marks ignored paths with `!!`. Look inside ignored directories to account
-   for their contents. Recheck identity or absence and the workspace immediately
-   before removal too.
+   for their contents.
 6. MUST keep the pane, worktree, branch and brief, and ask the human when
-   identity, absence or workspace contents cannot be verified, or when any file
+   a required identity, absence or workspace check fails, or when any file
    other than installed dependencies or build output is not accounted for by
    the delivered work, such as a local settings file. Follow
    [Keep or release](#keep-or-release) for a task without Git as well.
+7. MUST distinguish a matched report from a failed launch or a task that
+   ended without a report:
+   - After a matched report, a child may still be in its pane. Follow step 3
+     of [Clean up](./rex.md#clean-up) when the decision table allows closure.
+     Verify membership and the report marker before closing a present pane.
+     Prove absence after closure or if the pane is already missing.
+   - After a failed launch or a task that ended without a report, even with
+     cleanup permission, first prove the child absent or verify its identity
+     and that it has ended. Use the Rex guide's
+     [location checks](./rex.md#record-and-recover-the-child-location),
+     [start check](./rex.md#check-the-start) and Clean up as applicable.
+8. MUST recheck absence and the whole workspace immediately before removal.
+   If either check fails, stop, keep what remains and ask the human.
 
 ## Tasks without Git
 
