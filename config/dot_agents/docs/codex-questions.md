@@ -11,8 +11,12 @@ Keep the turn open when the project and host allow it. A client may still
 close its controls.
 
 Adaptive Communication at `~/.agents/skills/adaptive-communication/SKILL.md`,
-section "Asking the Human", owns how to ask and deliver questions. Its installed
-reference is `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
+section "Asking the Human", governs delivery. For every tool question,
+including a resend, follow "Asking through a question tool" in
+`~/.agents/AGENTS.md` for where to put the explanation and how to keep the
+prompt short. That rule takes precedence on repetition and visibility.
+
+The installed reference is `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
 If the project requires ending the turn for a human wait, hand off unless it
 explicitly permits an exception.
 
