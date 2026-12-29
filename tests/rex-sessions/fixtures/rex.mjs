@@ -1,9 +1,9 @@
 // a stand-in for the rex command line over a world kept in one JSON file.
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
+import { runHook } from './world-hook.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 // ends a call with its answer, from any depth of it.
@@ -147,9 +147,7 @@ function respond(world, args) {
 const [file, ...args] = process.argv.slice(2);
 const { code, output, hang, home, hook } = rex(file, args);
 // what a test lets happen before rex answers, such as what a program writes as its pane closes.
-if (hook) execFileSync('/bin/sh', ['-c', hook], {
-  cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1' },
-});
+runHook(home, hook);
 if (hang) sleepSync(hang);
 process.stdout.write(output);
 process.exitCode = code;
