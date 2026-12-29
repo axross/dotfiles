@@ -181,7 +181,6 @@ a session that coordinates [Rex child sessions](./contributing/ai-agents/child-s
 over time: what it reads at each stage, and its rules for launches, child panes,
 reports, release, tasks without Git and private records. It is not a template.
 The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
-With this guide, `axmb` has fourteen procedures.
 
 With the telemetry files, the command's two files and the coordination guide,
 `axmb` has 156 managed files and one managed link, and `axpc` has 143 managed files, while `pbmb` stays at 135. The credential file beside the configuration,

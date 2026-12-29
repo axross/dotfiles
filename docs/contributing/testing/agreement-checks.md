@@ -268,9 +268,13 @@ if [ "$machine" = axmb ]; then
   test -s "$coordination_guide" || { echo 'missing or empty guide'; coordination_rc=1; }
   check_absent -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC|axmb|axpc|axross|dotfiles|#[0-9]' "$coordination_guide" || coordination_rc=1
   check_absent -nE '\]\([^)]*docs/|^`{3}' "$coordination_guide" || coordination_rc=1
-  test "$(grep -cF -- '](~/.agents/docs/rex-coordination.md)' "$check_home/.agents/AGENTS.md")" = 1 ||
+  coordination_expected='](~/.agents/docs/rex-coordination.md)'
+  coordination_matches=$(grep -oF -- "$coordination_expected" "$check_home/.agents/AGENTS.md") &&
+    test "$coordination_matches" = "$coordination_expected" ||
     { echo 'expected one agreement link'; coordination_rc=1; }
-  test "$(grep -cF -- '](./rex-coordination.md)' "$check_home/.agents/docs/index.md")" = 1 ||
+  coordination_expected='](./rex-coordination.md)'
+  coordination_matches=$(grep -oF -- "$coordination_expected" "$check_home/.agents/docs/index.md") &&
+    test "$coordination_matches" = "$coordination_expected" ||
     { echo 'expected one index link'; coordination_rc=1; }
 else
   test ! -e "$coordination_guide" || { echo 'expected no guide'; coordination_rc=1; }

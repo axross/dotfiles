@@ -763,34 +763,26 @@ The guide states the rules that the plan gives to it: those that depend on Rex
 or this machine, those that override a machine rule, and the new ones. For every
 other rule it refers to the coordination instructions, which are the `pm`
 command until the skill replaces it. So some rules stand both in the command and
-in the guide until then, and the command does not change in that time. The new
-rules and their reasons:
+in the guide until then, and the command does not change in that time.
 
-- One child owns one issue. The coordinator asks before it launches a second
-  one, each child checks for an active owner, and only the child writes the
-  issue's metadata.
-- Each brief asks for a summary with the source revision, limits, reviews and
-  open points, and the coordinator relays it before it releases anything unless
-  the human has given the work up, because a Rex report is one short line.
-- The coordinator checks the child's ended identity or absence and the whole
-  workspace, including ignored files, before closing the pane, and rechecks
-  the workspace before removal. Removing a worktree that Git calls clean would
-  also delete its ignored files, including local settings, so the coordinator
-  holds release when those files are unexplained. Unknowns or
-  unexplained files keep every resource and require a question. The checks
-  precede the decision table, which is unchanged.
-- After a failed launch the coordinator asks before the Rex failure rules clean
-  up or use the other provider. Cleanup permission still requires those
-  identity and workspace checks before pane closure and removal, including
-  the whole-root checks for a task without Git.
-- A child that ends without a report stays tracked and unreleased until the
-  human answers; the no-report fallback keeps the same checks. An unmatched
-  or inconsistent report is shown to the human and requires a question before
-  release, even when a decision-table row would otherwise close the pane.
-- A child assigned a review remains a reporting task session, not a qualified
-  independent reviewer for the repository's change gates. The existing issue
-  owner arranges its own gates with a fresh qualified reviewer and does not
-  transfer earlier findings to that reviewer.
+[Child selection](../../../config/dot_agents/docs/rex-coordination.md#choose-the-child)
+and [the brief](../../../config/dot_agents/docs/rex-coordination.md#the-brief)
+distinguish the issue owner from a child doing a review or lookup. The latter
+can discuss an issue without taking over its metadata. A reporting child also
+has a different relationship to the author than an independent reviewer at a
+repository gate.
+
+A Rex report fits on one line. It can omit limits and open findings, and a
+missing or mismatched report leaves the outcome uncertain. Those are reasons
+for the [relay and release checks](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
+Git can remove ignored files, including local settings, from a worktree it
+calls clean. Closing the pane too early also loses access to the child's
+summary.
+
+A [failed launch](../../../config/dot_agents/docs/rex-coordination.md#after-a-failed-launch)
+can leave a workspace or even a running child. An automatic retry could give
+the same task to a second owner. For [work without Git](../../../config/dot_agents/docs/rex-coordination.md#tasks-without-git),
+the private directory may contain the only copy of the result.
 
 The guide is separate from the Rex guide, because every child and every ordinary
 parent would otherwise read rules that are not theirs. It is separate from the
@@ -915,7 +907,10 @@ decision table and deletion questions; it closes no pane, because the human
 closes its tab. On Windows an empty worktree directory can remain, because a
 session cannot delete its own working directory.
 
-After a report the parent reads the state itself and applies the document's
+After a report an ongoing coordinator first follows
+[Reports and release](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
+For other parents, or once those checks permit release, the parent reads
+the state itself and applies the Rex guide's
 decision table, which stands alone in every repository, and the report is only a
 prompt. A merged change whose tip is the final head and whose worktree is clean
 is removed, worktree first and then the local branch. A recorded dependent change

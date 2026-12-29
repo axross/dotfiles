@@ -119,9 +119,12 @@ A session that the human made an ongoing coordinator, through the `pm` command,
 MUST read [Rex coordination](~/.agents/docs/rex-coordination.md) before it does
 anything else in that role than state its scope or answer a question about known
 progress. A continuation summary and a request outside its scope need the guide
-too. The session MUST read it again after every resumption, and whenever the text
-has left its context. For that session, the guide prevails over
-these rules of this agreement and its guides:
+too.
+After every resumption, the coordinator MUST reread the guide even for a
+question about known progress. During an uninterrupted session, if the text
+leaves context, the coordinator MUST reread it before the next action that
+requires it. For that session, the guide prevails over these rules of this
+agreement and its guides:
 
 - where a task runs;
 - the model check at the start of a task, so it proposes no change of its own
