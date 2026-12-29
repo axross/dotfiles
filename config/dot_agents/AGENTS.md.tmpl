@@ -197,6 +197,26 @@ subscription reuse and the cases where polling is permitted.
 - MUST ask a concrete question whenever progress depends on a product, platform, privacy, compatibility, or scope decision that local context cannot settle.
 - MUST report at completion whether skill maintenance was performed, skipped, or blocked. [Adaptive Communication](~/.agents/skills/adaptive-communication/SKILL.md) owns what else that summary carries.
 
+### Asking through a question tool
+
+For every tool question, including a retry, follow these rules over Adaptive Communication’s requirements to repeat context in the prompt or keep earlier text visible. Follow host contracts and explicit field requirements.
+
+You MUST explain the decision or missing information in an ordinary message immediately before asking. Give relevant background and verified facts. Link to supporting material. Separate concerns and guesses from facts. For decisions, explain the outcomes and trade-offs. State your recommendation and why.
+
+You MUST ask briefly for the decision or missing information. Name the target and scope. Reuse distinct names from the message for each question and option, even in a group. Mark the recommended choice when offering options. Keep free-text questions open. Unless the host requires it, you MUST NOT repeat background or facts in any tool field. You MUST NOT repeat explanations or links or introduce new context there unless required.
+
+You MUST use an eligible question tool even if it hides the message. Treat the message and prompt together as the question for required disclosures. Before a separate deletion confirmation, name the losses again in the message. Before asking about an unlisted device, state whether it can be leased. Keep text-only questions and handoffs independently answerable.
+
+For example, send this message first.
+
+> The monthly report includes archived rows. Excluding them makes the CSV smaller but changes the totals. I recommend including them because mismatched totals could make the figures harder to check. Other answers are welcome.
+
+Then ask through the tool.
+
+> Include archived rows in the CSV?
+>
+> Include (recommended) · Exclude
+
 ### Repository copies and retired names
 
 A repository can hold its own copies of skills, and its rules can name skills that are retired. A retired name's global successor is: for `professional-behavior`, both `technical-grilling` and `adaptive-communication`; for `loop-engineering`, `goal-driven-development`; for `technical-document-authoring`, `product-requirement-document-authoring` and `living-project-documentation`, `technical-writing`. `conventional-commits` is retired without a successor.

@@ -138,10 +138,11 @@ project and selects
 
 Changes to the review or CI infrastructure, secret handling, the skill sets,
 machine selection and ignore templates, the managed Claude hooks, settings,
-mods (tui-panes and agent-usage) or monthly budget script, and the managed Codex
-hooks SHOULD also receive a human reviewer, in addition to the post-push review,
-not a lighter path. The mods, the budget script and the Codex hooks are listed
-because they run commands on the host.
+mods (tui-panes, agent-usage and rex-sessions) or monthly budget script, the
+rex-sessions server, and the managed Codex hooks SHOULD also receive a human
+reviewer, in addition to the post-push review, not a lighter path. The mods, the
+budget script, the rex-sessions server and the Codex hooks are listed because
+they run commands on the host.
 
 ## Skill maintenance
 

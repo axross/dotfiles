@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { beginClaude, applicableBuckets, evaluateCodex, FRESH_MS, main, managedExecutable, stateDirectory, tierConfiguration, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
+import { beginClaude, applicableBuckets, evaluateCodex, FRESH_MS, main, managedExecutable, stateDirectory, tierRow, observeClaude, probeClaude, probeCodex, runJson } from '../../config/dot_agents/bin/agent-quota.mjs';
 
 const now = Date.parse('2026-12-25T12:00:00Z');
 const secret = 'SENSITIVE-ACCOUNT-EMAIL-RAW-MARKER';
@@ -284,7 +284,9 @@ test('main prints provider details/reason without identifiers and reads model on
   const options = await fixture(t);
   await mkdir(join(options.home, '.agents', 'docs'), { recursive: true });
   await writeFile(join(options.home, '.agents', 'docs', 'task-models.md'), '| Moderate | several steps | Codex, `gpt-6.2-sol`, `high` | Claude Code, `claude-sonnet-5-6`, `high` |\n');
-  assert.deepEqual(await tierConfiguration('moderate', options), { models: { codex: model, claude: 'claude-sonnet-5-6' }, order: ['codex', 'claude'] });
+  assert.deepEqual(await tierRow('moderate', options), {
+    models: { codex: model, claude: 'claude-sonnet-5-6' }, efforts: { codex: 'high', claude: 'high' }, order: ['codex', 'claude'],
+  });
   let output = '';
   const code = await main(['select', '--tier', 'MODERATE', '--host', 'codex'], { ...options, exchange: async () => ({ account, limits: limits() }), output: text => { output += text; } });
   assert.equal(code, 0);

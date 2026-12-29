@@ -1,0 +1,5 @@
+{
+  "name": "rex-sessions",
+  "version": "0.1.0",
+  "description": "Carries the rex-sessions tools and hands their message notices to the session."
+}

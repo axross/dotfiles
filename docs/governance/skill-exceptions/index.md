@@ -6,6 +6,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 
 | When changing | Read |
 | --- | --- |
+| Explaining a decision before opening a question tool | [Question tool prompts](./question-tool-prompts.md) |
 | Waiting for a required interactive Codex reply | [Codex human waits](./codex-human-waits.md) |
 | Waiting for a mobile device that another session holds | [Device queue waits](./device-queue-waits.md) |
 | Credentials in the Claude CI review job | [Claude CI credentials](./claude-ci-credentials.md) |
