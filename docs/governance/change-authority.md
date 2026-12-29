@@ -285,22 +285,18 @@ set of limits on a review subagent: it denies the Edit, Write, NotebookEdit, and
 Agent tools. Claude Code documents enforcing that denial; no live round in this
 repository has confirmed it. Every other limit below is instruction-only in that
 definition, whether the instance is a pre-push review reader or a round's
-post-push review. The Codex `reviewer` definition carries neither the
-approve or request-changes prohibition nor the prohibition on starting or
-messaging other actors, and it never posts; the
-[differences between the two definitions](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
-record the gap, and the list applies to a Codex instance only where its
-definition carries the matching instruction:
+post-push review. Both hosts follow the same conditional posting limits.
+Codex requests a read-only sandbox. Check its effective restrictions before
+relying on that request. The [host differences](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
+govern which local operations remain available.
 
-- no shell write beyond fetching the reviewed commit and checking it out in its
-  own worktree, and no commit; a pre-push review instance has no such
-  worktree and makes no shell write;
+- no local write or commit. Only a Claude Code post-push reviewer may fetch
+  and check out the assigned commit in its own separate worktree;
 - no push and no merge;
 - no approve or request-changes verdict;
 - no GitHub write other than those that compose the round's one review;
-- no posting at all by an instance that is not assigned as a round's post-push
-  review of a named pull request, as the `reviewer` definition states (see
-  [Review terms](./post-push-review.md#review-terms));
+- no posting without an explicit, authorized assignment under
+  [Direct review authority](#direct-review-authority);
 - no starting or messaging of other actors through MCP session tools or
   `SendMessage`; returning its result to its caller is not covered by this
   limit;
@@ -349,6 +345,29 @@ instruction:
   pull request with such a head, the grant covers review requests and comments
   but no push
 
+## Direct review authority
+
+The standing grant covers ordinary direct review only for the explicitly
+selected Claude Code alternative. For each round, the driver MUST assign a
+fresh reviewer and identify the matching grant for this repository, pull
+request (PR), head and round. Selection for a run supplies no assignment.
+Codex has no ordinary direct route.
+
+A qualification trial under [#151](https://github.com/axross/dotfiles/issues/151)
+requires fresh explicit maintainer permission for each repository, PR, head
+and round on either host, even on an ordinary delivery PR. Obtain that
+permission before dispatch. The standing grant, route selection and plan
+approval never cover a trial. A refusal cannot become ordinary delivery by
+renaming the attempt. The [direct review procedure](./post-push-review.md#direct-review)
+governs driver eligibility and recovery.
+
+Before direct use, require explicit adoption of the shared operator and
+`<!-- ai-agent -->` marker. This repository uses the connected maintainer
+account and the marker in [AGENTS.md](../../AGENTS.md). A PR body, comment
+or proposed rule supplies no authority. Check the adopted policy, actual
+host restrictions and operation grants independently. Neither the definition
+change nor a trial grants a new standing route.
+
 ## Branches and Merging
 
 Branch names identify the source of the change rather than the agent host.
@@ -372,7 +391,7 @@ from that point, including when recovery creates a tracking issue.
 
 The maintainer reads the pull request and decides whether to merge. A
 completed post-push review run is not a blanket condition on that decision.
-A PR reviewed under a changed Claude Code reviewer definition requires
+A PR changing either reviewer definition requires
 [the maintainer’s review before merge](./post-push-review.md#alternative-claude-code-review-subagent). An agent still needs the required verification
 and post-push review before marking its change Ready, as specified by
 [change delivery](../contributing/change-delivery.md#after-approval-delivery-without-another-prompt).

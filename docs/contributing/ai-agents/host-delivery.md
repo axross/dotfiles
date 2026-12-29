@@ -161,7 +161,7 @@ coordination, review-child restrictions and cleanup, and per-role reporting.
 Follow [AGENTS.md's Response Approach](../../../AGENTS.md#response-approach)
 for skill loading. This guide maps those owners to host actors and invocation boundaries; standalone
 read-only work uses the read routing below without entering delivery.
-Claude Code's definitions, deny list, posting condition,
+The definitions, host restrictions, posting condition,
 missing-definition rule and delegation are in
 [Project subagents](subagents.md#subagents), and a decision a subagent returns to
 its caller is handled as
@@ -171,7 +171,9 @@ states.
 Plan review and pre-push review use a fresh `reviewer` instance per round on
 Claude Code and the `reviewer` subagent on Codex, each returning its report
 privately. The post-push review is the Claude CI review on both hosts; the
-Claude Code `reviewer` posts only under the explicitly selected alternative.
+ordinary direct alternative requires explicit selection for Claude Code.
+For either host, use [Direct review](../../governance/post-push-review.md#direct-review)
+only within [its authority](../../governance/change-authority.md#direct-review-authority).
 
 ### Investigator assignments
 
@@ -211,21 +213,20 @@ These definitions are project-owned configuration, outside the installed skills
 and `skills-lock.json`. Each role has a Claude Code counterpart in
 [`.claude/agents/`](../../../.claude/agents), and the two definitions of a role
 are not identical: [Project subagents lists every difference](subagents.md#differences-between-the-two-definitions),
-including the posting exception described next. The
+including the host-specific restrictions. The
 [byte-identical rule and the adopted hashes](subagents.md#differences-between-the-two-definitions)
 govern each file.
 
-The roles preserve the advisory assignments of their Claude Code
-counterparts. The Claude Code `reviewer`'s posting exception, which serves
-the explicitly selected alternative post-push route, has no Codex counterpart:
-the Codex Reviewer posts nothing, and post-push review on Codex follows
-[the post-push review policy](../../governance/post-push-review.md#the-post-push-review).
+The two reviewer definitions share a conditional posting rule.
+Codex has no ordinary direct delivery route. The
+[post-push policy](../../governance/post-push-review.md#direct-review)
+governs separately authorized trials.
 
 | Role | Assignment | Boundary |
 | ---- | ---------- | -------- |
 | Investigator | Read the assigned material and return a conclusion with a precise source locator. | Return only the answer; no mutation or delegation. Return unresolved decisions to the caller. |
 | Implementer | Implement the supplied brief. Verify and self-review before creating cohesive local commits. | No plan changes or external publication; return missing decisions to the caller. |
-| Reviewer | Inspect the actual change against its requirements and report located, severity-labelled findings and unchecked scope. | Return only the review; no mutation or delegation. Advisory review does not replace post-push review. |
+| Reviewer | Inspect the actual change against its requirements and report located, severity-labelled findings and unchecked scope. | Return privately except for an authorized direct assignment. No checkout writes or delegation. |
 
 All three Codex roles declare `model = "gpt-6.2-sol"`. Investigator and Implementer
 use `model_reasoning_effort = "high"`. Reviewer uses `model_reasoning_effort = "xhigh"`.
@@ -254,7 +255,7 @@ protection. The current
 [Codex role-override implementation](https://github.com/openai/codex/blob/main/codex-rs/core/src/agent/role.rs)
 applies a bounded set of overrides that excludes the sandbox; those clients
 require a read-only parent session for enforced local-write protection.
-Delegation and external-publication prohibitions remain behavioral
+Delegation limits and conditional publication remain behavioral
 instructions. Do not claim the role's tools were mechanically withheld.
 Keep access to the source material and external documentation needed for the
 assignment. The implementer's local-only delivery boundary is also behavioral.
@@ -279,6 +280,30 @@ agent must not bypass an unavailable tool or prohibited purpose. The parent
 retains delivery responsibility, and post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review).
 
+### Qualify a direct reviewer
+
+Before dispatch, establish which role the host actually loads and which
+restrictions apply. Check the definition against the adopted revision and
+inspect the effective tool permissions. Record the evidence and remaining
+write paths. Stop if role identity, independence or required access is uncertain.
+A proposed role or policy cannot qualify itself.
+
+- Claude Code MUST use a separate worktree under
+  [Host Mechanics](./claude-code.md#host-mechanics). Check the starting
+  instructions and definition against the trusted policy source.
+- Codex MUST inspect immutable PR material independently, without checkout
+  writes or broader permissions. Confirm the actual context and access.
+  A requested sandbox alone proves neither.
+
+For each direct round, use the host's completion notification when available.
+Verify the outcome under [Direct review](../../governance/post-push-review.md#direct-review).
+Check lifecycle evidence on every exit, including refusal, interruption and
+publication failure. Follow [Reviewer Instances](./claude-code.md#reviewer-instances)
+on Claude Code. On Codex, verify the actual instance and apply
+[Review Session and Thread Cleanup](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md#review-session-and-thread-cleanup)
+under the current host's lifecycle rules. Record remaining uncertainty.
+Keep runtime identifiers and private paths out of public records.
+
 ### Record an unavailable role
 
 Report role/tool unavailability and evidence using
@@ -294,7 +319,7 @@ self-approval. The post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review):
 an unavailable or silent Claude CI review blocks the gate with no automatic
 fallback to the review subagent or any other route.
-On Claude Code, an unavailable `reviewer` leaves the explicitly selected child
+On either host, an unavailable `reviewer` leaves the selected direct
 route unmet; the Claude CI route is assessed independently, as the
 [missing-definition rule](subagents.md#missing-definitions) states.
 Do not use a CLI agent or persistent thread to bypass a missing role.

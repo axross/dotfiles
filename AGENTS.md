@@ -125,6 +125,11 @@ Choose guidance from the actual session and changed surface:
   governs branches and merging; [post-push review](./docs/governance/post-push-review.md)
   selects the review route.
 
+For direct review, MUST follow [Direct review authority](./docs/governance/change-authority.md#direct-review-authority)
+and [Direct review](./docs/governance/post-push-review.md#direct-review).
+Qualification trials require separate permission. The default remains Claude CI.
+A PR changing either reviewer definition MUST receive maintainer review before merge.
+
 ## Code Review Rules
 
 For review, MUST read and apply [REVIEW.md](./REVIEW.md) as this repository's full
@@ -186,7 +191,7 @@ complete briefs, result reporting and host differences.
 
 The [adopted revision](./docs/contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
 owns the byte-identical rule, six hashes, paired-update decision and host differences. All six definitions
-remain protected.
+remain protected. For reference copies, follow [Copy the reviewer pair](./docs/contributing/ai-agents/subagents.md#copy-the-reviewer-pair).
 
 ## Environment gotchas
 

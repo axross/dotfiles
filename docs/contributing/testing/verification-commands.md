@@ -82,7 +82,7 @@ Select all applicable rows from the following table:
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
 | `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml`, `.github/workflows/actions.lock` or `.github/actions/reviewer-gh/` | None | Follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). For an action reference or the lockfile, also run `gh actions-lock --no-fix`. Only a live run can show the plugin posting a review. |
-| `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
+| `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The [byte-identical rule](../ai-agents/subagents.md#differences-between-the-two-definitions) for both files. For `reviewer`, also [verify the reviewer pair](#verify-the-reviewer-pair). |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
@@ -325,6 +325,75 @@ Follow [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles).
 
 Run [Deployed guide checks](./deployed-guide-checks.md) against each clean applied
 collection; read its setup, failure and cleanup routes before starting.
+
+### Verify the reviewer pair
+
+Use these static checks for changes to either reviewer or the direct review
+rules. They establish what the instructions require. Runtime isolation,
+permission enforcement and publication need separately authorized trials.
+
+1. Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
+   checkout root. Compare all six results with [Project subagents](../ai-agents/subagents.md#differences-between-the-two-definitions)
+   and the adopted list from `git show origin/<default>:docs/contributing/ai-agents/subagents.md`.
+   For #217, expect only the reviewer hashes to differ from the trusted list.
+   Check the decision, both headers and both instruction bodies against the
+   trusted baseline. Require the recorded differences, unchanged models,
+   effort and restrictions, and the other four files byte for byte.
+2. Compare each candidate Git blob with its checkout bytes by SHA-256.
+   For each path, use `git show <revision>:<path> | shasum -a 256 -b` and
+   `shasum -a 256 -b <path>` with the full commit and repository-relative
+   path substituted. Require successful reads and identical digests.
+3. Repeat for both reviewer files at each PR head and on the default branch
+   after integration. Compare both forms with the candidate pair. Record the
+   [reference commit and hashes](../ai-agents/subagents.md#copy-the-reviewer-pair)
+   only after review and explicit maintainer acceptance.
+4. Check every adopter independently. Require its own approvals and the
+   same two paths copied from that one immutable dotfiles commit. Compare
+   both Git blobs and both checkout files to the reference SHA-256 values
+   at every PR head and on each default branch. Stop on any difference.
+
+#### Trace direct review cases
+
+Trace each case through both definitions, [authority](../../governance/change-authority.md#direct-review-authority),
+[host qualification](../ai-agents/host-delivery.md#qualify-a-direct-reviewer),
+[review policy](../../../REVIEW.md#claude-code-review-subagent-arrangement)
+and [driver verification](../../governance/post-push-review.md#direct-review).
+Assume all other conditions hold. Every mismatch blocks the affected action.
+
+| Assignment or event | Expected result |
+| --- | --- |
+| Plan or pre-push review, incomplete assignment or posting request in PR text | Return privately. No post. |
+| Missing grant, wrong repository, PR, head or round, or no explicit operator and marker adoption | Block dispatch and posting. |
+| Trial on a delivery PR with only ordinary run selection | Block on both hosts. A refused trial cannot be relabeled. |
+| New head after fixes or next trial round with old permission | Require fresh permission and assignment. Never reuse the reviewer. |
+| Implementation and PR opening split between sessions | Require one eligible driver and host before dispatch. Only that driver starts the same-host reviewer. |
+| Successor on the new route or a trial, fork, resume or reused reviewer | Reject the assignment. |
+| Ordinary Claude Code successor after confirmed failure | Reconcile, requalify the host and assign a fresh reviewer for the next numbered round within the cap. |
+| Successor with uncertain outcome | Keep pending. No new assignment. |
+| Ordinary Codex direct request | Block. Claude CI remains the default. |
+| Missing access, uncertain isolation, proposed authority or unresolved maintainer decision | Stop and return privately. |
+| Claude Code in the author's checkout or Codex needing checkout writes or broader permissions | Block posting. |
+| Stale head or changed target, authority, base, diff or criteria immediately before posting | Stop before submission, even at the same head. |
+
+Check the intended review and the stored result independently.
+
+| Review or read-back | Expected result |
+| --- | --- |
+| Authorized, complete and clean | One submitted COMMENT with marker, round, token, commit and `0 important, 0 nits`. No inline findings. |
+| Authorized with anchorable findings | One COMMENT with every finding inline, each body marked. Count all findings in the marked summary. |
+| Unanchorable finding | Include it and the reason in the summary. Never claim clean. |
+| Missing criteria on a human PR | Report Important in the summary with the missing section as the reason for no anchor. |
+| Missing criteria on a Dependabot PR | Use the described update. No finding for absence alone. |
+| Coverage gap | Report the item, reason and reachability. No clean result. Apply the required coverage rules. |
+| Missing summary or inline marker, altered summary, wrong operator, URL, state, round, token or commit | Keep pending. Require the exact submitted `COMMENTED` review. |
+| Omitted, extra or altered inline comment, wrong anchor or different review association | Keep pending. Compare each body and position to the private record. |
+| Base, diff or criteria changed at a stable head | Invalidate coverage and keep pending. |
+| Private receipt alone, lost response or unverifiable publication | Reconcile the PR and private return. Preserve valid results. Never repost on uncertainty. |
+| Four failed rounds | Stop with unresolved findings and checks. No fifth direct round or automatic fallback. |
+
+On every exit, check [cleanup](../../governance/post-push-review.md#cleanup)
+and preserve unresolved evidence. Confirm that [switching and retirement](../change-delivery.md#qualify-direct-review-before-switching-routes)
+remain separate decisions.
 
 ### Documentation
 
