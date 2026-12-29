@@ -772,12 +772,24 @@ rules and their reasons:
 - Each brief asks for a summary with the source revision, limits, reviews and
   open points, and the coordinator relays it before it releases anything,
   because a Rex report is one short line.
-- The coordinator lists a worktree's ignored files before the clean-up removes
-  it, because a worktree that git calls clean is removed with them, a local
-  settings file included. The check comes before the decision table, which is
-  unchanged.
+- The coordinator checks the child's ended identity or absence and the whole
+  workspace, including ignored files, before closing the pane, and rechecks
+  the workspace before removal. A worktree that git calls clean is removed
+  with its ignored files, a local settings file included. Unknowns or
+  unexplained files keep every resource and require a question. The checks
+  precede the decision table, which is unchanged.
 - After a failed launch the coordinator asks before the Rex failure rules clean
-  up or use the other provider.
+  up or use the other provider. Cleanup permission still requires those
+  identity and workspace checks before pane closure and removal, including
+  the whole-root checks for a task without Git.
+- A child that ends without a report stays tracked and unreleased until the
+  human answers; the no-report fallback keeps the same checks. An unmatched
+  or inconsistent report is shown to the human and requires a question before
+  release, even when a decision-table row would otherwise close the pane.
+- A child assigned a review remains a reporting task session, not a qualified
+  independent reviewer for the repository's change gates. The existing issue
+  owner arranges its own gates with a fresh qualified reviewer and does not
+  transfer earlier findings to that reviewer.
 
 The guide is separate from the Rex guide, because every child and every ordinary
 parent would otherwise read rules that are not theirs. It is separate from the

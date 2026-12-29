@@ -67,6 +67,11 @@ These rules decide who does a task:
   start the session with, and track it as a child once the human says that it
   runs.
 
+A child assigned a review is a reporting task session, not an independent
+reviewer qualified for a repository's change gates. The existing issue owner
+arranges those gates under the repository's rules with a fresh qualified
+reviewer, without transferring earlier findings to that reviewer.
+
 ## Before each launch
 
 Complete these checks in order:
@@ -115,7 +120,12 @@ When a launch is refused, fails or is interrupted:
   [Launch failure](./rex.md#launch-failure),
   [A child that cannot use its model](./rex.md#a-child-that-cannot-use-its-model)
   and [Fall back](./child-session-models.md#fall-back). Then follow those steps
-  for what the human chose.
+  for what the human chose. Even with cleanup permission, apply the identity
+  and workspace checks in [Reports and release](#reports-and-release) before
+  closing a pane and again before removing a workspace. Confirm that the child
+  is absent or that its verified identity has ended; a failed start alone does
+  not establish that. Keep everything and ask on uncertainty or unexplained
+  files. For a task without Git, also follow [Keep or release](#keep-or-release).
 - MUST NOT do the task yourself.
 
 ## Child panes
@@ -131,26 +141,38 @@ A child's pane belongs to the human:
 ## Reports and release
 
 Follow the Rex guide's [Receiving reports](./rex.md#receiving-reports) and
-[Clean up](./rex.md#clean-up), with the additions below. Do items 4 and 5 of this
-list before step 2 of Clean up applies
+[Clean up](./rex.md#clean-up), with the additions below. Complete the workspace
+checks before step 2 of Clean up applies
 [the decision table](./rex.md#the-decision-table), while the child's pane is still
-open:
+open. These checks also apply after cleanup permission for a failed launch or
+for a task that ended without a report:
 
-1. Match the report to its launch record by child, task and route. Handle one
-   that does not match as the coordination instructions and
-   [Receiving reports](./rex.md#receiving-reports) set out.
-2. MUST relay the result with its limits and review history before you release
+1. Match the report to its launch record by child, task and route, and compare
+   it with the current state. MUST show an unmatched or inconsistent report to
+   the human, keep everything and ask before release. A decision-table row that
+   would close a pane does not override this hold.
+2. When a child ends without a report, MUST keep it tracked and unreleased and
+   ask the human. The Rex guide's no-report fallback requires that answer; it
+   does not release resources silently or bypass any check below.
+3. MUST relay the result with its limits and review history before you release
    anything, unless the human has given the work up. A report is one short line,
    so relay the child's final summary with it.
-3. When the child's screen no longer shows the whole summary, say that the relay
+4. When the child's screen no longer shows the whole summary, say that the relay
    is incomplete, and MUST ask the human before you release.
-4. Before the clean-up removes a worktree, MUST list its ignored files too.
+5. Before closing the pane, MUST verify the child's ended identity or absence
+   through the Rex guide's [location checks](./rex.md#record-and-recover-the-child-location),
+   [start check](./rex.md#check-the-start) and
+   [Clean up](./rex.md#clean-up), as applicable. MUST inspect the whole workspace,
+   including untracked and ignored files. For a worktree,
    `git -C <worktree> status --porcelain --ignored --untracked-files=normal`
-   marks them with `!!`. Look inside an ignored directory that does not hold
-   installed dependencies or build output.
-5. Installed dependencies and build output are expected. For any other ignored
-   file that the delivered work does not account for, such as a local settings
-   file, MUST keep the pane, worktree, branch and brief, and ask the human.
+   marks ignored paths with `!!`. Look inside ignored directories to account
+   for their contents. Recheck identity or absence and the workspace immediately
+   before removal too.
+6. Installed dependencies and build output are expected. For any other file
+   that the delivered work does not account for, such as a local settings file,
+   or when identity, absence or workspace contents cannot be verified, MUST keep
+   the pane, worktree, branch and brief, and ask the human. A task without Git
+   follows [Keep or release](#keep-or-release) as well.
 
 ## Tasks without Git
 
@@ -207,8 +229,10 @@ Nothing here is under version control, so when in doubt, keep it:
 - When the root holds anything besides the brief and empty directories, MUST keep
   the pane, the brief and the directories, and ask the human.
 - Otherwise close the pane and prove it absent by step 3 of the Rex guide's
-  [Clean up](./rex.md#clean-up). Then remove only the brief and the empty
-  directories, without a recursive removal. MUST NOT delete a child's output.
+  [Clean up](./rex.md#clean-up). Look through the whole root again immediately
+  before removal; keep everything and ask on new files or uncertainty. Remove
+  only the brief and the empty directories, without a recursive removal.
+  MUST NOT delete a child's output.
 
 ## Records and resumption
 
