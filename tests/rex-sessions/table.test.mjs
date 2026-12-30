@@ -5,7 +5,8 @@ import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, launchPrompt, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { parseCimTable, parsePsTable, processTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { KEEP, REMOVE_ALL, directoryEntries, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
@@ -15,25 +16,34 @@ import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 import { LIMIT, again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
 
+function updateBlock(world, id, change) {
+  return world.update(state => change(state.blocks.find(block => block.block_id === id), state));
+}
+
 async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
   const world = await createWorld(t);
   const { env, home, stubs, read } = world;
   const parentSession = world.addSession();
   const childSession = world.addSession({ host, conversation: '33333333-3333-4333-8333-333333333333' });
   const block = childSession.blockId;
-  const pane = world.update(state => {
-    const entry = state.blocks.find(item => item.block_id === block);
+  const pane = updateBlock(world, block, (entry, state) => {
     // a launch starts the host directly, without the shell of an ordinary caller.
     state.processes = state.processes.filter(item => item.pid !== entry.child.pid);
     state.processes.find(item => item.pid === childSession.hostPid).ppid = 1;
     entry.child = { pid: childSession.hostPid, name: childSession.host };
     return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: host, child_started: '100' };
   });
-  const record = { pane, child: isAccepted ? { host: childSession.host, conversation: childSession.conversation } : null };
+  const record = {
+    launch_id: 'launch-0123456789abcdef', choice: { host }, pane,
+    child: isAccepted ? { host: childSession.host, conversation: childSession.conversation } : null,
+  };
   const context = {
     store: { root: world.stateRoot },
     caller: { pane: parentSession },
-    identity: { env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100' },
+    identity: {
+      env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100',
+      processArgs: async () => `${host} ${launchPrompt(record.launch_id)}`,
+    },
     tools: { rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }) },
   };
   return { world, parentSession, childSession, record, context };
@@ -149,8 +159,7 @@ test('a failed launch keeps its pane when the program changed or the original pi
       const store = createStore({ root: world.stateRoot, env: world.env });
       await store.update(record.launch_id, current => { current.pane.child_pid = null; });
     }
-    world.update(state => {
-      const block = state.blocks.find(entry => entry.block_id === pane.block_id);
+    updateBlock(world, pane.block_id, (block, state) => {
       if (!isPidMissing) {
         block.child.name = block.foreground.name = 'zsh';
         state.processes.find(entry => entry.pid === block.child.pid).name = 'zsh';
@@ -176,8 +185,7 @@ test('a moved pane still shows its conversation until the same Codex process ope
   const moved = await observe();
   assert.equal(moved.state, 'ours');
   assert.equal(moved.isMoved, true);
-  world.update(state => {
-    const pane = state.blocks.find(block => block.block_id === childSession.blockId);
+  updateBlock(world, childSession.blockId, pane => {
     pane.title.title = `work | ${parentSession.conversation}`;
   });
   assert.equal((await observe()).state, 'foreign');
@@ -189,8 +197,7 @@ test('a different process in the recorded pane cannot stand in for an unaccepted
   const { world, childSession, context, record } = await paneFixture(t, { isAccepted: false });
   const observe = () => observePane(context, record);
   assert.equal((await observe()).state, 'ours');
-  world.update(state => {
-    const pane = state.blocks.find(block => block.block_id === childSession.blockId);
+  updateBlock(world, childSession.blockId, (pane, state) => {
     pane.child.pid = state.nextPid++;
   });
   assert.equal((await observe()).state, 'foreign');
@@ -209,17 +216,25 @@ test('an unaccepted launch needs a matching program and start time even with the
     const pane = { ...record.pane, [key]: undefined };
     assert.equal((await observePane(context, { ...record, pane })).state, 'foreign');
   }
-  world.update(value => {
-    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+  updateBlock(world, record.pane.block, pane => {
     pane.child.name = 'zsh';
   });
   assert.equal(await state(), 'foreign');
 });
 
+test('an unaccepted launch needs its own prompt even with the same program, pid and start time', { skip }, async t => {
+  const { context, record } = await paneFixture(t, { isAccepted: false });
+  const observe = () => observePane(context, record);
+  assert.equal((await observe()).state, 'ours');
+  for (const args of ['', `codex ${launchPrompt('launch-fedcba9876543210')}`]) {
+    context.identity.processArgs = async () => args;
+    assert.equal((await observe()).state, 'foreign');
+  }
+});
+
 test('missing foreground and title owner pids do not identify a Codex pane', { skip }, async t => {
   const { world, context, record } = await paneFixture(t);
-  world.update(value => {
-    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+  updateBlock(world, record.pane.block, pane => {
     delete pane.foreground.pid;
     delete pane.title.owner.pid;
   });
@@ -230,7 +245,7 @@ test('Codex work and approval screens both mark the pane busy', { skip }, async 
   const { world, context, record } = await paneFixture(t);
   assert.equal((await observePane(context, record)).isBusy, false);
   for (const screen of ['• Working (14s • esc to interrupt)', 'Enter to confirm · Esc to cancel']) {
-    world.update(value => { value.blocks.find(block => block.block_id === record.pane.block).screen = screen; });
+    updateBlock(world, record.pane.block, pane => { pane.screen = screen; });
     assert.equal((await observePane(context, record)).isBusy, true);
   }
 });
@@ -246,8 +261,7 @@ test('a matching Claude child with a shell in the foreground is foreign', { skip
     assert.equal(seen.isBusy, status === 'busy');
     assert.equal(seen.hasBackgroundCommand, status === 'shell');
   }
-  world.update(value => {
-    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+  updateBlock(world, record.pane.block, (pane, value) => {
     const shell = { pid: value.nextPid++, name: 'zsh', ppid: pane.child.pid };
     value.processes.push(shell);
     pane.foreground = shell;
@@ -259,8 +273,7 @@ test('a shell in the foreground can hide a running Codex conversation', { skip }
   const { world, context, record } = await paneFixture(t);
   const check = () => isOpenAnywhere(context, 'codex', [record.child.conversation]);
   assert.equal(await check(), true);
-  world.update(value => {
-    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+  updateBlock(world, record.pane.block, (pane, value) => {
     const shell = { pid: value.nextPid++, name: 'zsh', ppid: 1 };
     value.processes.push(shell);
     value.processes.find(entry => entry.pid === pane.child.pid).ppid = shell.pid;
@@ -283,8 +296,8 @@ test('an unrelated Codex title needs a valid conversation prefix even when short
   const { world, context, record } = await paneFixture(t);
   const seen = await observePane(context, record);
   const other = world.addSession({ host: 'codex', conversation: '44444444-4444-4444-8444-444444444444' });
-  const setTitle = title => world.update(state => {
-    state.blocks.find(block => block.block_id === other.blockId).title.title = `work | ${title}...`;
+  const setTitle = title => updateBlock(world, other.blockId, pane => {
+    pane.title.title = `work | ${title}...`;
   });
   setTitle(other.conversation.slice(0, 29));
   assert.equal(await isOpenElsewhere(context, record, seen), false);
@@ -321,11 +334,81 @@ test('a terminal listing missing the caller cannot prove a Codex conversation go
   const { world, context, parentSession } = await paneFixture(t);
   const check = () => isOpenAnywhere(context, 'codex', [parentSession.conversation]);
   assert.equal(await check(), false);
-  world.update(state => {
-    const caller = state.blocks.find(block => block.block_id === parentSession.blockId);
+  updateBlock(world, parentSession.blockId, caller => {
     caller.creator = 'other';
   });
   await assert.rejects(check, Refusal);
+});
+
+test('Claude Desktop does not hide a running Claude Code session or block its pane checks', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t, { host: 'claude' });
+  const table = await context.identity.processTable();
+  const desktop = parsePsTable('9000 1 Claude').get(9000);
+  desktop.path = '/Applications/Claude.app/Contents/MacOS/Claude';
+  table.set(desktop.pid, desktop);
+  context.identity.platform = 'darwin';
+  context.identity.processTable = async () => table;
+  const check = () => isOpenAnywhere(context, 'claude', [record.child.conversation]);
+  assert.equal(await check(), true);
+  const seen = await observePane(context, record);
+  assert.equal(seen.state, 'ours');
+  assert.equal(await isOpenElsewhere(context, record, seen), false);
+  unlinkSync(join(world.home, '.claude', 'sessions', `${record.pane.child_pid}.json`));
+  await assert.rejects(check, Refusal);
+});
+
+test('macOS looks up the executable only for an uppercase Claude process', async () => {
+  const path = '/Applications/Claude.app/Contents/MacOS/Claude';
+  const commands = [];
+  const table = await processTable('darwin', {}, async (file, args) => {
+    assert.equal(file, '/bin/ps');
+    commands.push(args);
+    return args.includes('-A') ? '42 1 Claude\n43 1 claude\n44 1 zsh\n' : `Claude  ${path}\n`;
+  });
+  assert.deepEqual(commands, [
+    ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='],
+    ['-ww', '-o', 'ucomm=', '-o', 'comm=', '-p', '42'],
+  ]);
+  assert.equal(table.get(42).path, path);
+  assert.equal(table.get(43).path, undefined);
+  const missing = await processTable('darwin', {}, async (file, args) => {
+    if (args.includes('-A')) return '42 1 Claude\n';
+    throw new Error('process gone');
+  });
+  assert.ok(missing.has(42));
+  assert.equal(missing.get(42).path, undefined);
+  for (const line of [`claude  ${path}`, `Claude  ${path} ${path}`, `Claude\n${path}`]) {
+    const ambiguous = await processTable('darwin', {}, async (file, args) =>
+      args.includes('-A') ? '42 1 Claude\n' : line);
+    assert.equal(ambiguous.get(42).path, undefined);
+  }
+});
+
+test('only the exact Desktop executable can lack a Claude Code session file', async () => {
+  const mac = '/Applications/Claude.app/Contents/MacOS/Claude';
+  const windows = 'C:\\Program Files\\WindowsApps\\Claude_1.15962.1.0_x64__pzs8sxrjxfjjc\\app\\claude.exe';
+  const check = (platform, table) => isOpenAnywhere({
+    identity: { platform, home: 'test-home', env: { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, processTable: async () => table },
+  }, 'claude', []);
+  const posix = parsePsTable('42 1 Claude');
+  const desktop = posix.get(42);
+  desktop.path = mac;
+  assert.equal(await check('darwin', posix), false);
+  for (const path of [undefined, '/tmp/Claude', mac.replace('MacOS', 'Resources')]) {
+    desktop.path = path;
+    await assert.rejects(() => check('darwin', posix), Refusal);
+  }
+  const cli = parsePsTable('42 1 claude');
+  cli.get(42).path = mac;
+  await assert.rejects(() => check('darwin', cli), Refusal);
+  const cim = ExecutablePath => parseCimTable(JSON.stringify({ ProcessId: 42, ParentProcessId: 1, Name: 'claude.exe', ExecutablePath }));
+  assert.equal(await check('win32', cim(windows)), false);
+  const legacy = 'C:\\Users\\me\\AppData\\Local\\AnthropicClaude\\app-1.2.3\\Claude.exe';
+  assert.equal(await check('win32', cim(legacy)), false);
+  for (const path of [null, windows.replace('app', 'app\\resources'), windows.replace('pzs8sxrjxfjjc', 'other'),
+    legacy.replace('Claude.exe', 'resources\\claude.exe'), legacy.replace('me', 'other')]) {
+    await assert.rejects(() => check('win32', cim(path)), Refusal);
+  }
 });
 
 test('a live Claude process without a session file cannot prove a conversation gone', { skip }, async t => {

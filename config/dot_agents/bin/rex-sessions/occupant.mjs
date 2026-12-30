@@ -5,7 +5,7 @@ import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titl
 import { Refusal, reportFailure } from './errors.mjs';
 import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
-import { processName, shimmedProgram } from './platform.mjs';
+import { isClaudeDesktop, processName, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
@@ -34,6 +34,7 @@ async function claudeProcesses({ identity }, conversations) {
     if (entry.name !== 'claude') continue;
     if (identity.platform === 'win32' && shimmedProgram(table, entry.pid)) continue;
     const session = await claudeSessionFile(entry.pid, identity);
+    if (!session && isClaudeDesktop(entry, identity)) continue;
     if (!CONVERSATION_ID.test(session?.sessionId ?? '')) throw new Refusal('a running Claude Code session cannot be identified');
     if (conversations.includes(session.sessionId)) {
       found.push({ pid: entry.pid, status: session.status, chain: [entry.pid, ...ancestry(table, entry.pid).map(above => above.pid)] });

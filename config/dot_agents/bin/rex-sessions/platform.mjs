@@ -7,6 +7,10 @@ import { isAbsolutePath as isAgentQuotaAbsolutePath } from '../agent-quota.mjs';
 
 const PROBE_MS = 15_000;
 const PROCESS_LIST_BYTES = 16 * 1024 * 1024;
+const DESKTOP_MAC = '/Applications/Claude.app/Contents/MacOS/Claude';
+// The MSIX package includes its publisher ID. Squirrel instead uses a versioned directory.
+const DESKTOP_MSIX = /^claude_\d+\.\d+\.\d+\.\d+_(x64|arm64)__pzs8sxrjxfjjc\\app\\claude\.exe$/;
+const DESKTOP_SQUIRREL = /^app-\d+\.\d+\.\d+\\claude\.exe$/;
 
 export const pathFor = platform => platform === 'win32' ? win32 : posix;
 
@@ -67,7 +71,11 @@ export function parsePsTable(text) {
   const table = new Map();
   for (const line of text.split('\n')) {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(.*\S)\s*$/);
-    if (match) table.set(Number(match[1]), { pid: Number(match[1]), ppid: Number(match[2]), name: processName(match[3]) });
+    if (!match) continue;
+    const pid = Number(match[1]);
+    const entry = { pid, ppid: Number(match[2]), name: processName(match[3]) };
+    if (match[3] === 'Claude') entry.ucomm = match[3];
+    table.set(pid, entry);
   }
   return table;
 }
@@ -81,10 +89,33 @@ export function parseCimTable(text) {
   }]));
 }
 
-export async function processTable(platform = process.platform, env = process.env) {
-  return platform === 'win32'
-    ? parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='StartedAt';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env))
-    : parsePsTable(await output('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
+export async function processTable(platform = process.platform, env = process.env, run = output) {
+  if (platform === 'win32') {
+    return parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='StartedAt';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env));
+  }
+  const table = parsePsTable(await run('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
+  if (platform !== 'darwin') return table;
+  // Ask only for the command of a possible Desktop process. A vanished process or a
+  // failed lookup leaves its identity unknown and cannot justify skipping a session.
+  for (const entry of table.values()) {
+    if (entry.ucomm !== 'Claude') continue;
+    const command = await run('/bin/ps', ['-ww', '-o', 'ucomm=', '-o', 'comm=', '-p', String(entry.pid)], env).catch(() => '');
+    if (command.trim().replace(/[ \t]+/g, ' ') === `Claude ${DESKTOP_MAC}`) entry.path = DESKTOP_MAC;
+  }
+  return table;
+}
+
+export function isClaudeDesktop(entry, { platform, env, home }) {
+  if (platform === 'darwin') return entry.ucomm === 'Claude' && entry.path === DESKTOP_MAC;
+  if (platform !== 'win32' || !isAbsolutePath(entry.path, platform)) return false;
+  // A CLI bundled in Desktop lives below resources. Match the app executable itself.
+  const programFiles = env.ProgramFiles ?? 'C:\\Program Files';
+  const local = env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local');
+  const path = entry.path.toLowerCase();
+  const msix = win32.join(programFiles, 'WindowsApps', '\\').toLowerCase();
+  const squirrel = win32.join(local, 'AnthropicClaude', '\\').toLowerCase();
+  if (path.startsWith(msix)) return DESKTOP_MSIX.test(path.slice(msix.length));
+  return path.startsWith(squirrel) && DESKTOP_SQUIRREL.test(path.slice(squirrel.length));
 }
 
 const cimProcess = pid => `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}')`;
