@@ -6,7 +6,7 @@ import { Refusal, reportFailure } from './errors.mjs';
 import { namesIn, sleep } from './store.mjs';
 
 const MOVE_BYTES = 1024;
-const MOVES_FOLLOWED = 100;
+const MARKER_BATCH = 16;
 const PRESENCE_POLL_MS = 200;
 
 export async function isPresent(root, conversation) {
@@ -47,14 +47,14 @@ async function movedFrom(root, id) {
 
 // the conversations that this one followed, newest first.
 export async function predecessors(root, conversation) {
-  const seen = [conversation];
-  for (let current = conversation; seen.length <= MOVES_FOLLOWED;) {
+  const seen = new Set([conversation]);
+  for (let current = conversation; ;) {
     const move = await movedFrom(root, current);
-    if (!move || seen.includes(move.from)) break;
-    seen.push(move.from);
+    if (!move || seen.has(move.from)) break;
+    seen.add(move.from);
     current = move.from;
   }
-  return seen.slice(1);
+  return [...seen].slice(1);
 }
 
 async function allMoves(root) {
@@ -72,8 +72,11 @@ async function allMoves(root) {
 export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
   const moves = await allMoves(root);
   const needed = new Set(named);
-  for (const { from } of moves) {
-    if (!needed.has(from) && await hasReleasedMove(from)) needed.add(from);
+  const sources = [...new Set(moves.map(move => move.from))].filter(from => !needed.has(from));
+  for (let start = 0; start < sources.length; start += MARKER_BATCH) {
+    await Promise.all(sources.slice(start, start + MARKER_BATCH).map(async from => {
+      if (await hasReleasedMove(from)) needed.add(from);
+    }));
   }
   for (let size = 0; size !== needed.size;) {
     size = needed.size;
@@ -87,12 +90,13 @@ export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
 // the conversations that followed this one, newest move first.
 export async function successors(root, conversation) {
   const moves = await allMoves(root);
+  const seen = new Set([conversation]);
   const found = [];
   const queue = [conversation];
-  while (queue.length && found.length < MOVES_FOLLOWED) {
-    const from = queue.shift();
+  for (const from of queue) {
     for (const move of moves) {
-      if (move.from !== from || move.to === conversation || found.some(entry => entry.to === move.to)) continue;
+      if (move.from !== from || seen.has(move.to)) continue;
+      seen.add(move.to);
       found.push(move);
       queue.push(move.to);
     }

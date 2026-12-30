@@ -238,7 +238,7 @@ export function createStore({ root, platform = process.platform, env = process.e
     await retire(`record:${record.launch_id}`, async () => {});
   }
 
-  async function readReleased(name) {
+  async function readReleased(name, parent) {
     const content = await readOptional(releasedPath(name));
     if (content === null) return null;
     const unreadable = new Refusal('a released launch record is unreadable');
@@ -246,7 +246,8 @@ export function createStore({ root, platform = process.platform, env = process.e
     try { entry = JSON.parse(content); }
     catch { throw unreadable; }
     if (typeof entry?.launch_id !== 'string' || !LAUNCH_ID.test(entry.launch_id) ||
-        !Array.isArray(entry.parties) || ![1, 2].includes(entry.parties.length) || !entry.parties.every(isDigest)) {
+        !Array.isArray(entry.parties) || ![1, 2].includes(entry.parties.length) || !entry.parties.every(isDigest) ||
+        (parent && entry.parties[0] !== partyDigest(parent))) {
       throw unreadable;
     }
     return entry;
@@ -254,7 +255,8 @@ export function createStore({ root, platform = process.platform, env = process.e
 
   async function releasedKey({ host, conversations }, key) {
     for (const conversation of conversations) {
-      const entry = await readReleased(keyDigest({ host, conversation }, key));
+      const parent = { host, conversation };
+      const entry = await readReleased(keyDigest(parent, key), parent);
       if (entry) return entry.launch_id;
     }
     return null;
@@ -266,7 +268,6 @@ export function createStore({ root, platform = process.platform, env = process.e
     return entry?.launch_id === id && conversations.some(conversation => entry.parties.includes(partyDigest({ host, conversation })));
   }
 
-  // the parties of a released launch are the parent and then the session.
   async function releasedSession({ host, conversations }) {
     for (const conversation of conversations) {
       const party = partyDigest({ host, conversation });

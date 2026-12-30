@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat, utimes, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createMessages, DAY_MS } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { predecessors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
+import { predecessors, pruneMoves, successors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
 import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { again, continuing, createWorld, newRequest, runs, skip, YES } from './fixtures/harness.mjs';
 
@@ -91,12 +91,21 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
     assert.match(result.reason, /started no launch/);
     assert.ok(!result.reason.includes(id));
   }
+  const misplaced = join(released, `${digest(stranger.host, stranger.conversation, record.request_key)}.json`);
+  await writeFile(misplaced, content);
+  for (const args of [request, again]) {
+    const result = await other.call('start_session', args);
+    assert.equal(result.status, 'refused');
+    assert.match(result.reason, /unreadable/);
+    assert.ok(!result.reason.includes(id));
+  }
+  await rm(misplaced);
   const own = await other.call('start_session', request);
   assert.equal(own.status, 'unconfirmed');
   assert.notEqual(own.launch_id, id);
 });
 
-test('an eight-day sweep preserves both parties through successive clears after forgetting', { skip }, async t => {
+test('an eight-day sweep preserves released parties through 101 clears and a cycle', { skip }, async t => {
   const world = await createWorld(t);
   const starter = world.addSession();
   const parent = world.connect(starter, { waitMs: 20_000, answer: () => YES });
@@ -108,14 +117,15 @@ test('an eight-day sweep preserves both parties through successive clears after 
   await store.init();
   await store.forget(await store.read(answer.launch_id));
   const clear = async (previous, number) => {
-    const next = world.become(previous, `${String(number).repeat(8)}-1111-4111-8111-111111111111`, { isCleared: true });
+    const next = world.become(previous, `${String(number).padStart(8, '0')}-1111-4111-8111-111111111111`, { isCleared: true });
     const old = new Date(Date.now() - 8 * DAY_MS);
     await utimes(join(world.stateRoot, 'moves', `${next.conversation}.json`), old, old);
     return next;
   };
-  const current = await clear(await clear(starter, 2), 3);
-  const child = await clear(session, 4);
-  const unrelated = await clear(world.addSession({ conversation: '55555555-1111-4111-8111-111111111111' }), 6);
+  let current = starter;
+  for (let number = 1; number <= 101; number++) current = await clear(current, number);
+  const child = await clear(session, 102);
+  const unrelated = await clear(world.addSession({ conversation: '55555555-1111-4111-8111-111111111111' }), 103);
   // a broken unrelated key must not block a sweep or the caller's own lookups.
   await writeFile(join(world.stateRoot, 'released', `${digest('unrelated')}.json`), '{');
   await createMessages({ store }).sweep();
@@ -131,6 +141,31 @@ test('an eight-day sweep preserves both parties through successive clears after 
   }
   assert.equal(runs(world), 1);
   assert.deepEqual(await world.records(), []);
+
+  const chain = await predecessors(world.stateRoot, current.conversation);
+  assert.equal(chain.length, 101);
+  assert.equal(chain.at(-1), starter.conversation);
+  await writeFile(join(world.stateRoot, 'moves', `${starter.conversation}.json`),
+    JSON.stringify({ from: current.conversation, to: starter.conversation }));
+  assert.deepEqual(await predecessors(world.stateRoot, current.conversation), chain);
+  const next = await successors(world.stateRoot, starter.conversation);
+  assert.deepEqual(new Set(next), new Set([current.conversation, ...chain.slice(0, -1)]));
+  assert.equal(next.length, 101);
+
+  // a second move from one source still needs only one marker check.
+  await clear(starter, 104);
+  const checked = new Set();
+  let active = 0;
+  let peak = 0;
+  await pruneMoves(world.stateRoot, [], async from => {
+    assert.ok(!checked.has(from));
+    checked.add(from);
+    peak = Math.max(peak, ++active);
+    const keep = await store.hasReleasedMove(from);
+    active--;
+    return keep;
+  }, 7 * DAY_MS);
+  assert.ok(peak > 1 && peak <= 16);
 });
 
 test('a closing or acted release guards assignment and stops a launch retry', { skip }, async t => {
