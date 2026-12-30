@@ -184,12 +184,32 @@ authorized work. Other human waits are:
   resume the run, as [Host Mechanics](ai-agents/claude-code.md#host-mechanics) describes.
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
-  answer on the human's behalf.
+  answer on the human's behalf;
+- the decision that releases a blocked post-push review gate, as the
+  review-blocker rules below set out.
 
-A silent or failed review route, and the review cap reached without
-convergence, are blockers. The run MUST record each in run state, report it and
-keep the pull request draft. The run does not switch to another route
-automatically.
+A silent, failed or unavailable post-push review route, including one that an
+instruction only puts out of this run's scope, and the post-push round cap
+reached without convergence, are blockers. The run MUST record each in run
+state, report it and keep the pull request draft. The run MUST also ask for the
+decision that releases the gate, as soon as permitted recovery is exhausted,
+continuing independent work meanwhile, and MUST NOT end on a report alone. The
+run does not ask in these cases:
+
+- the maintainer has stopped the run;
+- the maintainer has declined that gate, route, delegation or pull request;
+- an instruction says to skip or leave that gate or pull request.
+
+The question offers each of the following that applies:
+
+- more rounds, in a number the maintainer gives;
+- a route or effect that the project's policy lets the maintainer authorize;
+- leaving the draft.
+
+After a host refusal the run asks only how to proceed and proposes no other route
+or effect. It does not switch routes automatically. A change to these rules
+re-runs the
+[blocked-step cases](./testing/agreement-checks.md#check-blocked-step-questions).
 
 A run MUST NOT report itself complete except at the ready transition or at a
 reported stop that names its unmet gate. Where the host asked the plan-gate
@@ -352,7 +372,7 @@ it. The affected machines are the union over all the changed paths:
 | [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh`, `.chezmoiroot` and the [subagent definitions](./ai-agents/subagents.md#differences-between-the-two-definitions). `axpc` needs a native check of its checkout's line endings. |
 | `config/.skill-locks/<machine>.json` | Only that machine. |
 | Only `config/dot_agents/docs/mobile-devices.md`, `config/private_dot_simlock/` or `config/dot_config/simlock/` | Both Macs, `axmb` and `pbmb`. Their agreement links are conditional, and Windows ignores the guide and Simlock's files. A change to the shared ignore template still affects all three under the row below. |
-| Only `config/dot_agents/skills/` or `config/dot_claude/skills/`, the sources of [the `pm` command](./ai-agents/skill-sets.md#the-command-dotfiles-owns) | `axmb`, the one machine that manages them. A change to the shared ignore template still affects all three under the row below. |
+| Only `config/dot_agents/docs/rex-coordination.md` | `axmb`, the one machine that receives it. Its agreement section and index entry are conditional. A change to the shared ignore template still affects all three under the row below. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `config/dot_claude/mods/agent-usage/`, which [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on `pbmb`, or `config/.chezmoitemplates/agent-usage-core.mjs`, which only those three folders include and `tests/agent-usage/` tests | `axmb` and `axpc`; a `.sh` or `.plist` file there, `agent-usage-tasks.mjs`, `agent-usage-work.mjs` and `config/dot_config/alloy/agent-usage-core.mjs.tmpl` affect `axmb` alone, and a `.ps1` or `.cmd` file `axpc` alone. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but macOS, in its `{{ if ne .chezmoi.os "darwin" }}` block (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `.local` (the `agent-quota` wrapper), `Repositories`) | `axmb` and `pbmb`, the macOS machines in the registry. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but Windows, in its `{{ if ne .chezmoi.os "windows" }}` block (`configuration.winget` and `Documents`, which holds the PowerShell profiles), or `config/.powershell/`, which only the Windows profiles include | `axpc`, the Windows machine in the registry. |

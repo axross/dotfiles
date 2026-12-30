@@ -1,16 +1,29 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { rename, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { checkTestArguments } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude, continuing, again } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, ensureDirectory, ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+
+const recordWorktree = place => async (what, found) => {
+  Object.assign(place, found);
+  place.made[what] = true;
+};
+
+function markedWorktree(world, path) {
+  const git_directory = world.git(path, 'rev-parse', '--absolute-git-dir');
+  writeFileSync(join(git_directory, LAUNCH_MARK), 'launch-0\n');
+  const { dev, ino } = statSync(path, { bigint: true });
+  return { git_directory, real: realpathSync(path), device: String(dev), inode: String(ino) };
+}
 
 // a program that leaves a mark when anything runs it.
 async function trap(world, file) {
@@ -215,6 +228,40 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
       assert.ok(!existsSync(`${world.stateRoot}-work`));
     }
     assert.equal(world.launched().length, 0);
+  });
+
+  for (const type of ['directory', 'new_branch']) test(`a replaced ${type} is neither resumed nor removed`, { skip }, async t => {
+    const world = await createWorld(t);
+    const parent = world.connect(world.addSession(), { answer: () => YES });
+    world.update(state => { state.mise = 'untrusted'; });
+    const workspace = type === 'directory' ? { type } : { type, branch: 'topic' };
+    assert.equal((await parent.call('start_session', newRequest({ workspace }))).status, 'needs_human');
+    const [{ place, launch_id: id }] = await world.records();
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    if (type === 'directory') {
+      mkdirSync(join(place.path, 'notes'));
+      writeFileSync(join(place.path, 'notes', 'draft'), 'keep');
+      assert.deepEqual((await directoryLoss(place)).things.map(entry => entry.name), ['notes/draft']);
+      renameSync(place.path, `${place.path}-moved`);
+      mkdirSync(place.path);
+      await assert.rejects(directoryLoss(place), /no longer belongs/);
+      await assert.rejects(ensureDirectory(git, place, assert.fail), /directory identity/);
+    } else {
+      world.git(place.path, 'branch', '-m', 'saved');
+      world.git(place.path, 'switch', '-c', place.branch);
+      assert.match((await worktreeState(git, place, id)).unreadableReason, /branch creation/);
+      await assert.rejects(ensureWorktree(git, place, id, assert.fail), /branch creation/);
+      world.git(place.path, 'switch', 'saved');
+      world.git(place.path, 'branch', '-C', 'saved', place.branch);
+      world.git(place.path, 'switch', place.branch);
+      await assert.rejects(ensureWorktree(git, place, id, assert.fail), /branch creation/);
+    }
+    world.update(state => { state.mise = 'trusted'; });
+    assert.equal((await parent.call('start_session', again)).status, 'failed');
+    assert.equal(world.launched().length, 0);
+    await assert.rejects(removePlace(git, place, id), /identity|branch creation/);
+    assert.ok(existsSync(place.path));
+    if (place.branch) assert.equal(world.git(place.path, 'rev-parse', place.branch), place.base_commit);
   });
 
   test('test launch arguments with a usual option or setting that relaxes approvals or the sandbox are refused', () => {
@@ -423,7 +470,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.match(failed.kept?.[0] ?? '', /because something in it was added, changed/);
     // a removal that was asked for all the same is refused by git, which runs nothing either.
     const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
-    const place = { type: 'worktree', main: world.repo, path: failed.worktree, made: { folder: true } };
+    const [{ place }] = await world.records();
     await assert.rejects(removePlace(git, place, failed.launch_id), /containing submodules/);
     assert.equal(ran(mark), '');
     assert.ok(existsSync(join(failed.worktree, 'part', 'a')));
@@ -434,10 +481,12 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     addSubmodule(world);
     const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
     const path = join(world.root, 'tree');
-    world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
+    world.git(world.repo, 'update-ref', '--create-reflog', '-m', 'rex-sessions launch-0', 'refs/heads/fix/kept', 'HEAD', '');
+    world.git(world.repo, 'worktree', 'add', '--quiet', path, 'fix/kept');
     const mark = await plantInSubmodule(world, path);
     const place = {
-      type: 'worktree', main: world.repo, path, real: realpathSync(path), branch: 'fix/kept', new_branch: true, made: { folder: true, branch: true },
+      ...markedWorktree(world, path),
+      type: 'worktree', main: world.repo, path, branch: 'fix/kept', new_branch: true, made: { folder: true, branch: true },
       base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
     };
     await assert.rejects(ensureWorktree(git, place, 'launch-0', async () => {}), /the worktree was changed before a session used it/);
@@ -451,6 +500,8 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     const commit = world.git(world.repo, 'rev-parse', 'HEAD');
     const changes = {
       nothing: () => {},
+      'assume unchanged': tree => world.git(tree, 'update-index', '--assume-unchanged', 'README.md'),
+      'skip worktree': tree => world.git(tree, 'update-index', '--skip-worktree', 'README.md'),
       'a file in its folder': tree => writeFileSync(join(tree, 'part', 'mine'), 'mine\n'),
       'its folder deleted': tree => rmdirSync(join(tree, 'part')),
       'its removal staged': tree => world.git(tree, 'rm', '--quiet', '--cached', 'part'),
@@ -463,13 +514,55 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     for (const [index, [name, change]] of Object.entries(changes).entries()) {
       const path = join(realpathSync(world.root), `tree-${index}`);
       const place = { type: 'worktree', main: world.repo, path, real: path, branch: `fix/${index}`, new_branch: true, base_commit: commit, made: {} };
-      await ensureWorktree(git, place, 'launch-0', async what => { place.made[what] = true; });
+      await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
       change(path);
-      assert.equal(await isUnchanged(git, place), name === 'nothing', name);
+      assert.equal(await isUnchanged(git, place, 'launch-0'), name === 'nothing', name);
       // the untouched one is removed like any other worktree.
       if (name === 'nothing') await removePlace(git, place, 'launch-0');
       assert.equal(existsSync(path), name !== 'nothing', name);
     }
+  });
+
+  test('a failed add can reuse only its own empty worktree folder', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'retry');
+    const place = { type: 'worktree', main: world.repo, path, real: path, branch: 'main', base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {} };
+    const prepare = () => ensureWorktree(git, place, 'launch-0', recordWorktree(place));
+    await assert.rejects(prepare);
+    assert.ok(place.made.folder && !place.git_directory);
+    world.git(world.repo, 'switch', '-c', 'other');
+    if (existsSync(path)) {
+      writeFileSync(join(path, 'unrelated'), 'keep');
+      await assert.rejects(prepare, /did not make/);
+      rmSync(join(path, 'unrelated'));
+    }
+    await prepare();
+    assert.equal(world.git(path, 'branch', '--show-current'), 'main');
+  });
+
+  test('interrupted cleanup checks for another checkout before deleting the remaining branch', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'resume');
+    const place = { type: 'worktree', main: world.repo, path, real: path, branch: 'retry', new_branch: true, base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {} };
+    await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
+    world.git(world.repo, 'worktree', 'remove', '--', path);
+    const unchanged = () => isUnchanged(git, place, 'launch-0');
+    assert.equal(await unchanged(), false);
+    place.removing = true;
+    world.git(world.repo, 'switch', 'retry');
+    assert.equal(await unchanged(), false);
+    world.git(world.repo, 'switch', 'main');
+    assert.equal(await unchanged(), true);
+    await removePlace(git, place, 'launch-0');
+    assert.deepEqual(world.branches(), ['main']);
+    assert.equal(await unchanged(), true);
+    const directory = { type: 'directory', path, made: { folder: true } };
+    assert.equal(await isUnchanged(git, directory, 'launch-0'), false);
+    directory.removing = true;
+    assert.equal(await isUnchanged(git, directory, 'launch-0'), true);
+    await removePlace(git, directory, 'launch-0');
   });
 
   test('a log runs no program that checks signatures', { skip }, async t => {
@@ -493,8 +586,10 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
     const root = join(world.root, 'holder');
     const path = join(root, 'tree');
-    world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'fix/kept', path);
+    world.git(world.repo, 'update-ref', '--create-reflog', '-m', 'rex-sessions launch-0', 'refs/heads/fix/kept', 'HEAD', '');
+    world.git(world.repo, 'worktree', 'add', '--quiet', path, 'fix/kept');
     const place = {
+      ...markedWorktree(world, path),
       type: 'worktree', main: world.repo, path, brief: `${path}.brief.md`, root, branch: 'fix/kept', new_branch: true,
       base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
     };
@@ -517,7 +612,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
       type: 'worktree', main: world.repo, path, real: path, branch: 'fix/own', new_branch: true,
       base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {},
     };
-    await ensureWorktree(git, place, 'launch-0', async what => { place.made[what] = true; });
+    await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
     const program = join(world.root, 'program');
     const mark = await trap(world, program);
     world.git(path, 'config', '--worktree', 'core.sshCommand', program);

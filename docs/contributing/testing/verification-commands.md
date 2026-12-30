@@ -63,7 +63,7 @@ Select all applicable rows from the following table:
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
 | The agent-quota command, its tests, launch rules, macOS shortcut or parent directories | All three | [Agent quota](#agent-quota). |
-| The rex-sessions MCP server, its tests, the agent-quota selection it uses, or a file that its tests read: `config/dot_agents/docs/task-models.md` or `config/dot_agents/docs/mise-disposable-directories.md.tmpl` | All three | [Rex sessions server](#rex-sessions-server), and for the server's `contract.mjs`, which the `rex-sessions` mod renders, [Claude mod](./claude-checks.md#claude-mod) for that mod. |
+| The rex-sessions MCP server, its tests, the agent-quota selection it uses, or a file that its tests read: `config/dot_agents/docs/task-models.md` or `config/dot_agents/docs/mise-disposable-directories.md.tmpl` | All three | [Rex sessions server](#rex-sessions-server), and for the server's `contract.mjs`, which the `rex-sessions` mod renders, [Claude mod](./claude-checks.md#claude-mod) for that mod. An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
@@ -72,7 +72,7 @@ Select all applicable rows from the following table:
 | A Windows-only file (`configuration.winget`, the PowerShell profiles under `Documents` or their body under `config/.powershell/`) | `axpc`/`windows`, and `axmb` and `pbmb` on `darwin` to confirm it stays out | [Windows-only file](./windows-checks.md#windows-only-file), and for the profiles [Check the PowerShell profiles](./windows-checks.md#check-the-powershell-profiles). |
 | `config/dot_codex/modify_private_config.toml` or its helpers in `config/.chezmoitemplates/` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state). |
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/`, `config/dot_codex/AGENTS.md.tmpl` or `config/dot_claude/CLAUDE.md` | All three | [Agreement checks](./agreement-checks.md), [Mobile-device checks](./mobile-device-checks.md) for mobile-guide changes, [Deployed guide checks](./deployed-guide-checks.md) for changes under `config/dot_agents/docs/`, and for an added or removed file the [Deployed file list](./deployment-checks.md#deployed-file-list). |
-| `config/dot_agents/skills/`, `config/dot_claude/skills/`, their rules in `.gitignore` or `config/.chezmoiignore`, or [the path check](../../installation/install-command.md#check-the-pm-command-paths-on-axmb) | All three | [pm command](./deployment-checks.md#pm-command), [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles) for the Git rules, and for the command's body the structural checks of [Agent Skill Authoring](../../../.agents/skills/agent-skill-authoring/SKILL.md). |
+| Global skill directories, their rules in `.gitignore` or `config/.chezmoiignore`, or [retirement of pm](../../installation/install-command.md#retire-pm-on-axmb) | All three | [Global skill directories](./deployment-checks.md#global-skill-directories) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). Rehearse retirement only in a scratch home for `axmb`. |
 | `config/dot_claude/settings.json.tmpl`, the hook or `monthly-budget.sh` | All three | [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script). |
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks, and for `agent-usage` also [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/.chezmoitemplates/agent-usage-core.mjs`, the rules that the `agent-usage` mod, the Codex hook and the issue job include | All three: it affects `axmb` and `axpc`, and `pbmb` stays unchanged | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry), whose `node --test tests/agent-usage/*.test.mjs` tests it, and [Claude mod](./claude-checks.md#claude-mod) for `agent-usage`. |
@@ -86,6 +86,7 @@ Select all applicable rows from the following table:
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
 | Direct review policy or procedure, including changes confined to guidance | None | [Trace direct review cases](#trace-direct-review-cases) on both hosts. |
+| The review-blocker rules in `docs/contributing/change-delivery.md` | `axmb` | [Check blocked-step questions](./agreement-checks.md#check-blocked-step-questions), with the documentation check below. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
 | Windows-specific behavior | `axpc`/`windows` | [Windows](./windows-checks.md#windows), and say what stays unverified without a native run. |
@@ -213,7 +214,8 @@ Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-a
 ### Agreement text
 
 Run [Agreement checks](./agreement-checks.md) for the shared text, helper, all shared
-Mac text checks and guide script parsing. For the mobile-specific checklist and
+Mac text checks, guide script parsing and, for a change to the blocked-step
+guideline, the blocked-step questions. For the mobile-specific checklist and
 restoration, also run [Mobile-device checks](./mobile-device-checks.md).
 
 #### Restore and verify mobile devices
@@ -307,7 +309,7 @@ for both a child and an independent session.
 ### Rex sessions server
 
 Run `node --test tests/rex-sessions/*.test.mjs` from the checkout in Bash.
-Expect zero failures. Stand-ins replace Rex, both hosts, mise and the Claude
+Expect zero failures. Stand-ins replace Rex, both hosts, mise, gh and the Claude
 Code mod, and git works in throwaway repositories, so the tests use no account
 and no pane of the machine. The tests that need those stand-ins are skipped on
 Windows. Check that the rendered `~/.agents/bin/rex-sessions.mjs` and its modules

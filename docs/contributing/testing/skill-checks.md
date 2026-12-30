@@ -52,18 +52,16 @@ fi
 that one list lacks, with `<` for the lockfile. Bodies of CLI-managed global skills are never committed;
 see [Global skill bodies stay out of the repository](../../governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository).
 
-The global skill directories in the chezmoi source track only the
-[`pm` command](../../governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles).
-After a change to their ignore rules, check in bash or zsh that Git still
-ignores everything else there. The first command prints all four of its paths,
-and the second prints only `pm is not ignored`. Leave out `-v`, which also
-prints a path that a `!` rule makes trackable:
+Git must ignore the global bodies and links, including all former command
+paths. After an ignore change, expect all five paths below and no tracked
+files from the second command. Check without `-v` because verbose output can
+include negated rules.
 
 ```bash
-git check-ignore --no-index config/dot_agents/skills/other/SKILL.md config/dot_claude/skills/symlink_other \
-  config/dot_agents/skills/pm/notes.md config/dot_agents/skills/pm/agents/other.yaml
-git check-ignore --no-index config/dot_agents/skills/pm/SKILL.md config/dot_agents/skills/pm/agents/openai.yaml \
-  config/dot_claude/skills/symlink_pm || echo 'pm is not ignored'
+git check-ignore --no-index config/dot_agents/skills/work-coordination/SKILL.md \
+  config/dot_claude/skills/symlink_work-coordination config/dot_agents/skills/pm/SKILL.md \
+  config/dot_agents/skills/pm/agents/openai.yaml config/dot_claude/skills/symlink_pm
+git ls-files -- config/dot_agents/skills config/dot_claude/skills
 ```
 
 Back to [Testing](./index.md).

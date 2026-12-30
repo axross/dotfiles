@@ -16,7 +16,7 @@ const SLUG_CHARACTERS = 30;
 
 const briefOf = folder => `${folder}.brief.md`;
 const keptAt = (place, reason) => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
-const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
+export const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
 
 export async function exists(file) {
   try { await stat(file); return true; }
@@ -175,6 +175,8 @@ export async function reopenRepository(git, main, platform) {
   return repository;
 }
 
+const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
+
 // what must hold before a worktree is recorded.
 export async function checkBranches(repository, spec) {
   await checkBranchName(repository, spec.branch);
@@ -185,7 +187,7 @@ export async function checkBranches(repository, spec) {
     return;
   }
   if (!hasBranch) throw new Refusal(`there is no local branch ${spec.branch}; to work from a remote branch, start a new branch from it`);
-  if ((await worktrees(repository)).some(tree => tree.branch === `refs/heads/${spec.branch}`)) {
+  if (await isBranchCheckedOut(repository, spec.branch)) {
     throw new Refusal(`a worktree already uses the branch ${spec.branch}`);
   }
 }
@@ -248,12 +250,56 @@ async function checkFilters(repository, commit) {
   }
 }
 
-async function registration(repository, place, platform) {
+// how git has the worktree at `place` registered, or null when it does not.
+export async function registration(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const tree of await worktrees(repository)) {
     if (isSamePath(await realPath(tree.path, platform), real, platform)) return tree;
   }
   return null;
+}
+
+// the file in the git folder of a launch's worktree that names the launch. git keeps that folder through a move,
+// and gives its name to a later worktree once it is removed, which then has no such file.
+export const LAUNCH_MARK = 'rex-sessions-launch';
+
+// git can reuse a directory for a new worktree at the same path and on the same branch.
+export async function ownershipFailure(place, directory, launchId, platform) {
+  if (!place.made?.folder || !directory || !place.git_directory || !isSamePath(pathFor(platform).normalize(directory), pathFor(platform).normalize(place.git_directory), platform)) {
+    return 'the git directory does not match the launch record';
+  }
+  const file = pathFor(platform).join(directory, LAUNCH_MARK);
+  let mark;
+  try {
+    if ((await lstat(file)).isFile()) mark = await readOptional(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') return 'the launch mark cannot be read';
+  }
+  if (!launchId || mark !== `${launchId}\n`) return 'the launch mark is missing or belongs to another launch';
+  return null;
+}
+
+// a renamed branch takes its reflog with it, even when another branch takes its old name and tip.
+const branchMark = launchId => `rex-sessions ${launchId}`;
+
+export async function ownsBranch(repository, place, launchId) {
+  if (!place.new_branch || !place.made?.branch || !place.base_commit || !launchId) return false;
+  const log = await repository.git(['reflog', 'show', '--format=%H%x00%gs', `refs/heads/${place.branch}`]);
+  return !log.includes('\0Branch: copied ') && log.trimEnd().split('\n').at(-1) === `${place.base_commit}\0${branchMark(launchId)}`;
+}
+
+export async function ownedCheckout(git, place, launchId, platform, tree) {
+  if (!tree || !await exists(place.path)) throw keptAt(place, 'the worktree or its registration is missing');
+  if (!place.real || !isSamePath(await realPath(place.path, platform), place.real, platform)) {
+    throw keptAt(place, 'the worktree folder no longer leads where it did when it was chosen');
+  }
+  if (tree.branch !== `refs/heads/${place.branch}`) throw keptAt(place, 'the worktree is not on the launch\'s branch');
+  const checkout = await git.open(place.path);
+  const failure = await ownershipFailure(place, await gitDirectoryOf(checkout), launchId, platform);
+  if (failure) throw keptAt(place, failure);
+  if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the worktree directory was replaced');
+  if (place.new_branch && !await ownsBranch(checkout, place, launchId)) throw keptAt(place, 'the branch creation cannot be verified');
+  return checkout;
 }
 
 // false when something is at the path already: only what this call made is the launch's.
@@ -268,7 +314,7 @@ const makeFolder = async (folder, options) => {
 
 // whether a worktree's checkout never ran: its folder holds nothing but the file that marks it, and it has no
 // index yet. a folder whose files were all deleted has one, and what is staged there is kept.
-async function isUnpopulated(git, folder, platform) {
+export async function isUnpopulated(git, folder, platform) {
   if (!(await readdir(folder)).every(name => name === '.git')) return false;
   return !await exists(pathFor(platform).join(await gitDirectoryOf(await git.open(folder)), 'index'));
 }
@@ -284,6 +330,12 @@ async function isChanged(checkout, folder, untracked, platform) {
   const path = pathFor(platform);
   if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
   if (await checkout.git(['diff-index', '--cached', '--name-only', '-z', '--ignore-submodules=none', 'HEAD', '--'])) return true;
+  for (const entry of (await checkout.git(['ls-files', '-v', '-z'])).split('\0')) {
+    if (/^[a-z] /.test(entry)) return true;
+    if (entry.startsWith('S ') && await lstat(path.join(folder, entry.slice(2))).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    })) return true;
+  }
   const modules = path.join(await gitDirectoryOf(checkout), 'modules');
   if (await exists(modules) && (await readdir(modules)).length > 0) return true;
   for (const entry of (await checkout.git(['ls-files', '-z', '--format=%(objectmode) %(path)'])).split('\0')) {
@@ -293,7 +345,7 @@ async function isChanged(checkout, folder, untracked, platform) {
   return false;
 }
 
-const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
+export const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
 
 // checks the files out into an index of this launch's own, and renames it into place last. a worktree
 // therefore has an index only once its checkout is complete, and this never creates its index.lock.
@@ -316,8 +368,8 @@ async function checkOut(checkout, place, launchId, platform) {
 }
 
 // creates the worktree, or finishes one that a stopped server left half made. `keep` writes into the record what
-// the launch has just made: only what is written there is used again or removed. a server that stopped between
-// the two leaves something that no record claims, which is then kept.
+// the launch has just made, with what is now known of its place: only what is written there is used again or
+// removed. a server that stopped between the two leaves something that no record claims, which is then kept.
 export async function ensureWorktree(git, place, launchId, keep, platform = process.platform) {
   const path = pathFor(platform);
   const repository = await reopenRepository(git, place.main, platform);
@@ -332,14 +384,12 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   };
   if (!made.folder && await exists(place.path)) throw leftover('the worktree folder holds something this launch did not make');
   let tree = await registration(repository, place, platform);
-  // a worktree whose folder is gone is only a leftover entry.
-  if (tree && !await exists(place.path)) {
-    await removeRegisteredWorktree(git, repository, place.path);
-    tree = null;
-  }
+  let checkout;
   if (!tree) {
+    if (place.git_directory) throw leftover('the worktree registration is missing');
     const tip = await tipOf(repository, place.branch);
     if (place.new_branch && tip && !made.branch) throw leftover(`the branch ${place.branch} exists and this launch has no record of making it`);
+    if (made.branch && (!tip || !await ownsBranch(repository, place, launchId))) throw leftover('the branch creation cannot be verified');
     if (place.new_branch && tip && tip !== place.base_commit) throw leftover(`the branch ${place.branch} is not where this launch created it`);
     await stays();
     if (place.root) {
@@ -348,60 +398,79 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
     }
     if (place.new_branch && !tip) {
       // the empty old value makes git create the branch only if there is none.
-      await repository.git(['update-ref', `refs/heads/${place.branch}`, place.base_commit, '']);
+      await repository.git(['update-ref', '--create-reflog', '-m', branchMark(launchId), `refs/heads/${place.branch}`, place.base_commit, '']);
       await note('branch');
     }
     await mkdir(path.dirname(place.path), { recursive: true });
-    if (await makeFolder(place.path)) await note('folder');
-    else if (!made.folder || (await readdir(place.path)).length) throw leftover('the worktree folder holds something this launch did not make');
+    let identity;
+    if (await makeFolder(place.path)) {
+      identity = await directoryIdentity(place.path);
+      if (!identity) throw leftover('the worktree identity cannot be verified');
+      await keep('folder', identity);
+    } else if (!await ownsDirectory(place, platform) || !await isEmptyFolder(place.path)) {
+      throw leftover('the worktree folder holds something this launch did not make');
+    }
     // resolved again directly before it is used: a link put there since must not move it from where the human
     // or the rules allowed it.
     await stays();
     await repository.git(['worktree', 'add', '--quiet', '--no-checkout', '--', place.path, place.branch]);
     tree = await registration(repository, place, platform);
+    if (tree?.branch !== `refs/heads/${place.branch}`) throw leftover('the worktree is not on the launch\'s branch');
+    checkout = await git.open(place.path);
+    const directory = await gitDirectoryOf(checkout);
+    if (!await ownsDirectory({ ...place, ...identity, made: { folder: true } }, platform)) throw leftover('the worktree directory was replaced');
+    await writeFile(path.join(directory, LAUNCH_MARK), `${launchId}\n`, { flag: 'wx' });
+    await keep('folder', { git_directory: directory });
+  } else {
+    checkout = await ownedCheckout(git, place, launchId, platform, tree);
   }
-  if (tree?.branch !== `refs/heads/${place.branch}`) throw leftover('the worktree is not on the launch\'s branch');
   if (place.new_branch && tree.HEAD !== place.base_commit) throw leftover(`the branch ${place.branch} is not where this launch created it`);
-  await checkOut(await git.open(place.path), place, launchId, platform);
+  await checkOut(checkout, place, launchId, platform);
 }
 
-// `git worktree remove` runs `status` inside the worktree, which also reads what only that worktree configures, so
-// that one is opened too. a folder that is gone configures nothing.
-export async function removeRegisteredWorktree(git, repository, folder, flags = []) {
-  const alsoOff = await exists(folder) ? (await git.open(folder)).overrides : [];
-  await repository.git(['worktree', 'remove', ...flags, '--', folder], { alsoOff });
+// a failed launch can stop between removal and saving the next stage. a moved checkout is never gone.
+async function isAlreadyRemoved(place, repository, launchId) {
+  if (!place.removing || await exists(place.path)) return false;
+  if (place.type === 'directory') return true;
+  if (!place.git_directory || await exists(place.git_directory)) return false;
+  if (await isBranchCheckedOut(repository, place.branch)) return false;
+  const tip = await tipOf(repository, place.branch);
+  return !tip || (tip === place.base_commit && (!place.new_branch || await ownsBranch(repository, place, launchId)));
 }
 
 // true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
 // `git worktree remove` would delete it without a word.
-export async function isUnchanged(git, place, platform = process.platform) {
-  if (place.type === 'directory') return !await exists(place.path) || (await readdir(place.path)).length === 0;
+export async function isUnchanged(git, place, launchId, platform = process.platform) {
+  if (place.type === 'directory') return await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path));
   const repository = await reopenRepository(git, place.main, platform);
-  const tip = await tipOf(repository, place.branch);
-  if (!await exists(place.path)) return !place.new_branch || !tip || tip === place.base_commit;
   const tree = await registration(repository, place, platform);
-  if (!tree) return (await readdir(place.path)).length === 0;
-  if (tree.branch !== `refs/heads/${place.branch}` || tree.HEAD !== place.base_commit) return false;
-  if (await isUnpopulated(git, place.path, platform)) return true;
-  return !await isChanged(await git.open(place.path), place.path, ['--untracked-files=all', '--ignored'], platform);
+  if (!tree) return isAlreadyRemoved(place, repository, launchId);
+  if (tree.HEAD !== place.base_commit || !await exists(place.path)) return false;
+  const checkout = await ownedCheckout(git, place, launchId, platform, tree);
+  return !await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform);
 }
 
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.
 export async function removePlace(git, place, launchId, platform = process.platform) {
   const made = place.made ?? {};
   if (place.type === 'directory') {
-    if (made.folder && await exists(place.path)) await rmdir(place.path);
+    if (made.folder && !await isAlreadyRemoved(place)) {
+      if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
+      await rmdir(place.path);
+    }
   } else {
     const repository = await reopenRepository(git, place.main, platform);
-    if (made.folder) {
-      if (await registration(repository, place, platform)) {
-        // a worktree that was never checked out reads as all files deleted, so only that one is forced.
-        const isForced = await exists(place.path) && await isUnpopulated(git, place.path, platform);
-        await removeRegisteredWorktree(git, repository, place.path, isForced ? ['--force'] : []);
-      } else if (await exists(place.path)) await rmdir(place.path);
+    if (!made.folder) return;
+    const tree = await registration(repository, place, platform);
+    if (tree || !await isAlreadyRemoved(place, repository, launchId)) {
+      const checkout = await ownedCheckout(git, place, launchId, platform, tree);
+      // git runs status during removal, including the worktree's own configuration.
+      await repository.git(['worktree', 'remove', '--', place.path], { alsoOff: checkout.overrides });
     }
     // deletes the branch only while it is still where the launch created it.
-    if (made.branch && await tipOf(repository, place.branch) === place.base_commit) {
+    if (made.branch && place.new_branch && await tipOf(repository, place.branch) === place.base_commit) {
+      if (await isBranchCheckedOut(repository, place.branch)) throw keptAt(place, 'the branch is in use');
+      if (!await ownsBranch(repository, place, launchId)) throw keptAt(place, 'the branch creation cannot be verified');
       await repository.git(['update-ref', '-d', `refs/heads/${place.branch}`, place.base_commit]);
     }
   }
@@ -409,7 +478,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   if (made.root) await rmdir(place.root).catch(() => {});
 }
 
-const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
+export const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.
 export async function writeBrief(place, launchId, keep) {
@@ -435,13 +504,34 @@ export function planDirectory(name, { stateRoot, platform }) {
   return { type: 'directory', path: target, brief: briefOf(target), root: null, outside: false };
 }
 
+async function directoryIdentity(folder) {
+  const info = await lstat(folder, { bigint: true });
+  if (!info.isDirectory() || !info.ino) return null;
+  return { device: String(info.dev), inode: String(info.ino) };
+}
+
+export async function ownsDirectory(place, platform = process.platform) {
+  if (!place.made?.folder || !place.device || !place.inode) return false;
+  try {
+    const identity = await directoryIdentity(place.path);
+    return identity?.device === place.device && identity.inode === place.inode
+      && isSamePath(await realPath(place.path, platform), place.real, platform);
+  } catch { return false; }
+}
+
 export async function ensureDirectory(git, place, keep, platform = process.platform) {
+  if (place.made?.folder || place.inode || place.device) {
+    if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
+    return;
+  }
   const parent = pathFor(platform).dirname(place.path);
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const at = await git.open(parent);
   if ((await at.attempt(['rev-parse', '--git-dir'])).code === 0) throw new Refusal(`${parent} lies in a git checkout, so no private directory is made there`);
-  if (await makeFolder(place.path, { mode: 0o700 })) await keep('folder');
-  else if (!place.made?.folder) throw new Refusal(`${place.path} exists and this launch has no record of making it`);
+  if (!await makeFolder(place.path, { mode: 0o700 })) throw new Refusal(`${place.path} exists and this launch has no record of making it`);
+  const identity = await directoryIdentity(place.path);
+  if (!identity) throw keptAt(place, 'the directory identity cannot be verified');
+  await keep('folder', { ...identity, real: await realPath(place.path, platform) });
 }
 
 // the folders that mise reports as untrusted for `directory`, or null when the check could not run.

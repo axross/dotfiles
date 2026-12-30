@@ -50,7 +50,7 @@ distinguishes, so a session does not have to open the index for one of these.
 | Which post-push review counts for a pull request | [Post-push review](./docs/governance/post-push-review.md) |
 | The Claude CI review workflow, its lockfile, or its secrets and variables | [Claude review adapter](./docs/operations/ci/claude-review-adapter.md). The workflow names no value of this repository. |
 | Adding, renaming, or correcting a document under `docs/` | [Documentation](./docs/contributing/documentation.md) |
-| The machine agreement's child-session and task-model rules, `~/.agents/docs/rex.md`, `~/.agents/docs/child-session-models.md` or `~/.agents/docs/task-models.md` | [Child sessions in Rex](./docs/contributing/ai-agents/child-sessions.md) |
+| The machine agreement's child-session, task-model and ongoing-coordination rules, `~/.agents/docs/rex.md`, `~/.agents/docs/rex-coordination.md`, `~/.agents/docs/child-session-models.md` or `~/.agents/docs/task-models.md` | [Child sessions in Rex](./docs/contributing/ai-agents/child-sessions.md) |
 | The machine agreement's mise trust rules, or `~/.agents/docs/mise-disposable-directories.md` | [mise tools](./docs/installation/mise.md) |
 | The machine agreement's issue metadata rules, or `~/.agents/docs/github-issues.md` | [Issue metadata](./docs/contributing/ai-agents/issue-metadata.md) |
 
@@ -179,8 +179,8 @@ application, which waits for the maintainer's confirmation of a commit and machi
 ## The agent skill set
 
 [Configuration safeguards](./docs/contributing/configuration-safety.md#the-agent-skill-set) owns the two sets'
-obligations, including keeping CLI-managed global bodies out of this public repository, owning the one `pm`
-command outside that set and recording CLI-generated lockfiles.
+obligations, including keeping global skill bodies and links out of this public
+repository, preserving unmanaged installations and recording CLI-generated lockfiles.
 
 ## Subagents
 

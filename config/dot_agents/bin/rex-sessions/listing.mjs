@@ -14,17 +14,25 @@ function stateOf(record) {
   return record.stage === 'failing' ? 'failing' : 'starting';
 }
 
-// unread and expired unread messages that are addressed to the caller and belong to `launchId`.
-function mailOf(messages, caller, launchId) {
-  const mine = messages.filter(message => message.launch_id === launchId && !message.read_at && isCaller(message.to, caller));
-  const expired = mine.filter(message => message.gone === 'expired').length;
-  return { unread: mine.filter(message => !message.gone).length, expired: expired || undefined };
+const LISTED_IDS = 5;
+
+// a lost notice would leave the recipient without the id needed to read the message.
+function mailOf(messages) {
+  const unread = messages.filter(message => !message.gone).sort((a, b) => a.created_at - b.created_at);
+  const expired = messages.filter(message => message.gone === 'expired').length;
+  return {
+    unread: unread.length,
+    unread_ids: unread.length ? unread.slice(0, LISTED_IDS).map(message => message.message_id) : undefined,
+    unread_more: unread.length > LISTED_IDS ? unread.length - LISTED_IDS : undefined,
+    expired: expired || undefined,
+  };
 }
 
 export async function listSessions(context, { include_others: includeOthers = false }) {
   const { store, caller, tools: { rex } } = context;
   const records = await store.list();
-  const messages = await context.messages.list();
+  const inbox = (await context.messages.list()).filter(message => !message.read_at && isCaller(message.to, caller));
+  const mailAbout = launchId => mailOf(inbox.filter(message => message.launch_id === launchId));
   const blocks = await rex.blockIds();
   const own = records.find(record => isCaller(record.child, caller));
   // where a pane is by now: a human can have moved it from the tab or rex session that the record names.
@@ -43,7 +51,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
     open: await isOpen(own.parent),
     session: redact(paneOf(own.parent.block)?.sessionLabel ?? '') || undefined,
     pane: own.parent.block,
-    ...mailOf(messages, caller, own.launch_id),
+    ...mailAbout(own.launch_id),
   } : undefined;
 
   // an independent launch is its starter's duty only until it was accepted.
@@ -63,20 +71,27 @@ export async function listSessions(context, { include_others: includeOthers = fa
     // the child's own words, as data.
     summary: record.summary,
     summary_expired: record.summary_expired,
-    ...mailOf(messages, caller, record.launch_id),
+    ...mailAbout(record.launch_id),
     agent: record.choice ? `${record.choice.host} ${record.choice.model}` : undefined,
     session: record.pane ? redact(paneOf(record.pane.block)?.sessionLabel ?? record.pane.session_name) : undefined,
     pane: record.pane?.block,
     ...placeFields(record.place),
   })));
 
-  // messages from sessions that are neither: they have no line of their own.
-  const fromOthers = mailOf(messages, caller, undefined);
+  const listed = [parent, ...children].filter(Boolean).map(line => line.launch_id);
+  const fromOthers = mailOf(inbox.filter(message => !listed.includes(message.launch_id)));
 
   let others;
   if (includeOthers) {
     others = (await otherSessions(context, records, relatedPanes(caller, records)))
       .map(({ name, host, folder, reference }) => ({ to: reference, name, host, folder }));
   }
-  return { parent, children, unread_from_others: fromOthers.unread || undefined, expired_from_others: fromOthers.expired, others };
+  return {
+    parent, children,
+    unread_from_others: fromOthers.unread || undefined,
+    unread_ids_from_others: fromOthers.unread_ids,
+    unread_more_from_others: fromOthers.unread_more,
+    expired_from_others: fromOthers.expired,
+    others,
+  };
 }

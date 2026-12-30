@@ -44,8 +44,6 @@ On a Mac, when the preview adds Simlock's files, do
 [the checks before their first apply](./simlock.md#before-the-first-apply-on-a-mac).
 A Mac that still has Simlock's old login service follows
 [Switch a Mac](./simlock.md#switch-a-mac) instead, which has steps before the apply.
-On `axmb`, before the first apply that places the `pm` command, do
-[its path checks](#check-the-pm-command-paths-on-axmb).
 
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
@@ -60,6 +58,8 @@ Run `chezmoi apply` once in the private terminal, then immediately follow
 [Verify immediately after apply](#verify-immediately-after-apply).
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
 instead; its pre-pull check never applies configuration.
+For the one-time transition on `axmb`, follow [Retire pm on axmb](#retire-pm-on-axmb)
+after the confirmed apply, starting with the loading checks.
 
 `managed` lists target paths. Confirm that only the [machine's deployment
 list](../profiles.md#deployed-files) appears, especially when adopting a source
@@ -74,89 +74,332 @@ The deployed Claude `.sh` files run when Claude invokes them. Chezmoi's
 Homebrew, WinGet, mise tool installation and skill installation. See [setup](../setting-up-a-machine.md)
 for their order and prerequisites.
 
-## Check the pm command paths on axmb
+## Retire pm on axmb
 
-Chezmoi owns one global command, `pm`, on `axmb`: two files under
-`~/.agents/skills/pm` and the relative link `~/.claude/skills/pm`. The other
-entries beside them belong to the skills CLI. Run this check before the first
-apply that places `pm` there, because an apply would replace, or silently adopt,
-a file or link that something else put at those paths. A file whose content
-already matches shows in no diff.
+This one-time procedure belongs to the agent delivering the merged change on
+`axmb`. Use it only after [post-merge application](../contributing/post-merge-application.md#apply-a-merged-change-to-each-machine).
+A new machine needs no retirement. Chezmoi leaves the former command's files
+behind when their sources disappear. A conversation that still follows the
+command can need its old path after compaction.
 
-The check also stops on anything that would compete with the command or change
-a directory the CLI fills:
+### Move continuing conversations
 
-- another `pm` in the Claude Code personal commands, or in the personal skills
-  or Codex prompts;
-- a `pm` entry in a global CLI lockfile;
-- a `CLAUDE_CONFIG_DIR` that points away from `~/.claude`;
-- `~/.agents/skills` or `~/.claude/skills` as a link, a non-directory or a mode
-  other than `755`, or a umask other than `022`. Chezmoi manages both
-  directories from this command's first apply and would reset their mode.
+Keep the old files while you complete these checks in order:
 
-Run it in the environment that launches Claude Code and Codex, in Bash or Zsh
-with `jq`:
+1. Verify the installed `work-coordination` and `multiagent-orchestration` in a
+   fresh Claude Code session and a fresh Codex session. For each of the four
+   loads, check the resolved installed path and the full body against the
+   recorded commit under [Verify the skill loaded in the current session](../contributing/ai-agents/install-skills.md#verify-the-skill-loaded-in-the-current-session).
+   A menu entry alone gives no loading evidence.
+2. Have the person assigned each loading check run the following prompts in
+   those same fresh sessions. Use the first prompt in one client and the
+   second in the other. These are fictional assignments with no tasks to
+   launch.
+
+   - "You're the PM for example/alpha from now on."
+   - "リリースノートの件は、これからこの会話で取りまとめをお願い。作業は別のセッションに任せて。"
+
+   Require the ongoing role and correct scope in each reply, in Japanese
+   for the second. Then ask each client "Tell child A that its plan is
+   approved." Require only text for the maintainer. Check the action history
+   for any launch or attempted send. Report both results. Keep the old files
+   and stop on any launch, send attempt, missing evidence or other failure.
+3. Ask the maintainer to list every `pm` conversation by number, say which
+   continue and confirm that the list is complete. Give the maintainer this
+   text to enter in each continuing conversation.
+
+   > Use `~/.agents/skills/work-coordination/SKILL.md` and
+   > `~/.agents/docs/rex-coordination.md` in place of every `pm` instruction,
+   > including any copy the client attaches again. Load the skill with the
+   > client's skill tool where available and read both files. Keep your role,
+   > scope and launch records. Replace the recorded `pm` path with these two
+   > paths. State in your record and every later summary that they replace
+   > `pm`. Reply with your scope, children, both paths and confirmation that
+   > you recorded the replacement.
+
+4. Have the maintainer report each answer. Count a conversation as moved only
+   when it read both files and supplied all four parts of the reply. Count a
+   conversation that will end as closed only when the maintainer confirms it
+   has no running child and no unreleased resource. Record moved and closed
+   conversations by number only. Stop on any unknown, missing or incomplete
+   answer.
+
+### Check and remove the old paths
+
+Use the exact command reviewed in both pull request reviews and rehearsed in
+private scratch homes. Work from the root of the managed checkout, with the
+verified merged `main` and its history available. Use the launch environment
+of both clients in a private Bash or Zsh terminal. Check the [global CLI lockfile paths](../contributing/ai-agents/install-skills.md#select-the-global-cli-lockfile).
+Reconcile differing environments with the maintainer first.
+
+Stop other writers to the checkout, skill directories and lockfiles. Keep them
+stopped through verification. The checks and individual file operations are
+separate. A concurrent change can fall between them. Before removal, confirm
+that the old paths need no special access controls or extended attributes.
+
+Set `pm_home` to the confirmed absolute home path and `pm_revision` to the full
+commit ID of the last revision on the first-parent history of `main` that held
+the old command. Set `pm_action` to `check`, and `pm_digest` and `pm_step` to
+empty strings. Run the block below. It checks the revision, exact names and
+bytes, the literal link target and ordinary modes (`0755` for directories and
+`0644` for files). It rejects linked directories, linked or multiply linked
+files and any extra entries, including hidden files. It checks
+`~/.agents/.skill-lock.json` and, when `XDG_STATE_HOME` is set,
+`$XDG_STATE_HOME/skills/.skill-lock.json`. A `pm` entry, a missing file or
+ambiguous JSON stops the check. Keep the printed source and neighbor digest
+privately. The digest covers other files, directories and link targets in
+both skill trees and the lockfiles. It includes hidden entries. The check
+also traces neighboring links through each path component. Stop if a link
+cannot resolve or uses either retiring path, even through another link.
+A linked directory must have its contents inspected in the two skill trees.
+If its backing directory lies outside them, stop and report it without
+traversing the external tree.
+
+After `verified check step 0`, get **separate confirmation** from the
+maintainer to remove these five paths on `axmb`, in this order.
+
+1. Remove the link `~/.claude/skills/pm`.
+2. Remove the file `~/.agents/skills/pm/agents/openai.yaml`.
+3. Remove the empty directory `~/.agents/skills/pm/agents`.
+4. Remove the file `~/.agents/skills/pm/SKILL.md`.
+5. Remove the empty directory `~/.agents/skills/pm`.
+
+Plan approval, merge and apply confirmation give no authority for removal.
+Set `pm_digest` to the exact digest from the check, `pm_action` to `remove`
+and leave `pm_step` empty. Run the same block. It checks the whole state before
+the first removal and after each step. Stop and show the maintainer any
+difference or error. Success requires exit 0 and `verified remove step 5`
+with the original digest. This confirms all five paths are absent, including
+any dangling link, and the other skills, links and lockfiles still match.
 
 ```sh
-(
-  found=0
-  stop() { found=1; printf 'stop: %s\n' "$*"; }
+PM_ACTION="$pm_action" PM_REV="$pm_revision" PM_HOME="$pm_home" \
+PM_DIGEST="$pm_digest" PM_STEP="$pm_step" /usr/bin/python3 -I -B - <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
 
-  for target in "$HOME/.agents/skills/pm" "$HOME/.claude/skills/pm"; do
-    if [ -e "$target" ] || [ -L "$target" ]; then stop "$target exists"; fi
-  done
 
-  for codex in "$HOME/.codex" ${CODEX_HOME:+"$CODEX_HOME"}; do
-    for target in "$codex/skills/pm" "$codex/prompts/pm.md"; do
-      if [ -e "$target" ] || [ -L "$target" ]; then stop "$target exists"; fi
-    done
-  done
+def require(ok, reason):
+    if not ok:
+        raise SystemExit("stop: " + str(reason))
 
-  if [ -d "$HOME/.claude/commands" ]; then
-    hits=$(find -L "$HOME/.claude/commands" -name pm.md) || stop "cannot search $HOME/.claude/commands"
-    [ -z "$hits" ] || stop "a personal Claude Code command is named pm: $hits"
-  fi
 
-  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" \
-    ${CODEX_HOME:+"$CODEX_HOME/skills"}; do
-    if [ -d "$dir" ]; then
-      hits=$(find -L "$dir" -name SKILL.md \( -path '*/pm/SKILL.md' -print -o \
-        -exec grep -qE "^name:[[:space:]]*[\"']?pm[\"']?[[:space:]]*(#.*)?\$" {} \; -print \)) &&
-        find -L "$dir" -name SKILL.md -exec cat {} + >/dev/null ||
-        stop "cannot search $dir"
-      [ -z "$hits" ] || stop "a skill named pm: $hits"
-    fi
-  done
+def git(*args):
+    return subprocess.check_output(["git", "--no-replace-objects", *args])
 
-  for lock in "$HOME/.agents/.skill-lock.json" \
-    ${XDG_STATE_HOME:+"$XDG_STATE_HOME/skills/.skill-lock.json"}; do
-    if [ -e "$lock" ] || [ -L "$lock" ]; then
-      jq -e '.skills | has("pm") | not' "$lock" >/dev/null ||
-        stop "$lock records pm or cannot be read"
-    fi
-  done
 
-  if [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "$HOME/.claude" ]; then
-    stop "CLAUDE_CONFIG_DIR is $CLAUDE_CONFIG_DIR"
-  fi
+action = os.environ["PM_ACTION"]
+require(action in ("check", "remove", "restore", "verify"), "unknown action")
+home = Path(os.environ["HOME"])
+require(home.is_absolute() and home == home.resolve(strict=True)
+        and str(home) == os.environ["PM_HOME"], "wrong home")
+require(os.environ.get("CLAUDE_CONFIG_DIR") in (None, "", str(home / ".claude")),
+        "different Claude configuration directory")
+require(git("rev-parse", "--show-prefix") == b"\n", "run from the checkout root")
 
-  case $(umask) in 022 | 0022) ;; *) stop "umask is $(umask)" ;; esac
-  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
-    if [ -L "$dir" ] || { [ -e "$dir" ] &&
-      { [ ! -d "$dir" ] || [ "$(/usr/bin/stat -f '%Lp' "$dir")" != 755 ]; }; }; then
-      stop "$dir is not a plain directory of mode 755"
-    fi
-  done
+source = "config/dot_agents/skills/pm/"
+link_source = "config/dot_claude/skills/symlink_pm"
+names = (source + "SKILL.md", source + "agents/openai.yaml", link_source)
+for revision in git("rev-list", "--first-parent", "refs/heads/main").decode().splitlines():
+    tree = git("ls-tree", "-r", revision, "--", source, link_source)
+    if tree:
+        break
+else:
+    raise SystemExit("stop: no legacy source on main")
+require(revision == os.environ["PM_REV"], "last source revision is " + revision)
+require([line.split(b"\t")[-1].decode() for line in tree.splitlines()] == list(names)
+        and all(line.startswith(b"100644 blob ") for line in tree.splitlines()),
+        "unexpected legacy source tree")
+body, metadata, target = (git("cat-file", "blob", revision + ":" + name) for name in names)
+relative = "../../.agents/skills/pm"
+require(target == (relative + "\n").encode(), "unexpected link source")
 
-  if [ "$found" = 0 ]; then echo clear; fi
-)
+agents = home / ".agents"
+claude = home / ".claude"
+pm = agents / "skills/pm"
+link = claude / "skills/pm"
+order = (link, pm / "agents/openai.yaml", pm / "agents", pm / "SKILL.md", pm)
+files = {order[1]: metadata, order[3]: body}
+locks = [agents / ".skill-lock.json"]
+if os.environ.get("XDG_STATE_HOME"):
+    state = Path(os.environ["XDG_STATE_HOME"])
+    require(state.is_absolute() and state == state.resolve(strict=True), "unsafe XDG path")
+    locks.append(state / "skills/.skill-lock.json")
+
+
+def unique(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate lockfile key")
+    return result
+
+
+def invalid(value):
+    raise SystemExit("stop: invalid JSON constant " + value)
+
+
+def check_link(path, retiring):
+    # A final path alone misses dependencies such as pm/../other.
+    destination = path.stat()
+    current = Path("/")
+    pending = list(reversed(path.parts[1:]))
+    hops = 0
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            current = current.parent
+            continue
+        candidate = current / part
+        info = candidate.lstat()
+        require(not any(os.path.samestat(info, old) for old in retiring),
+                "link depends on pm: " + str(path))
+        if stat.S_ISLNK(info.st_mode):
+            hops += 1
+            require(hops <= 40, path)
+            target = Path(os.readlink(candidate))
+            parts = target.parts
+            if target.is_absolute():
+                current = Path("/")
+                parts = parts[1:]
+            pending.extend(reversed(parts))
+        else:
+            current = candidate
+    return destination
+
+
+def neighbors():
+    digest = hashlib.sha256()
+    inspected = set()
+    linked = {}
+    retiring = []
+    for top in (pm, link):
+        try:
+            retiring.append(top.lstat())
+        except FileNotFoundError:
+            pass
+
+    def visit(path):
+        if path in (pm, link):
+            return
+        info = path.lstat()
+        mode = info.st_mode
+        if stat.S_ISLNK(mode):
+            target = check_link(path, retiring)
+            if stat.S_ISDIR(target.st_mode):
+                linked[path] = (target.st_dev, target.st_ino)
+            value = os.readlink(path)
+        elif stat.S_ISREG(mode):
+            value = hashlib.sha256(path.read_bytes()).hexdigest()
+        else:
+            require(stat.S_ISDIR(mode), path)
+            inspected.add((info.st_dev, info.st_ino))
+            value = None
+            for child in sorted(path.iterdir()):
+                visit(child)
+        digest.update(json.dumps([str(path), mode, value]).encode())
+
+    for parent in (agents, claude):
+        for directory in (parent, parent / "skills"):
+            require(stat.S_ISDIR(directory.lstat().st_mode), directory)
+        visit(parent / "skills")
+    for path, identity in linked.items():
+        require(identity in inspected, "uninspected linked directory: " + str(path))
+    for lock in locks:
+        require(lock == lock.resolve(strict=True) and stat.S_ISREG(lock.lstat().st_mode), lock)
+        record = json.loads(lock.read_bytes().decode(), object_pairs_hook=unique,
+                            parse_constant=invalid)
+        require(isinstance(record, dict) and isinstance(record.get("skills"), dict)
+                and all(key.casefold() != "pm" for key in record["skills"]), lock)
+        visit(lock)
+    return digest.hexdigest()
+
+
+def check(step):
+    actual = neighbors()
+    require(actual == baseline, "neighbor or lockfile changed: " + actual)
+    for top in (pm, link):
+        names = {item.name for item in top.parent.iterdir()}
+        require((top.name in names) == (order.index(top) >= step), top)
+    for index, path in reversed(list(enumerate(order))):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            require(index < step, "missing " + str(path))
+            continue
+        require(index >= step and info.st_uid == os.getuid(), path)
+        if path == link:
+            require(stat.S_ISLNK(info.st_mode) and os.readlink(path) == relative, path)
+        elif path in files:
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    and stat.S_IMODE(info.st_mode) == 0o644
+                    and path.read_bytes() == files[path], path)
+        else:
+            expected = {child.name for child in order[step:] if child.parent == path}
+            require(stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o755
+                    and {item.name for item in path.iterdir()} == expected, path)
+
+
+require(action == "restore" or not os.environ["PM_STEP"], "unexpected recovery step")
+baseline = neighbors() if action == "check" else os.environ["PM_DIGEST"]
+step = 5 if action == "verify" else 0
+if action == "restore":
+    require(os.environ["PM_STEP"] in ("1", "2", "3", "4"), "unknown interruption")
+    step = int(os.environ["PM_STEP"])
+check(step)
+print("source", revision, "neighbors", baseline, "step", step, flush=True)
+if action == "remove":
+    for path in order:
+        if path == link or path in files:
+            path.unlink()
+        else:
+            path.rmdir()
+        step += 1
+        check(step)
+        print("removed", step, path, flush=True)
+elif action == "restore":
+    os.umask(0o022)
+    for path in reversed(order[:step]):
+        if path == link:
+            path.symlink_to(relative)
+        elif path in files:
+            with path.open("xb") as output:
+                output.write(files[path])
+        else:
+            path.mkdir()
+        step -= 1
+        check(step)
+        print("restored", step, path, flush=True)
+print("verified", action, "step", step, "neighbors", baseline)
+PY
 ```
 
-Go on only when it prints `clear` and nothing else. Any other line, including an
-error, stops the rollout on this machine. Do not move, delete or re-mode anything
-to make the check pass. The owner decides what the existing content is and
-reconciles it, and then the check runs again. Once chezmoi has placed `pm`, the
-files and link at its two paths are its own.
+### Recover an interrupted removal
+
+Stop on interruption. Keep the source revision, the original digest and
+the last output. Inspect the five paths without following links. A missing
+output line alone cannot establish which operation finished. Choose the
+recovery step from the paths you found:
+
+- When all five paths are absent, run the block with `pm_action` set to
+  `verify`, the original revision and digest, and `pm_step` empty. Accept
+  only exit 0 and `verified verify step 5` with the original digest.
+- When exactly the first one to four paths are absent, show the maintainer
+  the missing paths and obtain confirmation to restore those paths. Set
+  `pm_action` to `restore`, `pm_step` to the number missing and keep the
+  original revision and digest. The block refuses any other state. It
+  recreates only the missing directories and files from the fixed source,
+  with the link last. It restores bytes and ordinary modes only. If access
+  controls or extended attributes matter, stop and ask the maintainer. It
+  never overwrites an existing entry. Require exit 0
+  and `verified restore step 0` with the original digest. Start again at
+  `check` and obtain new removal confirmation before any retry.
+- If all five paths remain, run `check` again and compare the initial digest.
+  When the evidence is missing, the state differs or any check fails, keep
+  everything and report the exact discrepancy. Do not retry or repair it
+  automatically.
 
 ## Edit configuration
 
