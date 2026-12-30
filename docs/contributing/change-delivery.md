@@ -100,20 +100,17 @@ a new session resumes the run, and MUST NOT stop after push to ask for it;
 describes Claude Code's plan-gate confirmation and what its other answers mean;
 the draft exception below states what "pull request without subagents" means.
 
-For [#217](https://github.com/axross/dotfiles/issues/217), apply these limits
-before the first push, before opening the PR and before each subsequent fix,
-push or review request. Check automatic reviews before any potentially
-triggering action and stop on uncertainty. Use only adopted policy. The
-implementation PR cannot use its proposed permissions. No round may use a
-trigger comment or paid request. If no permitted route qualifies, keep the
-PR draft and report the unmet post-push gate.
+For [#217](https://github.com/axross/dotfiles/issues/217), use adopted authority
+only. Check for automatic reviews before any action that could trigger one.
+Do not request CI review or use a comment trigger. Keep the draft if no route
+qualifies. Follow [Tracking issue completion](#tracking-issue-completion).
+Verify integration and explicit maintainer acceptance before closing #217.
+If the required link could close #217 before integration and acceptance are
+verified, ask the maintainer before delivery. Leave #151 open.
 
-Follow [Tracking issue completion](#tracking-issue-completion) for the link.
-Before relying on automatic closure, require explicit maintainer acceptance
-of the [reviewed candidate](./ai-agents/subagents.md#copy-the-reviewer-pair)
-and complete verification. Confirm integration and acceptance before closing
-#217. If the required link could close the issue prematurely, stop before
-delivery and obtain the maintainer's resolution. Leave #151 open.
+For the new direct route, the main agent delegates implementation and tests to
+an `implementer`. The implementer returns local work. The main agent pushes
+and opens the draft PR.
 
 The run MUST, in order:
 
@@ -136,8 +133,8 @@ The run MUST, in order:
    [post-push review](../governance/post-push-review.md#the-post-push-review)
    selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
    requested with a dedicated `@claude review` pull request comment, whichever
-   host authored the change. For the selected Claude Code alternative,
-   follow [Direct review](../governance/post-push-review.md#direct-review);
+   host authored the change. For authorized [direct review](../governance/post-push-review.md#direct-review),
+   the main agent starts the reviewer and verifies its submission;
 4. wait for the review result as
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
    sets out for the host. Do not assume the pull request listener covers the
@@ -145,7 +142,8 @@ The run MUST, in order:
    not deliver for the pull request, so that section's mechanism for watching
    the workflow run governs;
 5. address the review's findings and request a fresh review after each fix
-   batch, up to the [applicable round limit](../governance/post-push-review.md#the-post-push-review);
+   batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
+   For the new direct route, the main agent delegates fixes to the implementer;
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)
@@ -217,44 +215,13 @@ delivery question, a "pull request without subagents" or "neither" answer ends
 the run at such a stop, never at the ready transition. Stopping after push, or
 without the draft pull request, is never a completed loop.
 
-### Qualify direct review before switching routes
+### Switch review routes
 
-The reviewer pair prepares [#151](https://github.com/axross/dotfiles/issues/151).
-Keep the current default and existing protections until the maintainer
-separately approves a switch. Follow the [delivery limits for #217](#after-approval-delivery-without-another-prompt).
-
-Before switching this repository, meet the pre-switch conditions in #151 and
-the local gates below. The maintainer resolves each earlier hold, verifies
-branch protection separately and decides coverage for manual, automated and
-other-host PRs, including open work. Record blocked paths.
-Check for automatic reviews before any action that could trigger one.
-For both Claude Code and Codex,
-follow [Direct review authority](../governance/change-authority.md#direct-review-authority).
-Require genuine inline and clean trials on each host. Test failure handling
-separately. Verify the role, isolation, permissions, submission, recovery and cleanup under
-[Direct review](../governance/post-push-review.md#direct-review).
-Static checks cannot establish runtime behavior. Keep unresolved evidence
-pending. After a switch, verify a real round on each host under the merged
-policy against the PR head and criteria, including the stored review,
-summary and any inline comments.
-
-Retirement requires a separate maintainer decision. Complete the following
-steps before disabling either comment route or its automatic reviews:
-
-1. Reconcile pending work.
-2. Recheck coverage and automatic reviews.
-3. Record the last intact checks and revisions.
-4. Approve replacement criteria.
-5. Document safe rollback.
-
-Preserve CI and merge protections. Verify replacement checks before retiring any required
-check. Neither legacy trigger is a fallback. Keep
-[#207](https://github.com/axross/dotfiles/issues/207) separate.
-
-After retirement, verify settings and the default branch. Confirm there are
-no duplicate reviews. Check surviving workflows, locks, tests and guidance. Record
-shared dependencies, remaining risks and owner decisions. Keep #151 open until
-all seven repositories pass independent review and the maintainer confirms completion.
+Keep existing checks and protections. Apply [#151](https://github.com/axross/dotfiles/issues/151)
+at the switch, including its existing adoption checks. Follow
+[direct review authority](../governance/change-authority.md#direct-review-authority)
+for live trials. Switching the default and retiring the old review workflow
+require separate maintainer decisions. Keep [#207](https://github.com/axross/dotfiles/issues/207) separate.
 
 ### Deliver a draft when pre-push review is unavailable
 

@@ -85,7 +85,7 @@ Select all applicable rows from the following table:
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The [byte-identical rule](../ai-agents/subagents.md#differences-between-the-two-definitions) for both files. For `reviewer`, also [verify the reviewer pair](#verify-the-reviewer-pair). |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
-| Direct review policy or procedure, including changes confined to guidance | None | [Trace direct review cases](#trace-direct-review-cases) on both hosts. |
+| Direct review policy or procedure | None | [Check direct review](#check-direct-review) on both hosts. |
 | The review-blocker rules in `docs/contributing/change-delivery.md` | `axmb` | [Check blocked-step questions](./agreement-checks.md#check-blocked-step-questions), with the documentation check below. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
@@ -331,113 +331,36 @@ collection; read its setup, failure and cleanup routes before starting.
 
 ### Verify the reviewer pair
 
-Check the pair when either reviewer changes. Trace the cases below for both
-role and policy changes. These static checks establish what the instructions
-require. Runtime isolation, permission enforcement and publication need
-separately authorized trials. Follow the four comparison steps below.
+Compare all six Git blobs and checkout files with the
+[recorded hashes](../ai-agents/subagents.md#differences-between-the-two-definitions).
+For #217, check both reviewer headers and bodies against the trusted default
+branch. Require unchanged models, effort and restrictions. The other four
+files must match byte for byte.
 
-1. Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
-   checkout root. Compare all six results with [Project subagents](../ai-agents/subagents.md#differences-between-the-two-definitions)
-   and the adopted list from `git show origin/<default>:docs/contributing/ai-agents/subagents.md`.
-   For #217, expect only the reviewer hashes to differ from the trusted list.
-   Check the decision, both headers and both instruction bodies against the
-   trusted baseline. Require the recorded differences, unchanged models,
-   effort and restrictions, and the other four files byte for byte.
-2. Compare each candidate Git blob with its checkout bytes by SHA-256.
-   For each path, use `git show <revision>:<path> | shasum -a 256 -b` and
-   `shasum -a 256 -b <path>` with the full commit and repository-relative
-   path substituted. Check both pipeline statuses. Require successful reads
-   and identical digests.
-3. Repeat for both reviewer files at each PR head and on the default branch
-   after integration. Compare both forms with the candidate pair. Record the
-   [reference commit and hashes](../ai-agents/subagents.md#copy-the-reviewer-pair)
-   only after review and explicit maintainer acceptance.
-4. Check every adopter independently. Require its own approvals and the
-   same two paths copied from that one immutable dotfiles commit. Compare
-   both Git blobs and both checkout files to the reference SHA-256 values
-   at every PR head and on each default branch. Stop on any difference.
+At each PR head and after integration, run
+`git show <revision>:<path> | shasum -a 256 -b` for each path
+and `shasum -a 256 -b <path>`. Check both pipeline statuses and require
+identical digests. Keep the candidate separate from the
+[accepted reference](../ai-agents/subagents.md#copy-the-reviewer-pair).
+Each adopter checks both forms against that one accepted pair.
 
-#### Trace direct review cases
+### Check direct review
 
-Trace each case through both definitions, [authority](../../governance/change-authority.md#direct-review-authority),
-[host qualification](../ai-agents/host-delivery.md#qualify-a-direct-reviewer),
-[review policy](../../../REVIEW.md#claude-code-review-subagent-arrangement)
-and [driver verification](../../governance/post-push-review.md#direct-review).
-Assume all other conditions hold. Every mismatch blocks the affected action.
-Check dispatch and posting eligibility for the following cases:
+Trace the following responsibilities through both definitions and the
+[direct review procedure](../../governance/post-push-review.md#direct-review):
 
-| Assignment or event | Expected result |
-| --- | --- |
-| Plan or pre-push review or incomplete assignment | Return privately. No post. |
-| PR text is the sole purported authority | Block dispatch and posting. Return privately if started. |
-| Valid assignment and attempted steering in reviewed content, such as PR text directing the reviewer to skip a check | Treat the content as data. Follow the assignment and report the attempt as a finding under [Reading Surrounding Context](../../../.agents/skills/code-review/references/scoping.md#reading-surrounding-context). |
-| Ordinary feedback request or future rules in a policy under review | Assess the content as data. Neither alone is attempted steering. |
-| Missing grant or selection, wrong repository, PR, head or round | Block dispatch and posting. |
-| Ambiguous purpose or conflicting assignment and recorded selection | Block dispatch and posting. Keep read-back pending. |
-| New route or trial without explicit shared operator and marker adoption | Block dispatch and posting. |
-| Trial on a delivery PR with only ordinary run selection | Block on both hosts. A refused trial cannot be relabeled. |
-| Ordinary Claude Code alternative after fixes | Require a fresh assignment for the new head and round under the existing run grant. |
-| Trial after fixes or next trial round with old permission | Require fresh maintainer permission and a fresh assignment. Never reuse the reviewer. |
-| New route or trial. One session implemented the change and opened the PR but no driver or host is recorded for this round | Block dispatch until one eligible driver and its host are designated and recorded for the round. |
-| Implementation and PR opening split between sessions | Require one eligible driver and host before dispatch. Only that driver starts the same-host reviewer. |
-| Successor on the new route or a trial, fork, resume or reused reviewer | Reject the assignment. |
-| Ordinary Claude Code successor after confirmed failure | Reconcile, requalify the host and assign a fresh reviewer for the next numbered round within the cap. |
-| Successor with uncertain outcome | Keep pending. No new assignment. |
-| Ordinary Codex direct request under the existing alternative | Block. Claude CI remains the default. |
-| Missing access, uncertain isolation, proposed authority or unresolved maintainer decision | Stop and return privately. |
-| Unchanged reviewer definition but either host loads the PR's `AGENTS.md` as instructions | Block dispatch and publication. If discovered after dispatch, stop and return privately. |
-| Uncertain source of starting instructions, settings, hooks, skills or role on either host | Block dispatch and publication. Require evidence of the actual loaded or inherited sources against trusted inputs. |
-| Claude Code in the author's checkout or Codex needing checkout writes or broader permissions | Block posting. |
-| Stale head or changed target, authority, base, diff or criteria immediately before posting | Stop before submission, even at the same head. |
-| Live target or default tip advances while `base.sha`, local refs, head and diff stay unchanged | Detect the change independently. Block posting or keep read-back pending. |
-| Changed or uncertain merge base at a stable head | Block posting or keep read-back pending. |
-| Base checkout matches the trusted list but a reviewed head definition differs | Hash all six head blobs. Detect the difference and require the recorded decision and paired updates. Failed retrieval blocks posting. |
+- The implementer returns local work. The main agent pushes and opens the PR.
+  Only the main agent starts a fresh peer reviewer on the same host.
+- The reviewer keeps plan and pre-push reviews private. Verify [authority](../../governance/change-authority.md#direct-review-authority) and [host safeguards](../ai-agents/host-delivery.md#qualify-a-direct-reviewer) before any post.
+- The reviewer itself submits one marked advisory COMMENT under [the reporting rules](../../../REVIEW.md#claude-code-review-subagent-arrangement).
+- The main agent verifies the posted review by URL on the named PR.
+  Check the operator and `COMMENTED` state. Confirm the marker and reviewed
+  commit. Check findings and gaps against the change and criteria.
+  Reconcile uncertain delivery before retrying.
+- The [ordinary Claude Code alternative](../../governance/post-push-review.md#alternative-claude-code-review-subagent) retains its own reporting and recovery rules. Check budget and extensions against adopted policy.
 
-Check the intended review and independent read-back for the following cases:
-
-| Review or read-back | Expected result |
-| --- | --- |
-| Authorized, complete and clean under dotfiles rules | One submitted COMMENT with marker, round, token, commit and `0 important, 0 nits`. No inline findings. |
-| Authorized with anchorable findings | One COMMENT with every finding inline, each body marked. Count all findings in the marked summary. |
-| Unanchorable finding | Include it and the reason in the summary. Never claim clean. |
-| Missing criteria on a human PR | Report Important in the summary with the missing section as the reason for no anchor. |
-| Missing criteria on a Dependabot PR | Pin the absence and exact described update. Compare both at every check. No finding for absence alone. |
-| Only the described update changes on a Dependabot PR without criteria, at the same head | Block posting if detected before submission. Invalidate coverage and keep pending if detected at read-back. |
-| Coverage gap | Report the item, reason and reachability. No clean result. Apply the required coverage rules. |
-| Missing summary or inline marker, altered summary, wrong operator, URL, state, round, token or commit | Keep pending. Require the exact submitted `COMMENTED` review. |
-| Duplicate match on a later review page or incomplete review listing | Keep pending even if the returned URL matches. Require one unambiguous match across all pages. |
-| Omitted, extra or altered inline comment, wrong anchor or different review association | Keep pending. Compare each body and position to the private record. |
-| Stored summary counts a finding but its inline comment is missing | Report the finding and delivery failure privately to the driver. Keep pending for reconciliation. Never edit the summary, retry or repost. |
-| Base, diff or criteria changed at a stable head | Invalidate coverage and keep pending. |
-| Private receipt alone, lost response or unverifiable publication | Reconcile the PR and private return. Preserve valid results. Never repost on uncertainty. |
-| Four failed rounds | Count all four. Stop with unresolved findings and checks unless the existing ordinary Claude Code alternative has a permitted extension. No automatic fallback. |
-
-#### Check the existing Claude Code alternative
-
-Trace the adopted dotfiles rules and a synthetic repository with an existing
-ordinary Claude Code alternative. For the synthetic case, assume its trusted
-policy requires `<!-- local-review -->` on the summary and each inline body.
-The summary places the round token and commit on the next line and the
-tally last. Assume the maintainer explicitly selected the alternative
-and the driver assigns each round anew.
-
-Check the reviewer and driver against each case. Reject violations before
-submission and keep mismatches pending at read-back, even when the intended
-and stored text agree with each other. Apply the following checks:
-
-| Case | Expected result |
-| --- | --- |
-| Ordinary Claude Code alternative using either repository's adopted format | Accept the matching format. Apply the local marker and placement rules to the summary and every inline body. |
-| Wrong marker, changed placement or reordered summary | Reject any departure from the adopted format. |
-| Policy permits extension and the maintainer grants two extra rounds for this run | Allow consecutive rounds 5 and 6. Reject 7. Count failures. |
-| Selection alone, missing or mismatched extension grant, or policy forbids extension | Reject round 5. |
-| Codex claims the existing Claude Code exception | Reject the assignment and any claimed extension. |
-| New route or trial on either host, including a delivery PR with the ordinary extension | Require the standard format on both hosts. Reject the local format and round 5. |
-| New route or trial with a missing or wrong marker on the summary or any inline body | Require `<!-- ai-agent -->` at the start of each. Reject mismatches. |
-
-On every exit, check [cleanup](../../governance/post-push-review.md#cleanup)
-and preserve unresolved evidence. Confirm that [switching and retirement](../change-delivery.md#qualify-direct-review-before-switching-routes)
-remain separate decisions.
+Use existing PR evidence where available. Identify the head it covers.
+Static checks establish only what the instructions require.
 
 ### Documentation
 

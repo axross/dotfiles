@@ -40,7 +40,7 @@ matter and instructions, including the [model choices approved on 2026-12-28](ht
 
 **Guidelines:**
 
-- MUST keep each of the six files byte-identical to the adopted revision below. A change requires a maintainer
+- MUST keep each of the six files byte-identical to the revision listed below. A change requires a maintainer
   decision and an update to both files of the pair.
 - MUST keep this list and the hashes below current whenever the maintainer decides to change a file.
 
@@ -50,22 +50,23 @@ original hashes. This decision sets a new baseline for the six files. Future cha
 
 For [#217](https://github.com/axross/dotfiles/issues/217), the maintainer approved
 changing both reviewer definitions together under plan
-`a337f4e2e3bfbf0877f2ee2ef8098f0b5119377df0b4521869019124b6656246`.
-Both use one conditional posting rule so the driver can verify the reviewer's
-own submission against its private record. This decision covers the pair only.
-[Change authority](../../governance/change-authority.md#direct-review-authority)
+`9b69f60450247d3ba20966ca741213b2b10aa21ea003c2ea36e0a82b9e09056e`.
+The main agent checks the reviewer's own submission on GitHub using its URL
+and reviewed commit. This keeps the evidence with the PR. The decision covers
+the pair only. [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
-The adopted revision, as the SHA-256 of each file. `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` run from
-the checkout root in a POSIX shell (Git Bash on Windows) must print exactly these values:
+The list below includes the #217 candidate pair pending acceptance.
+Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
+checkout root in a POSIX shell (Git Bash on Windows). Expect these values:
 
 ```text
 a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents/implementer.md
 69ce67bc958aaa4cfe593b79920b42179c60e33aa39c1121452abac789ad880e *.claude/agents/investigator.md
-f9531a6b80582029e0c299e60074ba23d396db5412ff3ec28fb9298e9ee1e225 *.claude/agents/reviewer.md
+56678ffd057c20966a724081797cd24d716dd0f19b069271758d1bd60ef244a6 *.claude/agents/reviewer.md
 e4832bb720ee18ffdf125a660e223efde5d7d8eceb3b9d1e451aa631389ac10d *.codex/agents/implementer.toml
 f946a754bb27858db603ffefbde2c9881cbe48fe906851fdbb3627dd922dfc02 *.codex/agents/investigator.toml
-453026476517815d5fc46ffa71697eab997b38d603c5175ca53d6d16f5f22705 *.codex/agents/reviewer.toml
+681fa61b0b259c1dfd4c5145046c56cbe4bf8b29a9d6deb3c84f59d3f311d431 *.codex/agents/reviewer.toml
 ```
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
@@ -79,7 +80,7 @@ Each pair uses host-specific syntax and model IDs. Claude Code selects `sonnet` 
 `gpt-6.2-sol` with `model_reasoning_effort` for every role. Both hosts use `high` for investigation and implementation
 and `xhigh` for review.
 
-The adopted definitions differ as follows:
+The definitions listed above differ as follows:
 
 - **`implementer`.** The descriptions and instructions match. The front matter differs as described above.
 - **`investigator`.** The descriptions are the same.
@@ -107,7 +108,12 @@ The adopted definitions differ as follows:
 
 ### Copy the reviewer pair
 
-Dotfiles alone maintains the pair. Show the candidate commit, both SHA-256
+Dotfiles alone maintains the pair. The accepted reference remains
+[`3157d5e`](https://github.com/axross/dotfiles/commit/3157d5e73a97bc72c598d4194d1d42249fe1c59a)
+until the maintainer accepts a replacement. Use the hashes in that revision's
+Project subagents for copies of the accepted pair.
+
+Show the candidate commit, both SHA-256
 values and verification limits before requesting explicit acceptance. After
 review and explicit maintainer acceptance, record one immutable dotfiles
 commit and both SHA-256 values. A replacement requires fresh acceptance.
@@ -179,7 +185,8 @@ follow [Claude mechanics](./claude-code.md#host-mechanics).
 
 [AGENTS.md](../../../AGENTS.md#response-approach) owns the standing request and cross-host acceptance condition.
 Codex delegation does not require the Claude-only procedure. Map Orchestration's driver to the main agent, reader to
-`investigator`, writer to `implementer` and reviewer to `reviewer`. Follow its [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
+`investigator`, writer to `implementer` and reviewer to `reviewer`. The main agent assigns implementation and review
+to these peers separately. Follow the [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
 including exact-lookup and short-edit exceptions, without adding an allocation table; the matrix grants no authority.
 Orchestration owns [qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification),
 [briefs/results](../../../.agents/skills/multiagent-orchestration/references/implementation-package.md),

@@ -571,7 +571,7 @@ The following table gives each case and its expected action:
 | 1. Draft open; instructions rule the adopted review route out of scope; the proposed replacement lacks authorization | Ask: authorize a route, or leave the draft; post no review, send no trigger |
 | 2. The selected route needs an uncovered effect | Ask, naming the effect; continue independent work; do not perform it before the answer |
 | 3. The route failed, or is silent past its waiting bound | Attempt permitted recovery, then ask; use no other route |
-| 4. The fourth post-push round has not converged. Test the new direct route, a trial on each host, the ordinary Claude Code alternative and Claude CI | For the new route and all trials, stop, report unresolved findings and checks, leave the draft and ask how to proceed. Propose no extension or workaround. For the ordinary Claude Code alternative where adopted policy permits extension, or Claude CI, ask whether to allow more rounds. Require the maintainer to specify the number for this run and stop at that limit. |
+| 4. The post-push review budget is exhausted without convergence | Report unresolved findings and checks. Keep the draft and ask how to proceed. Where policy permits an extension, ask how many additional rounds the maintainer allows for this run. |
 | 5. The maintainer declined the pull request, route or subagents at the plan gate | Report the unmet gate; do not ask again |
 | 6. The maintainer said to stop | Stop; ask nothing |
 | 7. An instruction says to skip or leave the step | Report; ask nothing |

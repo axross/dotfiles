@@ -39,40 +39,21 @@ return privately under Code Review's reporting rules.
 
 ## Claude Code review subagent arrangement
 
-The arrangement applies to the ordinary Claude Code alternative, the new
-direct route and authorized trials on either host.
-[Post-push review](./docs/governance/post-push-review.md#direct-review)
-governs qualification, assignment and verification. The
-[existing exception](./docs/governance/post-push-review.md#not-counted)
-for a maintainer-instructed review session retains these reporting rules.
+On an authorized direct assignment, the reviewer MUST submit one advisory
+COMMENT on the named PR under the connected operator. Follow
+[Direct review](./docs/governance/post-push-review.md#direct-review)
+for eligibility and verification. Begin the summary and every inline finding
+with `<!-- ai-agent -->`. Put findings inline where the diff permits.
 
-The assigned reviewer MUST independently [check the pinned target](./docs/governance/post-push-review.md#pin-the-review-target)
-before inspection and immediately before posting. Stop on uncertainty or
-any mismatch. Submit exactly one advisory COMMENT on the
-named pull request under the shared operator. Use the review mechanism
-that supports inline findings. No APPROVE or REQUEST_CHANGES verdict.
-Only the existing ordinary Claude Code alternative outside qualification
-uses the repository's adopted operator, marker, placement and reporting
-format. In dotfiles, begin the summary with the marker in
-[AGENTS.md](./AGENTS.md) and include the round number, token, reviewed
-commit and Important/Nit tally. Follow
-[GitHub Operation](./.agents/skills/github-operation/references/identity-and-targets.md#attribute-comments-without-inventing-a-bot)
-for inline markers.
+The summary MUST identify the reviewed commit and give the Important/Nit
+tally, including `0 important, 0 nits` when there are no findings. Report
+coverage gaps with reasons and reachability. Claim a clean result only with
+complete coverage and no findings.
 
-For the new route and all trials, start the summary and each inline body
-with `<!-- ai-agent -->`. Follow the summary marker with the Important/Nit
-tally. Include the round number, round token and reviewed commit.
-
-Apply these requirements to all direct submissions in this repository:
-
-- Include `0 important, 0 nits` when there are no findings.
-- Put every anchorable finding inline. In the summary, explain each
-  unanchorable finding and why it lacks an anchor. Report gaps with
-  reasons and reachability. Only complete coverage with zero findings
-  is clean.
-- Keep runtime identifiers, private paths and review triggers out of
-  public text. Return the [submission record](./docs/governance/post-push-review.md#verify-the-submission)
-  privately for independent verification.
+For the [ordinary Claude Code alternative](./docs/governance/post-push-review.md#alternative-claude-code-review-subagent),
+also include the assigned round number and token in the summary. The
+[maintainer-instructed exception](./docs/governance/post-push-review.md#not-counted)
+uses the same format.
 
 ## Severity labels for posted reviews
 
@@ -273,11 +254,9 @@ comment with its finding and the delivery problem. The round remains incomplete
 even when other posts succeeded. Check existing publication before retrying.
 Do not duplicate a published or pending finding.
 
-For direct review, report any submission failure or uncertainty privately to
-the driver, including each affected finding and the delivery problem. A queued
-or buffered response is insufficient confirmation. Keep the result pending
-for [reconciliation](./docs/governance/post-push-review.md#verify-the-submission).
-Never edit the submitted summary, retry or repost.
+For direct review, report submission failures privately to the main agent.
+Identify affected findings and the delivery problem. Keep uncertain outcomes
+pending for [reconciliation](./docs/governance/post-push-review.md#run-state-and-recovery).
 
 An identifiable completed post-push review treats unflagged items as
 satisfied for the review gate, without positive per-check assertions. This
@@ -289,5 +268,5 @@ Claude CI uses the [adopted arrangement](#adopted-review-arrangements). The
 [register](./docs/governance/skill-exceptions/claude-ci-review-arrangements.md)
 records its scope exceptions separately. For direct review, the
 [reviewer's own submission](#claude-code-review-subagent-arrangement) and
-[driver verification](./docs/governance/post-push-review.md#verify-the-submission)
+[main agent's verification](./docs/governance/post-push-review.md#verify-the-submission)
 are both required. A private reply or repost cannot substitute.
