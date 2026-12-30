@@ -7,7 +7,7 @@ import { isAbsolutePath as isAgentQuotaAbsolutePath } from '../agent-quota.mjs';
 
 const PROBE_MS = 15_000;
 const PROCESS_LIST_BYTES = 16 * 1024 * 1024;
-const MAX_DARWIN_PID = 0x7fffffff; // proc_pidpath takes a signed 32-bit int.
+const MAX_DARWIN_PID = 0x7fffffff; // libproc takes a signed 32-bit int.
 const DESKTOP_MAC = '/Applications/Claude.app/Contents/MacOS/Claude';
 // the MSIX package includes its publisher ID. Squirrel instead uses a versioned directory.
 const DESKTOP_MSIX = /^claude_\d+\.\d+\.\d+\.\d+_(x64|arm64)__pzs8sxrjxfjjc\\app\\claude\.exe$/;
@@ -26,6 +26,20 @@ function run(pids) {
     data.length = size;
     return [pid, ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))];
   }));
+}
+`;
+
+// the macOS SDK's PROC_PIDTBSDINFO (3) returns a 136-byte proc_bsdinfo.
+// copy only pbi_start_tvsec and pbi_start_tvusec at offsets 120 and 128.
+const LAUNCH_TIME_BY_PID = `
+ObjC.import('Foundation');
+ObjC.bindFunction('proc_pidinfo', ['int', ['int', 'int', 'unsigned long long', 'void *', 'int']]);
+function run(pids) {
+  const data = $.NSMutableData.dataWithLength(136);
+  const size = $.proc_pidinfo(Number(pids[0]), 3, 0, data.mutableBytes, data.length);
+  if (size !== 136) return '';
+  const time = data.subdataWithRange($.NSMakeRange(120, 16));
+  return ObjC.unwrap(time.base64EncodedStringWithOptions(0));
 }
 `;
 
@@ -160,6 +174,23 @@ export async function processStartedAt(pid, platform = process.platform, env = p
       ? await powershell(`${cimProcess(pid)}.CreationDate.ToFileTimeUtc()`, env)
       : await output('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], env);
     return text.trim() || null;
+  } catch { return null; }
+}
+
+// launch identity needs finer resolution than the ps timestamp used by locks.
+// Windows supplies FILETIME ticks. macOS supplies microseconds since the Unix epoch.
+export async function launchStartedAt(pid, platform = process.platform, env = process.env) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+  if (platform === 'win32') return processStartedAt(pid, platform, env);
+  if (platform !== 'darwin' || pid > MAX_DARWIN_PID) return null;
+  try {
+    const text = (await output('/usr/bin/osascript', ['-l', 'JavaScript', '-e', LAUNCH_TIME_BY_PID, String(pid)], env)).trim();
+    const time = Buffer.from(text, 'base64');
+    if (time.length !== 16 || time.toString('base64') !== text) return null;
+    const seconds = time.readBigUInt64LE(0);
+    const micros = time.readBigUInt64LE(8);
+    if (!seconds || micros >= 1_000_000n) return null;
+    return String(seconds * 1_000_000n + micros);
   } catch { return null; }
 }
 

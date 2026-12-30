@@ -6,7 +6,7 @@ import { dirname, join, win32 } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { ancestry, codexConversation, panesShowing, provePane, titleShows } from '../../config/dot_agents/bin/rex-sessions/identity.mjs';
-import { parseCimTable, parsePsTable, processStartedAt, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
+import { launchStartedAt, parseCimTable, parsePsTable, processStartedAt, shimmedProgram } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { assertSandboxCannotWrite, writableRoots } from '../../config/dot_agents/bin/rex-sessions/sandbox.mjs';
 import { otherSessions } from '../../config/dot_agents/bin/rex-sessions/others.mjs';
 import { CALLER_CONVERSATION, createWorld, newRequest, skip } from './fixtures/harness.mjs';
@@ -184,6 +184,27 @@ test('a process start time reads the same in every time zone and locale', { skip
   const times = await Promise.all([{ TZ: 'Asia/Tokyo', LANG: 'ja_JP.UTF-8' }, { TZ: 'America/New_York' }, {}].map(read));
   assert.ok(times[0]);
   assert.deepEqual(times, [times[0], times[0], times[0]]);
+});
+
+test('launch checks cannot infer a start time from an invalid pid or an unsupported platform', async () => {
+  for (const pid of [0, -1, 1.5, '42', 0x80000000]) assert.equal(await launchStartedAt(pid, 'darwin'), null);
+  assert.equal(await launchStartedAt(process.pid, 'linux'), null);
+});
+
+test('macOS reports a stable launch time in Unix microseconds', { skip: process.platform !== 'darwin' }, async () => {
+  const time = await launchStartedAt(process.pid);
+  assert.match(time, /^\d+$/);
+  const milliseconds = Number(BigInt(time) / 1000n);
+  assert.ok(milliseconds <= Date.now());
+  assert.ok(milliseconds >= performance.timeOrigin - 60_000);
+  assert.equal(await launchStartedAt(process.pid, 'darwin', { TZ: 'Asia/Tokyo' }), time);
+  assert.equal(await launchStartedAt(0x7fffffff), null);
+});
+
+test('Windows launch checks keep the process FILETIME ticks', { skip: process.platform !== 'win32' }, async () => {
+  const ticks = await processStartedAt(process.pid);
+  assert.match(ticks, /^\d+$/);
+  assert.equal(await launchStartedAt(process.pid), ticks);
 });
 
 // a Windows pane where the human typed `claude` or `codex`: a shell, mise's shim, mise.exe and the program.
