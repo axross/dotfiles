@@ -322,6 +322,7 @@ test('a deinitialized submodule retains its own data alongside an active one', {
   world.git(join(place.path, 'inactive'), 'commit', '--quiet', '--allow-empty', '-m', 'local work');
   git('submodule', '--quiet', 'deinit', '-f', 'inactive');
   const state = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.equal(state.isClean, false);
   assert.deepEqual(state.things.map(entry => entry.name), ['vendor/active', 'submodule data of this worktree (inactive)']);
   rmSync(join(place.path, 'inactive'), { recursive: true });
   writeFileSync(join(place.path, 'inactive'), 'keep me');

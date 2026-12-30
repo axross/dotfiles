@@ -179,7 +179,9 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
       found.isClean = false;
     }
   }
-  found.things.push(...await submoduleData(join(directory, 'modules'), inspected, prefix));
+  const data = await submoduleData(join(directory, 'modules'), inspected, prefix);
+  found.things.push(...data);
+  found.isClean &&= !data.length;
   return found;
 }
 
@@ -203,20 +205,20 @@ async function namedCommits(repository, shas, kind) {
   return found;
 }
 
-const isAncestor = async (repository, commit, of) => (await repository.attempt(['merge-base', '--is-ancestor', commit, of])).code;
+const ancestryExitCode = async (repository, commit, of) => (await repository.attempt(['merge-base', '--is-ancestor', commit, of])).code;
 
 // the commits that deleting the branch at `tip` would lose, by the guide's tests. with a head from the hosting
 // service or the human, a tip that is not in it has unmerged commits; without a usable one, the default branch or
 // a remote-tracking branch may hold the tip.
 export async function unmergedCommits(repository, tip, head) {
-  const inHead = head ? await isAncestor(repository, tip, head) : null;
+  const inHead = head ? await ancestryExitCode(repository, tip, head) : null;
   if (inHead === 0) return [];
   if (inHead !== 1) {
     const origin = await repository.attempt(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
     const ref = origin.stdout.trim();
     if (origin.code === 0 && ref.startsWith('refs/remotes/origin/')) {
       const local = ref.replace('refs/remotes/origin/', 'refs/heads/');
-      if (await isAncestor(repository, tip, local) === 0) return [];
+      if (await ancestryExitCode(repository, tip, local) === 0) return [];
     }
     const remote = await repository.attempt(['for-each-ref', '--count=1', `--contains=${tip}`, 'refs/remotes']);
     if (remote.code === 0 && remote.stdout.trim()) return [];
@@ -229,7 +231,7 @@ export async function unmergedCommits(repository, tip, head) {
 export async function isTipQualified(repository, branch, tip, head) {
   if (!tip || !head) return false;
   if (tip !== head) await repository.attempt(['fetch', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}`], { timeout: FETCH_MS });
-  return await isAncestor(repository, tip, head) === 0;
+  return await ancestryExitCode(repository, tip, head) === 0;
 }
 
 async function registrations(repository, place, platform) {

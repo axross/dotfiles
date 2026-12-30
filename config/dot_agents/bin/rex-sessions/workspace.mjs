@@ -445,7 +445,6 @@ export async function isUnchanged(git, place, launchId, platform = process.platf
   if (!tree) return alreadyRemoved(place, repository, launchId);
   if (tree.HEAD !== place.base_commit || !await exists(place.path)) return false;
   const checkout = await ownedCheckout(git, place, launchId, platform, tree);
-  if (await isUnpopulated(git, place.path, platform)) return true;
   return !await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform);
 }
 
