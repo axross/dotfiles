@@ -1295,12 +1295,16 @@ state changes. Otherwise repeat the full read. Hold dependent operations
 when history is incomplete.
 
 Match each entry to its machine, source issue and full integration commit.
-Check for unfinished transfers, unresolved settings starts and closures
-without read-back. Reconcile the actual state before repeating an uncertain
-write. A failed or unknown machine write blocks later previews and writes
-on that machine until [recovery](#resume-after-a-stop), even for another
-confirmed commit. Record the failure and outstanding work on GitHub while
-machine operations are blocked.
+Check for unfinished transfers, interrupted applications and closures without
+read-back. If a machine write could have started and its result is missing,
+treat the outcome as unknown until evidence establishes what ran and the
+result. Include other-file applies and skill switches as well as settings
+writes. Preserve the original update range and reconcile the actual state
+under [Resume after a stop](#resume-after-a-stop) before retrying.
+A failed or unknown write blocks later previews and writes on that machine,
+even for another confirmed commit, until reconciliation and any required
+maintainer recovery decision. Record the failure or uncertainty and the
+outstanding work on GitHub while machine operations are blocked.
 
 Before creating a destination or deciding closure, recover outstanding work
 even when the machine is offline. Include confirmed failures found only on
@@ -1317,6 +1321,8 @@ If the application outcome is unknown, keep the source open and record the
 uncertainty even after a human handoff. If application is known incomplete
 but the pre-update commit is unknown, transfer the work with the unknown
 range and [updated-checkout restrictions](#hand-off-an-updated-checkout).
+
+Follow these steps for each confirmed transfer.
 
 1. [Reconcile machine history](#reconcile-machine-history). Resolve ambiguous
    matches with the maintainer before writing. Reuse the open
@@ -1372,8 +1378,8 @@ machine. A later apply does not establish earlier checks. Record verification
 or the remaining blocker per entry on the application issue. On verification,
 append `applied and verified` and the evidence link to the source for that
 machine and commit. Verify both records before closing the application issue.
-This lets a split change use the final result even if its source remains open
-for later parts.
+For a split change, the final source checkpoint records completion for that
+machine and commit even while the source remains open for later parts.
 
 Before closing, re-read the full history and check for new entries, unresolved
 starts and holds. Close as completed only when every entry is applied and

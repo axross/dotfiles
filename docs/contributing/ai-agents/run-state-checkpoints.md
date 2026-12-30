@@ -73,9 +73,10 @@ one that names an affected machine:
   integration, every affected machine is `pending`. After integration, follow
   [the status and evidence rules](../post-merge-application.md#record-each-machines-status)
   for the confirmed apply, the outcome that allowed each status and citing
-  maintainer reports. Include the full integration commit, any unresolved
-  settings write and the current transfer link per machine and part. Keep
-  private recovery evidence local. Once the maintainer
+  maintainer reports. After integration, record the full integration commit
+  for each part and, for each machine and part, any unresolved settings write
+  and any current transfer link. Keep private recovery evidence local.
+  Once the maintainer
   [confirms](../post-merge-application.md#confirm-before-applying), add the
   commit, the machines and the confirmation's evidence, and for each machine the
   run updates, the commit before the update and that the drift check passed, so
