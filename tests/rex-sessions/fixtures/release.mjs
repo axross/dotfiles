@@ -6,7 +6,7 @@ import { createRex } from '../../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { createWorld } from './harness.mjs';
 import { processTableOf } from './world-table.mjs';
 
-export async function paneFixture(t, { accepted = true, host = 'codex' } = {}) {
+export async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
   const world = await createWorld(t);
   const { env, home, stubs, read } = world;
   const parentSession = world.addSession();
@@ -20,7 +20,7 @@ export async function paneFixture(t, { accepted = true, host = 'codex' } = {}) {
     entry.child = { pid: childSession.hostPid, name: childSession.host };
     return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: host, child_started: '100' };
   });
-  const record = { pane, child: accepted ? { host: childSession.host, conversation: childSession.conversation } : null };
+  const record = { pane, child: isAccepted ? { host: childSession.host, conversation: childSession.conversation } : null };
   const context = {
     store: { root: world.stateRoot },
     caller: { pane: parentSession },

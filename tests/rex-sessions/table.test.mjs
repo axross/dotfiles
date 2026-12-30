@@ -10,7 +10,7 @@ import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/ques
 import { KEEP, REMOVE_ALL, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { MESSAGES, createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
-import { again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
+import { LIMIT, again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
 import { paneFixture, pullFixture } from './fixtures/release.mjs';
 
 const merged = { state: 'merged' };
@@ -94,6 +94,36 @@ test('a retry remembers a move before acceptance even after updating the pane lo
   assert.equal(record.pane.moved, true);
 });
 
+test('a failed launch keeps its pane when the program changed or the original pid is unknown', { skip }, async t => {
+  for (const isPidMissing of [false, true]) {
+    const world = await createWorld(t);
+    const parent = world.connect(world.addSession());
+    const request = newRequest({ agent: named('claude') });
+    assert.equal((await parent.call('start_session', request)).status, 'unconfirmed');
+    const [record] = await world.records();
+    const [pane] = world.launched();
+    assert.equal(record.pane.child_pid, pane.child.pid);
+    if (isPidMissing) {
+      const store = createStore({ root: world.stateRoot, env: world.env });
+      await store.update(record.launch_id, current => { current.pane.child_pid = null; });
+    }
+    world.update(state => {
+      const block = state.blocks.find(entry => entry.block_id === pane.block_id);
+      if (!isPidMissing) {
+        block.child.name = block.foreground.name = 'zsh';
+        state.processes.find(entry => entry.pid === block.child.pid).name = 'zsh';
+      }
+      block.screen = LIMIT;
+    });
+    const answer = await parent.call('start_session', again);
+    assert.equal(answer.status, 'failed');
+    assert.match(answer.kept[0], /pane/);
+    assert.equal(logged('block', 'close')(world), false);
+    assert.equal(world.launched()[0].block_id, pane.block_id);
+    assert.ok(existsSync(record.place.path));
+  }
+});
+
 test('a moved pane still shows its conversation until the same Codex process opens another one', { skip }, async t => {
   const { world, parentSession, childSession, context, record } = await paneFixture(t);
   const observe = () => observePane(context, record);
@@ -114,7 +144,7 @@ test('a moved pane still shows its conversation until the same Codex process ope
 });
 
 test('a different process in the recorded pane cannot stand in for an unaccepted launch', { skip }, async t => {
-  const { world, childSession, context, record } = await paneFixture(t, { accepted: false });
+  const { world, childSession, context, record } = await paneFixture(t, { isAccepted: false });
   const observe = () => observePane(context, record);
   assert.equal((await observe()).state, 'ours');
   world.update(state => {
@@ -125,7 +155,7 @@ test('a different process in the recorded pane cannot stand in for an unaccepted
 });
 
 test('an unaccepted launch needs a matching program and start time even with the same pid', { skip }, async t => {
-  const { world, context, record } = await paneFixture(t, { accepted: false });
+  const { world, context, record } = await paneFixture(t, { isAccepted: false });
   const state = async () => (await observePane(context, record)).state;
   assert.equal(await state(), 'ours');
   for (const started of ['101', null]) {
@@ -154,9 +184,26 @@ test('missing foreground and title owner pids do not identify a Codex pane', { s
   assert.equal((await observePane(context, record)).state, 'foreign');
 });
 
+test('Codex work and approval screens both mark the pane busy', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t);
+  assert.equal((await observePane(context, record)).isBusy, false);
+  for (const screen of ['• Working (14s • esc to interrupt)', 'Enter to confirm · Esc to cancel']) {
+    world.update(value => { value.blocks.find(block => block.block_id === record.pane.block).screen = screen; });
+    assert.equal((await observePane(context, record)).isBusy, true);
+  }
+});
+
 test('a matching Claude child with a shell in the foreground is foreign', { skip }, async t => {
   const { world, context, record } = await paneFixture(t, { host: 'claude' });
-  assert.equal((await observePane(context, record)).state, 'ours');
+  const file = join(world.home, '.claude', 'sessions', `${record.pane.child_pid}.json`);
+  const session = JSON.parse(readFileSync(file, 'utf8'));
+  for (const status of ['idle', 'shell', 'busy']) {
+    writeFileSync(file, JSON.stringify({ ...session, status }));
+    const seen = await observePane(context, record);
+    assert.equal(seen.state, 'ours');
+    assert.equal(seen.isBusy, status === 'busy');
+    assert.equal(seen.hasBackgroundCommand, status === 'shell');
+  }
   world.update(value => {
     const pane = value.blocks.find(block => block.block_id === record.pane.block);
     const shell = { pid: value.nextPid++, name: 'zsh', ppid: pane.child.pid };
@@ -190,8 +237,21 @@ test('a second Codex pane showing the same conversation counts as open elsewhere
   assert.equal(await isOpenElsewhere(context, record, seen), true);
 });
 
+test('an unrelated Codex title needs a valid conversation prefix even when shortened', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t);
+  const seen = await observePane(context, record);
+  const other = world.addSession({ host: 'codex', conversation: '44444444-4444-4444-8444-444444444444' });
+  const setTitle = title => world.update(state => {
+    state.blocks.find(block => block.block_id === other.blockId).title.title = `work | ${title}...`;
+  });
+  setTitle(other.conversation.slice(0, 29));
+  assert.equal(await isOpenElsewhere(context, record, seen), false);
+  setTitle('x'.repeat(29));
+  await assert.rejects(() => isOpenElsewhere(context, record, seen), Refusal);
+});
+
 test('a release requires full, distinct block ids even when the caller is listed', { skip }, async t => {
-  const { world, context } = await paneFixture(t);
+  const { world, context, record } = await paneFixture(t);
   const caller = 'block:11111111-1111-4111-8111-111111111111';
   const child = 'block:33333333-3333-4333-8333-333333333333';
   const list = () => context.tools.rex.blockIds({ requireFullIds: true });
@@ -204,6 +264,15 @@ test('a release requires full, distinct block ids even when the caller is listed
     world.update(state => { state.blocks[1].block_id = id; });
     await assert.rejects(list, Refusal);
   }
+  world.update(state => { state.blocks[1].block_id = child; });
+  record.pane.block = child;
+  const seen = await observePane(context, record);
+  context.caller.pane.blockId = child;
+  assert.equal(await closePane(context, record, seen), false);
+  assert.equal(logged('block', 'close')(world), false);
+  context.caller.pane.blockId = caller;
+  assert.equal(await closePane(context, record, seen), true);
+  assert.deepEqual(await list(), new Set([caller]));
 });
 
 test('a terminal listing missing the caller cannot prove a Codex conversation gone', { skip }, async t => {
