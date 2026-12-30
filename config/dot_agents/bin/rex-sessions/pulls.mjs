@@ -53,11 +53,12 @@ export async function readPull(repository, branch, tools) {
     catch { return unknown('gh returned invalid data'); }
     if (!Array.isArray(list)) return unknown('gh returned invalid data');
     if (list.length >= MAX_LISTED_PULLS) return unknown('too many pull requests use that branch name');
-    // anyone's fork can have a branch of the same name: only the pull requests from the owner of a remote count.
+    // a fork can use the same branch name. an unknown owner is not proof that there is no pull request.
     for (const pull of list) {
       const owner = pull?.headRepositoryOwner?.login;
       if (typeof owner !== 'string' || !owner.trim()) return unknown('gh did not identify the pull request owner');
-      if (remotes.owners.has(owner.toLowerCase())) found.push(pull);
+      if (!remotes.owners.has(owner.toLowerCase())) return unknown('the pull request is from an unrelated fork');
+      found.push(pull);
     }
   }
   if (!found.length) return { lookup: 'read', pull: null };

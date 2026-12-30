@@ -1,9 +1,9 @@
 // message texts, kept apart from the launch records: one file each, changed under one lock per message.
 import { randomBytes } from 'node:crypto';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
-import { reportFailure } from './errors.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
 import { MESSAGES, atomicWrite, digest, namesIn } from './store.mjs';
 
@@ -34,7 +34,7 @@ export function createMessages({ store }) {
   const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
-  async function stored(id) {
+  async function stored(id, { strict = false } = {}) {
     if (!MESSAGE_ID.test(id)) return null;
     try {
       const message = JSON.parse(await readFile(fileOf(id), 'utf8'));
@@ -42,6 +42,7 @@ export function createMessages({ store }) {
     } catch (error) {
       if (error.code === 'ENOENT') return null;
     }
+    if (strict) throw new Refusal('a message file is unreadable, so the launch cannot be released');
     reportFailure('a message file is unreadable');
     return null;
   }
@@ -120,9 +121,15 @@ export function createMessages({ store }) {
 
   // unlike the periodic sweep, release must wait for readers before discarding a launch's texts.
   async function removeLaunch(launchId) {
-    for (const { message_id: id, launch_id: owner } of await list()) {
-      if (owner !== launchId) continue;
-      await store.withLock(`message:${id}`, () => rm(fileOf(id), { force: true }));
+    const names = await readdir(folder).catch(() => { throw new Refusal('the message folder cannot be listed'); });
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      const id = name.slice(0, -5);
+      if (!MESSAGE_ID.test(id)) throw new Refusal('a message file has an unexpected name');
+      if ((await stored(id, { strict: true }))?.launch_id !== launchId) continue;
+      await store.withLock(`message:${id}`, async () => {
+        if ((await stored(id, { strict: true }))?.launch_id === launchId) await rm(fileOf(id), { force: true });
+      });
       await store.retire(`message:${id}`, async () => {});
     }
   }

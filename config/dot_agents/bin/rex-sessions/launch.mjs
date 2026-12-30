@@ -3,6 +3,8 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
+import { startTime } from './occupant.mjs';
+import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
@@ -345,7 +347,11 @@ export function createLauncher(context) {
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       const found = await rex.processOf(created.session, created.block);
-      await store.update(id, current => { current.pane.child_pid = found.child?.pid ?? null; });
+      const pid = found.child?.pid ?? null;
+      const started = pid ? await startTime(context.identity, pid) : null;
+      await store.update(id, current => {
+        Object.assign(current.pane, { child_pid: pid, child_program: processName(found.child?.name), child_started: started });
+      });
     } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);

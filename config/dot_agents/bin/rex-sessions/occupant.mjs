@@ -41,16 +41,32 @@ async function claudeProcesses({ identity }, conversations) {
   return found;
 }
 
+const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
+
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes({ verifyListing: true });
   if (!panes.some(pane => pane.blockId === caller.pane.blockId)) throw new Refusal('the terminal list lacks the caller’s pane');
   const processes = paneProcesses(identity);
+  const table = await identity.processTable();
+  const codexRoots = new Set();
+  for (const entry of table.values()) {
+    if (entry.name !== 'codex') continue;
+    codexRoots.add(entry.pid);
+    for (const parent of ancestry(table, entry.pid)) codexRoots.add(parent.pid);
+  }
   return scanPanes(rex, panes, async pane => {
     const found = await rex.processOf(pane.sessionId, pane.blockId);
     if (hasExited(found)) return null;
     if (!found.foreground?.name) throw new Refusal('a pane has no identifiable foreground program');
-    if (processName(found.foreground.name) !== 'codex') return null;
+    if (!isPid(found.child?.pid) || !isPid(found.foreground.pid)) throw new Refusal('a pane has no process id');
+    if (processName(found.foreground.name) !== 'codex') {
+      if (processName(found.child.name) === 'codex' || codexRoots.has(found.child.pid)) {
+        throw new Refusal('another foreground program obscures a Codex conversation');
+      }
+      return null;
+    }
     const title = await rex.titleOf(pane.sessionId, pane.blockId);
+    if (!isPid(title?.owner?.pid)) throw new Refusal('a Codex title has no process id');
     const pids = await processes.ends(found.foreground.pid);
     if (conversations.some(id => titleShows(title, id, pids))) return pane;
     // only a verified different conversation proves the one sought is absent.
@@ -97,12 +113,17 @@ export async function observePane(context, record) {
   const seen = { location, isMoved, pid: found.child?.pid ?? null };
   if (hasExited(found)) return { ...seen, state: 'exited' };
   // a launch that no session accepted is known by the process that it started.
-  if (!child) return { ...seen, state: pane.child_pid && found.child?.pid === pane.child_pid ? 'ours' : 'foreign' };
+  if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
+  if (!child) {
+    const isOriginal = pane.child_pid === seen.pid && pane.child_program && pane.child_program === processName(found.child.name) &&
+      pane.child_started && pane.child_started === await startTime(context.identity, seen.pid);
+    return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
+  }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
   const conversations = await conversationsOf(context.store, child);
   if (child.host === 'codex') {
     const title = await rex.titleOf(location.session, pane.block);
-    const isCodex = processName(found.foreground?.name) === 'codex';
+    const isCodex = processName(found.foreground?.name) === 'codex' && isPid(found.foreground.pid) && isPid(title?.owner?.pid);
     const pids = isCodex ? await paneProcesses(context.identity).ends(found.foreground.pid) : [];
     const isShown = isCodex && conversations.some(conversation => titleShows(title, conversation, pids));
     let isBusy = false;
@@ -130,12 +151,13 @@ export async function hasEnded(context, pid) {
   return !pid;
 }
 
-// another program with the number of the one that was closed on started at another time.
+export const startTime = (identity, pid) => identity.processStartedAt
+  ? identity.processStartedAt(pid)
+  : processStartedAt(pid, identity.platform, identity.env);
+
 export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  const startedAt = identity.processStartedAt
-    ? await identity.processStartedAt(pid)
-    : await processStartedAt(pid, identity.platform, identity.env);
+  const startedAt = await startTime(identity, pid);
   // an unreadable start time cannot prove that the process id was reused.
   return !recordedStartedAt || !startedAt || startedAt === recordedStartedAt;
 }
