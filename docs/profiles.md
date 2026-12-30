@@ -269,7 +269,7 @@ The modifier manages these common preferences:
 
 | Group | Managed values |
 | --- | --- |
-| Model and memory | `gpt-6.2-sol`, high reasoning and memories enabled. |
+| Model and memory | `gpt-6.3-astra`, medium reasoning and memories enabled. |
 | Context | `model_context_window = 272000` and `model_auto_compact_token_limit = 244800` on all three machines. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |
