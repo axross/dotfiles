@@ -3,7 +3,6 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { startTime } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -347,11 +346,9 @@ export function createLauncher(context) {
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       const found = await rex.processOf(created.session, created.block);
-      const pid = found.child?.pid ?? null;
-      const started = pid ? await startTime(context.identity, pid) : null;
-      await store.update(id, current => {
-        Object.assign(current.pane, { child_pid: pid, child_program: processName(found.child?.name), child_started: started });
-      });
+      if (processName(found.child?.name) === choice.host && Number.isSafeInteger(found.child.pid) && found.child.pid > 0) {
+        await store.update(id, current => { current.pane.child_pid = found.child.pid; });
+      }
     } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
@@ -474,7 +471,8 @@ export function createLauncher(context) {
         const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || (pane.child_pid && found.child?.pid !== pane.child_pid))) return false;
+        if (!hasExited(found) && (failure.category === 'ended' || !pane.child_pid || found.child?.pid !== pane.child_pid ||
+            processName(found.child.name) !== record.choice.host)) return false;
         await rex.closeBlock(session, window, pane.block);
       }
       for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {

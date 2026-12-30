@@ -3,6 +3,7 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
 const TERMINAL = 'com.superlogical.terminal';
+const FULL_BLOCK = /^block:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const CALL_MS = 20_000;
 
 // a pane can stay after its program ended: rex then names no program and keeps how it exited.
@@ -34,10 +35,15 @@ export function createRex({ executable, env, cwd }) {
   const titleOf = (session, block) => json(['block', 'call', '-s', session, '-b', block, 'title']);
 
   // every block id of every session. an empty answer proves nothing, so it is refused.
-  async function blockIds() {
-    const ids = (await text(['block', 'ls', '-A', '-q', '--short=false'])).split('\n').map(line => line.trim()).filter(Boolean);
-    if (!ids.length) throw new Refusal('rex listed no block at all');
-    return new Set(ids);
+  async function blockIds({ requireFullIds = false } = {}) {
+    const output = await text(['block', 'ls', '-A', '-q', '--short=false']);
+    const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
+    const ids = new Set(lines.map(line => line.trim()).filter(Boolean));
+    if (!ids.size) throw new Refusal('rex listed no block at all');
+    if (requireFullIds && (lines.length !== ids.size || lines.some(line => !FULL_BLOCK.test(line)))) {
+      throw new Refusal('rex returned malformed or duplicate block ids');
+    }
+    return ids;
   }
 
   // where a block is by now, since a human can move a pane to another tab or session; null when it is in no

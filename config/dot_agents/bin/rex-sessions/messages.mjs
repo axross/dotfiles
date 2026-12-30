@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
+import { INBOX, LAUNCH_ID, MESSAGE_ID, PRESENCE } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
 import { MESSAGES, atomicWrite, digest, namesIn } from './store.mjs';
@@ -34,11 +34,12 @@ export function createMessages({ store }) {
   const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
-  async function stored(id, { strict = false } = {}) {
+  async function stored(id, { strict = false, file = fileOf(id) } = {}) {
     if (!MESSAGE_ID.test(id)) return null;
     try {
-      const message = JSON.parse(await readFile(fileOf(id), 'utf8'));
-      if (message?.version === 1 && message.message_id === id && message.from && message.to) return message;
+      const message = JSON.parse(await readFile(file, 'utf8'));
+      if (message?.version === 1 && message.message_id === id && message.from && message.to &&
+          (!strict || message.launch_id === undefined || LAUNCH_ID.test(message.launch_id))) return message;
     } catch (error) {
       if (error.code === 'ENOENT') return null;
     }
@@ -123,14 +124,18 @@ export function createMessages({ store }) {
   async function removeLaunch(launchId) {
     const names = await readdir(folder).catch(() => { throw new Refusal('the message folder cannot be listed'); });
     for (const name of names) {
-      if (!name.endsWith('.json')) continue;
-      const id = name.slice(0, -5);
+      // a writer can die after writing the text and before renaming its temporary file.
+      const match = /^(.+)\.json(?:\.[0-9a-f]{12}\.tmp)?$/.exec(name);
+      if (!match) continue;
+      const id = match[1];
       if (!MESSAGE_ID.test(id)) throw new Refusal('a message file has an unexpected name');
-      if ((await stored(id, { strict: true }))?.launch_id !== launchId) continue;
-      await store.withLock(`message:${id}`, async () => {
-        if ((await stored(id, { strict: true }))?.launch_id === launchId) await rm(fileOf(id), { force: true });
+      const file = join(folder, name);
+      const removed = await store.withLock(`message:${id}`, async () => {
+        if ((await stored(id, { strict: true, file }))?.launch_id !== launchId) return false;
+        await rm(file, { force: true });
+        return true;
       });
-      await store.retire(`message:${id}`, async () => {});
+      if (removed && name.endsWith('.json')) await store.retire(`message:${id}`, async () => {});
     }
   }
 

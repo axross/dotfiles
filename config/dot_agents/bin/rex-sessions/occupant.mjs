@@ -84,7 +84,7 @@ export async function isOpenAnywhere(context, host, conversations) {
 
 // the caller's own pane shows that the listing is complete.
 async function listedBlocks(context) {
-  const blocks = await context.tools.rex.blockIds();
+  const blocks = await context.tools.rex.blockIds({ requireFullIds: true });
   if (!blocks.has(context.caller.pane.blockId)) throw new Refusal('the list of panes lacks this session\'s own, so nothing is proven');
   return blocks;
 }
@@ -130,17 +130,20 @@ export async function observePane(context, record) {
     if (isShown) isBusy = isCodexBusy(await rex.capture(location.session, location.window, pane.block));
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
   }
-  const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
-  const isBusy = inPane.some(entry => !CLAUDE_AT_REST.includes(entry.status));
-  const hasBackgroundCommand = inPane.some(entry => entry.status === 'shell');
-  return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy, hasBackgroundCommand };
+  const foreground = found.foreground;
+  if (processName(foreground?.name) !== 'claude' || !isPid(foreground.pid)) return { ...seen, state: 'foreign' };
+  const pids = await paneProcesses(context.identity).ends(foreground.pid);
+  const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(seen.pid));
+  if (inPane.length !== 1 || !pids.includes(inPane[0].pid)) return { ...seen, state: 'foreign' };
+  const { status, pid: claudePid } = inPane[0];
+  return { ...seen, state: 'ours', claudePid, isBusy: !CLAUDE_AT_REST.includes(status), hasBackgroundCommand: status === 'shell' };
 }
 
 export async function isOpenElsewhere(context, record, seen) {
   if (!record.child) return false;
   const conversations = await conversationsOf(context.store, record.child);
   if (record.child.host === 'codex') return (await codexPanes(context, conversations)).some(pane => pane.blockId !== record.pane?.block);
-  return (await claudeProcesses(context, conversations)).some(entry => !seen.pid || !entry.chain.includes(seen.pid));
+  return (await claudeProcesses(context, conversations)).some(entry => entry.pid !== seen.claudePid);
 }
 
 export async function hasEnded(context, pid) {
@@ -151,7 +154,7 @@ export async function hasEnded(context, pid) {
   return !pid;
 }
 
-export const startTime = (identity, pid) => identity.processStartedAt
+const startTime = (identity, pid) => identity.processStartedAt
   ? identity.processStartedAt(pid)
   : processStartedAt(pid, identity.platform, identity.env);
 
@@ -170,7 +173,7 @@ export async function closePane(context, record, seen) {
   // the release can have waited on locks since the last observation.
   const current = await observePane(context, record);
   if (current.state === 'gone') return true;
-  if (current.state !== seen.state || current.pid !== seen.pid || current.location.session !== seen.location.session ||
+  if (current.state !== seen.state || current.pid !== seen.pid || current.claudePid !== seen.claudePid || current.location.session !== seen.location.session ||
       current.location.window !== seen.location.window || current.isBusy !== seen.isBusy ||
       current.hasBackgroundCommand !== seen.hasBackgroundCommand || context.signal?.aborted) return false;
   const isGone = async () => !(await listedBlocks(context)).has(block);
