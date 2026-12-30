@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { createWorld, named, newRequest, skip, LIMIT, onClaude, continuing, runs } from './fixtures/harness.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
 
@@ -194,6 +195,69 @@ for (const [scenario, readings, attempts, expectedHost] of [
       assert.ok(existsSync(original.place.path));
       assert.ok(world.branches().includes(original.place.branch));
     }
+  });
+}
+
+for (const interruption of ['cancellation', 'too little time for another probe']) {
+  test(`cleanup can resume after ${interruption}`, { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.screens = { claude: LIMIT }; });
+    const caller = world.addSession();
+    const store = createStore({ root: world.stateRoot, env: world.env });
+    const { processArgs } = processTableOf(world.read);
+    const cancelled = Promise.withResolvers();
+    const isCancellation = interruption === 'cancellation';
+    let checks = 0;
+    const parent = world.connect(caller, {
+      // a second probe cannot fit in this call, even if the first took no time.
+      ...(isCancellation ? {} : { callMs: 60_000, pollMs: 60_000 }),
+      waitMs: 0,
+      async processArgs(pid) {
+        const [record] = await world.records();
+        if (record?.stage === 'failing' && record.pane.child_pid === pid && ++checks === 1) {
+          if (!isCancellation) return '';
+          // initialize is request 1. Ping confirms receipt before the probe returns.
+          parent.input.write(JSON.stringify({
+            jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 },
+          }) + '\n');
+          await parent.request('ping', {});
+          cancelled.resolve(record.launch_id);
+        }
+        return processArgs(pid);
+      },
+    });
+    const pending = parent.call('start_session', onClaude());
+    let id;
+    if (isCancellation) {
+      // MCP suppresses the cancelled reply. Read the record after the driver releases it.
+      id = await Promise.race([cancelled.promise, pending]);
+      assert.equal(typeof id, 'string');
+    } else {
+      const answer = await pending;
+      assert.equal(answer.status, 'unconfirmed');
+      assert.match(answer.reason, /ran out of time during cleanup/);
+      id = answer.launch_id;
+    }
+    const record = await store.withLock(`drive:${id}`, () => store.read(id));
+    assert.equal(checks, 1);
+    assert.equal(record.stage, 'failing');
+    assert.equal(record.failure.category, 'usage_limit');
+    assert.deepEqual(record.attempts, []);
+    assert.equal(runs(world), 1);
+    assert.equal(world.launched()[0].block_id, record.pane.block);
+    assert.equal(world.launched()[0].child.pid, record.pane.child_pid);
+    assert.ok(existsSync(record.place.path));
+    assert.ok(world.branches().includes(record.place.branch));
+
+    const next = world.connect(caller, { waitMs: 0 });
+    const answer = await next.call('start_session', continuing(id));
+    assert.equal(answer.status, 'unconfirmed');
+    assert.equal(answer.agent.host, 'codex');
+    assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
+    assert.equal(runs(world), 2);
+    assert.deepEqual(world.launched().map(block => block.host), ['codex']);
+    assert.ok(!existsSync(record.place.path));
+    assert.ok(existsSync(answer.worktree));
   });
 }
 
