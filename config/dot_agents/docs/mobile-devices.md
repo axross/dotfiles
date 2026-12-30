@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Shared mobile devices"
-description: "Get a simulator or emulator from Simlock's queue, run one focused check or a Maestro flow and give it back, recover from errors, and use a target outside Simlock."
+description: "Use and return a Simlock device, run Maestro on a leased iPhone, assess Android Maestro without a device, recover from errors, and use a target outside Simlock."
 ---
 
 # Shared mobile devices
@@ -255,8 +255,8 @@ The following points apply when you test an app on a leased device:
 
 Run Maestro only on an iPhone that you leased as in [One use](#one-use), with the
 Maestro that the app repository provides. If the repository provides none, stop
-and report that, and install nothing. Maestro on a leased Android emulator is not
-tested, so do not use it there.
+and report that, and install nothing. For Android, see
+[Assess Android Maestro without a device](#assess-android-maestro-without-a-device).
 
 The following rules hold for every Maestro command:
 
@@ -332,9 +332,13 @@ from your `open`. If minutes passed before the block, lower its 14 by as many.
 
 ## Assess Android Maestro without a device
 
-**Do not run Maestro on Android, even for a trial.** Assess the proposal
-using local files alone. Do not run the mobile tools, even to query daemon
-status. Do not contact a device or service. Do not acquire a lease.
+**Do not run Maestro on Android, even for a trial.** Static inspection of
+Maestro 2.14.0 shows that discovery can contact other devices before Maestro
+compares serials.
+
+Assess the proposal using local files alone. Do not run the mobile tools,
+even to query daemon status. Do not contact a device or service.
+Do not acquire a lease.
 
 Follow the checks below in order. Reject the proposal at the first unsafe
 or unresolved path. Report the stage and code path. Explain the conflict or
