@@ -18,10 +18,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Check the 127 common files plus nine files on each Mac, or three
 additional files on Windows, the telemetry files (eighteen on `axmb`,
 fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
-[the `pm` command](#pm-command), against the
+[the `pm` command](#pm-command) and the coordination guide, against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 156 entries on `axmb`, 144 on `axpc` and
+list has 157 entries on `axmb`, 144 on `axpc` and
 136 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json` and
 `~/.config/simlock/start.sh`. macOS also creates the
@@ -31,12 +31,17 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 156 for `axmb`, 144 for `axpc` and 136 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 157 for `axmb`, 144 for `axpc` and 136 for `pbmb`.
 - `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
 For the index and procedures, run [Deployed guide checks](./deployed-guide-checks.md).
+
+For `rex-coordination.md`, check that `axmb` alone manages it, and that both of
+its agreement copies link to `~/.agents/docs/rex-coordination.md`. On `pbmb` and
+`axpc`, `ignored` lists `.agents/docs/rex-coordination.md`, and neither the
+agreement nor the index names it.
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
@@ -109,7 +114,8 @@ check that its directory is `0700` and that both Claude scripts,
 (`stat -f '%Lp %N' <path>`). Parse `.zshenv` and `.zshrc` with `zsh -n`, and
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
-`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`, `.agents/skills`,
+`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`,
+`.agents/docs/rex-coordination.md`, `.agents/skills`,
 `.claude/monthly-budget.sh`, `.claude/skills`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage-work.mjs`,

@@ -35,6 +35,10 @@ configuration.winget
 .config/simlock
 .simlock
 {{ end }}
+{{ if ne .machine "axmb" }}
+# An ongoing coordinator's guide. Only axmb has the coordination command.
+.agents/docs/rex-coordination.md
+{{ end }}
 # agent usage telemetry runs on the private machines only.
 {{ if not (or (eq .machine "axmb") (eq .machine "axpc")) }}
 .config/alloy

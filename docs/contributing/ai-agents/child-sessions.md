@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child or an independent session in a named Rex tab and its own worktree, how a child reports and each is cleaned up, why a session compares its model with its task, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child or an independent session in a named Rex tab and its own worktree, how a child reports and each is cleaned up, why a session compares its model with its task, why a coordinator has a guide of its own, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -20,7 +20,10 @@ owns what only a launch needs: capacity selection, a
 partly named choice and recovery in either provider direction. The deployed protocol,
 `~/.agents/docs/rex.md`
 ([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns child placement, lookup and recovery. Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
+owns child placement, lookup and recovery. What an ongoing coordinator adds to it
+on `axmb` is owned by `~/.agents/docs/rex-coordination.md`
+([`config/dot_agents/docs/rex-coordination.md`](../../../config/dot_agents/docs/rex-coordination.md)).
+Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
 ([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
 Engineering and records the maintainer's judgements about that mapping.
@@ -744,6 +747,53 @@ Alternatives considered:
 - The conversation id in the status line: it needs a screen capture and shares a
   row.
 
+### Coordination guide decisions of 2026-12-27
+
+[The approved plan](https://github.com/axross/dotfiles/issues/205) replaces the
+manual `pm` command with a portable `work-coordination` skill, planned in
+axross/skills#1248, and keeps what holds only for Rex on this machine in a
+machine guide. It has two parts. The first adds
+`~/.agents/docs/rex-coordination.md` and a short `Ongoing Coordination` section
+in the machine agreement, both on `axmb` alone, and leaves the command as it is.
+The second adopts the released skill and retires the command. On 2026-12-27 the
+skill was not merged, so the second part is an adopted design that is not
+implemented.
+
+The guide states the rules that the plan gives to it: those that depend on Rex
+or this machine, those that override a machine rule, and the new ones. For every
+other rule it refers to the coordination instructions, which are the `pm`
+command until the skill replaces it. So some rules stand both in the command and
+in the guide until then, and the command does not change in that time.
+
+[Child selection](../../../config/dot_agents/docs/rex-coordination.md#choose-the-child)
+and [the brief](../../../config/dot_agents/docs/rex-coordination.md#the-brief)
+distinguish the issue owner from a child doing a review or lookup. The latter
+can discuss an issue without taking over its metadata. A reporting child also
+has a different relationship to the author than an independent reviewer at a
+repository gate.
+
+A Rex report fits on one line. It can omit limits and open findings, and a
+missing or mismatched report leaves the outcome uncertain. Those are reasons
+for the [relay and release checks](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
+Git can remove ignored files, including local settings, from a worktree it
+calls clean. Closing the pane too early also loses access to the child's
+summary.
+
+A [failed launch](../../../config/dot_agents/docs/rex-coordination.md#after-a-failed-launch)
+can leave a workspace or even a running child. An automatic retry could give
+the same task to a second owner. For [work without Git](../../../config/dot_agents/docs/rex-coordination.md#tasks-without-git),
+the private directory may contain the only copy of the result.
+
+The guide is separate from the Rex guide, because every child and every ordinary
+parent would otherwise read rules that are not theirs. It is separate from the
+skill, because the skill is portable and names no terminal program.
+
+The agreement has its own section for two reasons. `Sessions and Subagents` is
+close to [its limit](#why-the-agreement-section-is-short), and the agreement
+itself holds several of the rules that a coordinator departs from, so the
+section names each one. The task model guide stays unchanged: a rule there would
+reach `pbmb` and `axpc` without the guide that protects it.
+
 ## The report channel
 
 A child reports when its task ends, with one line that starts with
@@ -857,7 +907,10 @@ decision table and deletion questions; it closes no pane, because the human
 closes its tab. On Windows an empty worktree directory can remain, because a
 session cannot delete its own working directory.
 
-After a report the parent reads the state itself and applies the document's
+After a report an ongoing coordinator first follows
+[Reports and release](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
+For other parents, or once those checks permit release, the parent reads
+the state itself and applies the Rex guide's
 decision table, which stands alone in every repository, and the report is only a
 prompt. A merged change whose tip is the final head and whose worktree is clean
 is removed, worktree first and then the local branch. A recorded dependent change
@@ -958,8 +1011,11 @@ says that the limit applies only to project files (read on 2026-12-23). Historic
 `axmb` and the new section was 2,984 bytes. These are historical figures, not
 current measurements; use [Agreement text](../testing/agreement-checks.md#check-shared-agreement-text)
 to measure all three current renders and the combined figure. The section is held to at most 3,072
-bytes so that it limits further loss, and the document carries the detail. If
-it ever exceeds that, the Rex-session definition and the sentence that a child
+bytes so that it limits further loss, and the document carries the detail. A
+coordinator's rules have a
+[section of their own](#coordination-guide-decisions-of-2026-12-27). If
+the `Sessions and Subagents` section ever exceeds 3,072 bytes, the Rex-session
+definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
 never-the-human rule, the rule for a report that matches no launch record, the
