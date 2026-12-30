@@ -1,7 +1,7 @@
 // `lookup` is 'read' when `pull` says what the branch has, 'none' for a repository with no hosting remote and
 // 'unknown' when the state cannot be read or several pull requests share the branch. `pull` is null or
-// { state: 'open' | 'merged' | 'closed' }. a row with `ask` puts the deletion question; a row without one says
-// what happens to the worktree and to the branch.
+// { state: 'open' | 'merged' | 'closed' }. a row with `ask` puts the deletion question. row 3 waits for
+// the human to supply the state. other rows say what happens to the worktree and branch.
 export function decide({ outcome, isBuiltOn, lookup, pull, isClean, isTipQualified }) {
   if (isBuiltOn) return { row: 1, isTreeRemoved: false, isBranchRemoved: false, reason: 'an open change builds on the branch' };
   if (outcome === 'failed' || outcome === 'abandoned') return { row: 2, ask: `the report is ${outcome}` };

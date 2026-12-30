@@ -34,16 +34,16 @@ export function createMessages({ store }) {
   const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
-  async function stored(id, { strict = false, file = fileOf(id) } = {}) {
+  async function stored(id, { isStrict = false, file = fileOf(id) } = {}) {
     if (!MESSAGE_ID.test(id)) return null;
     try {
       const message = JSON.parse(await readFile(file, 'utf8'));
       if (message?.version === 1 && message.message_id === id && message.from && message.to &&
-          (!strict || message.launch_id === undefined || LAUNCH_ID.test(message.launch_id))) return message;
+          (!isStrict || message.launch_id === undefined || LAUNCH_ID.test(message.launch_id))) return message;
     } catch (error) {
       if (error.code === 'ENOENT') return null;
     }
-    if (strict) throw new Refusal('a message file is unreadable, so the launch cannot be released');
+    if (isStrict) throw new Refusal('a message file is unreadable, so the launch cannot be released');
     reportFailure('a message file is unreadable');
     return null;
   }
@@ -125,17 +125,17 @@ export function createMessages({ store }) {
     const names = await readdir(folder).catch(() => { throw new Refusal('the message folder cannot be listed'); });
     for (const name of names) {
       // a writer can die after writing the text and before renaming its temporary file.
-      const match = /^(.+)\.json(?:\.[0-9a-f]{12}\.tmp)?$/.exec(name);
+      const match = /^(.+?)\.json(?:\.[^.]+\.tmp)?$/.exec(name);
       if (!match) continue;
       const id = match[1];
       if (!MESSAGE_ID.test(id)) throw new Refusal('a message file has an unexpected name');
       const file = join(folder, name);
-      const removed = await store.withLock(`message:${id}`, async () => {
-        if ((await stored(id, { strict: true, file }))?.launch_id !== launchId) return false;
+      const isRemoved = await store.withLock(`message:${id}`, async () => {
+        if ((await stored(id, { isStrict: true, file }))?.launch_id !== launchId) return false;
         await rm(file, { force: true });
         return true;
       });
-      if (removed && name.endsWith('.json')) await store.retire(`message:${id}`, async () => {});
+      if (isRemoved && name.endsWith('.json')) await store.retire(`message:${id}`, async () => {});
     }
   }
 

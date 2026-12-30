@@ -9,6 +9,7 @@ import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
+const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 // what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
 // session started in the background still runs, and closing its pane ends it.
 const CLAUDE_AT_REST = ['idle', 'shell'];
@@ -71,7 +72,9 @@ async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
     if (conversations.some(id => titleShows(title, id, pids))) return pane;
     // only a verified different conversation proves the one sought is absent.
     const other = titleTail(title);
-    if (!CONVERSATION_ID.test(other) || !titleShows(title, other, pids)) throw new Refusal('a Codex conversation cannot be identified');
+    if (!(CONVERSATION_ID.test(other) || CUT_TITLE_ID.test(other)) || !titleShows(title, other, pids)) {
+      throw new Refusal('a Codex conversation cannot be identified');
+    }
     return null;
   });
 }
@@ -146,13 +149,16 @@ export async function isOpenElsewhere(context, record, seen) {
   return (await claudeProcesses(context, conversations)).some(entry => entry.pid !== seen.claudePid);
 }
 
-export async function hasEnded(context, pid) {
-  for (let attempt = 0; pid && attempt < CLOSE_CHECKS; attempt++) {
-    if (!(await context.identity.processTable()).has(pid)) return true;
-    await sleep(context.pollMs);
+export async function waitForClose(pollMs, check) {
+  for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
+    if (await check()) return true;
+    await sleep(pollMs);
   }
-  return !pid;
+  return false;
 }
+
+export const hasEnded = async (context, pid) =>
+  !pid || waitForClose(context.pollMs, async () => !(await context.identity.processTable()).has(pid));
 
 const startTime = (identity, pid) => identity.processStartedAt
   ? identity.processStartedAt(pid)
@@ -183,9 +189,5 @@ export async function closePane(context, record, seen) {
     // the listing says what became of the pane.
     reportFailure('rex could not close a pane');
   }
-  for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
-    if (await isGone()) return true;
-    await sleep(context.pollMs);
-  }
-  return false;
+  return waitForClose(context.pollMs, isGone);
 }

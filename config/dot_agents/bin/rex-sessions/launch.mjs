@@ -3,6 +3,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
+import { waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -16,7 +17,6 @@ import {
 const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
-const CLOSE_CHECKS = 10;
 const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
 
 // fixed wording only. it must not match the start check, which reads it on the new pane's screen.
@@ -475,15 +475,11 @@ export function createLauncher(context) {
             processName(found.child.name) !== record.choice.host)) return false;
         await rex.closeBlock(session, window, pane.block);
       }
-      for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
-        if (await isGone()) return true;
-        await sleep(pollMs);
-      }
+      return await waitForClose(pollMs, isGone);
     } catch {
       try { return await isGone(); }
       catch { return false; }
     }
-    return false;
   }
 
   async function cleanUp(record) {

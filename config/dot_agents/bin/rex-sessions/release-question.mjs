@@ -6,17 +6,16 @@ export const KEEP = 'keep';
 export const REMOVE_ALL = 'remove all listed resources';
 
 const COUNTED = {
-  file: ['uncommitted or untracked file', 'uncommitted or untracked files'],
-  entry: ['file in the directory', 'files in the directory'],
-  commit: ['unmerged commit', 'unmerged commits'],
-  detached: ['commit of a detached HEAD', 'commits of a detached HEAD'],
-  stash: ['stash entry (it stays in the repository)', 'stash entries (they stay in the repository)'],
-  submodule: ['submodule', 'submodules'],
+  file: { label: 'file', one: 'uncommitted or untracked file', many: 'uncommitted or untracked files' },
+  entry: { label: 'file', one: 'file in the directory', many: 'files in the directory' },
+  commit: { label: 'commit', one: 'unmerged commit', many: 'unmerged commits' },
+  detached: { label: 'commit', one: 'commit of a detached HEAD', many: 'commits of a detached HEAD' },
+  stash: { label: 'stash', one: 'stash entry (it stays in the repository)', many: 'stash entries (they stay in the repository)' },
+  submodule: { label: 'submodule', one: 'submodule', many: 'submodules' },
 };
-const LABELS = { file: 'file', entry: 'file', commit: 'commit', detached: 'commit', stash: 'stash', submodule: 'submodule' };
 
 function counts(things) {
-  return Object.entries(COUNTED).flatMap(([kind, [one, many]]) => {
+  return Object.entries(COUNTED).flatMap(([kind, { one, many }]) => {
     const number = things.filter(entry => entry.kind === kind).length;
     return number ? [`- ${number} ${number === 1 ? one : many}`] : [];
   });
@@ -30,7 +29,7 @@ export function lossDetails(host, title, head, things) {
     if (!name || oneLine(name, Infinity) !== name || couldEndQuestion(name)) {
       throw new Refusal('a name cannot be shown safely in the question, so everything is kept');
     }
-    details.push(Object.hasOwn(LABELS, kind) ? `${LABELS[kind]}: ${name}` : `- ${name}`);
+    details.push(Object.hasOwn(COUNTED, kind) ? `${COUNTED[kind].label: ${name}` : `- ${name}`);
   }
   if (rowsOf(questionText(host, title, details)) > ROWS) {
     throw new Refusal('the losses cannot be shown in full in the question, so everything is kept');
