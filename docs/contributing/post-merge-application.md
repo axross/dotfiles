@@ -1197,6 +1197,22 @@ provide only the read-only comparison and report the missing rollback basis.
 Do not start the switch or supply its rollback commands until the maintainer
 resolves that basis.
 
+For the coordination adoption on an existing `axmb`, the handoff also names a
+separate pending coordination transition. After the manual apply and its
+verification, have the maintainer return the result to the agent delivering
+the merged change. That agent resumes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+with the fresh-client checks assigned in the confirmation: both skills in both
+clients, plus the role, scope and approval-boundary checks in each. Follow that
+sole procedure through the conversation transition, separate removal
+confirmation and final checks. A new machine needs no retirement.
+
+Carry the transition's recovery evidence in a private record across the
+handoff and resumption: client-check results, conversation-transition progress,
+removal check digest and completed removal steps. Keep private paths, client
+and conversation details, and the digest out of public run state. Report only
+the sanitized transition outcome there.
+
 ### Record each machine's status
 
 Before recording a post-integration status, MUST complete the
@@ -1230,6 +1246,14 @@ carries no private Codex value, key name, connector ID or path.
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report, citing that report. Then assess closure under the full
+is the maintainer's report, citing that report. For the coordination adoption
+on an existing `axmb`, this settles the machine's application status only. Keep
+the coordination transition recorded separately as pending until the
+delivering agent completes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+including its final checks. Retain the four machine statuses above; the
+transition is a separate record, not a fifth status. Do not declare the
+adoption complete or close its issue while that transition is pending, failed
+or unknown. Then assess closure under the full
 [Tracking issue completion](./change-delivery.md#tracking-issue-completion)
 decision; an umbrella issue stays open while accepted work remains unfinished.

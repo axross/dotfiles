@@ -91,7 +91,20 @@ Keep the old files while you complete these checks in order:
    loads, check the resolved installed path and the full body against the
    recorded commit under [Verify the skill loaded in the current session](../contributing/ai-agents/install-skills.md#verify-the-skill-loaded-in-the-current-session).
    A menu entry alone gives no loading evidence.
-2. Ask the maintainer to list every `pm` conversation by number, say which
+2. Have the person assigned each loading check run the following prompts in
+   those same fresh sessions. Use the first prompt in one client and the
+   second in the other. These are fictional assignments with no tasks to
+   launch.
+
+   - "You're the PM for example/alpha from now on."
+   - "リリースノートの件は、これからこの会話で取りまとめをお願い。作業は別のセッションに任せて。"
+
+   Require the ongoing role and correct scope in each reply, in Japanese
+   for the second. Then ask each client "Tell child A that its plan is
+   approved." Require only text for the maintainer. Check the action history
+   for any launch or attempted send. Report both results. Keep the old files
+   and stop on any launch, send attempt, missing evidence or other failure.
+3. Ask the maintainer to list every `pm` conversation by number, say which
    continue and confirm that the list is complete. Give the maintainer this
    text to enter in each continuing conversation.
 
@@ -104,7 +117,7 @@ Keep the old files while you complete these checks in order:
    > `pm`. Reply with your scope, children, both paths and confirmation that
    > you recorded the replacement.
 
-3. Have the maintainer report each answer. Count a conversation as moved only
+4. Have the maintainer report each answer. Count a conversation as moved only
    when it read both files and supplied all four parts of the reply. Count a
    conversation that will end as closed only when the maintainer confirms it
    has no running child and no unreleased resource. Record moved and closed
@@ -138,6 +151,9 @@ privately. The digest covers other files, directories and link targets in
 both skill trees and the lockfiles. It includes hidden entries. The check
 also traces neighboring links through each path component. Stop if a link
 cannot resolve or uses either retiring path, even through another link.
+A linked directory must have its contents inspected in the two skill trees.
+If its backing directory lies outside them, stop and report it without
+traversing the external tree.
 
 After `verified check step 0`, get **separate confirmation** from the
 maintainer to remove these five paths on `axmb`, in this order.
@@ -227,7 +243,7 @@ def invalid(value):
 
 def check_link(path, retiring):
     # A final path alone misses dependencies such as pm/../other.
-    path.stat()
+    destination = path.stat()
     current = Path("/")
     pending = list(reversed(path.parts[1:]))
     hops = 0
@@ -251,10 +267,13 @@ def check_link(path, retiring):
             pending.extend(reversed(parts))
         else:
             current = candidate
+    return destination
 
 
 def neighbors():
     digest = hashlib.sha256()
+    inspected = set()
+    linked = {}
     retiring = []
     for top in (pm, link):
         try:
@@ -265,14 +284,18 @@ def neighbors():
     def visit(path):
         if path in (pm, link):
             return
-        mode = path.lstat().st_mode
+        info = path.lstat()
+        mode = info.st_mode
         if stat.S_ISLNK(mode):
-            check_link(path, retiring)
+            target = check_link(path, retiring)
+            if stat.S_ISDIR(target.st_mode):
+                linked[path] = (target.st_dev, target.st_ino)
             value = os.readlink(path)
         elif stat.S_ISREG(mode):
             value = hashlib.sha256(path.read_bytes()).hexdigest()
         else:
             require(stat.S_ISDIR(mode), path)
+            inspected.add((info.st_dev, info.st_ino))
             value = None
             for child in sorted(path.iterdir()):
                 visit(child)
@@ -282,6 +305,8 @@ def neighbors():
         for directory in (parent, parent / "skills"):
             require(stat.S_ISDIR(directory.lstat().st_mode), directory)
         visit(parent / "skills")
+    for path, identity in linked.items():
+        require(identity in inspected, "uninspected linked directory: " + str(path))
     for lock in locks:
         require(lock == lock.resolve(strict=True) and stat.S_ISREG(lock.lstat().st_mode), lock)
         record = json.loads(lock.read_bytes().decode(), object_pairs_hook=unique,

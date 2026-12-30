@@ -61,8 +61,11 @@ Simlock, and that Windows manages none of Simlock's files.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-For each machine, inspect `managed --include files,dirs,symlinks` in the
-scratch run. Neither `.agents/skills` nor `.claude/skills` nor anything below
+In a disposable source copy, create `config/dot_agents/skills/probe/SKILL.md`
+with sample text and `config/dot_claude/skills/symlink_probe` containing
+`../../.agents/skills/probe`. For each machine, inspect
+`managed --include files,dirs,symlinks` with that source in the scratch run.
+Neither `.agents/skills` nor `.claude/skills` nor anything below
 either directory may appear. Check [Git's exclusions](./skill-checks.md#skill-sets-and-lockfiles)
 separately. The recorded lockfile remains a managed file.
 
@@ -80,7 +83,8 @@ directories. Check each deviation independently. Change a file, add an extra
 one, redirect the link, replace it with a real directory, link either source
 directory or either file, or add a lockfile entry. Also try a neighboring
 link to the old skill, a chained link through the old Claude Code link, a
-path through `pm/../other` and a dangling link. Every deviation must stop
+path through `pm/../other`, a dangling link and a linked external directory
+whose `SKILL.md` points into the old skill. Every deviation must stop
 before the first removal. Compare neighboring skill hashes, link targets and
 lockfile bytes before and after every run.
 
