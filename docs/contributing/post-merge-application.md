@@ -1283,6 +1283,16 @@ starting. Read back the latest claims and record when the writer stops.
 If claims overlap, stop and have the maintainer designate one writer.
 Hold competing writes and dependent closure while ownership is uncertain.
 
+Coordinate one writer per shared source issue for all checkpoints and closure,
+even when different sessions own its machines. Apply the same ownership checks
+to that writer. Record each machine's handoff for the source writer in run
+state. Before each append or closure, the source writer reads the latest
+verified records and combines the state for every machine and integrated part,
+including pending work, unresolved starts and transfer links. Read back each
+append. If records conflict, reconcile the source and application histories
+against the evidence and append a corrected source checkpoint before relying
+on it. Hold dependent action and closure until the correction is verified.
+
 Use a qualified [GitHub route](../../.agents/skills/github-operation/references/channel-selection.md)
 to enumerate all pages of open and closed repository issues, excluding PRs.
 Check titles, bodies and all comment pages for the profile, including

@@ -78,9 +78,10 @@ one that names an affected machine:
   and any current transfer link. Keep private recovery evidence local.
   Once the maintainer
   [confirms](../post-merge-application.md#confirm-before-applying), add the
-  commit, the machines and the confirmation's evidence, and for each machine the
-  run updates, the commit before the update and that the drift check passed, so
-  that a later session can resume. Assess closure under the full
+  commit, the machines and the confirmation's evidence. For each updated
+  machine, follow the [status and evidence rules](../post-merge-application.md#record-each-machines-status)
+  for the pre-update commit and actual drift check result. Record unknowns
+  explicitly. Assess closure under the full
   [Tracking issue completion](../change-delivery.md#tracking-issue-completion) decision.
 
 When the [mise recording trigger](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)
