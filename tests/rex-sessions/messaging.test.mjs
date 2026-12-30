@@ -175,10 +175,8 @@ test('a closed session or one without a running mod is not delivered to, and its
 test('a claimed notice of a process that ended is unknown, and one still claimed by a live one is pending', { skip }, async t => {
   const { world, parent, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
   const claim = async () => {
-    const [name] = await world.until(() => world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')).length && world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')), 'the notice');
-    const file = join(world.stateRoot, 'inbox', childSession.conversation, name);
-    await writeFile(`${file}.claimed`, await readFile(file));
-    await rm(file);
+    const name = await world.until(() => world.inbox(childSession.conversation).find(entry => entry.endsWith('.json')), 'the notice');
+    await claimNotice(world, childSession.conversation, name.slice(0, -'.json'.length));
   };
   const busy = parent.call('send_message', note(launchId));
   await claim();
