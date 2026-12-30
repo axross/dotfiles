@@ -449,7 +449,7 @@ async function isAlreadyRemoved(place, repository, launchId) {
   return !tip || (tip === place.base_commit && (!place.new_branch || await ownsBranch(repository, place, launchId)));
 }
 
-// An ignored file counts because git worktree remove would delete it without a word.
+// an ignored file counts because `git worktree remove` would delete it without a word.
 export async function reasonToKeep(git, place, launchId, platform = process.platform) {
   if (place.type === 'directory') {
     if (await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path))) return null;

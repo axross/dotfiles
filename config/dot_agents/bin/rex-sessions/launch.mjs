@@ -192,7 +192,7 @@ export function createLauncher(context) {
   async function findMine({ request_key: key, launch_id: id }) {
     const record = id ? await store.read(id) : await findByKey(key);
     if (!record) {
-      const released = id ? (await store.releasedLaunch(id, caller) && id) : await store.releasedKey(caller, key);
+      const released = id ? (await store.isReleasedLaunch(id, caller) && id) : await store.releasedKey(caller, key);
       if (released) throw new Refusal(`${released} was released`);
     }
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);

@@ -44,10 +44,10 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   assert.equal(await store.releasedSession(owner), null);
   assert.equal(await store.releasedKey(owner, record.request_key), id);
   assert.equal(await store.releasedKey(child, record.request_key), null);
-  for (const party of [owner, child]) assert.equal(await store.releasedLaunch(id, party), true);
+  for (const party of [owner, child]) assert.equal(await store.isReleasedLaunch(id, party), true);
   for (const unrelated of [callerOf(stranger), { ...child, host: owner.host }]) {
     assert.equal(await store.releasedSession(unrelated), null);
-    assert.equal(await store.releasedLaunch(id, unrelated), false);
+    assert.equal(await store.isReleasedLaunch(id, unrelated), false);
     assert.equal(await store.releasedKey(unrelated, record.request_key), null);
   }
 
@@ -74,7 +74,7 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   assert.equal(await store.releasedSession(child), id);
   assert.equal(await store.releasedSession(callerOf(stranger)), null);
   const unknown = 'launch-0000000000000000';
-  assert.equal(await store.releasedLaunch(unknown, owner), false);
+  assert.equal(await store.isReleasedLaunch(unknown, owner), false);
   assert.match((await retry.call('start_session', continuing(unknown))).reason, /started no launch/);
   assert.match((await retry.call('start_session', continuing(id))).reason, /released/);
   await writeFile(join(released, `${id}.json`), JSON.stringify({ parties }));

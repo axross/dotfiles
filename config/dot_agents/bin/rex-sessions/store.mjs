@@ -262,7 +262,7 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  async function releasedLaunch(id, { host, conversations }) {
+  async function isReleasedLaunch(id, { host, conversations }) {
     if (!LAUNCH_ID.test(id)) return false;
     const entry = await readReleased(id);
     return entry?.launch_id === id && conversations.some(conversation => entry.parties.includes(partyDigest({ host, conversation })));
@@ -288,5 +288,5 @@ export function createStore({ root, platform = process.platform, env = process.e
   }
 
   return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire,
-    forget, releasedKey, releasedLaunch, releasedSession, hasReleasedMove };
+    forget, releasedKey, isReleasedLaunch, releasedSession, hasReleasedMove };
 }

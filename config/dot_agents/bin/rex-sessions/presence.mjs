@@ -68,7 +68,8 @@ async function allMoves(root) {
   return moves;
 }
 
-// a /clear can still lead back to a released request, whose parties survive only as digests.
+// only moves from named conversations, released parties or their successors can change who a caller
+// or recipient is taken to be after /clear. released parties survive only as digests.
 export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
   const moves = await allMoves(root);
   const cutoff = Date.now() - ageMs;
