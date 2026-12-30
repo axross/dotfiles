@@ -635,6 +635,8 @@ for (const [scenario, initial, unknown = false] of [
     const child = world.connect(world.sessionIn(pane.block_id));
     const reply = await child.call('accept_assignment', { launch_id: first.launch_id });
     assert.ok(reply.status === 'refused' && !JSON.stringify(reply).includes(task));
+    if (unknown) assert.match(reply.reason, /accept_assignment again/);
+    else assert.doesNotMatch(reply.reason, /accept_assignment again/);
     assert.equal((await world.records())[0].child, null);
     const answer = initial ? first : await parent.call('start_session', again);
     const [failed] = await world.records();

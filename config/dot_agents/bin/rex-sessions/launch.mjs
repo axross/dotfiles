@@ -104,13 +104,13 @@ function failedAnswer(record) {
 
 // compare the kernel timestamp without truncating to the milliseconds of the creation interval.
 // Windows counts 100 ns ticks from 1601 and macOS counts microseconds from 1970.
-export function startedDuringCreation(started, platform, before, after) {
-  if (!/^\d+$/.test(started) || after < before) return false;
+export function startedDuringCreation(started, platform, requestedAt, answeredAt) {
+  if (!/^\d+$/.test(started) || answeredAt < requestedAt) return false;
   const isWindows = platform === 'win32';
   const offset = isWindows ? 116_444_736_000_000_000n : 0n;
   const ticksPerMs = isWindows ? 10_000n : 1000n;
   const ticks = BigInt(started) - offset;
-  return ticks >= BigInt(before) * ticksPerMs && ticks <= BigInt(after) * ticksPerMs;
+  return ticks >= BigInt(requestedAt) * ticksPerMs && ticks <= BigInt(answeredAt) * ticksPerMs;
 }
 
 // on the managed Macs mise replaces the shim with the installed program. bind both
@@ -138,12 +138,12 @@ export function commandFor(expected, child) {
 // interval fixed before the first probe. never adopt a new pid once one was bound.
 export async function identifyLaunch(identity, pane, host, child) {
   if (!isPid(child?.pid) || processName(child.name) !== host) return false;
-  const { before, after, expected } = pane.pending_start;
+  const { requested_at: requestedAt, answered_at: answeredAt, expected } = pane.pending_start;
   const command = commandFor(expected, child);
   if (!command) return false;
   const { started, mismatch } = await launchStart(identity, child.pid, command);
   if (!started && !mismatch) return false;
-  if (mismatch || !startedDuringCreation(started, identity.platform, before, after)) pane.foreign = true;
+  if (mismatch || !startedDuringCreation(started, identity.platform, requestedAt, answeredAt)) pane.foreign = true;
   else Object.assign(pane, { child_pid: child.pid, child_program: host, command_digest: command, child_started: started });
   delete pane.pending_start;
   return true;
@@ -388,15 +388,15 @@ export function createLauncher(context) {
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
     const expected = await expectedCommand(options.command, choice.host, context.identity);
-    const before = context.identity.now();
+    const requestedAt = context.identity.now();
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
-    const after = context.identity.now();
+    const answeredAt = context.identity.now();
     const created = createdPane(result, placement, own.sessionId);
     if (!created) return paneUnknown(record);
     const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
     if (placement === 'new_session') pane.created_session = created.session;
-    pane.pending_start = { before, after, expected };
+    pane.pending_start = { requested_at: requestedAt, answered_at: answeredAt, expected };
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);

@@ -134,8 +134,13 @@ for (const field of ['startedAt', 'args']) {
     assert.equal(runs(world), 1);
     assert.equal(world.launched()[0].block_id, pane.block_id);
     assert.ok(existsSync(waiting.worktree));
-    world.update(state => { processOf(state)[field] = original; });
     const child = world.connect(world.sessionIn(pane.block_id));
+    const refused = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+    assert.equal(refused.status, 'refused');
+    assert.match(refused.reason, /accept_assignment again.*tell the human/);
+    assert.equal(refused.task, undefined);
+    assert.equal((await world.records())[0].child, null);
+    world.update(state => { processOf(state)[field] = original; });
     const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
     assert.equal(accepted.task, onClaude().request.task);
     assert.equal((await check()).status, 'started');

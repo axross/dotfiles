@@ -2,7 +2,7 @@
 import { Refusal } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { identifyLaunch } from './launch.mjs';
-import { isLaunchProcess } from './occupant.mjs';
+import { launchProcessState } from './occupant.mjs';
 import { sleep } from './store.mjs';
 import { placeFields } from './workspace.mjs';
 
@@ -54,12 +54,16 @@ export async function acceptAssignment(context, { launch_id: id }) {
     const { pane } = current;
     const isItsPane = !pane.foreign && current.choice.host === caller.host && pane.block === caller.pane.blockId;
     const { sessionId } = caller.pane;
-    const child = isItsPane && (await rex.processOf(sessionId, pane.block)).child;
+    const child = isItsPane && (await rex.processOf(sessionId, pane.block).catch(() => null))?.child;
     if (pane.pending_start && child) {
       await identifyLaunch(context.identity, pane, caller.host, child);
       if (pane.foreign) return true;
     }
-    if (!child || pane.child_pid !== caller.pane.childPid || !await isLaunchProcess(context, current, sessionId, child)) {
+    const state = isItsPane ? await launchProcessState(context, current, sessionId, child).catch(() => 'unknown') : 'different';
+    if (state === 'unknown') {
+      throw new Refusal('the launch process could not be checked just now. Call accept_assignment again and tell the human if it is still refused');
+    }
+    if (state !== 'same' || pane.child_pid !== caller.pane.childPid) {
       throw new Refusal('only the session in the pane that this launch opened can accept it');
     }
     current.child = { host: caller.host, conversation: caller.conversation, accepted_at: Date.now() };
