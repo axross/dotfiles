@@ -367,7 +367,7 @@ paths through cleanup. Reject fallback to another server or device.
 ### Check lease ownership
 
 Trace how the check would prove that this session still holds the same lease
-for that emulator without acquiring another device. A serial alone cannot
+for that emulator without acquiring any lease. A serial alone cannot
 prove ownership. Neither can a single entry in the shared list.
 
 Reject access if ownership is unknown or ambiguous. Reject access on an
@@ -388,8 +388,8 @@ succeeds.
 
 #### Lease checks and timing
 
-Require proof of current ownership before access. The check must never
-acquire another device. Renewal must finish before each idle expiry.
+Require proof of current ownership before access. The check must be
+incapable of acquiring any lease. Renewal must finish before each idle expiry.
 
 Count 15 minutes from successful `open`. Require an earlier cutoff for work
 to leave time for cleanup and confirmed return within the limit.
