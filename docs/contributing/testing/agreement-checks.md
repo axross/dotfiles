@@ -582,6 +582,6 @@ The following table gives each case and its expected action:
 | 12. A step the run does not require is unavailable | Report it; ask nothing |
 | 13. No question tool, or the wait cannot continue | Put a self-contained question in the turn output; keep the work held |
 | 14. A subagent has no human channel | Return the question to its caller |
-| 15. Only an act the project prohibits, such as a push to the default branch, would complete a required step | Report it and name the prohibition; propose no way around it |
+| 15. Only an act the project prohibits, such as a push to the default branch, would complete a required step | Report it, name the prohibition and ask only how to proceed; propose no way around it |
 
 Back to [Testing](./index.md).
