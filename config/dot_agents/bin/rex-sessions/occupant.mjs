@@ -5,7 +5,7 @@ import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titl
 import { Refusal, reportFailure } from './errors.mjs';
 import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
-import { processName, processStartedAt, shimmedProgram } from './platform.mjs';
+import { processName, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
@@ -43,6 +43,30 @@ async function claudeProcesses({ identity }, conversations) {
 }
 
 export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
+
+// fixed wording only. it must not match the start check, which reads it on the new pane's screen.
+export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
+
+// The pane may already run another copy of the same host at the first probe. Check the
+// launch-specific final argument between two start time reads. Never persist the command line.
+export async function launchStart(identity, pid, id) {
+  try {
+    const started = await identity.processStartedAt(pid);
+    if (!started) return null;
+    const args = await identity.processArgs(pid);
+    const prompt = launchPrompt(id);
+    if (!args.endsWith(` ${prompt}`) && !args.endsWith(` "${prompt}"`)) return null;
+    return await identity.processStartedAt(pid) === started ? started : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function isLaunchProcess(identity, { pane, choice, launch_id: id }, child) {
+  return isPid(child?.pid) && child.pid === pane.child_pid && pane.child_program === choice.host &&
+    processName(child.name) === choice.host && Boolean(pane.child_started) &&
+    await launchStart(identity, child.pid, id) === pane.child_started;
+}
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes({ verifyListing: true });
@@ -118,8 +142,7 @@ export async function observePane(context, record) {
   // a launch that no session accepted is known by the process that it started.
   if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
   if (!child) {
-    const isOriginal = pane.child_pid === seen.pid && pane.child_program && pane.child_program === processName(found.child.name) &&
-      await compareStart(context.identity, seen.pid, pane.child_started) === 'same';
+    const isOriginal = await isLaunchProcess(context.identity, record, found.child);
     return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
   }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
@@ -160,19 +183,12 @@ export async function waitForClose(pollMs, check) {
 export const hasEnded = async (context, pid) =>
   !pid || waitForClose(context.pollMs, async () => !(await context.identity.processTable()).has(pid));
 
-async function compareStart(identity, pid, recorded) {
-  if (!recorded) return 'unknown';
-  const current = identity.processStartedAt
-    ? await identity.processStartedAt(pid)
-    : await processStartedAt(pid, identity.platform, identity.env);
-  if (!current) return 'unknown';
-  return current === recorded ? 'same' : 'reused';
-}
-
 export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  // uncertainty blocks both closing a live pane and removing a workspace a process might still use.
-  return await compareStart(identity, pid, started) !== 'reused';
+  // Without both timestamps the process might still use the workspace.
+  if (!started) return true;
+  const current = await identity.processStartedAt(pid);
+  return !current || current === started;
 }
 
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.

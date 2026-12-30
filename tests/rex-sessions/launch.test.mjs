@@ -4,11 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
+import { launchPrompt, launchStart } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
 import { LAUNCH_MARK, ensureWorktree, reasonToKeep, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { again, createWorld, LIMIT, logged, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
 test('a single registration lookup stops before a later unresolvable worktree', { skip }, async t => {
@@ -545,3 +545,44 @@ test('only the pane that the launch opened can accept, once, and the same conver
 test('the launch prompt and labels hold nothing that the start check reads as an error', () => {
   assert.doesNotMatch(launchPrompt('launch-0123456789abcdef'), ERROR_PATTERN);
 });
+
+test('the launch prompt must be the final argument of one stable process', async () => {
+  const id = 'launch-0123456789abcdef';
+  const prompt = launchPrompt(id);
+  const probe = (args, starts = ['100', '100']) => launchStart({
+    processStartedAt: async () => starts.shift(),
+    processArgs: async () => args,
+  }, 123, id);
+  assert.equal(await probe(`claude "${prompt}"`), '100');
+  assert.equal(await probe(`codex ${prompt} extra`), null);
+  assert.equal(await probe(`codex ${prompt}`, ['100', '101']), null);
+  assert.equal(await probe(`codex ${prompt}`, [null]), null);
+});
+
+for (const replacement of ['before the first probe', 'with a reused pid', 'with the same start time']) {
+  test(`failed startup keeps another copy of the same host ${replacement}`, { skip }, async t => {
+    const world = await createWorld(t);
+    const parent = world.connect(world.addSession());
+    const args = `claude ${launchPrompt('launch-0000000000000000')}`;
+    const early = replacement === 'before the first probe';
+    if (early) world.update(state => { state.behaviour.launchProcess = { args }; });
+    const first = await parent.call('start_session', newRequest({ agent: named('claude') }));
+    assert.equal(first.status, 'unconfirmed');
+    const [record] = await world.records();
+    const [pane] = world.launched();
+    assert.equal(Boolean(record.pane.child_started), !early);
+    assert.ok(!JSON.stringify(record).includes(launchPrompt(first.launch_id)));
+    world.update(state => {
+      const entry = state.processes.find(item => item.pid === pane.child.pid);
+      if (replacement === 'with a reused pid') entry.startedAt = 'later';
+      else entry.args = early ? pane.command.join(' ') : args;
+      state.blocks.find(item => item.block_id === pane.block_id).screen = LIMIT;
+    });
+    const answer = await parent.call('start_session', again);
+    assert.equal(answer.status, 'failed');
+    assert.match(answer.kept[0], /pane/);
+    assert.equal(logged('block', 'close')(world), false);
+    assert.equal(world.launched()[0].block_id, pane.block_id);
+    assert.ok(existsSync(record.place.path));
+  });
+}

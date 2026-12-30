@@ -3,7 +3,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { isPid, waitForClose } from './occupant.mjs';
+import { isLaunchProcess, isPid, launchPrompt, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -18,9 +18,6 @@ const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
 const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
-
-// fixed wording only. it must not match the start check, which reads it on the new pane's screen.
-export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
 
 function hostArguments({ host, model, effort }) {
   return host === 'codex' ? ['-m', model, '-c', `model_reasoning_effort=${effort}`] : ['--model', model, '--effort', effort];
@@ -347,7 +344,12 @@ export function createLauncher(context) {
     try {
       const found = await rex.processOf(created.session, created.block);
       if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
-        await store.update(id, current => { current.pane.child_pid = found.child.pid; });
+        // Keep the pid for assignment even when the command line is hidden. Closing a live pane needs both proofs.
+        const started = await launchStart(context.identity, found.child.pid, id);
+        await store.update(id, current => {
+          current.pane.child_pid = found.child.pid;
+          if (started) Object.assign(current.pane, { child_program: choice.host, child_started: started });
+        });
       }
     } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
@@ -471,8 +473,7 @@ export function createLauncher(context) {
         const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || !pane.child_pid || found.child?.pid !== pane.child_pid ||
-            processName(found.child.name) !== record.choice.host)) return false;
+        if (!hasExited(found) && (failure.category === 'ended' || !await isLaunchProcess(context.identity, record, found.child))) return false;
         await rex.closeBlock(session, window, pane.block);
       }
       return await waitForClose(pollMs, isGone);
