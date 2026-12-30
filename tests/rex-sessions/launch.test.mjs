@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -93,6 +93,12 @@ test('a replacement at the same path and branch cannot inherit ownership from a 
     assert.equal(original.movedTo, null);
   }
 
+  const saved = join(world.root, 'original');
+  renameSync(place.path, saved);
+  cpSync(saved, place.path, { recursive: true });
+  assert.match((await inspect(false)).unreadableReason, /directory was replaced/);
+  await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /directory was replaced/);
+  await assert.rejects(removePlace(git, place, answer.launch_id), /directory was replaced/);
   world.git(world.repo, 'worktree', 'remove', '--', place.path);
   const missing = await inspect(false);
   assert.equal(missing.hasFolder, false);
@@ -270,6 +276,9 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
   git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
   world.git(world.repo, 'switch', '-c', 'stacked', latest);
   assert.deepEqual((await unmergedCommits(state.repository, latest)).map(entry => entry.key), [`commit:${latest}`]);
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('branch', '-f', 'main', latest);
+  assert.deepEqual(await unmergedCommits(state.repository, latest), []);
 });
 
 test('mode changes and deletions hidden by assume-unchanged are still reported', { skip }, async t => {

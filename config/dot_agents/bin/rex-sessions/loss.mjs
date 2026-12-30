@@ -15,6 +15,7 @@ const OPERATIONS = [
   ['BISECT_LOG', 'a bisect in progress'],
 ];
 const NAMED_COMMITS = 20;
+const SHORT_SHA = 12;
 const GITLINK = '160000';
 // the listings of a large repository are far longer than what other commands print.
 const LISTING_BYTES = 256 * 1024 * 1024;
@@ -196,7 +197,7 @@ async function stashesOf(repository, branches, commits) {
 async function namedCommits(repository, shas, kind) {
   const found = [];
   for (const sha of shas) {
-    const name = found.length < NAMED_COMMITS ? (await repository.git(['rev-list', '--max-count=1', '--no-commit-header', '--format=%h %s', sha])).trim() : sha.slice(0, 12);
+    const name = found.length < NAMED_COMMITS ? (await repository.git(['rev-list', '--max-count=1', '--no-commit-header', '--format=%h %s', sha])).trim() : sha.slice(0, SHORT_SHA);
     found.push(thing(kind, sha, name));
   }
   return found;
@@ -211,6 +212,12 @@ export async function unmergedCommits(repository, tip, head) {
   const inHead = head ? await isAncestor(repository, tip, head) : 128;
   if (inHead === 0) return [];
   if (inHead !== 1) {
+    const origin = await repository.attempt(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+    const ref = origin.stdout.trim();
+    if (origin.code === 0 && ref.startsWith('refs/remotes/origin/')) {
+      const local = ref.replace('refs/remotes/origin/', 'refs/heads/');
+      if (await isAncestor(repository, tip, local) === 0) return [];
+    }
     const remote = await repository.attempt(['for-each-ref', '--count=1', `--contains=${tip}`, 'refs/remotes']);
     if (remote.code === 0 && remote.stdout.trim()) return [];
   }
@@ -311,6 +318,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
       const opened = await openRoot(git, place.path, platform);
       gitDirectory = await gitDirectoryOf(opened);
       state.unreadableReason = await ownershipFailure(place, gitDirectory, launchId, platform);
+      if (!state.unreadableReason && !await ownsDirectory(place, platform)) state.unreadableReason = 'the worktree directory was replaced';
       checkout = opened;
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
@@ -361,7 +369,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
       state.things.push(...await namedCommits(repository, only, 'detached'));
     }
   }
-  if (tip) for (const sha of (await repository.git(['rev-list', tip, '--not', '--remotes', '--max-count=200'])).split('\n').filter(Boolean)) detached.add(sha);
+  if (tip) for (const sha of (await repository.git(['rev-list', tip, '--not', '--remotes'], { maxBytes: LISTING_BYTES })).split('\n').filter(Boolean)) detached.add(sha);
   state.stashes = await stashesOf(repository, [...new Set(branches)], detached);
   return state;
 }

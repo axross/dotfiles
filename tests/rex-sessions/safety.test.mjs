@@ -1,7 +1,7 @@
 // nothing that a repository or its folder holds runs, and the mise rule knows the worktrees made here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { rename, symlink } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import test, { describe } from 'node:test';
@@ -21,7 +21,8 @@ const recordWorktree = place => async (what, found) => {
 function markedWorktree(world, path) {
   const git_directory = world.git(path, 'rev-parse', '--absolute-git-dir');
   writeFileSync(join(git_directory, LAUNCH_MARK), 'launch-0\n');
-  return { git_directory, real: realpathSync(path) };
+  const { dev, ino } = statSync(path, { bigint: true });
+  return { git_directory, real: realpathSync(path), device: String(dev), inode: String(ino) };
 }
 
 // a program that leaves a mark when anything runs it.

@@ -295,6 +295,7 @@ export async function ownedCheckout(git, place, launchId, platform, tree) {
   const checkout = await git.open(place.path);
   const failure = await ownershipFailure(place, await gitDirectoryOf(checkout), launchId, platform);
   if (failure) throw keptAt(place, failure);
+  if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the worktree directory was replaced');
   if (place.new_branch && !await ownsBranch(checkout, place, launchId)) throw keptAt(place, 'the branch creation cannot be verified');
   return checkout;
 }
@@ -395,7 +396,9 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
     }
     await mkdir(path.dirname(place.path), { recursive: true });
     if (!await makeFolder(place.path)) throw leftover('the worktree folder holds something this launch did not make');
-    await note('folder');
+    const identity = await directoryIdentity(place.path);
+    if (!identity) throw leftover('the worktree identity cannot be verified');
+    await keep('folder', identity);
     // resolved again directly before it is used: a link put there since must not move it from where the human
     // or the rules allowed it.
     await stays();
@@ -404,6 +407,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
     if (tree?.branch !== `refs/heads/${place.branch}`) throw leftover('the worktree is not on the launch\'s branch');
     checkout = await git.open(place.path);
     const directory = await gitDirectoryOf(checkout);
+    if (!await ownsDirectory({ ...place, ...identity, made: { folder: true } }, platform)) throw leftover('the worktree directory was replaced');
     await writeFile(path.join(directory, LAUNCH_MARK), `${launchId}\n`, { flag: 'wx' });
     await keep('folder', { git_directory: directory });
   } else {
