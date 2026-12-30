@@ -9,7 +9,7 @@ import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
   checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
-  removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
+  ownedCheckout, ownsDirectory, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
@@ -255,8 +255,8 @@ export function createLauncher(context) {
 
   async function prepare(record) {
     let { place } = record;
-    const keep = async what => {
-      place = { ...place, made: { ...place.made, [what]: true } };
+    const keep = async (what, found) => {
+      place = { ...place, ...found, made: { ...place.made, [what]: true } };
       await store.update(record.launch_id, current => { current.place = place; });
     };
     if (place.type === 'directory') await ensureDirectory(git, place, keep, platform);
@@ -271,7 +271,18 @@ export function createLauncher(context) {
     await store.update(record.launch_id, current => { current.stage = 'ready'; });
   }
 
+  async function verifyWorkspace(record) {
+    const { place, launch_id: launchId } = record;
+    if (place.type === 'worktree') {
+      const repository = await reopenRepository(git, place.main, platform);
+      await ownedCheckout(git, place, launchId, platform, await registration(repository, place, platform));
+    } else if (!await ownsDirectory(place, platform)) {
+      throw new Refusal('the directory identity cannot be verified; everything is kept');
+    }
+  }
+
   async function checkTrust(record) {
+    await verifyWorkspace(record);
     const mise = await tools.find('mise');
     const untrusted = mise ? await untrustedByMise(mise, record.place.path, tools) : null;
     if (untrusted && !untrusted.length) return null;
@@ -306,6 +317,7 @@ export function createLauncher(context) {
     // creation that fails from here on is uncertain.
     const own = (await rex.terminalPanes()).find(pane => pane.blockId === caller.pane.blockId);
     if (!own) throw new Refusal('the pane of this session is no longer listed, so no pane is opened');
+    await verifyWorkspace(record);
     // asked again inside the record's lock: no pane is asked for once the call was cancelled.
     const creating = await store.update(id, current => {
       if (signal?.aborted) return false;
@@ -478,10 +490,11 @@ export function createLauncher(context) {
       if (record.failure.category === 'ended') why = 'the session ended before it accepted its assignment';
       else if (isClosed) {
         try {
-          if (await isUnchanged(git, record.place, platform)) {
+          if (await isUnchanged(git, record.place, record.launch_id, platform)) {
+            await store.update(record.launch_id, current => { current.place.removing = true; });
             await removePlace(git, record.place, record.launch_id, platform);
             isRemoved = true;
-          } else why = isDirectory ? 'it is not empty' : 'something in it was added, changed or committed, ignored files included';
+          } else why = isDirectory ? 'it is not empty or its identity is unverified' : 'something in it was added, changed or committed, ignored files included';
         } catch { why = 'it could not be checked or removed'; }
       }
       const what = isDirectory ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`;
