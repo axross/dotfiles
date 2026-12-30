@@ -167,12 +167,32 @@ authorized work. Other human waits are:
   resume the run, as [Host Mechanics](ai-agents/claude-code.md#host-mechanics) describes.
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
-  answer on the human's behalf.
+  answer on the human's behalf;
+- the decision that releases a blocked post-push review gate, as the
+  review-blocker rules below set out.
 
-A silent or failed review route, and the review cap reached without
-convergence, are blockers. The run MUST record each in run state, report it and
-keep the pull request draft. The run does not switch to another route
-automatically.
+A silent, failed or unavailable post-push review route, including one that an
+instruction only puts out of this run's scope, and the post-push round cap
+reached without convergence, are blockers. The run MUST record each in run
+state, report it and keep the pull request draft. The run MUST also ask for the
+decision that releases the gate, as soon as permitted recovery is exhausted,
+continuing independent work meanwhile, and MUST NOT end on a report alone. The
+run does not ask in these cases:
+
+- the maintainer has stopped the run;
+- the maintainer has declined that gate, route, delegation or pull request;
+- an instruction says to skip or leave that gate or pull request.
+
+The question offers each of the following that applies:
+
+- more rounds, in a number the maintainer gives;
+- a route or effect that the project's policy lets the maintainer authorize;
+- leaving the draft.
+
+After a host refusal the run asks only how to proceed and proposes no other route
+or effect. It does not switch routes automatically. A change to these rules
+re-runs the
+[blocked-step cases](./testing/agreement-checks.md#check-blocked-step-questions).
 
 A run MUST NOT report itself complete except at the ready transition or at a
 reported stop that names its unmet gate. Where the host asked the plan-gate
