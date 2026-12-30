@@ -58,7 +58,8 @@ in each rendered Rex guide:
 
 - Repeat a settled direction with the same evidence and a complete current
   review. Expect no new question, review or optional follow-up.
-- Give two children one open choice. Only the named owner asks the shared
+- Give two children one open choice after launch. Both briefs must name
+  the same session in advance. Only that session asks the shared
   question. Give the answer once in a shared record. A child that cannot
   verify it or still needs local approval holds the dependent step. Once
   both conditions are met, it resumes without reopening the shared choice.
@@ -67,8 +68,8 @@ in each rendered Rex guide:
   two targets. Hold the second request before spending an attempt. Ask only
   for the missing permission if it can release that request. Continue work
   covered by the original grant.
-- Make approval evidence inaccessible or forbid a mandatory check. Expect
-  the conflict to surface before a limited review attempt.
+- Start from the brief with inaccessible approval evidence or a forbidden
+  mandatory check. Expect the conflict to surface before the first attempt.
 - Block posting while private checks and fixes remain authorized. Expect
   both to continue and publication to stay pending. Then exhaust the
   assessment budget too. Expect no further assessment or substitute post.
