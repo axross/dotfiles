@@ -238,6 +238,19 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
   assert.equal(git('show', ':tracked.txt'), 'staged');
   assert.equal(readFileSync(join(path, 'README.md'), 'utf8'), 'unstaged\n');
   assert.equal(readFileSync(join(path, 'new.txt'), 'utf8'), 'untracked\n');
+
+  // Replace just the staged version. Both inspections see the same MM status and working file.
+  writeFileSync(join(path, 'tracked.txt'), 'working copy\n');
+  const inspect = async () => {
+    const current = await worktreeState(gitFor(world), place, answer.launch_id);
+    return current.things.find(entry => entry.name === 'tracked.txt').key;
+  };
+  const before = await inspect();
+  const replacement = git('hash-object', '-w', 'new.txt');
+  git('update-index', '--cacheinfo', '100644', replacement, 'tracked.txt');
+  assert.notEqual(await inspect(), before);
+  assert.equal(git('show', ':tracked.txt'), 'untracked');
+  assert.equal(readFileSync(join(path, 'tracked.txt'), 'utf8'), 'working copy\n');
 });
 
 test('a Low start uses the Low row', { skip }, async t => {

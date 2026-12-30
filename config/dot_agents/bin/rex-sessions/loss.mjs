@@ -28,9 +28,11 @@ async function stampOf(path) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'gone';
     throw error;
   }
-  if (!info.isDirectory()) return `${info.size}:${info.mtimeMs}`;
+  if (!info.isDirectory()) return fileStamp(info);
   return digest((await walk(path)).map(entry => [entry.name, entry.stamp]));
 }
+
+const fileStamp = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
 
 async function walk(folder, prefix = '') {
   const found = [];
@@ -40,7 +42,7 @@ async function walk(folder, prefix = '') {
     if (entry.isDirectory()) found.push(...await walk(path, name));
     else {
       const info = await lstat(path);
-      found.push({ name, stamp: `${info.size}:${info.mtimeMs}` });
+      found.push({ name, stamp: fileStamp(info) });
     }
   }
   return found;
@@ -70,8 +72,8 @@ const records = output => output.split('\0').filter(Boolean);
 async function held(checkout) {
   return records(await checkout.git(['ls-files', '-v', '-s', '-z'], { maxBytes: LISTING_BYTES })).map(entry => {
     const tab = entry.indexOf('\t');
-    const [tag, mode, sha] = entry.slice(0, tab).split(' ');
-    return { tag, mode, sha, path: entry.slice(tab + 1) };
+    const [tag, mode, sha, stage] = entry.slice(0, tab).split(' ');
+    return { tag, mode, sha, stage, path: entry.slice(tab + 1) };
   });
 }
 
@@ -86,7 +88,7 @@ async function stagedChanges(repository, gitDirectory) {
   return changes;
 }
 
-const stagedThing = ({ path, sha }) => thing('file', `staged:${path}:${sha}`, path);
+const stagedThing = ({ path, after, sha }) => thing('file', `staged:${path}:${after}:${sha}`, path);
 
 // what differs from what git holds in one checkout, and its gitlinks. git is kept out of the submodules, where
 // their own configuration would count without these tools' settings; `submodulesOf` looks into each.
@@ -94,7 +96,15 @@ async function changesOf(checkout, root) {
   const entries = await held(checkout);
   const files = [];
   const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
-  for (const { code, path } of changes) files.push(thing('file', `${code}:${path}:${await stampOf(join(root, path))}`, path));
+  // The index can change without touching the working file or its two-letter status.
+  const index = new Map();
+  for (const { path, mode, sha, stage } of entries) {
+    index.set(path, `${index.get(path) ?? ''}:${stage}:${mode}:${sha}`);
+  }
+  for (const { code, path } of changes) {
+    const stamp = await stampOf(join(root, path));
+    files.push(thing('file', `${code}:${path}:${stamp}:${index.get(path) ?? ''}`, path));
+  }
   files.push(...(await stagedChanges(checkout)).filter(change => [change.before, change.after].includes(GITLINK)).map(stagedThing));
   // files that git was told not to look at.
   for (const { tag, mode, sha, path } of entries) {
