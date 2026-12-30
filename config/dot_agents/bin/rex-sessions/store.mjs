@@ -42,13 +42,12 @@ export async function atomicWrite(file, value) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-export async function readOptional(file) {
-  try { return await readFile(file, 'utf8'); }
-  catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
+function nullIfMissing(error) {
+  if (error.code === 'ENOENT') return null;
+  throw error;
 }
+
+export const readOptional = file => readFile(file, 'utf8').catch(nullIfMissing);
 
 export function createStore({ root, platform = process.platform, env = process.env }) {
   const records = join(root, 'records');
@@ -277,15 +276,8 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  async function hasReleasedMove(conversation) {
-    try {
-      await lstat(moveMarker({ host: 'claude', conversation }));
-      return true;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      return false;
-    }
-  }
+  const hasReleasedMove = async conversation =>
+    await lstat(moveMarker({ host: 'claude', conversation })).catch(nullIfMissing) !== null;
 
   return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire,
     forget, releasedKey, isReleasedLaunch, releasedSession, hasReleasedMove };

@@ -62,7 +62,7 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   assert.deepEqual(await world.records(), []);
 
   const { parties } = JSON.parse(content);
-  const invalidParties = [[], [...parties, parties[0]], [null], ['a'.repeat(63)], ['z'.repeat(64)]];
+  const invalidParties = [[], [...parties, parties[0]], [parties[0], null], [parties[0], 'a'.repeat(63)], [parties[0], 'z'.repeat(64)]];
   for (const invalid of [{ parties }, ...invalidParties.map(parties => ({ launch_id: id, parties }))]) {
     await writeFile(file, JSON.stringify(invalid));
     for (const args of [request, again]) {
