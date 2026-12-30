@@ -40,7 +40,7 @@ export function createServer(options) {
     now: options.now ?? Date.now,
     processTable: options.processTable ?? (() => processTable(platform, env)),
     processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
-    processStartedAt: options.processStartedAt ?? (pid => launchStartedAt(pid, platform, env)),
+    launchStartedAt: options.launchStartedAt ?? (pid => launchStartedAt(pid, platform, env)),
   };
   const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
 

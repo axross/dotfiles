@@ -7,6 +7,6 @@ export function processTableOf(read) {
     now: () => 1000,
     processTable: async () => new Map(read().processes.map(entry => [entry.pid, entry])),
     processArgs: async pid => find(pid)?.args ?? '',
-    processStartedAt: async pid => find(pid)?.startedAt ?? null,
+    launchStartedAt: async pid => find(pid)?.startedAt ?? null,
   };
 }

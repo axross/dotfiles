@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
+import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, launchCommandDigest, launchPrompt, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, launchCommandDigest, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { parseCimTable, parsePsTable, processTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
@@ -42,7 +43,7 @@ async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
     store: { root: world.stateRoot },
     caller: { pane: parentSession },
     identity: {
-      env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100',
+      env, home, platform: process.platform, ...processTableOf(read), launchStartedAt: async () => '100',
       processArgs: async () => `${host} ${launchPrompt(record.launch_id)}`,
     },
     tools: { rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }) },
@@ -168,8 +169,8 @@ test('a failed launch keeps its pane when the program changed or the original pi
       block.screen = LIMIT;
     });
     const answer = await parent.call('start_session', again);
-    assert.equal(answer.status, 'failed');
-    assert.match(answer.kept[0], /pane/);
+    assert.equal(answer.status, isPidMissing ? 'unconfirmed' : 'failed');
+    if (!isPidMissing) assert.match(answer.kept[0], /pane/);
     assert.equal(logged('block', 'close')(world), false);
     assert.equal(world.launched()[0].block_id, pane.block_id);
     assert.ok(existsSync(record.place.path));
@@ -209,10 +210,10 @@ test('an unaccepted launch needs a matching program and start time even with the
   const state = async () => (await observePane(context, record)).state;
   assert.equal(await state(), 'ours');
   for (const started of ['101', null]) {
-    context.identity.processStartedAt = async () => started;
+    context.identity.launchStartedAt = async () => started;
     assert.equal(await state(), 'foreign');
   }
-  context.identity.processStartedAt = async () => '100';
+  context.identity.launchStartedAt = async () => '100';
   for (const key of ['child_program', 'child_started', 'command_digest']) {
     const pane = { ...record.pane, [key]: undefined };
     assert.equal((await observePane(context, { ...record, pane })).state, 'foreign');
@@ -447,7 +448,7 @@ test('a live pid proves reuse only with two different known start times', async 
   const process = { pid: 42, started: '100' };
   const identity = { processTable: async () => new Map([[process.pid, process]]) };
   for (const [time, expected] of [['100', true], ['101', false], [null, true]]) {
-    identity.processStartedAt = async pid => {
+    identity.launchStartedAt = async pid => {
       assert.equal(pid, process.pid);
       return time;
     };

@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { expectedCommand, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { expectedCommand, launchPrompt, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
-import { launchCommandDigest, launchPrompt, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { launchCommandDigest, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
@@ -582,7 +582,7 @@ test('a stable process must match the entire command prepared before opening the
   const id = 'launch-0123456789abcdef';
   const prompt = launchPrompt(id);
   const probe = (args, starts = ['100', '100']) => launchStart({
-    processStartedAt: async () => starts.shift(),
+    launchStartedAt: async () => starts.shift(),
     processArgs: async () => args,
   }, 123, launchCommandDigest(['claude', prompt], 'win32'));
   assert.deepEqual(await probe(`claude "${prompt}"`), { started: '100' });
@@ -595,14 +595,14 @@ test('a stable process must match the entire command prepared before opening the
 const later = '1000001';
 const privateLine = 'private text from a different session';
 const foreignScreen = `${LIMIT} ${privateLine}`;
-for (const [scenario, initial] of [
+for (const [scenario, initial, unknown = false] of [
   ['another session before the first probe', { extraArgs: ['--resume', 'other'] }],
   ['a later replay of the command', { launchProcess: { startedAt: later } }],
-  ['missing arguments', { launchProcess: { args: '' } }],
-  ['a missing start time', { launchProcess: { startedAt: null } }],
+  ['missing arguments', { launchProcess: { args: '' } }, true],
+  ['a missing start time', { launchProcess: { startedAt: null } }, true],
   ['a reused pid'],
   ['different arguments at the same start time'],
-  ['a missing recorded pid'],
+  ['a missing recorded pid', undefined, true],
 ]) {
   test(`startup refuses assignment and keeps the pane and worktree with ${scenario}`, { skip }, async t => {
     const world = await createWorld(t);
@@ -610,7 +610,7 @@ for (const [scenario, initial] of [
     if (initial) world.update(state => Object.assign(state.behaviour, initial, { screen: foreignScreen }));
     const task = 'A private assignment for the original session.';
     const first = await parent.call('start_session', onClaude({ task }));
-    assert.equal(first.status, initial ? 'failed' : 'unconfirmed');
+    assert.equal(first.status, initial && !unknown ? 'failed' : 'unconfirmed');
     const [record] = await world.records();
     const [pane] = world.launched();
     const rex = createRex({ executable: join(world.stubs, 'rex'), env: world.env, cwd: world.home });
@@ -637,12 +637,17 @@ for (const [scenario, initial] of [
     assert.ok(reply.status === 'refused' && !JSON.stringify(reply).includes(task));
     assert.equal((await world.records())[0].child, null);
     const answer = initial ? first : await parent.call('start_session', again);
-    assert.equal(answer.status, 'failed');
-    assert.match(answer.kept[0], /pane/);
     const [failed] = await world.records();
     assert.equal(failed.child, null);
-    assert.equal(failed.failure.retry, false);
-    assert.equal(failed.failure.category, 'foreign');
+    if (unknown) {
+      assert.equal(answer.status, 'unconfirmed');
+      assert.ok(!failed.pane.foreign);
+    } else {
+      assert.equal(answer.status, 'failed');
+      assert.match(answer.kept[0], /pane/);
+      assert.equal(failed.failure.retry, false);
+      assert.equal(failed.failure.category, 'foreign');
+    }
     for (const value of [first, reply, answer, failed]) {
       const text = JSON.stringify(value);
       assert.ok(!text.includes(privateLine) && !text.includes(LIMIT.trim()));
@@ -657,3 +662,19 @@ for (const [scenario, initial] of [
     assert.equal((await observe(failed)).state, 'foreign');
   });
 }
+
+test('a launch can prove its original command after an unavailable first probe', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.launchProcess = { args: '' }; });
+  const parent = world.connect(world.addSession());
+  const waiting = await parent.call('start_session', onClaude());
+  assert.equal(waiting.status, 'unconfirmed');
+  const [pane] = world.launched();
+  world.update(state => {
+    state.processes.find(entry => entry.pid === pane.child.pid).args = pane.command.join(' ');
+  });
+  assert.equal((await parent.call('start_session', again)).status, 'unconfirmed');
+  const child = world.connect(world.sessionIn(pane.block_id));
+  const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+  assert.equal(accepted.task, onClaude().request.task);
+});

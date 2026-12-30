@@ -5,7 +5,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { isLaunchProcess, isPid, launchCommandDigest, launchPrompt, launchStart, waitForClose } from './occupant.mjs';
+import { isLaunchProcess, isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -20,6 +20,9 @@ const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
 const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
+
+// fixed wording only. it must not match the start check, which reads it on the new pane's screen.
+export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
 
 function hostArguments({ host, model, effort }) {
   return host === 'codex' ? ['-m', model, '-c', `model_reasoning_effort=${effort}`] : ['--model', model, '--effort', effort];
@@ -336,6 +339,18 @@ export function createLauncher(context) {
     } catch { return null; }
   }
 
+  // a failed timestamp or argument lookup may recover on the next check. the pid,
+  // command and creation interval are fixed by the original launch.
+  async function identifyLaunch(pane) {
+    const { before, after } = pane.pending_start;
+    const { started, mismatch } = await launchStart(context.identity, pane.child_pid, pane.command_digest);
+    if (!started && !mismatch) return false;
+    if (mismatch || !startedDuringCreation(started, platform, before, after)) pane.foreign = true;
+    else pane.child_started = started;
+    delete pane.pending_start;
+    return true;
+  }
+
   async function openPane(record) {
     const { launch_id: id, choice, label, placement } = record;
     const executable = await tools.find(choice.host);
@@ -380,11 +395,9 @@ export function createLauncher(context) {
       if (processName(child?.name) === choice.host && isPid(child.pid)) {
         pane.child_pid = child.pid;
         const commandDigest = expected(child);
-        const { started, mismatch } = await launchStart(context.identity, child.pid, commandDigest);
-        if (mismatch || (started && !startedDuringCreation(started, platform, before, after))) {
-          pane.foreign = true;
-        } else if (started) {
-          Object.assign(pane, { child_program: choice.host, child_started: started, command_digest: commandDigest });
+        if (commandDigest) {
+          Object.assign(pane, { child_program: choice.host, command_digest: commandDigest, pending_start: { before, after } });
+          await identifyLaunch(pane);
         }
       }
     } catch { /* the pane may have ended already; the wait finds out. */ }
@@ -411,15 +424,21 @@ export function createLauncher(context) {
     const { session, window, block, foreign } = record.pane;
     if (foreign) return { foreign: true };
     // a block can change occupants during capture. never classify or return text from an unverified one.
+    let isOver = false;
     try {
-      const before = await rex.processOf(session, block);
-      const isOver = hasExited(before);
-      if (!isOver && !await isLaunchProcess(context, record, session, before.child)) return { foreign: true };
+      const state = async () => {
+        const found = await rex.processOf(session, block);
+        if (hasExited(found)) return 'exited';
+        return launchProcessState(context, record, session, found.child);
+      };
+      const before = await state();
+      isOver = before === 'exited';
+      if (!isOver && before !== 'same') return { foreign: before === 'different' };
       const screen = await rex.capture(session, window, block);
-      const after = await rex.processOf(session, block);
-      if (isOver ? !hasExited(after) : !await isLaunchProcess(context, record, session, after.child)) return { foreign: true };
+      const after = await state();
+      if (after !== before) return { foreign: after === 'different' || (isOver && after === 'same') };
       return { screen, isOver };
-    } catch { return {}; }
+    } catch { return { isOver }; }
   }
 
   // the record with its pane where it is by now, written down when it moved; null when rex shows it nowhere.
@@ -467,6 +486,11 @@ export function createLauncher(context) {
     const startedIfAccepted = current => current.stage === 'accepted' ? started(current) : null;
     const endBeforeAcceptance = async lines => startedIfAccepted(await failUnlessAccepted({ category: 'ended', lines, retry: false }));
     for (;;) {
+      if (record.pane.pending_start) {
+        record = await store.update(id, current => current.stage === 'launched' && current.pane.pending_start
+          ? identifyLaunch(current.pane) : false);
+        if (record.stage !== 'launched') return startedIfAccepted(record);
+      }
       const { screen, isOver, foreign } = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return startedIfAccepted(current);

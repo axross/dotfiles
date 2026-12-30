@@ -45,9 +45,6 @@ async function claudeProcesses({ identity }, conversations) {
 
 export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
 
-// fixed wording only. it must not match the start check, which reads it on the new pane's screen.
-export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
-
 // match the command prepared before rex opened the pane, including the unique launch id.
 // ps joins arguments with spaces. Windows quotes arguments with spaces in the command line.
 export function launchCommandDigest(command, platform) {
@@ -58,12 +55,12 @@ export function launchCommandDigest(command, platform) {
 // the command line is never saved. read it between two observations of the same process.
 export async function launchStart(identity, pid, expected) {
   try {
-    const started = await identity.processStartedAt(pid);
+    const started = await identity.launchStartedAt(pid);
     const args = await identity.processArgs(pid);
     if (!args) return {};
     if (digest(args) !== expected) return { mismatch: true };
     if (!started) return {};
-    const current = await identity.processStartedAt(pid);
+    const current = await identity.launchStartedAt(pid);
     if (!current) return {};
     return current === started ? { started } : { mismatch: true };
   } catch {
@@ -71,14 +68,27 @@ export async function launchStart(identity, pid, expected) {
   }
 }
 
-export async function isLaunchProcess({ identity, tools: { rex } }, { pane, choice }, session, child) {
-  const matches = program => isPid(program?.pid) && program.pid === pane.child_pid &&
-    processName(program.name) === choice.host;
-  if (pane.foreign || !matches(child) || pane.child_program !== choice.host || !pane.child_started) return false;
-  const { started } = await launchStart(identity, child.pid, pane.command_digest);
-  if (started !== pane.child_started) return false;
-  // a process can outlive its membership in this block while the OS probes run.
-  return matches((await rex.processOf(session, pane.block)).child);
+export async function launchProcessState({ identity, tools: { rex } }, { pane, choice }, session, child) {
+  if (pane.foreign) return 'different';
+  const membership = program => {
+    if (!isPid(program?.pid) || !program.name || !isPid(pane.child_pid)) return 'unknown';
+    return program.pid === pane.child_pid && processName(program.name) === choice.host ? 'same' : 'different';
+  };
+  const first = membership(child);
+  if (first !== 'same') return first;
+  if (!pane.child_program || !pane.command_digest || !pane.child_started) return 'unknown';
+  if (pane.child_program !== choice.host) return 'different';
+  const { started, mismatch } = await launchStart(identity, child.pid, pane.command_digest);
+  // a process can exit or leave this block while the OS probes run.
+  const last = membership((await rex.processOf(session, pane.block)).child);
+  if (last !== 'same') return last;
+  if (mismatch) return 'different';
+  if (!started) return 'unknown';
+  return started === pane.child_started ? 'same' : 'different';
+}
+
+export async function isLaunchProcess(context, record, session, child) {
+  return await launchProcessState(context, record, session, child) === 'same';
 }
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
@@ -201,7 +211,7 @@ export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
   // without both timestamps the process might still use the workspace.
   if (!started) return true;
-  const current = await identity.processStartedAt(pid);
+  const current = await identity.launchStartedAt(pid);
   return !current || current === started;
 }
 
