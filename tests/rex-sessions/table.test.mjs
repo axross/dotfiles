@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, launchPrompt, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, launchCommandDigest, launchPrompt, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { parseCimTable, parsePsTable, processTable } from '../../config/dot_agents/bin/rex-sessions/platform.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
@@ -37,6 +37,7 @@ async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
     launch_id: 'launch-0123456789abcdef', choice: { host }, pane,
     child: isAccepted ? { host: childSession.host, conversation: childSession.conversation } : null,
   };
+  pane.command_digest = launchCommandDigest([host, launchPrompt(record.launch_id)], process.platform);
   const context = {
     store: { root: world.stateRoot },
     caller: { pane: parentSession },
@@ -212,7 +213,7 @@ test('an unaccepted launch needs a matching program and start time even with the
     assert.equal(await state(), 'foreign');
   }
   context.identity.processStartedAt = async () => '100';
-  for (const key of ['child_program', 'child_started']) {
+  for (const key of ['child_program', 'child_started', 'command_digest']) {
     const pane = { ...record.pane, [key]: undefined };
     assert.equal((await observePane(context, { ...record, pane })).state, 'foreign');
   }
@@ -357,30 +358,44 @@ test('Claude Desktop does not hide a running Claude Code session or block its pa
   await assert.rejects(check, Refusal);
 });
 
-test('macOS looks up the executable only for an uppercase Claude process', async () => {
+test('macOS looks up all possible Desktop executables in one call', async () => {
   const path = '/Applications/Claude.app/Contents/MacOS/Claude';
   const commands = [];
   const table = await processTable('darwin', {}, async (file, args) => {
-    assert.equal(file, '/bin/ps');
-    commands.push(args);
-    return args.includes('-A') ? '42 1 Claude\n43 1 claude\n44 1 zsh\n' : `Claude  ${path}\n`;
+    commands.push([file, ...args]);
+    if (file === '/bin/ps') return '42 1 Claude\n43 1 claude\n44 1 zsh\n45 1 Claude\n46 1 Claude\n';
+    return JSON.stringify([['42', path], ['45', null], ['46', '/tmp/Claude']]);
   });
-  assert.deepEqual(commands, [
-    ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='],
-    ['-ww', '-o', 'ucomm=', '-o', 'comm=', '-p', '42'],
-  ]);
+  assert.equal(commands.length, 2);
+  assert.deepEqual(commands[0], ['/bin/ps', '-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm=']);
+  const [file, language, javascript, source, script, ...pids] = commands[1];
+  assert.deepEqual([file, language, javascript, source], ['/usr/bin/osascript', '-l', 'JavaScript', '-e']);
+  assert.match(script, /proc_pidpath/);
+  assert.deepEqual(pids, ['42', '45', '46']);
   assert.equal(table.get(42).path, path);
-  assert.equal(table.get(43).path, undefined);
-  const missing = await processTable('darwin', {}, async (file, args) => {
-    if (args.includes('-A')) return '42 1 Claude\n';
-    throw new Error('process gone');
+  for (const pid of [43, 44, 45, 46]) assert.equal(table.get(pid).path, undefined);
+  const withoutCandidates = [];
+  await processTable('darwin', {}, async file => {
+    withoutCandidates.push(file);
+    return '43 1 claude\n44 1 zsh\n';
   });
-  assert.ok(missing.has(42));
-  assert.equal(missing.get(42).path, undefined);
-  for (const line of [`claude  ${path}`, `Claude  ${path} ${path}`, `Claude\n${path}`]) {
-    const ambiguous = await processTable('darwin', {}, async (file, args) =>
-      args.includes('-A') ? '42 1 Claude\n' : line);
-    assert.equal(ambiguous.get(42).path, undefined);
+  assert.deepEqual(withoutCandidates, ['/bin/ps']);
+});
+
+test('macOS keeps Desktop candidates unidentified when the executable lookup fails or is ambiguous', async () => {
+  const path = '/Applications/Claude.app/Contents/MacOS/Claude';
+  const desktop = ['42', path];
+  const replies = [
+    null, 'malformed', JSON.stringify([desktop]), JSON.stringify([desktop, desktop]),
+    JSON.stringify([desktop, ['47', path]]), JSON.stringify([desktop, ['45', path, path]]),
+  ];
+  for (const reply of replies) {
+    const table = await processTable('darwin', {}, async file => {
+      if (file === '/bin/ps') return '42 1 Claude\n45 1 Claude\n';
+      if (reply === null) throw new Error('process gone');
+      return reply;
+    });
+    for (const pid of [42, 45]) assert.equal(table.get(pid).path, undefined);
   }
 });
 
