@@ -7,9 +7,19 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
-import { LAUNCH_MARK, ensureWorktree, isUnchanged, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, ensureWorktree, isUnchanged, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
+
+test('a single registration lookup stops before a later unresolvable worktree', { skip }, async t => {
+  const world = await createWorld(t);
+  const loop = join(world.home, 'loop');
+  symlinkSync(loop, loop);
+  const repository = { git: async () => `worktree ${world.repo}\0\0worktree ${loop}\0\0` };
+  const place = { path: world.repo };
+  assert.equal((await registration(repository, place)).path, place.path);
+  await assert.rejects(registrations(repository, place), { code: 'ELOOP' });
+});
 
 test('a child is started in a new tab, accepts its assignment and only then is it started', { skip }, async t => {
   const world = await createWorld(t);

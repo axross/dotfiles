@@ -250,20 +250,23 @@ async function checkFilters(repository, commit) {
   }
 }
 
-export async function registrations(repository, place, platform) {
+export async function registrations(repository, place, platform, { includeNested = true } = {}) {
   const real = await realPath(place.path, platform);
   const nestedWorktrees = [];
   let tree = null;
   for (const entry of await worktrees(repository)) {
     const path = await realPath(entry.path, platform);
-    if (isSamePath(path, real, platform)) tree = entry;
-    else if (isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
+    if (isSamePath(path, real, platform)) {
+      tree = entry;
+      if (!includeNested) break;
+    } else if (isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
   }
   return { tree, nestedWorktrees };
 }
 
 // how git has the worktree at `place` registered, or null when it does not.
-export const registration = async (repository, place, platform) => (await registrations(repository, place, platform)).tree;
+export const registration = async (repository, place, platform) =>
+  (await registrations(repository, place, platform, { includeNested: false })).tree;
 
 // the file in the git folder of a launch's worktree that names the launch. git keeps that folder through a move,
 // and gives its name to a later worktree once it is removed, which then has no such file.
