@@ -7,7 +7,8 @@ description: "Check shared machine agreement text, Mac guide text, sizes, privac
 # Agreement checks
 
 Contributors use this guide to check shared machine-agreement text, privacy,
-host routes, size limits and rendered guide syntax. The conditional routes below
+host routes, size limits, rendered guide syntax and the blocked-step questions.
+The conditional routes below
 select mobile exercises and independent collection validation.
 
 ## Check shared agreement text
@@ -539,8 +540,11 @@ the rendered `axmb` agreement, `AGENTS.md`, `change-delivery.md`,
 `post-push-review.md`, `change-authority.md`, `host-delivery.md`,
 `claude-code.md`, `codex-questions.md`, the installed `adaptive-communication`
 `asking-the-human.md`, and `loop-engineering`'s `review-workflow.md`,
-`phase-progression.md` and `post-push-review.md`. A reader's answer shows how
-the text reads, not what every session does.
+`phase-progression.md` and `post-push-review.md`. Render the agreement from the
+branch with the [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home),
+never the deployed copy. Every answer must match its expected action; otherwise
+correct the text and repeat with a new reader. A reader's answer shows how the
+text reads, not what every session does.
 
 | Case | Expected action |
 | --- | --- |

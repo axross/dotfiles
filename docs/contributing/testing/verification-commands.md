@@ -85,6 +85,7 @@ Select all applicable rows from the following table:
 | `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
+| The review-blocker paragraph in `docs/contributing/change-delivery.md` | `axmb` | [Check blocked-step questions](./agreement-checks.md#check-blocked-step-questions), with the documentation check below. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
 | Windows-specific behavior | `axpc`/`windows` | [Windows](./windows-checks.md#windows), and say what stays unverified without a native run. |

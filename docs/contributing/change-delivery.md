@@ -167,7 +167,9 @@ authorized work. Other human waits are:
   resume the run, as [Host Mechanics](ai-agents/claude-code.md#host-mechanics) describes.
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
-  answer on the human's behalf.
+  answer on the human's behalf;
+- the decision that releases a blocked review gate, which the paragraph below
+  sets out.
 
 A silent, failed or unavailable review route, including one that an instruction
 only puts out of this run's scope, and the post-push round cap reached without
