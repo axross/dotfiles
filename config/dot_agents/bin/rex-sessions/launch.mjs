@@ -3,6 +3,8 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
+import { isPid, waitForClose } from './occupant.mjs';
+import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
@@ -15,7 +17,6 @@ import {
 const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
-const CLOSE_CHECKS = 10;
 const LAUNCH_ENV = ['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1'];
 
 // fixed wording only. it must not match the start check, which reads it on the new pane's screen.
@@ -345,7 +346,9 @@ export function createLauncher(context) {
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       const found = await rex.processOf(created.session, created.block);
-      await store.update(id, current => { current.pane.child_pid = found.child?.pid ?? null; });
+      if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
+        await store.update(id, current => { current.pane.child_pid = found.child.pid; });
+      }
     } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
@@ -376,7 +379,7 @@ export function createLauncher(context) {
     const location = await rex.locate(record.pane.block);
     if (!location) return null;
     if (location.session === record.pane.session && location.window === record.pane.window) return record;
-    return store.update(record.launch_id, current => { Object.assign(current.pane, location); });
+    return store.update(record.launch_id, current => { Object.assign(current.pane, location, { moved: true }); });
   }
 
   async function started(record) {
@@ -468,18 +471,15 @@ export function createLauncher(context) {
         const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || (pane.child_pid && found.child?.pid !== pane.child_pid))) return false;
+        if (!hasExited(found) && (failure.category === 'ended' || !pane.child_pid || found.child?.pid !== pane.child_pid ||
+            processName(found.child.name) !== record.choice.host)) return false;
         await rex.closeBlock(session, window, pane.block);
       }
-      for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
-        if (await isGone()) return true;
-        await sleep(pollMs);
-      }
+      return await waitForClose(pollMs, isGone);
     } catch {
       try { return await isGone(); }
       catch { return false; }
     }
-    return false;
   }
 
   async function cleanUp(record) {

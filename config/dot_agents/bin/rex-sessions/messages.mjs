@@ -1,9 +1,9 @@
 // message texts, kept apart from the launch records: one file each, changed under one lock per message.
 import { randomBytes } from 'node:crypto';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { INBOX, MESSAGE_ID, PRESENCE } from './contract.mjs';
-import { reportFailure } from './errors.mjs';
+import { INBOX, LAUNCH_ID, MESSAGE_ID, PRESENCE } from './contract.mjs';
+import { Refusal, reportFailure } from './errors.mjs';
 import { pruneMoves } from './presence.mjs';
 import { MESSAGES, atomicWrite, digest, namesIn } from './store.mjs';
 
@@ -34,14 +34,16 @@ export function createMessages({ store }) {
   const folder = join(store.root, MESSAGES);
   const fileOf = id => join(folder, `${id}.json`);
 
-  async function stored(id) {
+  async function stored(id, { isStrict = false, file = fileOf(id) } = {}) {
     if (!MESSAGE_ID.test(id)) return null;
     try {
-      const message = JSON.parse(await readFile(fileOf(id), 'utf8'));
-      if (message?.version === 1 && message.message_id === id && message.from && message.to) return message;
+      const message = JSON.parse(await readFile(file, 'utf8'));
+      if (message?.version === 1 && message.message_id === id && message.from && message.to &&
+          (!isStrict || message.launch_id === undefined || LAUNCH_ID.test(message.launch_id))) return message;
     } catch (error) {
       if (error.code === 'ENOENT') return null;
     }
+    if (isStrict) throw new Refusal('a message file is unreadable, so the launch cannot be released');
     reportFailure('a message file is unreadable');
     return null;
   }
@@ -118,5 +120,24 @@ export function createMessages({ store }) {
     await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), store.hasReleasedMove, TEXT_TTL_MS);
   }
 
-  return { read, write, list, locked, withdraw, recentSends, sweep };
+  // unlike the periodic sweep, release must wait for readers before discarding a launch's texts.
+  async function removeLaunch(launchId) {
+    const names = await readdir(folder).catch(() => { throw new Refusal('the message folder cannot be listed'); });
+    for (const name of names) {
+      // a writer can die after writing the text and before renaming its temporary file.
+      const match = /^(.+?)\.json(?:\.[^.]+\.tmp)?$/.exec(name);
+      if (!match) continue;
+      const id = match[1];
+      if (!MESSAGE_ID.test(id)) throw new Refusal('a message file has an unexpected name');
+      const file = join(folder, name);
+      const isRemoved = await store.withLock(`message:${id}`, async () => {
+        if ((await stored(id, { isStrict: true, file }))?.launch_id !== launchId) return false;
+        await rm(file, { force: true });
+        return true;
+      });
+      if (isRemoved && name.endsWith('.json')) await store.retire(`message:${id}`, async () => {});
+    }
+  }
+
+  return { read, write, list, locked, withdraw, recentSends, removeLaunch, sweep };
 }
