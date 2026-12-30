@@ -1324,8 +1324,13 @@ confirmed transfer below, including work from earlier runs.
 
 ### Track deferred application
 
-After integration, transfer a confirmed outstanding application when a
-machine is unreachable, application fails or a person must take over.
+After integration, transfer confirmed outstanding application work in any
+of these cases.
+
+- The machine is unreachable.
+- Application fails.
+- A person must take over.
+
 Keep the actual status and reason. A missing answer alone does not qualify.
 If the application outcome is unknown, keep the source open and record the
 uncertainty even after a human handoff. If application is known incomplete
@@ -1349,9 +1354,13 @@ Follow these steps for each confirmed transfer.
    needs no new issue and leaves other outstanding entries open.
 2. Append a [checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
    to the application issue for each eligible transfer by source issue and full
-   integration commit. Include the machine, source checkpoint link, status,
-   reason, remaining steps and any recovery restrictions. Use the
-   machine-specific instructions above for human handoffs. Keep private evidence local.
+   integration commit. Record these details.
+
+   - The machine and a link to the source checkpoint.
+   - The actual status and reason.
+   - The remaining steps and any recovery restrictions.
+
+   Use the machine-specific instructions above for human handoffs. Keep private evidence local.
    Preserve earlier entries and both issue bodies. A retry of the same pair
    uses the existing entry. Two merges from the same issue need two entries.
    For changed evidence, append a correction linked to that entry.

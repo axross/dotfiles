@@ -253,10 +253,15 @@ A tracking issue is complete when:
   If a transferred entry has since been verified, use its final source
   checkpoint even when the application issue has closed.
 
-A transfer moves only the remaining application work. A missing confirmation
-alone, an unknown application outcome or an unverified transfer leaves the
-source open. Preserve any explicit hold and all other obligations, including
-the separate coordination transition on `axmb`.
+A transfer moves only the remaining application work. Keep the source open
+in any of these cases.
+
+- Application is pending solely because confirmation is missing.
+- The application outcome is unknown.
+- The transfer is unverified.
+
+Preserve any explicit hold and all other obligations, including the separate
+coordination transition on `axmb`.
 
 After the maintainer reports integration, the agent MUST verify its tracking
 scope and [decide the affected machines from the merged diff](#decide-the-affected-machines)
