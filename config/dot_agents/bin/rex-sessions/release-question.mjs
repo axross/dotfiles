@@ -29,7 +29,7 @@ export function lossDetails(host, title, head, things) {
     if (!name || oneLine(name, Infinity) !== name || couldEndQuestion(name)) {
       throw new Refusal('a name cannot be shown safely in the question, so everything is kept');
     }
-    details.push(Object.hasOwn(COUNTED, kind) ? `${COUNTED[kind].label: ${name}` : `- ${name}`);
+    details.push(Object.hasOwn(COUNTED, kind) ? `${COUNTED[kind].label}: ${name}` : `- ${name}`);
   }
   if (rowsOf(questionText(host, title, details)) > ROWS) {
     throw new Refusal('the losses cannot be shown in full in the question, so everything is kept');
