@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CLAIMED_SUFFIX, noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
+import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
+import { EXACT, OTHER, claimNotice, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
 async function sendAndRead(world, sender, recipient, conversation, args) {
   const before = new Set(world.messages().map(message => message.message_id));
@@ -59,9 +59,7 @@ test('an unread message is pending, counted in the listing, and only its recipie
 test('a message whose claimed notice was lost with its process is named in the listing, and can be read', { skip }, async t => {
   const { world, parent, childSession, launchId } = await family(t);
   const sent = await parent.call('send_message', note(launchId));
-  // as the mod claims a notice, whose process then ends before the submission enters.
-  const notice = join(world.stateRoot, 'inbox', childSession.conversation, `${sent.message_id}.json`);
-  await rename(notice, `${notice}${CLAIMED_SUFFIX}`);
+  await claimNotice(world, childSession.conversation, sent.message_id);
   world.close(childSession);
 
   const resumed = world.connect(world.addSession({ conversation: childSession.conversation, cwd: childSession.cwd }));

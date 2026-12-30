@@ -78,7 +78,6 @@ export async function listSessions(context, { include_others: includeOthers = fa
     ...placeFields(record.place),
   })));
 
-  // messages that no line above holds: of other sessions, and of a launch that the listing no longer shows.
   const listed = [parent, ...children].filter(Boolean).map(line => line.launch_id);
   const fromOthers = mailOf(inbox.filter(message => !listed.includes(message.launch_id)));
 

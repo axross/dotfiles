@@ -1,14 +1,13 @@
 // who is related to whom, what each sender may send, and how long a message and its relation last.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { CLAIMED_SUFFIX } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { DAY_MS, createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip, again } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, NEXT, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, NEXT, OTHER, claimNotice, family, form, note, read, report, resend } from './fixtures/messages.mjs';
 
 
 // the notices of the last hour between two sessions, as stored messages.
@@ -231,8 +230,7 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const sender = world.connect(world.addSession({ conversation: OTHER }), { answer: () => YES });
     const { others } = await sender.call('list_sessions', { include_others: true });
     const first = await sender.call('send_message', note(others[0].to));
-    const notice = join(world.stateRoot, 'inbox', caller.conversation, `${first.message_id}.json`);
-    await rename(notice, `${notice}${CLAIMED_SUFFIX}`);
+    await claimNotice(world, caller.conversation, first.message_id);
     const ids = [first.message_id];
     world.takeNotices(caller.conversation);
     for (let number = 1; number <= 5; number++) {
