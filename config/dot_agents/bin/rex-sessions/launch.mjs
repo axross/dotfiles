@@ -81,6 +81,7 @@ const FAILURES = {
   usage_limit: 'the account of the new session reached a usage limit',
   provider_error: 'the provider returned an error',
   missing_cli: 'the command of that host is not on PATH',
+  foreign: 'the launch process could not be verified, so the pane and workspace are kept',
   ended: 'the session ended before it accepted its assignment',
   unavailable: 'no provider can be launched under the quota rules',
 };
@@ -407,9 +408,18 @@ export function createLauncher(context) {
   const screenPaths = place => [place.path, place.real];
 
   async function capture(record) {
-    const { session, window, block } = record.pane;
-    try { return await rex.capture(session, window, block); }
-    catch { return null; }
+    const { session, window, block, foreign } = record.pane;
+    if (foreign) return { foreign: true };
+    // a block can change occupants during capture. never classify or return text from an unverified one.
+    try {
+      const before = await rex.processOf(session, block);
+      const isOver = hasExited(before);
+      if (!isOver && !await isLaunchProcess(context, record, session, before.child)) return { foreign: true };
+      const screen = await rex.capture(session, window, block);
+      const after = await rex.processOf(session, block);
+      if (isOver ? !hasExited(after) : !await isLaunchProcess(context, record, session, after.child)) return { foreign: true };
+      return { screen, isOver };
+    } catch { return {}; }
   }
 
   // the record with its pane where it is by now, written down when it moved; null when rex shows it nowhere.
@@ -421,27 +431,21 @@ export function createLauncher(context) {
   }
 
   async function started(record) {
-    let screen = await capture(record);
-    if (screen === null) {
+    let result = await capture(record);
+    if (!result.foreign && result.screen === undefined) {
       const moved = await locatePane(record).catch(() => null);
       if (moved) {
         record = moved;
-        screen = await capture(record);
+        result = await capture(record);
       }
     }
-    const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
+    const check = result.screen === undefined ? null : checkScreen(result.screen, screenPaths(record.place));
     if (!check) return answer(record, 'started', { warning: 'the pane could not be read, so it was not checked for errors; tell the human' });
     const lines = [...check.failure?.lines ?? [], ...check.notices];
     return answer(record, 'started', lines.length ? {
       warning: 'the pane shows an error or a notice of another model; tell the human',
       pane_text_as_data: lines,
     } : {});
-  }
-
-  // true when rex shows that the program of the pane ended and the pane stayed.
-  async function isProgramEnded({ pane }) {
-    try { return hasExited(await rex.processOf(pane.session, pane.block)); }
-    catch { return false; }
   }
 
   // waits for the acceptance. returns an answer, or null when the launch has started to fail.
@@ -456,20 +460,20 @@ export function createLauncher(context) {
     // acceptance is read again under the record's lock, so that nothing is closed after it.
     const failUnlessAccepted = failure => store.update(id, current => {
       if (current.stage !== 'launched') return false;
+      if (failure.category === 'foreign') current.pane.foreign = true;
       Object.assign(current, { failure, stage: 'failing' });
       return true;
     });
     const startedIfAccepted = current => current.stage === 'accepted' ? started(current) : null;
     const endBeforeAcceptance = async lines => startedIfAccepted(await failUnlessAccepted({ category: 'ended', lines, retry: false }));
     for (;;) {
-      // asked before the screen is read, so that the screen of an ended program holds all that it printed.
-      const isOver = await isProgramEnded(record);
-      const screen = await capture(record);
+      const { screen, isOver, foreign } = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return startedIfAccepted(current);
       // the pane and the launch stay after a cancellation: the child may work, and a continue finds it.
       if (signal?.aborted) return cancelled(current);
-      if (screen === null) {
+      if (foreign) return startedIfAccepted(await failUnlessAccepted({ category: 'foreign', lines: [], retry: false }));
+      if (screen === undefined) {
         let found;
         try { found = await locatePane(current); }
         catch { return unconfirmed('the pane could not be read'); }

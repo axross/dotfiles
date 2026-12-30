@@ -79,7 +79,8 @@ test('a pane in which another program runs by now is not closed', { skip }, asyn
   });
   const answer = await parent.call('start_session', continuing(waiting.launch_id));
   assert.equal(answer.status, 'failed');
-  assert.match(answer.reason, /reached a usage limit/);
+  assert.match(answer.reason, /could not be verified/);
+  assert.equal(answer.pane_text_as_data, undefined);
   assert.match(answer.kept[0], /pane/);
   assert.equal(world.launched().length, 1);
 });

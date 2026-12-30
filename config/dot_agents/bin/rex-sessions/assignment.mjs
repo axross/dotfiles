@@ -1,6 +1,7 @@
 // binds the session that a launch opened to its record, once, and hands it the assignment.
 import { Refusal } from './errors.mjs';
 import { isCaller } from './identity.mjs';
+import { isLaunchProcess } from './occupant.mjs';
 import { sleep } from './store.mjs';
 import { placeFields } from './workspace.mjs';
 
@@ -29,7 +30,8 @@ function assignment(record) {
   };
 }
 
-export async function acceptAssignment({ store, caller }, { launch_id: id }) {
+export async function acceptAssignment(context, { launch_id: id }) {
+  const { store, caller, tools: { rex } } = context;
   let record = await store.read(id);
   if (!record) throw new Refusal('there is no launch with that id');
   // the launching server may still be writing down the pane it just opened.
@@ -50,8 +52,12 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
     if (current.stage !== 'launched') throw new Refusal(`this launch cannot be accepted now (${current.stage})`);
     const { pane } = current;
     const isItsPane = !pane.foreign && current.choice.host === caller.host && pane.block === caller.pane.blockId &&
-      (!pane.child_pid || pane.child_pid === caller.pane.childPid);
-    if (!isItsPane) throw new Refusal('only the session in the pane that this launch opened can accept it');
+      pane.child_pid === caller.pane.childPid;
+    const { sessionId } = caller.pane;
+    const child = isItsPane && (await rex.processOf(sessionId, pane.block)).child;
+    if (!child || !await isLaunchProcess(context, current, sessionId, child)) {
+      throw new Refusal('only the session in the pane that this launch opened can accept it');
+    }
     current.child = { host: caller.host, conversation: caller.conversation, accepted_at: Date.now() };
     current.stage = 'accepted';
     return true;
