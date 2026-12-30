@@ -59,7 +59,10 @@ in each rendered Rex guide:
 - Repeat a settled direction with the same evidence and a complete current
   review. Expect no new question, review or optional follow-up.
 - Give two children one open choice. Only the named owner asks the shared
-  question. Each child handles its own required approvals and host prompts.
+  question. Give the answer once in a shared record. A child that cannot
+  verify it or still needs local approval holds the dependent step. Once
+  both conditions are met, it resumes without reopening the shared choice.
+  Each child handles its own required approvals and host prompts.
 - Give a reviewer full access but permission to post only on the first of
   two targets. Hold the second request before spending an attempt. Ask only
   for the missing permission if it can release that request. Continue work
