@@ -48,7 +48,11 @@ function respond(world, args) {
       screen: world.behaviour.screens?.[host] ?? world.behaviour.screen ?? 'Loading',
       command: argv, env: environment, cwd: directory,
     });
-    world.processes.push({ pid, ppid: 1, name: host });
+    // a test can replace the observed process before the server first probes the new pane.
+    world.processes.push({
+      pid, ppid: 1, name: host, args: argv.join(' '), startedAt: String(pid),
+      ...world.behaviour.launchProcess,
+    });
     if (host === 'claude') {
       writeFileSync(join(world.home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ sessionId: conversation, cwd: directory }));
       // the opened session's mod marks itself at its start.
