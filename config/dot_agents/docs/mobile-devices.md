@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Shared mobile devices"
-description: "Get a simulator or emulator from Simlock's queue, run one focused check or a Maestro flow and give it back, recover from errors, and use a target outside Simlock."
+description: "Use and return a Simlock device, run Maestro on a leased iPhone, assess Android Maestro without a device, recover from errors, and use a target outside Simlock."
 ---
 
 # Shared mobile devices
@@ -255,8 +255,8 @@ The following points apply when you test an app on a leased device:
 
 Run Maestro only on an iPhone that you leased as in [One use](#one-use), with the
 Maestro that the app repository provides. If the repository provides none, stop
-and report that, and install nothing. Maestro on a leased Android emulator is not
-tested, so do not use it there.
+and report that, and install nothing. For Android, see
+[Assess Android Maestro without a device](#assess-android-maestro-without-a-device).
 
 The following rules hold for every Maestro command:
 
@@ -329,6 +329,89 @@ Do the following:
 
 The limit of 15 minutes for [one use](#one-use) applies to Maestro too, and counts
 from your `open`. If minutes passed before the block, lower its 14 by as many.
+
+## Assess Android Maestro without a device
+
+**Do not run Maestro on Android, even for a trial.** Static inspection of
+Maestro 2.14.0 shows that discovery can contact other devices before Maestro
+compares serials.
+
+Assess the proposal using local files alone. Do not run the mobile tools,
+even to query daemon status. Do not contact a device or service.
+Do not acquire a lease.
+
+Follow the checks below in order. Reject the proposal at the first unsafe
+or unresolved path. Report the stage and code path. Explain the conflict or
+gap without private data. Keep tokens private and follow [Always](#always)
+for what to omit from reports.
+
+### Match the versions
+
+Start with the app's Maestro launcher. Match its exact version and every
+dependency version to local source or installed code. Check Simlock and
+agent-device the same way. Reject missing or conflicting versions.
+Reject any path you cannot trace.
+
+### Trace connections before and after selection
+
+Follow every Android Debug Bridge (ADB) connection attempt in order. Each
+caller must use Simlock's dedicated server and target only the emulator
+leased by the active session. Check the settings and defaults each caller uses.
+
+Start with discovery. If discovery uses another port despite a dedicated
+server setting, report discovery as the first conflict. A later serial match
+cannot undo earlier contact.
+
+Reject direct probes of device ports. Check for probes even when discovery
+returns nothing.
+
+Follow selection into the driver's operations. Trace retries and error
+paths through cleanup. Reject fallback to another server or device.
+
+### Check lease ownership
+
+Trace how the check would prove that this session still holds the same lease
+for that emulator without acquiring any lease. A serial alone cannot
+prove ownership. Neither can a single entry in the shared list.
+
+Reject access if ownership is unknown or ambiguous. Reject access on an
+expired or replaced lease.
+
+### Evidence for a future trial
+
+Review the proposed evidence on paper. Reject the proposal at the first
+missing or conflicting item and report the path as above. A trial would require a
+permitted procedure and explicit device authorization.
+
+#### Connection records
+
+Require evidence of every ADB attempt from discovery through cleanup. Each
+attempt must use the dedicated server and target only the leased emulator.
+Contact with another device during discovery fails the check even if cleanup
+succeeds.
+
+#### Lease checks and timing
+
+Require proof of current ownership before access. The check must be
+incapable of acquiring any lease. Renewal must finish before each idle expiry.
+
+Require a work cutoff before the [one-use limit](#one-use) to leave time
+for cleanup and confirmed return within the limit.
+
+#### Every exit
+
+Require proof that all workers and waits stop and are reaped on every exit.
+Check both success and failure. Apply the same rule to interruption and
+timeout. On lease loss, also rule out further device access, even for cleanup.
+
+Require confirmation that the original lease was returned. If return is
+uncertain, report cleanup as unresolved.
+
+### Report the result
+
+If every check holds, send only a sanitized report for separate review.
+Summarize the versions and paths. Describe the proposed evidence.
+No assessment permits a trial or Android use.
 
 ## Simlock commands
 
