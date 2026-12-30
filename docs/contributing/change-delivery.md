@@ -110,7 +110,7 @@ The run MUST, in order:
    naming the machines affected and linking the tracking issue by what that
    section says. A pull request whose "Machines affected" is anything but
    `none` links it with `Part of #N` and no closing keyword. After merge the
-   run checks application or a verified handoff before manual closure under
+   run checks application or a verified transfer before manual closure under
    [Tracking issue completion](#tracking-issue-completion). A pull
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
@@ -254,7 +254,7 @@ A tracking issue is complete when:
   checkpoint even when the application issue has closed.
 
 A transfer moves only the remaining application work. Keep the source open
-in any of these cases.
+in any of these cases:
 
 - Application is pending solely because confirmation is missing.
 - The application outcome is unknown.

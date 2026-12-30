@@ -118,8 +118,10 @@ from that commit.
 
 ### Confirm before applying
 
-First establish each machine's actual pre-update `MACHINE_COMMIT`. If its
-checkout already holds the confirmed commit and that earlier commit is unknown,
+For a deferred entry, first [check for a later checkout commit](#resume-deferred-application)
+and use the resulting target. Establish each machine's actual pre-update
+`MACHINE_COMMIT`. If the checkout already holds the confirmed commit and
+that earlier commit is unknown,
 hand it to the maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout).
 State that the update range is unknown and offer no agent apply for that
 machine. Do not substitute the merge's parent.
@@ -416,9 +418,10 @@ machine at a time, under the machine's Codex case:
 
 Record in run state each step of the switch as it finishes. When step 2 stops only
 on a 64-character folder hash, retry it as the install guide says instead of going
-back. When step 2 otherwise fails before any file of the change was applied, [go
-back](./ai-agents/install-skills.md#go-back) under the same confirmation, with
-`MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
+back. For a [later checkout commit](#resume-deferred-application), stop and
+report a failure without rolling back. Otherwise, when step 2 fails before any
+file of the change was applied, [go back](./ai-agents/install-skills.md#go-back)
+under the same confirmation, with `MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
 full apply had already brought the new files, do not go back: stop, keep what was
 installed, report and retry step 2 once the cause is fixed. When a later step
 fails, stop on that machine and report.
@@ -1006,18 +1009,21 @@ complete. Retain earlier copies for recovery.
 A skill switch also follows [Resume an interrupted switch](./ai-agents/install-skills.md#resume-an-interrupted-switch).
 Its accepted partial lockfile does not waive settings reconciliation.
 
+For a deferred entry, use the [checked target and range](#resume-deferred-application).
 Recover the actual recorded pre-update `MACHINE_COMMIT`, the confirmed commit
-and the listed intervening commits before choosing the Codex case. Use that
-original range even when the checkout is now updated. If the update has not
-started, verify the original commit against the confirmed checkout instead.
+and the listed intervening commits for that update before choosing the Codex
+case. Use that original range even when the checkout is now updated. If the
+update has not started, verify the original commit against the confirmed
+checkout instead.
 If the range cannot be established, stop and hand the machine to the
 maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout)
 when it is already updated. State the unknown range and withhold agent apply
 and skill-switch rollback commands.
 
 Once prior writes are reconciled, inspect the checkout's current branch,
-status and commit. If the update has not happened, return to the first
-unfinished step of [Update the managed checkout](#update-the-managed-checkout),
+status and commit. If application is complete, finish the outstanding checks
+without repeating the apply. Otherwise, if the update has not happened,
+return to the first unfinished step of [Update the managed checkout](#update-the-managed-checkout),
 with fresh checks and any renewed confirmation its rules require. Do not
 require the confirmed commit to be checked out before that update. If the
 checkout already holds it, finish outstanding initialization and repeat step 5,
@@ -1161,11 +1167,15 @@ render.
 
 #### Hand off an updated checkout
 
-The checkout already holds the confirmed commit, so there is nothing to pull and
-the diff is not empty. State whether the actual pre-update `MACHINE_COMMIT`
-is known. An unknown range is a handoff reason, not a value to guess. The
-maintainer privately reviews and accepts all unapplied changes. When no drift check passed before the update, the diff can
-also show edits made at home. [Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
+The checkout already holds the named commit, so there is nothing to pull.
+For a [later checkout commit](#resume-deferred-application), name the actual
+`HEAD` and the earlier entry. State whether the actual pre-update
+`MACHINE_COMMIT` is known. An unknown range is a handoff reason, not a value
+to guess. If application is complete, verify the checkout and finish the
+outstanding checks without applying again. Otherwise the maintainer privately
+reviews and accepts all unapplied changes. When no drift check passed before
+the update, the diff can also show edits made at home.
+[Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
 saving each set of variables before starting the next. Then review the private
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview):
 
@@ -1325,7 +1335,7 @@ confirmed transfer below, including work from earlier runs.
 ### Track deferred application
 
 After integration, transfer confirmed outstanding application work in any
-of these cases.
+of these cases:
 
 - The machine is unreachable.
 - Application fails.
@@ -1337,7 +1347,7 @@ uncertainty even after a human handoff. If application is known incomplete
 but the pre-update commit is unknown, transfer the work with the unknown
 range and [updated-checkout restrictions](#hand-off-an-updated-checkout).
 
-Follow these steps for each confirmed transfer.
+Follow these steps for each confirmed transfer:
 
 1. [Reconcile machine history](#reconcile-machine-history). Resolve ambiguous
    matches with the maintainer before writing. Reuse the open
@@ -1349,12 +1359,12 @@ Follow these steps for each confirmed transfer.
    In the body identify the machine and the purpose of the issue. Verify
    the stored title, body and open state. Assign the authenticated operator
    on creation and verify assignment. Follow the
-   [issue metadata guide](./ai-agents/issue-metadata.md) for creation and
-   actual work. Keep normally completed issues closed. A successful apply
-   needs no new issue and leaves other outstanding entries open.
+   [GitHub issues guide](../../config/dot_agents/docs/github-issues.md.tmpl)
+   for creation and actual work. Keep normally completed issues closed.
+   A successful apply needs no new issue and leaves other outstanding entries open.
 2. Append a [checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
    to the application issue for each eligible transfer by source issue and full
-   integration commit. Record these details.
+   integration commit. Record these details:
 
    - The machine and a link to the source checkpoint.
    - The actual status and reason.
@@ -1390,13 +1400,41 @@ on an issue closed as a duplicate.
 
 Read the application issue and recover each source's plan, checkpoints,
 confirmation and original update range under [run recovery](./ai-agents/resume-run.md#retrieve-state-on-resume).
-Reconcile machine history first, even when the source is closed. For each
-outstanding entry, follow this guide from its first unfinished step. Obtain
-any missing [confirmation](#confirm-before-applying) for that commit and
-machine. A later apply does not establish earlier checks. Record verification
-or the remaining blocker per entry on the application issue. On verification,
-append `applied and verified` and the evidence link to the source for that
-machine and commit. Verify both records before closing the application issue.
+Reconcile machine history first, even when the source is closed. Process
+outstanding entries oldest integration first. Before each entry, read the
+managed checkout's branch, status and `HEAD` under
+[Find the machines the run can apply](#find-the-machines-the-run-can-apply).
+In the run's checkout, fetch and use `git merge-base --is-ancestor` with
+full SHAs to compare the machine's `HEAD` with the entry commit. Stop on
+missing evidence, divergent history or a changed checkout. If `HEAD` is
+equal to or an ancestor of the entry commit, follow this guide from the first
+unfinished step with [confirmation](#confirm-before-applying) for that commit
+and machine.
+
+If the entry commit is an ancestor of a later `HEAD`, keep the checkout there.
+Use these checks before continuing:
+
+1. Require a clean `main` tracking `origin/main`. Verify in the run's checkout
+   that the machine's `HEAD` is an ancestor of `origin/main` and check the
+   maintainer's integration report for that later commit.
+2. Preserve each entry's original range and evidence. Recover the actual
+   pre-update commit, intervening commits and drift evidence for the update
+   that brought the machine to `HEAD`. If a required pre-update range is
+   unknown, stop and use the [updated-checkout handoff](#hand-off-an-updated-checkout)
+   naming the actual `HEAD`. Otherwise require [confirmation](#confirm-before-applying)
+   for that later commit, machine and intervening changes before proceeding.
+3. Use the verified `HEAD` as the confirmed target. Follow [Resume after a stop](#resume-after-a-stop)
+   with the recorded range for that update. For each entry, use its own
+   evidence to identify the remaining checks and run them against `HEAD`.
+   Keep its original requirements and restrictions.
+   Never roll back or repeat a completed apply. A later apply does not
+   establish earlier checks. If the remaining checks cannot be established,
+   keep the entry outstanding and report the blocker.
+
+Record verification or the remaining blocker per entry on the application
+issue, including the full SHA checked. On verification, append
+`applied and verified` and the evidence link to the source for that
+machine and original entry commit. Verify both records before closing the application issue.
 For a split change, the final source checkpoint records completion for that
 machine and commit even while the source remains open for later parts.
 
