@@ -1,0 +1,171 @@
+// the clean-up decision table: the first row that matches decides.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
+import { observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
+import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { KEEP, REMOVE_ALL, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
+import { choose, logged, skip } from './fixtures/harness.mjs';
+import { paneFixture, pullFixture } from './fixtures/release.mjs';
+
+const merged = { state: 'merged' };
+const open = { state: 'open' };
+const closed = { state: 'closed' };
+const facts = { outcome: 'done', lookup: 'read', pull: merged, isClean: true, isTipQualified: true };
+const row = overrides => decide({ ...facts, ...overrides });
+const does = ({ row: number, isTreeRemoved, isBranchRemoved, ask }) => ask ? [number, 'ask'] : [number, isTreeRemoved, isBranchRemoved];
+
+test('row 1: an open change that builds on the branch keeps the worktree and the branch, whatever the report', () => {
+  for (const outcome of ['merged', 'closed', 'done', 'failed', 'abandoned']) assert.deepEqual(does(row({ outcome, isBuiltOn: true })), [1, false, false]);
+});
+
+test('row 2: a failed or abandoned report asks, whatever the state', () => {
+  for (const outcome of ['failed', 'abandoned']) {
+    for (const overrides of [{ pull: merged }, { pull: open }, { pull: null }, { lookup: 'unknown', pull: null }]) {
+      assert.deepEqual(does(row({ outcome, ...overrides })), [2, 'ask']);
+    }
+  }
+});
+
+test('row 3: a state that cannot be read, or several pull requests, needs the human\'s state', () => {
+  assert.deepEqual(row({ lookup: 'unknown', pull: null }), { row: 3 });
+});
+
+test('with no hosting remote there is no pull request, so the branch goes to row 6', () => {
+  for (const outcome of ['merged', 'closed', 'done']) assert.deepEqual(does(row({ outcome, lookup: 'none', pull: null })), [6, true, false]);
+});
+
+test('row 4: each contradiction between the report and the state keeps the pane and asks', () => {
+  const cases = [['merged', null], ['closed', null], ['merged', open], ['closed', open], ['done', open], ['merged', closed]];
+  for (const [outcome, pull] of cases) {
+    const decided = row({ outcome, pull });
+    assert.deepEqual([decided.row, decided.isPaneKept, Boolean(decided.ask)], [4, true, true], `${outcome} ${pull?.state}`);
+  }
+});
+
+test('row 5: a closed report on a merged pull request asks', () => {
+  assert.deepEqual(does(row({ outcome: 'closed' })), [5, 'ask']);
+});
+
+test('row 6: without a pull request, a clean worktree goes and the branch stays, and a dirty one is asked about', () => {
+  assert.deepEqual(does(row({ pull: null })), [6, true, false]);
+  assert.deepEqual(does(row({ pull: null, isClean: false })), [6, 'ask']);
+});
+
+test('row 7: merged, with a tip that qualifies and a clean worktree, removes both', () => {
+  for (const outcome of ['merged', 'done']) assert.deepEqual(does(row({ outcome })), [7, true, true]);
+});
+
+test('row 8: merged with a tip that does not qualify or a dirty worktree, or closed without merging, asks', () => {
+  for (const overrides of [{ isTipQualified: false }, { isClean: false }, { outcome: 'closed', pull: closed }, { outcome: 'done', pull: closed }]) {
+    assert.deepEqual(does(row(overrides)), [8, 'ask'], JSON.stringify(overrides));
+  }
+});
+
+test('a moved pane still shows its conversation until the same Codex process opens another one', { skip }, async t => {
+  const { world, parentSession, childSession, context, record } = await paneFixture(t);
+  const observe = () => observePane(context, record);
+  const original = await observe();
+  assert.equal(original.state, 'ours');
+  assert.equal(original.isMoved, false);
+  world.move(childSession.blockId);
+  const moved = await observe();
+  assert.equal(moved.state, 'ours');
+  assert.equal(moved.isMoved, true);
+  world.update(state => {
+    const pane = state.blocks.find(block => block.block_id === childSession.blockId);
+    pane.title.title = `work | ${parentSession.conversation}`;
+  });
+  assert.equal((await observe()).state, 'foreign');
+  assert.equal(logged('block', 'close')(world), false);
+});
+
+test('a different process in the recorded pane cannot stand in for an unaccepted launch', { skip }, async t => {
+  const { world, childSession, context, record } = await paneFixture(t, { accepted: false });
+  const observe = () => observePane(context, record);
+  assert.equal((await observe()).state, 'ours');
+  world.update(state => {
+    const pane = state.blocks.find(block => block.block_id === childSession.blockId);
+    pane.child.pid = state.nextPid++;
+  });
+  assert.equal((await observe()).state, 'foreign');
+});
+
+test('a loss question shows a long path in full or refuses the whole list', () => {
+  const title = 'Remove the worktree?';
+  const name = 'src/'.repeat(24) + 'draft.txt';
+  // the title, host instructions, loss heading, count and end marker take five rows.
+  const files = Array.from({ length: ROWS - 5 }, (_, index) => ({ kind: 'file', name: `file-${index}` }));
+  for (const host of ['codex', 'claude']) {
+    assert.ok(lossDetails(host, title, [], [{ kind: 'file', name }]).includes(`file: ${name}`));
+    const details = lossDetails(host, title, [], files);
+    assert.deepEqual(details.slice(-files.length), files.map(file => `file: ${file.name}`));
+    assert.throws(() => lossDetails(host, title, [], [...files, { kind: 'file', name: 'extra' }]), Refusal);
+    for (const unsafe of ['', 'draft\n.txt', 'draft\u202e.txt', '(end of the question)']) {
+      assert.throws(() => lossDetails(host, title, [], [{ kind: 'file', name: unsafe }]), Refusal);
+    }
+  }
+});
+
+test('only an explicit removal choice authorizes the named loss, even on a retry', async () => {
+  const title = 'Remove the worktree?';
+  const details = lossDetails('codex', title, [], [{ kind: 'file', name: 'draft.txt' }]);
+  const question = { title, details, choices: [KEEP, REMOVE_ALL], safe: KEEP, unanswered: null };
+  const connection = { clientCapabilities: { elicitation: {} } };
+  const ask = createAsker(connection, { host: 'codex' });
+  for (const reply of [
+    { action: 'decline', content: { choice: REMOVE_ALL } }, { action: 'cancel' }, { action: 'accept', content: {} }, choose('yes'),
+  ]) {
+    connection.request = async () => reply;
+    assert.equal(await ask(question), null);
+  }
+  connection.request = async () => { throw new Error('expired'); };
+  assert.equal(await ask(question), null);
+  connection.request = async () => choose(KEEP);
+  assert.equal(await ask(question), KEEP);
+  connection.request = async (method, { message, requestedSchema }) => {
+    assert.equal(method, 'elicitation/create');
+    assert.match(message, /file: draft\.txt/);
+    assert.deepEqual(requestedSchema.required, ['choice']);
+    assert.equal(requestedSchema.properties.choice.default, KEEP);
+    return choose(REMOVE_ALL);
+  };
+  assert.equal(await ask({ ...question, signal: AbortSignal.abort() }), null);
+  assert.equal(await ask(question), REMOVE_ALL);
+  connection.clientCapabilities = {};
+  assert.equal(await ask(question), null);
+});
+
+test('an explicit pull request state carries its head, and a declined question carries neither', async () => {
+  const question = {
+    title: 'What is the state of the pull request?', details: [], choices: ['unknown', 'merged'], safe: 'unknown',
+    unanswered: null, field: { name: 'head', title: 'Head commit id' },
+  };
+  const connection = { clientCapabilities: { elicitation: {} }, request: async () => ({ action: 'decline' }) };
+  const ask = createAsker(connection, { host: 'claude' });
+  assert.equal(await ask(question), null);
+  const head = 'a'.repeat(40);
+  connection.request = async () => ({ action: 'accept', content: { choice: 'merged', head } });
+  assert.deepEqual(await ask(question), { choice: 'merged', head });
+});
+
+test('a second pull request lookup sees a newly ambiguous branch', { skip }, async t => {
+  const { branch, base, repository, tools, pulls } = await pullFixture(t);
+  const lookup = () => readPull(repository, branch, tools);
+  const pull = { state: 'MERGED', head: base };
+  pulls(pull, { ...pull, owner: 'unrelated' });
+  assert.deepEqual(await lookup(), { lookup: 'read', pull: { state: 'merged', head: base } });
+  pulls(pull, { ...pull, state: 'OPEN' });
+  assert.deepEqual(await lookup(), { lookup: 'unknown', pull: null, why: 'several pull requests share the branch' });
+});
+
+test('a pull with no head owner leaves the branch state unknown', { skip }, async t => {
+  const { world, branch, base, repository, tools } = await pullFixture(t);
+  const response = [{ number: 1, state: 'MERGED', headRefOid: base }];
+  await world.script(await tools.find('gh'), `printf '%s' '${JSON.stringify(response)}'`);
+  const result = await readPull(repository, branch, tools);
+  assert.equal(result.lookup, 'unknown');
+  assert.equal(result.pull, null);
+});
