@@ -135,10 +135,12 @@ export async function createWorld(t, { quota = {} } = {}) {
   const stateRoot = join(home, '.local', 'state', 'rex-sessions');
   const repo = join(root, 'repo');
   const children = [];
+  const startups = [];
   t.after(async () => {
     for (const child of children) {
       try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
     }
+    await Promise.all(startups);
     await rm(root, { recursive: true, force: true, maxRetries: 5 });
   });
 
@@ -300,7 +302,8 @@ export async function createWorld(t, { quota = {} } = {}) {
   function connect(session, options = {}) {
     const input = new PassThrough();
     const output = new PassThrough();
-    createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    const server = createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    startups.push(server.startup);
     t.after(() => input.end());
     return connection(input, output, session, options);
   }

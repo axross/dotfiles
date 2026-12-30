@@ -101,6 +101,6 @@ export function createServer(options) {
 
   const connection = createConnection({ input, output, tools: TOOLS, callTool });
   // at its start every server removes what passed its age, and makes the folders before the mod writes in them.
-  store.init().then(() => messages.sweep()).catch(reportSweep);
+  connection.startup = store.init().then(() => messages.sweep()).catch(reportSweep);
   return connection;
 }

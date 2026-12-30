@@ -1,5 +1,8 @@
 // the arguments of the message tools, as the tests send them, the form of a question and a family to send in.
 import assert from 'node:assert/strict';
+import { rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { CLAIMED_SUFFIX, INBOX } from '../../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { createWorld, named, newRequest } from './harness.mjs';
 
 export const EXACT = 'line one\nline "two"\tand \'three\' cost $HOME `x`\r\nend\n';
@@ -28,6 +31,11 @@ export const note = (to, text = EXACT) => ({ message: { type: 'note', to, text }
 export const report = (outcome = 'done', text = 'Traced it.') => ({ message: { type: 'report', outcome, text } });
 export const resend = id => ({ message: { type: 'resend', message_id: id } });
 export const read = id => ({ message_id: id });
+
+export function claimNotice(world, conversation, messageId) {
+  const notice = join(world.stateRoot, INBOX, conversation, `${messageId}.json`);
+  return rename(notice, `${notice}${CLAIMED_SUFFIX}`);
+}
 
 // checks the one form of a question to the human, and returns its title and details.
 export function form(message, host = 'claude') {

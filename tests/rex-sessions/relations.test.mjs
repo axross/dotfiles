@@ -7,7 +7,7 @@ import test, { describe } from 'node:test';
 import { DAY_MS, createMessages } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { CALLER_CONVERSATION, YES, createWorld, named, newRequest, skip, again } from './fixtures/harness.mjs';
-import { EXACT, HIDDEN, NEXT, OTHER, family, form, note, read, report, resend } from './fixtures/messages.mjs';
+import { EXACT, HIDDEN, NEXT, OTHER, claimNotice, family, form, note, read, report, resend } from './fixtures/messages.mjs';
 
 
 // the notices of the last hour between two sessions, as stored messages.
@@ -26,7 +26,8 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const before = await parent.call('send_message', note(launchId, 'sent before the clear'));
     const cleared = world.become(childSession, NEXT, { isCleared: true });
     const child = world.connect(cleared);
-    assert.equal((await child.call('list_sessions', {})).parent.unread, 1);
+    const { parent: line } = await child.call('list_sessions', {});
+    assert.deepEqual([line.unread, line.unread_ids], [1, [before.message_id]]);
     assert.equal((await child.call('read_message', read(before.message_id))).text, 'sent before the clear');
     assert.equal((await child.call('accept_assignment', { launch_id: launchId })).launch_id, launchId);
     const after = await parent.call('send_message', note(launchId));
@@ -223,6 +224,32 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     assert.equal(world.messages().length, 2);
   });
 
+  test('a lost notice from an unrelated session leaves a readable id among the five oldest unread messages', { skip }, async t => {
+    const world = await createWorld(t);
+    const caller = world.addSession();
+    const sender = world.connect(world.addSession({ conversation: OTHER }), { answer: () => YES });
+    const { others } = await sender.call('list_sessions', { include_others: true });
+    const first = await sender.call('send_message', note(others[0].to));
+    await claimNotice(world, caller.conversation, first.message_id);
+    const ids = [first.message_id];
+    world.takeNotices(caller.conversation);
+    for (let number = 1; number <= 5; number++) {
+      const sent = await sender.call('send_message', note(others[0].to, `note ${number}`));
+      assert.equal(sent.status, 'pending', JSON.stringify(sent));
+      ids.push(sent.message_id);
+    }
+    world.close(caller);
+    const recipient = world.connect(world.addSession({ conversation: caller.conversation, cwd: caller.cwd }));
+    const listed = await recipient.call('list_sessions', {});
+    assert.deepEqual(listed.unread_ids_from_others, ids.slice(0, 5));
+    assert.equal(listed.unread_more_from_others, 1);
+    const received = await recipient.call('read_message', read(listed.unread_ids_from_others[0]));
+    assert.equal(received.text, EXACT);
+    const remaining = await recipient.call('list_sessions', {});
+    assert.deepEqual(remaining.unread_ids_from_others, ids.slice(1));
+    assert.equal(remaining.unread_more_from_others, undefined);
+  });
+
   test('a message of an unrelated session that expired unread is counted until what is left of it goes', { skip }, async t => {
     const world = await createWorld(t);
     const caller = world.addSession();
@@ -236,12 +263,12 @@ describe('relations between sessions', { concurrency: 4 }, () => {
     const listedAfter = async days => {
       const file = join(world.stateRoot, 'messages', `${id}.json`);
       await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), created_at: Date.now() - days * DAY_MS }));
-      const { unread_from_others: unread, expired_from_others: expired } = await recipient.call('list_sessions', {});
-      return [unread, expired];
+      const listed = await recipient.call('list_sessions', {});
+      return [listed.unread_from_others, listed.expired_from_others, listed.unread_ids_from_others];
     };
-    assert.deepEqual(await listedAfter(1), [1, undefined]);
-    assert.deepEqual(await listedAfter(8), [undefined, 1]);
-    assert.deepEqual(await listedAfter(31), [undefined, undefined]);
+    assert.deepEqual(await listedAfter(1), [1, undefined, [id]]);
+    assert.deepEqual(await listedAfter(8), [undefined, 1, undefined]);
+    assert.deepEqual(await listedAfter(31), [undefined, undefined, undefined]);
   });
 
   test('a Codex caller has a new conversation after /new, which gets no relation as a child or as a parent', { skip }, async t => {
