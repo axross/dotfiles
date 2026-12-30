@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { expectedCommand, launchPrompt, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { commandFor, expectedCommand, launchPrompt, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { launchCommandDigest, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
@@ -563,9 +563,9 @@ test('a mise shim binds the executable behind latest before the pane opens', { s
     const argv0 = join(dir, 'latest', relative);
     const path = realpathSync(installed);
     const expected = await expectedCommand([join(root, 'shims', host), 'prompt'], host, { platform: 'darwin', home });
-    assert.equal(expected({ argv0, path }), launchCommandDigest([argv0, 'prompt'], 'darwin'));
-    assert.ok(!expected({ argv0, path: '/tmp/other' }));
-    assert.ok(!expected({ argv0: 'other', path }));
+    assert.equal(commandFor(expected, { argv0, path }), launchCommandDigest([argv0, 'prompt'], 'darwin'));
+    assert.ok(!commandFor(expected, { argv0, path: '/tmp/other' }));
+    assert.ok(!commandFor(expected, { argv0: 'other', path }));
   }
 });
 
@@ -678,3 +678,21 @@ test('a launch can prove its original command after an unavailable first probe',
   const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
   assert.equal(accepted.task, onClaude().request.task);
 });
+
+for (const acceptFirst of [true, false]) {
+  test(`a missed initial process lookup recovers during ${acceptFirst ? 'acceptance' : 'continuation'}`, { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.missedProbes = 1; });
+    const parent = world.connect(world.addSession(), { waitMs: 0 });
+    const waiting = await parent.call('start_session', onClaude());
+    assert.equal(waiting.status, 'unconfirmed');
+    assert.equal(logged('capture')(world), false);
+    if (!acceptFirst) assert.equal((await parent.call('start_session', again)).status, 'unconfirmed');
+    const [pane] = world.launched();
+    const child = world.connect(world.sessionIn(pane.block_id));
+    const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+    assert.equal(accepted.task, onClaude().request.task);
+    assert.equal((await parent.call('start_session', again)).status, 'started');
+    assert.equal(runs(world), 1);
+  });
+}

@@ -67,7 +67,7 @@ test('a later check of an unconfirmed launch finds that its program ended', { sk
   assert.equal(world.launched().length, 0);
 });
 
-// A zero wait gives each call just one observation of the pane, independent of the clock.
+// a zero wait gives each call just one observation of the pane, independent of the clock.
 async function waitingLaunch(t) {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 0 });

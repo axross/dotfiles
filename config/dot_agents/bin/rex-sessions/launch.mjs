@@ -106,9 +106,9 @@ function failedAnswer(record) {
 // Windows counts 100 ns ticks from 1601 and macOS counts microseconds from 1970.
 export function startedDuringCreation(started, platform, before, after) {
   if (!/^\d+$/.test(started) || after < before) return false;
-  const windows = platform === 'win32';
-  const offset = windows ? 116_444_736_000_000_000n : 0n;
-  const ticksPerMs = windows ? 10_000n : 1000n;
+  const isWindows = platform === 'win32';
+  const offset = isWindows ? 116_444_736_000_000_000n : 0n;
+  const ticksPerMs = isWindows ? 10_000n : 1000n;
   const ticks = BigInt(started) - offset;
   return ticks >= BigInt(before) * ticksPerMs && ticks <= BigInt(after) * ticksPerMs;
 }
@@ -119,15 +119,34 @@ export async function expectedCommand(command, host, { platform, home }) {
   const [executable, ...args] = command;
   const root = join(home, '.local', 'share', 'mise');
   if (platform !== 'darwin' || executable !== join(root, 'shims', host)) {
-    const expected = launchCommandDigest(command, platform);
-    return () => expected;
+    return { command: launchCommandDigest(command, platform) };
   }
   const latest = join(root, 'installs', host, 'latest');
   const invoked = host === 'codex' ? join(latest, 'bin', host) : join(latest, host);
   const installed = await realpath(invoked).catch(() => null);
-  if (!installed) return () => null;
-  const variants = new Map([invoked, installed].map(path => [path, launchCommandDigest([path, ...args], platform)]));
-  return child => child.path === installed ? variants.get(child.argv0) : null;
+  const variants = [invoked, installed].map(path => [
+    digest(installed, path), launchCommandDigest([path, ...args], platform),
+  ]);
+  return { variants: installed ? Object.fromEntries(variants) : {} };
+}
+
+export function commandFor(expected, child) {
+  return expected.command ?? expected.variants[digest(child.path, child.argv0)];
+}
+
+// the first probe may see a shell or a shim. retry using only the command and
+// interval fixed before the first probe. never adopt a new pid once one was bound.
+export async function identifyLaunch(identity, pane, host, child) {
+  if (!isPid(child?.pid) || processName(child.name) !== host) return false;
+  const { before, after, expected } = pane.pending_start;
+  const command = commandFor(expected, child);
+  if (!command) return false;
+  const { started, mismatch } = await launchStart(identity, child.pid, command);
+  if (!started && !mismatch) return false;
+  if (mismatch || !startedDuringCreation(started, identity.platform, before, after)) pane.foreign = true;
+  else Object.assign(pane, { child_pid: child.pid, child_program: host, command_digest: command, child_started: started });
+  delete pane.pending_start;
+  return true;
 }
 
 export function createLauncher(context) {
@@ -339,18 +358,6 @@ export function createLauncher(context) {
     } catch { return null; }
   }
 
-  // a failed timestamp or argument lookup may recover on the next check. the pid,
-  // command and creation interval are fixed by the original launch.
-  async function identifyLaunch(pane) {
-    const { before, after } = pane.pending_start;
-    const { started, mismatch } = await launchStart(context.identity, pane.child_pid, pane.command_digest);
-    if (!started && !mismatch) return false;
-    if (mismatch || !startedDuringCreation(started, platform, before, after)) pane.foreign = true;
-    else pane.child_started = started;
-    delete pane.pending_start;
-    return true;
-  }
-
   async function openPane(record) {
     const { launch_id: id, choice, label, placement } = record;
     const executable = await tools.find(choice.host);
@@ -389,18 +396,7 @@ export function createLauncher(context) {
     const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
     if (placement === 'new_session') pane.created_session = created.session;
-    // acceptance waits in the creating stage until the pane and its identity are recorded together.
-    try {
-      const { child } = await rex.processOf(created.session, created.block);
-      if (processName(child?.name) === choice.host && isPid(child.pid)) {
-        pane.child_pid = child.pid;
-        const commandDigest = expected(child);
-        if (commandDigest) {
-          Object.assign(pane, { child_program: choice.host, command_digest: commandDigest, pending_start: { before, after } });
-          await identifyLaunch(pane);
-        }
-      }
-    } catch { /* the pane may have ended already; the wait finds out. */ }
+    pane.pending_start = { before, after, expected };
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
@@ -487,8 +483,10 @@ export function createLauncher(context) {
     const endBeforeAcceptance = async lines => startedIfAccepted(await failUnlessAccepted({ category: 'ended', lines, retry: false }));
     for (;;) {
       if (record.pane.pending_start) {
+        const { session, block } = record.pane;
+        const child = await rex.processOf(session, block).then(found => found.child, () => null);
         record = await store.update(id, current => current.stage === 'launched' && current.pane.pending_start
-          ? identifyLaunch(current.pane) : false);
+          ? identifyLaunch(context.identity, current.pane, current.choice.host, child) : false);
         if (record.stage !== 'launched') return startedIfAccepted(record);
       }
       const { screen, isOver, foreign } = await capture(record);
