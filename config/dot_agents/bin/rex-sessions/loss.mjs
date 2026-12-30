@@ -342,7 +342,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
   }
   if (isKept) return state;
   const branches = [place.branch];
-  const detached = new Set();
+  const stashBases = new Set();
   if (state.tree?.locked) {
     const reason = state.tree.locked === true ? 'no reason given' : state.tree.locked;
     state.things.push(thing('locked', reason, `the worktree is locked: ${reason}`));
@@ -366,10 +366,10 @@ export async function worktreeState(git, place, launchId, platform = process.pla
   if (state.tree?.branch) branches.push(state.tree.branch.replace(/^refs\/heads\//, ''));
   if (state.tree?.detached) {
     const only = (await repository.git(['rev-list', state.tree.HEAD, '--not', '--branches', '--remotes'])).split('\n').filter(Boolean);
-    for (const sha of only) detached.add(sha);
+    for (const sha of only) stashBases.add(sha);
     state.things.push(...await namedCommits(repository, only, 'detached'));
   }
-  if (tip) for (const sha of (await repository.git(['rev-list', tip, '--not', '--remotes'], { maxBytes: LISTING_BYTES })).split('\n').filter(Boolean)) detached.add(sha);
-  state.stashes = await stashesOf(repository, [...new Set(branches)], detached);
+  if (tip) for (const sha of (await repository.git(['rev-list', tip, '--not', '--remotes'], { maxBytes: LISTING_BYTES })).split('\n').filter(Boolean)) stashBases.add(sha);
+  state.stashes = await stashesOf(repository, [...new Set(branches)], stashBases);
   return state;
 }
