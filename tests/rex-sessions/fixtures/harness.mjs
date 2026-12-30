@@ -302,7 +302,11 @@ export async function createWorld(t, { quota = {} } = {}) {
   function connect(session, options = {}) {
     const input = new PassThrough();
     const output = new PassThrough();
-    const server = createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    const probes = processTableOf(read);
+    const server = createServer({
+      ...settings(session, options), input, output, ...probes,
+      processArgs: options.processArgs ?? probes.processArgs,
+    });
     startups.push(server.startup);
     t.after(() => input.end());
     return connection(input, output, session, options);

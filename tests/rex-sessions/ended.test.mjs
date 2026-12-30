@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createWorld, named, newRequest, skip, LIMIT, onClaude, continuing, runs } from './fixtures/harness.mjs';
+import { processTableOf } from './fixtures/world-table.mjs';
 
 const BROKEN = 'Loading\n\n  cannot open the state file: disk full\n';
 
@@ -144,6 +145,55 @@ for (const field of ['startedAt', 'args']) {
     const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
     assert.equal(accepted.task, onClaude().request.task);
     assert.equal((await check()).status, 'started');
+  });
+}
+
+for (const [scenario, readings, attempts, expectedHost] of [
+  ['one missing reading', [''], 2, 'codex'],
+  ['a persistent outage', null, 3, 'claude'],
+  ['a different command', ['claude --resume other'], 1, 'claude'],
+]) {
+  test(`cleanup after a verified limit handles ${scenario}`, { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.screens = { claude: LIMIT }; });
+    const { processArgs } = processTableOf(world.read);
+    let checks = 0;
+    let original;
+    const parent = world.connect(world.addSession(), {
+      waitMs: 0,
+      async processArgs(pid) {
+        // leave the initial proof and both sides of screen capture intact.
+        const [record] = await world.records();
+        if (record?.stage === 'failing' && record.pane.child_pid === pid) {
+          original = record;
+          checks++;
+          const reading = readings ? readings[checks - 1] : '';
+          if (reading !== undefined) return reading;
+        }
+        return processArgs(pid);
+      },
+    });
+    const answer = await parent.call('start_session', onClaude());
+    assert.equal(checks, attempts);
+    assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
+    const [pane] = world.launched();
+    assert.equal(world.launched().length, 1);
+    assert.equal(pane.host, expectedHost);
+    if (expectedHost === 'codex') {
+      assert.equal(answer.status, 'unconfirmed');
+      assert.equal(runs(world), 2);
+      assert.ok(!existsSync(original.place.path));
+      assert.equal(pane.cwd, answer.worktree);
+      assert.ok(existsSync(answer.worktree));
+    } else {
+      assert.equal(answer.status, 'failed');
+      assert.equal(runs(world), 1);
+      assert.equal(pane.child.pid, original.pane.child_pid);
+      assert.equal(pane.block_id, original.pane.block);
+      assert.equal(answer.kept.length, 2);
+      assert.ok(existsSync(original.place.path));
+      assert.ok(world.branches().includes(original.place.branch));
+    }
   });
 }
 
