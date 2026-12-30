@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -88,22 +88,21 @@ test('a replacement at the same path and branch cannot inherit ownership from a 
   const inspect = isKept => worktreeState(git, place, answer.launch_id, process.platform, { isKept });
   for (const isKept of [false, true]) {
     const original = await inspect(isKept);
-    assert.equal(original.unreadableReason, null);
-    assert.equal(original.isClean, true);
-    assert.equal(original.movedTo, null);
+    assert.deepEqual([original.unreadableReason, original.isClean, original.movedTo], [null, true, null]);
   }
 
   const saved = join(world.root, 'original');
   renameSync(place.path, saved);
+  symlinkSync(saved, place.path);
+  assert.equal((await inspect(false)).isRedirected, true);
+  rmSync(place.path);
   cpSync(saved, place.path, { recursive: true });
   assert.match((await inspect(false)).unreadableReason, /directory was replaced/);
   await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /directory was replaced/);
   await assert.rejects(removePlace(git, place, answer.launch_id), /directory was replaced/);
   world.git(world.repo, 'worktree', 'remove', '--', place.path);
   const missing = await inspect(false);
-  assert.equal(missing.hasFolder, false);
-  assert.equal(missing.tree, null);
-  assert.equal(missing.unreadableReason, null);
+  assert.deepEqual([missing.hasFolder, missing.tree, missing.unreadableReason], [false, null, null]);
   mkdirSync(place.path);
   assert.match((await inspect(false)).unreadableReason, /registration/);
   const unrelated = join(place.path, 'unrelated');
@@ -117,16 +116,13 @@ test('a replacement at the same path and branch cannot inherit ownership from a 
   assert.equal(world.git(place.path, 'symbolic-ref', '--short', 'HEAD'), place.branch);
   assert.equal(world.git(place.path, 'rev-parse', 'HEAD'), place.base_commit);
   const mark = join(place.git_directory, LAUNCH_MARK);
-  for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
-  const resume = () => ensureWorktree(git, place, answer.launch_id, assert.fail);
-  const clean = () => removePlace(git, place, answer.launch_id);
-  await assert.rejects(resume(), /launch mark/);
-  await assert.rejects(clean(), /launch mark/);
   assert.equal(existsSync(mark), false);
-  writeFileSync(mark, 'another launch\n');
-  for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
-  await assert.rejects(resume(), /launch mark/);
-  await assert.rejects(clean(), /launch mark/);
+  for (const replacement of [null, 'another launch\n']) {
+    if (replacement) writeFileSync(mark, replacement);
+    for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
+    await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /launch mark/);
+    await assert.rejects(removePlace(git, place, answer.launch_id), /launch mark/);
+  }
   world.update(state => { state.blocks.find(block => block.command).screen = 'Invalid API key'; });
   const failed = await parent.call('start_session', again);
   assert.equal(failed.status, 'failed');
@@ -193,16 +189,22 @@ test('a missing folder leaves its staged work and branch in place', { skip }, as
   assert.equal(world.git(world.repo, 'rev-parse', place.branch), place.base_commit);
 });
 
-test('ownership needs the recorded git directory and a readable launch mark', { skip }, async t => {
+test('inspection verifies ownership and reports nested worktrees and ignored files', { skip }, async t => {
   const { world, answer, place } = await launched(t);
   const git = gitFor(world);
   for (const git_directory of [undefined, join(world.root, 'other')]) {
     const state = await worktreeState(git, { ...place, git_directory }, answer.launch_id);
     assert.match(state.unreadableReason, /git directory/);
   }
+  const nested = join(place.path, 'nested');
+  world.git(world.repo, 'worktree', 'add', '--quiet', '--detach', nested);
+  writeFileSync(join(place.path, '.gitignore'), 'ignored.txt\n');
+  writeFileSync(join(place.path, 'ignored.txt'), 'private');
+  const state = await worktreeState(git, place, answer.launch_id);
+  assert.deepEqual(state.nestedWorktrees, [nested]);
+  assert.deepEqual(state.ignored, ['ignored.txt']);
   const mark = join(place.git_directory, LAUNCH_MARK);
-  world.git(world.repo, 'worktree', 'remove', '--', place.path);
-  world.git(world.repo, 'worktree', 'add', '--quiet', '--', place.path, place.branch);
+  rmSync(mark);
   mkdirSync(mark);
   assert.match((await worktreeState(git, place, answer.launch_id)).unreadableReason, /launch mark/);
 });

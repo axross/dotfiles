@@ -239,6 +239,9 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     const [{ place, launch_id: id }] = await world.records();
     const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
     if (type === 'directory') {
+      mkdirSync(join(place.path, 'notes'));
+      writeFileSync(join(place.path, 'notes', 'draft'), 'keep');
+      assert.deepEqual((await directoryLoss(place)).things.map(entry => entry.name), ['notes/draft']);
       renameSync(place.path, `${place.path}-moved`);
       mkdirSync(place.path);
       await assert.rejects(directoryLoss(place), /no longer belongs/);

@@ -175,6 +175,8 @@ export async function reopenRepository(git, main, platform) {
   return repository;
 }
 
+const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
+
 // what must hold before a worktree is recorded.
 export async function checkBranches(repository, spec) {
   await checkBranchName(repository, spec.branch);
@@ -185,7 +187,7 @@ export async function checkBranches(repository, spec) {
     return;
   }
   if (!hasBranch) throw new Refusal(`there is no local branch ${spec.branch}; to work from a remote branch, start a new branch from it`);
-  if ((await worktrees(repository)).some(tree => tree.branch === `refs/heads/${spec.branch}`)) {
+  if (await isBranchCheckedOut(repository, spec.branch)) {
     throw new Refusal(`a worktree already uses the branch ${spec.branch}`);
   }
 }
@@ -431,7 +433,7 @@ async function isAlreadyRemoved(place, repository, launchId) {
   if (!place.removing || await exists(place.path)) return false;
   if (place.type === 'directory') return true;
   if (!place.git_directory || await exists(place.git_directory)) return false;
-  if ((await worktrees(repository)).some(tree => tree.branch === `refs/heads/${place.branch}`)) return false;
+  if (await isBranchCheckedOut(repository, place.branch)) return false;
   const tip = await tipOf(repository, place.branch);
   return !tip || (tip === place.base_commit && (!place.new_branch || await ownsBranch(repository, place, launchId)));
 }
@@ -467,7 +469,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
     }
     // deletes the branch only while it is still where the launch created it.
     if (made.branch && place.new_branch && await tipOf(repository, place.branch) === place.base_commit) {
-      if ((await worktrees(repository)).some(entry => entry.branch === `refs/heads/${place.branch}`)) throw keptAt(place, 'the branch is in use');
+      if (await isBranchCheckedOut(repository, place.branch)) throw keptAt(place, 'the branch is in use');
       if (!await ownsBranch(repository, place, launchId)) throw keptAt(place, 'the branch creation cannot be verified');
       await repository.git(['update-ref', '-d', `refs/heads/${place.branch}`, place.base_commit]);
     }

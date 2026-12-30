@@ -267,7 +267,6 @@ const operationsIn = async (folder, platform) => {
   return found;
 };
 
-// the repositories of the submodules that were checked out in a worktree lie in its git folder.
 async function submoduleData(modules, inspected = new Set(), prefix = '') {
   if (!await exists(modules)) return [];
   const data = [];
@@ -282,8 +281,7 @@ async function submoduleData(modules, inspected = new Set(), prefix = '') {
   return data;
 }
 
-// what goes with the registration of a worktree whose folder is gone: `git worktree remove` deletes its git
-// folder, with what is staged, what is under way and the submodules' repositories.
+// git removes this data even when only the registration remains.
 async function registrationLoss(repository, folder, platform) {
   // without an index, the checkout never ran.
   const staged = await exists(join(folder, 'index')) ? (await stagedChanges(repository, folder)).map(stagedThing) : [];
@@ -296,14 +294,10 @@ export async function worktreeState(git, place, launchId, platform = process.pla
   const tip = await tipOf(repository, place.branch);
   const state = { repository, tip, hasFolder: await exists(place.path), tree: null, nestedWorktrees: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, isRedirected: false, movedTo: null, unreadableReason: null };
   if (place.made?.branch && tip && !await ownsBranch(repository, place, launchId)) {
-    state.unreadableReason = 'the branch creation cannot be verified';
-    state.isClean = false;
-    return state;
+    return { ...state, unreadableReason: 'the branch creation cannot be verified', isClean: false };
   }
   if (!place.made?.folder) {
-    state.hasFolder = false;
-    state.stashes = await stashesOf(repository, [place.branch], new Set());
-    return state;
+    return { ...state, hasFolder: false, stashes: await stashesOf(repository, [place.branch], new Set()) };
   }
   Object.assign(state, await registrations(repository, place, platform));
   state.isRedirected = !isSamePath(await realPath(place.path, platform), place.real, platform);
@@ -313,11 +307,10 @@ export async function worktreeState(git, place, launchId, platform = process.pla
   let gitDirectory;
   if (state.tree && state.hasFolder && !state.isRedirected) {
     try {
-      const opened = await openRoot(git, place.path, platform);
-      gitDirectory = await gitDirectoryOf(opened);
+      checkout = await openRoot(git, place.path, platform);
+      gitDirectory = await gitDirectoryOf(checkout);
       state.unreadableReason = await ownershipFailure(place, gitDirectory, launchId, platform);
       if (!state.unreadableReason && !await ownsDirectory(place, platform)) state.unreadableReason = 'the worktree directory was replaced';
-      checkout = opened;
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       state.unreadableReason = error.message;
@@ -327,10 +320,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
     gitDirectory = await gitFolderOf(repository, place, platform);
     state.unreadableReason = await ownershipFailure(place, gitDirectory, launchId, platform);
   }
-  if (state.unreadableReason || state.isRedirected) {
-    state.isClean = false;
-    return state;
-  }
+  if (state.unreadableReason || state.isRedirected) return { ...state, isClean: false };
   if (isKept) return state;
   const branches = [place.branch];
   const stashBases = new Set();
