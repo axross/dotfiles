@@ -183,8 +183,15 @@ test('a missing folder leaves its staged work and branch in place', { skip }, as
   world.git(place.path, 'add', 'README.md');
   rmSync(place.path, { recursive: true });
   assert.equal((await worktreeState(git, place, answer.launch_id)).stashes.length, 1);
-  await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /missing/);
-  await assert.rejects(removePlace(git, place, answer.launch_id), /missing/);
+  const stale = error => {
+    assert.match(error.message, /missing.*git worktree list --porcelain.*saved work before removing/);
+    assert.ok(error.message.includes(place.main) && error.message.includes(place.path));
+    return true;
+  };
+  await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), stale);
+  await assert.rejects(ensureWorktree(git, { ...place, made: {} }, 'another', assert.fail), stale);
+  await assert.rejects(removePlace(git, place, answer.launch_id), stale);
+  assert.ok(world.git(world.repo, 'worktree', 'list', '--porcelain').includes(place.path));
   assert.equal(world.git(world.repo, `--git-dir=${place.git_directory}`, 'show', ':README.md'), 'staged');
   assert.equal(world.git(world.repo, 'rev-parse', place.branch), place.base_commit);
 });
@@ -324,6 +331,29 @@ test('mode changes and deletions hidden by assume-unchanged are still reported',
   const state = await worktreeState(gitFor(world), place, answer.launch_id);
   assert.equal(state.isClean, false);
   assert.deepEqual(state.things.map(entry => entry.name), ['README.md']);
+});
+
+test('ignored files are listed with every submodule prefix and do not make a checkout dirty', { skip }, async t => {
+  const { world, answer, place } = await launched(t);
+  const outer = join(place.path, 'vendor/outer');
+  const inner = join(outer, 'libs/inner');
+  for (const [root, name] of [[place.path, 'vendor/outer'], [outer, 'libs/inner']]) {
+    world.git(root, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', world.repo, name);
+  }
+  world.git(outer, 'commit', '--quiet', '-m', 'add inner submodule');
+  world.git(place.path, 'add', 'vendor/outer');
+  world.git(place.path, 'commit', '--quiet', '-m', 'add outer submodule');
+  for (const root of [place.path, outer, inner]) {
+    const directory = world.git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    mkdirSync(join(directory, 'info'), { recursive: true });
+    writeFileSync(join(directory, 'info', 'exclude'), 'cache/\n');
+    mkdirSync(join(root, 'cache'));
+    writeFileSync(join(root, 'cache', 'local file'), 'private');
+  }
+  const state = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.equal(state.isClean, true, JSON.stringify(state.things));
+  assert.deepEqual(state.ignored, ['cache/local file', 'vendor/outer/cache/local file', 'vendor/outer/libs/inner/cache/local file']);
+  assert.deepEqual(state.things.map(entry => entry.kind), ['submodule', 'submodule']);
 });
 
 test('a deinitialized submodule retains its own data alongside an active one', { skip }, async t => {

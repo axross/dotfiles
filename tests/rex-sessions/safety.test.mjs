@@ -245,7 +245,9 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
       renameSync(place.path, `${place.path}-moved`);
       mkdirSync(place.path);
       await assert.rejects(directoryLoss(place), /no longer belongs/);
-      await assert.rejects(ensureDirectory(git, place, assert.fail), /directory identity/);
+      const refused = error => /directory identity/.test(error.message) && error.message.includes(place.path);
+      await assert.rejects(ensureDirectory(git, place, assert.fail), refused);
+      await assert.rejects(removePlace(git, place, id), refused);
     } else {
       world.git(place.path, 'branch', '-m', 'saved');
       world.git(place.path, 'switch', '-c', place.branch);

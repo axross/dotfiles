@@ -10,6 +10,9 @@ const GIT_MS = 60_000;
 export const CHECKOUT_MS = 30 * 60_000;
 // a fetch waits for the remote, so it gets longer than a command that stays on this machine.
 export const FETCH_MS = 90_000;
+// a large repository can have far more index entries and revisions than other commands print.
+export const LISTING_BYTES = 256 * 1024 * 1024;
+export const GITLINK = '160000';
 const HOOK_EVENTS = [
   'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
   'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive', 'post-receive',
@@ -105,6 +108,16 @@ export function createGit({ executable, env, emptyHooks }) {
   }
 
   return { open };
+}
+
+// what git holds, with the tag that says whether it was told not to look at a file.
+export async function held(checkout) {
+  const output = await checkout.git(['ls-files', '-v', '-s', '-z'], { maxBytes: LISTING_BYTES });
+  return output.split('\0').filter(Boolean).map(entry => {
+    const tab = entry.indexOf('\t');
+    const [tag, mode, sha, stage] = entry.slice(0, tab).split(' ');
+    return { tag, mode, sha, stage, path: entry.slice(tab + 1) };
+  });
 }
 
 // where git keeps what it knows of the repository, and of each linked worktree.
