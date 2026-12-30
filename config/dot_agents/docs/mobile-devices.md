@@ -338,8 +338,8 @@ status. Do not contact a device or service. Do not acquire a lease.
 
 Follow the checks below in order. Reject the proposal at the first unsafe
 or unresolved path. Report the stage and code path. Explain the conflict or
-gap without private data. Keep tokens and identifiers private. Omit logs and
-screenshots. Never include app data.
+gap without private data. Keep tokens private and follow [Always](#always)
+for what to omit from reports.
 
 ### Match the versions
 
@@ -391,8 +391,8 @@ succeeds.
 Require proof of current ownership before access. The check must be
 incapable of acquiring any lease. Renewal must finish before each idle expiry.
 
-Count 15 minutes from successful `open`. Require an earlier cutoff for work
-to leave time for cleanup and confirmed return within the limit.
+Require a work cutoff before the [one-use limit](#one-use) to leave time
+for cleanup and confirmed return within the limit.
 
 #### Every exit
 
