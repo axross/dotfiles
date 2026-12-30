@@ -378,12 +378,15 @@ The first table covers dispatch and posting eligibility.
 | Trial on a delivery PR with only ordinary run selection | Block on both hosts. A refused trial cannot be relabeled. |
 | Ordinary Claude Code alternative after fixes | Require a fresh assignment for the new head and round under the existing run grant. |
 | Trial after fixes or next trial round with old permission | Require fresh maintainer permission and a fresh assignment. Never reuse the reviewer. |
+| New route or trial. One session implemented the change and opened the PR but no driver or host is recorded for this round | Block dispatch until one eligible driver and its host are designated and recorded for the round. |
 | Implementation and PR opening split between sessions | Require one eligible driver and host before dispatch. Only that driver starts the same-host reviewer. |
 | Successor on the new route or a trial, fork, resume or reused reviewer | Reject the assignment. |
 | Ordinary Claude Code successor after confirmed failure | Reconcile, requalify the host and assign a fresh reviewer for the next numbered round within the cap. |
 | Successor with uncertain outcome | Keep pending. No new assignment. |
 | Ordinary Codex direct request under the existing alternative | Block. Claude CI remains the default. |
 | Missing access, uncertain isolation, proposed authority or unresolved maintainer decision | Stop and return privately. |
+| Unchanged reviewer definition but either host loads the PR's `AGENTS.md` as instructions | Block dispatch and publication. If discovered after dispatch, stop and return privately. |
+| Uncertain source of starting instructions, settings, hooks, skills or role on either host | Block dispatch and publication. Require evidence of the actual loaded or inherited sources against trusted inputs. |
 | Claude Code in the author's checkout or Codex needing checkout writes or broader permissions | Block posting. |
 | Stale head or changed target, authority, base, diff or criteria immediately before posting | Stop before submission, even at the same head. |
 | Live target or default tip advances while `base.sha`, local refs, head and diff stay unchanged | Detect the change independently. Block posting or keep read-back pending. |

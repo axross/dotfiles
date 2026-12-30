@@ -268,13 +268,16 @@ Before dispatch, the driver MUST complete the following qualification steps.
    Record the selection, purpose, host, grant and consecutive round history,
    including any permitted extension. Check automatic reviews before any
    potentially triggering action. Stop on uncertainty.
-2. For the new route and its trials, only the session implementing the
-   change or opening the PR may start the reviewer on its own host. If
-   those duties are split, designate one such driver and host before
-   dispatch. A successor cannot run either. Apply the
+2. For every round of the new route or any trial, designate one eligible
+   driver and record that session and its host in run state before dispatch.
+   Do this even if one session both implemented the change and opened the PR.
+   Choose a session that implemented the change or opened the PR. Only that
+   driver may start the reviewer, on its own host. A successor cannot run
+   either route. Apply the
    [successor recovery rules](#run-state-and-recovery) before reassignment.
 3. [Qualify the loaded role and host](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
-   Confirm the session can spawn the named role under current host conditions.
+   Verify the provenance of all starting inputs on either host. Confirm the
+   session can spawn the named role under current host conditions.
    Verify independent context, access to required material and a permitted
    [GitHub review mechanism](../../.agents/skills/github-operation/references/channel-selection.md#qualify-new-review-publication)
    that supports a single COMMENT with inline findings and faithful read-back.
@@ -314,6 +317,7 @@ Include each item below in the neutral assignment.
 - Explicit instructions to submit this round's post-push review directly.
   Supply the recorded purpose, route selection, matching grant, round history
   and any applicable extension. Identify the adopted reporting rules.
+  For the new route and all trials, identify the designated driver and host.
 - Repository, PR, target and default branches, [pinned commits, diff and review scope](#pin-the-review-target)
   and author checkout. Include the criteria or their explicit absence and,
   for Dependabot without criteria, the exact described update.
@@ -337,7 +341,8 @@ The reviewer MUST independently inspect the actual diff and surrounding
 code and apply [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement).
 Immediately before submitting, the reviewer MUST recheck
 [direct review authority](./change-authority.md#direct-review-authority),
-the operator, reporting format and [assigned target](#pin-the-review-target).
+the operator, reporting format, [starting context](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer)
+and [assigned target](#pin-the-review-target).
 Missing access, uncertain isolation, changed material or an unresolved maintainer decision
 blocks posting. Return the reason and partial findings privately.
 
