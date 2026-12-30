@@ -8,8 +8,8 @@ import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
-  checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
-  ownedCheckout, ownsDirectory, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
+  assertOwnedDirectory, checkBranches, checkPath, ensureDirectory, ensureWorktree, exists, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
+  ownedCheckout, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
@@ -161,6 +161,8 @@ export function createLauncher(context) {
         if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
         return existing.launch_id;
       }
+      const released = await store.releasedKey(caller, key);
+      if (released) throw new Refusal(`the request key was used for ${released}, which was released; a new start takes a new key`);
       const repositories = await describeRequest(request);
       const record = {
         version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
@@ -189,6 +191,10 @@ export function createLauncher(context) {
 
   async function findMine({ request_key: key, launch_id: id }) {
     const record = id ? await store.read(id) : await findByKey(key);
+    if (!record) {
+      const released = id ? (await store.releasedLaunch(id, caller) && id) : await store.releasedKey(caller, key);
+      if (released) throw new Refusal(`${released} was released`);
+    }
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
     return record.launch_id;
   }
@@ -276,9 +282,7 @@ export function createLauncher(context) {
     if (place.type === 'worktree') {
       const repository = await reopenRepository(git, place.main, platform);
       await ownedCheckout(git, place, launchId, platform, await registration(repository, place, platform));
-    } else if (!await ownsDirectory(place, platform)) {
-      throw new Refusal('the directory identity cannot be verified; everything is kept');
-    }
+    } else await assertOwnedDirectory(place, platform);
   }
 
   async function checkTrust(record) {
@@ -494,7 +498,13 @@ export function createLauncher(context) {
             await store.update(record.launch_id, current => { current.place.removing = true; });
             await removePlace(git, record.place, record.launch_id, platform);
             isRemoved = true;
-          } else why = isDirectory ? 'it is not empty or its identity is unverified' : 'something in it was added, changed or committed, ignored files included';
+          } else if (isDirectory) why = 'it is not empty or its identity is unverified';
+          else {
+            const repository = await reopenRepository(git, record.place.main, platform);
+            why = await exists(record.place.path) && await registration(repository, record.place, platform)
+              ? 'something in it was added, changed or committed, ignored files included'
+              : 'its folder or registration is missing';
+          }
         } catch { why = 'it could not be checked or removed'; }
       }
       const what = isDirectory ? `the directory ${record.place.path}` : `the worktree ${record.place.path} and its branch ${record.place.branch}`;
@@ -550,9 +560,15 @@ export function createLauncher(context) {
 
   async function drive(id) {
     const release = await store.tryLock(`drive:${id}`);
-    if (!release) return answer(await store.read(id), 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
-    try { return await advance(id); }
-    finally { await release(); }
+    try {
+      // read again after competing for the drive lock: release can remove the record in the meantime.
+      const record = await store.read(id);
+      if (!record) throw new Refusal(`${id} was released`);
+      if (!release) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+      // `closing` is left only by a release whose server died, perhaps after the pane was closed.
+      if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
+      return await advance(id);
+    } finally { await release?.(); }
   }
 
   return async function start(request) {

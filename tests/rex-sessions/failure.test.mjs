@@ -65,6 +65,20 @@ test('a worktree in which anything changed is kept, and nothing replaces it', { 
   assert.match(answer.kept[0], /fix\/retries/);
 });
 
+test('a missing worktree is kept without claiming a change was found', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.screens = {}; });
+  const parent = world.connect(world.addSession(), { waitMs: 0 });
+  const pending = await parent.call('start_session', onClaude());
+  assert.equal(pending.status, 'unconfirmed');
+  world.git(world.repo, 'worktree', 'remove', '--', pending.worktree);
+  world.update(state => { state.blocks.find(block => block.command).screen = LIMIT; });
+  const failed = await parent.call('start_session', continuing(pending.launch_id));
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.kept[0], /folder or registration is missing/);
+  assert.ok(world.branches().includes('fix/retries'));
+});
+
 test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
   const world = await createWorld(t);
   appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '.env\n');
