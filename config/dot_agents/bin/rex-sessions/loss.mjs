@@ -1,6 +1,4 @@
-// what removing a launch's worktree, branch or directory would lose, read from git and the files. nothing here
-// removes anything; `isTipQualified` fetches from origin. each thing has a key, so that a later look can tell
-// whether there is more to lose.
+// inventory losses by stable keys so a second inspection can detect new work.
 import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
@@ -45,18 +43,18 @@ async function walk(folder, prefix = '') {
     const path = join(folder, entry.name);
     const name = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) found.push(...await walk(path, name));
-    else {
-      const info = await lstat(path);
-      found.push({ name, stamp: fileStamp(info) });
-    }
+    else found.push({ name, stamp: fileStamp(await lstat(path)) });
   }
   return found;
 }
 
+const filesIn = async (folder, prefix) => (await walk(folder, prefix))
+  .map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name));
+
 export async function directoryLoss(place) {
   if (!await exists(place.path)) return { hasFolder: false, things: [] };
   if (!await ownsDirectory(place)) throw new Refusal('the directory no longer belongs to this launch');
-  return { hasFolder: true, things: (await walk(place.path)).map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name)) };
+  return { hasFolder: true, things: await filesIn(place.path) };
 }
 
 // the entries of `git status --porcelain -z`; a rename or a copy is followed by the path it came from.
@@ -131,8 +129,7 @@ async function changesOf(checkout, root) {
   return { files, links: entries.filter(entry => entry.mode === GITLINK) };
 }
 
-// the repository that `folder` is the root of. from a `.git` that is gone or that it cannot use, git goes on to
-// the repository around the folder, which must not be read in its place.
+// git can silently fall back to a containing repository when the nested checkout is missing.
 async function openRoot(git, folder, platform) {
   const checkout = await git.open(folder);
   const top = (await checkout.git(['rev-parse', '--show-toplevel'])).trim();
@@ -144,12 +141,10 @@ async function openRoot(git, folder, platform) {
 async function strays(folder, path, info) {
   if (!info) return [];
   if (!info.isDirectory()) return [thing('file', `${path}:${await stampOf(folder)}`, path)];
-  return (await walk(folder)).map(entry => thing('file', `${path}/${entry.name}:${entry.stamp}`, `${path}/${entry.name}`));
+  return filesIn(folder, path);
 }
 
-// a submodule that was checked out holds its own repository below this worktree's git directory, so its commits
-// and changes go with the worktree. each is one thing, keyed by its state, and `isClean` says that every one is
-// at the commit that is recorded for it, with nothing changed in it.
+// submodule repositories live under the worktree's git directory and go with it.
 async function submodulesOf(git, root, links, platform, directory, prefix = '') {
   const found = { things: [], isClean: true };
   const inspected = new Set();
@@ -207,9 +202,7 @@ async function namedCommits(repository, shas, kind) {
 
 const ancestryExitCode = async (repository, commit, of) => (await repository.attempt(['merge-base', '--is-ancestor', commit, of])).code;
 
-// the commits that deleting the branch at `tip` would lose, by the guide's tests. with a head from the hosting
-// service or the human, a tip that is not in it has unmerged commits; without a usable one, the default branch or
-// a remote-tracking branch may hold the tip.
+// fall back to the default branch or remote refs only when the supplied head is unusable.
 export async function unmergedCommits(repository, tip, head) {
   const inHead = head ? await ancestryExitCode(repository, tip, head) : null;
   if (inHead === 0) return [];
@@ -297,9 +290,7 @@ async function registrationLoss(repository, folder, platform) {
   return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(join(folder, 'modules'))];
 }
 
-// everything that stands in the way of, or goes with, the removal of a launch's worktree. `things` is what a
-// removal of the folder loses; `stashes` stay in the repository but lose their place. where everything stays
-// anyway, `isKept` leaves what would be lost unread.
+// stashes survive removal but lose their association with the worktree.
 export async function worktreeState(git, place, launchId, platform = process.platform, { isKept = false } = {}) {
   const repository = await reopenRepository(git, place.main, platform);
   const tip = await tipOf(repository, place.branch);

@@ -164,6 +164,18 @@ test('an excluded sparse path does not prevent cleanup', { skip }, async t => {
   assert.equal(await isUnchanged(gitFor(world), place, answer.launch_id), true);
 });
 
+test('inspection reports locks with and without a reason during a merge', { skip }, async t => {
+  const { world, answer, place } = await launched(t);
+  writeFileSync(join(place.git_directory, 'MERGE_HEAD'), `${place.base_commit}\n`);
+  for (const reason of ['in use', '']) {
+    world.git(world.repo, 'worktree', 'lock', ...reason ? ['--reason', reason] : [], place.path);
+    const { things } = await worktreeState(gitFor(world), place, answer.launch_id);
+    world.git(world.repo, 'worktree', 'unlock', place.path);
+    assert.equal(things.find(entry => entry.kind === 'locked')?.name, `the worktree is locked: ${reason || 'no reason given'}`);
+    assert.equal(things.find(entry => entry.kind === 'operation')?.name, 'a merge in progress');
+  }
+});
+
 test('a missing folder leaves its staged work and branch in place', { skip }, async t => {
   const { world, answer, place } = await launched(t);
   const git = gitFor(world);

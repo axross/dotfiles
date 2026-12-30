@@ -427,7 +427,7 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
 }
 
 // a failed launch can stop between removal and saving the next stage. a moved checkout is never gone.
-async function alreadyRemoved(place, repository, launchId) {
+async function isAlreadyRemoved(place, repository, launchId) {
   if (!place.removing || await exists(place.path)) return false;
   if (place.type === 'directory') return true;
   if (!place.git_directory || await exists(place.git_directory)) return false;
@@ -439,10 +439,10 @@ async function alreadyRemoved(place, repository, launchId) {
 // true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
 // `git worktree remove` would delete it without a word.
 export async function isUnchanged(git, place, launchId, platform = process.platform) {
-  if (place.type === 'directory') return await alreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path));
+  if (place.type === 'directory') return await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path));
   const repository = await reopenRepository(git, place.main, platform);
   const tree = await registration(repository, place, platform);
-  if (!tree) return alreadyRemoved(place, repository, launchId);
+  if (!tree) return isAlreadyRemoved(place, repository, launchId);
   if (tree.HEAD !== place.base_commit || !await exists(place.path)) return false;
   const checkout = await ownedCheckout(git, place, launchId, platform, tree);
   return !await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform);
@@ -452,7 +452,7 @@ export async function isUnchanged(git, place, launchId, platform = process.platf
 export async function removePlace(git, place, launchId, platform = process.platform) {
   const made = place.made ?? {};
   if (place.type === 'directory') {
-    if (made.folder && !await alreadyRemoved(place)) {
+    if (made.folder && !await isAlreadyRemoved(place)) {
       if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
       await rmdir(place.path);
     }
@@ -460,7 +460,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
     const repository = await reopenRepository(git, place.main, platform);
     if (!made.folder) return;
     const tree = await registration(repository, place, platform);
-    if (tree || !await alreadyRemoved(place, repository, launchId)) {
+    if (tree || !await isAlreadyRemoved(place, repository, launchId)) {
       const checkout = await ownedCheckout(git, place, launchId, platform, tree);
       // git runs status during removal, including the worktree's own configuration.
       await repository.git(['worktree', 'remove', '--', place.path], { alsoOff: checkout.overrides });
