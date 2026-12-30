@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
-import { CHECKOUT_MS, FETCH_MS, worktrees } from './git.mjs';
+import { CHECKOUT_MS, FETCH_MS, GITLINK, indexEntries, worktrees } from './git.mjs';
 import { isAbsolutePath, isSamePath, isWithin, pathFor, realPath } from './platform.mjs';
 import { readOptional } from './store.mjs';
 
@@ -250,14 +250,23 @@ async function checkFilters(repository, commit) {
   }
 }
 
-// how git has the worktree at `place` registered, or null when it does not.
-export async function registration(repository, place, platform) {
+export async function registrations(repository, place, platform, { includeNested = true } = {}) {
   const real = await realPath(place.path, platform);
-  for (const tree of await worktrees(repository)) {
-    if (isSamePath(await realPath(tree.path, platform), real, platform)) return tree;
+  const nestedWorktrees = [];
+  let tree = null;
+  for (const entry of await worktrees(repository)) {
+    const path = await realPath(entry.path, platform);
+    if (isSamePath(path, real, platform)) {
+      tree = entry;
+      if (!includeNested) break;
+    } else if (isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
   }
-  return null;
+  return { tree, nestedWorktrees };
 }
+
+// how git has the worktree at `place` registered, or null when it does not.
+export const registration = async (repository, place, platform) =>
+  (await registrations(repository, place, platform, { includeNested: false })).tree;
 
 // the file in the git folder of a launch's worktree that names the launch. git keeps that folder through a move,
 // and gives its name to a later worktree once it is removed, which then has no such file.
@@ -288,8 +297,13 @@ export async function ownsBranch(repository, place, launchId) {
   return !log.includes('\0Branch: copied ') && log.trimEnd().split('\n').at(-1) === `${place.base_commit}\0${branchMark(launchId)}`;
 }
 
+const missingFolderWarning = place => `git still lists the missing folder in ${place.main}. Keep the registration until the human has checked its Git directory and saved any staged work and detached commits. git worktree list --porcelain does not show staged files`;
+
 export async function ownedCheckout(git, place, launchId, platform, tree) {
-  if (!tree || !await exists(place.path)) throw keptAt(place, 'the worktree or its registration is missing');
+  if (!tree) throw keptAt(place, 'the worktree registration is missing');
+  if (!await exists(place.path)) {
+    throw keptAt(place, missingFolderWarning(place));
+  }
   if (!place.real || !isSamePath(await realPath(place.path, platform), place.real, platform)) {
     throw keptAt(place, 'the worktree folder no longer leads where it did when it was chosen');
   }
@@ -330,19 +344,16 @@ async function isChanged(checkout, folder, untracked, platform) {
   const path = pathFor(platform);
   if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
   if (await checkout.git(['diff-index', '--cached', '--name-only', '-z', '--ignore-submodules=none', 'HEAD', '--'])) return true;
-  for (const entry of (await checkout.git(['ls-files', '-v', '-z'])).split('\0')) {
-    if (/^[a-z] /.test(entry)) return true;
-    if (entry.startsWith('S ') && await lstat(path.join(folder, entry.slice(2))).catch(error => {
+  for (const entry of await indexEntries(checkout)) {
+    if (/^[a-z]$/.test(entry.tag)) return true;
+    const file = path.join(folder, entry.path);
+    if (entry.tag === 'S' && await lstat(file).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     })) return true;
+    if (entry.mode === GITLINK && !await isEmptyFolder(file)) return true;
   }
   const modules = path.join(await gitDirectoryOf(checkout), 'modules');
-  if (await exists(modules) && (await readdir(modules)).length > 0) return true;
-  for (const entry of (await checkout.git(['ls-files', '-z', '--format=%(objectmode) %(path)'])).split('\0')) {
-    // 160000 is a submodule's mode.
-    if (entry.startsWith('160000 ') && !await isEmptyFolder(path.join(folder, entry.slice(entry.indexOf(' ') + 1)))) return true;
-  }
-  return false;
+  return await exists(modules) && (await readdir(modules)).length > 0;
 }
 
 export const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
@@ -438,16 +449,20 @@ async function isAlreadyRemoved(place, repository, launchId) {
   return !tip || (tip === place.base_commit && (!place.new_branch || await ownsBranch(repository, place, launchId)));
 }
 
-// true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
-// `git worktree remove` would delete it without a word.
-export async function isUnchanged(git, place, launchId, platform = process.platform) {
-  if (place.type === 'directory') return await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path));
+// an ignored file counts because `git worktree remove` would delete it without a word.
+export async function reasonToKeep(git, place, launchId, platform = process.platform) {
+  if (place.type === 'directory') {
+    if (await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path))) return null;
+    return 'it is not empty or its identity is unverified';
+  }
   const repository = await reopenRepository(git, place.main, platform);
   const tree = await registration(repository, place, platform);
-  if (!tree) return isAlreadyRemoved(place, repository, launchId);
-  if (tree.HEAD !== place.base_commit || !await exists(place.path)) return false;
+  if (!tree) return await isAlreadyRemoved(place, repository, launchId) ? null : 'the worktree registration is missing';
+  if (!await exists(place.path)) return missingFolderWarning(place);
+  const changed = 'something in it was added, changed or committed, ignored files included';
+  if (tree.HEAD !== place.base_commit) return changed;
   const checkout = await ownedCheckout(git, place, launchId, platform, tree);
-  return !await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform);
+  return await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform) ? changed : null;
 }
 
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.
@@ -455,7 +470,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   const made = place.made ?? {};
   if (place.type === 'directory') {
     if (made.folder && !await isAlreadyRemoved(place)) {
-      if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
+      await assertOwnedDirectory(place, platform);
       await rmdir(place.path);
     }
   } else {
@@ -519,10 +534,13 @@ export async function ownsDirectory(place, platform = process.platform) {
   } catch { return false; }
 }
 
+export async function assertOwnedDirectory(place, platform = process.platform) {
+  if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
+}
+
 export async function ensureDirectory(git, place, keep, platform = process.platform) {
   if (place.made?.folder || place.inode || place.device) {
-    if (!await ownsDirectory(place, platform)) throw keptAt(place, 'the directory identity cannot be verified');
-    return;
+    return assertOwnedDirectory(place, platform);
   }
   const parent = pathFor(platform).dirname(place.path);
   await mkdir(parent, { recursive: true, mode: 0o700 });

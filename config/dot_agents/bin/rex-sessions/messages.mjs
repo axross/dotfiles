@@ -115,7 +115,7 @@ export function createMessages({ store }) {
     // what an unreadable record names is unknown, so every move stays then.
     if (unreadable.length) return;
     const parties = [...records.flatMap(record => [record.parent, record.child]), ...(await list()).flatMap(message => [message.from, message.to])];
-    await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), TEXT_TTL_MS);
+    await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), store.hasReleasedMove, TEXT_TTL_MS);
   }
 
   return { read, write, list, locked, withdraw, recentSends, sweep };
