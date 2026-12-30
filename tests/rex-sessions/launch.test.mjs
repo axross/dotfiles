@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -7,8 +7,8 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
-import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { LAUNCH_MARK, ensureWorktree, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
 test('a child is started in a new tab, accepts its assignment and only then is it started', { skip }, async t => {
@@ -80,8 +80,9 @@ const gitFor = world => createGit({
 
 test('a replacement at the same path and branch cannot inherit ownership from a reused git directory', { skip }, async t => {
   const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer } = await world.startAndAccept(parent, newRequest());
+  const parent = world.connect(world.addSession(), { waitMs: 0 });
+  const answer = await parent.call('start_session', newRequest());
+  assert.equal(answer.status, 'unconfirmed');
   const [{ place }] = await world.records();
   const git = gitFor(world);
   const inspect = isKept => worktreeState(git, place, answer.launch_id, process.platform, { isKept });
@@ -104,9 +105,50 @@ test('a replacement at the same path and branch cannot inherit ownership from a 
   assert.equal(world.git(place.path, 'rev-parse', 'HEAD'), place.base_commit);
   const mark = join(place.git_directory, LAUNCH_MARK);
   for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
+  const resume = () => ensureWorktree(git, place, answer.launch_id, assert.fail);
+  const clean = () => removePlace(git, place, answer.launch_id);
+  await assert.rejects(resume(), /launch mark/);
+  await assert.rejects(clean(), /launch mark/);
+  assert.equal(existsSync(mark), false);
   writeFileSync(mark, 'another launch\n');
   for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
+  await assert.rejects(resume(), /launch mark/);
+  await assert.rejects(clean(), /launch mark/);
+  world.update(state => { state.blocks.find(block => block.command).screen = 'Invalid API key'; });
+  const failed = await parent.call('start_session', again);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.kept.length, 1);
   assert.equal(readFileSync(mark, 'utf8'), 'another launch\n');
+  assert.equal(world.git(place.path, 'rev-parse', 'HEAD'), place.base_commit);
+});
+
+test('a replacement during a trust wait is never launched or claimed', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession());
+  world.update(state => { state.mise = 'untrusted'; });
+  assert.equal((await parent.call('start_session', newRequest())).status, 'needs_human');
+  const [{ place }] = await world.records();
+  world.git(world.repo, 'worktree', 'remove', '--', place.path);
+  world.git(world.repo, 'worktree', 'add', '--quiet', '--', place.path, place.branch);
+  world.update(state => { state.mise = 'trusted'; });
+  assert.match((await parent.call('start_session', again)).reason, /launch mark/);
+  assert.equal(world.launched().length, 0);
+  assert.equal(existsSync(join(place.git_directory, LAUNCH_MARK)), false);
+});
+
+test('a missing folder leaves its staged work and branch in place', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  const git = gitFor(world);
+  writeFileSync(join(place.path, 'README.md'), 'staged\n');
+  world.git(place.path, 'add', 'README.md');
+  rmSync(place.path, { recursive: true });
+  await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /missing/);
+  await assert.rejects(removePlace(git, place, answer.launch_id), /missing/);
+  assert.equal(world.git(world.repo, `--git-dir=${place.git_directory}`, 'show', ':README.md'), 'staged');
+  assert.equal(world.git(world.repo, 'rev-parse', place.branch), place.base_commit);
 });
 
 test('ownership needs the recorded git directory and a readable launch mark', { skip }, async t => {
@@ -141,6 +183,8 @@ test('a moved worktree keeps its launch mark when another launch takes its old p
   world.git(world.repo, 'worktree', 'move', place.path, moved);
   const movedState = await worktreeState(git, place, original.launch_id);
   assert.equal(movedState.movedTo, moved);
+  await assert.rejects(removePlace(git, place, original.launch_id), /missing/);
+  assert.equal(world.git(moved, 'rev-parse', place.branch), place.base_commit);
   assert.equal(movedState.unreadableReason, null);
   assert.equal((await worktreeState(git, place, replacement.launch_id)).movedTo, null);
 

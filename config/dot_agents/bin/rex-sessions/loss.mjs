@@ -7,7 +7,7 @@ import { Refusal } from './errors.mjs';
 import { FETCH_MS, gitFolders, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, isSamePath } from './platform.mjs';
 import { digest, readOptional } from './store.mjs';
-import { LAUNCH_MARK, exists, gitDirectoryOf, isUnpopulated, registration, reopenRepository, tipOf } from './workspace.mjs';
+import { exists, gitDirectoryOf, isUnpopulated, ownershipFailure, registration, reopenRepository, tipOf } from './workspace.mjs';
 
 const OPERATIONS = [
   ['rebase-merge', 'a rebase in progress'], ['rebase-apply', 'a rebase or am in progress'], ['MERGE_HEAD', 'a merge in progress'],
@@ -231,21 +231,9 @@ async function gitFileOf(folder) {
 
 export async function movedTo(place, launchId) {
   if (!place.git_directory || await exists(place.path)) return null;
-  if ((await readOptional(join(place.git_directory, LAUNCH_MARK)))?.trim() !== launchId) return null;
+  if (await ownershipFailure(place, place.git_directory, launchId, process.platform)) return null;
   const gitFile = await gitFileOf(place.git_directory);
   return gitFile && await exists(gitFile) ? dirname(gitFile) : null;
-}
-
-// git can reuse a directory for a new worktree at the same path and on the same branch.
-async function ownershipFailure(place, directory, launchId, platform) {
-  if (!place.git_directory || !isSamePath(directory, place.git_directory, platform)) {
-    return 'the git directory does not match the launch record';
-  }
-  let mark;
-  try { mark = await readOptional(join(directory, LAUNCH_MARK)); }
-  catch { return 'the launch mark cannot be read'; }
-  if (!launchId || mark?.trim() !== launchId) return 'the launch mark is missing or belongs to another launch';
-  return null;
 }
 
 async function gitFolderOf(repository, place, platform) {
@@ -272,9 +260,7 @@ async function submoduleData(folder) {
 
 // what goes with the registration of a worktree whose folder is gone: `git worktree remove` deletes its git
 // folder, with what is staged, what is under way and the submodules' repositories.
-async function registrationLoss(repository, place, platform) {
-  const folder = await gitFolderOf(repository, place, platform);
-  if (!folder) return [];
+async function registrationLoss(repository, folder, platform) {
   // without an index, the checkout never ran.
   const staged = await exists(join(folder, 'index')) ? (await stagedChanges(repository, folder)).map(stagedThing) : [];
   return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(folder)];
@@ -308,6 +294,10 @@ export async function worktreeState(git, place, launchId, platform = process.pla
       state.unreadableReason = error.message;
     }
   }
+  if (state.tree && !state.hasFolder) {
+    gitDirectory = await gitFolderOf(repository, place, platform);
+    state.unreadableReason = await ownershipFailure(place, gitDirectory, launchId, platform);
+  }
   if (isKept) return state;
   const branches = [place.branch];
   const detached = new Set();
@@ -336,8 +326,8 @@ export async function worktreeState(git, place, launchId, platform = process.pla
       state.things.push(...await namedCommits(repository, only, 'detached'));
     }
   } else if (state.tree) {
-    if (!state.hasFolder) {
-      state.things.push(...await registrationLoss(repository, place, platform));
+    if (!state.hasFolder && gitDirectory) {
+      state.things.push(...await registrationLoss(repository, gitDirectory, platform));
       state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
     }
     if (state.tree.detached) {

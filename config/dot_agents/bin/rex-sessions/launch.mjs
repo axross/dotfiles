@@ -9,7 +9,7 @@ import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
   checkBranches, checkPath, ensureDirectory, ensureWorktree, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
-  removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
+  ownedCheckout, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
@@ -280,6 +280,11 @@ export function createLauncher(context) {
   }
 
   async function checkTrust(record) {
+    const { place, launch_id: launchId } = record;
+    if (place.type === 'worktree') {
+      const repository = await reopenRepository(git, place.main, platform);
+      await ownedCheckout(git, place, launchId, platform, await registration(repository, place, platform));
+    }
     const mise = await tools.find('mise');
     const untrusted = mise ? await untrustedByMise(mise, record.place.path, tools) : null;
     if (untrusted && !untrusted.length) return null;
@@ -487,7 +492,7 @@ export function createLauncher(context) {
       if (record.failure.category === 'ended') why = 'the session ended before it accepted its assignment';
       else if (isClosed) {
         try {
-          if (await isUnchanged(git, record.place, platform)) {
+          if (await isUnchanged(git, record.place, record.launch_id, platform)) {
             await removePlace(git, record.place, record.launch_id, platform);
             isRemoved = true;
           } else why = isDirectory ? 'it is not empty' : 'something in it was added, changed or committed, ignored files included';
