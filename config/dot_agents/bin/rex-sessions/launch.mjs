@@ -423,16 +423,11 @@ export function createLauncher(context) {
     // a block can change occupants during capture. never classify or return text from an unverified one.
     let isOver = false;
     try {
-      const state = async () => {
-        const found = await rex.processOf(session, block);
-        if (hasExited(found)) return 'exited';
-        return launchProcessState(context, record, session, found.child);
-      };
-      const before = await state();
+      const before = await occupantState(record, session);
       isOver = before === 'exited';
       if (!isOver && before !== 'same') return { foreign: before === 'different' };
       const screen = await rex.capture(session, window, block);
-      const after = await state();
+      const after = await occupantState(record, session);
       if (after !== before) return { foreign: after === 'different' || (isOver && after === 'same') };
       return { screen, isOver };
     } catch { return { isOver }; }
@@ -524,11 +519,11 @@ export function createLauncher(context) {
     }
   }
 
-  async function cleanupOccupant(record, session) {
+  async function occupantState(record, session, { isEndedLaunch = false } = {}) {
     const found = await rex.processOf(session, record.pane.block);
     if (hasExited(found)) return 'exited';
     // a program running after the launch ended cannot be the original.
-    if (record.failure.category === 'ended') return 'different';
+    if (isEndedLaunch) return 'different';
     return launchProcessState(context, record, session, found.child);
   }
 
@@ -537,31 +532,32 @@ export function createLauncher(context) {
     const { pane } = record;
     if (!pane) return 'closed';
     if (pane.foreign) return 'kept';
-    const interrupted = () => signal?.aborted || Date.now() >= callExpiredAt;
+    const isInterrupted = () => signal?.aborted || Date.now() >= callExpiredAt;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
-    let closeRequested = false;
+    let isCloseRequested = false;
     try {
       for (let attempt = 0; attempt < CLEANUP_PROBES; attempt++) {
         if (attempt) {
           if (signal?.aborted || Date.now() + pollMs >= callExpiredAt) return 'interrupted';
           await sleep(pollMs);
         }
-        if (interrupted()) return 'interrupted';
+        if (isInterrupted()) return 'interrupted';
         const located = await locatePane(record);
-        if (interrupted()) return 'interrupted';
+        if (isInterrupted()) return 'interrupted';
         if (!located) return await isGone() ? 'closed' : 'kept';
         const { session, window } = located.pane;
-        const state = await cleanupOccupant(record, session).catch(() => 'unknown');
+        const isEndedLaunch = record.failure.category === 'ended';
+        const state = await occupantState(record, session, { isEndedLaunch }).catch(() => 'unknown');
         if (state === 'different') return 'kept';
-        if (interrupted()) return 'interrupted';
+        if (isInterrupted()) return 'interrupted';
         if (state === 'unknown') continue;
-        closeRequested = true;
+        isCloseRequested = true;
         await rex.closeBlock(session, window, pane.block);
         return await waitForClose(pollMs, isGone) ? 'closed' : 'kept';
       }
       return 'kept';
     } catch {
-      if (!closeRequested && interrupted()) return 'interrupted';
+      if (!isCloseRequested && isInterrupted()) return 'interrupted';
       try { return await isGone() ? 'closed' : 'kept'; }
       catch { return 'kept'; }
     }
@@ -609,7 +605,7 @@ export function createLauncher(context) {
   }
 
   async function advance(id) {
-    // Try at least one stage. Interrupted cleanup resumes with a fresh identity check.
+    // try at least one stage. interrupted cleanup resumes with a fresh identity check.
     for (let done = 0; ; done++) {
       const record = await store.read(id);
       // a call that was cancelled, or whose input closed, starts no further stage. the one that ran has ended.

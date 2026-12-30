@@ -216,7 +216,7 @@ for (const interruption of ['cancellation', 'too little time for another probe']
         const [record] = await world.records();
         if (record?.stage === 'failing' && record.pane.child_pid === pid && ++checks === 1) {
           if (!isCancellation) return '';
-          // initialize is request 1. Ping confirms receipt before the probe returns.
+          // initialize is request 1. a ping confirms receipt before the probe returns.
           parent.input.write(JSON.stringify({
             jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 },
           }) + '\n');
@@ -229,7 +229,7 @@ for (const interruption of ['cancellation', 'too little time for another probe']
     const pending = parent.call('start_session', onClaude());
     let id;
     if (isCancellation) {
-      // MCP suppresses the cancelled reply. Read the record after the driver releases it.
+      // MCP suppresses the cancelled reply. read the record after the driver releases it.
       id = await Promise.race([cancelled.promise, pending]);
       assert.equal(typeof id, 'string');
     } else {
