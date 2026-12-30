@@ -424,7 +424,7 @@ digit in that guide.
 ### Claude Code default of 2026-12-30
 
 In [#233](https://github.com/axross/dotfiles/issues/233) the maintainer chose
-Opus as the interactive default on all three machines. This supersedes the
+Opus as the interactive default on all three machines. This decision supersedes the
 [Sonnet default of 2026-12-22](#model-default-decisions-of-2026-12-22).
 The [user settings](../../../config/dot_claude/settings.json.tmpl) set
 `"model": "opus"`. The alias stays unpinned so Claude Code can select newer
