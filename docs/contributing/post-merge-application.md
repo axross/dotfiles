@@ -131,8 +131,6 @@ For the remaining machines, ask the maintainer one question for the merge. It na
   each step of [the switch](../installation/simlock.md#switch-a-mac) that is left
   for that Mac, before and after the apply. The apply there waits while one is
   declined, or one that comes before it is not done;
-- when the apply first places the `pm` command on `axmb`, that it installs `pm`
-  there;
 - as separate requests, which of installing Simlock's tool, starting or restarting
   Simlock and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
@@ -168,6 +166,16 @@ delivery answer are not this confirmation.
 The confirmation holds for that commit on those machines until each is applied,
 also in a resumed session when run state records its evidence. A later commit
 needs a new one. Record the commit, the machines and the evidence in run state.
+
+For the coordination adoption on `axmb`, use the skill-switch confirmation
+above to name installation of both recorded skills and the fresh-session
+loading checks in both clients. Applying configuration leaves any existing
+`pm` files and link alone. After successful application and verification,
+the skill-switch route below enters
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb)
+at its fresh-client loading checks. That procedure then moves or closes the
+old conversations and requires separate confirmation naming the paths before
+removal. Plan approval, merge and confirmation to apply do not authorize removal.
 
 Decide each machine's Codex case from the commits it would receive, in the
 run's checkout. The case controls drift and preview checks, with no shutdown
@@ -373,7 +381,9 @@ machine at a time, under the machine's Codex case:
    files and lockfile without the skills. When it prints `skills match` alone,
    apply as the Codex case says. When it adds `lockfile bytes differ`, apply the
    other files as the case says, then run step 5 of the switch and only then the
-   verification.
+   verification. For the coordination adoption on `axmb`, after successful
+   application and verification in either match case, continue with step 6's
+   loading and retirement instructions below.
 3. Otherwise, run step 2 of the switch, which installs the missing and changed
    skills and checks them.
 4. Apply the other files as the machine's Codex case says, naming every listed
@@ -391,10 +401,15 @@ machine at a time, under the machine's Codex case:
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
-   the lockfile, with its rendered-file checks. Then start the loading check's
-   fresh agent session if the confirmation names it for the agent, and otherwise
-   ask the maintainer to run it. A question about the Codex config's settings
-   comes after this step.
+   the lockfile, with its rendered-file checks. After successful application
+   and verification, check the startup skills as step 6 of the switch directs.
+   For the coordination adoption on `axmb`, use the same fresh session for
+   that client's part of
+   [Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb).
+   Begin with both skills in both fresh clients, as assigned to the agent or
+   maintainer in the confirmation. Then follow that procedure's conversation
+   transition and separate removal confirmation in order. A question about
+   the Codex config's settings comes after this step.
 
 Record in run state each step of the switch as it finishes. When step 2 stops only
 on a 64-character folder hash, retry it as the install guide says instead of going
@@ -438,11 +453,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac and, on `axmb`, before the apply that first places the
-   `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. On a Mac, also do the check in
+   applies, and do Simlock's checks that step 4 names before the apply that first
+   places its files on a Mac. On a Mac, also do the check in
    [A Mac with Simlock's old login service](#a-mac-with-simlocks-old-login-service).
    Then continue at step 5, where every difference has to be explained by the
    confirmed commits.
@@ -514,10 +526,7 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. On `axmb`, before the apply that
-   first places the `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. Before the apply that first places
+   it until its owner reconciles the conflict. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -1079,9 +1088,7 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-too. A Mac with either file of [Simlock's old login
+there says. A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply after
 the pull below, applies only when both files are gone, and does the remaining
@@ -1163,9 +1170,6 @@ maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
-On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-now too.
 A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply now,
@@ -1193,6 +1197,22 @@ back](./ai-agents/install-skills.md#go-back) needs. If that commit is unknown,
 provide only the read-only comparison and report the missing rollback basis.
 Do not start the switch or supply its rollback commands until the maintainer
 resolves that basis.
+
+For the coordination adoption on an existing `axmb`, the handoff also names a
+separate pending coordination transition. After the manual apply and its
+verification, have the maintainer return the result to the agent delivering
+the merged change. That agent resumes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+with the fresh-client checks assigned in the confirmation: both skills in both
+clients, plus the role, scope and approval-boundary checks in each. Follow that
+sole procedure through the conversation transition, separate removal
+confirmation and final checks. A new machine needs no retirement.
+
+Carry the transition's recovery evidence in a private record across the
+handoff and resumption: client-check results, conversation-transition progress,
+removal check digest and completed removal steps. Keep private paths, client
+and conversation details, and the digest out of public run state. Report only
+the sanitized transition outcome there.
 
 ### Record each machine's status
 
@@ -1227,6 +1247,14 @@ carries no private Codex value, key name, connector ID or path.
 
 A machine `handed to the maintainer` stays so until the maintainer reports it
 applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report, citing that report. Then assess closure under the full
+is the maintainer's report, citing that report. For the coordination adoption
+on an existing `axmb`, this settles the machine's application status only. Keep
+the coordination transition recorded separately as pending until the
+delivering agent completes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+including its final checks. Retain the four machine statuses above; the
+transition is a separate record, not a fifth status. Do not declare the
+adoption complete or close its issue while that transition is pending, failed
+or unknown. Then assess closure under the full
 [Tracking issue completion](./change-delivery.md#tracking-issue-completion)
 decision; an umbrella issue stays open while accepted work remains unfinished.

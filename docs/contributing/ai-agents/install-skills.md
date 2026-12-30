@@ -8,9 +8,11 @@ description: "Refresh the locked project set, handle upstream renames, verify lo
 
 The [project skill conventions](./skill-conventions.md) describe the canonical
 installation, host links, and how to resolve local deviations. [Skill sets](./skill-sets.md)
-says which skills each set holds, including the four in both. The `pm` command
-that [dotfiles owns](./skill-sets.md#the-command-dotfiles-owns) is in neither
-set, so no procedure here installs, updates, switches or removes it. The machine owner,
+says which skills each set holds, including the four in both. Ongoing
+coordination on `axmb` uses the global `work-coordination` skill. Any remaining
+`pm` copy follows the separately confirmed
+[retirement procedure](../../installation/install-command.md#retire-pm-on-axmb);
+no skills CLI operation installs, updates, switches or removes it. The machine owner,
 or an authorized agent, runs global commands from home or the checkout.
 Run every project-scope add, update and remove from this repository's checkout
 so the CLI updates this project's bodies and lockfile. Authenticate Git to the
@@ -1032,8 +1034,10 @@ wrapper subject to its execution policy:
 }
 ```
 
-Every skill installs from the commit that the machine's lockfile records, which
-for the public `axross/skills` set is its release commit. The install summary
+Every skill installs from the commit that the machine's lockfile records. The
+public `axross/skills` set normally records its release commit; the
+[coordination adoption on axmb](#axmb-coordination-adoption-record) records the
+separately checked upstream commit for its two skills. The install summary
 must list the requested skills as installed. Keep `synced/`, which Claude
 manages, intact. These installs reproduce the committed record, so they are not
 recorded again in a pull request. `skills install` restores a project lockfile,
@@ -1168,6 +1172,33 @@ generated with skills CLI 1.12.2 in scratch homes on `axmb`, not by each
 machine's own CLI. The maintainer decided this on 2026-12-23, in
 [axross/dotfiles#115](https://github.com/axross/dotfiles/issues/115), as a
 one-time exception. It covers that change only.
+
+### Axmb coordination adoption record
+
+For the adoption in [axross/dotfiles#205](https://github.com/axross/dotfiles/issues/205),
+the approved plan permits a second one-time exception: skills CLI 1.12.2
+generates `axmb`'s record in an isolated scratch home on `axmb`, seeded with the
+current `config/.skill-locks/axmb.json`. Its HOME, Claude configuration, XDG
+state and package cache are isolated from the real home. This exception covers
+only this adoption and only `axmb`; it changes neither the records nor the
+installed files of `pbmb` and `axpc`.
+
+The CLI installs only `work-coordination` and `multiagent-orchestration`, each
+with its own `--skill` flag and with `--agent claude-code universal`. Both
+record the checked full commit
+`45778ead3adfb1226de37f215f2f6b9846d0c22f` from `axross/skills`. The generated
+lockfile is collected whole, without editing it. Every other entry and all
+other lockfile metadata stay unchanged. Both installed trees must equal that
+commit byte for byte, and Claude's relative links must resolve to them. The
+scratch generation also compares the real home before and after; it does not
+install there.
+
+This exception grants no client launch or `pm` removal. The confirmed
+[post-merge skill switch](../post-merge-application.md#switch-the-global-skills-with-the-change)
+installs the recorded skills on `axmb`. Fresh sessions of both clients must
+then load both skills from their installed paths and confirm their bytes against
+the recorded commit before the separately confirmed
+[retirement](../../installation/install-command.md#retire-pm-on-axmb).
 
 ### Verify recorded output
 

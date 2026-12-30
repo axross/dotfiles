@@ -272,13 +272,17 @@ if [ "$machine" = axmb ]; then
   coordination_matches=$(grep -oF -- "$coordination_expected" "$check_home/.agents/AGENTS.md") &&
     test "$coordination_matches" = "$coordination_expected" ||
     { echo 'expected one agreement link'; coordination_rc=1; }
+  coordination_expected='](~/.agents/skills/work-coordination/SKILL.md)'
+  coordination_matches=$(grep -oF -- "$coordination_expected" "$check_home/.agents/AGENTS.md") &&
+    test "$coordination_matches" = "$coordination_expected" ||
+    { echo 'expected one work-coordination link'; coordination_rc=1; }
   coordination_expected='](./rex-coordination.md)'
   coordination_matches=$(grep -oF -- "$coordination_expected" "$check_home/.agents/docs/index.md") &&
     test "$coordination_matches" = "$coordination_expected" ||
     { echo 'expected one index link'; coordination_rc=1; }
 else
   test ! -e "$coordination_guide" || { echo 'expected no guide'; coordination_rc=1; }
-  check_absent -nE 'rex-coordination|^## Ongoing [Cc]oordination' \
+  check_absent -nE 'work-coordination|rex-coordination|^## Ongoing [Cc]oordination' \
     "$check_home/.agents/AGENTS.md" "$check_home/.agents/docs/index.md" || coordination_rc=1
 fi
 (exit "$coordination_rc")

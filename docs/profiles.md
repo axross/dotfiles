@@ -46,9 +46,8 @@ that templates include: `config/.powershell/profile.ps1` is included by the two
 profile templates under `config/Documents/`. Its leading `.` keeps chezmoi from
 deploying it, as with `.skill-locks/`. Reusable machine validation and the Codex modifier templates belong in
 `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
-installed by the CLI. One global command, `pm`, is the exception: this repository
-owns it. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
-ownership.
+installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md)
+describes the two sets and their ownership.
 
 Keep `~/Library/Developer/XCTestDevices` outside symlink management. agent-device
 startup on macOS removes even an owner-created link; Xcode first-launch cleanup
@@ -164,17 +163,10 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-`axmb` alone also receives [the `pm` command](./contributing/ai-agents/skill-sets.md#the-command-dotfiles-owns),
-which Claude Code runs as `/pm` and Codex as `$pm`:
-
-- `~/.agents/skills/pm/SKILL.md`, the body that both hosts load.
-- `~/.agents/skills/pm/agents/openai.yaml`, which keeps Codex from invoking it on its own.
-- `~/.claude/skills/pm`, a relative link to that folder, for Claude Code. A link is not a file, so the counts list it apart.
-
-Chezmoi manages `~/.agents/skills` and `~/.claude/skills` there as ordinary
-directories, and every other entry in them stays with the skills CLI. Before the
-first apply, follow
-[the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
+Only `axmb` records `work-coordination` in its global skill set. The skills CLI
+installs its body and Claude Code link. Chezmoi ignores both skill directories
+on every machine. An existing installation needs a separate
+[transition from pm](./installation/install-command.md#retire-pm-on-axmb).
 
 `axmb` alone also receives `~/.agents/docs/rex-coordination.md`, the guide for
 a session that coordinates [Rex child sessions](./contributing/ai-agents/child-sessions.md#coordination-guide-decisions-of-2026-12-27)
@@ -182,8 +174,9 @@ over time: what it reads at each stage, and its rules for launches, child panes,
 reports, release, tasks without Git and private records. It is not a template.
 The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
 
-With the telemetry files, the command's two files and the coordination guide,
-`axmb` has 157 managed files and one managed link, and `axpc` has 144 managed files, while `pbmb` stays at 136. The credential file beside the configuration,
+With the telemetry files and the coordination guide, `axmb` has 155 managed files.
+`axpc` has 144 and `pbmb` has 136. None has a managed link.
+The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
