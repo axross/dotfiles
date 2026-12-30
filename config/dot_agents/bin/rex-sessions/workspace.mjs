@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
-import { CHECKOUT_MS, FETCH_MS, GITLINK, held, worktrees } from './git.mjs';
+import { CHECKOUT_MS, FETCH_MS, GITLINK, indexEntries, worktrees } from './git.mjs';
 import { isAbsolutePath, isSamePath, isWithin, pathFor, realPath } from './platform.mjs';
 import { readOptional } from './store.mjs';
 
@@ -344,7 +344,7 @@ async function isChanged(checkout, folder, untracked, platform) {
   const path = pathFor(platform);
   if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
   if (await checkout.git(['diff-index', '--cached', '--name-only', '-z', '--ignore-submodules=none', 'HEAD', '--'])) return true;
-  for (const entry of await held(checkout)) {
+  for (const entry of await indexEntries(checkout)) {
     if (/^[a-z]$/.test(entry.tag)) return true;
     const file = path.join(folder, entry.path);
     if (entry.tag === 'S' && await lstat(file).catch(error => {

@@ -2,7 +2,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
-import { FETCH_MS, GITLINK, LISTING_BYTES, gitFolders, held } from './git.mjs';
+import { FETCH_MS, GITLINK, LISTING_BYTES, gitFolders, indexEntries } from './git.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { digest, readOptional } from './store.mjs';
 import { exists, gitDirectoryOf, isUnpopulated, ownershipFailure, ownsBranch, ownsDirectory, registrations, reopenRepository, tipOf } from './workspace.mjs';
@@ -85,7 +85,7 @@ const stagedThing = ({ path, after, sha }) => thing('file', `staged:${path}:${af
 // what differs from what git holds in one checkout, and its gitlinks. git is kept out of the submodules, where
 // their own configuration would count without these tools' settings; `submodulesOf` looks into each.
 async function changesOf(checkout, root) {
-  const entries = await held(checkout);
+  const entries = await indexEntries(checkout);
   const files = [];
   const ignored = [];
   const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));

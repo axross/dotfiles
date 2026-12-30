@@ -111,7 +111,7 @@ export function createGit({ executable, env, emptyHooks }) {
 }
 
 // what git holds, with the tag that says whether it was told not to look at a file.
-export async function held(checkout) {
+export async function indexEntries(checkout) {
   const output = await checkout.git(['ls-files', '-v', '-s', '-z'], { maxBytes: LISTING_BYTES });
   return output.split('\0').filter(Boolean).map(entry => {
     const tab = entry.indexOf('\t');
