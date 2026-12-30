@@ -6,11 +6,11 @@ import { createRex } from '../../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { createWorld } from './harness.mjs';
 import { processTableOf } from './world-table.mjs';
 
-export async function paneFixture(t, { accepted = true } = {}) {
+export async function paneFixture(t, { accepted = true, host = 'codex' } = {}) {
   const world = await createWorld(t);
   const { env, home, stubs, read } = world;
   const parentSession = world.addSession();
-  const childSession = world.addSession({ host: 'codex', conversation: '33333333-3333-4333-8333-333333333333' });
+  const childSession = world.addSession({ host, conversation: '33333333-3333-4333-8333-333333333333' });
   const block = childSession.blockId;
   const pane = world.update(state => {
     const entry = state.blocks.find(item => item.block_id === block);
@@ -18,10 +18,11 @@ export async function paneFixture(t, { accepted = true } = {}) {
     state.processes = state.processes.filter(item => item.pid !== entry.child.pid);
     state.processes.find(item => item.pid === childSession.hostPid).ppid = 1;
     entry.child = { pid: childSession.hostPid, name: childSession.host };
-    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: 'codex', child_started: '100' };
+    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: host, child_started: '100' };
   });
   const record = { pane, child: accepted ? { host: childSession.host, conversation: childSession.conversation } : null };
   const context = {
+    store: { root: world.stateRoot },
     caller: { pane: parentSession },
     identity: { env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100' },
     tools: { rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }) },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
@@ -154,6 +154,18 @@ test('missing foreground and title owner pids do not identify a Codex pane', { s
   assert.equal((await observePane(context, record)).state, 'foreign');
 });
 
+test('a matching Claude child with a shell in the foreground is foreign', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t, { host: 'claude' });
+  assert.equal((await observePane(context, record)).state, 'ours');
+  world.update(value => {
+    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+    const shell = { pid: value.nextPid++, name: 'zsh', ppid: pane.child.pid };
+    value.processes.push(shell);
+    pane.foreground = shell;
+  });
+  assert.equal((await observePane(context, record)).state, 'foreign');
+});
+
 test('a shell in the foreground can hide a running Codex conversation', { skip }, async t => {
   const { world, context, record } = await paneFixture(t);
   const check = () => isOpenAnywhere(context, 'codex', [record.child.conversation]);
@@ -176,6 +188,22 @@ test('a second Codex pane showing the same conversation counts as open elsewhere
   assert.equal(await isOpenElsewhere(context, record, seen), false);
   world.addSession(record.child);
   assert.equal(await isOpenElsewhere(context, record, seen), true);
+});
+
+test('a release requires full, distinct block ids even when the caller is listed', { skip }, async t => {
+  const { world, context } = await paneFixture(t);
+  const caller = 'block:11111111-1111-4111-8111-111111111111';
+  const child = 'block:33333333-3333-4333-8333-333333333333';
+  const list = () => context.tools.rex.blockIds({ requireFullIds: true });
+  world.update(state => {
+    state.blocks[0].block_id = caller;
+    state.blocks[1].block_id = child;
+  });
+  assert.deepEqual(await list(), new Set([caller, child]));
+  for (const id of [caller, 'block:33333333', 'block:invalid']) {
+    world.update(state => { state.blocks[1].block_id = id; });
+    await assert.rejects(list, Refusal);
+  }
 });
 
 test('a terminal listing missing the caller cannot prove a Codex conversation gone', { skip }, async t => {
@@ -310,6 +338,24 @@ test('a pull with no head owner leaves the branch state unknown', { skip }, asyn
   const result = await readPull(repository, branch, tools);
   assert.equal(result.lookup, 'unknown');
   assert.equal(result.pull, null);
+});
+
+test('release removes only its own temporary message files and refuses unreadable ones', { skip }, async t => {
+  const world = await createWorld(t);
+  const store = createStore({ root: world.stateRoot, env: world.env });
+  await store.init();
+  const messages = createMessages({ store });
+  const parties = { version: 1, from: world.addSession(), to: world.addSession(), created_at: Date.now() };
+  const first = { ...parties, message_id: newMessageId(), launch_id: 'launch-0000000000000001', text: 'first' };
+  const second = { ...parties, message_id: newMessageId(), launch_id: 'launch-0000000000000002', text: 'second' };
+  const temp = message => join(world.stateRoot, MESSAGES, `${message.message_id}.json.0123456789ab.tmp`);
+  writeFileSync(temp(first), '{');
+  writeFileSync(temp(second), JSON.stringify(second));
+  await assert.rejects(() => messages.removeLaunch(first.launch_id), Refusal);
+  writeFileSync(temp(first), JSON.stringify(first));
+  await messages.removeLaunch(first.launch_id);
+  assert.equal(existsSync(temp(first)), false);
+  assert.deepEqual(JSON.parse(readFileSync(temp(second), 'utf8')), second);
 });
 
 test('discarding the texts of one launch leaves the other launch readable', { skip }, async t => {
