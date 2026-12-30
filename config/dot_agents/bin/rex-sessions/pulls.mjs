@@ -20,15 +20,19 @@ async function hostingRemotes(repository) {
   const names = (await repository.git(['remote'])).split('\n').filter(Boolean);
   if (!names.length) return { hasNoRemote: true };
   if (!names.includes('origin')) return { why: 'there is no origin remote' };
-  const repositories = new Map();
+  const repositories = new Set();
   const owners = new Set();
   for (const name of names) {
-    const found = githubRepository((await repository.git(['remote', 'get-url', '--', name])).trim());
-    if (!found) return { why: `the remote ${name} is not on GitHub` };
-    owners.add(found.owner.toLowerCase());
-    repositories.set(`${found.owner}/${found.name}`.toLowerCase(), found);
+    const urls = await Promise.all([[], ['--push']].map(options =>
+      repository.git(['remote', 'get-url', ...options, '--all', '--', name])));
+    for (const url of new Set(urls.flatMap(output => output.trimEnd().split('\n')))) {
+      const found = githubRepository(url);
+      if (!found) return { why: `the remote ${name} is not on GitHub` };
+      owners.add(found.owner.toLowerCase());
+      repositories.add(`${found.owner}/${found.name}`.toLowerCase());
+    }
   }
-  return { owners, repositories: [...repositories.keys()] };
+  return { owners, repositories: [...repositories] };
 }
 
 // { lookup: 'none' | 'read' | 'unknown', pull: null | { state, head }, why }. gh runs outside any checkout, so

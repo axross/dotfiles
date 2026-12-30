@@ -1,10 +1,9 @@
 // a deletion choice can cover only losses the human sees in full.
 import { Refusal } from './errors.mjs';
-import { COLUMNS, ROWS, couldEndQuestion, oneLine, questionText, rowsOf } from './questions.mjs';
+import { ROWS, couldEndQuestion, oneLine, questionText, rowsOf } from './questions.mjs';
 
 export const KEEP = 'keep';
 export const REMOVE_ALL = 'remove all listed resources';
-export const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 
 const COUNTED = {
   file: ['uncommitted or untracked file', 'uncommitted or untracked files'],
@@ -15,12 +14,6 @@ const COUNTED = {
   submodule: ['submodule', 'submodules'],
 };
 const LABELS = { file: 'file', entry: 'file', commit: 'commit', detached: 'commit', stash: 'stash', submodule: 'submodule' };
-
-// a value from outside as one line. one that reads as the end of the question is not shown.
-export const shown = (value, columns = COLUMNS) => {
-  const line = oneLine(value, columns);
-  return couldEndQuestion(line) ? '(a name that cannot be shown)' : line;
-};
 
 function counts(things) {
   return Object.entries(COUNTED).flatMap(([kind, [one, many]]) => {

@@ -376,7 +376,7 @@ export function createLauncher(context) {
     const location = await rex.locate(record.pane.block);
     if (!location) return null;
     if (location.session === record.pane.session && location.window === record.pane.window) return record;
-    return store.update(record.launch_id, current => { Object.assign(current.pane, location); });
+    return store.update(record.launch_id, current => { Object.assign(current.pane, location, { moved: true }); });
   }
 
   async function started(record) {

@@ -1,6 +1,3 @@
-// the clean-up decision table for a worktree: the rows are evaluated top to bottom and the first match decides.
-export const OUTCOMES = ['merged', 'closed', 'done', 'failed', 'abandoned'];
-
 // `lookup` is 'read' when `pull` says what the branch has, 'none' for a repository with no hosting remote and
 // 'unknown' when the state cannot be read or several pull requests share the branch. `pull` is null or
 // { state: 'open' | 'merged' | 'closed' }. a row with `ask` puts the deletion question; a row without one says

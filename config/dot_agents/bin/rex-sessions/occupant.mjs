@@ -1,9 +1,10 @@
 // who is in the pane of a launch by now, and whether a conversation is open anywhere. a pane is closed only
 // when it still provably holds what the launch put there.
-import { ancestry, claudeSessionFile, paneProcesses, panesShowing, titleShows } from './identity.mjs';
+import { CONVERSATION_ID } from './contract.mjs';
+import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titleTail } from './identity.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
 import { predecessors, successors } from './presence.mjs';
-import { processName } from './platform.mjs';
+import { processName, processStartedAt, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
@@ -30,17 +31,33 @@ async function claudeProcesses({ identity }, conversations) {
   const found = [];
   for (const entry of table.values()) {
     if (entry.name !== 'claude') continue;
+    if (identity.platform === 'win32' && shimmedProgram(table, entry.pid)) continue;
     const session = await claudeSessionFile(entry.pid, identity);
-    if (conversations.includes(session?.sessionId)) {
+    if (!CONVERSATION_ID.test(session?.sessionId ?? '')) throw new Refusal('a running Claude Code session cannot be identified');
+    if (conversations.includes(session.sessionId)) {
       found.push({ pid: entry.pid, status: session.status, chain: [entry.pid, ...ancestry(table, entry.pid).map(above => above.pid)] });
     }
   }
   return found;
 }
 
-async function codexPanes({ identity, tools: { rex } }, conversations) {
-  const panes = await rex.terminalPanes();
-  return (await Promise.all(conversations.map(conversation => panesShowing({ ...identity, rex }, panes, conversation)))).flat();
+async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
+  const panes = await rex.terminalPanes({ verifyListing: true });
+  if (!panes.some(pane => pane.blockId === caller.pane.blockId)) throw new Refusal('the terminal list lacks the caller’s pane');
+  const processes = paneProcesses(identity);
+  return scanPanes(rex, panes, async pane => {
+    const found = await rex.processOf(pane.sessionId, pane.blockId);
+    if (hasExited(found)) return null;
+    if (!found.foreground?.name) throw new Refusal('a pane has no identifiable foreground program');
+    if (processName(found.foreground.name) !== 'codex') return null;
+    const title = await rex.titleOf(pane.sessionId, pane.blockId);
+    const pids = await processes.ends(found.foreground.pid);
+    if (conversations.some(id => titleShows(title, id, pids))) return pane;
+    // only a verified different conversation proves the one sought is absent.
+    const other = titleTail(title);
+    if (!CONVERSATION_ID.test(other) || !titleShows(title, other, pids)) throw new Refusal('a Codex conversation cannot be identified');
+    return null;
+  });
 }
 
 export async function isOpenAnywhere(context, host, conversations) {
@@ -93,7 +110,6 @@ export async function observePane(context, record) {
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
   }
   const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
-  // a status that this code does not know counts as busy.
   const isBusy = inPane.some(entry => !CLAUDE_AT_REST.includes(entry.status));
   const hasBackgroundCommand = inPane.some(entry => entry.status === 'shell');
   return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy, hasBackgroundCommand };
@@ -117,7 +133,9 @@ export async function hasEnded(context, pid) {
 // another program with the number of the one that was closed on started at another time.
 export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  const startedAt = await identity.processStartedAt(pid);
+  const startedAt = identity.processStartedAt
+    ? await identity.processStartedAt(pid)
+    : await processStartedAt(pid, identity.platform, identity.env);
   // an unreadable start time cannot prove that the process id was reused.
   return !recordedStartedAt || !startedAt || startedAt === recordedStartedAt;
 }

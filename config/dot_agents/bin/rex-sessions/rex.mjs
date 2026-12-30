@@ -62,8 +62,9 @@ export function createRex({ executable, env, cwd }) {
     return (await call(['kill', session])).code === 0;
   }
 
-  async function terminalPanes() {
+  async function terminalPanes({ verifyListing = false } = {}) {
     const result = [];
+    const seen = new Set();
     for (const { session_id: sessionId, label: sessionLabel } of await sessions()) {
       let found;
       try { found = await blocks(sessionId); }
@@ -73,9 +74,18 @@ export function createRex({ executable, env, cwd }) {
         throw error;
       }
       for (const block of found) {
+        if (verifyListing && (!block.creator_name || !block.block_id || seen.has(block.block_id))) {
+          throw new Refusal('rex returned an incomplete or duplicate block');
+        }
+        seen.add(block.block_id);
         if (block.creator_name !== TERMINAL) continue;
         result.push({ sessionId, sessionLabel, windowId: block.window_id, blockId: block.block_id, label: block.label || '' });
       }
+    }
+    if (verifyListing) {
+      // all blocks count here, including non-terminal panes.
+      const ids = await blockIds();
+      if (seen.size !== ids.size || [...ids].some(id => !seen.has(id))) throw new Refusal('the two pane listings disagree');
     }
     return result;
   }
