@@ -238,11 +238,16 @@ pending. After a switch, verify a real round on each host under the merged
 policy against the PR head and criteria, including the stored review,
 summary and any inline comments.
 
-Retirement requires a separate maintainer decision. Before disabling either
-comment route or its automatic reviews, reconcile pending work, recheck
-coverage and automatic reviews, record the last intact checks and revisions,
-approve replacement criteria and document safe rollback. Preserve CI and
-merge protections. Verify replacement checks before retiring any required
+Retirement requires a separate maintainer decision. Complete the following
+steps before disabling either comment route or its automatic reviews:
+
+1. Reconcile pending work.
+2. Recheck coverage and automatic reviews.
+3. Record the last intact checks and revisions.
+4. Approve replacement criteria.
+5. Document safe rollback.
+
+Preserve CI and merge protections. Verify replacement checks before retiring any required
 check. Neither legacy trigger is a fallback. Keep
 [#207](https://github.com/axross/dotfiles/issues/207) separate.
 

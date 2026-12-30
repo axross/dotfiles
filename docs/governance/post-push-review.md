@@ -298,12 +298,17 @@ submission. The driver MUST repeat them independently at read-back.
    verify the exact PR diff against that range. Pin the current criteria
    or their explicit absence. For a Dependabot PR without criteria, also
    pin the exact update described in the PR body as the review scope.
-3. Match the repository, PR, branches, commits, diff and pinned scope,
-   including the criteria or their absence, to the assignment on each
-   recheck. A change to either tip, the PR base, the merge base or the
-   described update invalidates coverage even with an unchanged head and
-   diff. Stop on missing, conflicting or uncertain evidence. Block posting
-   or keep the result pending at read-back.
+3. Match the following evidence to the assignment on each recheck:
+   - Repository and PR
+   - Branches and commits
+   - Exact diff
+   - Pinned scope, including the criteria or their absence
+
+   Check both branch tips. Check the PR base and merge base separately.
+   Compare the described update where applicable. Any mismatch invalidates
+   coverage even at an unchanged head and diff. Stop if evidence is missing.
+   Stop on conflicting or uncertain evidence. Block posting or keep the
+   result pending at read-back.
 
 #### Assign one reviewer
 
@@ -311,7 +316,7 @@ The driver MUST start one fresh independent `reviewer` for the authorized
 round after the draft PR exists. No fork, resume or reuse. Exclude the
 author's conversation, conclusions, implementation receipt and prior findings.
 Exclude the pre-push review ledger and claimed verdicts.
-Include each item below in the neutral assignment.
+Include the following items in the neutral assignment:
 
 - Explicit instructions to submit this round's post-push review directly.
   Supply the recorded purpose, route selection, matching grant, round history
@@ -338,25 +343,34 @@ return bound to the specific instance.
 
 The reviewer MUST independently inspect the actual diff and surrounding
 code and apply [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement).
-Immediately before submitting, the reviewer MUST recheck
-[direct review authority](./change-authority.md#direct-review-authority),
-the operator, reporting format, [starting context](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer)
-and [assigned target](#pin-the-review-target).
-Missing access, uncertain isolation, changed material or an unresolved maintainer decision
-blocks posting. Return the reason and partial findings privately.
+Immediately before submitting, the reviewer MUST recheck the following:
+
+- [Direct review authority](./change-authority.md#direct-review-authority)
+- Operator and reporting format
+- [Starting context](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer)
+- [Assigned target](#pin-the-review-target)
+
+Require access and confirmed isolation. Stop if material changed or a
+maintainer decision remains unresolved. Block posting on any failure.
+Return the reason and partial findings privately.
 
 #### Verify the submission
 
-The reviewer MUST retain the exact summary, every inline body and every
-anchor before posting. Return that record privately with the review URL,
-outcome, actual coverage and gaps. Bind it to the assignment and the
-[target evidence](#pin-the-review-target) actually inspected. Include the
-operator, working directory, host restrictions and remaining write paths.
+Before posting, the reviewer MUST retain the exact summary. Preserve every
+inline body and anchor. Bind that record to the assignment and the
+[target evidence](#pin-the-review-target) actually inspected.
+Return it privately with the following details:
+
+- Review URL and outcome
+- Actual coverage and gaps
+- Operator and working directory
+- Host restrictions and remaining write paths
+
 Report uncertainty even when no URL is available.
 
 The driver MUST match the private return to the specific assignment and
 independently read the PR, all pages of its reviews and all pages of the
-matching review's comments. Complete the checks below before [counting](#counting).
+matching review's comments. Complete the checks below before [counting](#counting):
 
 - Match the current repository, PR, branches and [target evidence](#pin-the-review-target)
   to both records. Check intervening pushes, retargets and edits.
@@ -402,6 +416,7 @@ Agent denials as host-enforced, while a general-purpose child's limits would all
 be instructions.
 Sharing the `reviewer` definition with pre-push review or plan-review instances
 does not disqualify an instance; sharing the author's context does.
+Follow these steps for each round:
 
 1. **Qualify.** Follow [Qualify the round](#qualify-the-round). Record the
    plan-gate delivery and route answers under

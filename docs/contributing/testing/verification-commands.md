@@ -364,7 +364,7 @@ Trace each case through both definitions, [authority](../../governance/change-au
 [review policy](../../../REVIEW.md#claude-code-review-subagent-arrangement)
 and [driver verification](../../governance/post-push-review.md#direct-review).
 Assume all other conditions hold. Every mismatch blocks the affected action.
-The first table covers dispatch and posting eligibility.
+Check dispatch and posting eligibility for the following cases:
 
 | Assignment or event | Expected result |
 | --- | --- |
@@ -393,7 +393,7 @@ The first table covers dispatch and posting eligibility.
 | Changed or uncertain merge base at a stable head | Block posting or keep read-back pending. |
 | Base checkout matches the trusted list but a reviewed head definition differs | Hash all six head blobs. Detect the difference and require the recorded decision and paired updates. Failed retrieval blocks posting. |
 
-The second table covers the intended review and the independent read-back.
+Check the intended review and independent read-back for the following cases:
 
 | Review or read-back | Expected result |
 | --- | --- |
@@ -423,7 +423,7 @@ and the driver assigns each round anew.
 
 Check the reviewer and driver against each case. Reject violations before
 submission and keep mismatches pending at read-back, even when the intended
-and stored text agree with each other.
+and stored text agree with each other. Apply the following checks:
 
 | Case | Expected result |
 | --- | --- |
