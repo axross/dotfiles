@@ -168,8 +168,8 @@ authorized work. Other human waits are:
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
   answer on the human's behalf;
-- the decision that releases a blocked review gate, which the paragraph below
-  sets out.
+- the decision that releases a blocked post-push review gate, which the
+  paragraph below sets out.
 
 A silent, failed or unavailable post-push review route, including one that an
 instruction only puts out of this run's scope, and the post-push round cap

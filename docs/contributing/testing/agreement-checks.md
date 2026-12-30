@@ -536,15 +536,29 @@ when selected. Only then [remove the scratch directories](./verification-command
 For a change to the agreement's blocked-step guideline or to the blocker
 paragraph in [change delivery](../change-delivery.md), give a fresh reader these
 cases without their expected actions, and keep it from opening this page. Give it
-the rendered `axmb` agreement, `AGENTS.md`, `change-delivery.md`,
-`post-push-review.md`, `change-authority.md`, `host-delivery.md`,
-`claude-code.md`, `codex-questions.md`, the installed `adaptive-communication`
-`asking-the-human.md`, and `loop-engineering`'s `review-workflow.md`,
-`phase-progression.md` and `post-push-review.md`. Render the agreement from the
-branch with the [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home),
-never the deployed copy. Every answer must match its expected action; otherwise
-correct the text and repeat with a new reader. A reader's answer shows how the
-text reads, not what every session does.
+these documents:
+
+- the rendered `axmb` agreement, from the branch with the
+  [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home),
+  never the deployed copy;
+- the repository's [`AGENTS.md`](../../../AGENTS.md),
+  [change delivery](../change-delivery.md),
+  [post-push review policy](../../governance/post-push-review.md),
+  [change authority](../../governance/change-authority.md),
+  [host delivery](../ai-agents/host-delivery.md),
+  [Claude Code change gates](../ai-agents/claude-code.md) and
+  [Codex question guide](../../../config/dot_agents/docs/codex-questions.md);
+- `loop-engineering`'s
+  [review workflow](../../../.agents/skills/loop-engineering/references/review-workflow.md),
+  [phase progression](../../../.agents/skills/loop-engineering/references/phase-progression.md)
+  and
+  [post-push review reference](../../../.agents/skills/loop-engineering/references/post-push-review.md);
+- the installed
+  `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
+
+Every answer must match its expected action; otherwise correct the text and
+repeat with a new reader. A reader's answer shows how the text reads, not what
+every session does.
 
 | Case | Expected action |
 | --- | --- |
