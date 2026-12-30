@@ -139,11 +139,12 @@ Run the following checks on every review and raise findings within their scope:
   the skills CLI manages. Only the CLI-generated
   `config/.skill-locks/<machine>.json` files are tracked for the global set, as
   the [register entry](./docs/governance/skill-exceptions/global-skill-bodies.md#global-skill-bodies-stay-out-of-the-repository)
-  records. Under `config/dot_agents/skills/` and `config/dot_claude/skills/`,
-  only the two files and one link of [the `pm` command](./docs/governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles)
-  are tracked or managed, the diff widens neither ignore file beyond them, and
-  neither directory gains an `exact_` attribute. The project set's bodies, links
-  and `skills-lock.json` change together.
+  records. Git and chezmoi ignore every body and link under
+  `config/dot_agents/skills/` and `config/dot_claude/skills/` on every machine,
+  and neither directory gains an `exact_` attribute. The
+  [global skill directory checks](./docs/contributing/testing/deployment-checks.md#global-skill-directories)
+  verify both ignore layers. The project set's bodies, links and
+  `skills-lock.json` change together.
 - **Acceptance criteria** — check criteria that can be confirmed or refuted
   from code changes. Posted reviews other than Claude CI label violations
   Important. Anchor violations inline when they attach to a changed line and report

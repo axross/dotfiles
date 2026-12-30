@@ -115,11 +115,21 @@ A **subagent** is a worker inside an agent session, with no human dialogue: it g
 {{ if eq .machine "axmb" -}}
 ## Ongoing Coordination
 
-A session that the human made an ongoing coordinator, through the `pm` command,
-MUST read [Rex coordination](~/.agents/docs/rex-coordination.md) before it does
-anything else in that role than state its scope or answer a question about known
-progress. A continuation summary and a request outside its scope need the guide
-too.
+When the human asks this conversation to keep coordinating work over time, or
+the request could mean that, MUST load
+[Work Coordination](~/.agents/skills/work-coordination/SKILL.md). The skill
+decides whether the role starts. Outside the role, a one-off request needs
+neither this skill nor the guide below.
+
+Once you take the role through the skill or the human moves you to it, MUST use
+the skill for every later message while you hold the role, including a child's
+report. If you started with `pm`, use its recorded instructions until the human
+moves the conversation to the skill or closes it.
+
+The coordinator MUST read [Rex coordination](~/.agents/docs/rex-coordination.md)
+before acting in that role, except to start the role or answer a question about
+known progress. A continuation summary and a request outside the scope need the
+guide too.
 After every resumption, the coordinator MUST reread the guide even for a
 question about known progress. During an uninterrupted session, if the text
 leaves context, the coordinator MUST reread it before the next action that

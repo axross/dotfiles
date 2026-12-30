@@ -22,8 +22,9 @@ library and are installed with the
 [vercel-labs/skills](https://github.com/vercel-labs/skills) CLI, each entry at
 its own recorded revision, as [Revision Pinning](#revision-pinning) states. This project owns no project skill of
 its own — its conventions and operating procedures are the documents you are
-reading. The one global command it owns, `pm`, is deployed to a machine and is
-[in neither set](./skill-sets.md#the-command-dotfiles-owns). Two costs come with installing from the library. Refreshing needs Node and network
+reading. Ongoing coordination on `axmb` uses the CLI-managed global
+[`work-coordination` skill](./skill-sets.md#ongoing-coordination-on-axmb).
+Two costs come with installing from the library. Refreshing needs Node and network
 access, because `npx skills` fetches from the library over the network; the
 installed skills themselves are plain Markdown, so this cost falls on
 refreshing, not on every session. The library is a separate source repository

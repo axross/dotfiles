@@ -17,11 +17,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Check the 126 common files plus nine files on each Mac, or three
 additional files on Windows, the telemetry files (eighteen on `axmb`,
-fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the two files of
-[the `pm` command](#pm-command) and the coordination guide, against the
+fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the coordination guide against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 156 entries on `axmb`, 143 on `axpc` and
+list has 154 entries on `axmb`, 143 on `axpc` and
 135 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json` and
 `~/.config/simlock/start.sh`. macOS also creates the
@@ -31,8 +30,8 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 156 for `axmb`, 143 for `axpc` and 135 for `pbmb`.
-- `chezmoi "${check_args[@]}" managed --include symlinks` prints `.claude/skills/pm` for `axmb` and nothing for `axpc` and `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 154 for `axmb`, 143 for `axpc` and 135 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include symlinks` prints nothing for all three machines.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
 
@@ -58,29 +57,36 @@ For Simlock's two files, check in each Mac's scratch home that `~/.simlock` is
 Confirm that neither Mac manages a login service file or `daemon.mjs` for
 Simlock, and that Windows manages none of Simlock's files.
 
-## pm command
+## Global skill directories
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-The command's two files and one link reach `axmb` alone, inside two directories
-that the skills CLI also fills. In an `axmb` scratch home, before the first
-apply, seed a skill folder under `.agents/skills/`, its relative link and a
-`synced/` folder under `.claude/skills/`, and a `.agents/.skill-lock.json`
-identical to the source. After the apply:
+In a disposable source copy, create `config/dot_agents/skills/probe/SKILL.md`
+with sample text and `config/dot_claude/skills/symlink_probe` containing
+`../../.agents/skills/probe`. For each machine, inspect
+`managed --include files,dirs,symlinks` with that source in the scratch run.
+Neither `.agents/skills` nor `.claude/skills` nor anything below
+either directory may appear. Check [Git's exclusions](./skill-checks.md#skill-sets-and-lockfiles)
+separately. The recorded lockfile remains a managed file.
 
-- `cmp` finds the deployed `SKILL.md` and `agents/openai.yaml` identical to
-  their sources, and `readlink "$check_home/.claude/skills/pm"` prints
-  `../../.agents/skills/pm`.
-- The seeded folder, link and `synced/` content are unchanged, both skill
-  directories keep mode `755`, and the lockfile holds the same bytes.
-- `diff` is empty, and a second apply changes nothing.
+Seed a scratch home with a skill body, a relative Claude Code link, a
+`synced/` folder with an unrelated file, and a copy of the selected lockfile.
+Include the former command's two files and link on the upgrade path.
+Record file hashes, modes and link targets. Inspect the preview, apply twice
+and verify the inventory and bytes are unchanged on both passes. A clean
+installation receives no old command. The CLI installs the new skills.
 
-For `pbmb` and `axpc`, `managed --include files,dirs,symlinks` prints no `pm`
-path and neither skill directory, and `ignored` lists `.agents/skills` and
-`.claude/skills`. For a change to the
-[path checks](../../installation/install-command.md#check-the-pm-command-paths-on-axmb),
-rehearse them with `HOME` set to a scratch directory: a clean home prints
-`clear`, and each case the procedure names stops.
+Before [retiring pm on axmb](../../installation/install-command.md#retire-pm-on-axmb),
+rehearse the exact instructions there in separate scratch homes. A matching
+installation loses only the two files, the relative link and the two empty
+directories. Check each deviation independently. Change a file, add an extra
+one, redirect the link, replace it with a real directory, link either source
+directory or either file, or add a lockfile entry. Also try a neighboring
+link to the old skill, a chained link through the old Claude Code link, a
+path through `pm/../other`, a dangling link and a linked external directory
+whose `SKILL.md` points into the old skill. Every deviation must stop
+before the first removal. Compare neighboring skill hashes, link targets and
+lockfile bytes before and after every run.
 
 ## Deployed lockfile bytes
 
@@ -115,8 +121,8 @@ check that its directory is `0700` and that both Claude scripts,
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`,
-`.agents/docs/rex-coordination.md`, `.agents/skills`,
-`.claude/monthly-budget.sh`, `.claude/skills`, `.codex/hooks/report-repository.sh`,
+`.agents/docs/rex-coordination.md`,
+`.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage-work.mjs`,
 `.config/alloy/agent-usage.sh`,
