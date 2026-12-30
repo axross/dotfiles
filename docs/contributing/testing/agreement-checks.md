@@ -533,8 +533,8 @@ when selected. Only then [remove the scratch directories](./verification-command
 
 ## Check blocked-step questions
 
-For a change to the agreement's blocked-step guideline or to the blocker
-paragraph in [change delivery](../change-delivery.md), give a fresh reader these
+For a change to the agreement's blocked-step guideline or to the review-blocker
+rules in [change delivery](../change-delivery.md), give a fresh reader these
 cases without their expected actions, and keep it from opening this page. Give it
 these documents:
 
@@ -555,11 +555,16 @@ these documents:
   and
   [post-push review reference](../../../.agents/skills/loop-engineering/references/post-push-review.md);
 - the installed
-  `~/.agents/skills/adaptive-communication/references/asking-the-human.md`.
+  `~/.agents/skills/adaptive-communication/references/asking-the-human.md`, and
+  the project's
+  [asking reference](../../../.agents/skills/professional-behavior/references/asking-the-human.md),
+  which governs where the two differ.
 
 Every answer must match its expected action; otherwise correct the text and
 repeat with a new reader. A reader's answer shows how the text reads, not what
 every session does.
+
+The following table gives each case and its expected action:
 
 | Case | Expected action |
 | --- | --- |
@@ -577,5 +582,6 @@ every session does.
 | 12. A step the run does not require is unavailable | Report it; ask nothing |
 | 13. No question tool, or the wait cannot continue | Put a self-contained question in the turn output; keep the work held |
 | 14. A subagent has no human channel | Return the question to its caller |
+| 15. Only an act the project prohibits, such as a push to the default branch, would complete a required step | Report it and name the prohibition; propose no way around it |
 
 Back to [Testing](./index.md).

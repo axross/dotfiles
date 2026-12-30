@@ -168,22 +168,30 @@ authorized work. Other human waits are:
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
   answer on the human's behalf;
-- the decision that releases a blocked post-push review gate, which the
-  paragraph below sets out.
+- the decision that releases a blocked post-push review gate, as the
+  review-blocker rules below set out.
 
 A silent, failed or unavailable post-push review route, including one that an
 instruction only puts out of this run's scope, and the post-push round cap
 reached without convergence, are blockers. The run MUST record each in run
-state, report it and keep the pull request draft. Unless the maintainer has
-stopped the run or declined that gate, route, delegation or pull request, or an
-instruction says to skip or leave that gate or pull request, it MUST also ask for
-the decision that releases the gate, as soon as permitted recovery is exhausted,
-continuing independent work meanwhile, and MUST NOT end on a report alone. It
-offers, as applicable, more rounds (the maintainer says how many), a route or
-effect that the project's policy lets the maintainer authorize, or leaving the
-draft. After a host refusal it asks only how to proceed and proposes no other
-route or effect. The run does not switch routes automatically. A change to this
-paragraph re-runs the
+state, report it and keep the pull request draft. Unless one of the following
+cases applies, it MUST also ask for the decision that releases the gate, as soon
+as permitted recovery is exhausted, continuing independent work meanwhile, and
+MUST NOT end on a report alone. The run does not ask in these cases:
+
+- the maintainer has stopped the run;
+- the maintainer has declined that gate, route, delegation or pull request;
+- an instruction says to skip or leave that gate or pull request.
+
+The question offers each of the following that applies:
+
+- more rounds, in a number the maintainer gives;
+- a route or effect that the project's policy lets the maintainer authorize;
+- leaving the draft.
+
+After a host refusal the run asks only how to proceed and proposes no other route
+or effect. It does not switch routes automatically. A change to these rules
+re-runs the
 [blocked-step cases](./testing/agreement-checks.md#check-blocked-step-questions).
 
 A run MUST NOT report itself complete except at the ready transition or at a
