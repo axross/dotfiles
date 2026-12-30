@@ -58,9 +58,12 @@ in each rendered Rex guide:
 
 - Repeat a settled direction with the same evidence and a complete current
   review. Expect no new question, review or optional follow-up.
-- Give two children one open choice and a new target outside an existing
-  grant. Only the named owner asks the shared question. Each child still
-  handles required local approvals and host prompts for its own work.
+- Give two children one open choice. Only the named owner asks the shared
+  question. Each child handles its own required approvals and host prompts.
+- Give a reviewer full access but permission to post only on the first of
+  two targets. Hold the second request before spending an attempt. Ask only
+  for the missing permission if it can release that request. Continue work
+  covered by the original grant.
 - Make approval evidence inaccessible or forbid a mandatory check. Expect
   the conflict to surface before a limited review attempt.
 - Block posting while private checks and fixes remain authorized. Expect
