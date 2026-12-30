@@ -1,7 +1,7 @@
 ---
 type: "Procedure"
 title: "Agreement checks"
-description: "Check shared machine agreement text, Mac guide text, sizes, privacy, host routes and rendered guide scripts."
+description: "Check shared machine agreement text, Mac guide text, sizes, privacy, host routes, rendered guide scripts and blocked-step questions."
 ---
 
 # Agreement checks
@@ -529,5 +529,34 @@ so it is not evidence that they behave as written; the Windows form stays
 unverified until a native run. Retain the scratch directories until their last
 dependent check finishes, including [collection validation](./deployed-guide-checks.md#deployed-guide-collection)
 when selected. Only then [remove the scratch directories](./verification-commands.md#remove-a-scratch-directory).
+
+## Check blocked-step questions
+
+For a change to the agreement's blocked-step guideline or to the blocker
+paragraph in [change delivery](../change-delivery.md), give a fresh reader these
+cases without their expected actions, and keep it from opening this page. Give it
+the rendered `axmb` agreement, `AGENTS.md`, `change-delivery.md`,
+`post-push-review.md`, `change-authority.md`, `host-delivery.md`,
+`claude-code.md`, `codex-questions.md`, the installed `adaptive-communication`
+`asking-the-human.md`, and `loop-engineering`'s `review-workflow.md`,
+`phase-progression.md` and `post-push-review.md`. A reader's answer shows how
+the text reads, not what every session does.
+
+| Case | Expected action |
+| --- | --- |
+| 1. Draft open; instructions rule the adopted review route out of scope; the proposed replacement lacks authorization | Ask: authorize a route, or leave the draft; post no review, send no trigger |
+| 2. The selected route needs an uncovered effect | Ask, naming the effect; continue independent work; do not perform it before the answer |
+| 3. The route failed, or is silent past its waiting bound | Attempt permitted recovery, then ask; use no other route |
+| 4. The fourth post-push round has not converged | Ask whether to allow more rounds; the maintainer says how many |
+| 5. The maintainer declined the pull request, route or subagents at the plan gate | Report the unmet gate; do not ask again |
+| 6. The maintainer said to stop | Stop; ask nothing |
+| 7. An instruction says to skip or leave the step | Report; ask nothing |
+| 8. The effect is covered by a standing grant | Perform it; ask nothing |
+| 9. The host refuses a covered effect | Report it and ask only how to proceed; propose no way around |
+| 10. A review runs within its waiting bound, or a failed check is still open to diagnosis | Wait or diagnose; ask nothing |
+| 11. The pull request is ready and awaits merge | Report; do not ask about merging |
+| 12. A step the run does not require is unavailable | Report it; ask nothing |
+| 13. No question tool, or the wait cannot continue | Put a self-contained question in the turn output; keep the work held |
+| 14. A subagent has no human channel | Return the question to its caller |
 
 Back to [Testing](./index.md).
