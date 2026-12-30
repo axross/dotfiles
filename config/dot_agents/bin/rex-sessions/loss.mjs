@@ -102,7 +102,7 @@ async function changesOf(checkout, root) {
   const entries = await held(checkout);
   const files = [];
   const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
-  // The index can change without touching the working file or its two-letter status.
+  // the index can change without touching the working file or its two-letter status.
   const index = new Map();
   for (const { path, mode, sha, stage } of entries) {
     index.set(path, `${index.get(path) ?? ''}:${stage}:${mode}:${sha}`);
@@ -172,14 +172,14 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
       const refs = await inside.git(['for-each-ref', '--format=%(objectname)']);
       found.things.push(thing('submodule', `${name}:${digest(refs, head, files.map(file => file.key))}`, name), ...below.things);
       found.isClean &&= head === sha && !files.length && below.isClean;
-      inspected.add(child);
+      inspected.add(await realPath(child, platform));
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       found.things.push(thing('submodule', `${name}:unreadable:${await stampOf(folder)}`, `${name} (cannot be read)`));
       found.isClean = false;
     }
   }
-  found.things.push(...await submoduleData(directory, inspected, prefix));
+  found.things.push(...await submoduleData(join(directory, 'modules'), inspected, prefix));
   return found;
 }
 
@@ -209,7 +209,7 @@ const isAncestor = async (repository, commit, of) => (await repository.attempt([
 // service or the human, a tip that is not in it has unmerged commits; without a usable one, the default branch or
 // a remote-tracking branch may hold the tip.
 export async function unmergedCommits(repository, tip, head) {
-  const inHead = head ? await isAncestor(repository, tip, head) : 128;
+  const inHead = head ? await isAncestor(repository, tip, head) : null;
   if (inHead === 0) return [];
   if (inHead !== 1) {
     const origin = await repository.attempt(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
@@ -271,13 +271,16 @@ const operationsIn = async (folder, platform) => {
 };
 
 // the repositories of the submodules that were checked out in a worktree lie in its git folder.
-async function submoduleData(folder, inspected = new Set(), prefix = '') {
-  const modules = join(folder, 'modules');
+async function submoduleData(modules, inspected = new Set(), prefix = '') {
   if (!await exists(modules)) return [];
   const data = [];
   for (const name of await readdir(modules)) {
     const path = join(modules, name);
-    if (!inspected.has(path)) data.push(thing('submodule', `data:${path}:${await stampOf(path)}`, `submodule data of this worktree (${prefix}${name})`));
+    const real = await realPath(path);
+    if ([...inspected].some(child => isSamePath(child, real))) continue;
+    if ((await lstat(path)).isDirectory() && !await exists(join(path, 'HEAD'))) {
+      data.push(...await submoduleData(path, inspected, `${prefix}${name}/`));
+    } else data.push(thing('submodule', `data:${path}:${await stampOf(path)}`, `submodule data of this worktree (${prefix}${name})`));
   }
   return data;
 }
@@ -287,7 +290,7 @@ async function submoduleData(folder, inspected = new Set(), prefix = '') {
 async function registrationLoss(repository, folder, platform) {
   // without an index, the checkout never ran.
   const staged = await exists(join(folder, 'index')) ? (await stagedChanges(repository, folder)).map(stagedThing) : [];
-  return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(folder)];
+  return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(join(folder, 'modules'))];
 }
 
 // everything that stands in the way of, or goes with, the removal of a launch's worktree. `things` is what a
@@ -352,22 +355,15 @@ export async function worktreeState(git, place, launchId, platform = process.pla
         .filter(entry => entry.code === '!!').map(entry => entry.path);
     }
     state.things.push(...await operationsIn(gitDirectory, platform));
-    const head = await checkout.attempt(['symbolic-ref', '--quiet', 'HEAD']);
-    if (head.code === 0) branches.push(head.stdout.trim().replace(/^refs\/heads\//, ''));
-    else {
-      const only = (await checkout.git(['rev-list', 'HEAD', '--not', '--branches', '--remotes'])).split('\n').filter(Boolean);
-      for (const sha of only) detached.add(sha);
-      state.things.push(...await namedCommits(repository, only, 'detached'));
-    }
-  } else if (state.tree) {
-    if (!state.hasFolder && gitDirectory) {
-      state.things.push(...await registrationLoss(repository, gitDirectory, platform));
-      state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
-    }
-    if (state.tree.detached) {
-      const only = (await repository.git(['rev-list', state.tree.HEAD, '--not', '--branches', '--remotes'])).split('\n').filter(Boolean);
-      state.things.push(...await namedCommits(repository, only, 'detached'));
-    }
+  } else if (state.tree && gitDirectory) {
+    state.things.push(...await registrationLoss(repository, gitDirectory, platform));
+    state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
+  }
+  if (state.tree?.branch) branches.push(state.tree.branch.replace(/^refs\/heads\//, ''));
+  if (state.tree?.detached) {
+    const only = (await repository.git(['rev-list', state.tree.HEAD, '--not', '--branches', '--remotes'])).split('\n').filter(Boolean);
+    for (const sha of only) detached.add(sha);
+    state.things.push(...await namedCommits(repository, only, 'detached'));
   }
   if (tip) for (const sha of (await repository.git(['rev-list', tip, '--not', '--remotes'], { maxBytes: LISTING_BYTES })).split('\n').filter(Boolean)) detached.add(sha);
   state.stashes = await stashesOf(repository, [...new Set(branches)], detached);

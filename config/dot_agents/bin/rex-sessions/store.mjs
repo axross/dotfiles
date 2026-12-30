@@ -236,21 +236,15 @@ export function createStore({ root, platform = process.platform, env = process.e
     return null;
   }
 
-  async function releasedEntry({ host, conversations }, matches) {
+  async function releasedLaunch(id, { host, conversations }) {
     const own = conversations.map(conversation => partyDigest({ host, conversation }));
     for (const name of await readdir(released)) {
       if (!name.endsWith('.json')) continue;
       const entry = JSON.parse(await readFile(join(released, name), 'utf8'));
-      if (matches(entry, own)) return entry;
+      if (entry.launch_id === id && entry.parties.some(party => own.includes(party))) return true;
     }
-    return null;
+    return false;
   }
 
-  const releasedLaunch = async (id, caller) => Boolean(await releasedEntry(caller,
-    (entry, own) => entry.launch_id === id && entry.parties.some(party => own.includes(party))));
-
-  // the parties of a released launch are the parent and then the session.
-  const releasedSession = async caller => (await releasedEntry(caller, (entry, own) => own.includes(entry.parties[1])))?.launch_id ?? null;
-
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch, releasedSession };
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch };
 }

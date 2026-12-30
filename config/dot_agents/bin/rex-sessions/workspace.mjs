@@ -263,7 +263,7 @@ export const LAUNCH_MARK = 'rex-sessions-launch';
 
 // git can reuse a directory for a new worktree at the same path and on the same branch.
 export async function ownershipFailure(place, directory, launchId, platform) {
-  if (!place.made?.folder || !directory || !place.git_directory || !isSamePath(directory, place.git_directory, platform)) {
+  if (!place.made?.folder || !directory || !place.git_directory || !isSamePath(pathFor(platform).normalize(directory), pathFor(platform).normalize(place.git_directory), platform)) {
     return 'the git directory does not match the launch record';
   }
   const file = pathFor(platform).join(directory, LAUNCH_MARK);
@@ -328,7 +328,12 @@ async function isChanged(checkout, folder, untracked, platform) {
   const path = pathFor(platform);
   if (await checkout.git(['status', '--porcelain', '-z', '--ignore-submodules=all', ...untracked])) return true;
   if (await checkout.git(['diff-index', '--cached', '--name-only', '-z', '--ignore-submodules=none', 'HEAD', '--'])) return true;
-  if (/(?:^|\0)[a-zS] /.test(await checkout.git(['ls-files', '-v', '-z']))) return true;
+  for (const entry of (await checkout.git(['ls-files', '-v', '-z'])).split('\0')) {
+    if (/^[a-z] /.test(entry)) return true;
+    if (entry.startsWith('S ') && await lstat(path.join(folder, entry.slice(2))).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    })) return true;
+  }
   const modules = path.join(await gitDirectoryOf(checkout), 'modules');
   if (await exists(modules) && (await readdir(modules)).length > 0) return true;
   for (const entry of (await checkout.git(['ls-files', '-z', '--format=%(objectmode) %(path)'])).split('\0')) {
@@ -419,9 +424,9 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
 
 // `git worktree remove` runs `status` inside the worktree, which also reads what only that worktree configures, so
 // that one is opened too. a folder that is gone configures nothing.
-export async function removeRegisteredWorktree(git, repository, folder, flags = []) {
+export async function removeRegisteredWorktree(git, repository, folder) {
   const alsoOff = await exists(folder) ? (await git.open(folder)).overrides : [];
-  await repository.git(['worktree', 'remove', ...flags, '--', folder], { alsoOff });
+  await repository.git(['worktree', 'remove', '--', folder], { alsoOff });
 }
 
 // true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:

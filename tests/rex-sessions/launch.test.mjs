@@ -7,7 +7,7 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
-import { LAUNCH_MARK, ensureWorktree, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, ensureWorktree, isUnchanged, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
@@ -149,15 +149,32 @@ test('a replacement during a trust wait is never launched or claimed', { skip },
   assert.equal(existsSync(join(place.git_directory, LAUNCH_MARK)), false);
 });
 
-test('a missing folder leaves its staged work and branch in place', { skip }, async t => {
+async function launched(t) {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });
   const { answer } = await world.startAndAccept(parent, newRequest());
   const [{ place }] = await world.records();
+  return { world, answer, place };
+}
+
+test('an excluded sparse path does not prevent cleanup', { skip }, async t => {
+  const { world, answer, place } = await launched(t);
+  world.git(place.path, 'sparse-checkout', 'set', '--no-cone', '!/README.md');
+  assert.equal(existsSync(join(place.path, 'README.md')), false);
+  assert.equal(await isUnchanged(gitFor(world), place, answer.launch_id), true);
+});
+
+test('a missing folder leaves its staged work and branch in place', { skip }, async t => {
+  const { world, answer, place } = await launched(t);
   const git = gitFor(world);
+  world.git(place.path, 'switch', '--detach');
+  world.git(place.path, 'commit', '--allow-empty', '-m', 'detached');
+  writeFileSync(join(place.path, 'README.md'), 'saved');
+  world.git(place.path, 'stash', 'push');
   writeFileSync(join(place.path, 'README.md'), 'staged\n');
   world.git(place.path, 'add', 'README.md');
   rmSync(place.path, { recursive: true });
+  assert.equal((await worktreeState(git, place, answer.launch_id)).stashes.length, 1);
   await assert.rejects(ensureWorktree(git, place, answer.launch_id, assert.fail), /missing/);
   await assert.rejects(removePlace(git, place, answer.launch_id), /missing/);
   assert.equal(world.git(world.repo, `--git-dir=${place.git_directory}`, 'show', ':README.md'), 'staged');
@@ -165,10 +182,7 @@ test('a missing folder leaves its staged work and branch in place', { skip }, as
 });
 
 test('ownership needs the recorded git directory and a readable launch mark', { skip }, async t => {
-  const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer } = await world.startAndAccept(parent, newRequest());
-  const [{ place }] = await world.records();
+  const { world, answer, place } = await launched(t);
   const git = gitFor(world);
   for (const git_directory of [undefined, join(world.root, 'other')]) {
     const state = await worktreeState(git, { ...place, git_directory }, answer.launch_id);
@@ -220,10 +234,7 @@ test('a moved worktree keeps its launch mark when another launch takes its old p
 });
 
 test('inspection reports staged, unstaged, untracked and unmerged work and leaves it in place', { skip }, async t => {
-  const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer } = await world.startAndAccept(parent, newRequest());
-  const [{ place }] = await world.records();
+  const { world, answer, place } = await launched(t);
   const path = answer.worktree;
   const git = (...args) => world.git(path, ...args);
   writeFileSync(join(path, 'tracked.txt'), 'committed\n');
@@ -253,7 +264,7 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
   assert.equal(readFileSync(join(path, 'README.md'), 'utf8'), 'unstaged\n');
   assert.equal(readFileSync(join(path, 'new.txt'), 'utf8'), 'untracked\n');
 
-  // Replace just the staged version. Both inspections see the same MM status and working file.
+  // replace just the staged version. both inspections see the same MM status and working file.
   writeFileSync(join(path, 'tracked.txt'), 'working copy\n');
   const inspect = async () => {
     const current = await worktreeState(gitFor(world), place, answer.launch_id);
@@ -282,10 +293,7 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
 });
 
 test('mode changes and deletions hidden by assume-unchanged are still reported', { skip }, async t => {
-  const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer } = await world.startAndAccept(parent, newRequest());
-  const [{ place }] = await world.records();
+  const { world, answer, place } = await launched(t);
   const file = join(place.path, 'README.md');
   const inspect = () => worktreeState(gitFor(world), place, answer.launch_id);
   for (const mode of [0o644, 0o755]) {
@@ -305,19 +313,16 @@ test('mode changes and deletions hidden by assume-unchanged are still reported',
 });
 
 test('a deinitialized submodule retains its own data alongside an active one', { skip }, async t => {
-  const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
-  const { answer } = await world.startAndAccept(parent, newRequest());
-  const [{ place }] = await world.records();
+  const { world, answer, place } = await launched(t);
   const git = (...args) => world.git(place.path, ...args);
-  for (const name of ['active', 'inactive']) {
+  for (const name of ['vendor/active', 'inactive']) {
     git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', world.repo, name);
   }
   git('commit', '--quiet', '-m', 'add submodules');
   world.git(join(place.path, 'inactive'), 'commit', '--quiet', '--allow-empty', '-m', 'local work');
   git('submodule', '--quiet', 'deinit', '-f', 'inactive');
   const state = await worktreeState(gitFor(world), place, answer.launch_id);
-  assert.deepEqual(state.things.map(entry => entry.name), ['active', 'submodule data of this worktree (inactive)']);
+  assert.deepEqual(state.things.map(entry => entry.name), ['vendor/active', 'submodule data of this worktree (inactive)']);
   rmSync(join(place.path, 'inactive'), { recursive: true });
   writeFileSync(join(place.path, 'inactive'), 'keep me');
   const replaced = await worktreeState(gitFor(world), place, answer.launch_id);
