@@ -63,7 +63,7 @@ Select all applicable rows from the following table:
 | The change touches | Render these machines | Then run |
 | --- | --- | --- |
 | The agent-quota command, its tests, launch rules, macOS shortcut or parent directories | All three | [Agent quota](#agent-quota). |
-| The rex-sessions MCP server, its tests, the agent-quota selection it uses, or a file that its tests read: `config/dot_agents/docs/task-models.md` or `config/dot_agents/docs/mise-disposable-directories.md.tmpl` | All three | [Rex sessions server](#rex-sessions-server), and for the server's `contract.mjs`, which the `rex-sessions` mod renders, [Claude mod](./claude-checks.md#claude-mod) for that mod. |
+| The rex-sessions MCP server, its tests, the agent-quota selection it uses, or a file that its tests read: `config/dot_agents/docs/task-models.md` or `config/dot_agents/docs/mise-disposable-directories.md.tmpl` | All three | [Rex sessions server](#rex-sessions-server), and for the server's `contract.mjs`, which the `rex-sessions` mod renders, [Claude mod](./claude-checks.md#claude-mod) for that mod. An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | A shared template or file in `config/` | All three: `axmb`/`darwin`, `pbmb`/`darwin`, `axpc`/`windows` | [Render a machine in a scratch home](#render-a-machine-in-a-scratch-home) for each, then the surface checks. |
 | `.chezmoiroot` | All three | [Scratch render](#render-a-machine-in-a-scratch-home) and [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `.gitattributes` | All three | [Scratch render](#render-a-machine-in-a-scratch-home), [Attributes and modes](./deployment-checks.md#attributes-and-modes), and [native Windows checkout line endings](./windows-checks.md#windows). |
@@ -306,7 +306,7 @@ for both a child and an independent session.
 ### Rex sessions server
 
 Run `node --test tests/rex-sessions/*.test.mjs` from the checkout in Bash.
-Expect zero failures. Stand-ins replace Rex, both hosts, mise and the Claude
+Expect zero failures. Stand-ins replace Rex, both hosts, mise, gh and the Claude
 Code mod, and git works in throwaway repositories, so the tests use no account
 and no pane of the machine. The tests that need those stand-ins are skipped on
 Windows. Check that the rendered `~/.agents/bin/rex-sessions.mjs` and its modules
