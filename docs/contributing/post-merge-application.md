@@ -18,7 +18,9 @@ from the current default branch against the proposed effects. Hold uncovered
 effects. An apply also needs the maintainer's
 [confirmation](#confirm-before-applying). Respect host permission prompts,
 refusals, instructions and tool usage limits even for a covered effect; never
-work around those boundaries.
+work around those boundaries. Before a machine preview or write, handoff or
+application-related closure, [reconcile machine history](#reconcile-machine-history)
+even for a new run or an offline machine.
 
 Use this procedure after the maintainer reports integration and
 [delivery's affected-machine decision](./change-delivery.md#decide-the-affected-machines)
@@ -50,6 +52,7 @@ order:
 3. [Confirm before applying](#confirm-before-applying).
 4. [Apply on each confirmed machine](#apply-on-a-confirmed-machine).
 5. [Record each machine's status](#record-each-machines-status).
+6. [Track deferred application](#track-deferred-application) before assessing closure.
 
 ### Decide the affected machines
 
@@ -820,6 +823,13 @@ Once the write is authorized and the input still matches, follow these steps:
    any associated consent.
 2. Record the target and that its write is starting, identifying the original
    input, expected-output and access evidence without publishing their contents.
+   Before writing, append and read back a start checkpoint on the source issue
+   identifying the machine, full integration commit and public target. For
+   transferred work, also link that start on the application issue. Keep
+   input, output, access evidence and recovery paths private. Stop if the
+   checkpoint cannot be verified. Record the outcome against that start,
+   including a withheld write. On transferred work, link the outcome back
+   to the source so the start can be reconciled from either issue.
    [Compare the input immediately before apply](../installation/install-command.md#compare-immediately-before-apply).
    Record a withheld write if the comparison fails. Otherwise apply only the
    selected target once. Run the following on macOS.
@@ -1223,7 +1233,8 @@ Before declaring a machine applied and verified, reconcile all started
 settings writes under [Resume after a stop](#resume-after-a-stop). Missing
 checks cannot be replaced by a fresh render or a completed skill switch.
 Record the outcome per machine in an append-only run-state comment on the
-tracking issue, using one of the following four statuses:
+source tracking issue or, after transfer, on the application issue. Use one
+of the following four statuses:
 
 - `applied and verified`, with the date and the outcome that allowed it, when the
   run applied the machine or the maintainer reported it. A Codex config that the
@@ -1236,21 +1247,22 @@ tracking issue, using one of the following four statuses:
   a change that an apply by path skips, a second clone or a cloud session;
 - `pending`, when the question is unanswered, the machine is unreachable or a
   stop waits for the maintainer's decision, including on a remaining Codex
-  difference. Before the maintainer reports integration, every affected machine
-  is `pending`.
+  difference, and when application fails or its outcome is unknown. Before the
+  maintainer reports integration, every affected machine is `pending`.
 
-For a confirmed apply, the comment also records the commit, the confirmation's
-evidence, and per updated machine the commit before the update and that the
-drift check passed. For a switch of the global skills, it records the finished
-steps and the loading check's result, or that the check is the maintainer's. It
-carries no private Codex value, key name, connector ID or path.
+For a confirmed apply, the comment also records the commit and confirmation
+evidence. For each updated machine, record the pre-update commit and drift
+check result. For an updated checkout with an unknown range, record what
+is unknown and use the [handoff restrictions](#hand-off-an-updated-checkout).
+For a switch of the global skills, record the finished steps and the loading
+check's result, or that the check is the maintainer's. Exclude private Codex
+values, key names, connector IDs and paths.
 
-A machine `handed to the maintainer` stays so until the maintainer reports it
-applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report, citing that report. For the coordination adoption
-on an existing `axmb`, this settles the machine's application status only. Keep
-the coordination transition recorded separately as pending until the
-delivering agent completes
+For a machine `handed to the maintainer`, keep that status until the maintainer
+reports application. Cite that report when recording `applied and verified`.
+For the coordination adoption on an existing `axmb`, this settles the
+machine's application status only. Keep the coordination transition
+recorded separately as pending until the delivering agent completes
 [Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
 including its final checks. Retain the four machine statuses above; the
 transition is a separate record, not a fifth status. Do not declare the
@@ -1258,3 +1270,116 @@ adoption complete or close its issue while that transition is pending, failed
 or unknown. Then assess closure under the full
 [Tracking issue completion](./change-delivery.md#tracking-issue-completion)
 decision; an umbrella issue stays open while accepted work remains unfinished.
+
+### Reconcile machine history
+
+Use one writer per machine for discovery, handoff, correction and closure.
+Check active runs and their latest checkpoints. If another session owns the
+machine, record the source and commit for that writer in run state and
+report the handoff to the maintainer. Confirm ownership with the maintainer
+when unclear. Verify an interrupted writer has stopped before taking over.
+Record the writer's session and machine in the source checkpoint before
+starting. Read back the latest claims and record when the writer stops.
+If claims overlap, stop and have the maintainer designate one writer.
+Hold competing writes and dependent closure while ownership is uncertain.
+
+Use a qualified [GitHub route](../../.agents/skills/github-operation/references/channel-selection.md)
+to enumerate all pages of open and closed repository issues, excluding PRs.
+Check titles, bodies and all comment pages for the profile, including
+equivalent application issues and source checkpoints without a destination
+link. Follow references in both directions. Search results alone can miss
+recent writes. Before each operation named in the [entry checks](#mandatory-entry-checks),
+refresh this history. From a verified baseline, a complete read of changes
+since that baseline suffices if it covers new issues, comments, edits and
+state changes. Otherwise repeat the full read. Hold dependent operations
+when history is incomplete.
+
+Match each entry to its machine, source issue and full integration commit.
+Check for unfinished transfers, unresolved settings starts and closures
+without read-back. Reconcile the actual state before repeating an uncertain
+write. A failed or unknown machine write blocks later previews and writes
+on that machine until [recovery](#resume-after-a-stop), even for another
+confirmed commit. Record the failure and outstanding work on GitHub while
+machine operations are blocked.
+
+Before creating a destination or deciding closure, recover outstanding work
+even when the machine is offline. Include confirmed failures found only on
+a source issue and late entries on closed issues. For an unlinked start with
+unknown outcome, retain the source and request recovery. Handle each
+confirmed transfer below, including work from earlier runs.
+
+### Track deferred application
+
+After integration, transfer a confirmed outstanding application when a
+machine is unreachable, application fails or a person must take over.
+Keep the actual status and reason. A missing answer alone does not qualify.
+If the application outcome is unknown, keep the source open and record the
+uncertainty even after a human handoff. If application is known incomplete
+but the pre-update commit is unknown, transfer the work with the unknown
+range and [updated-checkout restrictions](#hand-off-an-updated-checkout).
+
+1. [Reconcile machine history](#reconcile-machine-history). Resolve ambiguous
+   matches with the maintainer before writing. Reuse the open
+   application issue for that profile, including an equivalent with a
+   different title. If none exists, first recover any prematurely closed
+   destination with outstanding work as described below. If there is still
+   no open issue, create `Pull and apply dotfiles changes on MACHINE` with
+   the profile name, for example `Pull and apply dotfiles changes on pbmb`.
+   In the body identify the machine and the purpose of the issue. Verify
+   the stored title, body and open state. Assign the authenticated operator
+   on creation and verify assignment. Follow the
+   [issue metadata guide](./ai-agents/issue-metadata.md) for creation and
+   actual work. Keep normally completed issues closed. A successful apply
+   needs no new issue and leaves other outstanding entries open.
+2. Append a [checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
+   to the application issue for each eligible transfer by source issue and full
+   integration commit. Include the machine, source checkpoint link, status,
+   reason, remaining steps and any recovery restrictions. Use the
+   machine-specific instructions above for human handoffs. Keep private evidence local.
+   Preserve earlier entries and both issue bodies. A retry of the same pair
+   uses the existing entry. Two merges from the same issue need two entries.
+   For changed evidence, append a correction linked to that entry.
+3. Read back the open destination and entry. Append its link to the source
+   checkpoint history for that machine and commit. Verify both records and
+   the destination's open state before [source closure](./change-delivery.md#tracking-issue-completion).
+   A missing or uncertain record leaves the source open. On retry, finish
+   only missing steps. Recheck each destination against current history
+   at closure, including on resumption. Reconcile uncertain creation against
+   open and closed candidates before retrying. If the outcome is still
+   unknown, hold creation and source closure.
+
+If concurrent writers created duplicates, coordinate one writer and keep
+the oldest matching open issue. Check each issue for other work before
+consolidating. Preserve every entry and its evidence, including completed
+work, by linking to the original history. Copy missing
+outstanding entries once and verify corrected links on all affected sources,
+including closed ones, before closing a confirmed redundant issue as a
+duplicate. If a late entry landed on a closed issue, move it to the current
+open issue by the same steps. Reopen the prematurely closed issue only if
+there is no open destination. Preserve history and verify every correction.
+Hold closure on ambiguous matches, unrelated work or a maintainer hold.
+After any closure, check for late entries as described below, including
+on an issue closed as a duplicate.
+
+### Resume deferred application
+
+Read the application issue and recover each source's plan, checkpoints,
+confirmation and original update range under [run recovery](./ai-agents/resume-run.md#retrieve-state-on-resume).
+Reconcile machine history first, even when the source is closed. For each
+outstanding entry, follow this guide from its first unfinished step. Obtain
+any missing [confirmation](#confirm-before-applying) for that commit and
+machine. A later apply does not establish earlier checks. Record verification
+or the remaining blocker per entry on the application issue. On verification,
+append `applied and verified` and the evidence link to the source for that
+machine and commit. Verify both records before closing the application issue.
+This lets a split change use the final result even if its source remains open
+for later parts.
+
+Before closing, re-read the full history and check for new entries, unresolved
+starts and holds. Close as completed only when every entry is applied and
+verified and all other obligations are complete. After any application issue
+closure, read back its state and all entries again. If a concurrent update
+left work outstanding, use the [transfer recovery steps](#track-deferred-application).
+A fresh run performs the same reconciliation even if the previous session
+stopped between closure and read-back. If only the source is still open,
+finish its missing checkpoint or closure under the original completion rules.

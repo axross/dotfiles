@@ -59,7 +59,10 @@ The grant's targets are:
 - the run's tracking issue and per-slice execution issues explicitly linked
   to it for the approved plan's slices, if any; review-only recovery can have
   none, while fixes require a linked issue and an approved plan
-- the existing GitHub Project items of those tracking and execution issues, for
+- the affected machine's [application issues and their source issues](../contributing/post-merge-application.md#track-deferred-application),
+  including closed records and records from earlier runs, only for the
+  specified transfer and recovery operations
+- the existing GitHub Project items of those tracking, execution and application issues, for
   their status only
 - the run's draft pull request against the default branch — for recovery, the
   existing pull request
@@ -80,7 +83,7 @@ Its covered effects performed without asking are:
 
 - creation of the tracking issue, publication and revision of the plan in its
   body, and status comments and labels on it
-- setting the Issue Type of the run's tracking and execution issues, setting,
+- setting the Issue Type of the run's tracking, execution and application issues, setting,
   changing and clearing on them any issue field defined for this repository, and
   moving the Project status of their existing Project items, all through `gh`,
   as the deployed [GitHub issues guide](../../config/dot_agents/docs/github-issues.md.tmpl)
@@ -88,10 +91,23 @@ Its covered effects performed without asking are:
 - closing the run's tracking issue and its linked execution issues for the
   approved slices as completed once the [tracking issue completion conditions](../contributing/change-delivery.md#tracking-issue-completion) are satisfied, preserving canonical plan content and assignees; for a
   pull request that affects a machine, which links its issue with `Part of #N`
-  and carries no closing keyword, that is after every affected machine is
-  recorded `applied and verified`; an umbrella issue is included only when its
+  and carries no closing keyword, that requires application or a verified
+  transfer per affected machine and part. An umbrella issue is included only when its
   entire scope is complete, and a human instruction to keep an issue open
   excludes that closure
+- creating a machine's application issue for eligible deferred work, assigning
+  the authenticated operator on creation and verifying assignment. Append
+  transfer, recovery and verification comments to the application issue and
+  corresponding source records, including settings write starts, outcomes,
+  final results and corrections to links on closed sources. Read back each
+  effect. Under [deferred application](../contributing/post-merge-application.md#track-deferred-application),
+  close a confirmed redundant application issue as duplicate after consolidation,
+  or reopen a prematurely closed application issue with outstanding work when
+  no open destination exists. Close a completed application issue only under
+  [its verification conditions](../contributing/post-merge-application.md#resume-deferred-application).
+  Preserve issue bodies, unrelated work and all maintainer holds. This grant
+  excludes reopening source issues and grants no machine access or apply
+  confirmation through a transfer
 - append-only pushes of the working branch, including review fixes, except that
   a [plan-gate delivery answer](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
   of "neither" withholds this effect for that run: the branch stays local, and

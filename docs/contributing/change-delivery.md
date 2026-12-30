@@ -109,10 +109,9 @@ The run MUST, in order:
 2. open the draft pull request from the [template](../../.github/pull_request_template.md),
    naming the machines affected and linking the tracking issue by what that
    section says. A pull request whose "Machines affected" is anything but
-   `none` links it with `Part of #N` and no closing keyword, because a merge
-   closes nothing until the change is applied; the run closes the issue after
-   every affected machine is recorded as applied, as
-   [Tracking issue completion](#tracking-issue-completion) sets out. A pull
+   `none` links it with `Part of #N` and no closing keyword. After merge the
+   run checks application or a verified handoff before manual closure under
+   [Tracking issue completion](#tracking-issue-completion). A pull
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
@@ -247,14 +246,17 @@ A tracking issue is complete when:
 - Required verification evidence is complete.
 - Its configuration or document changes, if any, are integrated into the
   default branch.
-- Each machine the change affects is recorded as `applied and verified` in a
-  run-state comment under
-  [Record each machine's status](./post-merge-application.md#record-each-machines-status).
-  When [the merged-diff decision](#decide-the-affected-machines) identifies no
-  affected machine, no per-machine apply record is needed.
+- For each integrated part and affected machine, the source issue's run state
+  records `applied and verified` or a [verified transfer](./post-merge-application.md#track-deferred-application)
+  to that machine's open application issue. With no affected machine, no
+  application record is needed. Reconcile current machine history at closure.
+  If a transferred entry has since been verified, use its final source
+  checkpoint even when the application issue has closed.
 
-A merge does not waive outstanding acceptance obligations, and it does not
-complete the issue while a machine is `pending` or `handed to the maintainer`.
+A transfer moves only the remaining application work. A missing confirmation
+alone, an unknown application outcome or an unverified transfer leaves the
+source open. Preserve any explicit hold and all other obligations, including
+the separate coordination transition on `axmb`.
 
 After the maintainer reports integration, the agent MUST verify its tracking
 scope and [decide the affected machines from the merged diff](#decide-the-affected-machines)
@@ -270,20 +272,18 @@ maintainer.
 PR closing keywords complete linked issues when the PR reaches the default
 branch. A closing keyword fires at merge, before any machine has been updated,
 so a pull request that affects a machine never carries one: it links its issue
-with `Part of #N`, the merge leaves the issue open, and the run closes it as
-manual closure under the standing delivery grant once the apply record shows
-every affected machine `applied and verified`. A machine `handed to the
-maintainer` keeps the issue open until the maintainer reports it applied and the
-run records that report. This departs from the installed pull request
+with `Part of #N`. The run closes it manually after checking the conditions
+above and reads back the state. This departs from the installed pull request
 description rules, and the
 [register entry](../governance/skill-exceptions/machine-change-issue-links.md#linking-a-pull-request-that-affects-a-machine-to-its-tracking-issue)
 records the departure and its boundary. A pull request that affects no machine
 carries a closing keyword only when it is a single PR or the final part of a
 split change; intermediate parts use `Part of #N`. Before adding a closing
 keyword, verify that earlier parts meet all completion obligations, including
-verification, integration and affected-machine application. Earlier incomplete
-work blocks closing even when this PR affects no machine. A slice merged into
-an intermediate branch still needs its changes integrated into the default branch.
+verification, integration and the machine records required above. Earlier
+incomplete work blocks closing even when this PR affects no machine. A slice
+merged into an intermediate branch still needs its changes integrated into
+the default branch.
 For a multi-PR task, the umbrella issue can be completed only after every part
 of its scope is complete, whether each slice reaches the default branch directly
 or through another PR. A broader parent with remaining work stays open. An
@@ -351,7 +351,9 @@ is affected. Application skips do not skip these obligations.
 ### Hand off the other machines
 
 Use the [handoff](./post-merge-application.md#hand-off-the-other-machines) for
-each affected machine the run cannot apply.
+each affected machine the run cannot apply. After recording the outcome,
+[track deferred application](./post-merge-application.md#track-deferred-application)
+before closing the source issue.
 
 ### Record each machine's status
 
