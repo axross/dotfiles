@@ -297,7 +297,7 @@ export async function ownsBranch(repository, place, launchId) {
 export async function ownedCheckout(git, place, launchId, platform, tree) {
   if (!tree) throw keptAt(place, 'the worktree registration is missing');
   if (!await exists(place.path)) {
-    throw keptAt(place, `git still lists the missing folder. Run git worktree list --porcelain in ${place.main} and check the entry for saved work before removing it and continuing`);
+    throw keptAt(place, `git still lists the missing folder in ${place.main}. Keep the registration until the human has checked its Git directory and saved any staged work and detached commits. git worktree list --porcelain does not show staged files`);
   }
   if (!place.real || !isSamePath(await realPath(place.path, platform), place.real, platform)) {
     throw keptAt(place, 'the worktree folder no longer leads where it did when it was chosen');

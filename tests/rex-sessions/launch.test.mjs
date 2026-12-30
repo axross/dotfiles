@@ -184,7 +184,8 @@ test('a missing folder leaves its staged work and branch in place', { skip }, as
   rmSync(place.path, { recursive: true });
   assert.equal((await worktreeState(git, place, answer.launch_id)).stashes.length, 1);
   const stale = error => {
-    assert.match(error.message, /missing.*git worktree list --porcelain.*saved work before removing/);
+    assert.match(error.message, /missing.*Keep the registration.*staged work and detached commits/);
+    assert.match(error.message, /git worktree list --porcelain does not show staged files/);
     assert.ok(error.message.includes(place.main) && error.message.includes(place.path));
     return true;
   };
