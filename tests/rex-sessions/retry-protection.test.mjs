@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { readFile, readdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { createMessages, DAY_MS } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
+import { predecessors } from '../../config/dot_agents/bin/rex-sessions/presence.mjs';
+import { createStore, digest } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { again, continuing, createWorld, newRequest, runs, skip, YES } from './fixtures/harness.mjs';
 
 const request = newRequest({ workspace: { type: 'directory' } });
@@ -23,13 +25,16 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   assert.deepEqual(await world.records(), []);
 
   const released = join(world.stateRoot, 'released');
-  const [name] = await readdir(released);
+  const name = `${digest(starter.host, starter.conversation, record.request_key)}.json`;
   const file = join(released, name);
   assert.equal((await stat(released)).mode & 0o777, 0o700);
   assert.equal((await stat(file)).mode & 0o777, 0o600);
   const content = await readFile(file, 'utf8');
-  for (const secret of [record.task, record.request_key, starter.conversation, session.conversation]) {
-    assert.ok(!content.includes(secret) && !name.includes(secret));
+  for (const entry of await readdir(released)) {
+    const data = await readFile(join(released, entry), 'utf8');
+    for (const secret of [record.task, record.request_key, starter.conversation, session.conversation]) {
+      assert.ok(!data.includes(secret) && !entry.includes(secret));
+    }
   }
 
   const stranger = world.addSession({ conversation: '22222222-2222-4222-8222-222222222222' });
@@ -57,15 +62,27 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   assert.deepEqual(await world.records(), []);
 
   const { parties } = JSON.parse(content);
-  await writeFile(file, JSON.stringify({ parties }));
-  for (const args of [request, again, continuing(id)]) {
-    const result = await retry.call('start_session', args);
-    assert.equal(result.status, 'refused');
-    assert.match(result.reason, /unreadable/);
+  const invalidParties = [[], [...parties, parties[0]], [null], ['a'.repeat(63)], ['z'.repeat(64)]];
+  for (const invalid of [{ parties }, ...invalidParties.map(parties => ({ launch_id: id, parties }))]) {
+    await writeFile(file, JSON.stringify(invalid));
+    for (const args of [request, again]) {
+      const result = await retry.call('start_session', args);
+      assert.equal(result.status, 'refused');
+      assert.match(result.reason, /unreadable/);
+    }
   }
+  assert.equal(await store.releasedSession(child), id);
+  assert.equal(await store.releasedSession(callerOf(stranger)), null);
+  const unknown = 'launch-0000000000000000';
+  assert.equal(await store.releasedLaunch(unknown, owner), false);
+  assert.match((await retry.call('start_session', continuing(unknown))).reason, /started no launch/);
+  assert.match((await retry.call('start_session', continuing(id))).reason, /released/);
+  await writeFile(join(released, `${id}.json`), JSON.stringify({ parties }));
+  assert.match((await retry.call('start_session', continuing(id))).reason, /unreadable/);
   assert.equal(runs(world), 1);
   assert.deepEqual(await world.records(), []);
   await writeFile(file, content);
+  await writeFile(join(released, `${id}.json`), content);
 
   const other = world.connect(stranger, { answer: () => YES });
   for (const args of [again, continuing(id)]) {
@@ -77,6 +94,43 @@ test('a forgotten launch keeps its request identity only for its parties', { ski
   const own = await other.call('start_session', request);
   assert.equal(own.status, 'unconfirmed');
   assert.notEqual(own.launch_id, id);
+});
+
+test('an eight-day sweep preserves both parties through successive clears after forgetting', { skip }, async t => {
+  const world = await createWorld(t);
+  const starter = world.addSession();
+  const parent = world.connect(starter, { waitMs: 20_000, answer: () => YES });
+  const { session, answer } = await world.startAndAccept(parent, newRequest({
+    workspace: { type: 'directory' }, agent: { mode: 'auto', complexity: 'high' },
+  }));
+  assert.equal(answer.status, 'started');
+  const store = createStore({ root: world.stateRoot, env: world.env });
+  await store.init();
+  await store.forget(await store.read(answer.launch_id));
+  const clear = async (previous, number) => {
+    const next = world.become(previous, `${String(number).repeat(8)}-1111-4111-8111-111111111111`, { isCleared: true });
+    const old = new Date(Date.now() - 8 * DAY_MS);
+    await utimes(join(world.stateRoot, 'moves', `${next.conversation}.json`), old, old);
+    return next;
+  };
+  const current = await clear(await clear(starter, 2), 3);
+  const child = await clear(session, 4);
+  const unrelated = await clear(world.addSession({ conversation: '55555555-1111-4111-8111-111111111111' }), 6);
+  // a broken unrelated key must not block a sweep or the caller's own lookups.
+  await writeFile(join(world.stateRoot, 'released', `${digest('unrelated')}.json`), '{');
+  await createMessages({ store }).sweep();
+  assert.ok(!(await readdir(join(world.stateRoot, 'moves'))).includes(`${unrelated.conversation}.json`));
+  const previous = await predecessors(world.stateRoot, child.conversation);
+  assert.deepEqual(previous, [session.conversation]);
+  assert.equal(await store.releasedSession({ host: child.host, conversations: [child.conversation, ...previous] }), answer.launch_id);
+  const retry = world.connect(current);
+  for (const args of [request, again, continuing(answer.launch_id)]) {
+    const result = await retry.call('start_session', args);
+    assert.equal(result.status, 'refused');
+    assert.ok(result.reason.includes(answer.launch_id));
+  }
+  assert.equal(runs(world), 1);
+  assert.deepEqual(await world.records(), []);
 });
 
 test('a closing or acted release guards assignment and stops a launch retry', { skip }, async t => {

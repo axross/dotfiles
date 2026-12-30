@@ -68,11 +68,13 @@ async function allMoves(root) {
   return moves;
 }
 
-// removes the moves past `ageMs` that lead nowhere: only one that starts at a conversation in `named`, or at one
-// that followed such a conversation, can change who a caller or a recipient is taken to be.
-export async function pruneMoves(root, named, ageMs) {
+// a /clear can still lead back to a released request, whose parties survive only as digests.
+export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
   const moves = await allMoves(root);
   const needed = new Set(named);
+  for (const { from } of moves) {
+    if (!needed.has(from) && await hasReleasedMove(from)) needed.add(from);
+  }
   for (let size = 0; size !== needed.size;) {
     size = needed.size;
     for (const { from, to } of moves) if (needed.has(from)) needed.add(to);

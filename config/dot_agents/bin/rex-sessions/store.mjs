@@ -14,6 +14,8 @@ const LOCK_RETRY_MS = 25;
 const RENAME_ATTEMPTS = 20;
 
 export const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const partyDigest = ({ host, conversation }) => digest(host, conversation);
+const isDigest = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 export const newLaunchId = () => `launch-${randomBytes(8).toString('hex')}`;
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -216,24 +218,35 @@ export function createStore({ root, platform = process.platform, env = process.e
     return record;
   });
 
-  const partyDigest = ({ host, conversation }) => digest(host, conversation);
   const keyDigest = (party, key) => digest(party.host, party.conversation, key);
+  const releasedPath = name => join(released, `${name}.json`);
+  const moveMarker = party => releasedPath(`move-${partyDigest(party)}`);
 
   // removes a launch of which nothing is left, and keeps what a repeated request key is told by.
   async function forget(record) {
-    await atomicWrite(join(released, `${keyDigest(record.parent, record.request_key)}.json`), {
+    const entry = {
       launch_id: record.launch_id, parties: [record.parent, record.child].filter(Boolean).map(partyDigest),
-    });
+    };
+    // finish all lookups before removing the original. a retry can repeat any interrupted write.
+    await atomicWrite(releasedPath(keyDigest(record.parent, record.request_key)), entry);
+    await atomicWrite(releasedPath(record.launch_id), entry);
+    if (record.child) await atomicWrite(releasedPath(`session-${entry.parties[1]}`), entry);
+    for (const party of [record.parent, record.child]) {
+      if (party?.host === 'claude') await atomicWrite(moveMarker(party), {});
+    }
     await withLock(`record:${record.launch_id}`, () => rm(recordPath(record.launch_id), { force: true }));
     await retire(`record:${record.launch_id}`, async () => {});
   }
 
-  function parseReleased(content) {
+  async function readReleased(name) {
+    const content = await readOptional(releasedPath(name));
+    if (content === null) return null;
     const unreadable = new Refusal('a released launch record is unreadable');
     let entry;
     try { entry = JSON.parse(content); }
     catch { throw unreadable; }
-    if (typeof entry?.launch_id !== 'string' || !LAUNCH_ID.test(entry.launch_id) || !Array.isArray(entry.parties)) {
+    if (typeof entry?.launch_id !== 'string' || !LAUNCH_ID.test(entry.launch_id) ||
+        !Array.isArray(entry.parties) || ![1, 2].includes(entry.parties.length) || !entry.parties.every(isDigest)) {
       throw unreadable;
     }
     return entry;
@@ -241,27 +254,38 @@ export function createStore({ root, platform = process.platform, env = process.e
 
   async function releasedKey({ host, conversations }, key) {
     for (const conversation of conversations) {
-      const content = await readOptional(join(released, `${keyDigest({ host, conversation }, key)}.json`));
-      if (content !== null) return parseReleased(content).launch_id;
+      const entry = await readReleased(keyDigest({ host, conversation }, key));
+      if (entry) return entry.launch_id;
     }
     return null;
   }
 
-  async function releasedEntry({ host, conversations }, matches) {
-    const own = conversations.map(conversation => partyDigest({ host, conversation }));
-    for (const name of await readdir(released)) {
-      if (!name.endsWith('.json')) continue;
-      const entry = parseReleased(await readFile(join(released, name), 'utf8'));
-      if (matches(entry, own)) return entry;
-    }
-    return null;
+  async function releasedLaunch(id, { host, conversations }) {
+    if (!LAUNCH_ID.test(id)) return false;
+    const entry = await readReleased(id);
+    return entry?.launch_id === id && conversations.some(conversation => entry.parties.includes(partyDigest({ host, conversation })));
   }
-
-  const releasedLaunch = async (id, caller) => Boolean(await releasedEntry(caller,
-    (entry, own) => entry.launch_id === id && entry.parties.some(party => own.includes(party))));
 
   // the parties of a released launch are the parent and then the session.
-  const releasedSession = async caller => (await releasedEntry(caller, (entry, own) => own.includes(entry.parties[1])))?.launch_id ?? null;
+  async function releasedSession({ host, conversations }) {
+    for (const conversation of conversations) {
+      const party = partyDigest({ host, conversation });
+      const entry = await readReleased(`session-${party}`);
+      if (entry?.parties[1] === party) return entry.launch_id;
+    }
+    return null;
+  }
 
-  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire, forget, releasedKey, releasedLaunch, releasedSession };
+  async function hasReleasedMove(conversation) {
+    try {
+      await lstat(moveMarker({ host: 'claude', conversation }));
+      return true;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    }
+  }
+
+  return { root, emptyHooks, init, read, write, scan, list, update, tryLock, isLocked, withLock, retire,
+    forget, releasedKey, releasedLaunch, releasedSession, hasReleasedMove };
 }
