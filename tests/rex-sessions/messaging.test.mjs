@@ -68,6 +68,21 @@ test('a message whose claimed notice was lost with its process is named in the l
   assert.equal((await resumed.call('read_message', read(line.unread_ids[0]))).text, EXACT);
 });
 
+test('a parent can find and read a note after its launch record becomes unreadable', { skip }, async t => {
+  const { world, parent, parentSession, child, launchId } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  await writeFile(join(world.stateRoot, 'records', `${launchId}.json`), '{ broken');
+
+  const listed = await parent.call('list_sessions', {});
+  assert.deepEqual(listed.children, []);
+  assert.deepEqual(listed.unread_ids_from_others, [sent.message_id]);
+  const received = await parent.call('read_message', read(listed.unread_ids_from_others[0]));
+  assert.equal(received.text, EXACT);
+  assert.equal(received.launch_id, launchId);
+});
+
 test('the listing names the oldest unread messages and counts the rest', { skip }, async t => {
   const { world, parent, child, childSession, launchId } = await family(t);
   world.takeNotices(childSession.conversation);
