@@ -330,6 +330,58 @@ Do the following:
 The limit of 15 minutes for [one use](#one-use) applies to Maestro too, and counts
 from your `open`. If minutes passed before the block, lower its 14 by as many.
 
+## Assess Android Maestro without a device
+
+**Do not run Maestro on Android, even for a trial.** Use only local files to
+assess a proposed setup. Do not run the tools, query daemon status, contact a
+device or service, or acquire a lease.
+
+Reject the proposal at the first unsafe or unresolved path below. Stop and
+report the stage, the code path and what conflicts or is missing. Keep tokens,
+identifiers, logs, screenshots and app data out of every report.
+
+1. Match the app's Maestro launcher to its exact version. Check the local
+   source or installed code against the version records for Maestro, its
+   dependencies, Simlock and agent-device. Reject missing or conflicting
+   versions or code you cannot trace.
+2. Trace each connection attempt in order, from discovery through selection,
+   driver operations and cleanup. Follow the settings and defaults each caller
+   actually uses, including on errors, retries and empty discovery. Every
+   Android Debug Bridge (ADB) connection must use Simlock's dedicated server
+   and target only the emulator leased by the active session. Reject another
+   server or device, a direct device port probe or fallback to another target.
+   If discovery uses a different port despite a dedicated server setting,
+   report discovery as the first conflict. A later serial match cannot undo
+   earlier contact.
+3. Trace how the proposed check would prove that this session still holds the
+   same lease for that emulator without acquiring another device. A serial or
+   even a single entry in the shared list cannot prove ownership. Reject any
+   path that allows access on an unknown, ambiguous, expired or replaced lease.
+
+### Evidence for a future trial
+
+Check the proposal against these requirements on paper. Reject any missing
+or conflicting evidence as above. A separately authorized trial would need
+to show all of the following.
+
+- A record of every ADB connection attempt from discovery through cleanup
+  shows the dedicated server and only the active session's leased emulator.
+  Contact with another device during discovery fails the check even if cleanup
+  succeeds.
+- A check that cannot acquire a device confirms the session's current lease
+  before access. Renewal completes before idle expiry throughout the run.
+- The deadline starts at successful `open`. Work stops early enough to reserve
+  time for cleanup and confirmed return within 15 minutes of that `open`.
+- On success, failure, interruption, timeout and lease loss, all workers and
+  waits stop and are reaped. After lease loss, no further device access is
+  allowed, even for cleanup. Confirm return of the original lease or report
+  cleanup as unresolved.
+
+If every check holds, send only a sanitized summary of the versions, paths
+and proposed evidence for separate review. No assessment result permits a
+trial or Android use. A trial needs a permitted procedure and explicit device
+authorization.
+
 ## Simlock commands
 
 Run only these:
