@@ -381,8 +381,9 @@ machine at a time, under the machine's Codex case:
    files and lockfile without the skills. When it prints `skills match` alone,
    apply as the Codex case says. When it adds `lockfile bytes differ`, apply the
    other files as the case says, then run step 5 of the switch and only then the
-   verification. After successful application and verification in either match
-   case, continue with step 6's loading and retirement instructions below.
+   verification. For the coordination adoption on `axmb`, after successful
+   application and verification in either match case, continue with step 6's
+   loading and retirement instructions below.
 3. Otherwise, run step 2 of the switch, which installs the missing and changed
    skills and checks them.
 4. Apply the other files as the machine's Codex case says, naming every listed
