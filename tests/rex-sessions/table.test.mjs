@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
-import { observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
+import { closePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { KEEP, REMOVE_ALL, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
-import { choose, logged, skip } from './fixtures/harness.mjs';
+import { choose, createWorld, logged, skip } from './fixtures/harness.mjs';
 import { paneFixture, pullFixture } from './fixtures/release.mjs';
 
 const merged = { state: 'merged' };
@@ -79,6 +81,7 @@ test('a moved pane still shows its conversation until the same Codex process ope
     pane.title.title = `work | ${parentSession.conversation}`;
   });
   assert.equal((await observe()).state, 'foreign');
+  assert.equal(await closePane(context, record, moved), false);
   assert.equal(logged('block', 'close')(world), false);
 });
 
@@ -168,4 +171,20 @@ test('a pull with no head owner leaves the branch state unknown', { skip }, asyn
   const result = await readPull(repository, branch, tools);
   assert.equal(result.lookup, 'unknown');
   assert.equal(result.pull, null);
+});
+
+test('discarding the texts of one launch leaves the other launch readable', { skip }, async t => {
+  const world = await createWorld(t);
+  const store = createStore({ root: world.stateRoot, env: world.env });
+  await store.init();
+  const messages = createMessages({ store });
+  const first = { version: 1, message_id: newMessageId(), launch_id: 'launch-0000000000000001',
+    from: world.addSession(), to: world.addSession(), text: 'first', created_at: Date.now() };
+  const second = { ...first, message_id: newMessageId(), launch_id: 'launch-0000000000000002', text: 'second' };
+  await messages.write(first);
+  await messages.write(second);
+  await messages.removeLaunch(first.launch_id);
+  await messages.removeLaunch(first.launch_id);
+  assert.equal(await messages.read(first.message_id), null);
+  assert.equal((await messages.read(second.message_id)).text, 'second');
 });

@@ -118,5 +118,14 @@ export function createMessages({ store }) {
     await pruneMoves(store.root, parties.filter(Boolean).map(party => party.conversation), store.hasReleasedMove, TEXT_TTL_MS);
   }
 
-  return { read, write, list, locked, withdraw, recentSends, sweep };
+  // unlike the periodic sweep, release must wait for readers before discarding a launch's texts.
+  async function removeLaunch(launchId) {
+    for (const { message_id: id, launch_id: owner } of await list()) {
+      if (owner !== launchId) continue;
+      await store.withLock(`message:${id}`, () => rm(fileOf(id), { force: true }));
+      await store.retire(`message:${id}`, async () => {});
+    }
+  }
+
+  return { read, write, list, locked, withdraw, recentSends, removeLaunch, sweep };
 }
