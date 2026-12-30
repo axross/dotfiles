@@ -171,9 +171,9 @@ authorized work. Other human waits are:
 - the decision that releases a blocked review gate, which the paragraph below
   sets out.
 
-A silent, failed or unavailable review route, including one that an instruction
-only puts out of this run's scope, and the post-push round cap reached without
-convergence, are blockers. The run MUST record each in run state, report it and
+A silent, failed or unavailable post-push review route, including one that an
+instruction only puts out of this run's scope, and the post-push round cap
+reached without convergence, are blockers. The run MUST record each in run state, report it and
 keep the pull request draft. Unless the maintainer has stopped the run or
 declined that gate, route, delegation or pull request, or an instruction says to
 skip or leave that gate or pull request, it MUST also ask for the decision that
