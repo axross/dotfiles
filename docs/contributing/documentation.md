@@ -194,7 +194,9 @@ subagent; run this page's block and remove by its printed path instead.
 Reassess this note when the skill is refreshed.
 
 Checkout-only documentation edits skip agreement, mobile-device and deployed-guide
-checks unless those surfaces also change.
+checks unless those surfaces also change. An edit to the review-blocker
+rules in [change delivery](./change-delivery.md#after-approval-delivery-without-another-prompt)
+also runs [Check blocked-step questions](./testing/agreement-checks.md#check-blocked-step-questions).
 
 The scratch directory's parent is resolved with `pwd -P` before `mktemp`
 creates the directory, so the printed path is the resolved one that `npm ci`
