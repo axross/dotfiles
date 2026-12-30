@@ -16,7 +16,7 @@ const SLUG_CHARACTERS = 30;
 
 const briefOf = folder => `${folder}.brief.md`;
 const keptAt = (place, reason) => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
-const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
+export const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
 
 export async function exists(file) {
   try { await stat(file); return true; }
@@ -248,13 +248,18 @@ async function checkFilters(repository, commit) {
   }
 }
 
-async function registration(repository, place, platform) {
+// how git has the worktree at `place` registered, or null when it does not.
+export async function registration(repository, place, platform) {
   const real = await realPath(place.path, platform);
   for (const tree of await worktrees(repository)) {
     if (isSamePath(await realPath(tree.path, platform), real, platform)) return tree;
   }
   return null;
 }
+
+// the file in the git folder of a launch's worktree that names the launch. git keeps that folder through a move,
+// and gives its name to a later worktree once it is removed, which then has no such file.
+export const LAUNCH_MARK = 'rex-sessions-launch';
 
 // false when something is at the path already: only what this call made is the launch's.
 const makeFolder = async (folder, options) => {
@@ -268,7 +273,7 @@ const makeFolder = async (folder, options) => {
 
 // whether a worktree's checkout never ran: its folder holds nothing but the file that marks it, and it has no
 // index yet. a folder whose files were all deleted has one, and what is staged there is kept.
-async function isUnpopulated(git, folder, platform) {
+export async function isUnpopulated(git, folder, platform) {
   if (!(await readdir(folder)).every(name => name === '.git')) return false;
   return !await exists(pathFor(platform).join(await gitDirectoryOf(await git.open(folder)), 'index'));
 }
@@ -293,7 +298,7 @@ async function isChanged(checkout, folder, untracked, platform) {
   return false;
 }
 
-const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
+export const tipOf = async (repository, branch) => (await repository.attempt(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).stdout.trim();
 
 // checks the files out into an index of this launch's own, and renames it into place last. a worktree
 // therefore has an index only once its checkout is complete, and this never creates its index.lock.
@@ -316,8 +321,8 @@ async function checkOut(checkout, place, launchId, platform) {
 }
 
 // creates the worktree, or finishes one that a stopped server left half made. `keep` writes into the record what
-// the launch has just made: only what is written there is used again or removed. a server that stopped between
-// the two leaves something that no record claims, which is then kept.
+// the launch has just made, with what is now known of its place: only what is written there is used again or
+// removed. a server that stopped between the two leaves something that no record claims, which is then kept.
 export async function ensureWorktree(git, place, launchId, keep, platform = process.platform) {
   const path = pathFor(platform);
   const repository = await reopenRepository(git, place.main, platform);
@@ -362,7 +367,11 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
   }
   if (tree?.branch !== `refs/heads/${place.branch}`) throw leftover('the worktree is not on the launch\'s branch');
   if (place.new_branch && tree.HEAD !== place.base_commit) throw leftover(`the branch ${place.branch} is not where this launch created it`);
-  await checkOut(await git.open(place.path), place, launchId, platform);
+  const checkout = await git.open(place.path);
+  const directory = await gitDirectoryOf(checkout);
+  await writeFile(path.join(directory, LAUNCH_MARK), `${launchId}\n`);
+  if (directory !== place.git_directory) await keep('folder', { git_directory: directory });
+  await checkOut(checkout, place, launchId, platform);
 }
 
 // `git worktree remove` runs `status` inside the worktree, which also reads what only that worktree configures, so
@@ -409,7 +418,7 @@ export async function removePlace(git, place, launchId, platform = process.platf
   if (made.root) await rmdir(place.root).catch(() => {});
 }
 
-const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
+export const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.
 export async function writeBrief(place, launchId, keep) {

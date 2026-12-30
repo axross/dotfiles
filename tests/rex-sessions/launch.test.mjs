@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
+import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
@@ -65,6 +68,132 @@ test('a High start runs Claude Code in the repository\'s worktree folder, and a 
   const brief = await readFile(`${answer.worktree}.brief.md`, 'utf8');
   assert.ok(brief.includes(`\nWorktree: ${answer.worktree}\n`));
   assert.ok(!brief.includes('retry storm'));
+  // what a release follows when the worktree is moved.
+  const [record] = await world.records();
+  assert.equal(record.place.git_directory, world.git(answer.worktree, 'rev-parse', '--absolute-git-dir'));
+  assert.equal(await readFile(join(record.place.git_directory, LAUNCH_MARK), 'utf8'), `${answer.launch_id}\n`);
+});
+
+const gitFor = world => createGit({
+  executable: world.realGit, env: world.env, emptyHooks: join(world.stateRoot, 'empty-hooks'),
+});
+
+test('a replacement at the same path and branch cannot inherit ownership from a reused git directory', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  const git = gitFor(world);
+  const inspect = isKept => worktreeState(git, place, answer.launch_id, process.platform, { isKept });
+  for (const isKept of [false, true]) {
+    const original = await inspect(isKept);
+    assert.equal(original.unreadableReason, null);
+    assert.equal(original.isClean, true);
+    assert.equal(original.movedTo, null);
+  }
+
+  world.git(world.repo, 'worktree', 'remove', '--', place.path);
+  const missing = await inspect(false);
+  assert.equal(missing.hasFolder, false);
+  assert.equal(missing.tree, null);
+  assert.equal(missing.unreadableReason, null);
+
+  world.git(world.repo, 'worktree', 'add', '--quiet', '--', place.path, place.branch);
+  assert.equal(world.git(place.path, 'rev-parse', '--absolute-git-dir'), place.git_directory);
+  assert.equal(world.git(place.path, 'symbolic-ref', '--short', 'HEAD'), place.branch);
+  assert.equal(world.git(place.path, 'rev-parse', 'HEAD'), place.base_commit);
+  const mark = join(place.git_directory, LAUNCH_MARK);
+  for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
+  writeFileSync(mark, 'another launch\n');
+  for (const isKept of [false, true]) assert.match((await inspect(isKept)).unreadableReason, /launch mark/);
+  assert.equal(readFileSync(mark, 'utf8'), 'another launch\n');
+});
+
+test('ownership needs the recorded git directory and a readable launch mark', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  const git = gitFor(world);
+  for (const git_directory of [undefined, join(world.root, 'other')]) {
+    const state = await worktreeState(git, { ...place, git_directory }, answer.launch_id);
+    assert.match(state.unreadableReason, /git directory/);
+  }
+  const mark = join(place.git_directory, LAUNCH_MARK);
+  world.git(world.repo, 'worktree', 'remove', '--', place.path);
+  world.git(world.repo, 'worktree', 'add', '--quiet', '--', place.path, place.branch);
+  mkdirSync(mark);
+  assert.match((await worktreeState(git, place, answer.launch_id)).unreadableReason, /launch mark/);
+});
+
+test('a moved worktree keeps its launch mark when another launch takes its old path', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer: original } = await world.startAndAccept(parent, newRequest());
+  const { answer: replacement } = await world.startAndAccept(parent, newRequest({
+    request_key: 'key-2', workspace: { type: 'new_branch', branch: 'other' },
+  }));
+  const records = await world.records();
+  const place = records.find(record => record.launch_id === original.launch_id).place;
+  const other = records.find(record => record.launch_id === replacement.launch_id).place;
+  const git = gitFor(world);
+  const moved = join(world.root, 'moved');
+  world.git(world.repo, 'worktree', 'move', place.path, moved);
+  const movedState = await worktreeState(git, place, original.launch_id);
+  assert.equal(movedState.movedTo, moved);
+  assert.equal(movedState.unreadableReason, null);
+  assert.equal((await worktreeState(git, place, replacement.launch_id)).movedTo, null);
+
+  world.git(world.repo, 'worktree', 'move', other.path, place.path);
+  writeFileSync(join(place.path, 'other.txt'), 'another launch\n');
+  const state = await worktreeState(git, place, original.launch_id);
+  assert.equal(state.tree.branch, 'refs/heads/other');
+  assert.match(state.unreadableReason, /git directory/);
+  assert.deepEqual(state.things.map(entry => entry.name), ['other.txt']);
+  assert.notEqual(place.git_directory, other.git_directory);
+  for (const [path, directory, id] of [
+    [moved, place.git_directory, original.launch_id],
+    [place.path, other.git_directory, replacement.launch_id],
+  ]) {
+    assert.equal(world.git(path, 'rev-parse', '--absolute-git-dir'), directory);
+    assert.equal(readFileSync(join(directory, LAUNCH_MARK), 'utf8'), `${id}\n`);
+  }
+  assert.equal(readFileSync(join(place.path, 'other.txt'), 'utf8'), 'another launch\n');
+});
+
+test('inspection reports staged, unstaged, untracked and unmerged work and leaves it in place', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  const path = answer.worktree;
+  const git = (...args) => world.git(path, ...args);
+  writeFileSync(join(path, 'tracked.txt'), 'committed\n');
+  git('add', 'tracked.txt');
+  git('commit', '--quiet', '-m', 'local work');
+  const tip = git('rev-parse', 'HEAD');
+  const head = git('rev-parse', 'origin/main');
+  writeFileSync(join(path, 'tracked.txt'), 'staged\n');
+  git('add', 'tracked.txt');
+  writeFileSync(join(path, 'README.md'), 'unstaged\n');
+  writeFileSync(join(path, 'new.txt'), 'untracked\n');
+  const status = git('status', '--porcelain=v1', '-z');
+
+  const state = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.equal(state.isClean, false);
+  assert.equal(state.tip, tip);
+  assert.deepEqual(state.things.map(({ kind, name, key }) => [kind, name, key.slice(5, 7)]), [
+    ['file', 'README.md', ' M'], ['file', 'tracked.txt', 'M '], ['file', 'new.txt', '??'],
+  ]);
+  assert.deepEqual(await unmergedCommits(state.repository, state.tip, head), [
+    { kind: 'commit', key: `commit:${tip}`, name: git('log', '-1', '--format=%h %s') },
+  ]);
+  assert.deepEqual(await unmergedCommits(state.repository, state.tip, tip), []);
+  assert.equal(git('status', '--porcelain=v1', '-z'), status);
+  assert.equal(git('rev-parse', `refs/heads/${place.branch}`), tip);
+  assert.equal(git('show', ':tracked.txt'), 'staged');
+  assert.equal(readFileSync(join(path, 'README.md'), 'utf8'), 'unstaged\n');
+  assert.equal(readFileSync(join(path, 'new.txt'), 'utf8'), 'untracked\n');
 });
 
 test('a Low start uses the Low row', { skip }, async t => {

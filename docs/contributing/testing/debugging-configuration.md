@@ -174,7 +174,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 155 axmb, 135 pbmb, 143 axpc
+chezmoi "${check_args[@]}" managed --include files                           # 156 axmb, 136 pbmb, 144 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -483,7 +483,7 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints 143 entries, which include both PowerShell profiles and all three mods, and `ignored` prints the seven macOS-only targets, the seven macOS telemetry files, the two skill directories, `.agents/docs/mobile-devices.md` and Simlock's `.config/simlock` and `.simlock`. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints 144 entries, which include both PowerShell profiles and all three mods, and `ignored` prints the seven macOS-only targets, the seven macOS telemetry files, the two skill directories, `.agents/docs/mobile-devices.md` and Simlock's `.config/simlock` and `.simlock`. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |

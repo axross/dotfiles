@@ -4,7 +4,7 @@ const OUTPUT_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MS = 30_000;
 
 // runs one program with an argument array. a failed start and a timeout are results, not exceptions.
-export function run(executable, args, { cwd, env, input, timeout = DEFAULT_MS } = {}) {
+export function run(executable, args, { cwd, env, input, timeout = DEFAULT_MS, maxBytes = OUTPUT_BYTES } = {}) {
   return new Promise(resolve => {
     const chunks = { stdout: [], stderr: [] };
     let size = 0;
@@ -22,7 +22,7 @@ export function run(executable, args, { cwd, env, input, timeout = DEFAULT_MS } 
     catch { return finish(null); }
     for (const name of ['stdout', 'stderr']) child[name].on('data', chunk => {
       size += chunk.length;
-      if (size > OUTPUT_BYTES) return finish(null, true);
+      if (size > maxBytes) return finish(null, true);
       chunks[name].push(chunk);
     });
     child.on('error', () => finish(null));
