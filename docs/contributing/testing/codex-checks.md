@@ -31,7 +31,7 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has 155 files on `axmb`, 143
+   - The managed list has 156 files on `axmb`, 143
      on `axpc` and 135 on `pbmb`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
