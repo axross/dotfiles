@@ -131,8 +131,6 @@ For the remaining machines, ask the maintainer one question for the merge. It na
   each step of [the switch](../installation/simlock.md#switch-a-mac) that is left
   for that Mac, before and after the apply. The apply there waits while one is
   declined, or one that comes before it is not done;
-- when the apply first places the `pm` command on `axmb`, that it installs `pm`
-  there;
 - as separate requests, which of installing Simlock's tool, starting or restarting
   Simlock and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
@@ -168,6 +166,16 @@ delivery answer are not this confirmation.
 The confirmation holds for that commit on those machines until each is applied,
 also in a resumed session when run state records its evidence. A later commit
 needs a new one. Record the commit, the machines and the evidence in run state.
+
+For the coordination adoption on `axmb`, use the skill-switch confirmation
+above to name installation of both recorded skills and the fresh-session
+loading checks in both clients. Applying configuration leaves any existing
+`pm` files and link alone. Follow
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb)
+only after the skill is installed, those loading checks pass and every old
+conversation is moved or closed as that procedure requires. Removal needs a
+separate confirmation naming its files. Plan approval, merge and confirmation
+to apply do not authorize it.
 
 Decide each machine's Codex case from the commits it would receive, in the
 run's checkout. The case controls drift and preview checks, with no shutdown
@@ -438,11 +446,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac and, on `axmb`, before the apply that first places the
-   `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. On a Mac, also do the check in
+   applies, and do Simlock's checks that step 4 names before the apply that first
+   places its files on a Mac. On a Mac, also do the check in
    [A Mac with Simlock's old login service](#a-mac-with-simlocks-old-login-service).
    Then continue at step 5, where every difference has to be explained by the
    confirmed commits.
@@ -514,10 +519,7 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. On `axmb`, before the apply that
-   first places the `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. Before the apply that first places
+   it until its owner reconciles the conflict. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -1079,9 +1081,7 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-too. A Mac with either file of [Simlock's old login
+there says. A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply after
 the pull below, applies only when both files are gone, and does the remaining
@@ -1163,9 +1163,6 @@ maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
-On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-now too.
 A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply now,

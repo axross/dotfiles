@@ -67,15 +67,15 @@
       "updatedAt": "2026-12-24T07:22:04.196Z"
     },
     "multiagent-orchestration": {
-      "commit": "1d021a20a58eed1762129cac9a7909d430c1d83b",
+      "commit": "45778ead3adfb1226de37f215f2f6b9846d0c22f",
       "installedAt": "2026-12-15T20:52:55.689Z",
-      "ref": "1d021a20a58eed1762129cac9a7909d430c1d83b",
-      "skillFolderHash": "ad66f310335c4869cc9e858c5b6b0cd1f968ca4b",
+      "ref": "45778ead3adfb1226de37f215f2f6b9846d0c22f",
+      "skillFolderHash": "c99aeb5a8f1fdf9226a36049ff3176f002abb4d5",
       "skillPath": "skills/multiagent-orchestration/SKILL.md",
       "source": "axross/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
-      "updatedAt": "2026-12-24T07:22:04.196Z"
+      "updatedAt": "2026-12-29T22:45:20.413Z"
     },
     "software-development": {
       "commit": "1d021a20a58eed1762129cac9a7909d430c1d83b",
@@ -109,6 +109,17 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/axross/skills.git",
       "updatedAt": "2026-12-24T07:22:04.196Z"
+    },
+    "work-coordination": {
+      "commit": "45778ead3adfb1226de37f215f2f6b9846d0c22f",
+      "installedAt": "2026-12-29T22:45:20.413Z",
+      "ref": "45778ead3adfb1226de37f215f2f6b9846d0c22f",
+      "skillFolderHash": "555eb609e56880bd6d489e2f45cbaecfad511f9c",
+      "skillPath": "skills/work-coordination/SKILL.md",
+      "source": "axross/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/axross/skills.git",
+      "updatedAt": "2026-12-29T22:45:20.413Z"
     }
   },
   "version": 3

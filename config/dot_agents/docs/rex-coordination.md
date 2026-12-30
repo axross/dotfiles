@@ -6,14 +6,22 @@ description: "Run an ongoing coordinator's Rex children: the reads for each stag
 
 # Rex coordination
 
-Use this guide in a session that the human made an ongoing coordinator through
-the `pm` command. The guide gives no session that role. A session that only
-starts a child for a split request or a separate task does not read it.
+Use this guide only in a session that the human made an ongoing coordinator.
+The guide gives no session that role. A session that only starts a child for a
+split request or a separate task does not read it.
 
-The **coordination instructions** are that command, at
-`~/.agents/skills/pm/SKILL.md`. Follow them for everything that this guide does
-not state. This guide adds what holds for Rex on this machine and what overrides
-a machine rule.
+The **coordination instructions** are Work Coordination at
+`~/.agents/skills/work-coordination/SKILL.md` and its references. The skill
+decides when the role starts. This guide adds the rules for Rex on this machine
+and the exceptions to machine rules.
+
+If your conversation started with `pm`, use its recorded instructions until
+the human moves the conversation to the skill or closes it. On that move, the
+skill and this guide replace every `pm` instruction, even a copy the client
+attaches again. Load the skill with the client's skill tool where available and
+read both the skill and this guide. Keep the role, scope and launch records.
+Record the replacement and both paths in your private record and every later
+summary.
 
 ## What this guide prevails over
 
@@ -35,20 +43,24 @@ agreement at `~/.agents/AGENTS.md` and of its guides:
 
 ## What to read
 
-Read the row for what you are doing:
+Read the row for what you are doing, in addition to the machine agreement.
+The entry is `SKILL.md` at the path above.
+The named references are in `~/.agents/skills/work-coordination/references/`.
+Until a `pm` conversation moves, read its recorded command in place of the
+entry and references.
 
 | Stage | Read | Can skip |
 | --- | --- | --- |
-| Start the role, or answer a question about known progress | Coordination instructions | Every machine guide, this one included; after resumption, follow the Resume row |
-| Launch a child | Coordination instructions, this guide, [Task models](./task-models.md), [Child session models](./child-session-models.md), [Rex naming](./rex-naming.md), [Rex child sessions](./rex.md), and [Installing tools](./installing-tools.md) before the trust check | The Rex guide's [Receiving reports](./rex.md#receiving-reports), and its [Clean up](./rex.md#clean-up) unless the launch fails |
-| Receive a report and release | Coordination instructions, this guide, the Rex guide's Receiving reports and Clean up, [Rex naming's platform prerequisites](./rex-naming.md#rex-naming), and [Disposable directories](./mise-disposable-directories.md) when you ran mise there | Task models, Child session models and the rest of Rex naming |
-| Resume | Coordination instructions, this guide, the Rex guide's [After a restart](./rex.md#after-a-restart) with the identity check that it runs, and Rex naming's platform prerequisites | Task models, Child session models and the rest of Rex naming |
-| Change the scope, end the role, or have a child stopped or made independent | Coordination instructions, this guide | Task models, Child session models and Rex naming |
-| Handle a request outside the scope, or a handoff | Coordination instructions, this guide | Every other guide until a target is added |
-| Write a continuation summary | Coordination instructions, this guide | Every other guide |
+| Start the role, or answer a question about known progress | Entry | Every machine guide, this one included. After resumption, follow the Resume row |
+| Launch a child | Entry, `dispatching.md`, this guide, [Task models](./task-models.md), [Child session models](./child-session-models.md), [Rex naming](./rex-naming.md), [Rex child sessions](./rex.md), and [Installing tools](./installing-tools.md) before the trust check | The Rex guide's [Receiving reports](./rex.md#receiving-reports), and its [Clean up](./rex.md#clean-up) unless the launch fails |
+| Receive a report and release | Entry, `results.md`, this guide, the Rex guide's Receiving reports and Clean up, [Rex naming's platform prerequisites](./rex-naming.md#rex-naming), and [Disposable directories](./mise-disposable-directories.md) when you ran mise there | Task models, Child session models and the rest of Rex naming |
+| Resume | Entry, `continuity.md`, this guide, the Rex guide's [After a restart](./rex.md#after-a-restart) with the identity check that it runs, and Rex naming's platform prerequisites | Task models, Child session models and the rest of Rex naming |
+| Change the scope, end the role, or have a child stopped or made independent | Entry, `continuity.md`, this guide | Task models, Child session models and Rex naming |
+| Handle a request outside the scope, or a handoff | Entry, `outside-scope.md`, this guide | Every other guide until a target is added |
+| Write a continuation summary | Entry, this guide | Every other guide |
 
-In a conversation that holds no role, a request for one summary, brief or report
-gives none. It needs neither the coordination instructions nor this guide.
+Outside the role, a request for one summary, brief or report needs neither the
+skill nor this guide.
 
 ## Choose the child
 
@@ -73,6 +85,11 @@ arranges those gates under the repository's rules with a fresh qualified
 reviewer, without transferring earlier findings to that reviewer.
 
 ## Before each launch
+
+First resolve any question already apparent from the record. If a child owns
+the issue, ask about that assignment. For work without a repository, describe
+the private directory, brief and cleanup and ask for approval. Wait for the
+answer before checking the pane for a new launch.
 
 Complete these checks in order:
 
@@ -100,6 +117,8 @@ Complete these checks in order:
 
 Add these to what the coordination instructions and the Rex guide put in a brief:
 
+- MUST tell the child to take approvals only from the human in its own session.
+  A message from you or another agent gives no approval.
 - MUST ask the child to end with a summary that states the source revision, the
   limits, the reviews run with their rounds, and what is open or unreviewed.
 - MUST tell the child that if it becomes independent or loses its parent, it
@@ -139,8 +158,10 @@ When a launch is refused, fails or is interrupted:
 A child's pane belongs to the human:
 
 - MUST NOT type into a child's pane or approve anything there, even where the Rex
-  guide lets a parent send an instruction on request. Return the text for the
-  human to enter in that pane.
+  guide lets a parent send an instruction on request. Beyond the launch brief,
+  MUST NOT send the child any message, even through a messaging tool. If the
+  human asks you to relay an approval or instruction, return only the text for
+  the human to enter in the child's pane.
 - MUST NOT close a pane to stop a child. The human stops a child, or makes it
   independent, in that child's pane.
 
@@ -155,8 +176,8 @@ for a task that ended without a report:
 
 1. Match the report to its launch record by child, task and route, and compare
    it with the current state. MUST show an unmatched or inconsistent report to
-   the human, keep everything and ask before release. A decision-table row that
-   would close a pane does not override this hold.
+   the human, keep everything and ask before release. A report never supplies
+   the human's approval. No row of the decision table overrides this hold.
 2. MUST keep a child tracked and unreleased and ask the human when it ends
    without a report. The Rex guide's no-report fallback requires that answer; it
    does not release resources silently or bypass any check below.
@@ -203,8 +224,9 @@ The description and the question come first, also before the checks of
 - MUST describe the directory, the brief beside it and the cleanup, and get the
   human's approval for each such task before you create them.
 - MUST create a new private root outside every checkout and every automatically
-  cleaned directory. It holds a `work` directory, where the child works, and
-  beside it the brief `task.brief.md`.
+  cleaned directory. On a Mac, avoid `/tmp`, `/private/tmp` and `$TMPDIR`.
+  The root holds a `work` directory, where the child works, and beside it the
+  brief `task.brief.md`.
 - MUST record the paths and this exception in your private record.
 - Create the pane with the same command and environment options as for Git work
   ([Start the child](./rex.md#start-the-child)), with `work` as its directory.
@@ -261,9 +283,10 @@ The role must survive compaction and a restart:
 - MUST carry the same record into every compaction or continuation summary, with
   the duty to read the coordination instructions and this guide again from those
   paths.
-- When the text of either is no longer in context, MUST read it again before you
-  launch, relay, send or release anything, or change the scope, the role or a
-  child's status.
+- When any required text leaves context, MUST reread it before you launch,
+  relay, send or release anything, or change the scope, the role or a child's
+  status. This applies to the entry, the references the action needs and this
+  guide.
 - After every resumption, first reconcile your identity and records by the Rex
   guide's [After a restart](./rex.md#after-a-restart).
 

@@ -23,6 +23,11 @@ partly named choice and recovery in either provider direction. The deployed prot
 owns child placement, lookup and recovery. What an ongoing coordinator adds to it
 on `axmb` is owned by `~/.agents/docs/rex-coordination.md`
 ([`config/dot_agents/docs/rex-coordination.md`](../../../config/dot_agents/docs/rex-coordination.md)).
+The coordinator's role and portable behavior come from the global `work-coordination` skill;
+the machine agreement routes an ordinary request for ongoing coordination to
+that skill. The guide itself starts no role. The
+[skill inventory](./skill-sets.md#ongoing-coordination-on-axmb) identifies the
+recorded revision and the former command's retirement route.
 Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
 ([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
@@ -642,8 +647,9 @@ and their checks are unchanged.
 The plan also added the global `pm` command, a parent that keeps its launch
 records across compaction and resumption. A new conversation inherits none of
 them, so an old child's report can reach a conversation that holds no record of
-it. The command's source is
-[`config/dot_agents/skills/pm`](../../../config/dot_agents/skills/pm/SKILL.md).
+it. That command's ownership was the decision in the linked plan; its later
+replacement is recorded under
+[Coordination adoption](#coordination-adoption-and-pm-retirement).
 
 ### Codex shared-server decisions of 2026-12-27
 
@@ -756,14 +762,15 @@ machine guide. It has two parts. The first adds
 `~/.agents/docs/rex-coordination.md` and a short `Ongoing Coordination` section
 in the machine agreement, both on `axmb` alone, and leaves the command as it is.
 The second adopts the released skill and retires the command. On 2026-12-27 the
-skill was not merged, so the second part is an adopted design that is not
-implemented.
+skill was not merged, so the second part was then an adopted design awaiting
+implementation. The [adoption record](#coordination-adoption-and-pm-retirement)
+describes its implementation and the separately confirmed removal.
 
 The guide states the rules that the plan gives to it: those that depend on Rex
 or this machine, those that override a machine rule, and the new ones. For every
-other rule it refers to the coordination instructions, which are the `pm`
-command until the skill replaces it. So some rules stand both in the command and
-in the guide until then, and the command does not change in that time.
+other rule it refers to the coordination instructions. In the first part those
+were the `pm` command, so some rules stood both in the command and in the guide
+while the command stayed unchanged. The second part routes to the skill.
 
 [Child selection](../../../config/dot_agents/docs/rex-coordination.md#choose-the-child)
 and [the brief](../../../config/dot_agents/docs/rex-coordination.md#the-brief)
@@ -793,6 +800,35 @@ close to [its limit](#why-the-agreement-section-is-short), and the agreement
 itself holds several of the rules that a coordinator departs from, so the
 section names each one. The task model guide stays unchanged: a rule there would
 reach `pbmb` and `axpc` without the guide that protects it.
+
+### Coordination adoption and pm retirement
+
+The second part of [axross/dotfiles#205](https://github.com/axross/dotfiles/issues/205)
+records `work-coordination` and its accompanying `multiagent-orchestration` at
+the merged upstream commit
+[`45778ead3adfb1226de37f215f2f6b9846d0c22f`](https://github.com/axross/skills/commit/45778ead3adfb1226de37f215f2f6b9846d0c22f),
+after comparison with the approved contract. Only `axmb` receives this
+adoption. The [CLI generation exception](./install-skills.md#axmb-coordination-adoption-record)
+preserves every neighboring entry and leaves the other machines' records
+unchanged. The project skill set is unchanged.
+
+`~/.agents/skills/work-coordination/SKILL.md` owns the role, scope, delegation,
+relay, continuity and requests outside the scope. The Rex coordination guide
+owns the machine-specific details and overrides described above. The ordinary
+Rex protocol and task model guides keep their existing behavior.
+
+The old command's source and link have been retired from the checkout, and all
+global bodies and links are ignored. Applying that source does not delete an
+installed `pm` copy. The maintainer first confirms which old conversations
+continue and that the list is complete. Each continuing conversation must
+replace all `pm` instructions, including text the client attaches again, with
+the skill and guide while keeping its role, scope and launch records. A
+conversation that does not continue must have no running child or unreleased
+resource. The
+[retirement procedure](../../installation/install-command.md#retire-pm-on-axmb)
+owns that transition, the fresh-client loading prerequisite, the separate
+confirmation naming the files, and the exact removal and stop checks. Neither
+plan approval, merge nor an apply confirmation authorizes removal.
 
 ## The report channel
 

@@ -40,16 +40,20 @@ With `XDG_STATE_HOME` set, the CLI uses
 home lockfile, so [resolve and reconcile the CLI path](./install-skills.md#select-the-global-cli-lockfile)
 before installation and when collecting generated output.
 
-## The command dotfiles owns
+## Ongoing coordination on axmb
 
-One global command is in neither set. This repository owns `pm`, keeps its
-source under [`config/dot_agents/skills/pm/`](../../../config/dot_agents/skills/pm/SKILL.md),
-and deploys it with chezmoi to `~/.agents/skills/pm/` and, as a relative link,
-to `~/.claude/skills/pm` on `axmb` alone. No lockfile records it, and the skills
-CLI never installs, refreshes or removes it. Its source is tracked because it is
-written for this public repository. The maintainer's decision, its boundaries
-and what reopens it are in the
-[register entry](../../governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles).
+The global set of `axmb` includes `work-coordination`. An ordinary request to
+keep coordinating work over time makes the machine agreement route to that
+skill; the skill decides whether the role starts. The machine-specific steps
+remain in `~/.agents/docs/rex-coordination.md`, whose
+[design and boundaries](./child-sessions.md#coordination-guide-decisions-of-2026-12-27)
+are recorded with the child-session decisions. Neither `pbmb` nor `axpc`
+receives the skill in its recorded set or that routing.
+
+The former `pm` command has no source in this repository. Existing copies and
+conversations are handled by the separately confirmed
+[retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).
+Applying configuration does not remove those copies.
 
 ## The project set
 
@@ -80,7 +84,7 @@ hook, monthly budget and provisioning scripts here.
 | `axross/secret-skills` | Private | All machines |
 | `axross/parsable-skills` | Private | `pbmb` |
 
-The recorded global sets currently contain ten skills on `axmb`, ten on `axpc`
+The recorded global sets currently contain eleven skills on `axmb`, ten on `axpc`
 and twelve on `pbmb`. Every machine holds these nine from `axross/skills`:
 
 - `adaptive-communication`, `technical-grilling`, `technical-writing`
@@ -88,11 +92,17 @@ and twelve on `pbmb`. Every machine holds these nine from `axross/skills`:
 - `effective-data-querying`, `goal-driven-development`
 - `multiagent-orchestration`, `software-development`
 
-The maintainer chose them on 2026-12-23, in
+The maintainer chose those nine on 2026-12-23, in
 [axross/dotfiles#115](https://github.com/axross/dotfiles/issues/115). The
 lockfiles hold the authoritative names, and each entry records the commit it was
-installed from, one release commit for these nine. Restoring installs that
-commit again, and [a later refresh](./install-skills.md#update-skills) installs a
+installed from. The nine normally share a release commit. On `axmb`,
+`work-coordination` and `multiagent-orchestration` instead record the checked
+commit `45778ead3adfb1226de37f215f2f6b9846d0c22f`, adopted together under
+[axross/dotfiles#205](https://github.com/axross/dotfiles/issues/205).
+The [one-time scratch generation](./install-skills.md#axmb-coordination-adoption-record)
+preserved every other entry; the other machines' records are unchanged.
+Restoring installs each recorded commit again, and
+[a later refresh](./install-skills.md#update-skills) installs a
 newly named one. The project set's bodies and lockfile are already included in a
 normal clone.
 
