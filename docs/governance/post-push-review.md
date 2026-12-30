@@ -276,8 +276,7 @@ Before dispatch, the driver MUST complete the following qualification steps.
    either route. Apply the
    [successor recovery rules](#run-state-and-recovery) before reassignment.
 3. [Qualify the loaded role and host](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
-   Verify the provenance of all starting inputs on either host. Confirm the
-   session can spawn the named role under current host conditions.
+   Confirm the session can spawn the named role under current host conditions.
    Verify independent context, access to required material and a permitted
    [GitHub review mechanism](../../.agents/skills/github-operation/references/channel-selection.md#qualify-new-review-publication)
    that supports a single COMMENT with inline findings and faithful read-back.
