@@ -3,15 +3,57 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
+import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
 import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { KEEP, REMOVE_ALL, directoryEntries, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { MESSAGES, createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 import { LIMIT, again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
-import { paneFixture, pullFixture } from './fixtures/release.mjs';
+import { processTableOf } from './fixtures/world-table.mjs';
+
+async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
+  const world = await createWorld(t);
+  const { env, home, stubs, read } = world;
+  const parentSession = world.addSession();
+  const childSession = world.addSession({ host, conversation: '33333333-3333-4333-8333-333333333333' });
+  const block = childSession.blockId;
+  const pane = world.update(state => {
+    const entry = state.blocks.find(item => item.block_id === block);
+    // a launch starts the host directly, without the shell of an ordinary caller.
+    state.processes = state.processes.filter(item => item.pid !== entry.child.pid);
+    state.processes.find(item => item.pid === childSession.hostPid).ppid = 1;
+    entry.child = { pid: childSession.hostPid, name: childSession.host };
+    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: host, child_started: '100' };
+  });
+  const record = { pane, child: isAccepted ? { host: childSession.host, conversation: childSession.conversation } : null };
+  const context = {
+    store: { root: world.stateRoot },
+    caller: { pane: parentSession },
+    identity: { env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100' },
+    tools: { rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }) },
+  };
+  return { world, parentSession, childSession, record, context };
+}
+
+async function pullFixture(t) {
+  const world = await createWorld(t);
+  const { env, home, stubs, realGit, repo } = world;
+  const branch = 'fix/retries';
+  const base = world.git(repo, 'rev-parse', 'HEAD');
+  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
+  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
+  const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
+  const repository = await git.open(repo);
+  const tools = { env, home, find: async name => join(stubs, name) };
+  const pulls = (...list) => {
+    world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
+  };
+  return { world, branch, base, repository, tools, pulls };
+}
 
 const merged = { state: 'merged' };
 const open = { state: 'open' };

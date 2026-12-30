@@ -3,6 +3,7 @@
 import { CONVERSATION_ID } from './contract.mjs';
 import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titleTail } from './identity.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
+import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
 import { processName, processStartedAt, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
@@ -71,10 +72,7 @@ async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
     if (conversations.some(id => titleShows(title, id, pids))) return pane;
     // only a verified different conversation proves the one sought is absent.
     const other = titleTail(title);
-    // validate the visible characters as a UUID prefix. titleShows enforces the minimum prefix and owner.
-    const prefix = other.endsWith('...') ? other.slice(0, -3) : other;
-    const candidate = prefix.length < 36 ? prefix.padEnd(36, '0') : other;
-    if (!CONVERSATION_ID.test(candidate) || !titleShows(title, candidate, pids)) {
+    if (!(CONVERSATION_ID.test(other) || CUT_TITLE_ID.test(other)) || !titleShows(title, other, pids)) {
       throw new Refusal('a Codex conversation cannot be identified');
     }
     return null;
