@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, named, newRequest, skip, LIMIT, onClaude, continuing } from './fixtures/harness.mjs';
+import { createWorld, named, newRequest, skip, LIMIT, onClaude, continuing, runs } from './fixtures/harness.mjs';
 
 const BROKEN = 'Loading\n\n  cannot open the state file: disk full\n';
 
@@ -66,6 +66,81 @@ test('a later check of an unconfirmed launch finds that its program ended', { sk
   assert.equal(answer.pane_text_as_data.at(-1), 'cannot open the state file: disk full');
   assert.equal(world.launched().length, 0);
 });
+
+// A zero wait gives each call just one observation of the pane, independent of the clock.
+async function waitingLaunch(t) {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 0 });
+  const waiting = await parent.call('start_session', onClaude());
+  assert.equal(waiting.status, 'unconfirmed');
+  const [pane] = world.launched();
+  const check = () => parent.call('start_session', continuing(waiting.launch_id));
+  return { world, pane, waiting, check };
+}
+
+test('an exit during capture discards the old screen and checks the final one on continue', { skip }, async t => {
+  const { world, pane, waiting, check } = await waitingLaunch(t);
+  world.update(state => {
+    const block = state.blocks.find(entry => entry.block_id === pane.block_id);
+    block.screen = 'Please run /login to sign in';
+    block.exitDuringCapture = LIMIT;
+  });
+  const interrupted = await check();
+  assert.equal(interrupted.status, 'unconfirmed');
+  assert.equal(interrupted.pane_text_as_data, undefined);
+  assert.equal(runs(world), 1);
+  assert.equal(world.launched()[0].last_exit.exit_code, 1);
+  const answer = await check();
+  assert.equal(answer.status, 'unconfirmed');
+  assert.equal(answer.agent.host, 'codex');
+  assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['usage_limit']);
+  assert.equal(runs(world), 2);
+  assert.deepEqual(world.launched().map(block => block.host), ['codex']);
+  assert.ok(!existsSync(waiting.worktree));
+});
+
+test('a retained pane with an unreadable screen still reports the exit', { skip }, async t => {
+  const { world, pane, waiting, check } = await waitingLaunch(t);
+  world.exit(pane.block_id);
+  world.update(state => {
+    const block = state.blocks.find(entry => entry.block_id === pane.block_id);
+    block.screen = LIMIT;
+    block.captureFails = true;
+  });
+  const answer = await check();
+  assert.equal(answer.status, 'failed');
+  assert.match(answer.reason, /ended before/);
+  assert.equal(answer.pane_text_as_data, undefined);
+  assert.deepEqual(answer.attempts.map(attempt => attempt.error), ['ended']);
+  assert.equal(runs(world), 1);
+  assert.equal(world.launched().length, 0);
+  assert.ok(existsSync(waiting.worktree));
+});
+
+for (const field of ['startedAt', 'args']) {
+  test(`temporarily missing ${field} after launch leaves the assignment available`, { skip }, async t => {
+    const { world, pane, waiting, check } = await waitingLaunch(t);
+    const processOf = state => state.processes.find(entry => entry.pid === pane.child.pid);
+    const original = world.update(state => {
+      const process = processOf(state);
+      const value = process[field];
+      delete process[field];
+      return value;
+    });
+    assert.ok(original);
+    const interrupted = await check();
+    assert.equal(interrupted.status, 'unconfirmed');
+    assert.equal(interrupted.launch_id, waiting.launch_id);
+    assert.equal(runs(world), 1);
+    assert.equal(world.launched()[0].block_id, pane.block_id);
+    assert.ok(existsSync(waiting.worktree));
+    world.update(state => { processOf(state)[field] = original; });
+    const child = world.connect(world.sessionIn(pane.block_id));
+    const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+    assert.equal(accepted.task, onClaude().request.task);
+    assert.equal((await check()).status, 'started');
+  });
+}
 
 test('a pane in which another program runs by now is not closed', { skip }, async t => {
   const world = await createWorld(t);

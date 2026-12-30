@@ -142,7 +142,15 @@ function respond(world, args) {
   }
   if (args[0] === 'capture') {
     const entry = found(option('-b'));
-    end(entry.window_id === option('-w') ? 0 : 3, entry.screen);
+    if (entry.window_id !== option('-w')) end(3);
+    if (entry.captureFails) end(1);
+    const screen = entry.screen;
+    if (entry.exitDuringCapture) {
+      entry.screen = entry.exitDuringCapture;
+      delete entry.exitDuringCapture;
+      endProgram(world, entry, 1);
+    }
+    end(0, screen);
   }
   if (args[0] === 'run') launch(false);
   if (args[0] === 'new') launch(true);
