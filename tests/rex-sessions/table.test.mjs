@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
@@ -7,7 +7,7 @@ import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-se
 import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
-import { KEEP, REMOVE_ALL, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { KEEP, REMOVE_ALL, directoryEntries, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { MESSAGES, createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 import { LIMIT, again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
@@ -326,8 +326,15 @@ test('a loss question shows a long path in full or refuses the whole list', () =
   }
 });
 
-test('a directory loss question counts and names every entry', () => {
-  const entries = [{ kind: 'entry', name: 'notes.txt' }, { kind: 'entry', name: 'sub/draft.txt' }];
+test('a directory loss question counts and names every entry', { skip }, async t => {
+  const world = await createWorld(t);
+  const path = join(realpathSync(world.root), 'private-work');
+  mkdirSync(join(path, 'sub'), { recursive: true });
+  writeFileSync(join(path, 'notes.txt'), 'notes');
+  writeFileSync(join(path, 'sub', 'draft.txt'), 'draft');
+  const { dev, ino } = statSync(path, { bigint: true });
+  const { things: entries } = await directoryEntries({ path, real: path, device: String(dev), inode: String(ino), made: { folder: true } });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
   assert.deepEqual(lossDetails('codex', 'Remove the directory?', [], entries), [
     'Would be lost:', '- 2 files in the directory', 'file: notes.txt', 'file: sub/draft.txt',
   ]);

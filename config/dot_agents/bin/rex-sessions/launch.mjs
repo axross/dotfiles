@@ -3,7 +3,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { waitForClose } from './occupant.mjs';
+import { isPid, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -346,7 +346,7 @@ export function createLauncher(context) {
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       const found = await rex.processOf(created.session, created.block);
-      if (processName(found.child?.name) === choice.host && Number.isSafeInteger(found.child.pid) && found.child.pid > 0) {
+      if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
         await store.update(id, current => { current.pane.child_pid = found.child.pid; });
       }
     } catch { /* the pane may have ended already; the wait finds out. */ }

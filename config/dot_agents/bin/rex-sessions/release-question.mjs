@@ -1,5 +1,6 @@
 // a deletion choice can cover only losses the human sees in full.
 import { Refusal } from './errors.mjs';
+import { directoryLoss } from './loss.mjs';
 import { ROWS, couldEndQuestion, oneLine, questionText, rowsOf } from './questions.mjs';
 
 export const KEEP = 'keep';
@@ -13,6 +14,12 @@ const COUNTED = {
   stash: { label: 'stash', one: 'stash entry (it stays in the repository)', many: 'stash entries (they stay in the repository)' },
   submodule: { label: 'submodule', one: 'submodule', many: 'submodules' },
 };
+
+// a directory has no index or branch, so its files have no Git status.
+export async function directoryEntries(place) {
+  const { hasFolder, things } = await directoryLoss(place);
+  return { hasFolder, things: things.map(file => ({ ...file, kind: 'entry' })) };
+}
 
 function counts(things) {
   return Object.entries(COUNTED).flatMap(([kind, { one, many }]) => {

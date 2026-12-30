@@ -9,7 +9,6 @@ import { hasExited } from './rex.mjs';
 import { sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
-const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 // what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
 // session started in the background still runs, and closing its pane ends it.
 const CLAUDE_AT_REST = ['idle', 'shell'];
@@ -42,7 +41,7 @@ async function claudeProcesses({ identity }, conversations) {
   return found;
 }
 
-const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
+export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes({ verifyListing: true });
@@ -72,7 +71,10 @@ async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
     if (conversations.some(id => titleShows(title, id, pids))) return pane;
     // only a verified different conversation proves the one sought is absent.
     const other = titleTail(title);
-    if (!(CONVERSATION_ID.test(other) || CUT_TITLE_ID.test(other)) || !titleShows(title, other, pids)) {
+    // validate the visible characters as a UUID prefix. titleShows enforces the minimum prefix and owner.
+    const prefix = other.endsWith('...') ? other.slice(0, -3) : other;
+    const candidate = prefix.length < 36 ? prefix.padEnd(36, '0') : other;
+    if (!CONVERSATION_ID.test(candidate) || !titleShows(title, candidate, pids)) {
       throw new Refusal('a Codex conversation cannot be identified');
     }
     return null;
@@ -119,7 +121,7 @@ export async function observePane(context, record) {
   if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
   if (!child) {
     const isOriginal = pane.child_pid === seen.pid && pane.child_program && pane.child_program === processName(found.child.name) &&
-      pane.child_started && pane.child_started === await startTime(context.identity, seen.pid);
+      await compareStart(context.identity, seen.pid, pane.child_started) === 'same';
     return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
   }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
@@ -160,15 +162,19 @@ export async function waitForClose(pollMs, check) {
 export const hasEnded = async (context, pid) =>
   !pid || waitForClose(context.pollMs, async () => !(await context.identity.processTable()).has(pid));
 
-const startTime = (identity, pid) => identity.processStartedAt
-  ? identity.processStartedAt(pid)
-  : processStartedAt(pid, identity.platform, identity.env);
+async function compareStart(identity, pid, recorded) {
+  if (!recorded) return 'unknown';
+  const current = identity.processStartedAt
+    ? await identity.processStartedAt(pid)
+    : await processStartedAt(pid, identity.platform, identity.env);
+  if (!current) return 'unknown';
+  return current === recorded ? 'same' : 'reused';
+}
 
-export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
+export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  const startedAt = await startTime(identity, pid);
-  // an unreadable start time cannot prove that the process id was reused.
-  return !recordedStartedAt || !startedAt || startedAt === recordedStartedAt;
+  // uncertainty blocks both closing a live pane and removing a workspace a process might still use.
+  return await compareStart(identity, pid, started) !== 'reused';
 }
 
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.
