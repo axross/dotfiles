@@ -24,7 +24,7 @@ configuration.winget
 .simlock
 {{ end }}
 {{ if ne .machine "axmb" }}
-# An ongoing coordinator's guide. Only axmb has the coordination command.
+# Only axmb uses the Rex coordination guide.
 .agents/docs/rex-coordination.md
 {{ end }}
 # agent usage telemetry runs on the private machines only.

@@ -170,12 +170,12 @@ needs a new one. Record the commit, the machines and the evidence in run state.
 For the coordination adoption on `axmb`, use the skill-switch confirmation
 above to name installation of both recorded skills and the fresh-session
 loading checks in both clients. Applying configuration leaves any existing
-`pm` files and link alone. Follow
+`pm` files and link alone. After successful application and verification,
+the skill-switch route below enters
 [Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb)
-only after the skill is installed, those loading checks pass and every old
-conversation is moved or closed as that procedure requires. Removal needs a
-separate confirmation naming its files. Plan approval, merge and confirmation
-to apply do not authorize it.
+at its fresh-client loading checks. That procedure then moves or closes the
+old conversations and requires separate confirmation naming the paths before
+removal. Plan approval, merge and confirmation to apply do not authorize removal.
 
 Decide each machine's Codex case from the commits it would receive, in the
 run's checkout. The case controls drift and preview checks, with no shutdown
@@ -381,7 +381,8 @@ machine at a time, under the machine's Codex case:
    files and lockfile without the skills. When it prints `skills match` alone,
    apply as the Codex case says. When it adds `lockfile bytes differ`, apply the
    other files as the case says, then run step 5 of the switch and only then the
-   verification.
+   verification. After successful application and verification in either match
+   case, continue with step 6's loading and retirement instructions below.
 3. Otherwise, run step 2 of the switch, which installs the missing and changed
    skills and checks them.
 4. Apply the other files as the machine's Codex case says, naming every listed
@@ -399,10 +400,15 @@ machine at a time, under the machine's Codex case:
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
-   the lockfile, with its rendered-file checks. Then start the loading check's
-   fresh agent session if the confirmation names it for the agent, and otherwise
-   ask the maintainer to run it. A question about the Codex config's settings
-   comes after this step.
+   the lockfile, with its rendered-file checks. After successful application
+   and verification, check the startup skills as step 6 of the switch directs.
+   For the coordination adoption on `axmb`, use the same fresh session for
+   that client's part of
+   [Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb).
+   Begin with both skills in both fresh clients, as assigned to the agent or
+   maintainer in the confirmation. Then follow that procedure's conversation
+   transition and separate removal confirmation in order. A question about
+   the Codex config's settings comes after this step.
 
 Record in run state each step of the switch as it finishes. When step 2 stops only
 on a 64-character folder hash, retry it as the install guide says instead of going

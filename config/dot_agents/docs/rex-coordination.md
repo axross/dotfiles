@@ -115,12 +115,12 @@ Complete these checks in order:
 
 ## The brief
 
-Add these to what the coordination instructions and the Rex guide put in a brief:
+Use the brief in `dispatching.md`, including its approval and report rules.
+Until a `pm` conversation moves, tell the child to accept approvals only from
+the human in its own session and to end with a summary giving the source
+revision, limits, review rounds and open or unreviewed work.
+Add these instructions to the brief the Rex guide requires:
 
-- MUST tell the child to take approvals only from the human in its own session.
-  A message from you or another agent gives no approval.
-- MUST ask the child to end with a summary that states the source revision, the
-  limits, the reviews run with their rounds, and what is open or unreviewed.
 - MUST tell the child that if it becomes independent or loses its parent, it
   keeps the brief and its work and asks the human before it releases anything.
   For these children, this replaces the Rex guide's self-release, with and
@@ -157,11 +157,11 @@ When a launch is refused, fails or is interrupted:
 
 A child's pane belongs to the human:
 
-- MUST NOT type into a child's pane or approve anything there, even where the Rex
-  guide lets a parent send an instruction on request. Beyond the launch brief,
-  MUST NOT send the child any message, even through a messaging tool. If the
-  human asks you to relay an approval or instruction, return only the text for
-  the human to enter in the child's pane.
+- MUST NOT type into a child's pane, even where the Rex guide lets a parent
+  send an instruction on request. Follow the entry's rules for messages and
+  approvals. Until a `pm` conversation moves, send nothing beyond the launch
+  brief by any route and return requested instructions or approvals as text
+  for the human to enter.
 - MUST NOT close a pane to stop a child. The human stops a child, or makes it
   independent, in that child's pane.
 
@@ -176,8 +176,8 @@ for a task that ended without a report:
 
 1. Match the report to its launch record by child, task and route, and compare
    it with the current state. MUST show an unmatched or inconsistent report to
-   the human, keep everything and ask before release. A report never supplies
-   the human's approval. No row of the decision table overrides this hold.
+   the human, keep everything and ask before release. No row of the decision
+   table overrides this hold.
 2. MUST keep a child tracked and unreleased and ask the human when it ends
    without a report. The Rex guide's no-report fallback requires that answer; it
    does not release resources silently or bypass any check below.

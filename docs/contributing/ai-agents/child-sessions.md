@@ -26,8 +26,9 @@ on `axmb` is owned by `~/.agents/docs/rex-coordination.md`
 The coordinator's role and portable behavior come from the global `work-coordination` skill;
 the machine agreement routes an ordinary request for ongoing coordination to
 that skill. The guide itself starts no role. The
-[skill inventory](./skill-sets.md#ongoing-coordination-on-axmb) identifies the
-recorded revision and the former command's retirement route.
+[coordination routing](./skill-sets.md#ongoing-coordination-on-axmb) identifies
+the former command's retirement route. The [upstream records](./skill-sets.md#upstreams)
+identify the recorded revision.
 Ordinary naming, including its platform prerequisites, is owned by `~/.agents/docs/rex-naming.md`
 ([`config/dot_agents/docs/rex-naming.md.tmpl`](../../../config/dot_agents/docs/rex-naming.md.tmpl)). This page keeps the reasons, the accepted risks and the dated
 observations, and it is the only place that maps the protocol onto Loop
@@ -819,16 +820,11 @@ Rex protocol and task model guides keep their existing behavior.
 
 The old command's source and link have been retired from the checkout, and all
 global bodies and links are ignored. Applying that source does not delete an
-installed `pm` copy. The maintainer first confirms which old conversations
-continue and that the list is complete. Each continuing conversation must
-replace all `pm` instructions, including text the client attaches again, with
-the skill and guide while keeping its role, scope and launch records. A
-conversation that does not continue must have no running child or unreleased
-resource. The
+installed `pm` copy. A conversation can still need its old path after
+compaction, and the client can attach its old text again. The
 [retirement procedure](../../installation/install-command.md#retire-pm-on-axmb)
-owns that transition, the fresh-client loading prerequisite, the separate
-confirmation naming the files, and the exact removal and stop checks. Neither
-plan approval, merge nor an apply confirmation authorizes removal.
+is the sole owner of the loading checks, conversation transition and separately
+confirmed removal, including their order and stop conditions.
 
 ## The report channel
 

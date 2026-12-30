@@ -59,7 +59,7 @@ Run `chezmoi apply` once in the private terminal, then immediately follow
 For an update from GitHub, use the [README sequence](../../README.md#apply-dotfiles-to-a-machine)
 instead; its pre-pull check never applies configuration.
 For the one-time transition on `axmb`, follow [Retire pm on axmb](#retire-pm-on-axmb)
-after the confirmed apply and loading checks.
+after the confirmed apply, starting with the loading checks.
 
 `managed` lists target paths. Confirm that only the [machine's deployment
 list](../profiles.md#deployed-files) appears, especially when adopting a source
@@ -84,7 +84,7 @@ command can need its old path after compaction.
 
 ### Move continuing conversations
 
-Keep the old files until all of these checks pass.
+Keep the old files while you complete these checks in order:
 
 1. Verify the installed `work-coordination` and `multiagent-orchestration` in a
    fresh Claude Code session and a fresh Codex session. For each of the four
@@ -135,17 +135,18 @@ files and any extra entries, including hidden files. It checks
 `$XDG_STATE_HOME/skills/.skill-lock.json`. A `pm` entry, a missing file or
 ambiguous JSON stops the check. Keep the printed source and neighbor digest
 privately. The digest covers other files, directories and link targets in
-both skill trees and the lockfiles. It includes hidden entries and never
-follows a skill link.
+both skill trees and the lockfiles. It includes hidden entries. The check
+also traces neighboring links through each path component. Stop if a link
+cannot resolve or uses either retiring path, even through another link.
 
 After `verified check step 0`, get **separate confirmation** from the
 maintainer to remove these five paths on `axmb`, in this order.
 
-1. The link `~/.claude/skills/pm`.
-2. The file `~/.agents/skills/pm/agents/openai.yaml`.
-3. The empty directory `~/.agents/skills/pm/agents`.
-4. The file `~/.agents/skills/pm/SKILL.md`.
-5. The empty directory `~/.agents/skills/pm`.
+1. Remove the link `~/.claude/skills/pm`.
+2. Remove the file `~/.agents/skills/pm/agents/openai.yaml`.
+3. Remove the empty directory `~/.agents/skills/pm/agents`.
+4. Remove the file `~/.agents/skills/pm/SKILL.md`.
+5. Remove the empty directory `~/.agents/skills/pm`.
 
 Plan approval, merge and apply confirmation give no authority for removal.
 Set `pm_digest` to the exact digest from the check, `pm_action` to `remove`
@@ -224,14 +225,49 @@ def invalid(value):
     raise SystemExit("stop: invalid JSON constant " + value)
 
 
+def check_link(path, retiring):
+    # A final path alone misses dependencies such as pm/../other.
+    path.stat()
+    current = Path("/")
+    pending = list(reversed(path.parts[1:]))
+    hops = 0
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            current = current.parent
+            continue
+        candidate = current / part
+        info = candidate.lstat()
+        require(not any(os.path.samestat(info, old) for old in retiring),
+                "link depends on pm: " + str(path))
+        if stat.S_ISLNK(info.st_mode):
+            hops += 1
+            require(hops <= 40, path)
+            target = Path(os.readlink(candidate))
+            parts = target.parts
+            if target.is_absolute():
+                current = Path("/")
+                parts = parts[1:]
+            pending.extend(reversed(parts))
+        else:
+            current = candidate
+
+
 def neighbors():
     digest = hashlib.sha256()
+    retiring = []
+    for top in (pm, link):
+        try:
+            retiring.append(top.lstat())
+        except FileNotFoundError:
+            pass
 
     def visit(path):
         if path in (pm, link):
             return
         mode = path.lstat().st_mode
         if stat.S_ISLNK(mode):
+            check_link(path, retiring)
             value = os.readlink(path)
         elif stat.S_ISREG(mode):
             value = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -319,7 +355,8 @@ PY
 
 Stop on interruption. Keep the source revision, the original digest and
 the last output. Inspect the five paths without following links. A missing
-output line alone cannot establish which operation finished.
+output line alone cannot establish which operation finished. Choose the
+recovery step from the paths you found:
 
 - When all five paths are absent, run the block with `pm_action` set to
   `verify`, the original revision and digest, and `pm_step` empty. Accept

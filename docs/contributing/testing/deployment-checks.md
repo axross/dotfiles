@@ -78,7 +78,9 @@ rehearse the exact instructions there in separate scratch homes. A matching
 installation loses only the two files, the relative link and the two empty
 directories. Check each deviation independently. Change a file, add an extra
 one, redirect the link, replace it with a real directory, link either source
-directory or either file, or add a lockfile entry. Every deviation must stop
+directory or either file, or add a lockfile entry. Also try a neighboring
+link to the old skill, a chained link through the old Claude Code link, a
+path through `pm/../other` and a dangling link. Every deviation must stop
 before the first removal. Compare neighboring skill hashes, link targets and
 lockfile bytes before and after every run.
 
