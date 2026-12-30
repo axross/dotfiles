@@ -122,7 +122,7 @@ When a launch is refused, fails or is interrupted:
   ([Record and recover the child location](./rex.md#record-and-recover-the-child-location)),
   then tell the human what remains.
 - MUST ask before you clean up or retry, also before a retry on the other
-  provider. This replaces the automatic steps of
+  provider. This question replaces the automatic steps of
   [Launch failure](./rex.md#launch-failure),
   [A child that cannot use its model](./rex.md#a-child-that-cannot-use-its-model)
   and [Fall back](./child-session-models.md#fall-back). Then follow those steps

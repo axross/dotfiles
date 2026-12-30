@@ -1014,7 +1014,8 @@ to measure all three current renders and the combined figure. The section is hel
 bytes so that it limits further loss, and the document carries the detail. A
 coordinator's rules have a
 [section of their own](#coordination-guide-decisions-of-2026-12-27). If
-it ever exceeds that, the Rex-session definition and the sentence that a child
+the `Sessions and Subagents` section ever exceeds 3,072 bytes, the Rex-session
+definition and the sentence that a child
 follows the project's rules itself move to the document first, then the
 outside-Rex sentence. The task-end definition, the report prefix and its
 never-the-human rule, the rule for a report that matches no launch record, the
