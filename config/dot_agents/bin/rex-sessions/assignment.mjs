@@ -52,20 +52,19 @@ export async function acceptAssignment(context, { launch_id: id }) {
     }
     if (current.stage !== 'launched') throw new Refusal(`this launch cannot be accepted now (${current.stage})`);
     const { pane } = current;
-    const isItsPane = !pane.foreign && current.choice.host === caller.host && pane.block === caller.pane.blockId;
-    const { sessionId } = caller.pane;
-    const child = isItsPane && (await rex.processOf(sessionId, pane.block).catch(() => null))?.child;
+    const wrongPane = 'only the session in the pane that this launch opened can accept it';
+    const { sessionId, blockId, childPid } = caller.pane;
+    if (pane.foreign || current.choice.host !== caller.host || pane.block !== blockId) throw new Refusal(wrongPane);
+    const child = (await rex.processOf(sessionId, blockId).catch(() => null))?.child;
     if (pane.pending_start && child) {
       await identifyLaunch(context.identity, pane, caller.host, child);
       if (pane.foreign) return true;
     }
-    const state = isItsPane ? await launchProcessState(context, current, sessionId, child).catch(() => 'unknown') : 'different';
+    const state = await launchProcessState(context, current, sessionId, child).catch(() => 'unknown');
     if (state === 'unknown') {
       throw new Refusal('the launch process could not be checked just now. Call accept_assignment again and tell the human if it is still refused');
     }
-    if (state !== 'same' || pane.child_pid !== caller.pane.childPid) {
-      throw new Refusal('only the session in the pane that this launch opened can accept it');
-    }
+    if (state !== 'same' || pane.child_pid !== childPid) throw new Refusal(wrongPane);
     current.child = { host: caller.host, conversation: caller.conversation, accepted_at: Date.now() };
     current.stage = 'accepted';
     return true;

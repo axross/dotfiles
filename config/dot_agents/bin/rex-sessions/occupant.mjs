@@ -79,16 +79,10 @@ export async function launchProcessState({ identity, tools: { rex } }, { pane, c
   if (!pane.child_program || !pane.command_digest || !pane.child_started) return 'unknown';
   if (pane.child_program !== choice.host) return 'different';
   const { started, mismatch } = await launchStart(identity, child.pid, pane.command_digest);
-  // a process can exit or leave this block while the OS probes run.
-  const last = membership((await rex.processOf(session, pane.block)).child);
-  if (last !== 'same') return last;
-  if (mismatch) return 'different';
+  if (mismatch || (started && started !== pane.child_started)) return 'different';
   if (!started) return 'unknown';
-  return started === pane.child_started ? 'same' : 'different';
-}
-
-export async function isLaunchProcess(context, record, session, child) {
-  return await launchProcessState(context, record, session, child) === 'same';
+  // a process can exit or leave this block while the OS probes run.
+  return membership((await rex.processOf(session, pane.block)).child);
 }
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
@@ -166,7 +160,7 @@ export async function observePane(context, record) {
   // a launch that no session accepted is known by the process that it started.
   if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
   if (!child) {
-    const isOriginal = await isLaunchProcess(context, record, location.session, found.child);
+    const isOriginal = await launchProcessState(context, record, location.session, found.child) === 'same';
     return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
   }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };

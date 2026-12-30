@@ -5,7 +5,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { isLaunchProcess, isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
+import { isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -16,6 +16,7 @@ import {
   ownedCheckout, reasonToKeep, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
+const CLEANUP_PROBES = 3;
 const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
@@ -523,23 +524,37 @@ export function createLauncher(context) {
     }
   }
 
+  async function cleanupOccupant(record, session) {
+    const found = await rex.processOf(session, record.pane.block);
+    if (hasExited(found)) return 'exited';
+    // a program running after the launch ended cannot be the original.
+    if (record.failure.category === 'ended') return 'different';
+    return launchProcessState(context, record, session, found.child);
+  }
+
   // true only when rex proves that the pane of the launch is in no session.
   async function closePane(record) {
-    const { pane, failure } = record;
+    const { pane } = record;
     if (!pane) return true;
     if (pane.foreign) return false;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
     try {
-      const located = await locatePane(record);
-      if (located) {
+      for (let attempt = 0; attempt < CLEANUP_PROBES; attempt++) {
+        if (attempt) {
+          if (signal?.aborted || Date.now() + pollMs >= callExpiredAt) return false;
+          await sleep(pollMs);
+        }
+        if (signal?.aborted) return false;
+        const located = await locatePane(record);
+        if (!located) return await isGone();
         const { session, window } = located.pane;
-        const found = await rex.processOf(session, pane.block);
-        // a pane that stayed after its program ended may be closed. one that runs another program than the launch
-        // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || !await isLaunchProcess(context, record, session, found.child))) return false;
+        const state = await cleanupOccupant(record, session).catch(() => 'unknown');
+        if (state === 'unknown') continue;
+        if (state === 'different' || signal?.aborted) return false;
         await rex.closeBlock(session, window, pane.block);
+        return await waitForClose(pollMs, isGone);
       }
-      return await waitForClose(pollMs, isGone);
+      return false;
     } catch {
       try { return await isGone(); }
       catch { return false; }
