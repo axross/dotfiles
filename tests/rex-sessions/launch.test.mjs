@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
-import { unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
+import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
 import { LAUNCH_MARK, ensureWorktree, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
@@ -265,14 +265,30 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
   const latest = git('rev-parse', 'HEAD');
   const unmerged = await unmergedCommits(state.repository, latest, head);
   assert.deepEqual(unmerged.map(entry => entry.key), [`commit:${latest}`, `commit:${tip}`]);
+  assert.equal(await isTipQualified(state.repository, place.branch, latest, latest), true);
+  assert.equal(await isTipQualified(state.repository, place.branch, latest, head), false);
+  git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  world.git(world.repo, 'switch', '-c', 'stacked', latest);
+  assert.deepEqual((await unmergedCommits(state.repository, latest)).map(entry => entry.key), [`commit:${latest}`]);
 });
 
-test('a deletion hidden by assume-unchanged is still reported', { skip }, async t => {
+test('mode changes and deletions hidden by assume-unchanged are still reported', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });
   const { answer } = await world.startAndAccept(parent, newRequest());
   const [{ place }] = await world.records();
-  world.git(place.path, 'update-index', '--assume-unchanged', 'README.md');
+  const file = join(place.path, 'README.md');
+  const inspect = () => worktreeState(gitFor(world), place, answer.launch_id);
+  for (const mode of [0o644, 0o755]) {
+    world.git(place.path, 'update-index', '--no-assume-unchanged', 'README.md');
+    chmodSync(file, mode);
+    world.git(place.path, 'add', 'README.md');
+    world.git(place.path, 'commit', '--allow-empty', '-m', 'record mode');
+    world.git(place.path, 'update-index', '--assume-unchanged', 'README.md');
+    assert.equal((await inspect()).isClean, true);
+    chmodSync(file, mode ^ 0o111);
+    assert.equal((await inspect()).isClean, false);
+  }
   rmSync(join(place.path, 'README.md'));
   const state = await worktreeState(gitFor(world), place, answer.launch_id);
   assert.equal(state.isClean, false);
@@ -293,6 +309,11 @@ test('a deinitialized submodule retains its own data alongside an active one', {
   git('submodule', '--quiet', 'deinit', '-f', 'inactive');
   const state = await worktreeState(gitFor(world), place, answer.launch_id);
   assert.deepEqual(state.things.map(entry => entry.name), ['active', 'submodule data of this worktree (inactive)']);
+  rmSync(join(place.path, 'inactive'), { recursive: true });
+  writeFileSync(join(place.path, 'inactive'), 'keep me');
+  const replaced = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.equal(replaced.isClean, false);
+  assert.ok(replaced.things.some(entry => entry.kind === 'file' && entry.name === 'inactive'));
 });
 
 test('a Low start uses the Low row', { skip }, async t => {

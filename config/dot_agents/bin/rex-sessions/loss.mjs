@@ -21,13 +21,17 @@ const LISTING_BYTES = 256 * 1024 * 1024;
 
 const thing = (kind, key, name) => ({ kind, key: `${kind}:${key}`, name });
 
-async function stampOf(path) {
-  let info;
-  try { info = await lstat(path); }
+async function infoOf(path) {
+  try { return await lstat(path); }
   catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'gone';
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
     throw error;
   }
+}
+
+async function stampOf(path) {
+  const info = await infoOf(path);
+  if (!info) return 'gone';
   if (!info.isDirectory()) return fileStamp(info);
   return digest((await walk(path)).map(entry => [entry.name, entry.stamp]));
 }
@@ -107,13 +111,21 @@ async function changesOf(checkout, root) {
     files.push(thing('file', `${code}:${path}:${stamp}:${index.get(path) ?? ''}`, path));
   }
   files.push(...(await stagedChanges(checkout)).filter(change => [change.before, change.after].includes(GITLINK)).map(stagedThing));
-  // files that git was told not to look at.
-  for (const { tag, mode, sha, path } of entries) {
+  const hidden = [];
+  for (const { tag, mode, path, sha } of entries) {
     if (!/^[a-zS]$/.test(tag) || mode === GITLINK) continue;
-    const missing = await stampOf(join(root, path)) === 'gone';
-    if (missing && tag.toUpperCase() === 'S') continue;
-    const now = missing ? 'gone' : (await checkout.git(['hash-object', '--', path])).trim();
-    if (sha !== now) files.push(thing('file', `${path}:${index.get(path)}:${now}`, path));
+    const info = await infoOf(join(root, path));
+    if (!info && tag.toUpperCase() === 'S') continue;
+    const expected = info?.mode & 0o100 ? '100755' : '100644';
+    if (info?.isFile() && expected === mode) hidden.push({ path, sha });
+    else files.push(thing('file', `${path}:${index.get(path)}:${info ? fileStamp(info) : 'gone'}`, path));
+  }
+  if (hidden.length) {
+    const input = hidden.map(({ path }) => JSON.stringify(path)).join('\n') + '\n';
+    const hashes = (await checkout.git(['hash-object', '--stdin-paths', '--no-filters'], { input, maxBytes: LISTING_BYTES })).trim().split('\n');
+    hidden.forEach(({ path, sha }, i) => {
+      if (sha !== hashes[i]) files.push(thing('file', `${path}:${index.get(path)}:${hashes[i]}`, path));
+    });
   }
   return { files, links: entries.filter(entry => entry.mode === GITLINK) };
 }
@@ -128,13 +140,8 @@ async function openRoot(git, folder, platform) {
 }
 
 // files that lie where a submodule belongs while none is checked out there. git shows none of them.
-async function strays(folder, path) {
-  let info;
-  try { info = await lstat(folder); }
-  catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
-    throw error;
-  }
+async function strays(folder, path, info) {
+  if (!info) return [];
   if (!info.isDirectory()) return [thing('file', `${path}:${await stampOf(folder)}`, path)];
   return (await walk(folder)).map(entry => thing('file', `${path}/${entry.name}:${entry.stamp}`, `${path}/${entry.name}`));
 }
@@ -148,8 +155,9 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
   for (const { path, sha } of links) {
     const folder = join(root, path);
     const name = `${prefix}${path}`;
-    if (!await exists(join(folder, '.git'))) {
-      const files = await strays(folder, name);
+    const info = await infoOf(folder);
+    if (!info?.isDirectory() || !await exists(join(folder, '.git'))) {
+      const files = await strays(folder, name, info);
       found.things.push(...files);
       found.isClean &&= !files.length;
       continue;
@@ -194,16 +202,6 @@ async function namedCommits(repository, shas, kind) {
   return found;
 }
 
-const resolves = async (repository, revision) => (await repository.attempt(['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`])).code === 0;
-
-async function defaultBranch(repository) {
-  for (const args of [['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], ['symbolic-ref', '--quiet', 'HEAD']]) {
-    const name = (await repository.attempt(args)).stdout.trim();
-    if (name && await resolves(repository, name)) return name;
-  }
-  return null;
-}
-
 const isAncestor = async (repository, commit, of) => (await repository.attempt(['merge-base', '--is-ancestor', commit, of])).code;
 
 // the commits that deleting the branch at `tip` would lose, by the guide's tests. with a head from the hosting
@@ -212,14 +210,11 @@ const isAncestor = async (repository, commit, of) => (await repository.attempt([
 export async function unmergedCommits(repository, tip, head) {
   const inHead = head ? await isAncestor(repository, tip, head) : 128;
   if (inHead === 0) return [];
-  const main = await defaultBranch(repository);
   if (inHead !== 1) {
-    if (main && await isAncestor(repository, tip, main) === 0) return [];
     const remote = await repository.attempt(['for-each-ref', '--count=1', `--contains=${tip}`, 'refs/remotes']);
     if (remote.code === 0 && remote.stdout.trim()) return [];
   }
-  const except = inHead === 1 ? [head] : [...main ? [main] : [], '--remotes'];
-  const listed = (await repository.git(['rev-list', tip, '--not', ...except])).split('\n').filter(Boolean);
+  const listed = (await repository.git(['rev-list', tip, '--not', inHead === 1 ? head : '--remotes'])).split('\n').filter(Boolean);
   // nothing left to list still leaves a tip that could not be verified.
   return namedCommits(repository, listed.length ? listed : [tip], 'commit');
 }
