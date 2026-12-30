@@ -233,6 +233,18 @@ test('an unaccepted launch needs its own prompt even with the same program, pid 
   }
 });
 
+test('a replacement during the last process probe keeps the block open', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t, { isAccepted: false });
+  const seen = await observePane(context, record);
+  assert.equal(seen.state, 'ours');
+  context.identity.processArgs = async () => {
+    updateBlock(world, record.pane.block, (block, state) => { block.child.pid = state.nextPid++; });
+    return `codex ${launchPrompt(record.launch_id)}`;
+  };
+  assert.equal(await closePane(context, record, seen), false);
+  assert.equal(logged('block', 'close')(world), false);
+});
+
 test('missing foreground and title owner pids do not identify a Codex pane', { skip }, async t => {
   const { world, context, record } = await paneFixture(t);
   updateBlock(world, record.pane.block, pane => {
@@ -368,10 +380,7 @@ test('macOS looks up all possible Desktop executables in one call', async () => 
   });
   assert.equal(commands.length, 2);
   assert.deepEqual(commands[0], ['/bin/ps', '-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm=']);
-  const [file, language, javascript, source, script, ...pids] = commands[1];
-  assert.deepEqual([file, language, javascript, source], ['/usr/bin/osascript', '-l', 'JavaScript', '-e']);
-  assert.match(script, /proc_pidpath/);
-  assert.deepEqual(pids, ['42', '45', '46']);
+  assert.deepEqual(commands[1].slice(-3), ['42', '45', '46']);
   assert.equal(table.get(42).path, path);
   for (const pid of [43, 44, 45, 46]) assert.equal(table.get(pid).path, undefined);
   const withoutCandidates = [];

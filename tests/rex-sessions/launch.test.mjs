@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { expectedCommand, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { launchCommandDigest, launchPrompt, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
@@ -549,13 +549,31 @@ test('the launch prompt and labels hold nothing that the start check reads as an
   assert.doesNotMatch(launchPrompt('launch-0123456789abcdef'), ERROR_PATTERN);
 });
 
+test('a mise shim binds the executable behind latest before the pane opens', { skip }, async t => {
+  const { home } = await createWorld(t);
+  const root = join(home, '.local', 'share', 'mise');
+  for (const host of ['codex', 'claude']) {
+    const dir = join(root, 'installs', host);
+    const relative = host === 'codex' ? 'bin/codex' : 'claude';
+    const installed = join(dir, '1', relative);
+    mkdirSync(join(dir, '1', 'bin'), { recursive: true });
+    writeFileSync(installed, '');
+    symlinkSync('1', join(dir, 'latest'));
+    const argv0 = join(dir, 'latest', relative);
+    const path = realpathSync(installed);
+    const expected = await expectedCommand([join(root, 'shims', host), 'prompt'], host, { platform: 'darwin', home });
+    assert.equal(expected({ argv0, path }), launchCommandDigest([argv0, 'prompt'], 'darwin'));
+    assert.ok(!expected({ argv0, path: '/tmp/other' }));
+    assert.ok(!expected({ argv0: 'other', path }));
+  }
+});
+
 test('the launch must start inside the creation interval at the precision of each clock', () => {
-  const now = Date.UTC(2026, 11, 30, 12);
-  assert.equal(startedDuringCreation(CREATED, 'darwin', now + 500, now + 600), true);
-  assert.equal(startedDuringCreation(CREATED, 'darwin', now - 10, now - 1), false);
-  assert.equal(startedDuringCreation(CREATED, 'darwin', now + 1000, now + 1200), false);
+  assert.equal(startedDuringCreation('1500123', 'darwin', 1500, 1600), true);
+  assert.equal(startedDuringCreation('1600001', 'darwin', 1500, 1600), false);
+  assert.equal(startedDuringCreation('1499999', 'darwin', 1500, 1600), false);
   assert.equal(startedDuringCreation('116444736000010000', 'win32', 1, 1), true);
-  assert.equal(startedDuringCreation('116444736000020000', 'win32', 0, 1), false);
+  assert.equal(startedDuringCreation('116444736000010001', 'win32', 0, 1), false);
   assert.equal(startedDuringCreation('unknown', 'win32', 0, 1), false);
 });
 
@@ -566,11 +584,11 @@ test('a stable process must match the entire command prepared before opening the
     processStartedAt: async () => starts.shift(),
     processArgs: async () => args,
   }, 123, launchCommandDigest(['claude', prompt], 'win32'));
-  assert.equal(await probe(`claude "${prompt}"`), '100');
-  assert.equal(await probe(`claude --resume other "${prompt}"`), null);
-  assert.equal(await probe(`claude "${prompt}" extra`), null);
-  assert.equal(await probe(`claude "${prompt}"`, ['100', '101']), null);
-  assert.equal(await probe(`claude "${prompt}"`, [null]), null);
+  assert.deepEqual(await probe(`claude "${prompt}"`), { started: '100' });
+  assert.deepEqual(await probe(`claude --resume other "${prompt}"`), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}" extra`), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}"`, ['100', '101']), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}"`, [null]), {});
 });
 
 for (const replacement of ['before the first probe', 'replaying the command later', 'with a reused pid', 'with the same start time']) {
@@ -580,7 +598,7 @@ for (const replacement of ['before the first probe', 'replaying the command late
     const args = `claude ${launchPrompt('launch-0000000000000000')}`;
     const resumed = replacement === 'before the first probe';
     const replayed = replacement === 'replaying the command later';
-    const later = 'Wed Dec 30 12:00:01 2026';
+    const later = '1000001';
     world.update(state => {
       if (resumed) state.behaviour.extraArgs = ['--resume', 'other'];
       if (replayed) state.behaviour.launchProcess = { startedAt: later };
@@ -593,12 +611,18 @@ for (const replacement of ['before the first probe', 'replaying the command late
     const observe = () => observePane({ tools: { rex }, identity: processTableOf(world.read) }, record);
     assert.equal((await observe()).state, resumed || replayed ? 'foreign' : 'ours');
     assert.ok(!JSON.stringify(record).includes(launchPrompt(first.launch_id)));
+    if (resumed) {
+      const child = world.connect(world.sessionIn(pane.block_id));
+      const reply = await child.call('accept_assignment', { launch_id: first.launch_id });
+      assert.match(reply.reason, /only the session/);
+    }
     world.update(state => {
       const entry = state.processes.find(item => item.pid === pane.child.pid);
       entry.startedAt = replacement === 'with a reused pid' ? later : CREATED;
       entry.args = replacement === 'with the same start time' ? args : pane.command.join(' ');
       state.blocks.find(item => item.block_id === pane.block_id).screen = LIMIT;
     });
+    if (resumed) world.exit(pane.block_id);
     assert.equal((await observe()).state, 'foreign');
     const answer = await parent.call('start_session', again);
     assert.equal(answer.status, 'failed');

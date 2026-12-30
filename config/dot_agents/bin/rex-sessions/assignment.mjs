@@ -49,7 +49,7 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
     }
     if (current.stage !== 'launched') throw new Refusal(`this launch cannot be accepted now (${current.stage})`);
     const { pane } = current;
-    const isItsPane = current.choice.host === caller.host && pane.block === caller.pane.blockId &&
+    const isItsPane = !pane.foreign && current.choice.host === caller.host && pane.block === caller.pane.blockId &&
       (!pane.child_pid || pane.child_pid === caller.pane.childPid);
     if (!isItsPane) throw new Refusal('only the session in the pane that this launch opened can accept it');
     current.child = { host: caller.host, conversation: caller.conversation, accepted_at: Date.now() };

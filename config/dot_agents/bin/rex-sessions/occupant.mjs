@@ -59,19 +59,26 @@ export function launchCommandDigest(command, platform) {
 export async function launchStart(identity, pid, expected) {
   try {
     const started = await identity.processStartedAt(pid);
-    if (!started) return null;
     const args = await identity.processArgs(pid);
-    if (!args || digest(args) !== expected) return null;
-    return await identity.processStartedAt(pid) === started ? started : null;
+    if (!args) return {};
+    if (digest(args) !== expected) return { mismatch: true };
+    if (!started) return {};
+    const current = await identity.processStartedAt(pid);
+    if (!current) return {};
+    return current === started ? { started } : { mismatch: true };
   } catch {
-    return null;
+    return {};
   }
 }
 
-export async function isLaunchProcess(identity, { pane, choice }, child) {
-  return isPid(child?.pid) && child.pid === pane.child_pid && pane.child_program === choice.host &&
-    processName(child.name) === choice.host && Boolean(pane.child_started) &&
-    await launchStart(identity, child.pid, pane.command_digest) === pane.child_started;
+export async function isLaunchProcess({ identity, tools: { rex } }, { pane, choice }, session, child) {
+  const matches = program => isPid(program?.pid) && program.pid === pane.child_pid &&
+    processName(program.name) === choice.host;
+  if (pane.foreign || !matches(child) || pane.child_program !== choice.host || !pane.child_started) return false;
+  const { started } = await launchStart(identity, child.pid, pane.command_digest);
+  if (started !== pane.child_started) return false;
+  // a process can outlive its membership in this block while the OS probes run.
+  return matches((await rex.processOf(session, pane.block)).child);
 }
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
@@ -144,11 +151,12 @@ export async function observePane(context, record) {
   const found = await rex.processOf(location.session, pane.block);
   const isMoved = Boolean(pane.moved) || location.session !== pane.session || location.window !== pane.window;
   const seen = { location, isMoved, pid: found.child?.pid ?? null };
+  if (pane.foreign) return { ...seen, state: 'foreign' };
   if (hasExited(found)) return { ...seen, state: 'exited' };
   // a launch that no session accepted is known by the process that it started.
   if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
   if (!child) {
-    const isOriginal = await isLaunchProcess(context.identity, record, found.child);
+    const isOriginal = await isLaunchProcess(context, record, location.session, found.child);
     return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
   }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };

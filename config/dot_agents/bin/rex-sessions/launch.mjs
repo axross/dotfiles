@@ -1,4 +1,6 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
@@ -96,17 +98,32 @@ function failedAnswer(record) {
   });
 }
 
-// ps reports UTC seconds, Windows reports 100 ns ticks since 1601. compare at the
-// precision of each clock so a later replay of even the original command is rejected.
+// compare the kernel timestamp without truncating to the milliseconds of the creation interval.
+// Windows counts 100 ns ticks from 1601 and macOS counts microseconds from 1970.
 export function startedDuringCreation(started, platform, before, after) {
-  if (!started || after < before) return false;
-  if (platform === 'win32') {
-    if (!/^\d+$/.test(started)) return false;
-    const ms = Number(BigInt(started) / 10_000n) - 11_644_473_600_000;
-    return ms >= before && ms <= after;
+  if (!/^\d+$/.test(started) || after < before) return false;
+  const windows = platform === 'win32';
+  const offset = windows ? 116_444_736_000_000_000n : 0n;
+  const ticksPerMs = windows ? 10_000n : 1000n;
+  const ticks = BigInt(started) - offset;
+  return ticks >= BigInt(before) * ticksPerMs && ticks <= BigInt(after) * ticksPerMs;
+}
+
+// on the managed Macs mise replaces the shim with the installed program. bind both
+// paths before asking rex to launch, without running a resolver in the project.
+export async function expectedCommand(command, host, { platform, home }) {
+  const [executable, ...args] = command;
+  const root = join(home, '.local', 'share', 'mise');
+  if (platform !== 'darwin' || executable !== join(root, 'shims', host)) {
+    const expected = launchCommandDigest(command, platform);
+    return () => expected;
   }
-  const time = Date.parse(`${started} UTC`);
-  return time >= Math.floor(before / 1000) * 1000 && time <= after;
+  const latest = join(root, 'installs', host, 'latest');
+  const invoked = host === 'codex' ? join(latest, 'bin', host) : join(latest, host);
+  const installed = await realpath(invoked).catch(() => null);
+  if (!installed) return () => null;
+  const variants = new Map([invoked, installed].map(path => [path, launchCommandDigest([path, ...args], platform)]));
+  return child => child.path === installed ? variants.get(child.argv0) : null;
 }
 
 export function createLauncher(context) {
@@ -347,7 +364,7 @@ export function createLauncher(context) {
       env: platform === 'win32' ? [...LAUNCH_ENV, 'PATH'] : LAUNCH_ENV,
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
-    const expected = launchCommandDigest(options.command, platform);
+    const expected = await expectedCommand(options.command, choice.host, context.identity);
     const before = context.identity.now();
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
     const after = context.identity.now();
@@ -356,20 +373,21 @@ export function createLauncher(context) {
     const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
     if (placement === 'new_session') pane.created_session = created.session;
-    await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
+    // acceptance waits in the creating stage until the pane and its identity are recorded together.
     try {
-      const found = await rex.processOf(created.session, created.block);
-      if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
-        // keep the pid for assignment even when the command line is hidden.
-        const started = await launchStart(context.identity, found.child.pid, expected);
-        await store.update(id, current => {
-          current.pane.child_pid = found.child.pid;
-          if (startedDuringCreation(started, platform, before, after)) {
-            Object.assign(current.pane, { child_program: choice.host, child_started: started, command_digest: expected });
-          }
-        });
+      const { child } = await rex.processOf(created.session, created.block);
+      if (processName(child?.name) === choice.host && isPid(child.pid)) {
+        pane.child_pid = child.pid;
+        const commandDigest = expected(child);
+        const { started, mismatch } = await launchStart(context.identity, child.pid, commandDigest);
+        if (mismatch || (started && !startedDuringCreation(started, platform, before, after))) {
+          pane.foreign = true;
+        } else if (started) {
+          Object.assign(pane, { child_program: choice.host, child_started: started, command_digest: commandDigest });
+        }
       }
     } catch { /* the pane may have ended already; the wait finds out. */ }
+    await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
       else await rex.renameWindow(created.session, created.window, label);
@@ -483,6 +501,7 @@ export function createLauncher(context) {
   async function closePane(record) {
     const { pane, failure } = record;
     if (!pane) return true;
+    if (pane.foreign) return false;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
     try {
       const located = await locatePane(record);
@@ -491,7 +510,7 @@ export function createLauncher(context) {
         const found = await rex.processOf(session, pane.block);
         // a pane that stayed after its program ended may be closed. one that runs another program than the launch
         // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || !await isLaunchProcess(context.identity, record, found.child))) return false;
+        if (!hasExited(found) && (failure.category === 'ended' || !await isLaunchProcess(context, record, session, found.child))) return false;
         await rex.closeBlock(session, window, pane.block);
       }
       return await waitForClose(pollMs, isGone);
