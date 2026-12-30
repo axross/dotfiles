@@ -267,14 +267,17 @@ even if no inline finding succeeds:
 - A finding that no diff line can anchor, and why it has no anchor.
 - Required material or review scope that could not be checked, and why. A
   direct reviewer MUST also say whether it could reach each such item.
-- An inline post that failed, remains buffered or has unconfirmed delivery, with
-  its finding and the delivery problem. A queued or buffered response is
-  insufficient confirmation. For direct review, report a submission failure
-  privately for reconciliation. Never post a second summary.
 
-Check existing publication before retrying. Do not duplicate a published or
-pending finding. For Claude CI, any failed or unconfirmed inline submission
-leaves the round incomplete, even when other posts succeeded.
+For Claude CI, report each failed, buffered or unconfirmed inline post in a PR
+comment with its finding and the delivery problem. The round remains incomplete
+even when other posts succeeded. Check existing publication before retrying.
+Do not duplicate a published or pending finding.
+
+For direct review, report any submission failure or uncertainty privately to
+the driver, including each affected finding and the delivery problem. A queued
+or buffered response is insufficient confirmation. Keep the result pending
+for [reconciliation](./docs/governance/post-push-review.md#verify-the-submission).
+Never edit the submitted summary, retry or repost.
 
 An identifiable completed post-push review treats unflagged items as
 satisfied for the review gate, without positive per-check assertions. This

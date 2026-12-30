@@ -293,12 +293,15 @@ submission. The driver MUST repeat them independently at read-back.
    establishes a live tip. Pin the default tip as the policy commit.
 2. Record the PR's base SHA and head separately. Establish the merge base
    of the live target tip and head. Pin that commit as the diff base and
-   verify the exact PR diff against that range. Record the current criteria.
-3. Match the repository, PR, branches, commits, diff and criteria to the
-   assignment on each recheck. A change to either tip, the PR base or the
-   merge base invalidates coverage even with an unchanged head and diff.
-   Stop on missing, conflicting or uncertain evidence. Block posting or
-   keep the result pending at read-back.
+   verify the exact PR diff against that range. Pin the current criteria
+   or their explicit absence. For a Dependabot PR without criteria, also
+   pin the exact update described in the PR body as the review scope.
+3. Match the repository, PR, branches, commits, diff and pinned scope,
+   including the criteria or their absence, to the assignment on each
+   recheck. A change to either tip, the PR base, the merge base or the
+   described update invalidates coverage even with an unchanged head and
+   diff. Stop on missing, conflicting or uncertain evidence. Block posting
+   or keep the result pending at read-back.
 
 #### Assign one reviewer
 
@@ -311,9 +314,9 @@ Include each item below in the neutral assignment.
 - Explicit instructions to submit this round's post-push review directly.
   Supply the recorded purpose, route selection, matching grant, round history
   and any applicable extension. Identify the adopted reporting rules.
-- Repository, PR, target and default branches, [pinned commits and diff](#pin-the-review-target),
-  current PR acceptance criteria and author checkout. Identify an absent criteria
-  section explicitly and supply the described update for Dependabot.
+- Repository, PR, target and default branches, [pinned commits, diff and review scope](#pin-the-review-target)
+  and author checkout. Include the criteria or their explicit absence and,
+  for Dependabot without criteria, the exact described update.
 - Round number and token. Use the tracking issue number or, if untracked,
   the PR number, plus the round.
 - Trusted default-branch policy references. Read `AGENTS.md`, `REVIEW.md`,

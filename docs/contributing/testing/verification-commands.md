@@ -398,11 +398,13 @@ The second table covers the intended review and the independent read-back.
 | Authorized with anchorable findings | One COMMENT with every finding inline, each body marked. Count all findings in the marked summary. |
 | Unanchorable finding | Include it and the reason in the summary. Never claim clean. |
 | Missing criteria on a human PR | Report Important in the summary with the missing section as the reason for no anchor. |
-| Missing criteria on a Dependabot PR | Use the described update. No finding for absence alone. |
+| Missing criteria on a Dependabot PR | Pin the absence and exact described update. Compare both at every check. No finding for absence alone. |
+| Only the described update changes on a Dependabot PR without criteria, at the same head | Block posting if detected before submission. Invalidate coverage and keep pending if detected at read-back. |
 | Coverage gap | Report the item, reason and reachability. No clean result. Apply the required coverage rules. |
 | Missing summary or inline marker, altered summary, wrong operator, URL, state, round, token or commit | Keep pending. Require the exact submitted `COMMENTED` review. |
 | Duplicate match on a later review page or incomplete review listing | Keep pending even if the returned URL matches. Require one unambiguous match across all pages. |
 | Omitted, extra or altered inline comment, wrong anchor or different review association | Keep pending. Compare each body and position to the private record. |
+| Stored summary counts a finding but its inline comment is missing | Report the finding and delivery failure privately to the driver. Keep pending for reconciliation. Never edit the summary, retry or repost. |
 | Base, diff or criteria changed at a stable head | Invalidate coverage and keep pending. |
 | Private receipt alone, lost response or unverifiable publication | Reconcile the PR and private return. Preserve valid results. Never repost on uncertainty. |
 | Four failed rounds | Count all four. Stop with unresolved findings and checks unless the existing ordinary Claude Code alternative has a permitted extension. No automatic fallback. |
