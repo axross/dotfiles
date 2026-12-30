@@ -37,12 +37,7 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
     await sleep(CREATING_MS);
     record = await store.read(id);
   }
-  record = await store.update(id, async current => {
-    // once a release has closed or removed something, there is no assignment to hand out. while it closes the
-    // pane it holds acceptance back, for as long as its server holds the launch.
-    if (current.release?.acted || current.release?.closing && await store.isLocked(`drive:${id}`)) {
-      throw new Refusal('this launch is being released, or was released');
-    }
+  record = await store.update(id, current => {
     if (current.child) {
       if (!isCaller(current.child, caller)) throw new Refusal('this assignment is bound to another conversation');
       return false;

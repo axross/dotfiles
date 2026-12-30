@@ -520,6 +520,48 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     }
   });
 
+  test('a failed add can reuse only its own empty worktree folder', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'retry');
+    const place = { type: 'worktree', main: world.repo, path, real: path, branch: 'main', base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {} };
+    const prepare = () => ensureWorktree(git, place, 'launch-0', recordWorktree(place));
+    await assert.rejects(prepare);
+    assert.ok(place.made.folder && !place.git_directory);
+    world.git(world.repo, 'switch', '-c', 'other');
+    if (existsSync(path)) {
+      writeFileSync(join(path, 'unrelated'), 'keep');
+      await assert.rejects(prepare, /did not make/);
+      rmSync(join(path, 'unrelated'));
+    }
+    await prepare();
+    assert.equal(world.git(path, 'branch', '--show-current'), 'main');
+  });
+
+  test('interrupted cleanup checks for another checkout before deleting the remaining branch', { skip }, async t => {
+    const world = await createWorld(t);
+    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const path = join(realpathSync(world.root), 'resume');
+    const place = { type: 'worktree', main: world.repo, path, real: path, branch: 'retry', new_branch: true, base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {} };
+    await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
+    world.git(world.repo, 'worktree', 'remove', '--', path);
+    const unchanged = () => isUnchanged(git, place, 'launch-0');
+    assert.equal(await unchanged(), false);
+    place.removing = true;
+    world.git(world.repo, 'switch', 'retry');
+    assert.equal(await unchanged(), false);
+    world.git(world.repo, 'switch', 'main');
+    assert.equal(await unchanged(), true);
+    await removePlace(git, place, 'launch-0');
+    assert.deepEqual(world.branches(), ['main']);
+    assert.equal(await unchanged(), true);
+    const directory = { type: 'directory', path, made: { folder: true } };
+    assert.equal(await isUnchanged(git, directory, 'launch-0'), false);
+    directory.removing = true;
+    assert.equal(await isUnchanged(git, directory, 'launch-0'), true);
+    await removePlace(git, directory, 'launch-0');
+  });
+
   test('a log runs no program that checks signatures', { skip }, async t => {
     const world = await createWorld(t);
     const program = join(world.root, 'program');

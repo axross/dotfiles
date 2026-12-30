@@ -7,7 +7,7 @@ import { Refusal } from './errors.mjs';
 import { FETCH_MS, gitFolders, worktrees } from './git.mjs';
 import { isWithin, pathFor, realPath, isSamePath } from './platform.mjs';
 import { digest, readOptional } from './store.mjs';
-import { exists, gitDirectoryOf, isUnpopulated, ownershipFailure, ownsBranch, ownsDirectory, registration, reopenRepository, tipOf } from './workspace.mjs';
+import { exists, gitDirectoryOf, isUnpopulated, ownershipFailure, ownsBranch, ownsDirectory, reopenRepository, tipOf } from './workspace.mjs';
 
 const OPERATIONS = [
   ['rebase-merge', 'a rebase in progress'], ['rebase-apply', 'a rebase or am in progress'], ['MERGE_HEAD', 'a merge in progress'],
@@ -235,11 +235,13 @@ export async function isTipQualified(repository, branch, tip, head) {
 async function registrations(repository, place, platform) {
   const real = await realPath(place.path, platform);
   const nestedWorktrees = [];
+  let tree = null;
   for (const entry of await worktrees(repository)) {
     const path = await realPath(entry.path, platform);
-    if (!isSamePath(path, real, platform) && isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
+    if (isSamePath(path, real, platform)) tree = entry;
+    else if (isWithin(real, path, platform)) nestedWorktrees.push(entry.path);
   }
-  return { tree: await registration(repository, place, platform), nestedWorktrees };
+  return { tree, nestedWorktrees };
 }
 
 // the `.git` file that a linked worktree's git folder points to, or null.

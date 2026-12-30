@@ -157,10 +157,6 @@ export function createLauncher(context) {
     const hash = digest(canonical(asked));
     return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
       const existing = await findByKey(key);
-      if (!existing) {
-        const released = await store.releasedKey(caller, key);
-        if (released) throw new Refusal(`the request key ${key} was used for ${released}, which was released; a new start takes a new key`);
-      }
       if (existing) {
         if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
         return existing.launch_id;
@@ -193,10 +189,6 @@ export function createLauncher(context) {
 
   async function findMine({ request_key: key, launch_id: id }) {
     const record = id ? await store.read(id) : await findByKey(key);
-    if (!record) {
-      const released = id ? await store.releasedLaunch(id, caller) && id : await store.releasedKey(caller, key);
-      if (released) throw new Refusal(`${released} was released`);
-    }
     if (!record || !isMine(record, caller)) throw new Refusal(`this conversation started no launch with that ${id ? 'launch id' : 'request key'}`);
     return record.launch_id;
   }
@@ -380,8 +372,7 @@ export function createLauncher(context) {
     const location = await rex.locate(record.pane.block);
     if (!location) return null;
     if (location.session === record.pane.session && location.window === record.pane.window) return record;
-    // a release keeps the worktree of a pane that was moved.
-    return store.update(record.launch_id, current => { Object.assign(current.pane, location, { moved: true }); });
+    return store.update(record.launch_id, current => { Object.assign(current.pane, location); });
   }
 
   async function started(record) {
@@ -500,6 +491,7 @@ export function createLauncher(context) {
       else if (isClosed) {
         try {
           if (await isUnchanged(git, record.place, record.launch_id, platform)) {
+            await store.update(record.launch_id, current => { current.place.removing = true; });
             await removePlace(git, record.place, record.launch_id, platform);
             isRemoved = true;
           } else why = isDirectory ? 'it is not empty or its identity is unverified' : 'something in it was added, changed or committed, ignored files included';
@@ -558,19 +550,9 @@ export function createLauncher(context) {
 
   async function drive(id) {
     const release = await store.tryLock(`drive:${id}`);
-    if (!release) {
-      const record = await store.read(id);
-      if (!record) throw new Refusal(`${id} was released`);
-      return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
-    }
-    try {
-      // read under the drive lock, which a release holds while it closes and removes.
-      const record = await store.read(id);
-      if (!record) throw new Refusal(`${id} was released`);
-      // `closing` is left only by a release whose server died, perhaps after the pane was closed.
-      if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it is not continued; finish it with release_session`);
-      return await advance(id);
-    } finally { await release(); }
+    if (!release) return answer(await store.read(id), 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+    try { return await advance(id); }
+    finally { await release(); }
   }
 
   return async function start(request) {
