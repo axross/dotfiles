@@ -37,6 +37,7 @@ export function createServer(options) {
   const messages = createMessages({ store });
   const identity = {
     env, home, platform, selfPid,
+    now: options.now ?? Date.now,
     processTable: options.processTable ?? (() => processTable(platform, env)),
     processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
     processStartedAt: options.processStartedAt ?? (pid => processStartedAt(pid, platform, env)),

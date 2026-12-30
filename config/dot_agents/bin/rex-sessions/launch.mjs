@@ -3,7 +3,7 @@ import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { isLaunchProcess, isPid, launchPrompt, launchStart, waitForClose } from './occupant.mjs';
+import { isLaunchProcess, isPid, launchCommandDigest, launchPrompt, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
 import { hasExited } from './rex.mjs';
@@ -94,6 +94,19 @@ function failedAnswer(record) {
     recovery: failure.recovery,
     kept: kept?.length ? kept : undefined,
   });
+}
+
+// ps reports UTC seconds, Windows reports 100 ns ticks since 1601. compare at the
+// precision of each clock so a later replay of even the original command is rejected.
+export function startedDuringCreation(started, platform, before, after) {
+  if (!started || after < before) return false;
+  if (platform === 'win32') {
+    if (!/^\d+$/.test(started)) return false;
+    const ms = Number(BigInt(started) / 10_000n) - 11_644_473_600_000;
+    return ms >= before && ms <= after;
+  }
+  const time = Date.parse(`${started} UTC`);
+  return time >= Math.floor(before / 1000) * 1000 && time <= after;
 }
 
 export function createLauncher(context) {
@@ -334,7 +347,10 @@ export function createLauncher(context) {
       env: platform === 'win32' ? [...LAUNCH_ENV, 'PATH'] : LAUNCH_ENV,
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
+    const expected = launchCommandDigest(options.command, platform);
+    const before = context.identity.now();
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
+    const after = context.identity.now();
     const created = createdPane(result, placement, own.sessionId);
     if (!created) return paneUnknown(record);
     const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
@@ -344,11 +360,13 @@ export function createLauncher(context) {
     try {
       const found = await rex.processOf(created.session, created.block);
       if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
-        // Keep the pid for assignment even when the command line is hidden. Closing a live pane needs both proofs.
-        const started = await launchStart(context.identity, found.child.pid, id);
+        // keep the pid for assignment even when the command line is hidden.
+        const started = await launchStart(context.identity, found.child.pid, expected);
         await store.update(id, current => {
           current.pane.child_pid = found.child.pid;
-          if (started) Object.assign(current.pane, { child_program: choice.host, child_started: started });
+          if (startedDuringCreation(started, platform, before, after)) {
+            Object.assign(current.pane, { child_program: choice.host, child_started: started, command_digest: expected });
+          }
         });
       }
     } catch { /* the pane may have ended already; the wait finds out. */ }

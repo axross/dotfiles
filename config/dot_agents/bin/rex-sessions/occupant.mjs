@@ -7,7 +7,7 @@ import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
 import { isClaudeDesktop, processName, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
-import { sleep } from './store.mjs';
+import { digest, sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
 // what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
@@ -48,25 +48,30 @@ export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
 // fixed wording only. it must not match the start check, which reads it on the new pane's screen.
 export const launchPrompt = id => `You are a session started through the rex-sessions tools. First load what the machine agreement requires of a new session. Then call the accept_assignment tool of the rex-sessions server with launch_id ${id}. If you cannot find that tool, tell the human and stop.`;
 
-// The pane may already run another copy of the same host at the first probe. Check the
-// launch-specific final argument between two start time reads. Never persist the command line.
-export async function launchStart(identity, pid, id) {
+// match the command prepared before rex opened the pane, including the unique launch id.
+// ps joins arguments with spaces. Windows quotes arguments with spaces in the command line.
+export function launchCommandDigest(command, platform) {
+  const rendered = command.map(arg => platform === 'win32' && /\s/.test(arg) ? `"${arg}"` : arg);
+  return digest(rendered.join(' '));
+}
+
+// the command line is never saved. read it between two observations of the same process.
+export async function launchStart(identity, pid, expected) {
   try {
     const started = await identity.processStartedAt(pid);
     if (!started) return null;
     const args = await identity.processArgs(pid);
-    const prompt = launchPrompt(id);
-    if (!args.endsWith(` ${prompt}`) && !args.endsWith(` "${prompt}"`)) return null;
+    if (!args || digest(args) !== expected) return null;
     return await identity.processStartedAt(pid) === started ? started : null;
   } catch {
     return null;
   }
 }
 
-export async function isLaunchProcess(identity, { pane, choice, launch_id: id }, child) {
+export async function isLaunchProcess(identity, { pane, choice }, child) {
   return isPid(child?.pid) && child.pid === pane.child_pid && pane.child_program === choice.host &&
     processName(child.name) === choice.host && Boolean(pane.child_started) &&
-    await launchStart(identity, child.pid, id) === pane.child_started;
+    await launchStart(identity, child.pid, pane.command_digest) === pane.child_started;
 }
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
@@ -186,7 +191,7 @@ export const hasEnded = async (context, pid) =>
 
 export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  // Without both timestamps the process might still use the workspace.
+  // without both timestamps the process might still use the workspace.
   if (!started) return true;
   const current = await identity.processStartedAt(pid);
   return !current || current === started;

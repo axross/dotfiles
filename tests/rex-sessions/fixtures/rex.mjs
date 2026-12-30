@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
 import { runHook } from './world-hook.mjs';
+import { CREATED } from './world-table.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 // ends a call with its answer, from any depth of it.
@@ -50,7 +51,7 @@ function respond(world, args) {
     });
     // a test can replace the observed process before the server first probes the new pane.
     world.processes.push({
-      pid, ppid: 1, name: host, args: argv.join(' '), startedAt: String(pid),
+      pid, ppid: 1, name: host, args: [argv[0], ...world.behaviour.extraArgs ?? [], ...argv.slice(1)].join(' '), startedAt: CREATED,
       ...world.behaviour.launchProcess,
     });
     if (host === 'claude') {

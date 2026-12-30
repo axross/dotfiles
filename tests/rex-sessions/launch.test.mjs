@@ -4,12 +4,15 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
+import { startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
-import { launchPrompt, launchStart } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { launchCommandDigest, launchPrompt, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
 import { LAUNCH_MARK, ensureWorktree, reasonToKeep, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { again, createWorld, LIMIT, logged, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
+import { CREATED, processTableOf } from './fixtures/world-table.mjs';
 
 test('a single registration lookup stops before a later unresolvable worktree', { skip }, async t => {
   const world = await createWorld(t);
@@ -546,38 +549,57 @@ test('the launch prompt and labels hold nothing that the start check reads as an
   assert.doesNotMatch(launchPrompt('launch-0123456789abcdef'), ERROR_PATTERN);
 });
 
-test('the launch prompt must be the final argument of one stable process', async () => {
+test('the launch must start inside the creation interval at the precision of each clock', () => {
+  const now = Date.UTC(2026, 11, 30, 12);
+  assert.equal(startedDuringCreation(CREATED, 'darwin', now + 500, now + 600), true);
+  assert.equal(startedDuringCreation(CREATED, 'darwin', now - 10, now - 1), false);
+  assert.equal(startedDuringCreation(CREATED, 'darwin', now + 1000, now + 1200), false);
+  assert.equal(startedDuringCreation('116444736000010000', 'win32', 1, 1), true);
+  assert.equal(startedDuringCreation('116444736000020000', 'win32', 0, 1), false);
+  assert.equal(startedDuringCreation('unknown', 'win32', 0, 1), false);
+});
+
+test('a stable process must match the entire command prepared before opening the pane', async () => {
   const id = 'launch-0123456789abcdef';
   const prompt = launchPrompt(id);
   const probe = (args, starts = ['100', '100']) => launchStart({
     processStartedAt: async () => starts.shift(),
     processArgs: async () => args,
-  }, 123, id);
+  }, 123, launchCommandDigest(['claude', prompt], 'win32'));
   assert.equal(await probe(`claude "${prompt}"`), '100');
-  assert.equal(await probe(`codex ${prompt} extra`), null);
-  assert.equal(await probe(`codex ${prompt}`, ['100', '101']), null);
-  assert.equal(await probe(`codex ${prompt}`, [null]), null);
+  assert.equal(await probe(`claude --resume other "${prompt}"`), null);
+  assert.equal(await probe(`claude "${prompt}" extra`), null);
+  assert.equal(await probe(`claude "${prompt}"`, ['100', '101']), null);
+  assert.equal(await probe(`claude "${prompt}"`, [null]), null);
 });
 
-for (const replacement of ['before the first probe', 'with a reused pid', 'with the same start time']) {
+for (const replacement of ['before the first probe', 'replaying the command later', 'with a reused pid', 'with the same start time']) {
   test(`failed startup keeps another copy of the same host ${replacement}`, { skip }, async t => {
     const world = await createWorld(t);
     const parent = world.connect(world.addSession());
     const args = `claude ${launchPrompt('launch-0000000000000000')}`;
-    const early = replacement === 'before the first probe';
-    if (early) world.update(state => { state.behaviour.launchProcess = { args }; });
+    const resumed = replacement === 'before the first probe';
+    const replayed = replacement === 'replaying the command later';
+    const later = 'Wed Dec 30 12:00:01 2026';
+    world.update(state => {
+      if (resumed) state.behaviour.extraArgs = ['--resume', 'other'];
+      if (replayed) state.behaviour.launchProcess = { startedAt: later };
+    });
     const first = await parent.call('start_session', newRequest({ agent: named('claude') }));
     assert.equal(first.status, 'unconfirmed');
     const [record] = await world.records();
     const [pane] = world.launched();
-    assert.equal(Boolean(record.pane.child_started), !early);
+    const rex = createRex({ executable: join(world.stubs, 'rex'), env: world.env, cwd: world.home });
+    const observe = () => observePane({ tools: { rex }, identity: processTableOf(world.read) }, record);
+    assert.equal((await observe()).state, resumed || replayed ? 'foreign' : 'ours');
     assert.ok(!JSON.stringify(record).includes(launchPrompt(first.launch_id)));
     world.update(state => {
       const entry = state.processes.find(item => item.pid === pane.child.pid);
-      if (replacement === 'with a reused pid') entry.startedAt = 'later';
-      else entry.args = early ? pane.command.join(' ') : args;
+      entry.startedAt = replacement === 'with a reused pid' ? later : CREATED;
+      entry.args = replacement === 'with the same start time' ? args : pane.command.join(' ');
       state.blocks.find(item => item.block_id === pane.block_id).screen = LIMIT;
     });
+    assert.equal((await observe()).state, 'foreign');
     const answer = await parent.call('start_session', again);
     assert.equal(answer.status, 'failed');
     assert.match(answer.kept[0], /pane/);
