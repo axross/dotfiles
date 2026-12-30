@@ -56,7 +56,7 @@ and reviewed commit. This keeps the evidence with the PR. The decision covers
 the pair only. [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
-The list below includes the #217 candidate pair pending acceptance.
+The two reviewer hashes below identify the [accepted pair](#copy-the-reviewer-pair).
 Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
 checkout root in a POSIX shell (Git Bash on Windows). Expect these values:
 
@@ -108,16 +108,17 @@ The definitions listed above differ as follows:
 
 ### Copy the reviewer pair
 
-Dotfiles alone maintains the pair. The accepted reference remains
-[`3157d5e`](https://github.com/axross/dotfiles/commit/3157d5e73a97bc72c598d4194d1d42249fe1c59a)
-until the maintainer accepts a replacement. Use the hashes in that revision's
-Project subagents for copies of the accepted pair.
+Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/axross/dotfiles/issues/217#issuecomment-8237409952)
+[`49c7dde7a83341ea0714967948302f93fd60d1e2`](https://github.com/axross/dotfiles/commit/49c7dde7a83341ea0714967948302f93fd60d1e2)
+as the shared copy source for both reviewers. Use the [SHA-256 list above](#differences-between-the-two-definitions)
+to verify both files.
 
-Show the candidate commit, both SHA-256
-values and verification limits before requesting explicit acceptance. After
-review and explicit maintainer acceptance, record one immutable dotfiles
-commit and both SHA-256 values. A replacement requires fresh acceptance.
-Use that commit for both `.claude/agents/reviewer.md` and
+For a replacement, show the candidate commit, both SHA-256 values and
+verification limits before requesting fresh acceptance. After review and
+explicit maintainer acceptance, update the immutable dotfiles commit and
+both hashes here.
+
+Use the accepted commit for both `.claude/agents/reviewer.md` and
 `.codex/agents/reviewer.toml`. Each adopting repository MUST obtain its own
 approvals and copy both files verbatim. Follow the
 [reference checks](../testing/verification-commands.md#verify-the-reviewer-pair)
