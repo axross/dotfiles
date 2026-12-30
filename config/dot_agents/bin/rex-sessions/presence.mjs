@@ -71,6 +71,8 @@ async function allMoves(root) {
 // a /clear can still lead back to a released request, whose parties survive only as digests.
 export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
   const moves = await allMoves(root);
+  const cutoff = Date.now() - ageMs;
+  if (!moves.some(move => move.movedAt <= cutoff)) return;
   const needed = new Set(named);
   const sources = [...new Set(moves.map(move => move.from))].filter(from => !needed.has(from));
   for (let start = 0; start < sources.length; start += MARKER_BATCH) {
@@ -83,7 +85,7 @@ export async function pruneMoves(root, named, hasReleasedMove, ageMs) {
     for (const { from, to } of moves) if (needed.has(from)) needed.add(to);
   }
   for (const { from, to, movedAt } of moves) {
-    if (!needed.has(from) && Date.now() - movedAt >= ageMs) await rm(join(root, MOVES, `${to}.json`), { force: true });
+    if (!needed.has(from) && movedAt <= cutoff) await rm(join(root, MOVES, `${to}.json`), { force: true });
   }
 }
 

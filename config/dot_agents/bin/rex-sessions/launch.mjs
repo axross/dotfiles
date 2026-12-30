@@ -8,8 +8,8 @@ import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
 import {
-  assertOwnedDirectory, checkBranches, checkPath, ensureDirectory, ensureWorktree, exists, isUnchanged, openRepository, placeFields, planDirectory, planWorktree,
-  ownedCheckout, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
+  assertOwnedDirectory, checkBranches, checkPath, ensureDirectory, ensureWorktree, openRepository, placeFields, planDirectory, planWorktree,
+  ownedCheckout, reasonToKeep, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
 const NO_START = 'do not start';
@@ -494,16 +494,11 @@ export function createLauncher(context) {
       if (record.failure.category === 'ended') why = 'the session ended before it accepted its assignment';
       else if (isClosed) {
         try {
-          if (await isUnchanged(git, record.place, record.launch_id, platform)) {
+          why = await reasonToKeep(git, record.place, record.launch_id, platform);
+          if (why === null) {
             await store.update(record.launch_id, current => { current.place.removing = true; });
             await removePlace(git, record.place, record.launch_id, platform);
             isRemoved = true;
-          } else if (isDirectory) why = 'it is not empty or its identity is unverified';
-          else {
-            const repository = await reopenRepository(git, record.place.main, platform);
-            why = await exists(record.place.path) && await registration(repository, record.place, platform)
-              ? 'something in it was added, changed or committed, ignored files included'
-              : 'its folder or registration is missing';
           }
         } catch { why = 'it could not be checked or removed'; }
       }

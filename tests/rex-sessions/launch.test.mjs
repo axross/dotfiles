@@ -7,7 +7,7 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
-import { LAUNCH_MARK, ensureWorktree, isUnchanged, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, ensureWorktree, reasonToKeep, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
 
@@ -167,7 +167,7 @@ test('an excluded sparse path does not prevent cleanup', { skip }, async t => {
   const { world, answer, place } = await launched(t);
   world.git(place.path, 'sparse-checkout', 'set', '--no-cone', '!/README.md');
   assert.equal(existsSync(join(place.path, 'README.md')), false);
-  assert.equal(await isUnchanged(gitFor(world), place, answer.launch_id), true);
+  assert.equal(await reasonToKeep(gitFor(world), place, answer.launch_id), null);
 });
 
 test('inspection reports locks with and without a reason during a merge', { skip }, async t => {

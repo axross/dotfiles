@@ -65,19 +65,26 @@ test('a worktree in which anything changed is kept, and nothing replaces it', { 
   assert.match(answer.kept[0], /fix\/retries/);
 });
 
-test('a missing worktree is kept without claiming a change was found', { skip }, async t => {
-  const world = await createWorld(t);
-  world.update(state => { state.behaviour.screens = {}; });
-  const parent = world.connect(world.addSession(), { waitMs: 0 });
-  const pending = await parent.call('start_session', onClaude());
-  assert.equal(pending.status, 'unconfirmed');
-  world.git(world.repo, 'worktree', 'remove', '--', pending.worktree);
-  world.update(state => { state.blocks.find(block => block.command).screen = LIMIT; });
-  const failed = await parent.call('start_session', continuing(pending.launch_id));
-  assert.equal(failed.status, 'failed');
-  assert.match(failed.kept[0], /folder or registration is missing/);
-  assert.ok(world.branches().includes('fix/retries'));
-});
+for (const stale of [false, true]) {
+  test(stale ? 'a stale registration keeps staged work after a failed start' : 'a missing registration is reported after a failed start', { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.screens = {}; });
+    const parent = world.connect(world.addSession(), { waitMs: 0 });
+    const pending = await parent.call('start_session', onClaude());
+    assert.equal(pending.status, 'unconfirmed');
+    if (stale) {
+      writeFileSync(join(pending.worktree, 'README.md'), 'saved');
+      world.git(pending.worktree, 'add', 'README.md');
+      rmSync(pending.worktree, { recursive: true });
+    } else world.git(world.repo, 'worktree', 'remove', '--', pending.worktree);
+    world.update(state => { state.blocks.find(block => block.command).screen = LIMIT; });
+    const failed = await parent.call('start_session', continuing(pending.launch_id));
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.kept[0], stale ? /Keep the registration.*staged work/ : /registration is missing/);
+    assert.equal(world.git(world.repo, 'worktree', 'list', '--porcelain').includes(pending.worktree), stale);
+    assert.ok(world.branches().includes('fix/retries'));
+  });
+}
 
 test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
   const world = await createWorld(t);

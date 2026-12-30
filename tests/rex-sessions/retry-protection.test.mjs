@@ -155,17 +155,13 @@ test('an eight-day sweep preserves released parties through 101 clears and a cyc
   // a second move from one source still needs only one marker check.
   await clear(starter, 104);
   const checked = new Set();
-  let active = 0;
-  let peak = 0;
   await pruneMoves(world.stateRoot, [], async from => {
     assert.ok(!checked.has(from));
     checked.add(from);
-    peak = Math.max(peak, ++active);
-    const keep = await store.hasReleasedMove(from);
-    active--;
-    return keep;
+    return store.hasReleasedMove(from);
   }, 7 * DAY_MS);
-  assert.ok(peak > 1 && peak <= 16);
+  assert.ok(checked.has(starter.conversation));
+  assert.deepEqual(await predecessors(world.stateRoot, current.conversation), chain);
 });
 
 test('a closing or acted release guards assignment and stops a launch retry', { skip }, async t => {

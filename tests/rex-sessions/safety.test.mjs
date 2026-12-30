@@ -11,7 +11,7 @@ import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-se
 import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude, continuing, again } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { LAUNCH_MARK, ensureDirectory, ensureWorktree, isUnchanged, projectFolders, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, ensureDirectory, ensureWorktree, projectFolders, reasonToKeep, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 const recordWorktree = place => async (what, found) => {
   Object.assign(place, found);
@@ -518,7 +518,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
       const place = { type: 'worktree', main: world.repo, path, real: path, branch: `fix/${index}`, new_branch: true, base_commit: commit, made: {} };
       await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
       change(path);
-      assert.equal(await isUnchanged(git, place, 'launch-0'), name === 'nothing', name);
+      assert.equal(await reasonToKeep(git, place, 'launch-0') === null, name === 'nothing', name);
       // the untouched one is removed like any other worktree.
       if (name === 'nothing') await removePlace(git, place, 'launch-0');
       assert.equal(existsSync(path), name !== 'nothing', name);
@@ -550,7 +550,7 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     const place = { type: 'worktree', main: world.repo, path, real: path, branch: 'retry', new_branch: true, base_commit: world.git(world.repo, 'rev-parse', 'HEAD'), made: {} };
     await ensureWorktree(git, place, 'launch-0', recordWorktree(place));
     world.git(world.repo, 'worktree', 'remove', '--', path);
-    const unchanged = () => isUnchanged(git, place, 'launch-0');
+    const unchanged = async () => await reasonToKeep(git, place, 'launch-0') === null;
     assert.equal(await unchanged(), false);
     place.removing = true;
     world.git(world.repo, 'switch', 'retry');
@@ -561,9 +561,9 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
     assert.deepEqual(world.branches(), ['main']);
     assert.equal(await unchanged(), true);
     const directory = { type: 'directory', path, made: { folder: true } };
-    assert.equal(await isUnchanged(git, directory, 'launch-0'), false);
+    assert.notEqual(await reasonToKeep(git, directory, 'launch-0'), null);
     directory.removing = true;
-    assert.equal(await isUnchanged(git, directory, 'launch-0'), true);
+    assert.equal(await reasonToKeep(git, directory, 'launch-0'), null);
     await removePlace(git, directory, 'launch-0');
   });
 

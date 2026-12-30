@@ -297,10 +297,12 @@ export async function ownsBranch(repository, place, launchId) {
   return !log.includes('\0Branch: copied ') && log.trimEnd().split('\n').at(-1) === `${place.base_commit}\0${branchMark(launchId)}`;
 }
 
+const missingFolderWarning = place => `git still lists the missing folder in ${place.main}. Keep the registration until the human has checked its Git directory and saved any staged work and detached commits. git worktree list --porcelain does not show staged files`;
+
 export async function ownedCheckout(git, place, launchId, platform, tree) {
   if (!tree) throw keptAt(place, 'the worktree registration is missing');
   if (!await exists(place.path)) {
-    throw keptAt(place, `git still lists the missing folder in ${place.main}. Keep the registration until the human has checked its Git directory and saved any staged work and detached commits. git worktree list --porcelain does not show staged files`);
+    throw keptAt(place, missingFolderWarning(place));
   }
   if (!place.real || !isSamePath(await realPath(place.path, platform), place.real, platform)) {
     throw keptAt(place, 'the worktree folder no longer leads where it did when it was chosen');
@@ -447,16 +449,20 @@ async function isAlreadyRemoved(place, repository, launchId) {
   return !tip || (tip === place.base_commit && (!place.new_branch || await ownsBranch(repository, place, launchId)));
 }
 
-// true only when nothing was added, changed or committed since the launch made it. a file that git ignores counts:
-// `git worktree remove` would delete it without a word.
-export async function isUnchanged(git, place, launchId, platform = process.platform) {
-  if (place.type === 'directory') return await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path));
+// An ignored file counts because git worktree remove would delete it without a word.
+export async function reasonToKeep(git, place, launchId, platform = process.platform) {
+  if (place.type === 'directory') {
+    if (await isAlreadyRemoved(place) || (await ownsDirectory(place, platform) && await isEmptyFolder(place.path))) return null;
+    return 'it is not empty or its identity is unverified';
+  }
   const repository = await reopenRepository(git, place.main, platform);
   const tree = await registration(repository, place, platform);
-  if (!tree) return isAlreadyRemoved(place, repository, launchId);
-  if (tree.HEAD !== place.base_commit || !await exists(place.path)) return false;
+  if (!tree) return await isAlreadyRemoved(place, repository, launchId) ? null : 'the worktree registration is missing';
+  if (!await exists(place.path)) return missingFolderWarning(place);
+  const changed = 'something in it was added, changed or committed, ignored files included';
+  if (tree.HEAD !== place.base_commit) return changed;
   const checkout = await ownedCheckout(git, place, launchId, platform, tree);
-  return !await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform);
+  return await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform) ? changed : null;
 }
 
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.
