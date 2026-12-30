@@ -213,7 +213,8 @@ Follow [Codex preferences and local state](./codex-checks.md#codex-preferences-a
 ### Agreement text
 
 Run [Agreement checks](./agreement-checks.md) for the shared text, helper, all shared
-Mac text checks and guide script parsing. For the mobile-specific checklist and
+Mac text checks, guide script parsing and, for a change to the blocked-step
+guideline, the blocked-step questions. For the mobile-specific checklist and
 restoration, also run [Mobile-device checks](./mobile-device-checks.md).
 
 #### Restore and verify mobile devices

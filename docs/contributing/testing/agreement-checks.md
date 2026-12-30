@@ -540,7 +540,8 @@ these documents:
 
 - the rendered `axmb` agreement, from the branch with the
   [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home),
-  never the deployed copy;
+  never the deployed copy; tell the reader that this render replaces the
+  agreement its session loaded;
 - the repository's [`AGENTS.md`](../../../AGENTS.md),
   [change delivery](../change-delivery.md),
   [post-push review policy](../../governance/post-push-review.md),
