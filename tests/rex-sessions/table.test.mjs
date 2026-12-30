@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
 import { createMessages, newMessageId } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
-import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { closePane, hasEnded, isOpenAnywhere, isOpenElsewhere, isStillRunning, mayHavePane, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { readPull } from '../../config/dot_agents/bin/rex-sessions/pulls.mjs';
 import { ROWS, createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { KEEP, REMOVE_ALL, lossDetails } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
-import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { MESSAGES, createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 import { again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
 import { paneFixture, pullFixture } from './fixtures/release.mjs';
@@ -67,6 +67,18 @@ test('row 8: merged with a tip that does not qualify or a dirty worktree, or clo
   }
 });
 
+test('a launch interrupted during creation may have an unrecorded pane until its absence is confirmed', async () => {
+  for (const stage of ['creating', 'pane_unknown']) {
+    const record = { stage };
+    assert.equal(mayHavePane(record), true);
+    assert.deepEqual(await observePane({}, record), { state: 'unrecorded' });
+    record.release = { pane_gone: true };
+    assert.equal(mayHavePane(record), false);
+    assert.deepEqual(await observePane({}, record), { state: 'none' });
+  }
+  assert.equal(mayHavePane({ stage: 'accepted' }), false);
+});
+
 test('a retry remembers a move before acceptance even after updating the pane location', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession());
@@ -110,6 +122,52 @@ test('a different process in the recorded pane cannot stand in for an unaccepted
     pane.child.pid = state.nextPid++;
   });
   assert.equal((await observe()).state, 'foreign');
+});
+
+test('an unaccepted launch needs a matching program and start time even with the same pid', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t, { accepted: false });
+  const state = async () => (await observePane(context, record)).state;
+  assert.equal(await state(), 'ours');
+  for (const started of ['101', null]) {
+    context.identity.processStartedAt = async () => started;
+    assert.equal(await state(), 'foreign');
+  }
+  context.identity.processStartedAt = async () => '100';
+  for (const key of ['child_program', 'child_started']) {
+    const pane = { ...record.pane, [key]: undefined };
+    assert.equal((await observePane(context, { ...record, pane })).state, 'foreign');
+  }
+  world.update(value => {
+    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+    pane.child.name = 'zsh';
+  });
+  assert.equal(await state(), 'foreign');
+});
+
+test('missing foreground and title owner pids do not identify a Codex pane', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t);
+  world.update(value => {
+    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+    delete pane.foreground.pid;
+    delete pane.title.owner.pid;
+  });
+  assert.equal((await observePane(context, record)).state, 'foreign');
+});
+
+test('a shell in the foreground can hide a running Codex conversation', { skip }, async t => {
+  const { world, context, record } = await paneFixture(t);
+  const check = () => isOpenAnywhere(context, 'codex', [record.child.conversation]);
+  assert.equal(await check(), true);
+  world.update(value => {
+    const pane = value.blocks.find(block => block.block_id === record.pane.block);
+    const shell = { pid: value.nextPid++, name: 'zsh', ppid: 1 };
+    value.processes.push(shell);
+    value.processes.find(entry => entry.pid === pane.child.pid).ppid = shell.pid;
+    pane.child = { pid: shell.pid, name: shell.name };
+    pane.foreground = pane.child;
+    pane.title = { title: 'shell', owner: { pid: shell.pid } };
+  });
+  await assert.rejects(check, Refusal);
 });
 
 test('a second Codex pane showing the same conversation counts as open elsewhere', { skip }, async t => {
@@ -171,6 +229,13 @@ test('a loss question shows a long path in full or refuses the whole list', () =
   }
 });
 
+test('a directory loss question counts and names every entry', () => {
+  const entries = [{ kind: 'entry', name: 'notes.txt' }, { kind: 'entry', name: 'sub/draft.txt' }];
+  assert.deepEqual(lossDetails('codex', 'Remove the directory?', [], entries), [
+    'Would be lost:', '- 2 files in the directory', 'file: notes.txt', 'file: sub/draft.txt',
+  ]);
+});
+
 test('only an explicit removal choice authorizes the named loss, even on a retry', async () => {
   const title = 'Remove the worktree?';
   const details = lossDetails('codex', title, [], [{ kind: 'file', name: 'draft.txt' }]);
@@ -217,17 +282,24 @@ test('a second pull request lookup sees a newly ambiguous branch', { skip }, asy
   const { branch, base, repository, tools, pulls } = await pullFixture(t);
   const lookup = () => readPull(repository, branch, tools);
   const pull = { state: 'MERGED', head: base };
-  pulls(pull, { ...pull, owner: 'unrelated' });
+  pulls(pull);
   assert.deepEqual(await lookup(), { lookup: 'read', pull: { state: 'merged', head: base } });
+  const unrelated = { ...pull, owner: 'unrelated' };
+  for (const list of [[unrelated], [pull, unrelated]]) {
+    pulls(...list);
+    const result = await lookup();
+    assert.equal(result.lookup, 'unknown');
+    assert.equal(result.pull, null);
+  }
   pulls(pull, { ...pull, state: 'OPEN' });
   assert.deepEqual(await lookup(), { lookup: 'unknown', pull: null, why: 'several pull requests share the branch' });
 });
 
-test('the push owner counts on the fetch repository, unlike an unrelated fork', { skip }, async t => {
+test('the push owner counts on the fetch repository', { skip }, async t => {
   const { world, branch, base, repository, tools, pulls } = await pullFixture(t);
   world.git(world.repo, 'remote', 'set-url', '--push', 'origin', 'https://github.com/fork/widgets.git');
   const pull = { state: 'OPEN', head: base, repository: 'acme/widgets' };
-  pulls({ ...pull, owner: 'fork' }, { ...pull, owner: 'unrelated' });
+  pulls({ ...pull, owner: 'fork' });
   assert.deepEqual(await readPull(repository, branch, tools), { lookup: 'read', pull: { state: 'open', head: base } });
 });
 
@@ -250,6 +322,10 @@ test('discarding the texts of one launch leaves the other launch readable', { sk
   const second = { ...first, message_id: newMessageId(), launch_id: 'launch-0000000000000002', text: 'second' };
   await messages.write(first);
   await messages.write(second);
+  const file = join(world.stateRoot, MESSAGES, `${first.message_id}.json`);
+  writeFileSync(file, '{');
+  await assert.rejects(() => messages.removeLaunch(first.launch_id), Refusal);
+  await messages.write(first);
   await messages.removeLaunch(first.launch_id);
   await messages.removeLaunch(first.launch_id);
   assert.equal(await messages.read(first.message_id), null);

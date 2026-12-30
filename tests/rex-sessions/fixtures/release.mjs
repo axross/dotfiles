@@ -18,12 +18,12 @@ export async function paneFixture(t, { accepted = true } = {}) {
     state.processes = state.processes.filter(item => item.pid !== entry.child.pid);
     state.processes.find(item => item.pid === childSession.hostPid).ppid = 1;
     entry.child = { pid: childSession.hostPid, name: childSession.host };
-    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid };
+    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: 'codex', child_started: '100' };
   });
   const record = { pane, child: accepted ? { host: childSession.host, conversation: childSession.conversation } : null };
   const context = {
     caller: { pane: parentSession },
-    identity: { env, home, platform: process.platform, ...processTableOf(read) },
+    identity: { env, home, platform: process.platform, ...processTableOf(read), processStartedAt: async () => '100' },
     tools: { rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }) },
   };
   return { world, parentSession, childSession, record, context };
