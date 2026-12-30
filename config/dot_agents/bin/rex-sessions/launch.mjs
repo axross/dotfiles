@@ -532,37 +532,48 @@ export function createLauncher(context) {
     return launchProcessState(context, record, session, found.child);
   }
 
-  // true only when rex proves that the pane of the launch is in no session.
+  // closed only when rex proves that the pane of the launch is in no session.
   async function closePane(record) {
     const { pane } = record;
-    if (!pane) return true;
-    if (pane.foreign) return false;
+    if (!pane) return 'closed';
+    if (pane.foreign) return 'kept';
+    const interrupted = () => signal?.aborted || Date.now() >= callExpiredAt;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
+    let closeRequested = false;
     try {
       for (let attempt = 0; attempt < CLEANUP_PROBES; attempt++) {
         if (attempt) {
-          if (signal?.aborted || Date.now() + pollMs >= callExpiredAt) return false;
+          if (signal?.aborted || Date.now() + pollMs >= callExpiredAt) return 'interrupted';
           await sleep(pollMs);
         }
-        if (signal?.aborted) return false;
+        if (interrupted()) return 'interrupted';
         const located = await locatePane(record);
-        if (!located) return await isGone();
+        if (interrupted()) return 'interrupted';
+        if (!located) return await isGone() ? 'closed' : 'kept';
         const { session, window } = located.pane;
         const state = await cleanupOccupant(record, session).catch(() => 'unknown');
+        if (state === 'different') return 'kept';
+        if (interrupted()) return 'interrupted';
         if (state === 'unknown') continue;
-        if (state === 'different' || signal?.aborted) return false;
+        closeRequested = true;
         await rex.closeBlock(session, window, pane.block);
-        return await waitForClose(pollMs, isGone);
+        return await waitForClose(pollMs, isGone) ? 'closed' : 'kept';
       }
-      return false;
+      return 'kept';
     } catch {
-      try { return await isGone(); }
-      catch { return false; }
+      if (!closeRequested && interrupted()) return 'interrupted';
+      try { return await isGone() ? 'closed' : 'kept'; }
+      catch { return 'kept'; }
     }
   }
 
   async function cleanUp(record) {
-    const isClosed = await closePane(record);
+    const outcome = await closePane(record);
+    if (outcome === 'interrupted') {
+      if (signal?.aborted) return cancelled(record);
+      return answer(record, 'unconfirmed', { reason: 'the call ran out of time during cleanup; continue the launch' });
+    }
+    const isClosed = outcome === 'closed';
     if (isClosed && record.pane?.created_session) await rex.endEmptySession(record.pane.created_session);
     const kept = [];
     if (!isClosed) kept.push('the pane, which could not be proven closed');
@@ -598,7 +609,7 @@ export function createLauncher(context) {
   }
 
   async function advance(id) {
-    // a call completes one stage at least, so that each continue of a launch gets further.
+    // Try at least one stage. Interrupted cleanup resumes with a fresh identity check.
     for (let done = 0; ; done++) {
       const record = await store.read(id);
       // a call that was cancelled, or whose input closed, starts no further stage. the one that ran has ended.
@@ -618,7 +629,7 @@ export function createLauncher(context) {
           case 'pane_unknown': return await paneUnknown(record);
           case 'launched': result = await waitForStart(record); break;
           case 'accepted': return await started(record);
-          case 'failing': await cleanUp(record); break;
+          case 'failing': result = await cleanUp(record); break;
           case 'failed': return failedAnswer(record);
           default: throw new Refusal('the record is at an unknown stage');
         }
