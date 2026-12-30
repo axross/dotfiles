@@ -421,13 +421,30 @@ The deployed naming guide writes the GitHub form as `#<issue number>`, because
 the [agreement checks](../testing/agreement-checks.md) reject `#` followed by a
 digit in that guide.
 
+### Claude Code default of 2026-12-30
+
+In [#233](https://github.com/axross/dotfiles/issues/233) the maintainer chose
+Opus as the interactive default on all three machines. This decision supersedes the
+[Sonnet default of 2026-12-22](#model-default-decisions-of-2026-12-22).
+The [user settings](../../../config/dot_claude/settings.json.tmpl) set
+`"model": "opus"`. The alias stays unpinned so Claude Code can select newer
+Opus versions. A later `/model` choice saved to user settings can show up as
+a difference on the next apply.
+
+When `opus` resolves to `claude-opus-5-6`, Claude Code uses the saved
+`medium` effort unless a higher-priority setting overrides it. The saved
+effort for `claude-sonnet-5-6` is `high`.
+[Subagents that inherit the session model](https://code.claude.com/docs/en/sub-agents)
+follow the session's choice. The [project roles](./subagents.md#subagents)
+each specify `sonnet` for Claude Code.
+
 ### Model default decisions of 2026-12-22
 
 The maintainer changed two defaults, under
 [the approved plan](https://github.com/axross/dotfiles/issues/101). No reason was
 recorded for either.
 
-- The managed Claude Code `"model"` is `sonnet` in place of `opus`. The rest of
+- The managed Claude Code `"model"` was `sonnet` in place of `opus`. The rest of
   the [2026-12-21 choice](#routing-decisions-of-2026-12-21) holds: the key is
   managed for all three machines, the alias is unpinned and is not a child
   session tier, and a later `/model` choice still appears as a difference on the
@@ -443,8 +460,8 @@ recorded for either.
   the tier table owns the current default order.
 - The subagent definitions and Codex's default model are unchanged. Subagents
   without their own `model`
-  [follow the session](https://code.claude.com/docs/en/sub-agents), so they now
-  run on Sonnet by default.
+  [follow the session](https://code.claude.com/docs/en/sub-agents), so they
+  ran on Sonnet by default at the time.
 
 ### Worktree location decision of 2026-12-22
 
