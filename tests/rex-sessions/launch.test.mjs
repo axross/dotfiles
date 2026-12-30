@@ -98,6 +98,13 @@ test('a replacement at the same path and branch cannot inherit ownership from a 
   assert.equal(missing.hasFolder, false);
   assert.equal(missing.tree, null);
   assert.equal(missing.unreadableReason, null);
+  mkdirSync(place.path);
+  assert.match((await inspect(false)).unreadableReason, /registration/);
+  const unrelated = join(place.path, 'unrelated');
+  writeFileSync(unrelated, 'keep');
+  assert.match((await inspect(true)).unreadableReason, /registration/);
+  assert.equal(readFileSync(unrelated, 'utf8'), 'keep');
+  rmSync(unrelated);
 
   world.git(world.repo, 'worktree', 'add', '--quiet', '--', place.path, place.branch);
   assert.equal(world.git(place.path, 'rev-parse', '--absolute-git-dir'), place.git_directory);
@@ -193,7 +200,8 @@ test('a moved worktree keeps its launch mark when another launch takes its old p
   const state = await worktreeState(git, place, original.launch_id);
   assert.equal(state.tree.branch, 'refs/heads/other');
   assert.match(state.unreadableReason, /git directory/);
-  assert.deepEqual(state.things.map(entry => entry.name), ['other.txt']);
+  assert.equal(state.isClean, false);
+  assert.deepEqual(state.things, []);
   assert.notEqual(place.git_directory, other.git_directory);
   for (const [path, directory, id] of [
     [moved, place.git_directory, original.launch_id],
@@ -251,6 +259,40 @@ test('inspection reports staged, unstaged, untracked and unmerged work and leave
   assert.notEqual(await inspect(), before);
   assert.equal(git('show', ':tracked.txt'), 'untracked');
   assert.equal(readFileSync(join(path, 'tracked.txt'), 'utf8'), 'working copy\n');
+
+  git('commit', '--quiet', '-m', 'second commit');
+  git('update-ref', 'refs/remotes/other/topic', tip);
+  const latest = git('rev-parse', 'HEAD');
+  const unmerged = await unmergedCommits(state.repository, latest, head);
+  assert.deepEqual(unmerged.map(entry => entry.key), [`commit:${latest}`, `commit:${tip}`]);
+});
+
+test('a deletion hidden by assume-unchanged is still reported', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  world.git(place.path, 'update-index', '--assume-unchanged', 'README.md');
+  rmSync(join(place.path, 'README.md'));
+  const state = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.equal(state.isClean, false);
+  assert.deepEqual(state.things.map(entry => entry.name), ['README.md']);
+});
+
+test('a deinitialized submodule retains its own data alongside an active one', { skip }, async t => {
+  const world = await createWorld(t);
+  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const { answer } = await world.startAndAccept(parent, newRequest());
+  const [{ place }] = await world.records();
+  const git = (...args) => world.git(place.path, ...args);
+  for (const name of ['active', 'inactive']) {
+    git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', world.repo, name);
+  }
+  git('commit', '--quiet', '-m', 'add submodules');
+  world.git(join(place.path, 'inactive'), 'commit', '--quiet', '--allow-empty', '-m', 'local work');
+  git('submodule', '--quiet', 'deinit', '-f', 'inactive');
+  const state = await worktreeState(gitFor(world), place, answer.launch_id);
+  assert.deepEqual(state.things.map(entry => entry.name), ['active', 'submodule data of this worktree (inactive)']);
 });
 
 test('a Low start uses the Low row', { skip }, async t => {
