@@ -33,7 +33,9 @@ An **agent session** is a separate top-level Claude Code or Codex process with
 its own conversation, context and permission prompts, which the human talks to
 directly. A **subagent** is a worker the host runs inside a session: it has no
 dialogue of its own with the human, gets only the brief its session writes and
-returns its result only to that session. A **Rex session** is Rex's group of tabs
+returns its result to that session. An authorized
+[direct reviewer](../../governance/post-push-review.md#direct-review)
+also submits its review to the PR. A **Rex session** is Rex's group of tabs
 and panes. A session that another session starts is a **child session** when the
 work of the starting session, its parent, needs the result, and an
 **independent session** otherwise. A child reports to its parent; an independent

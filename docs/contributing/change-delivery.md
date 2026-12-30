@@ -203,19 +203,33 @@ The reviewer pair prepares [#151](https://github.com/axross/dotfiles/issues/151)
 Keep the current default and existing protections until the maintainer
 separately approves a switch. Follow the [delivery limits for #217](#after-approval-delivery-without-another-prompt).
 
-Before switching, meet #151 and local gates. For both Claude Code and Codex,
+Before switching this repository, meet the pre-switch conditions in #151 and
+the local gates below. The maintainer resolves each earlier hold, verifies
+branch protection separately and decides coverage for manual, automated and
+other-host PRs, including open work. Record blocked paths.
+Check for automatic reviews before any action that could trigger one.
+For both Claude Code and Codex,
 follow [Direct review authority](../governance/change-authority.md#direct-review-authority).
-Require genuine inline and clean trials on each host. Verify the actual
-role, isolation, submission, failure recovery and cleanup under
+Require genuine inline and clean trials on each host. Test failure handling
+separately. Verify the role, isolation, permissions, submission, recovery and cleanup under
 [Direct review](../governance/post-push-review.md#direct-review).
 Static checks cannot establish runtime behavior. Keep unresolved evidence
-pending. Verify both hosts again on adopted policy after a switch.
+pending. After a switch, verify a real round on each host under the merged
+policy against the PR head and criteria, including the stored review,
+summary and any inline comments.
 
-Retirement requires a separate maintainer decision. Resolve pending work and
-account for manual, automated and other-host coverage first. Check automatic
-reviews, protections, replacement checks and rollback before retiring any
-route. Neither legacy trigger is a fallback. Keep existing holds and
+Retirement requires a separate maintainer decision. Before disabling either
+comment route or its automatic reviews, reconcile pending work, recheck
+coverage and automatic reviews, record the last intact checks and revisions,
+approve replacement criteria and document safe rollback. Preserve CI and
+merge protections. Verify replacement checks before retiring any required
+check. Neither legacy trigger is a fallback. Keep
 [#207](https://github.com/axross/dotfiles/issues/207) separate.
+
+After retirement, verify settings and the default branch. Confirm there are
+no duplicate reviews. Check surviving workflows, locks, tests and guidance. Record
+shared dependencies, remaining risks and owner decisions. Keep #151 open until
+all seven repositories pass independent review and the maintainer confirms completion.
 
 ### Deliver a draft when pre-push review is unavailable
 

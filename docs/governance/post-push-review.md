@@ -271,9 +271,8 @@ Before dispatch, the driver MUST complete the following qualification steps.
 2. For the new route and its trials, only the session implementing the
    change or opening the PR may start the reviewer on its own host. If
    those duties are split, designate one such driver and host before
-   dispatch. A successor cannot run either. Only the
-   [existing Claude Code alternative](#alternative-claude-code-review-subagent)
-   retains its recovery exception.
+   dispatch. A successor cannot run either. Apply the
+   [successor recovery rules](#run-state-and-recovery) before reassignment.
 3. [Qualify the loaded role and host](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
    Confirm the session can spawn the named role under current host conditions.
    Verify independent context, access to required material and a permitted

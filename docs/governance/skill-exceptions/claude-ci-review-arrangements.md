@@ -134,16 +134,15 @@ reviewer report a gap there.
 
 ## Subagent hash verification
 
-The subagent-definition check in [REVIEW.md](../../../REVIEW.md#mandatory-checks)
-normally requires the reviewer to run the `shasum` command in
-[Project subagents](../../contributing/ai-agents/subagents.md#differences-between-the-two-definitions).
-The command and adopted values come from the trusted policy source, not a proposed hash update.
-Claude CI's shell set does not permit that command. The delivery agent or manual PR
+The [mandatory checks](../../../REVIEW.md#mandatory-checks) specify the hash
+procedure for each review. The command and adopted values come from the
+trusted policy source, not a proposed hash update.
+Claude CI's shell set does not permit `shasum`. The delivery agent or manual PR
 author performs it at the clean reviewed head and records the SHA and result
 for each round under [the publication procedure](../post-push-review.md#claude-ci-review).
 Claude still inspects proposed definition changes for the maintainer decision
 and paired updates. Missing or stale evidence and an unexplained mismatch
-block completion. Other reviewers still run the command themselves.
+block completion. Other reviewers follow the applicable procedure themselves.
 
 ## Adoption and reassessment
 

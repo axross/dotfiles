@@ -172,8 +172,6 @@ Plan review and pre-push review use a fresh `reviewer` instance per round on
 Claude Code and the `reviewer` subagent on Codex, each returning its report
 privately. The post-push review is the Claude CI review on both hosts; the
 ordinary direct alternative requires explicit selection for Claude Code.
-Only that existing route outside qualification can use its adopted reporting
-format and a permitted extension.
 For either host, use [Direct review](../../governance/post-push-review.md#direct-review)
 only within [its authority](../../governance/change-authority.md#direct-review-authority).
 

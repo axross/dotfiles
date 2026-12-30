@@ -52,9 +52,7 @@ For [#217](https://github.com/axross/dotfiles/issues/217), the maintainer approv
 changing both reviewer definitions together under plan
 `a337f4e2e3bfbf0877f2ee2ef8098f0b5119377df0b4521869019124b6656246`.
 Both use one conditional posting rule so the driver can verify the reviewer's
-own submission against its private record. Only the existing ordinary Claude
-Code alternative retains the adopted format and permitted extensions. This
-decision covers the pair only.
+own submission against its private record. This decision covers the pair only.
 [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
