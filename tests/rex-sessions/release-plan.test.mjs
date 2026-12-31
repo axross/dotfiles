@@ -7,6 +7,7 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { approve, deletionQuestion, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
 import { KEEP, REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { skip } from './fixtures/harness.mjs';
 import { launch, readRecord } from './fixtures/release.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
@@ -170,6 +171,48 @@ test('a pull request state with a missing, empty or blank head cannot authorize 
   assert.equal((await plan()).plan.row, 4);
 });
 
+test('a short hex branch name pointing at the local tip cannot stand in for the pull request head', { skip }, async t => {
+  const { world, folder, plan, pulls, merged, answers, questions, question } = await fixture(t);
+  world.git(folder, 'commit', '--allow-empty', '-m', 'local work');
+  world.git(folder, 'branch', 'abcdef1', 'HEAD');
+  const shortTip = world.git(folder, 'rev-parse', '--short', 'HEAD');
+  pulls(merged, { ...merged, state: 'CLOSED' });
+  for (const head of ['abcdef1', shortTip]) {
+    answers.push({ action: 'accept', content: { choice: 'merged', head } });
+    const incomplete = await plan();
+    assert.ok(incomplete.plan.unanswered);
+    assert.equal(incomplete.plan.isBranchRemoved, false);
+    assert.equal(incomplete.options.size, 0);
+  }
+
+  answers.push({ action: 'accept', content: { choice: 'merged', head: merged.head } });
+  const complete = await plan();
+  assert.equal(questions.length, 3);
+  assert.equal(complete.plan.row, 8);
+  assert.equal(complete.found.pull.head, merged.head);
+  const prompt = question(complete);
+  assert.ok(prompt.details.includes('- 1 unmerged commit'));
+  assert.ok(prompt.details.includes(`commit: ${shortTip} local work`));
+});
+
+test('a failed report warns that an open pull request stays open even when several share the branch', { skip }, async t => {
+  const { world, record, context, parentSession, pulls, merged, questions, question } = await fixture(t);
+  const { env, home, stubs, read } = world;
+  context.caller = { host: 'claude', pane: parentSession };
+  context.store = { root: world.stateRoot };
+  context.identity = { env, home, platform: process.platform, ...processTableOf(read) };
+  context.tools.rex = createRex({ executable: join(stubs, 'rex'), env, cwd: home });
+  record.kind = 'child';
+  record.outcome = 'failed';
+  pulls(merged, { ...merged, state: 'OPEN' });
+  const decision = await planRelease(context, record, 'parent', {});
+  assert.equal(decision.plan.row, 2);
+  assert.deepEqual(questions, []);
+  const prompt = question(decision);
+  assert.match(prompt.details.join('\n'), /the report is failed/);
+  assert.match(prompt.details.join('\n'), /any open pull request stays open/);
+});
+
 test('an existing branch is named as staying and cannot be selected for deletion', { skip }, async t => {
   const { plan, question, write, branch } = await fixture(t, { existing: true });
   write('draft.txt');
@@ -181,6 +224,29 @@ test('an existing branch is named as staying and cannot be selected for deletion
   const approval = approve(decision, REMOVE_WORKTREE);
   assert.deepEqual(approval.removes, { isTreeRemoved: true, isBranchRemoved: false });
   assert.deepEqual((await plan(approval)).approval, approval);
+});
+
+test('an unrecorded pane blocks even a clean starter release until its absence is confirmed', { skip }, async t => {
+  const { context, record, parentSession, hasFolder, hasBranch } = await fixture(t, { accepted: false });
+  context.caller = { host: 'claude', pane: parentSession };
+  record.pane = null;
+  const inspect = () => planRelease(context, record, 'starter', {});
+  for (const stage of ['creating', 'pane_unknown']) {
+    record.stage = stage;
+    record.release = {};
+    await assert.rejects(inspect(), error => {
+      assert.ok(error instanceof Refusal);
+      assert.match(error.message, /a pane may exist that the record does not name/);
+      return true;
+    });
+    assert.ok(hasFolder() && hasBranch());
+    record.release.pane_gone = true;
+    const decision = await inspect();
+    assert.equal(decision.look.pane.state, 'none');
+    assert.equal(decision.look.isClean, true);
+    assert.equal(decision.plan.isTreeRemoved, true);
+    assert.equal(decision.plan.isBranchRemoved, true);
+  }
 });
 
 test('a missing pane does not release a running unaccepted launch, even on retry', { skip }, async t => {
