@@ -421,6 +421,18 @@ test('a start during the question blocks release even before it has a folder', {
   await refusedBeforeEffect(made, 'parent', new RegExp(`release them first: ${started.launch_id}`));
 });
 
+test('an unfinished child release still blocks its parent after the last resource flag clears', { skip }, async t => {
+  const made = await setup(t);
+  const id = 'launch-0000000000000002';
+  await made.store.write({
+    ...made.record, launch_id: id, parent: made.record.child, child: { ...made.record.child, conversation: NEXT },
+    pane: null, place: { ...made.record.place, made: {} }, release: { acted: true },
+  });
+  await refusedBeforeEffect(made, 'parent', /release them first/);
+  await made.store.update(id, current => { current.release.settled = true; });
+  assert.equal(await made.guard('parent', () => 'ready'), 'ready');
+});
+
 test('registration and a live drive each block the effect', { skip }, async t => {
   const made = await setup(t);
   const id = 'launch-0000000000000002';

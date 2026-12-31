@@ -67,7 +67,8 @@ export function createMessages({ store }) {
 
   // takes the text back unless it was read. true when the recipient can never read it.
   const withdraw = id => locked(id, async message => {
-    if (!message || message.read_at) return !message;
+    if (!message) throw new Refusal('the message could not be checked before withdrawal');
+    if (message.read_at) return false;
     if (!message.gone) await write(withoutText(message, 'withdrawn'));
     return true;
   });

@@ -39,6 +39,8 @@ export async function assertNotReleasing(store, record) {
 function holdsResources(record) {
   if (record.pane || mayHavePane(record)) return true;
   if (record.release?.settled) return false;
+  // the pane can be gone while its conversation is still open elsewhere.
+  if (record.release?.acted) return true;
   return Object.values(record.place?.made ?? {}).some(Boolean) || !['accepted', 'failed'].includes(record.stage);
 }
 
