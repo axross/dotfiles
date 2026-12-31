@@ -82,9 +82,10 @@ Select all applicable rows from the following table:
 | `config/dot_agents/dot_skill-lock.json.tmpl` | All three | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes). |
 | `config/.skill-locks/<machine>.json` | That profile | [Deployed lockfile bytes](./deployment-checks.md#deployed-lockfile-bytes) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). |
 | `.github/workflows/claude-review.yaml`, `.github/workflows/actions.lock` or `.github/actions/reviewer-gh/` | None | Follow [Checking the workflow](../../operations/ci/claude-review-adapter.md#checking-the-workflow). For an action reference or the lockfile, also run `gh actions-lock --no-fix`. Only a live run can show the plugin posting a review. |
-| `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The byte-identical rule in [Differences between the two definitions](../ai-agents/subagents.md#differences-between-the-two-definitions), applied to both files of a pair. |
+| `.claude/agents/*.md` or `.codex/agents/*.toml` | None | The [byte-identical rule](../ai-agents/subagents.md#differences-between-the-two-definitions) for both files. For `reviewer`, also [verify the reviewer pair](#verify-the-reviewer-pair). |
 | `.claude/settings.json` or `.claude/hooks/` | None | `bash -n` on the hook, and the hook and settings behavior in [Agent sessions](../ai-agents/sessions.md#the-settings-file). |
 | `skills-lock.json`, `.agents/skills/` or `.claude/skills/` | None | [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles), including required overlap checks and matching the three project name lists. |
+| Direct review policy or procedure | None | [Check direct review](#check-direct-review) on both hosts. |
 | The review-blocker rules in `docs/contributing/change-delivery.md` | `axmb` | [Check blocked-step questions](./agreement-checks.md#check-blocked-step-questions), with the documentation check below. |
 | Anything under `docs/` | None | [Documentation](#documentation). |
 | A source file renamed or moved | All three | [Attributes and modes](./deployment-checks.md#attributes-and-modes) before and after. |
@@ -327,6 +328,40 @@ Follow [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles).
 
 Run [Deployed guide checks](./deployed-guide-checks.md) against each clean applied
 collection; read its setup, failure and cleanup routes before starting.
+
+### Verify the reviewer pair
+
+Compare all six Git blobs and checkout files with the
+[recorded hashes](../ai-agents/subagents.md#differences-between-the-two-definitions).
+For #217, check both reviewer headers and bodies against the trusted default
+branch. Require unchanged models, effort and tool restrictions. Check the
+publication conditions separately under [Check direct review](#check-direct-review).
+The other four files must match byte for byte.
+
+At each PR head and after integration, run
+`git show <revision>:<path> | shasum -a 256 -b` for each path
+and `shasum -a 256 -b <path>`. Check both pipeline statuses and require
+identical digests. Keep the candidate separate from the
+[accepted reference](../ai-agents/subagents.md#copy-the-reviewer-pair).
+Each adopter checks both forms against that one accepted pair.
+
+### Check direct review
+
+Trace the following responsibilities through both definitions and the
+[direct review procedure](../../governance/post-push-review.md#direct-review):
+
+- The implementer returns local work. The main agent pushes and opens the PR.
+  Only the main agent starts a fresh peer reviewer on the same host.
+- The reviewer keeps plan and pre-push reviews private. Verify [authority](../../governance/change-authority.md#direct-review-authority) and [host safeguards](../ai-agents/host-delivery.md#qualify-a-direct-reviewer) before any post.
+- The reviewer itself submits one marked advisory COMMENT under [the reporting rules](../../../REVIEW.md#claude-code-review-subagent-arrangement).
+- The main agent verifies the posted review by URL on the named PR.
+  Check the operator and `COMMENTED` state. Confirm the marker and reviewed
+  commit. Check findings and gaps against the change and criteria.
+  Reconcile uncertain delivery before retrying.
+- The [ordinary Claude Code alternative](../../governance/post-push-review.md#alternative-claude-code-review-subagent) retains its own reporting and recovery rules. Check budget and extensions against adopted policy.
+
+Use existing PR evidence where available. Identify the head it covers.
+Static checks establish only what the instructions require.
 
 ### Documentation
 

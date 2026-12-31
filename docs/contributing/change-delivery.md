@@ -32,7 +32,9 @@ Its
 [delegation matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
 [handoff contract](../../.agents/skills/multiagent-orchestration/references/implementation-package.md)
 and [writer coordination](../../.agents/skills/multiagent-orchestration/references/coordination-and-recovery.md)
-govern contributions; Loop's
+govern contributions. For the new direct route, see
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
+Loop's
 [plan-review route](../../.agents/skills/loop-engineering/references/plan-review.md)
 requires fresh independent review before presenting or using a substantive
 research, plan or design deliverable.
@@ -99,6 +101,19 @@ a new session resumes the run, and MUST NOT stop after push to ask for it;
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 describes Claude Code's plan-gate confirmation and what its other answers mean;
 the draft exception below states what "pull request without subagents" means.
+
+For [#217](https://github.com/axross/dotfiles/issues/217), use adopted authority
+only. Check for automatic reviews before any action that could trigger one.
+Follow the [migration review rules](../governance/post-push-review.md#the-post-push-review)
+and [Tracking issue completion](#tracking-issue-completion).
+Verify integration and explicit maintainer acceptance before closing #217.
+If the required link could close #217 before integration and acceptance are
+verified, ask the maintainer before delivery. Leave #151 open.
+
+For local assignments on the new direct route, follow
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
+The implementer returns local work. The main agent pushes and opens the draft PR.
+
 The run MUST, in order:
 
 1. verify locally with the scratch-home checks in
@@ -115,19 +130,14 @@ The run MUST, in order:
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
-3. request the post-push review on the route
-   [post-push review](../governance/post-push-review.md#the-post-push-review)
-   selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
-   requested with a dedicated `@claude review` pull request comment, whichever
-   host authored the change;
-4. wait for the review result as
+3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review);
+4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
-   sets out for the host. Do not assume the pull request listener covers the
-   Claude CI review: it runs from a comment event, which `gh event listen` does
-   not deliver for the pull request, so that section's mechanism for watching
-   the workflow run governs;
+   for the host;
 5. address the review's findings and request a fresh review after each fix
-   batch, up to the four-round cap;
+   batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
+   For review fixes on the new direct route, follow
+   [Delegating short edits](../governance/change-authority.md#delegating-short-edits);
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)
@@ -199,6 +209,39 @@ delivery question, a "pull request without subagents" or "neither" answer ends
 the run at such a stop, never at the ready transition. Stopping after push, or
 without the draft pull request, is never a completed loop.
 
+### Switch review routes
+
+Keep existing tests and protections. Apply these [#151](https://github.com/axross/dotfiles/issues/151)
+checks only at the switch. Follow
+[direct review authority](../governance/change-authority.md#direct-review-authority)
+for live trials.
+
+Before switching, the maintainer MUST resolve each earlier hold individually
+and verify branch protection separately. The maintainer MUST decide review
+coverage for the following PRs, including open work:
+
+- Manual PRs
+- Automated PRs
+- PRs from other hosts
+
+Record blocked paths. Complete the following checks before switching:
+
+- Qualify both Claude Code and Codex under trusted policy.
+- Verify isolation and permissions on each host.
+- Verify recovery and cleanup on each host.
+- Require each host to demonstrate genuine inline findings and a clean result
+  in authorized rounds.
+- Test failure handling separately.
+- Confirm adoption and verification of the reviewer roles. Confirm the same
+  for the rules and documentation.
+- Verify a real round per host under the merged policy against the PR head and
+  criteria. Check the submitted review and summary. Check inline findings when
+  applicable.
+
+Keep independent review of the evidence under #151. Switching the default and
+retiring the old review workflow require separate maintainer decisions.
+Keep [#207](https://github.com/axross/dotfiles/issues/207) separate.
+
 ### Deliver a draft when pre-push review is unavailable
 
 This project permits limited draft delivery when current pre-push review
@@ -214,13 +257,12 @@ Where a host asks the plan-gate delivery question, the answer "pull request
 without subagents" is a named case of this exception: the human declined
 subagents, so the run spawns no reviewer, pre-push review is unavailable, and
 the draft opens with that gap named under the pull request body's risks
-section. The run requests the post-push review on the selected route and
-addresses findings single-agent. Under that answer the run never marks the pull
+section. If Claude CI is selected outside migration, the run MUST request
+that review and address findings single-agent. Under that answer the run never marks the pull
 request ready; readying it is the human's own act, and the run ends with the
-pre-push review gate reported unmet. Where the alternative review subagent is
-the selected route, no post-push reviewer can be spawned, so the post-push
-review gate is reported unmet as well. The exception excludes "neither", which
-opens no pull request.
+pre-push review gate reported unmet. When direct review is selected or
+required for migration, the run also reports post-push review unmet.
+The exception excludes "neither", which opens no pull request.
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 states the confirmation itself and what its other answers mean; this section
 states what "pull request without subagents" means.
@@ -233,8 +275,8 @@ review gate remains mandatory.
 On Claude Code, a missing or unspawnable `reviewer` subagent leaves pre-push
 review unmet, which the run reports, and the pull request stays draft. It also
 leaves post-push review unmet when the
-[alternative review subagent](../governance/post-push-review.md#alternative-claude-code-review-subagent)
-is the selected route. The default Claude CI review is assessed independently
+[direct reviewer](../governance/post-push-review.md#direct-review)
+is the selected route. Outside migration, the default Claude CI review is assessed independently
 and supplies no missing pre-push review. The run never switches routes
 automatically.
 

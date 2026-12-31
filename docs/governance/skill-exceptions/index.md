@@ -6,6 +6,7 @@ Choose the topic that matches the change. Each page identifies the rule, its loc
 
 | When changing | Read |
 | --- | --- |
+| Assigning a short edit on the new direct review route | [Delegating short edits](../change-authority.md#delegating-short-edits) |
 | Explaining a decision before opening a question tool | [Question tool prompts](./question-tool-prompts.md) |
 | Waiting for a required interactive Codex reply | [Codex human waits](./codex-human-waits.md) |
 | Waiting for a mobile device that another session holds | [Device queue waits](./device-queue-waits.md) |
