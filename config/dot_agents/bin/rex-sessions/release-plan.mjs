@@ -201,7 +201,7 @@ export async function finalLook(context, record, role, { look, found, approval }
   return last;
 }
 
-export { endedByClosing, MOVED, STILL_RUNS, sessionLine, placeLine };
+export { endedByClosing, isBranchKept, made, MOVED, STILL_RUNS, sessionLine, placeLine };
 
 export function deletionQuestion(context, record, { look, plan, found, options }) {
   const { place } = record;

@@ -7,11 +7,11 @@ import { isCaller } from './identity.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, withReleaseGuard } from './release-guard.mjs';
-import { approve, deletionQuestion, endedByClosing, finalLook, MOVED, needsDeletionQuestion, placeLine, planRelease,
+import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, made, MOVED, needsDeletionQuestion, placeLine, planRelease,
   sessionLine, STILL_RUNS } from './release-plan.mjs';
 import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
-import { deleteBranch, exists, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
+import { deleteBranch, exists, ownsDirectory, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
 
 // how often one call asks anew because there is more to lose than what the human answered about.
 const MAX_QUESTIONS = 3;
@@ -26,8 +26,6 @@ const HUMAN_KEPT = 'the human chose to keep it';
 const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
 const paneName = record => `the pane ${record.pane.name} in the Rex session ${record.pane.session_name}`;
 const workspaceName = place => place.type === 'directory' ? `the directory ${place.path}` : `the worktree ${place.path}`;
-const made = record => record.place?.made ?? {};
-const isBranchKept = resources => ['keep_branch', 'remove_worktree'].includes(resources);
 const movedAndClosed = place => `its pane had been moved from where it was opened, so the ${place?.type === 'directory' ? 'directory' : 'worktree'} stays; release again to check what can be removed`;
 
 function result(id, status, lists, extra = {}) {
@@ -40,7 +38,10 @@ const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 // which it is told about in another way.
 function leftOf(record, reason, { isPaneListed }) {
   const kept = [];
-  if (record.pane && isPaneListed) kept.push(item(paneName(record), reason));
+  if (record.pane && isPaneListed) {
+    const what = record.release?.pane_gone ? `the Rex session ${record.pane.session_name}` : paneName(record);
+    kept.push(item(what, reason));
+  }
   if (record.place && made(record).folder) kept.push(item(workspaceName(record.place), reason));
   if (record.place && made(record).branch) kept.push(item(`the branch ${record.place.branch}`, reason));
   if (made(record).brief) kept.push(item(`the brief ${record.place.brief}`, reason));
@@ -131,7 +132,8 @@ async function isEmptied(context, place) {
     if (error.code !== 'ENOENT') reportFailure('a workspace folder cannot be listed');
     return false;
   }
-  return !names.length && !await isRegistered(context, place);
+  if (names.length || await isRegistered(context, place)) return false;
+  return context.platform === 'win32' && await ownsDirectory(place, context.platform);
 }
 
 function checkCancellation(context) {
@@ -239,9 +241,9 @@ function keptReason(action, plan, approved, hasFailed) {
 
 // writes down what was decided, or forgets the launch when nothing that it names is left. `isDecided` says that
 // the human, the caller or the table chose to keep what is left; anything else is left for another release.
-async function settle(context, id, role, lists, reason, isDecided) {
+async function settle(context, id, role, lists, reason, { isBlocked, isDecided }) {
   const record = await context.store.read(id);
-  const isGone = !record.release?.running && (role === 'self' || !record.pane) && !Object.values(made(record)).some(Boolean) && !mayHavePane(record);
+  const isGone = !isBlocked && !record.release?.running && (role === 'self' || !record.pane) && !Object.values(made(record)).some(Boolean) && !mayHavePane(record);
   if (isGone) {
     checkCancellation(context);
     await context.messages.removeLaunch(id);
@@ -309,13 +311,17 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
   }
   checkCancellation(context);
   if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stopReason: 'the pane could not be proven closed, so everything is kept' };
-  await update(context, id, current => { current.release.acted = true; });
+  lists.closed.push(item(paneName(record), seen.state === 'gone' ? 'it was closed already' : 'the launch opened it'));
+  await update(context, id, current => { Object.assign(current.release, { acted: true, pane_gone: true }); });
   if (record.pane.created_session) {
     checkCancellation(context);
-    await context.tools.rex.endEmptySession(record.pane.created_session);
+    const cleanup = await context.tools.rex.endEmptySession(record.pane.created_session, context.caller.pane.sessionId);
+    if (cleanup === 'failed') return { stopReason: 'the created Rex session could not be checked or ended; release again' };
   }
-  lists.closed.push(item(paneName(record), seen.state === 'gone' ? 'it was closed already' : 'the launch opened it'));
-  await update(context, id, current => { current.pane = null; });
+  await update(context, id, current => {
+    current.pane = null;
+    if (!['creating', 'pane_unknown'].includes(current.stage)) delete current.release.pane_gone;
+  });
   if (!await hasEnded(context, pid)) return { reason: STILL_RUNS };
   if (seen.isMoved || look.pane.isMoved) return { reason: movedAndClosed(record.place) };
   return {};
@@ -326,6 +332,11 @@ async function finish(context, record, role, action, decision, keys, lists) {
   const { look, plan, approval } = decision;
   let reason = look.keptTreeReason;
   if (role !== 'self' && record.pane) {
+    const removes = approval?.removes ?? plan;
+    if (removes.isTreeRemoved || removes.isBranchRemoved) {
+      const last = await finalLook(context, record, role, decision, removes);
+      if (!last || last.keptTreeReason) return null;
+    }
     const closing = await closeLaunchPane(context, record, role, look, keys, lists);
     if (closing.isRepeat) return null;
     if (closing.stopReason) return stop(context, id, role, 'kept', closing.stopReason, { lists });
@@ -347,9 +358,10 @@ async function finish(context, record, role, action, decision, keys, lists) {
   }
   checkCancellation(context);
   const isChosen = Boolean(approval || plan.reason) || isBranchKept(action.resources);
-  const isDecided = !hasFailed && (plan.isKeptByCaller && reason !== STILL_RUNS || !reason && isChosen);
+  const isBlocked = Boolean(hasFailed || reason);
+  const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen);
   if (plan.isKeptByCaller && plan.contradiction && reason) reason = `${plan.contradiction}, and ${reason}; everything is kept`;
-  const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), isDecided);
+  const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
   const folder = await isFolderGone(record) ? 'gone' : lists.isEmptied ? 'emptied' : null;
   const tell = role === 'self' ? { tell: ownTab(context, folder) } : {};
   return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...reportOf(record), ...tell });
