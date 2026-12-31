@@ -67,7 +67,6 @@ export function createRex({ executable, env, cwd }) {
     if (!isId(session) || !isId(callerSessionId)) return 'failed';
     try {
       const ids = (await sessions()).map(entry => entry?.session_id);
-      // the caller's own session must still be listed.
       if (!ids.includes(callerSessionId) || !ids.every(isId) || new Set(ids).size !== ids.length) return 'failed';
       if (!ids.includes(session)) return 'gone';
       if (session === callerSessionId) return 'nonempty';

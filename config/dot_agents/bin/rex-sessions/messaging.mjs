@@ -336,9 +336,8 @@ async function resend(context, id) {
   const { relation, from, to, launch_id: launchId, text } = message;
   const target = { relation, from, to, launch_id: launchId };
   const count = () => messages.locked(id, current => {
-    // withdrawn or expired meanwhile: nothing is left to count.
-    if (current && !current.gone) return messages.write({ ...current, sends: [...current.sends, Date.now()] });
-    return undefined;
+    if (!current || current.gone || current.read_at) throw new Refusal('the message changed before the resend');
+    return messages.write({ ...current, sends: [...current.sends, Date.now()] });
   });
   return unknownOnError(id, () => true, async () => {
     try {
@@ -350,7 +349,7 @@ async function resend(context, id) {
       }
       return await deliver(context, id, target, admitted.conversation, { isResend: true });
     } catch (error) {
-      if (!(error instanceof Refusal) || !launchId) throw error;
+      if (!(error instanceof Refusal)) throw error;
       const current = await messages.read(id);
       if (!current) return { status: 'unknown', message_id: id, reason: `${error.message}; the earlier delivery could not be checked` };
       if (current.read_at) return { status: 'delivered', message_id: id };

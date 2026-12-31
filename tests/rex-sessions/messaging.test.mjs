@@ -116,7 +116,7 @@ test('an hourly-limit answer cannot admit a new message after independence or a 
 });
 
 test('a resend cannot infer nondelivery when the record of an earlier read is lost', { skip }, async t => {
-  for (const loss of ['release', 'unreadable']) {
+  for (const loss of ['release', 'independent', 'open', 'closed']) {
     const { world, parent, parentSession, child, childSession, launchId } = await family(t);
     const store = createStore({ root: world.stateRoot });
     const messages = createMessages({ store });
@@ -131,7 +131,8 @@ test('a resend cannot infer nondelivery when the record of an earlier read is lo
         await messages.removeLaunch(launchId);
         await store.forget(await store.read(launchId));
       } else {
-        await store.update(launchId, record => { record.kind = 'independent'; });
+        if (loss === 'independent') await store.update(launchId, record => { record.kind = 'independent'; });
+        if (loss === 'closed') world.close(parentSession);
         await writeFile(join(world.stateRoot, 'messages', `${sent.message_id}.json`), '{');
       }
       return YES;
