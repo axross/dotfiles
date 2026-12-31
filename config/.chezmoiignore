@@ -24,8 +24,9 @@ configuration.winget
 .simlock
 {{ end }}
 {{ if ne .machine "axmb" }}
-# Only axmb uses the Rex coordination guide.
+# Only axmb uses the Rex coordination guide and its Claude Code shortcut.
 .agents/docs/rex-coordination.md
+.claude/commands
 {{ end }}
 # agent usage telemetry runs on the private machines only.
 {{ if not (or (eq .machine "axmb") (eq .machine "axpc")) }}

@@ -2,7 +2,7 @@
 
 My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
 
-On `axmb`, ask Claude Code or Codex to “keep coordinating this repository from now on” to use `work-coordination`. A request for a single summary leaves the conversation in its usual role. If you used the old `pm` command, [move continuing conversations before retiring it](./docs/installation/install-command.md#retire-pm-on-axmb).
+On `axmb`, ask Claude Code or Codex to “keep coordinating this repository from now on” to use `work-coordination`. In Claude Code you can also type `/coord` followed by a scope and an optional first task. [Check the command and see examples](./docs/contributing/ai-agents/skill-sets.md#ongoing-coordination-on-axmb). A request for a single summary leaves the conversation in its usual role. If you used the old `pm` command, [move continuing conversations before retiring it](./docs/installation/install-command.md#retire-pm-on-axmb).
 
 ## Set up a new machine
 

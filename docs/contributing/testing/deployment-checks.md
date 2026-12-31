@@ -17,10 +17,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 
 Check the 134 common files plus nine files on each Mac, or three
 additional files on Windows, the telemetry files (eighteen on `axmb`,
-fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the coordination guide against the
+fourteen on `axpc`, none on `pbmb`) and, on `axmb` alone, the coordination guide and command against the
 [inventory](../../profiles.md#deployed-files), the expected Git identity,
 unchanged lockfile bytes and the selected mise definitions. The managed file
-list has 162 entries on `axmb`, 151 on `axpc` and
+list has 163 entries on `axmb`, 151 on `axpc` and
 143 on `pbmb`.
 Both Macs add `~/.agents/docs/mobile-devices.md`, `~/.simlock/config.json` and
 `~/.config/simlock/start.sh`. macOS also creates the
@@ -30,7 +30,7 @@ list.
 
 Check the inventory outputs:
 
-- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 162 for `axmb`, 151 for `axpc` and 143 for `pbmb`.
+- `chezmoi "${check_args[@]}" managed --include files | wc -l` prints 163 for `axmb`, 151 for `axpc` and 143 for `pbmb`.
 - `chezmoi "${check_args[@]}" managed --include symlinks` prints nothing for all three machines.
 - On every machine, the list holds `.claude/mods/tui-panes/.claude-plugin/plugin.json`, and `grep -rl 'statusline\.sh' "$check_home"` prints nothing.
 - [Deployed lockfile bytes](#deployed-lockfile-bytes) checks that the selected lockfile reached the home unchanged.
@@ -41,6 +41,20 @@ For `rex-coordination.md`, check that `axmb` alone manages it, and that both of
 its agreement copies link to `~/.agents/docs/rex-coordination.md`. On `pbmb` and
 `axpc`, `ignored` lists `.agents/docs/rex-coordination.md`, and neither the
 agreement nor the index names it.
+
+For [`/coord`](../ai-agents/skill-sets.md#ongoing-coordination-on-axmb), check
+that only `axmb` lists `.claude/commands` in `managed --include dirs` and
+`.claude/commands/coord.md` in `managed --include files`. After the scratch
+apply, compare the command with its source on `axmb`:
+
+```sh
+cmp "$check_home/.claude/commands/coord.md" config/dot_claude/commands/coord.md
+```
+
+On `pbmb` and `axpc`, `ignored` lists `.claude/commands` and a fresh scratch
+home has no such directory. On `axmb`, check for `disable-model-invocation: true`
+and one `$ARGUMENTS` placeholder. Check discovery in Claude Code separately
+using the [command examples](../ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
@@ -121,7 +135,7 @@ check that its directory is `0700` and that both Claude scripts,
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
 `chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`,
-`.agents/docs/rex-coordination.md`,
+`.agents/docs/rex-coordination.md`, `.claude/commands`,
 `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
 `.config/alloy/agent-usage-work.mjs`,

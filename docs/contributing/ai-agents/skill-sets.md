@@ -50,6 +50,31 @@ remain in `~/.agents/docs/rex-coordination.md`, whose
 are recorded with the child-session decisions. Neither `pbmb` nor `axpc`
 receives the skill in its recorded set or that routing.
 
+In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
+`/coord` asks the current conversation to take that role. Only you can invoke
+it. The command loads the existing skill, whose direct invocation is disabled.
+Before the first apply, stop if `~/.claude/commands/coord.md` already exists,
+including as a dangling link. Reconcile the local command before proceeding.
+
+Check that `~/.agents/skills/work-coordination/SKILL.md`, its Claude link
+`~/.claude/skills/work-coordination` and the Rex guide are present.
+In the intended project, open `/skills` and filter for `coord`.
+Check that the personal entry matches the description in the slash menu,
+“Coordinate work over time in this conversation”. If the entry is missing or
+another definition competes for the name, resolve that first. A skill named
+`coord` can shadow a command. [Claude Code name resolution](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
+
+- `/coord` asks for the scope on a new start. During coordination it keeps the current scope.
+- `/coord dotfiles` asks for ongoing coordination of the repository. The coordinator names the role and scope and waits.
+- `/coord dotfiles #244 の検証を始めて` includes a first task. The coordinator follows the usual launch checks.
+
+If you name another scope while coordinating, say whether to add or replace
+it. The coordinator asks if the change is unclear.
+
+Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
+`${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SKILL_DIR}`. To keep those tokens literal,
+send them in a subsequent ordinary message. [Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
+
 The former `pm` command has no source in this repository. Existing copies and
 conversations are handled by the separately confirmed
 [retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).

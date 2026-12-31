@@ -174,7 +174,11 @@ over time: what it reads at each stage, and its rules for launches, child panes,
 reports, release, tasks without Git and private records. It is not a template.
 The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
 
-With the telemetry files and the coordination guide, `axmb` has 162 managed files.
+Only `axmb` receives `~/.claude/commands/coord.md`, the [manual Claude Code
+shortcut](./contributing/ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
+Chezmoi ignores `.claude/commands` on `pbmb` and `axpc`.
+
+With the telemetry files, coordination guide and command, `axmb` has 163 managed files.
 `axpc` has 151 and `pbmb` has 143. None has a managed link.
 The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
