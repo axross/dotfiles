@@ -352,8 +352,9 @@ async function resend(context, id) {
     } catch (error) {
       if (!(error instanceof Refusal) || !launchId) throw error;
       const current = await messages.read(id);
-      if (!current || current.gone) return { status: 'not_delivered', reason: error.message };
+      if (!current) return { status: 'unknown', message_id: id, reason: `${error.message}; the earlier delivery could not be checked` };
       if (current.read_at) return { status: 'delivered', message_id: id };
+      if (current.gone) return { status: 'not_delivered', reason: error.message };
       return { status: 'unknown', message_id: id, reason: `${error.message}; notice delivery is uncertain and the earlier message stays readable` };
     }
   });

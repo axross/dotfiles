@@ -115,6 +115,35 @@ test('an hourly-limit answer cannot admit a new message after independence or a 
   }
 });
 
+test('a resend cannot infer nondelivery when the record of an earlier read is lost', { skip }, async t => {
+  for (const loss of ['release', 'unreadable']) {
+    const { world, parent, parentSession, child, childSession, launchId } = await family(t);
+    const store = createStore({ root: world.stateRoot });
+    const messages = createMessages({ store });
+    const notices = world.takeNotices(parentSession.conversation);
+    const sent = await child.call('send_message', note('parent'));
+    assert.equal(sent.status, 'pending');
+    await messages.write({ ...world.messages()[0], sends: Array(HOURLY_LIMIT).fill(Date.now()) });
+    let received;
+    const sender = world.connect(childSession, { answer: async () => {
+      received = await parent.call('read_message', read(sent.message_id));
+      if (loss === 'release') {
+        await messages.removeLaunch(launchId);
+        await store.forget(await store.read(launchId));
+      } else {
+        await store.update(launchId, record => { record.kind = 'independent'; });
+        await writeFile(join(world.stateRoot, 'messages', `${sent.message_id}.json`), '{');
+      }
+      return YES;
+    } });
+    const retry = await sender.call('send_message', resend(sent.message_id));
+    assert.equal(received.text, EXACT);
+    assert.deepEqual([retry.status, retry.message_id], ['unknown', sent.message_id], loss);
+    assert.match(retry.reason, /earlier delivery could not be checked/);
+    assert.equal(notices.length, 1);
+  }
+});
+
 test('a resend after independence cannot withdraw the earlier text when the parent is away', { skip }, async t => {
   const { world, parentSession, child, launchId } = await family(t);
   world.takeNotices(parentSession.conversation);
