@@ -3,13 +3,13 @@ import { spawn } from 'node:child_process';
 const OUTPUT_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MS = 30_000;
 
-const SCAN_WIDTH = 8;
+const BATCH_WIDTH = 8;
 
-// the batch size limits how many processes the scan opens at once.
+// the batch width limits how many processes run at once.
 export async function mapBounded(items, action) {
   const results = [];
-  for (let index = 0; index < items.length; index += SCAN_WIDTH) {
-    results.push(...await Promise.all(items.slice(index, index + SCAN_WIDTH).map(action)));
+  for (let index = 0; index < items.length; index += BATCH_WIDTH) {
+    results.push(...await Promise.all(items.slice(index, index + BATCH_WIDTH).map(action)));
   }
   return results;
 }
