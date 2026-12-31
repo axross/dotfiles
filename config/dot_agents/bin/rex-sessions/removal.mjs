@@ -4,10 +4,10 @@ import { lstat, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal, reportFailure } from './errors.mjs';
 import { gitFolders, worktrees } from './git.mjs';
-import { currentFileLoss, directoryLoss, worktreeState } from './loss.mjs';
+import { currentFileLoss, directoryLoss, gitFileOf, stampOf, worktreeState } from './loss.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { readOptional } from './store.mjs';
-import { assertOwnedDirectory, exists, gitDirectoryOf, isOurBrief, ownershipFailure, ownsBranch, reopenRepository } from './workspace.mjs';
+import { assertOwnedDirectory, briefText, exists, gitDirectoryOf, ownsDirectory, ownershipFailure, ownsBranch, reopenRepository } from './workspace.mjs';
 
 export const REDIRECTED = 'the worktree folder no longer leads where it did';
 
@@ -26,23 +26,31 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
     return;
   }
   requireApproval([...state.things, ...state.stashes], keys);
-  const isLocked = Boolean(state.tree.locked);
-  const hasLoss = state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
-  const forceCount = isLocked ? 2 : state.isUnpopulated || hasLoss ? 1 : 0;
+  if (state.tree.branch && state.tree.branch !== `refs/heads/${place.branch}`) throw new Refusal('the worktree is on another branch');
   // git reads the checkout's own configuration. verify ownership again after opening it.
   const checkout = state.hasFolder ? await git.open(place.path) : null;
   const directory = checkout ? await gitDirectoryOf(checkout) : place.git_directory;
+  // a forced removal skips git's own cleanliness check. detect writers during the final inventory too.
+  const before = await stampOf(place.path);
+  const current = await worktreeState(git, place, launchId, platform);
+  if (!current.tree || current.isRedirected || current.unreadableReason || current.movedTo || current.nestedWorktrees.length ||
+      current.hasFolder !== state.hasFolder || current.tip !== state.tip || current.tree.HEAD !== state.tree.HEAD ||
+      current.tree.branch !== state.tree.branch) throw new Refusal('the worktree changed before removal');
+  requireApproval([...current.things, ...current.stashes], keys);
+  const hasLoss = current.things.some(entry => ['file', 'submodule'].includes(entry.kind));
+  const forceCount = current.tree.locked ? 2 : current.isUnpopulated || hasLoss ? 1 : 0;
   const failure = await ownershipFailure(place, directory, launchId, platform);
   if (failure) throw new Refusal(failure);
   if (checkout) await assertOwnedDirectory(place, platform);
   else {
-    const file = (await readOptional(join(directory, 'gitdir')))?.trim();
+    const file = await gitFileOf(directory);
     if (!file || !isSamePath(await realPath(file, platform), join(place.real, '.git'), platform) || await exists(place.path)) {
       throw new Refusal('the registration no longer matches the missing worktree');
     }
   }
+  if (before !== await stampOf(place.path)) throw new Refusal('the worktree changed during the final check');
   try {
-    await state.repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path], { alsoOff: checkout?.overrides });
+    await current.repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path], { alsoOff: checkout?.overrides });
   } catch (error) {
     // distinguish a failed git removal from a refusal before the attempt.
     throw new Error(error.message, { cause: error });
@@ -72,18 +80,23 @@ export async function deleteBranch(git, place, tip, launchId, platform = process
   const ref = `refs/heads/${place.branch}`;
   if ((await worktrees(repository)).some(tree => tree.branch === ref) || await isHeld(repository, place.branch)) return false;
   if (!await ownsBranch(repository, place, launchId)) return false;
-  if ((await repository.attempt(['update-ref', '-d', ref, tip])).code !== 0) return false;
+  if ((await repository.attempt(['symbolic-ref', '-q', ref])).code !== 1) return false;
+  if ((await repository.attempt(['update-ref', '--no-deref', '-d', ref, tip])).code !== 0) return false;
   await repository.attempt(['config', '--remove-section', `branch.${place.branch}`]);
   return true;
 }
 
 export async function removeBrief(place, launchId) {
   if (!place.made?.brief || !launchId || !await exists(place.brief)) return;
-  if ((await lstat(place.brief)).isFile() && await isOurBrief(place.brief, launchId)) await unlink(place.brief);
+  if (place.brief !== `${place.path}.brief.md` || !place.real || !isSamePath(await realPath(place.brief), `${place.real}.brief.md`)) return;
+  if ((await lstat(place.brief)).isFile() && await readOptional(place.brief) === briefText(place, launchId)) await unlink(place.brief);
 }
 
 export async function removeRoot(place) {
   if (!place.made?.root || !place.root || pathFor(process.platform).dirname(place.path) !== place.root) return;
+  if (!place.real || !await ownsDirectory({
+    ...place.root_identity, path: place.root, real: pathFor(process.platform).dirname(place.real), made: { folder: true },
+  })) return;
   try { await rmdir(place.root); }
   catch (error) {
     if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) reportFailure('a launch folder cannot be removed');

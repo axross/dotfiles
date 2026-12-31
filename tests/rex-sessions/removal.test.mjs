@@ -1,19 +1,19 @@
 // exercise the last checks before git or the filesystem removes a resource.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { deleteBranch, removeBrief, removeDirectory, removeRoot, removeWorktree } from '../../config/dot_agents/bin/rex-sessions/removal.mjs';
 import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { skip } from './fixtures/harness.mjs';
-import { LAUNCH, launch, readRecord } from './fixtures/release.mjs';
+import { LAUNCH, aroundGit, launch, readRecord } from './fixtures/release.mjs';
 
 const keysOf = state => new Set(state.things.map(entry => entry.key));
 
 async function setup(t, options) {
-  const made = await launch(t, { github: false, ...options });
+  const made = await launch(t, options);
   const { world } = made;
   const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
   const { place } = readRecord(world);
@@ -105,15 +105,68 @@ test('only the matching brief and an empty launch root go', { skip }, async t =>
   const { place, brief, world } = await setup(t);
   await removeBrief(place, 'another');
   assert.ok(existsSync(brief));
+  const original = readFileSync(brief, 'utf8');
+  writeFileSync(brief, original + 'unsaved notes');
+  await removeBrief(place, LAUNCH);
+  assert.equal(readFileSync(brief, 'utf8'), original + 'unsaved notes');
+  writeFileSync(brief, original);
   await removeBrief(place, LAUNCH);
   assert.equal(existsSync(brief), false);
   const root = join(world.root, 'parent');
   const child = join(root, 'child');
   mkdirSync(child, { recursive: true });
-  const target = { path: child, root, made: { root: true } };
+  const info = lstatSync(root, { bigint: true });
+  const target = { path: child, real: child, root, root_identity: { device: String(info.dev), inode: String(info.ino) }, made: { root: true } };
   await removeRoot(target);
   assert.ok(existsSync(child));
   renameSync(child, join(world.root, 'other'));
   await removeRoot(target);
   assert.equal(existsSync(root), false);
+});
+
+const wrappedGit = world => createGit({ executable: join(world.stubs, 'git'), env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+
+test('a file added while reopening a dirty worktree survives', { skip }, async t => {
+  const { world, folder, place, git } = await setup(t);
+  writeFileSync(join(folder, 'approved'), 'yes');
+  const keys = keysOf(await worktreeState(git, place, LAUNCH));
+  const late = join(folder, 'late');
+  await aroundGit(world, 'config --list', {
+    after: `if [ "$2" = '${folder}' ]; then if [ -f '${world.root}/seen' ]; then echo new > '${late}'; else touch '${world.root}/seen'; fi; fi`,
+  });
+  await assert.rejects(removeWorktree(wrappedGit(world), place, LAUNCH, keys), /losses changed|worktree changed/);
+  assert.equal(readFileSync(late, 'utf8'), 'new\n');
+  assert.ok(existsSync(join(folder, 'approved')));
+});
+
+test('a symbolic ref swapped in during branch deletion cannot delete its target', { skip }, async t => {
+  const { world, git, place, base, branch } = await setup(t);
+  await removeWorktree(git, place, LAUNCH, new Set());
+  const proof = join(world.root, 'swapped');
+  await aroundGit(world, 'update-ref', {
+    before: `'${world.realGit}' -C '${world.repo}' symbolic-ref 'refs/heads/${branch}' refs/heads/main && touch '${proof}'`,
+  });
+  await deleteBranch(wrappedGit(world), place, base, LAUNCH);
+  assert.ok(existsSync(proof));
+  assert.equal(world.git(world.repo, 'rev-parse', 'refs/heads/main'), base);
+});
+
+test('a relative gitdir still identifies a missing checkout', { skip }, async t => {
+  const { world, git, place, folder } = await setup(t);
+  renameSync(folder, join(world.root, 'aside'));
+  writeFileSync(join(place.git_directory, 'gitdir'), relative(place.git_directory, join(folder, '.git')) + '\n');
+  await removeWorktree(git, place, LAUNCH, new Set());
+  assert.equal(existsSync(place.git_directory), false);
+});
+
+test('a replacement parent directory stays', { skip }, async t => {
+  const { world } = await setup(t);
+  const root = join(world.root, 'parent');
+  mkdirSync(root);
+  const info = lstatSync(root, { bigint: true });
+  renameSync(root, root + '-saved');
+  mkdirSync(root);
+  const path = join(root, 'child');
+  await removeRoot({ root, path, real: path, root_identity: { device: String(info.dev), inode: String(info.ino) }, made: { root: true } });
+  assert.ok(existsSync(root));
 });

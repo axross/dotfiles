@@ -405,7 +405,11 @@ export async function ensureWorktree(git, place, launchId, keep, platform = proc
     await stays();
     if (place.root) {
       await mkdir(path.dirname(place.root), { recursive: true });
-      if (await makeFolder(place.root)) await note('root');
+      if (await makeFolder(place.root)) {
+        const rootIdentity = await directoryIdentity(place.root);
+        if (!rootIdentity) throw leftover('the parent folder identity cannot be verified');
+        await keep('root', { root_identity: rootIdentity });
+      }
     }
     if (place.new_branch && !tip) {
       // the empty old value makes git create the branch only if there is none.
@@ -496,8 +500,10 @@ export async function removePlace(git, place, launchId, platform = process.platf
 export const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.
+export const briefText = (place, launchId) => `# Started session\n\nThis folder belongs to a session that the rex-sessions tools started. Its task is not in this file.\n\nWorktree: ${place.path}\nLaunch: ${launchId}\n`;
+
 export async function writeBrief(place, launchId, keep) {
-  const content = `# Started session\n\nThis folder belongs to a session that the rex-sessions tools started. Its task is not in this file.\n\nWorktree: ${place.path}\nLaunch: ${launchId}\n`;
+  const content = briefText(place, launchId);
   try { await writeFile(place.brief, content, { flag: 'wx' }); }
   catch (error) {
     if (error.code !== 'EEXIST' || !await isOurBrief(place.brief, launchId)) throw new Refusal(`${place.brief} exists and belongs to something else`);

@@ -25,7 +25,7 @@ async function infoOf(path) {
   }
 }
 
-async function stampOf(path) {
+export async function stampOf(path) {
   const info = await infoOf(path);
   if (!info) return 'gone';
   if (!info.isDirectory()) return fileStamp(info);
@@ -230,7 +230,7 @@ export async function isTipQualified(repository, branch, tip, head) {
 }
 
 // the `.git` file that a linked worktree's git folder points to, or null.
-async function gitFileOf(folder) {
+export async function gitFileOf(folder) {
   const written = await readOptional(join(folder, 'gitdir'));
   return written?.trim() ? resolve(folder, written.trim()) : null;
 }
