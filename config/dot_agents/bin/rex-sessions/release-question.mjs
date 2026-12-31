@@ -3,6 +3,7 @@ import { Refusal } from './errors.mjs';
 import { directoryLoss } from './loss.mjs';
 import { ROWS, couldEndQuestion, oneLine, questionText, rowsOf } from './questions.mjs';
 
+export const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 export const KEEP = 'keep';
 export const REMOVE_ALL = 'remove all listed resources';
 

@@ -1,14 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
-import { redact, Refusal } from './errors.mjs';
+import { Refusal } from './errors.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from './loss.mjs';
 import { isOpenElsewhere, isStillRunning, observePane } from './occupant.mjs';
 import { COMMIT, readPull } from './pulls.mjs';
-import { KEEP, REMOVE_ALL, directoryEntries, lossDetails, shown } from './release-question.mjs';
-import { REDIRECTED } from './removal.mjs';
+import { KEEP, REMOVE_ALL, REMOVE_WORKTREE, directoryEntries, lossDetails, shown } from './release-question.mjs';
+import { blockerOf } from './removal.mjs';
 import { decide } from './table.mjs';
 import { exists } from './workspace.mjs';
-
-const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 
 const HUMAN_STATES = { merged: 'merged', open: 'open', 'closed unmerged': 'closed' };
 const NO_PULL = 'no pull request';
@@ -55,13 +53,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
   look.isClean = state.isClean;
   look.things.tree = [...state.things, ...state.stashes];
   look.stashes = state.stashes;
-  if (state.movedTo) look.keptTreeReason = `it was moved to ${redact(state.movedTo)}, so it is not removed`;
-  else if (state.isRedirected) look.keptTreeReason = REDIRECTED;
-  // a checkout that someone made at this path since is on a branch of its own.
-  else if (state.tree?.branch && state.tree.branch !== `refs/heads/${place.branch}`) {
-    look.keptTreeReason = `it is on the branch ${redact(state.tree.branch.replace(/^refs\/heads\//, ''))}, so it is not taken for the launch's worktree`;
-  } else if (state.unreadableReason) look.keptTreeReason = `it cannot be read as a worktree of its own (${state.unreadableReason})`;
-  else if (state.nestedWorktrees.length) look.keptTreeReason = `another worktree lies inside it (${redact(state.nestedWorktrees[0])})`;
+  look.keptTreeReason = blockerOf(state, place) ?? look.keptTreeReason;
   return look;
 }
 
@@ -85,10 +77,8 @@ async function pullOf(context, record, lookup, previous) {
   return { source: lookup, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
 }
 
-async function decisionRow(context, record, role, look, action, previous) {
-  const outcome = record.kind === 'child' ? record.outcome ?? action.outcome : action.outcome;
+async function decisionRow(context, record, role, look, outcome, previous) {
   const { place } = record;
-  if (action.builds_on) return { row: decide({ isBuiltOn: true }) };
   if (role === 'starter' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
     return { row: { isTreeRemoved: true, isBranchRemoved: true } };
   }
@@ -152,15 +142,15 @@ function optionsFor(record, look, plan) {
   return options;
 }
 
-export function approve({ launchId, look, found, options }, choice) {
+export function approve({ launchId, outcome, look, found, options }, choice) {
   const removes = options.get(choice);
   if (!removes) throw new Refusal('the choice does not name an offered removal');
   const keys = new Set(lossOf(look, removes).map(entry => entry.key));
-  return { launchId, choice, removes, keys, tip: look.state?.tip, found };
+  return { launchId, outcome, choice, removes, keys, tip: look.state?.tip, found };
 }
 
-function isStillApproved({ look, found, options }, previous) {
-  if (!previous || !isDeepStrictEqual(previous.found, found)) return false;
+function isStillApproved({ outcome, look, found, options }, previous) {
+  if (!previous || previous.outcome !== outcome || !isDeepStrictEqual(previous.found, found)) return false;
   const removes = options.get(previous.choice);
   if (!removes || removes.isBranchRemoved !== previous.removes.isBranchRemoved ||
       removes.isTreeRemoved !== previous.removes.isTreeRemoved || look.state?.tip !== previous.tip) return false;
@@ -171,13 +161,16 @@ export async function planRelease(context, record, role, action, previous) {
   const isKept = action.resources === 'keep_all';
   const look = await observe(context, record, role, { isKept });
   if (previous?.launchId !== record.launch_id) previous = null;
-  const { row, found } = await decisionRow(context, record, role, look, action, previous);
+  const outcome = record.kind === 'child' ? record.outcome ?? action.outcome : action.outcome;
+  const { row, found } = action.builds_on
+    ? { row: decide({ isBuiltOn: true }) }
+    : await decisionRow(context, record, role, look, outcome, previous);
   if (look.hasBranch && !isKept && !row.unanswered) {
     look.things.branch = [...await unmergedOf(record, look, role, found), ...look.stashes];
   }
   const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
   const plan = applyChoice(row, isBranchOnly ? 'keep_all' : action.resources);
-  const decision = { launchId: record.launch_id, look, plan, found, options: optionsFor(record, look, plan) };
+  const decision = { launchId: record.launch_id, outcome, look, plan, found, options: optionsFor(record, look, plan) };
   const approval = isStillApproved(decision, previous) ? previous : null;
   // a changed lookup may now permit automatic deletion. never let that widen the human's choice.
   if (previous && !approval && decision.options.size) plan.ask ??= 'the release decision changed after the answer';

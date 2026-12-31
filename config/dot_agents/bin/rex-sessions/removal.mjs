@@ -2,21 +2,26 @@
 // hook or configured program runs.
 import { lstat, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Refusal } from './errors.mjs';
+import { redact, Refusal } from './errors.mjs';
 import { currentFileLoss, directoryLoss, gitFileOf, hasFileLoss, stampOf, worktreeState } from './loss.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { assertOwnedDirectory, exists, gitDirectoryOf, ownershipFailure } from './workspace.mjs';
 
-export const REDIRECTED = 'the worktree folder no longer leads where it did';
+const REDIRECTED = 'the worktree folder no longer leads where it did';
 
 function requireApproval(things, keys) {
   if (things.some(thing => !keys.has(thing.key))) throw new Refusal('the losses changed before removal');
 }
 
-function blockerOf(state) {
+export function blockerOf(state, place) {
+  if (state.movedTo) return `it was moved to ${redact(state.movedTo)}, so it is not removed`;
   if (state.isRedirected) return REDIRECTED;
-  if (state.unreadableReason) return state.unreadableReason;
-  if (state.movedTo || state.nestedWorktrees.length) return 'the worktree cannot be removed safely';
+  // a checkout that someone made at this path since is on a branch of its own.
+  if (state.tree?.branch && state.tree.branch !== `refs/heads/${place.branch}`) {
+    return `it is on the branch ${redact(state.tree.branch.replace(/^refs\/heads\//, ''))}, so it is not taken for the launch's worktree`;
+  }
+  if (state.unreadableReason) return `it cannot be read as a worktree of its own (${state.unreadableReason})`;
+  if (state.nestedWorktrees.length) return `another worktree lies inside it (${redact(state.nestedWorktrees[0])})`;
   return null;
 }
 
@@ -37,14 +42,13 @@ async function pruneEmptyModules(folder) {
 // inspect again after the decision was recorded. a lock needs two force flags, even on a clean checkout.
 export async function removeWorktree(git, place, launchId, keys, platform = process.platform) {
   const state = await worktreeState(git, place, launchId, platform);
-  const blocker = blockerOf(state);
+  const blocker = blockerOf(state, place);
   if (blocker || !place.made?.folder) throw new Refusal(blocker ?? 'the launch did not create this folder');
   if (!state.tree) {
     if (await exists(place.path)) throw new Refusal('the worktree registration is missing');
     return;
   }
   requireApproval([...state.things, ...state.stashes], keys);
-  if (state.tree.branch && state.tree.branch !== `refs/heads/${place.branch}`) throw new Refusal('the worktree is on another branch');
   // git reads the checkout's own configuration. verify ownership again after opening it.
   const checkout = state.hasFolder ? await git.open(place.path) : null;
   const directory = checkout ? await gitDirectoryOf(checkout) : place.git_directory;
@@ -54,7 +58,7 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
   const beforeGit = await stampOf(directory);
   const before = await stampOf(place.path, state.markers);
   const current = await worktreeState(git, place, launchId, platform);
-  if (!current.tree || blockerOf(current) ||
+  if (!current.tree || blockerOf(current, place) ||
       current.hasFolder !== state.hasFolder || current.tip !== state.tip || current.tree.HEAD !== state.tree.HEAD ||
       current.tree.branch !== state.tree.branch) throw new Refusal('the worktree changed before removal');
   requireApproval([...current.things, ...current.stashes], keys);

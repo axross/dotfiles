@@ -7,15 +7,13 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { assertReleaseReady, claimStart, withReleaseGuard } from '../../config/dot_agents/bin/rex-sessions/release-guard.mjs';
 import { approve, deletionQuestion, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
-import { KEEP, REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { KEEP, REMOVE_ALL, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { newRequest, skip } from './fixtures/harness.mjs';
 import { NEXT, report } from './fixtures/messages.mjs';
 import { LAUNCH, launch, readRecord } from './fixtures/release.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
-
-const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 
 async function fixture(t, options) {
   const made = await launch(t, options);
@@ -67,6 +65,21 @@ test('an unchanged dirty worktree keeps its approval, but a new or edited file n
   const renewed = approve(added, REMOVE_ALL);
   write('later.txt', 'different contents');
   assert.equal((await plan(renewed)).approval, null);
+});
+
+test('a changed final report invalidates approval even with the same closed pull request', { skip }, async t => {
+  const { context, record, pulls, merged, question } = await fixture(t, { parent: true });
+  pulls({ ...merged, state: 'CLOSED' });
+  const plan = (outcome, previous) => planRelease(context, { ...record, outcome }, 'parent', {}, previous);
+  const first = await plan('done');
+  assert.equal(first.plan.row, 8);
+  const approval = approve(first, REMOVE_ALL);
+  assert.equal((await plan('done', approval)).approval, approval);
+  const next = await plan('merged', approval);
+  assert.equal(next.plan.row, 4);
+  assert.equal(next.approval, null);
+  assert.equal(next.plan.isPaneKept, true);
+  assert.match(question(next).details.join('\n'), /report is merged/);
 });
 
 test('a changed pull request state invalidates approval even with the same head and losses', { skip }, async t => {
