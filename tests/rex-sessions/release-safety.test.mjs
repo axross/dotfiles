@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
 import { approve, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
-import { REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { KEEP, REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { skip } from './fixtures/harness.mjs';
 import { plannerFixture } from './fixtures/planner.mjs';
 
@@ -96,10 +96,14 @@ test('the same conversation open elsewhere blocks removal even in its original p
 });
 
 test('the deletion question names the live process of an unaccepted launch', { skip }, async t => {
-  const { childSession, plan, question } = await fixture(t, { accepted: false });
+  const { plan, question } = await fixture(t, { accepted: false });
   const decision = await plan();
   assert.ok(question(decision).details.includes('- the session still runs in its pane, and closing it ends it'));
-  assert.deepEqual(approve(decision, REMOVE_ALL).keys, new Set([`process:${childSession.hostPid}`]));
+  assert.equal(question(decision).safe, KEEP);
+  assert.ok(question(decision).choices.includes(KEEP));
+  assert.throws(() => approve(decision, KEEP), Refusal);
+  const approval = approve(decision, REMOVE_ALL);
+  assert.equal((await plan(approval)).approval, approval);
 });
 
 test('a new background command invalidates approval and is named in the next question', { skip }, async t => {
@@ -115,5 +119,6 @@ test('a new background command invalidates approval and is named in the next que
   const next = await plan(approval);
   assert.equal(next.approval, null);
   assert.ok(question(next).details.includes('- a background command runs in the session, and closing its pane ends it'));
-  assert.deepEqual(approve(next, REMOVE_ALL).keys, new Set([`shell:${childSession.hostPid}`]));
+  const renewed = approve(next, REMOVE_ALL);
+  assert.equal((await plan(renewed)).approval, renewed);
 });
