@@ -363,6 +363,28 @@ Apply the [delivery grant](#authorizing-delivery-operations) to the selected
 route, including its rules for explicit extensions. An extension adds rounds
 only within its stated scope. It cannot grant posting access.
 
+### Delegating short edits
+
+**Active for the new direct route in dotfiles**, including [PR #221](https://github.com/axross/dotfiles/pull/221).
+The [maintainer adopted this exception](https://github.com/axross/dotfiles/issues/217#issuecomment-8241822673)
+under [#217](https://github.com/axross/dotfiles/issues/217).
+
+Multiagent Orchestration's [Delegation Matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
+at [axross/skills `864b6e64850530246ef8f2338df34abc8a9094bc`](https://github.com/axross/skills/commit/864b6e64850530246ef8f2338df34abc8a9094bc),
+as recorded in [the project lockfile](../../skills-lock.json), assigns the
+main agent an edit when the brief would be longer than the diff. For example,
+a one-line fix can require a longer brief naming the finding and its check.
+
+On this route, the main agent MUST delegate implementation, tests and review
+fixes to the `implementer` even in that case. This keeps responsibility for
+local edits with one role regardless of size. Other routes follow the matrix
+as written. Exact lookups, role eligibility, host restrictions and publication
+authority remain unchanged. This decision grants no permission to switch routes.
+
+Reassess when the installed rule, the route's assignment requirements or the
+maintainer's decision changes. If the conflict ends or the maintainer withdraws
+the exception, stop applying it and [remove the entry and update callers](./skill-exceptions/register-policy.md#reassess-and-remove).
+
 ## Branches and Merging
 
 Branch names identify the source of the change rather than the agent host.

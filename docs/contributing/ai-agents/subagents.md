@@ -56,9 +56,7 @@ and reviewed commit. This keeps the evidence with the PR. The decision covers
 the pair only. [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
-The two reviewer hashes below identify the #217 candidate in this checkout.
-The [accepted pair](#copy-the-reviewer-pair) remains the copy source until
-the maintainer accepts a replacement.
+The two reviewer hashes below identify the [accepted pair](#copy-the-reviewer-pair).
 Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
 checkout root in a POSIX shell (Git Bash on Windows). Expect these values:
 
@@ -110,10 +108,11 @@ The definitions listed above differ as follows:
 
 ### Copy the reviewer pair
 
-Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/axross/dotfiles/issues/217#issuecomment-8237409952)
-[`49c7dde7a83341ea0714967948302f93fd60d1e2`](https://github.com/axross/dotfiles/commit/49c7dde7a83341ea0714967948302f93fd60d1e2)
-as the shared copy source for both reviewers. Verify both files against the
-[SHA-256 values in the acceptance record](https://github.com/axross/dotfiles/issues/217#issuecomment-8237409952).
+Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/axross/dotfiles/issues/217#issuecomment-8241822673)
+[`7351e904e184642f1ad6b34bc327882f71705d62`](https://github.com/axross/dotfiles/commit/7351e904e184642f1ad6b34bc327882f71705d62)
+as the shared copy source for both reviewers across all seven repositories.
+Wait for the push and verification before copying. Verify both files against
+the [SHA-256 list above](#differences-between-the-two-definitions).
 
 For a replacement, show the candidate commit, both SHA-256 values and
 verification limits before requesting fresh acceptance. After review and
@@ -190,7 +189,8 @@ follow [Claude mechanics](./claude-code.md#host-mechanics).
 Codex delegation does not require the Claude-only procedure. Map Orchestration's driver to the main agent, reader to
 `investigator`, writer to `implementer` and reviewer to `reviewer`. The main agent assigns implementation and review
 to these peers separately. Follow the [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
-including exact-lookup and short-edit exceptions, without adding an allocation table; the matrix grants no authority.
+including its exact-lookup rule. Apply the [short-edit exception for the new direct route](../../governance/change-authority.md#delegating-short-edits).
+The matrix grants no authority.
 Orchestration owns [qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification),
 [briefs/results](../../../.agents/skills/multiagent-orchestration/references/implementation-package.md),
 [review-child lifecycle](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md) and
