@@ -321,7 +321,6 @@ self-approval. The post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review):
 an unavailable or silent Claude CI review blocks the gate with no automatic
 fallback to the review subagent or any other route.
-On either host, an unavailable `reviewer` leaves the selected direct
-route unmet; the Claude CI route is assessed independently, as the
-[missing-definition rule](subagents.md#missing-definitions) states.
+For an unavailable `reviewer`, follow the
+[missing-definition rule](subagents.md#missing-definitions).
 Do not use a CLI agent or persistent thread to bypass a missing role.

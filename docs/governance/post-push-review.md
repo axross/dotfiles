@@ -293,6 +293,7 @@ Give the reviewer the following assignment details:
 - Repository and PR, with the [review target](#pin-the-review-target) and criteria
 - Author checkout and trusted policy references, including `AGENTS.md` and `REVIEW.md`
 - Selected route and authority, with explicit instructions to submit the review
+- Expected GitHub login for publication
 
 Follow the [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
 for the assignment and outcome. The reviewer inspects the actual diff and
@@ -301,9 +302,10 @@ return unresolved decisions or access failures privately.
 
 Use [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement)
 and [GitHub Operation's publication checks](../../.agents/skills/github-operation/references/publication-and-recovery.md#verify-new-review-publication).
-The reviewer returns the review URL and reviewed commit privately to the
-main agent. Report coverage gaps and delivery uncertainty. Include the
-working directory and the [host restrictions](#limits-on-the-review-subagent)
+The reviewer returns the review URL, reviewed commit and publishing account
+privately to the main agent. Name the GitHub login actually used. Report
+coverage gaps and delivery uncertainty. Include the working directory and
+the [host restrictions](#limits-on-the-review-subagent)
 that applied, including remaining write paths.
 
 #### Verify the submission
@@ -312,13 +314,16 @@ The main agent MUST open the submitted review by URL on the named PR.
 Check the current target and read the associated comments. Verify the
 following against the assignment:
 
-- One unambiguous review from the assigned reviewer under the expected operator
+- One unambiguous review from the assigned reviewer
+- The publishing login in the private return matches both the assigned login
+  and the review author's login on GitHub
 - Submitted `COMMENTED` state and reviewed commit matching the current head
 - Marked summary and associated inline findings under [REVIEW.md](../../REVIEW.md#claude-code-review-subagent-arrangement)
 - Reported findings and gaps against the current diff and criteria
 
-A private return or proxy post cannot satisfy the gate. Keep uncertain
-results pending. Record the URL and reviewed commit under
+A private return or proxy post cannot satisfy the gate. Keep the result
+pending if any login is missing or differs, or if other evidence is uncertain.
+Record the URL and reviewed commit under
 [Review coverage evidence](#review-coverage-evidence). Follow
 [recovery](#run-state-and-recovery) and [cleanup](#cleanup) on every exit.
 
@@ -345,12 +350,20 @@ Claude Code requirements:
 
 1. **Qualify.** Check the [plan-gate answers](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
    and Agent tool conditions. The [draft exception](../contributing/change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
-   waives none of these checks. Claude Code documents that starting
-   instructions and the role definition come from the author's checkout.
-   Default-branch locators cannot override loaded instructions. Record any
-   difference and disclose it in the PR. Stop if proposed policy would
-   supply its own authority. Follow [Branches and Merging](./change-authority.md#branches-and-merging)
-   for either definition.
+   waives none of these checks. Claude Code takes starting instructions from
+   the main conversation and the system prompt from the loaded role. The
+   reviewer's worktree serves only to inspect the assigned commit. It cannot
+   change the startup inputs.
+
+   If the PR changes the role or other startup inputs, the run's main
+   conversation MUST start from independently trusted sources, such as a
+   separate clean checkout at the verified default tip. On resumption,
+   follow [state recovery](../contributing/ai-agents/resume-run.md#retrieve-state-on-resume).
+   Before dispatch, verify the loaded role and instructions under
+   [host qualification](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
+   Record differences between the trusted inputs and the PR in run state
+   and disclose them in the PR body. For changes to either definition, follow
+   [Branches and Merging](./change-authority.md#branches-and-merging).
 2. **Assign.** Include the round number and token. The token combines the
    tracking issue number, or the PR number when untracked, with the round
    number. Require the reviewer to fetch and check out the assigned commit
