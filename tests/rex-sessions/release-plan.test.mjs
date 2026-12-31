@@ -138,6 +138,38 @@ test('only the same ambiguity can reuse a human answer about the pull request', 
   assert.match(questions[1].message.replace(/\s+/g, ' '), /gh could not list the pull requests/);
 });
 
+test('a changed pull request on either remote invalidates an ambiguous answer', { skip }, async t => {
+  for (const scenario of ['unrelated fork', 'failed lookup', 'malformed listing']) {
+    await t.test(scenario, async tt => {
+      const { world, plan, merged, answers, questions, write } = await fixture(tt);
+      world.git(world.repo, 'remote', 'add', 'upstream', 'https://github.com/team/widgets.git');
+      write('draft.txt');
+      const listing = (state, login = 'acme') => JSON.stringify([
+        { number: 1, state, headRefOid: merged.head, headRepositoryOwner: { login } },
+      ]);
+      const respond = async state => {
+        const fork = scenario === 'unrelated fork';
+        const first = fork ? listing('OPEN', 'outside') : listing(state);
+        const second = fork ? `echo '${listing(state)}'` : scenario === 'failed lookup' ? 'exit 1' : 'echo invalid';
+        await world.script(join(world.stubs, 'gh'), `case "$4" in
+          github.com/acme/widgets) echo '${first}' ;;
+          github.com/team/widgets) ${second} ;;
+          *) exit 2 ;;
+        esac`);
+      };
+      await respond('MERGED');
+      answers.push({ action: 'accept', content: { choice: 'merged', head: merged.head } });
+      const approval = approve(await plan(), REMOVE_ALL);
+      assert.ok((await plan(approval)).approval);
+      await respond('OPEN');
+      const next = await plan(approval);
+      assert.equal(next.approval, null);
+      assert.ok(next.plan.unanswered);
+      assert.equal(questions.length, 2);
+    });
+  }
+});
+
 test('a changed head on one of several pull requests requires a new human answer', { skip }, async t => {
   const { world, plan, pulls, merged, answers, questions, write } = await fixture(t);
   write('draft.txt');

@@ -117,7 +117,6 @@ async function unmergedOf(record, look, role, found) {
   return unmergedCommits(repository, tip, found?.pull?.head);
 }
 
-// what a caller's choice removes beyond the table is asked.
 function applyChoice(row, resources) {
   const plan = { isTreeRemoved: false, isBranchRemoved: false, isAllOffered: true, ...row };
   if (row.isPaneKept) plan.contradiction = row.ask;
@@ -144,7 +143,6 @@ function lossOf(look, removes) {
   return [...new Map(things.map(entry => [entry.key, entry])).values()];
 }
 
-// each option names exactly the resources it covers, for both display and the subsequent check.
 function optionsFor(record, look, plan) {
   const options = new Map();
   if (plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
