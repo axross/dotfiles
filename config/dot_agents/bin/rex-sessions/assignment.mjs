@@ -3,6 +3,7 @@ import { Refusal } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { identifyLaunch } from './launch.mjs';
 import { launchProcessState } from './occupant.mjs';
+import { assertNotReleasing } from './release-guard.mjs';
 import { sleep } from './store.mjs';
 import { placeFields } from './workspace.mjs';
 
@@ -41,11 +42,7 @@ export async function acceptAssignment(context, { launch_id: id }) {
     record = await store.read(id);
   }
   record = await store.update(id, async current => {
-    // once a release has closed or removed something, there is no assignment to hand out. while it closes the
-    // pane it holds acceptance back, for as long as its server holds the launch.
-    if (current.release?.acted || current.release?.closing && await store.isLocked(`drive:${id}`)) {
-      throw new Refusal('this launch is being released, or was released');
-    }
+    await assertNotReleasing(store, current);
     if (current.child) {
       if (!isCaller(current.child, caller)) throw new Refusal('this assignment is bound to another conversation');
       return false;

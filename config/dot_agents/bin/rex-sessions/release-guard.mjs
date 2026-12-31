@@ -28,6 +28,14 @@ export async function claimStart({ store, caller }, find) {
   }
 }
 
+// once a release has acted there is no assignment to accept or report on. a closing flag alone
+// may belong to a dead server, so it holds both operations back only while the drive lock is held.
+export async function assertNotReleasing(store, record) {
+  if (record.release?.acted || record.release?.closing && await store.isLocked(`drive:${record.launch_id}`)) {
+    throw new Refusal('this launch is being released, or was released');
+  }
+}
+
 function holdsResources(record) {
   if (record.pane || mayHavePane(record)) return true;
   if (record.release?.settled) return false;
