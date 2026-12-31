@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
@@ -54,6 +54,28 @@ test('a branch recreated at the same tip and a pre-existing branch stay', { skip
   }
 });
 
+for (const operation of ['rebase', 'bisect']) {
+  test(`a detached checkout during ${operation} keeps the launch branch`, { skip }, async t => {
+    const { world, git, place, branch, head } = await setup(t);
+    await removeWorktree(git, place, LAUNCH, new Set());
+    const other = join(world.root, 'other');
+    world.git(world.repo, 'worktree', 'add', '--quiet', other, branch);
+    for (const message of ['first', 'second']) world.git(other, 'commit', '--allow-empty', '-m', message);
+    const tip = head();
+    if (operation === 'rebase') {
+      assert.throws(() => world.git(other, 'rebase', '--exec', 'false', 'HEAD^'));
+    } else {
+      world.git(other, 'bisect', 'start', 'HEAD', 'HEAD~2');
+    }
+    assert.equal(world.git(other, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD');
+    assert.equal(await deleteBranch(git, place, tip, LAUNCH), false);
+    assert.equal(head(), tip);
+    world.git(other, operation, operation === 'rebase' ? '--abort' : 'reset');
+    world.git(other, 'switch', '--detach');
+    assert.equal(await deleteBranch(git, place, tip, LAUNCH), true);
+  });
+}
+
 test('a changed launch mark or a replacement at the old worktree path prevents removal', { skip }, async t => {
   const made = await setup(t);
   const { git, place, world, folder } = made;
@@ -98,6 +120,17 @@ test('a replacement directory at the same path stays even if empty', { skip }, a
   mkdirSync(folder);
   await assert.rejects(removeDirectory(place, world.stateRoot, new Set()), /no longer belongs/);
   assert.ok(hasFolder());
+});
+
+test('both approved hard links in a private directory are removed', { skip }, async t => {
+  const { world, folder, place, hasFolder } = await setup(t, { type: 'directory' });
+  const first = join(folder, 'first');
+  writeFileSync(first, 'shared');
+  linkSync(first, join(folder, 'second'));
+  const state = await directoryLoss(place);
+  assert.deepEqual(state.things.map(entry => entry.name).sort(), ['first', 'second']);
+  await removeDirectory(place, world.stateRoot, keysOf(state));
+  assert.equal(hasFolder(), false);
 });
 
 test('only the matching brief and an empty launch root go', { skip }, async t => {
