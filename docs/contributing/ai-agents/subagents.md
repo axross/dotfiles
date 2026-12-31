@@ -56,17 +56,19 @@ and reviewed commit. This keeps the evidence with the PR. The decision covers
 the pair only. [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
-The two reviewer hashes below identify the [accepted pair](#copy-the-reviewer-pair).
+The two reviewer hashes below identify the #217 candidate in this checkout.
+The [accepted pair](#copy-the-reviewer-pair) remains the copy source until
+the maintainer accepts a replacement.
 Run `shasum -a 256 -b .claude/agents/*.md .codex/agents/*.toml` from the
 checkout root in a POSIX shell (Git Bash on Windows). Expect these values:
 
 ```text
 a7c3ebc762483f0f10a26e35774e6ddc22f189df0b2c198bc77f22c5c24af062 *.claude/agents/implementer.md
 69ce67bc958aaa4cfe593b79920b42179c60e33aa39c1121452abac789ad880e *.claude/agents/investigator.md
-56678ffd057c20966a724081797cd24d716dd0f19b069271758d1bd60ef244a6 *.claude/agents/reviewer.md
+b3b98fbc6454a69d0377afac0a7b89c4563c02853d5b5471e14e410691983774 *.claude/agents/reviewer.md
 e4832bb720ee18ffdf125a660e223efde5d7d8eceb3b9d1e451aa631389ac10d *.codex/agents/implementer.toml
 f946a754bb27858db603ffefbde2c9881cbe48fe906851fdbb3627dd922dfc02 *.codex/agents/investigator.toml
-681fa61b0b259c1dfd4c5145046c56cbe4bf8b29a9d6deb3c84f59d3f311d431 *.codex/agents/reviewer.toml
+e7773c0b138ab4f58d2f705c50c12749bd39fc2b7e126bc5110950a8e0d03311 *.codex/agents/reviewer.toml
 ```
 
 `.gitattributes` checks these six files out with LF on every machine, so that `core.autocrlf` cannot change their bytes.
@@ -110,8 +112,8 @@ The definitions listed above differ as follows:
 
 Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/axross/dotfiles/issues/217#issuecomment-8237409952)
 [`49c7dde7a83341ea0714967948302f93fd60d1e2`](https://github.com/axross/dotfiles/commit/49c7dde7a83341ea0714967948302f93fd60d1e2)
-as the shared copy source for both reviewers. Use the [SHA-256 list above](#differences-between-the-two-definitions)
-to verify both files.
+as the shared copy source for both reviewers. Verify both files against the
+[SHA-256 values in the acceptance record](https://github.com/axross/dotfiles/issues/217#issuecomment-8237409952).
 
 For a replacement, show the candidate commit, both SHA-256 values and
 verification limits before requesting fresh acceptance. After review and
