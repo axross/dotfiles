@@ -11,7 +11,7 @@ import { processTableOf } from './fixtures/world-table.mjs';
 
 test('the release fixture owns its checkout but only a branch the launch created', { skip }, async t => {
   for (const existing of [false, true]) {
-    const { world } = await launch(t, { existing, github: false });
+    const { world } = await launch(t, { existing });
     const { place } = readRecord(world);
     const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
     const repository = await git.open(world.repo);
@@ -23,7 +23,7 @@ test('the release fixture owns its checkout but only a branch the launch created
 });
 
 test('the release fixture records the private directory identity', { skip }, async t => {
-  const { world } = await launch(t, { type: 'directory', github: false });
+  const { world } = await launch(t, { type: 'directory' });
   const { place } = readRecord(world);
   assert.equal(await ownsDirectory(place), true);
   assert.equal(await ownsDirectory({ ...place, inode: '0' }), false);
@@ -31,7 +31,7 @@ test('the release fixture records the private directory identity', { skip }, asy
 
 for (const host of ['claude', 'codex']) {
   test(`the release fixture identifies the ${host} pane before and after acceptance`, { skip }, async t => {
-    const { world, parentSession, childSession, connectChild } = await launch(t, { host, accepted: false, github: false });
+    const { world, parentSession, childSession, connectChild } = await launch(t, { host, accepted: false });
     const { env, home, stubs, read } = world;
     const context = {
       store: { root: world.stateRoot },
