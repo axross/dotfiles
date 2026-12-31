@@ -6,7 +6,7 @@ const GH_MS = 60_000;
 const MAX_LISTED_PULLS = 100;
 const GITHUB = /^(?:https:\/\/(?:[^/@]*@)?github\.com\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
-const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
+export const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 
 function githubRepository(url) {
   const [, owner, name] = GITHUB.exec(url) ?? [];
@@ -44,7 +44,7 @@ export async function readPull(repository, branch, tools) {
   const gh = await tools.find('gh');
   if (!gh) return unknown('gh is not on PATH');
   const found = [];
-  // Bind a human answer about an ambiguous listing to the candidates actually seen.
+  // bind a human answer about an ambiguous listing to the candidates actually seen.
   const candidates = [];
   const ambiguous = why => ({ ...unknown(why), candidates });
   for (const name of remotes.repositories) {

@@ -1,44 +1,34 @@
-// Inspect a release without closing a pane or removing a resource. Every pass reads the pull request again.
 import { isDeepStrictEqual } from 'node:util';
 import { redact, Refusal } from './errors.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from './loss.mjs';
 import { isOpenElsewhere, isStillRunning, observePane } from './occupant.mjs';
-import { readPull } from './pulls.mjs';
-import { couldEndQuestion, oneLine } from './questions.mjs';
-import { KEEP, REMOVE_ALL, directoryEntries, lossDetails } from './release-question.mjs';
+import { COMMIT, readPull } from './pulls.mjs';
+import { KEEP, REMOVE_ALL, directoryEntries, lossDetails, shown } from './release-question.mjs';
 import { decide } from './table.mjs';
 import { exists } from './workspace.mjs';
 
 const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
 const REDIRECTED = 'the worktree folder no longer leads where it did';
 
-export function shown(value) {
-  if (!value || oneLine(value, Infinity) !== value || couldEndQuestion(value)) {
-    throw new Refusal('a name cannot be shown safely in the question, so everything is kept');
-  }
-  return value;
-}
-
-const HEAD = /^[0-9a-f]{7,64}$/i;
 const HUMAN_STATES = { merged: 'merged', open: 'open', 'closed unmerged': 'closed' };
 const NO_PULL = 'no pull request';
 const UNKNOWN_STATE = 'unknown';
-export const MOVED = 'its pane was moved from where it was opened';
-export const STILL_RUNS = 'the program of its pane has not ended yet, so release again';
+const MOVED = 'its pane was moved from where it was opened';
+const STILL_RUNS = 'the program of its pane has not ended yet, so release again';
 const made = record => record.place?.made ?? {};
-export const isBranchKept = resources => ['keep_branch', 'remove_worktree'].includes(resources);
-export const backgroundCommand = pane => ({ kind: 'process', key: `shell:${pane.pid}`, name: 'a background command runs in the session, and closing its pane ends it' });
-export const sessionLine = record => `Session: ${shown(record.label)}`;
+const isBranchKept = resources => ['keep_branch', 'remove_worktree'].includes(resources);
+const backgroundCommand = pane => ({ kind: 'process', key: `shell:${pane.pid}`, name: 'a background command runs in the session, and closing its pane ends it' });
+const sessionLine = record => `Session: ${shown(record.label)}`;
 const placeLine = place => `${place.type === 'directory' ? 'Directory' : 'Worktree'}: ${shown(place.path)}`;
 
-// `isKept` says that the caller keeps the workspace and the branch, so that what would be lost with them is not read.
-export async function observe(context, record, role, { isKept = false } = {}) {
+async function observe(context, record, role, { isKept = false } = {}) {
   const { tools: { git }, platform } = context;
   const look = { things: { tree: [], branch: [] }, stashes: [], hasTree: false, hasBranch: false, isClean: true, keptTreeReason: null };
   look.pane = role === 'self' ? { state: 'own' } : await observePane(context, record);
+  if (look.pane.state === 'unrecorded') throw new Refusal('a pane may exist that the record does not name, so everything is kept');
   if (role !== 'self' && await isOpenElsewhere(context, record, look.pane)) look.keptTreeReason = 'its conversation is open elsewhere';
   if (role !== 'self' && look.pane.isMoved) look.keptTreeReason = MOVED;
-  // A missing pane does not prove that its process has stopped using the workspace.
+  // a missing pane does not prove that its process has stopped using the workspace.
   if (['none', 'gone'].includes(look.pane.state)) {
     const program = record.release?.running ?? { pid: record.pane?.child_pid, started: record.pane?.child_started };
     if (program.pid && await isStillRunning(context, program)) look.keptTreeReason = STILL_RUNS;
@@ -81,14 +71,17 @@ async function pullOf(context, record, lookup, previous) {
   const reply = await context.ask({
     title: 'What is the state of this branch\'s pull request?',
     details: [sessionLine(record), `Branch: ${shown(record.place.branch)}`,
-      `It could not be read: ${shown(lookup.why)}.`, 'Give the state, and the head commit id of the pull request.'],
+      `It could not be read: ${shown(lookup.why)}.`, 'Give the state and the full head commit id of the pull request.'],
     choices: [UNKNOWN_STATE, ...Object.keys(HUMAN_STATES), NO_PULL], safe: UNKNOWN_STATE, unanswered: null,
     field: { name: 'head', title: 'Head commit id' }, signal: context.signal,
   });
   if (!reply || reply.choice === UNKNOWN_STATE) return { unanswered: 'the state of the pull request is not known' };
   if (reply.choice === NO_PULL) return { source: lookup, lookup: 'read', pull: null };
   const head = (reply.head ?? '').trim();
-  if (!HEAD.test(head)) return { unanswered: 'what was given as the head is not a commit id' };
+  const expected = record.place.base_commit?.length;
+  if (!COMMIT.test(head) || (expected && head.length !== expected)) {
+    return { unanswered: 'what was given as the head is not a commit id of the required length' };
+  }
   return { source: lookup, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
 }
 
@@ -104,16 +97,20 @@ async function decisionRow(context, record, role, look, action, previous) {
   if (outcome === 'failed' || outcome === 'abandoned') {
     const row = decide({ outcome });
     if (lookup.pull?.state === 'open') row.ask += ', and the pull request is open and stays open';
+    else if (lookup.lookup === 'unknown') row.ask += ', and any open pull request stays open';
     return { row, found: lookup };
   }
   const found = await pullOf(context, record, lookup, previous);
   if (found.unanswered) return { row: found };
+  if (tip && found.pull && found.pull.head.length !== tip.length) {
+    return { row: { unanswered: 'the pull request head is not a commit id of this repository' } };
+  }
   const qualified = found.pull?.state === 'merged' && await isTipQualified(repository, place.branch, tip, found.pull.head);
   const row = decide({ outcome, lookup: found.lookup, pull: found.pull, isClean: look.isClean, isTipQualified: qualified });
   return { row, found };
 }
 
-export async function unmergedOf(record, look, role, found) {
+async function unmergedOf(record, look, role, found) {
   const { tip, repository } = look.state;
   // nothing was committed on a branch that is still where the launch created it.
   if (role === 'starter' && tip === record.place.base_commit) return [];
@@ -133,21 +130,21 @@ function applyChoice(row, resources) {
   return plan;
 }
 
-export function endedByClosing(look) {
+function endedByClosing(look) {
   return [
     ...look.isLive ? [{ kind: 'process', key: `process:${look.pane.pid}`, name: 'the session still runs in its pane, and closing it ends it' }] : [],
     ...look.pane.hasBackgroundCommand ? [backgroundCommand(look.pane)] : [],
   ];
 }
 
-export function lossOf(look, removes) {
+function lossOf(look, removes) {
   const things = endedByClosing(look);
   if (removes.isTreeRemoved && look.hasTree) things.push(...look.things.tree);
   if (removes.isBranchRemoved && look.hasBranch) things.push(...look.things.branch);
   return [...new Map(things.map(entry => [entry.key, entry])).values()];
 }
 
-// Each option names exactly the resources it covers, for both display and the subsequent check.
+// each option names exactly the resources it covers, for both display and the subsequent check.
 function optionsFor(record, look, plan) {
   const options = new Map();
   if (plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
@@ -184,7 +181,7 @@ export async function planRelease(context, record, role, action, previous) {
   const plan = applyChoice(row, branchOnly ? 'keep_all' : action.resources);
   const decision = { launchId: record.launch_id, look, plan, found, options: optionsFor(record, look, plan) };
   const approval = stillApproved(decision, previous) ? previous : null;
-  // A changed lookup may now permit automatic deletion. Never let that widen the human's choice.
+  // a changed lookup may now permit automatic deletion. never let that widen the human's choice.
   if (previous && !approval && decision.options.size) plan.ask ??= 'the release decision changed after the answer';
   if (look.keptTreeReason || plan.unanswered || !look.hasTree) plan.isTreeRemoved = false;
   if (look.keptTreeReason || plan.unanswered || !look.hasBranch) plan.isBranchRemoved = false;
