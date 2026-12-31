@@ -1,0 +1,233 @@
+// each row of the clean-up table, carried out: what is closed, removed and kept.
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { releaseSession } from '../../config/dot_agents/bin/rex-sessions/release.mjs';
+import { KEEP, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { choose, quoted, skip } from './fixtures/harness.mjs';
+import { plannerFixture } from './fixtures/planner.mjs';
+import { ALL, LAUNCH, answering, aroundGit, CHOSEN, commit, ghCalls, launch, merged, pulls, readRecord, recordFile, release, why } from './fixtures/release.mjs';
+
+const whats = list => list.map(entry => entry.what).join('\n');
+
+test('row 7 keeps a replacement even at the same path, branch and tip', { skip }, async t => {
+  for (const mark of ['missing', 'different']) {
+    await t.test(mark, async tt => {
+      const made = await merged(tt, { kind: 'independent' });
+      const { world, folder, branch } = made;
+      const { git_directory } = readRecord(world).place;
+      const git = `${quoted(world.realGit)} -C ${quoted(world.repo)} worktree`;
+      const replacement = [
+        `${git} remove ${quoted(folder)}`, `${git} add --quiet ${quoted(folder)} ${quoted(branch)}`,
+        mark === 'different' ? `echo another > ${quoted(join(git_directory, LAUNCH_MARK))}` : ':',
+      ].join(' && ');
+      // self-release sets acted only when removal starts. replace the checkout as git opens it for removal.
+      await aroundGit(world, 'config --list', { after: `if [ "$2" = ${quoted(folder)} ] && grep -q '"acted":true' ${quoted(recordFile(world))}; then ${replacement}; fi` });
+      const answer = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
+      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.match(answer.kept[0].reason, /the launch mark is missing or belongs to another launch/);
+      assert.equal(world.git(folder, 'rev-parse', '--absolute-git-dir'), git_directory);
+      assert.equal(readFileSync(join(folder, 'feature.txt'), 'utf8'), 'work\n');
+      assert.equal(made.hasBranch(), true);
+    });
+  }
+});
+
+test('row 7 keeps an empty replacement after the worktree loses its registration', { skip }, async t => {
+  const made = await merged(t, { kind: 'independent' });
+  const { world, folder } = made;
+  const git = `${quoted(world.realGit)} -C ${quoted(world.repo)} worktree`;
+  await aroundGit(world, 'worktree list', {
+    before: `if [ -f ${quoted(join(folder, '.git'))} ] && grep -q '"acted":true' ${quoted(recordFile(world))}; then ${git} remove ${quoted(folder)} && mkdir ${quoted(folder)}; fi`,
+  });
+  const answer = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.match(answer.kept[0].reason, /the worktree registration is missing/);
+  assert.equal(made.hasFolder(), true);
+  assert.equal(made.hasBranch(), true);
+  assert.equal(readRecord(world).place.made.folder, true);
+});
+
+test('row 7: a merged pull request at the tip of a clean worktree removes all that the launch made, without a question', { skip }, async t => {
+  const { world, folder, brief, head, hasBranch, paneOpen, connectParent, records } = await merged(t);
+  world.git(world.repo, 'update-ref', 'refs/remotes/origin/fix/retries', head());
+  const parent = connectParent();
+  const answer = await release(parent);
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.deepEqual(parent.questions, []);
+  assert.equal(paneOpen(), false);
+  assert.equal(hasBranch(), false);
+  // never a remote branch.
+  assert.equal(world.git(world.repo, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/fix'), 'refs/remotes/origin/fix/retries');
+  assert.deepEqual(world.git(world.repo, 'worktree', 'list', '--porcelain').split('\n').filter(line => line.includes(folder) || line.includes(brief)), []);
+  assert.deepEqual(records(), []);
+  assert.match(whats(answer.closed), /pane Trace retries/);
+  assert.match(whats(answer.removed), /worktree .*fix-retries\n.*branch fix\/retries/);
+  assert.deepEqual(answer.kept, []);
+  assert.deepEqual(answer.report, { outcome: 'merged', summary: 'Traced it.' });
+  // the repository is named to gh, which runs outside it.
+  const [{ args, cwd }] = ghCalls(world);
+  assert.equal(args[args.indexOf('--repo') + 1], 'github.com/acme/widgets');
+  assert.equal(args[args.indexOf('--head') + 1], 'fix/retries');
+  assert.equal(cwd, world.home);
+});
+
+test('row 1: an open change on the branch closes the pane and keeps the worktree and the branch', { skip }, async t => {
+  const { hasBranch, hasFolder, paneOpen, connectParent, records } = await merged(t);
+  const answer = await release(connectParent(), { builds_on: true });
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual([paneOpen(), hasFolder(), hasBranch()], [false, true, true]);
+  assert.match(answer.kept[0].reason, /builds on the branch/);
+  assert.equal(records().length, 1);
+});
+
+test('row 2: a failed report asks even where nothing would be lost, and says that an open pull request stays', { skip }, async t => {
+  const made = await launch(t, { outcome: 'failed' });
+  pulls(made.world, { state: 'OPEN', head: made.head() });
+  const parent = made.connectParent({ answer: answering(ALL) });
+  const answer = await release(parent);
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.match(parent.questions[0].message, /the report is failed, and the pull request is open and\s+stays open/);
+  assert.equal(made.hasBranch(), false);
+});
+
+test('row 4: a contradiction keeps the pane, the worktree and the branch, and asks', { skip }, async t => {
+  const made = await launch(t, { outcome: 'merged' });
+  const parent = made.connectParent({ answer: answering(KEEP) });
+  const answer = await release(parent);
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
+  assert.match(parent.questions[0].message, /the report is merged, and the branch has no pull request/);
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch(), made.closed()], [true, true, true, false]);
+});
+
+test('row 4: only the human\'s choice of removal closes and removes', { skip }, async t => {
+  const made = await launch(t, { outcome: 'done' });
+  pulls(made.world, { state: 'OPEN', head: made.head() });
+  const answer = await release(made.connectParent({ answer: answering(REMOVE_WORKTREE) }));
+  assert.deepEqual(why(answer), ['kept', 'the human chose to keep it']);
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, false, true]);
+});
+
+test('row 5: a closed report on a merged pull request asks', { skip }, async t => {
+  const made = await merged(t, { outcome: 'closed' });
+  const parent = made.connectParent({ answer: answering(KEEP) });
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
+  assert.match(parent.questions[0].message, /the report is closed, and the pull request was merged/);
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, true, true]);
+});
+
+test('row 6: without a pull request a clean worktree goes and the branch stays', { skip }, async t => {
+  const made = await launch(t, { outcome: 'done' });
+  commit(made.world, made.folder, 'feature.txt');
+  const parent = made.connectParent();
+  const answer = await release(parent);
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual(parent.questions, []);
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, false, true]);
+  assert.match(answer.kept[0].reason, /no pull request: the branch stays/);
+  assert.equal(readRecord(made.world).place.made.folder, false);
+});
+
+test('row 8: a commit that the merged pull request lacks is named, and stays unless the human chooses', { skip }, async t => {
+  const made = await merged(t);
+  commit(made.world, made.folder, 'later.txt');
+  const parent = made.connectParent({ answer: answering(KEEP) });
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
+  assert.match(parent.questions[0].message, /1 unmerged commit\n[\s\S]*commit: [0-9a-f]+ add later\.txt/);
+  assert.equal(made.hasBranch(), true);
+});
+
+test('row 8: a pull request closed without merging asks', { skip }, async t => {
+  const made = await launch(t, { outcome: 'closed' });
+  commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'CLOSED', head: made.head() });
+  const parent = made.connectParent({ answer: answering(ALL) });
+  const answer = await release(parent);
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.match(parent.questions[0].message, /closed without merging/);
+  assert.equal(made.hasBranch(), false);
+});
+
+test('a changed brief stays tracked until it is gone', { skip }, async t => {
+  const { world, brief, connectParent, records } = await merged(t);
+  writeFileSync(brief, 'replacement');
+  const parent = connectParent();
+  const answer = await release(parent);
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.match(whats(answer.kept), /brief/);
+  assert.equal(readFileSync(brief, 'utf8'), 'replacement');
+  assert.equal(readRecord(world).place.made.brief, true);
+  unlinkSync(brief);
+  assert.equal((await release(parent)).status, 'released');
+  assert.deepEqual(records(), []);
+});
+
+test('a nonempty launch folder stays tracked for another release', { skip }, async t => {
+  const { world, folder, connectParent, records } = await merged(t);
+  const root = dirname(folder);
+  const other = join(root, 'other.txt');
+  writeFileSync(other, 'unrelated work');
+  const { dev, ino } = lstatSync(root, { bigint: true });
+  const record = readRecord(world);
+  record.place.root = root;
+  record.place.root_identity = { device: String(dev), inode: String(ino) };
+  record.place.made.root = true;
+  writeFileSync(recordFile(world), JSON.stringify(record));
+  const parent = connectParent();
+  const first = await release(parent);
+  assert.equal(first.status, 'kept', JSON.stringify(first));
+  assert.match(whats(first.kept), /launch folder/);
+  assert.equal(readRecord(world).place.made.root, true);
+  assert.equal(readFileSync(other, 'utf8'), 'unrelated work');
+  unlinkSync(other);
+  assert.equal((await release(parent)).status, 'released');
+  assert.equal(existsSync(root), false);
+  assert.deepEqual(records(), []);
+});
+
+test('a missing pane keeps its workspace until the child process exits', { skip }, async t => {
+  const { world, childSession, connectParent, hasFolder, hasBranch, brief } = await merged(t);
+  world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
+  const parent = connectParent();
+  const answer = await release(parent);
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [true, true, true]);
+  world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); });
+  assert.equal((await release(parent)).status, 'released');
+  assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [false, false, false]);
+});
+
+test('cancelling while recording the process prevents the close', { skip }, async t => {
+  const { context, world, parentSession, paneOpen, hasFolder, hasBranch } = await plannerFixture(t, { parent: true, outcome: 'merged' });
+  const store = createStore({ root: world.stateRoot, env: world.env });
+  await store.init();
+  const controller = new AbortController();
+  context.signal = controller.signal;
+  context.caller = { ...parentSession, conversations: [parentSession.conversation] };
+  context.store = { ...store, update: async (id, change) => {
+    const result = await store.update(id, change);
+    if (readRecord(world).release?.running) controller.abort();
+    return result;
+  } };
+  await assert.rejects(releaseSession(context, { action: { type: 'release', target: LAUNCH } }), /cancelled/);
+  assert.deepEqual([paneOpen(), hasFolder(), hasBranch()], [true, true, true]);
+});
+
+test('a pull request that changes during the deletion question requires another choice', { skip }, async t => {
+  const made = await merged(t, { outcome: 'closed' });
+  let changed = false;
+  const parent = made.connectParent({ answer: () => {
+    if (changed) return choose(KEEP);
+    changed = true;
+    pulls(made.world, { state: 'OPEN', head: made.head() });
+    return choose(ALL);
+  } });
+  const answer = await release(parent);
+  assert.equal(parent.questions.length, 2);
+  assert.match(parent.questions[1].message, /open/);
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, true, true]);
+});
