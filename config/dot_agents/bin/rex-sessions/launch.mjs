@@ -8,6 +8,7 @@ import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
 import { isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
+import { claimStart } from './release-guard.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -639,20 +640,20 @@ export function createLauncher(context) {
     }
   }
 
-  async function drive(id) {
-    const release = await store.tryLock(`drive:${id}`);
+  async function drive({ id, unlock }) {
     try {
       // read again after competing for the drive lock: release can remove the record in the meantime.
       const record = await store.read(id);
       if (!record) throw new Refusal(`${id} was released`);
-      if (!release) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+      if (!unlock) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
       // `closing` is left only by a release whose server died, perhaps after the pane was closed.
       if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
       return await advance(id);
-    } finally { await release?.(); }
+    } finally { await unlock?.(); }
   }
 
   return async function start(request) {
-    return drive(request.action === 'continue' ? await findMine(request) : await findOrCreate(request));
+    const find = () => request.action === 'continue' ? findMine(request) : findOrCreate(request);
+    return drive(await claimStart(context, find));
   };
 }

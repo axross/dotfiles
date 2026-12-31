@@ -256,6 +256,7 @@ export async function sendMessage(context, { message }) {
   // the outcome and the summary are the parent's to see even when nothing can be delivered.
   if (isReport) {
     await context.store.update(target.launch_id, current => {
+      if (current.release?.closing || current.release?.acted) throw new Refusal('this launch is being released, or was released');
       Object.assign(current, { outcome: message.outcome, summary: message.text, reported_at: Date.now(), summary_expired: undefined });
     });
   }
