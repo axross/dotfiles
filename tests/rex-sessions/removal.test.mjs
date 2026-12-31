@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
@@ -192,4 +192,46 @@ test('an active index lock prevents worktree removal', { skip }, async t => {
   writeFileSync(join(place.git_directory, 'index.lock'), 'in progress');
   await assert.rejects(removeWorktree(git, place, LAUNCH, new Set()), /index is locked/);
   assert.ok(hasFolder());
+});
+
+for (const type of ['worktree', 'directory']) {
+  test(`a linked checkout from another repository blocks removal of the whole ${type}`, { skip }, async t => {
+    const { world, git, place, folder } = await setup(t, { type });
+    const foreign = join(world.root, 'foreign');
+    const nested = join(folder, 'nested');
+    const sibling = join(folder, 'approved');
+    writeFileSync(sibling, 'approved');
+    world.git(world.root, 'clone', '--quiet', world.origin, foreign);
+    world.git(foreign, 'worktree', 'add', '--quiet', '-b', 'other', nested);
+    const note = join(nested, 'README.md');
+    writeFileSync(note, 'uncommitted');
+    if (type === 'worktree') {
+      appendFileSync(join(world.repo, '.git', 'info', 'exclude'), '\n/nested/\n');
+      assert.equal(world.git(folder, 'check-ignore', 'nested/README.md'), 'nested/README.md');
+    }
+    const registrations = () => world.git(foreign, 'worktree', 'list', '--porcelain');
+    const before = registrations();
+    assert.ok(before.includes(`worktree ${nested}`));
+    const state = type === 'worktree' ? await worktreeState(git, place, LAUNCH) : await directoryLoss(place);
+    assert.ok(state.things.some(entry => entry.name === 'approved'));
+    const keys = keysOf(state);
+    const removal = type === 'worktree' ? removeWorktree(git, place, LAUNCH, keys) : removeDirectory(place, world.stateRoot, keys);
+    await assert.rejects(removal, /nested checkout/);
+    assert.equal(readFileSync(sibling, 'utf8'), 'approved');
+    assert.equal(readFileSync(note, 'utf8'), 'uncommitted');
+    assert.equal(registrations(), before);
+    assert.equal(world.git(nested, 'status', '--porcelain'), 'M README.md');
+  });
+}
+
+test('an initialized submodule can go with its worktree after approval of all losses', { skip }, async t => {
+  const { world, git, place, folder, hasFolder } = await setup(t);
+  world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', world.origin, 'vendor/lib');
+  const module = join(folder, 'vendor', 'lib');
+  assert.equal(world.git(module, 'rev-parse', '--show-toplevel'), module);
+  const state = await worktreeState(git, place, LAUNCH);
+  assert.ok(state.things.some(entry => entry.kind === 'submodule' && entry.name === 'vendor/lib'));
+  await removeWorktree(git, place, LAUNCH, keysOf(state));
+  assert.equal(hasFolder(), false);
+  assert.equal(world.git(world.repo, 'rev-parse', 'HEAD'), world.git(world.origin, 'rev-parse', 'HEAD'));
 });
