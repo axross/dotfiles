@@ -53,8 +53,16 @@ receives the skill in its recorded set or that routing.
 In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
 `/coord` asks the current conversation to take that role. Only you can invoke
 it. The command loads the existing skill, whose direct invocation is disabled.
-Before the first apply, stop if `~/.claude/commands/coord.md` already exists,
-including as a dangling link. Reconcile the local command before proceeding.
+
+### Check for a local command before adopting /coord
+
+Before the first apply that manages `/coord` on `axmb`, check
+`~/.claude/commands/coord.md`. This includes adding the command to an existing
+machine. Stop if anything already exists at that path, including a dangling
+link, even if `chezmoi diff` shows no difference. Leave the local command in
+place until its owner resolves the conflict.
+
+### Use /coord in Claude Code
 
 Check that `~/.agents/skills/work-coordination/SKILL.md`, its Claude link
 `~/.claude/skills/work-coordination` and the Rex guide are present.
@@ -64,9 +72,14 @@ Check that the personal entry matches the description in the slash menu,
 another definition competes for the name, resolve that first. A skill named
 `coord` can shadow a command. [Claude Code name resolution](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
 
-- `/coord` asks for the scope on a new start. During coordination it keeps the current scope.
-- `/coord dotfiles` asks for ongoing coordination of the repository. The coordinator names the role and scope and waits.
-- `/coord dotfiles #244 の検証を始めて` includes a first task. The coordinator follows the usual launch checks.
+For example, type `/coord` alone to have the coordinator ask for a scope.
+During coordination, the same request keeps the current scope.
+
+Type `/coord dotfiles` to name the repository. The coordinator names the role
+and scope and waits for work.
+
+To include a first task, type `/coord dotfiles #244 の検証を始めて`.
+The coordinator follows the usual launch checks.
 
 If you name another scope while coordinating, say whether to add or replace
 it. The coordinator asks if the change is unclear.

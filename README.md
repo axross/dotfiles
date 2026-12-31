@@ -118,6 +118,8 @@ setup, or to apply only a local source edit, skip to step 3:
 
 4. **Apply and verify.**
 
+   On `axmb`, [check for a local command before adopting `/coord`](./docs/contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord).
+
    Except on first setup, first compare the installed skills with those recorded
    at the commit you are applying, also when there was nothing to pull. Follow
    [Switch a machine's global skills](./docs/contributing/ai-agents/install-skills.md#switch-a-machines-global-skills):
