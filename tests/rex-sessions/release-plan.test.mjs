@@ -3,53 +3,15 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
-import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { assertReleaseReady, claimStart, withReleaseGuard } from '../../config/dot_agents/bin/rex-sessions/release-guard.mjs';
 import { approve, deletionQuestion, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
-import { KEEP, REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
-import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
+import { KEEP, REMOVE_ALL, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { newRequest, skip } from './fixtures/harness.mjs';
 import { NEXT, report } from './fixtures/messages.mjs';
+import { plannerFixture as fixture } from './fixtures/planner.mjs';
 import { LAUNCH, launch, readRecord } from './fixtures/release.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
-
-const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
-
-async function fixture(t, options) {
-  const made = await launch(t, options);
-  const { world, branch, folder } = made;
-  const { env, home, stubs, realGit, repo } = world;
-  const record = readRecord(world);
-  if (record.child && !options?.parent) record.kind = 'independent';
-  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
-  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
-  const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
-  const questions = [];
-  const answers = [];
-  const ask = createAsker({
-    clientCapabilities: { elicitation: {} },
-    request: async (method, question) => {
-      questions.push(question);
-      return answers.shift();
-    },
-  }, { host: 'claude' });
-  const pane = options?.parent || !record.child ? made.parentSession : made.childSession;
-  const context = {
-    caller: { host: 'claude', pane }, platform: process.platform, ask,
-    store: { root: world.stateRoot },
-    identity: { env, home, platform: process.platform, ...processTableOf(world.read) },
-    tools: { git, env, home, rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }), find: async name => join(stubs, name) },
-  };
-  const pulls = (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
-  const merged = { state: 'MERGED', head: made.head() };
-  pulls(merged);
-  const write = (name, text = 'draft') => writeFileSync(join(folder, name), text);
-  const plan = previous => planRelease(context, record, 'self', { outcome: 'merged' }, previous);
-  const question = decision => deletionQuestion(context, record, decision);
-  return { ...made, context, record, questions, answers, pulls, merged, write, plan, question };
-}
 
 test('an unchanged dirty worktree keeps its approval, but a new or edited file needs another answer', { skip }, async t => {
   const { plan, question, write } = await fixture(t);
@@ -67,6 +29,21 @@ test('an unchanged dirty worktree keeps its approval, but a new or edited file n
   const renewed = approve(added, REMOVE_ALL);
   write('later.txt', 'different contents');
   assert.equal((await plan(renewed)).approval, null);
+});
+
+test('a changed final report invalidates approval even with the same closed pull request', { skip }, async t => {
+  const { context, record, pulls, merged, question } = await fixture(t, { parent: true });
+  pulls({ ...merged, state: 'CLOSED' });
+  const plan = (outcome, previous) => planRelease(context, { ...record, outcome }, 'parent', {}, previous);
+  const first = await plan('done');
+  assert.equal(first.plan.row, 8);
+  const approval = approve(first, REMOVE_ALL);
+  assert.deepEqual((await plan('done', approval)).approval, approval);
+  const next = await plan('merged', approval);
+  assert.equal(next.plan.row, 4);
+  assert.equal(next.approval, null);
+  assert.equal(next.plan.isPaneKept, true);
+  assert.match(question(next).details.join('\n'), /report is merged/);
 });
 
 test('a changed pull request state invalidates approval even with the same head and losses', { skip }, async t => {

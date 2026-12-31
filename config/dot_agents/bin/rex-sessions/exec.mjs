@@ -3,6 +3,17 @@ import { spawn } from 'node:child_process';
 const OUTPUT_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MS = 30_000;
 
+const BATCH_WIDTH = 8;
+
+// the batch width limits how many processes run at once.
+export async function mapBounded(items, action) {
+  const results = [];
+  for (let index = 0; index < items.length; index += BATCH_WIDTH) {
+    results.push(...await Promise.all(items.slice(index, index + BATCH_WIDTH).map(action)));
+  }
+  return results;
+}
+
 // runs one program with an argument array. a failed start and a timeout are results, not exceptions.
 export function run(executable, args, { cwd, env, input, timeout = DEFAULT_MS, maxBytes = OUTPUT_BYTES } = {}) {
   return new Promise(resolve => {
