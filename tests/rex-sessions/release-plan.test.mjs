@@ -298,3 +298,41 @@ test('a missing pane does not release a running unaccepted launch, even on retry
   world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== record.pane.child_pid); });
   assert.equal((await inspect()).look.keptTreeReason, null);
 });
+
+test('caller choices can preserve more, but widening removal requires a question', { skip }, async t => {
+  const { context, record, merged, pulls } = await fixture(t);
+  const decide = action => planRelease(context, record, 'self', { outcome: 'merged', ...action });
+  const kept = await decide({ resources: 'keep_all' });
+  assert.deepEqual([kept.plan.isTreeRemoved, kept.plan.isBranchRemoved, kept.options.size], [false, false, 0]);
+  const branch = await decide({ resources: 'keep_branch' });
+  assert.deepEqual([branch.plan.isTreeRemoved, branch.plan.isBranchRemoved], [true, false]);
+  assert.equal(branch.options.has(REMOVE_ALL), false);
+
+  const built = await decide({ builds_on: true });
+  assert.deepEqual([built.plan.row, built.plan.isTreeRemoved, built.plan.isBranchRemoved], [1, false, false]);
+  const beyond = await decide({ builds_on: true, resources: 'remove_worktree' });
+  assert.match(beyond.plan.ask, /more to be removed/);
+  assert.deepEqual([...beyond.options.keys()], [REMOVE_WORKTREE]);
+
+  pulls({ ...merged, state: 'CLOSED' });
+  const all = await decide({ outcome: 'closed', resources: 'remove_all' });
+  assert.match(all.plan.ask, /closed without merging/);
+  assert.equal(all.approval, null);
+  assert.equal(all.options.has(REMOVE_ALL), true);
+});
+
+test('a directory question names its file and a second file invalidates the choice', { skip }, async t => {
+  const { folder, world } = await launch(t, { type: 'directory' });
+  const record = readRecord(world);
+  record.kind = 'independent';
+  const context = { caller: { host: 'claude' }, tools: {}, platform: process.platform };
+  const plan = previous => planRelease(context, record, 'self', { outcome: 'done' }, previous);
+  writeFileSync(join(folder, 'draft.txt'), 'draft');
+  const first = await plan();
+  const prompt = deletionQuestion(context, record, first);
+  assert.deepEqual(prompt.choices, [KEEP, REMOVE_ALL]);
+  assert.ok(prompt.details.includes('file: draft.txt'));
+  const approval = approve(first, REMOVE_ALL);
+  writeFileSync(join(folder, 'later.txt'), 'later');
+  assert.equal((await plan(approval)).approval, null);
+});

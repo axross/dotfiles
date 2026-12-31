@@ -79,6 +79,7 @@ async function reserveRelease(store, child) {
 export async function withReleaseGuard(context, record, role, effect) {
   const { store, signal } = context;
   const id = record.launch_id;
+  let wasClosing;
   const unlock = record.child && await reserveRelease(store, record.child);
   try {
     await store.update(id, current => {
@@ -87,6 +88,8 @@ export async function withReleaseGuard(context, record, role, effect) {
       }
       if (current.outcome !== record.outcome) throw new Refusal('it sent its final report meanwhile, so release it again');
       current.release ??= {};
+      // a previous server may have closed the pane before it could record the result.
+      wasClosing = current.release.closing;
       current.release.closing = true;
     });
     try {
@@ -94,7 +97,7 @@ export async function withReleaseGuard(context, record, role, effect) {
       if (signal?.aborted) throw new Refusal('the call was cancelled, so no further step was started; release it again');
       return await effect();
     } finally {
-      if (await store.read(id)) await store.update(id, current => { delete current.release.closing; });
+      if (!wasClosing && await store.read(id)) await store.update(id, current => { delete current.release.closing; });
     }
   } finally {
     await unlock?.();

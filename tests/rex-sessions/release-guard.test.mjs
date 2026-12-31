@@ -167,3 +167,11 @@ test('a release can forget the record under the guard', { skip }, async t => {
   assert.equal(await store.read(LAUNCH), null);
   assert.equal(await store.releasedSession(made.context.caller), LAUNCH);
 });
+
+test('a refused release retry preserves the closing flag from an interrupted release', { skip }, async t => {
+  const made = await setup(t);
+  await made.store.update(LAUNCH, current => { current.release = { closing: true }; });
+  await made.connectChild().call('start_session', request);
+  await assert.rejects(made.guard('parent', () => assert.fail('the effect ran')), /release them first/);
+  assert.equal(readRecord(made.world).release.closing, true);
+});
