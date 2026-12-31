@@ -105,7 +105,7 @@ test('an hourly-limit answer cannot admit a new message after independence or a 
     assert.deepEqual(world.messages().map(message => message.message_id), change === 'independent' ? [sent.message_id] : []);
     if (change === 'independent') {
       const retry = await world.connect(childSession, { answer: () => YES }).call('send_message', resend(sent.message_id));
-      assert.equal(retry.status, 'pending');
+      assert.equal(retry.status, 'unknown');
       assert.match(retry.reason, /independent/);
       assert.equal(world.messages()[0].sends.length, HOURLY_LIMIT);
       const listed = await parent.call('list_sessions', {});
@@ -124,8 +124,50 @@ test('a resend after independence cannot withdraw the earlier text when the pare
   await store.update(launchId, record => { record.kind = 'independent'; });
   world.close(parentSession);
   const retry = await child.call('send_message', resend(sent.message_id));
-  assert.equal(retry.status, 'pending');
+  assert.equal(retry.status, 'unknown');
   assert.equal(world.messages()[0].text, EXACT);
+});
+
+test('a second report supersedes the first while its hourly-limit question is open', { skip }, async t => {
+  const { world, parent, parentSession, child, childSession } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  const messages = createMessages({ store: createStore({ root: world.stateRoot }) });
+  await messages.write({ ...world.messages()[0], sends: Array(HOURLY_LIMIT).fill(Date.now()) });
+  let second;
+  const first = world.connect(childSession, { answer: async () => {
+    second = await child.call('send_message', report('failed', 'The retry failed.'));
+    return { action: 'decline' };
+  } });
+  const result = await first.call('send_message', report('done', 'The retry passed.'));
+  assert.equal(first.questions.length, 1);
+  assert.equal(second.status, 'needs_human');
+  assert.equal(result.status, 'needs_human');
+  assert.match(result.reason, /may no longer be in your parent's listing/);
+  const [listed] = (await parent.call('list_sessions', {})).children;
+  assert.deepEqual([listed.outcome, listed.summary], ['failed', 'The retry failed.']);
+  assert.equal(world.messages().length, 1);
+});
+
+test('a resend admitted before independence keeps the text when its recipient closes during delivery', { skip }, async t => {
+  const { world, parentSession, child, childSession, launchId } = await family(t);
+  const sent = await child.call('send_message', note('parent'));
+  const name = `${sent.message_id}.json`;
+  await rm(join(world.stateRoot, 'inbox', parentSession.conversation, name));
+  const sender = world.connect(childSession, { readWaitMs: 1500 });
+  const sending = sender.call('send_message', resend(sent.message_id));
+  await world.until(() => world.inbox(parentSession.conversation).includes(name), 'the repeated notice');
+  const store = createStore({ root: world.stateRoot });
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  world.close(parentSession);
+  const retry = await sending;
+  assert.deepEqual([retry.status, retry.message_id], ['unknown', sent.message_id]);
+  const [saved] = world.messages();
+  assert.equal(saved.sends.length, 2);
+  assert.equal(saved.text, EXACT);
+  const resumed = world.connect(world.addSession({ conversation: parentSession.conversation, cwd: parentSession.cwd }));
+  assert.equal((await resumed.call('read_message', read(sent.message_id))).text, EXACT);
 });
 
 test('a message whose claimed notice was lost with its process is named in the listing, and can be read', { skip }, async t => {
@@ -274,8 +316,7 @@ test('a claimed notice of a process that ended is unknown, and one still claimed
   assert.equal((await lost).status, 'unknown');
 });
 
-test('a notice that the recipient\'s host dropped is unknown, and a resend reaches it', { skip }, async t => {
-  const { world, parent, child, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
+async function dropNotice({ world, parent, childSession, launchId }) {
   const sending = parent.call('send_message', note(launchId));
   const file = await world.until(() => {
     const name = world.inbox(childSession.conversation).find(entry => entry.endsWith('.json'));
@@ -285,9 +326,29 @@ test('a notice that the recipient\'s host dropped is unknown, and a resend reach
   await rename(file, `${file}.dropped`);
   const dropped = await sending;
   assert.equal(dropped.status, 'unknown', JSON.stringify(dropped));
+  return dropped;
+}
+
+test('a notice that the recipient\'s host dropped is unknown, and a resend reaches it', { skip }, async t => {
+  const familyState = await family(t, { options: { readWaitMs: 1500 } });
+  const { world, parent, child, childSession } = familyState;
+  const dropped = await dropNotice(familyState);
   const taken = world.takeNotices(childSession.conversation);
   const again = await parent.call('send_message', resend(dropped.message_id));
   assert.deepEqual([again.status, taken.length], ['pending', 1], JSON.stringify(again));
+  assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
+});
+
+test('a dropped Claude notice stays unknown on resend after independence', { skip }, async t => {
+  const familyState = await family(t, { options: { readWaitMs: 1500 } });
+  const { world, parent, child, childSession, launchId } = familyState;
+  const dropped = await dropNotice(familyState);
+  const store = createStore({ root: world.stateRoot });
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  const retry = await parent.call('send_message', resend(dropped.message_id));
+  assert.deepEqual([retry.status, retry.message_id], ['unknown', dropped.message_id]);
+  assert.equal(world.messages()[0].sends.length, 1);
+  assert.deepEqual(world.inbox(childSession.conversation), [`${dropped.message_id}.json.dropped`]);
   assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
 });
 
