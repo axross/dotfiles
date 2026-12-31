@@ -124,17 +124,19 @@ function questionFor({ relation, place, to, launch_id: launchId }, text, isOverL
 
 const DECLINED = { status: 'needs_human', reason: 'the human did not allow this message, or could not be asked; nothing was sent' };
 
-// A release marks the record closing before sweeping its texts. Keep the record lock through
+function hasSameRelationship(current, target) {
+  const parent = target.relation === 'parent' ? target.from : target.to;
+  const child = target.relation === 'child' ? target.from : target.to;
+  return current?.kind === 'child' && current.parent.host === parent.host && current.parent.conversation === parent.conversation &&
+    current.child?.host === child.host && current.child?.conversation === child.conversation;
+}
+
+// a release marks the record closing before sweeping its texts. keep the record lock through
 // the write, but never across a question, proving the recipient or delivering the notice.
 async function updateRelationship(store, target, change) {
   return store.update(target.launch_id, async current => {
     if (current.kind !== 'child') throw new Refusal('the child is independent now');
-    const parent = target.relation === 'parent' ? target.from : target.to;
-    const child = target.relation === 'child' ? target.from : target.to;
-    if (current.parent.host !== parent.host || current.parent.conversation !== parent.conversation ||
-        current.child?.host !== child.host || current.child?.conversation !== child.conversation) {
-      throw new Refusal('the parent or child changed meanwhile');
-    }
+    if (!hasSameRelationship(current, target)) throw new Refusal('the parent or child changed meanwhile');
     await assertNotReleasing(store, current);
     return change(current);
   });
@@ -213,7 +215,11 @@ export async function deliver(context, id, target, conversation, { isResend = fa
   const delivered = { status: 'delivered', message_id: id };
   const pending = { status: 'pending', message_id: id, reason: 'the recipient was notified and has not read it yet' };
   const unknown = { status: 'unknown', message_id: id, reason: 'the notice may or may not have arrived; the message stays readable, and resending it cannot duplicate it' };
-  const withdrawn = async reason => await messages.withdraw(id) ? { status: 'not_delivered', reason } : delivered;
+  const withdrawn = async reason => {
+    const withdraw = () => messages.withdraw(id);
+    const gone = isResend ? await changeMessage(store, target, withdraw) : await withdraw();
+    return gone ? { status: 'not_delivered', reason } : delivered;
+  };
   // what is known of a resent message: that a notice for it was once handed over, or nothing.
   const kept = async why => (await messages.read(id))?.notified
     ? { ...pending, reason: `${why}; an earlier notice went out and the message stays readable` }
@@ -289,7 +295,8 @@ export async function sendMessage(context, { message }) {
   const reportStatus = async () => {
     if (!isReport) return '';
     const record = await context.store.read(target.launch_id).catch(() => null);
-    return record?.kind === 'child' ? '; the outcome and the summary are in your parent\'s listing'
+    return hasSameRelationship(record, target) && record.outcome === message.outcome && record.summary === message.text
+      ? '; the outcome and the summary are in your parent\'s listing'
       : '; the outcome and the summary were saved before the send, but may no longer be in your parent\'s listing';
   };
 
@@ -334,23 +341,21 @@ async function resend(context, id) {
     return undefined;
   });
   return unknownOnError(id, () => true, async () => {
-    let admitted;
     try {
-      admitted = await admit(context, target, text, count);
+      const admitted = await admit(context, target, text, count);
+      if (admitted.answer) return admitted.answer;
       if (admitted.failure) {
         const withdrawn = await changeMessage(context.store, target, () => messages.withdraw(id));
         return withdrawn ? { status: 'not_delivered', reason: admitted.failure } : { status: 'delivered', message_id: id };
       }
+      return await deliver(context, id, target, admitted.conversation, { isResend: true });
     } catch (error) {
       if (!(error instanceof Refusal) || !launchId) throw error;
-      // A stale relationship cannot authorize another notice or take back an earlier one.
       const current = await messages.read(id);
       if (!current || current.gone) return { status: 'not_delivered', reason: error.message };
       if (current.read_at) return { status: 'delivered', message_id: id };
-      return { status: current.notified ? 'pending' : 'unknown', message_id: id, reason: `${error.message}; the earlier message stays readable` };
+      return { status: 'unknown', message_id: id, reason: `${error.message}; notice delivery is uncertain and the earlier message stays readable` };
     }
-    if (admitted.answer) return admitted.answer;
-    return deliver(context, id, target, admitted.conversation, { isResend: true });
   });
 }
 
