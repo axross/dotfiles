@@ -30,7 +30,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` | The [agent usage telemetry](../agent-usage-telemetry.md) Alloy configuration, owner scripts, issue job and Codex hooks |
 | `tests/agent-quota/` | Provider, protocol and selection checks for `agent-quota` |
 | `tests/agent-usage/` | The checks for that telemetry |
-| `tests/rex-sessions/` | Checks of the MCP server, `config/dot_agents/bin/rex-sessions.mjs` and its modules, that starts and lists agent sessions in Rex and carries messages between them. The tests of its Claude Code mod live in `config/dot_claude/mods/rex-sessions/tests/` |
+| `tests/rex-sessions/` | Checks of the MCP server, `config/dot_agents/bin/rex-sessions.mjs` and its modules. `release-plan.test.mjs` and `release-guard.test.mjs` check release decisions and safeguards. The tests of its Claude Code mod live in `config/dot_claude/mods/rex-sessions/tests/` |
 | `docs/` | Checkout-only living documentation in OKF format |
 | `REVIEW.md`, `.github/` | Review policy, pull request template and the Claude CI review workflow |
 | `.claude/agents/`, `.codex/agents/` | Project subagents for both hosts |
