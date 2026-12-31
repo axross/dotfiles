@@ -1,5 +1,4 @@
-// a launch as a release finds it, and what the release tests send. `launch` writes what a start leaves behind,
-// without running one, so that each case takes a fraction of the time.
+// build the launch record directly so removal tests need no running agent.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
