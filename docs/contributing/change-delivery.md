@@ -132,18 +132,14 @@ The run MUST, in order:
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
-3. request the post-push review on the route
-   [post-push review](../governance/post-push-review.md#the-post-push-review)
-   selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
-   requested with a dedicated `@claude review` pull request comment, whichever
-   host authored the change. For authorized [direct review](../governance/post-push-review.md#direct-review),
-   the main agent starts the reviewer and verifies its submission;
-4. wait for the review result as
+3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review).
+   For authorized [direct review](../governance/post-push-review.md#direct-review),
+   the main agent starts the reviewer. For [Claude CI](../governance/post-push-review.md#claude-ci-review)
+   outside migration, use the dedicated trigger comment;
+4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
-   sets out for the host. Do not assume the pull request listener covers the
-   Claude CI review: it runs from a comment event, which `gh event listen` does
-   not deliver for the pull request, so that section's mechanism for watching
-   the workflow run governs;
+   for the host. For direct review, follow [submission verification](../governance/post-push-review.md#verify-the-submission)
+   after the completion notification. For Claude CI only, wait for the workflow;
 5. address the review's findings and request a fresh review after each fix
    batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
    For the new direct route, the main agent delegates
@@ -243,13 +239,12 @@ Where a host asks the plan-gate delivery question, the answer "pull request
 without subagents" is a named case of this exception: the human declined
 subagents, so the run spawns no reviewer, pre-push review is unavailable, and
 the draft opens with that gap named under the pull request body's risks
-section. The run requests the post-push review on the selected route and
-addresses findings single-agent. Under that answer the run never marks the pull
+section. If Claude CI is selected outside migration, the run MUST request
+that review and address findings single-agent. Under that answer the run never marks the pull
 request ready; readying it is the human's own act, and the run ends with the
-pre-push review gate reported unmet. Where the alternative review subagent is
-the selected route, no post-push reviewer can be spawned, so the post-push
-review gate is reported unmet as well. The exception excludes "neither", which
-opens no pull request.
+pre-push review gate reported unmet. When direct review is selected or
+required for migration, the run also reports post-push review unmet.
+The exception excludes "neither", which opens no pull request.
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 states the confirmation itself and what its other answers mean; this section
 states what "pull request without subagents" means.
@@ -262,8 +257,8 @@ review gate remains mandatory.
 On Claude Code, a missing or unspawnable `reviewer` subagent leaves pre-push
 review unmet, which the run reports, and the pull request stays draft. It also
 leaves post-push review unmet when the
-[alternative review subagent](../governance/post-push-review.md#alternative-claude-code-review-subagent)
-is the selected route. The default Claude CI review is assessed independently
+[direct reviewer](../governance/post-push-review.md#direct-review)
+is the selected route. Outside migration, the default Claude CI review is assessed independently
 and supplies no missing pre-push review. The run never switches routes
 automatically.
 

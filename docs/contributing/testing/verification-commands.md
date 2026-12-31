@@ -334,8 +334,9 @@ collection; read its setup, failure and cleanup routes before starting.
 Compare all six Git blobs and checkout files with the
 [recorded hashes](../ai-agents/subagents.md#differences-between-the-two-definitions).
 For #217, check both reviewer headers and bodies against the trusted default
-branch. Require unchanged models, effort and restrictions. The other four
-files must match byte for byte.
+branch. Require unchanged models, effort and tool restrictions. Check the
+publication conditions separately under [Check direct review](#check-direct-review).
+The other four files must match byte for byte.
 
 At each PR head and after integration, run
 `git show <revision>:<path> | shasum -a 256 -b` for each path

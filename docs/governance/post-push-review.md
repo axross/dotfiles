@@ -290,7 +290,7 @@ Exclude the author's conversation and conclusions. Omit the implementation
 receipt and prior findings.
 Give the reviewer the following assignment details:
 
-- Repository and PR, with the [review target](#pin-the-review-target) and criteria
+- Repository, PR and round number, with the [review target](#pin-the-review-target) and criteria
 - Author checkout and trusted policy references, including `AGENTS.md` and `REVIEW.md`
 - Selected route and authority, with explicit instructions to submit the review
 - Expected GitHub login for publication
@@ -364,7 +364,7 @@ Claude Code requirements:
    Record differences between the trusted inputs and the PR in run state
    and disclose them in the PR body. For changes to either definition, follow
    [Branches and Merging](./change-authority.md#branches-and-merging).
-2. **Assign.** Include the round number and token. The token combines the
+2. **Assign.** Include the round token. It combines the
    tracking issue number, or the PR number when untracked, with the round
    number. Require the reviewer to fetch and check out the assigned commit
    in its own worktree. Stop if that is the author's checkout.
@@ -442,8 +442,9 @@ and the host's stop procedure. Never repost a pending or published review.
 
 After a confirmed failure requiring reassessment or a fix batch, use a
 fresh reviewer within the [applicable budget](#the-post-push-review).
-Only the ordinary Claude Code alternative permits a successor after confirmed
-failure, reconciliation and renewed host qualification. Recheck session-specific
+Only on the ordinary Claude Code alternative may a successor session dispatch
+the fresh reviewer when resuming the run after a confirmed failure. Reconcile
+the prior attempt, renew host qualification and recheck session-specific
 requests before reassignment.
 
 A missing, refused or unverified review blocks the gate. Record the gap.

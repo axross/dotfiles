@@ -9,9 +9,13 @@ this file in its system prompt. The direct review assignment names it, and
 reviewer-origin result against this policy.
 
 Run every mandatory check within the scope below. Use the
-[adopted arrangement](#adopted-review-arrangements) for reporting. Review the
-acceptance criteria carried in the pull request body's **Acceptance criteria**
-section. Do not open the tracking issue to find them. An absent criteria
+[adopted arrangement](#adopted-review-arrangements) for reporting.
+
+Plan reviewers inspect the assigned plan. Pre-push reviewers check the
+actual local diff against the approved plan and its acceptance criteria.
+
+For post-push review, check the pull request body's **Acceptance criteria**
+section. Do not open the tracking issue to find the criteria. An absent criteria
 section is itself a finding. Posted reviews other than Claude CI label it Important.
 A pull request by Dependabot is the exception: it carries no such section, its
 absence is no finding, and the reviewer judges it by the update that it
@@ -86,9 +90,9 @@ Run the following checks on every review and raise findings within their scope:
   machine-to-OS validation intact and still works for each supported machine
   (`axmb`, `pbmb`, `axpc`) and its operating system. Flag a change that is
   correct for one machine and breaks or silently alters another, and one
-  that lets an invalid machine and OS pair reach a destination write. Check
-  that the pull request's **Machines affected** field follows from
-  `config/.chezmoiignore` and the registry.
+  that lets an invalid machine and OS pair reach a destination write. In
+  post-push review, check that the pull request's **Machines affected** field
+  follows from `config/.chezmoiignore` and the registry.
 - **Source naming and attributes** — a file under `config/` uses chezmoi source
   names and attributes. Check `dot_`, `private_` and `executable_` prefixes and
   `.tmpl` suffixes on every added, renamed or moved source, so a move keeps
@@ -148,8 +152,9 @@ Run the following checks on every review and raise findings within their scope:
   `skills-lock.json` change together.
 - **Acceptance criteria** — check criteria that can be confirmed or refuted
   from code changes. Posted reviews other than Claude CI label violations
-  Important. Anchor violations inline when they attach to a changed line and report
-  no-line findings in the required review output. MUST NOT raise a finding
+  Important. In posted reviews, anchor violations inline when they attach to
+  a changed line and report unanchored findings in the required output.
+  MUST NOT raise a finding
   solely because a criterion needs native Windows, a real home directory,
   another machine or other verification outside code inspection. Do not re-run or judge evidence
   gathered there. The contributor's obligation to report such checks stays in
@@ -177,8 +182,9 @@ unmet; silence in a review cannot replace the contributor's verification.
 
 Only Claude CI replaces the full-file requirement with the complete diff and
 necessary context at the reviewed revision. Unrelated unchanged lines are
-optional. The PR body's acceptance criteria and all mandatory or explicitly
-assigned checks remain required. Missing necessary context is a required gap.
+optional. All mandatory or explicitly assigned checks remain required.
+For post-push review, this includes the PR body's acceptance criteria.
+Missing necessary context is a required gap.
 Claude CI takes head content from the
 [head diff](./docs/operations/ci/claude-review-adapter.md#prepared-diffs) that
 the job prepares.
