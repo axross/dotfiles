@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
-import { deleteBranch, removeBrief, removeDirectory, removeRoot, removeWorktree } from '../../config/dot_agents/bin/rex-sessions/removal.mjs';
-import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { removeDirectory, removeWorktree } from '../../config/dot_agents/bin/rex-sessions/removal.mjs';
+import { LAUNCH_MARK, deleteBranch, removeBrief, removeRoot } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { quoted, skip } from './fixtures/harness.mjs';
 import { LAUNCH, aroundGit, launch, readRecord } from './fixtures/release.mjs';
 
@@ -96,6 +96,32 @@ test('a locked worktree requires approval of the current lock', { skip }, async 
   assert.ok(hasFolder());
   await removeWorktree(git, place, LAUNCH, keysOf(await worktreeState(git, place, LAUNCH)));
   assert.equal(hasFolder(), false);
+});
+
+test('an empty submodule namespace needs no approval on a clean worktree', { skip }, async t => {
+  const { git, place, hasFolder } = await setup(t);
+  mkdirSync(join(place.git_directory, 'modules', 'vendor'), { recursive: true });
+  const state = await worktreeState(git, place, LAUNCH);
+  assert.equal(state.isClean, true);
+  assert.deepEqual(state.things, []);
+  await removeWorktree(git, place, LAUNCH, new Set());
+  assert.equal(hasFolder(), false);
+});
+
+test('a private directory can be removed when the state root has a doubled slash', { skip }, async t => {
+  const { world, place, hasFolder } = await setup(t, { type: 'directory' });
+  const stateRoot = `${dirname(world.stateRoot)}//${basename(world.stateRoot)}`;
+  await removeDirectory(place, stateRoot, new Set());
+  assert.equal(hasFolder(), false);
+});
+
+test('a different launch area keeps the directory and its approved file', { skip }, async t => {
+  const { world, folder, place } = await setup(t, { type: 'directory' });
+  const note = join(folder, 'note');
+  writeFileSync(note, 'keep');
+  const keys = keysOf(await directoryLoss(place));
+  await assert.rejects(removeDirectory(place, join(world.root, 'other'), keys), /outside the launch area/);
+  assert.equal(readFileSync(note, 'utf8'), 'keep');
 });
 
 test('a private directory keeps new files and never follows a link during removal', { skip }, async t => {
