@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { launchPrompt } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { commandFor, expectedCommand, launchPrompt, startedDuringCreation } from '../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { isTipQualified, unmergedCommits, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
+import { launchCommandDigest, launchStart, observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { ERROR_PATTERN } from '../../config/dot_agents/bin/rex-sessions/start-check.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { LAUNCH_MARK, ensureWorktree, reasonToKeep, registration, registrations, removePlace } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { again, createWorld, named, newRequest, skip, YES } from './fixtures/harness.mjs';
+import { again, createWorld, LIMIT, logged, named, newRequest, onClaude, runs, skip, YES } from './fixtures/harness.mjs';
 import { form } from './fixtures/messages.mjs';
+import { processTableOf } from './fixtures/world-table.mjs';
 
 test('a single registration lookup stops before a later unresolvable worktree', { skip }, async t => {
   const world = await createWorld(t);
@@ -545,3 +549,152 @@ test('only the pane that the launch opened can accept, once, and the same conver
 test('the launch prompt and labels hold nothing that the start check reads as an error', () => {
   assert.doesNotMatch(launchPrompt('launch-0123456789abcdef'), ERROR_PATTERN);
 });
+
+test('a mise shim binds the executable behind latest before the pane opens', { skip }, async t => {
+  const { home } = await createWorld(t);
+  const root = join(home, '.local', 'share', 'mise');
+  for (const host of ['codex', 'claude']) {
+    const dir = join(root, 'installs', host);
+    const relative = host === 'codex' ? 'bin/codex' : 'claude';
+    const installed = join(dir, '1', relative);
+    mkdirSync(join(dir, '1', 'bin'), { recursive: true });
+    writeFileSync(installed, '');
+    symlinkSync('1', join(dir, 'latest'));
+    const argv0 = join(dir, 'latest', relative);
+    const path = realpathSync(installed);
+    const expected = await expectedCommand([join(root, 'shims', host), 'prompt'], host, { platform: 'darwin', home });
+    assert.equal(commandFor(expected, { argv0, path }), launchCommandDigest([argv0, 'prompt'], 'darwin'));
+    assert.ok(!commandFor(expected, { argv0, path: '/tmp/other' }));
+    assert.ok(!commandFor(expected, { argv0: 'other', path }));
+  }
+});
+
+test('the launch must start inside the creation interval at the precision of each clock', () => {
+  assert.equal(startedDuringCreation('1500123', 'darwin', 1500, 1600), true);
+  assert.equal(startedDuringCreation('1600001', 'darwin', 1500, 1600), false);
+  assert.equal(startedDuringCreation('1499999', 'darwin', 1500, 1600), false);
+  assert.equal(startedDuringCreation('116444736000010000', 'win32', 1, 1), true);
+  assert.equal(startedDuringCreation('116444736000010001', 'win32', 0, 1), false);
+  assert.equal(startedDuringCreation('unknown', 'win32', 0, 1), false);
+});
+
+test('a stable process must match the entire command prepared before opening the pane', async () => {
+  const id = 'launch-0123456789abcdef';
+  const prompt = launchPrompt(id);
+  const probe = (args, starts = ['100', '100']) => launchStart({
+    launchStartedAt: async () => starts.shift(),
+    processArgs: async () => args,
+  }, 123, launchCommandDigest(['claude', prompt], 'win32'));
+  assert.deepEqual(await probe(`claude "${prompt}"`), { started: '100' });
+  assert.deepEqual(await probe(`claude --resume other "${prompt}"`), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}" extra`), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}"`, ['100', '101']), { mismatch: true });
+  assert.deepEqual(await probe(`claude "${prompt}"`, [null]), {});
+});
+
+const later = '1000001';
+const privateLine = 'private text from a different session';
+const foreignScreen = `${LIMIT} ${privateLine}`;
+for (const [scenario, initial, unknown = false] of [
+  ['another session before the first probe', { extraArgs: ['--resume', 'other'] }],
+  ['a later replay of the command', { launchProcess: { startedAt: later } }],
+  ['missing arguments', { launchProcess: { args: '' } }, true],
+  ['a missing start time', { launchProcess: { startedAt: null } }, true],
+  ['a reused pid'],
+  ['different arguments at the same start time'],
+  ['a missing recorded pid', undefined, true],
+]) {
+  test(`startup refuses assignment and keeps the pane and worktree with ${scenario}`, { skip }, async t => {
+    const world = await createWorld(t);
+    const parent = world.connect(world.addSession());
+    if (initial) world.update(state => Object.assign(state.behaviour, initial, { screen: foreignScreen }));
+    const task = 'A private assignment for the original session.';
+    const first = await parent.call('start_session', onClaude({ task }));
+    assert.equal(first.status, initial && !unknown ? 'failed' : 'unconfirmed');
+    const [record] = await world.records();
+    const [pane] = world.launched();
+    const rex = createRex({ executable: join(world.stubs, 'rex'), env: world.env, cwd: world.home });
+    const observe = current => observePane({ tools: { rex }, identity: processTableOf(world.read) }, current);
+    assert.equal((await observe(record)).state, initial ? 'foreign' : 'ours');
+    assert.ok(!JSON.stringify(record).includes(launchPrompt(first.launch_id)));
+    const captures = () => world.read().log.filter(args => args[0] === 'capture').length;
+    const before = captures();
+    if (initial) assert.equal(before, 0);
+    else {
+      if (scenario === 'a missing recorded pid') {
+        const store = createStore({ root: world.stateRoot, env: world.env });
+        await store.update(record.launch_id, current => { current.pane.child_pid = null; });
+      }
+      world.update(state => {
+        const entry = state.processes.find(item => item.pid === pane.child.pid);
+        if (scenario === 'a reused pid') entry.startedAt = later;
+        if (scenario === 'different arguments at the same start time') entry.args = `claude ${launchPrompt('launch-0000000000000000')}`;
+        state.blocks.find(item => item.block_id === pane.block_id).screen = foreignScreen;
+      });
+    }
+    const child = world.connect(world.sessionIn(pane.block_id));
+    const reply = await child.call('accept_assignment', { launch_id: first.launch_id });
+    assert.ok(reply.status === 'refused' && !JSON.stringify(reply).includes(task));
+    if (unknown) assert.match(reply.reason, /accept_assignment again/);
+    else assert.doesNotMatch(reply.reason, /accept_assignment again/);
+    assert.equal((await world.records())[0].child, null);
+    const answer = initial ? first : await parent.call('start_session', again);
+    const [failed] = await world.records();
+    assert.equal(failed.child, null);
+    if (unknown) {
+      assert.equal(answer.status, 'unconfirmed');
+      assert.ok(!failed.pane.foreign);
+    } else {
+      assert.equal(answer.status, 'failed');
+      assert.match(answer.kept[0], /pane/);
+      assert.equal(failed.failure.retry, false);
+      assert.equal(failed.failure.category, 'foreign');
+    }
+    for (const value of [first, reply, answer, failed]) {
+      const text = JSON.stringify(value);
+      assert.ok(!text.includes(privateLine) && !text.includes(LIMIT.trim()));
+    }
+    assert.equal(captures(), before);
+    assert.equal(runs(world), 1);
+    assert.equal(logged('block', 'close')(world), false);
+    assert.equal(world.launched()[0].block_id, pane.block_id);
+    assert.ok(existsSync(record.place.path));
+    assert.ok(world.branches().includes(record.place.branch));
+    if (initial?.extraArgs) world.exit(pane.block_id);
+    assert.equal((await observe(failed)).state, 'foreign');
+  });
+}
+
+test('a launch can prove its original command after an unavailable first probe', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.launchProcess = { args: '' }; });
+  const parent = world.connect(world.addSession());
+  const waiting = await parent.call('start_session', onClaude());
+  assert.equal(waiting.status, 'unconfirmed');
+  const [pane] = world.launched();
+  world.update(state => {
+    state.processes.find(entry => entry.pid === pane.child.pid).args = pane.command.join(' ');
+  });
+  assert.equal((await parent.call('start_session', again)).status, 'unconfirmed');
+  const child = world.connect(world.sessionIn(pane.block_id));
+  const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+  assert.equal(accepted.task, onClaude().request.task);
+});
+
+for (const acceptFirst of [true, false]) {
+  test(`a missed initial process lookup recovers during ${acceptFirst ? 'acceptance' : 'continuation'}`, { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.missedProbes = 1; });
+    const parent = world.connect(world.addSession(), { waitMs: 0 });
+    const waiting = await parent.call('start_session', onClaude());
+    assert.equal(waiting.status, 'unconfirmed');
+    assert.equal(logged('capture')(world), false);
+    if (!acceptFirst) assert.equal((await parent.call('start_session', again)).status, 'unconfirmed');
+    const [pane] = world.launched();
+    const child = world.connect(world.sessionIn(pane.block_id));
+    const accepted = await child.call('accept_assignment', { launch_id: waiting.launch_id });
+    assert.equal(accepted.task, onClaude().request.task);
+    assert.equal((await parent.call('start_session', again)).status, 'started');
+    assert.equal(runs(world), 1);
+  });
+}
