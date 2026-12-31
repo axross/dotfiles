@@ -90,8 +90,9 @@ If you name another scope while coordinating, say whether to add or replace
 it. The coordinator asks if the change is unclear.
 
 Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
-`${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SKILL_DIR}`. To keep those tokens literal,
-send them in a subsequent ordinary message. [Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
+variables such as `${CLAUDE_PROJECT_DIR}`, `${CLAUDE_SKILL_DIR}` and
+`${CLAUDE_SESSION_ID}`. To keep these tokens literal, send them in a
+subsequent ordinary message. [Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
 
 ## The project set
 
