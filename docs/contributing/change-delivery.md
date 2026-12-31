@@ -131,9 +131,7 @@ The run MUST, in order:
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
-3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review)
-   under the procedure for [direct review](../governance/post-push-review.md#direct-review)
-   or, outside migration, [Claude CI](../governance/post-push-review.md#claude-ci-review);
+3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review);
 4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
    for the host;

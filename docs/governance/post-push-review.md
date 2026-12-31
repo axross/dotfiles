@@ -444,7 +444,7 @@ After a confirmed failure requiring reassessment or a fix batch, use a
 fresh reviewer within the [applicable budget](#the-post-push-review).
 Only on the ordinary Claude Code alternative may a successor session dispatch
 the fresh reviewer when resuming the run after a confirmed failure.
-Complete the following steps before reassignment.
+Complete these three steps before reassignment:
 
 1. Reconcile the prior attempt.
 2. Renew host qualification.

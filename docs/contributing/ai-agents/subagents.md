@@ -113,7 +113,7 @@ Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/
 as the shared copy source for both reviewers across all seven repositories.
 Verify both files against the [SHA-256 list above](#differences-between-the-two-definitions).
 
-Before requesting fresh acceptance of a replacement, show the following.
+Show these three items before requesting fresh acceptance of a replacement:
 
 - The candidate commit
 - Both SHA-256 values

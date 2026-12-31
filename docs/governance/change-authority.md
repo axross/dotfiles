@@ -375,8 +375,8 @@ as recorded in [the project lockfile](../../skills-lock.json), assigns the
 main agent an edit when the brief would be longer than the diff. For example,
 a one-line fix can require a longer brief naming the finding and its check.
 
-On this route, the main agent MUST delegate the following work to the
-`implementer` even when the brief would be longer than the diff.
+On this route, the main agent MUST delegate these three tasks to the
+`implementer` even when the brief would be longer than the diff:
 
 - Implementation
 - Tests
@@ -387,7 +387,7 @@ of size. Other routes follow the matrix as written. Rules for exact lookups
 and role eligibility still apply. Host restrictions and publication authority
 remain unchanged. This decision grants no permission to switch routes.
 
-Reassess the exception after a change to any of the following.
+Reassess the exception after a change to any of these three items:
 
 - The installed rule
 - The route's assignment requirements
