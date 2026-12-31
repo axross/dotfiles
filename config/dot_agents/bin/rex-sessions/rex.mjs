@@ -60,12 +60,24 @@ export function createRex({ executable, env, cwd }) {
     throw new Refusal('the pane is listed, but the session that holds it is not found');
   }
 
-  // ends a session that holds no block: rex keeps one after its last pane closed. only for a session that the
-  // caller's own launch created. it is left when rex does not say that it is empty.
+  // only for a session that the caller's own launch created. rex keeps it after the last pane closes.
+  // the block listing and kill are separate commands, so a new block could still arrive between them.
   async function endEmptySession(session) {
-    const listed = await call(['block', 'ls', '-s', session, '-q', '--short=false']);
-    if (listed.code !== 0 || listed.stdout.trim()) return false;
-    return (await call(['kill', session])).code === 0;
+    const isId = id => typeof id === 'string' && /^[^\s-][^\s]*$/.test(id);
+    if (!isId(session)) return 'failed';
+    try {
+      const ids = (await sessions()).map(entry => entry?.session_id);
+      // the caller's own session must still be listed.
+      if (!ids.length || !ids.every(isId) || new Set(ids).size !== ids.length) return 'failed';
+      if (!ids.includes(session)) return 'gone';
+
+      const found = await blocks(session);
+      if (!found.every(block => isId(block?.block_id))) return 'failed';
+      if (found.length) return 'nonempty';
+      return (await call(['kill', session])).code === 0 ? 'ended' : 'failed';
+    } catch {
+      return 'failed';
+    }
   }
 
   async function terminalPanes({ verifyListing = false } = {}) {
