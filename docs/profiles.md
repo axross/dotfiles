@@ -62,12 +62,12 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive 131 files:
+All three machines receive 132 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
-- `~/.agents/bin/rex-sessions.mjs` and the twenty-eight modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions and carry messages between them. Its git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. No host configuration loads it yet.
+- `~/.agents/bin/rex-sessions.mjs` and the twenty-nine modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions and carry messages between them. Its git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. No host configuration loads it yet.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs, and its coordination entry on `axmb` alone.
@@ -110,7 +110,7 @@ emulators between agent sessions:
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 140 common and macOS files
+With these three files, each Mac has 141 common and macOS files
 and thirteen shared procedures. The extra coordination guide on `axmb` brings
 its total to fourteen procedures. The mobile-device guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
@@ -132,7 +132,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the 131 common payloads, making 134 common
+PowerShell 5.1), to the 132 common payloads, making 135 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -174,8 +174,8 @@ over time: what it reads at each stage, and its rules for launches, child panes,
 reports, release, tasks without Git and private records. It is not a template.
 The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
 
-With the telemetry files and the coordination guide, `axmb` has 159 managed files.
-`axpc` has 148 and `pbmb` has 140. None has a managed link.
+With the telemetry files and the coordination guide, `axmb` has 160 managed files.
+`axpc` has 149 and `pbmb` has 141. None has a managed link.
 The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
