@@ -1,9 +1,10 @@
 // where a started session works: a git worktree or a private directory, and the mise trust of either.
+import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { run } from './exec.mjs';
-import { Refusal, redact } from './errors.mjs';
-import { CHECKOUT_MS, FETCH_MS, GITLINK, indexEntries, worktrees } from './git.mjs';
+import { Refusal, redact, reportFailure } from './errors.mjs';
+import { CHECKOUT_MS, FETCH_MS, GITLINK, gitFolders, indexEntries, worktrees } from './git.mjs';
 import { isAbsolutePath, isSamePath, isWithin, pathFor, realPath } from './platform.mjs';
 import { readOptional } from './store.mjs';
 
@@ -14,7 +15,7 @@ const HEX_ATTEMPTS = 32;
 const GIT_FOLDER = /[\\/]\.git([\\/]|$)/i;
 const SLUG_CHARACTERS = 30;
 
-export const briefOf = folder => `${folder}.brief.md`;
+const briefOf = folder => `${folder}.brief.md`;
 const keptAt = (place, reason) => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
 export const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
 
@@ -175,7 +176,7 @@ export async function reopenRepository(git, main, platform) {
   return repository;
 }
 
-export const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
+const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
 
 // what must hold before a worktree is recorded.
 export async function checkBranches(repository, spec) {
@@ -469,6 +470,51 @@ export async function reasonToKeep(git, place, launchId, platform = process.plat
   return await isChanged(checkout, place.path, ['--untracked-files=all', '--ignored'], platform) ? changed : null;
 }
 
+// what a rebase or a bisect that is under way writes down of the branch that it comes back to.
+const HELD_IN = ['rebase-merge/head-name', 'rebase-merge/update-refs', 'rebase-apply/head-name', 'BISECT_START'];
+
+// such a checkout is detached, so that the list of worktrees does not name its branch.
+async function isHeld(repository, branch) {
+  const { common, linked } = await gitFolders(repository);
+  for (const directory of [common, ...linked]) {
+    for (const file of HELD_IN) {
+      const lines = (await readOptional(join(directory, file)) ?? '').split('\n').map(line => line.trim());
+      // a bisect writes the short name, a rebase the full one.
+      if (lines.includes(`refs/heads/${branch}`) || (file === 'BISECT_START' && lines.includes(branch))) return true;
+    }
+  }
+  return false;
+}
+
+export async function deleteBranch(git, place, tip, launchId, platform = process.platform) {
+  if (!tip || !place.made?.branch || !place.new_branch) return false;
+  const repository = await reopenRepository(git, place.main, platform);
+  const ref = `refs/heads/${place.branch}`;
+  if (await isBranchCheckedOut(repository, place.branch) || await isHeld(repository, place.branch)) return false;
+  if (!await ownsBranch(repository, place, launchId)) return false;
+  if ((await repository.attempt(['symbolic-ref', '-q', ref])).code !== 1) return false;
+  if ((await repository.attempt(['update-ref', '--no-deref', '-d', ref, tip])).code !== 0) return false;
+  await repository.attempt(['config', '--remove-section', `branch.${place.branch}`]);
+  return true;
+}
+
+export async function removeBrief(place, launchId) {
+  if (!place.made?.brief || !launchId || !await exists(place.brief)) return;
+  if (place.brief !== briefOf(place.path) || !place.real || !isSamePath(await realPath(place.brief), briefOf(place.real))) return;
+  if ((await lstat(place.brief)).isFile() && await readOptional(place.brief) === briefText(place, launchId)) await unlink(place.brief);
+}
+
+export async function removeRoot(place) {
+  if (!place.made?.root || !place.root || pathFor(process.platform).dirname(place.path) !== place.root) return;
+  if (!place.real || !await ownsDirectory({
+    ...place.root_identity, path: place.root, real: pathFor(process.platform).dirname(place.real), made: { folder: true },
+  })) return;
+  try { await rmdir(place.root); }
+  catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) reportFailure('a launch folder cannot be removed');
+  }
+}
+
 // removes what an unchanged launch made, as its record says. never forces, and never touches anything else.
 export async function removePlace(git, place, launchId, platform = process.platform) {
   const made = place.made ?? {};
@@ -488,16 +534,16 @@ export async function removePlace(git, place, launchId, platform = process.platf
     }
     // deletes the branch only while it is still where the launch created it.
     if (made.branch && place.new_branch && await tipOf(repository, place.branch) === place.base_commit) {
-      if (await isBranchCheckedOut(repository, place.branch)) throw keptAt(place, 'the branch is in use');
-      if (!await ownsBranch(repository, place, launchId)) throw keptAt(place, 'the branch creation cannot be verified');
-      await repository.git(['update-ref', '-d', `refs/heads/${place.branch}`, place.base_commit]);
+      if (!await deleteBranch(git, place, place.base_commit, launchId, platform)) {
+        throw keptAt(place, 'the branch is in use or its creation cannot be verified');
+      }
     }
   }
-  if (made.brief && await isOurBrief(place.brief, launchId)) await rm(place.brief, { force: true });
-  if (made.root) await rmdir(place.root).catch(() => {});
+  await removeBrief(place, launchId);
+  await removeRoot(place);
 }
 
-export const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
+const isOurBrief = async (file, launchId) => (await readOptional(file))?.includes(`\nLaunch: ${launchId}\n`) ?? false;
 
 // the mise rules recognise a started session's worktree by the `Worktree:` line of a brief beside it.
 export const briefText = (place, launchId) => `# Started session\n\nThis folder belongs to a session that the rex-sessions tools started. Its task is not in this file.\n\nWorktree: ${place.path}\nLaunch: ${launchId}\n`;

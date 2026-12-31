@@ -288,6 +288,8 @@ async function registrationLoss(repository, folder, platform) {
   return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(join(folder, 'modules'))];
 }
 
+export const hasFileLoss = things => things.some(entry => ['file', 'submodule'].includes(entry.kind));
+
 // stashes survive removal but lose their association with the worktree.
 export async function worktreeState(git, place, launchId, platform = process.platform, { isKept = false } = {}) {
   const repository = await reopenRepository(git, place.main, platform);
@@ -343,7 +345,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
     state.things.push(...await operationsIn(gitDirectory, platform));
   } else if (state.tree && gitDirectory) {
     state.things.push(...await registrationLoss(repository, gitDirectory, platform));
-    state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
+    state.isClean = !hasFileLoss(state.things);
   }
   if (state.tree?.branch) branches.push(state.tree.branch.replace(/^refs\/heads\//, ''));
   if (state.tree?.detached) {
