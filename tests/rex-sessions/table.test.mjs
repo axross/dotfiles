@@ -546,7 +546,9 @@ test('a second pull request lookup sees a newly ambiguous branch', { skip }, asy
     assert.equal(result.pull, null);
   }
   pulls(pull, { ...pull, state: 'OPEN' });
-  assert.deepEqual(await lookup(), { lookup: 'unknown', pull: null, why: 'several pull requests share the branch' });
+  const { candidates, ...result } = await lookup();
+  assert.deepEqual(result, { lookup: 'unknown', pull: null, why: 'several pull requests share the branch' });
+  assert.deepEqual(candidates[0].list.map(item => item.state), ['MERGED', 'OPEN']);
 });
 
 test('the push owner counts on the fetch repository', { skip }, async t => {

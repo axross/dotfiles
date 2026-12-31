@@ -77,7 +77,7 @@ export async function observe(context, record, role, { isKept = false } = {}) {
 
 async function pullOf(context, record, lookup, previous) {
   if (lookup.lookup !== 'unknown') return lookup;
-  if (previous?.found?.lookup === 'read' && previous.found.why === lookup.why) return previous.found;
+  if (isDeepStrictEqual(previous?.found?.source, lookup)) return previous.found;
   const reply = await context.ask({
     title: 'What is the state of this branch\'s pull request?',
     details: [sessionLine(record), `Branch: ${shown(record.place.branch)}`,
@@ -86,10 +86,10 @@ async function pullOf(context, record, lookup, previous) {
     field: { name: 'head', title: 'Head commit id' }, signal: context.signal,
   });
   if (!reply || reply.choice === UNKNOWN_STATE) return { unanswered: 'the state of the pull request is not known' };
-  if (reply.choice === NO_PULL) return { why: lookup.why, lookup: 'read', pull: null };
+  if (reply.choice === NO_PULL) return { source: lookup, lookup: 'read', pull: null };
   const head = (reply.head ?? '').trim();
   if (!HEAD.test(head)) return { unanswered: 'what was given as the head is not a commit id' };
-  return { why: lookup.why, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
+  return { source: lookup, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
 }
 
 async function decisionRow(context, record, role, look, action, previous) {

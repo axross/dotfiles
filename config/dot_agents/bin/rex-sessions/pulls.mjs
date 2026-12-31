@@ -44,6 +44,9 @@ export async function readPull(repository, branch, tools) {
   const gh = await tools.find('gh');
   if (!gh) return unknown('gh is not on PATH');
   const found = [];
+  // Bind a human answer about an ambiguous listing to the candidates actually seen.
+  const candidates = [];
+  const ambiguous = why => ({ ...unknown(why), candidates });
   for (const name of remotes.repositories) {
     const result = await run(gh, ['pr', 'list', '--repo', `github.com/${name}`, '--head', branch, '--state', 'all', '--limit', String(MAX_LISTED_PULLS), '--json', 'number,state,headRefOid,headRepositoryOwner'],
       { env: { ...tools.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }, cwd: tools.home, timeout: GH_MS });
@@ -52,17 +55,18 @@ export async function readPull(repository, branch, tools) {
     try { list = JSON.parse(result.stdout); }
     catch { return unknown('gh returned invalid data'); }
     if (!Array.isArray(list)) return unknown('gh returned invalid data');
-    if (list.length >= MAX_LISTED_PULLS) return unknown('too many pull requests use that branch name');
+    candidates.push({ repository: name, list });
+    if (list.length >= MAX_LISTED_PULLS) return ambiguous('too many pull requests use that branch name');
     // a fork can use the same branch name. an unknown owner is not proof that there is no pull request.
     for (const pull of list) {
       const owner = pull?.headRepositoryOwner?.login;
-      if (typeof owner !== 'string' || !owner.trim()) return unknown('gh did not identify the pull request owner');
-      if (!remotes.owners.has(owner.toLowerCase())) return unknown('the pull request is from an unrelated fork');
+      if (typeof owner !== 'string' || !owner.trim()) return ambiguous('gh did not identify the pull request owner');
+      if (!remotes.owners.has(owner.toLowerCase())) return ambiguous('the pull request is from an unrelated fork');
       found.push(pull);
     }
   }
   if (!found.length) return { lookup: 'read', pull: null };
-  if (found.length > 1) return unknown('several pull requests share the branch');
+  if (found.length > 1) return ambiguous('several pull requests share the branch');
   const [{ state, headRefOid: head }] = found;
   if (typeof state !== 'string' || !Object.hasOwn(STATES, state) || typeof head !== 'string' || !COMMIT.test(head)) return unknown('gh returned invalid data');
   return { lookup: 'read', pull: { state: STATES[state], head } };
