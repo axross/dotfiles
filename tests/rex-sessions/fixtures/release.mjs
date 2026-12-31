@@ -1,0 +1,94 @@
+// build the launch record directly so removal tests need no running agent.
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
+import { launchCommandDigest } from '../../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { LAUNCH_MARK, briefText } from '../../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { createWorld, named, quoted } from './harness.mjs';
+import { CREATED } from './world-table.mjs';
+
+const CHILD = '33333333-3333-4333-8333-333333333333';
+export const LAUNCH = 'launch-0000000000000001';
+
+// replaces the world's git by one that runs `before` and `after` around the commands that hold `pattern`.
+export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
+  await world.script(join(world.stubs, 'git'), [
+    `case " $* " in *" ${pattern} "*) ${before}`, `${quoted(world.realGit)} "$@"; rc=$?`, after, 'exit $rc ;; esac', `exec ${quoted(world.realGit)} "$@"`,
+  ].join('\n'));
+}
+
+const recordFile = world => join(world.stateRoot, 'records', `${LAUNCH}.json`);
+export const readRecord = world => JSON.parse(readFileSync(recordFile(world), 'utf8'));
+
+// a parent session and the record, worktree or directory and pane of one launch of it.
+export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude' } = {}) {
+  const world = await createWorld(t);
+  const parentSession = world.addSession({ host: 'claude' });
+  const branch = 'fix/retries';
+  const base = world.git(world.repo, 'rev-parse', 'HEAD');
+  const folder = type === 'worktree' ? join(world.repo, '.claude', 'worktrees', branch.replaceAll('/', '-'))
+    : join(`${world.stateRoot}-work`, 'trace-0a1b2c');
+  const brief = `${folder}.brief.md`;
+  let place;
+  if (type === 'worktree') {
+    if (existing) world.git(world.repo, 'branch', branch);
+    else world.git(world.repo, 'update-ref', '--create-reflog', '-m', `rex-sessions ${LAUNCH}`, `refs/heads/${branch}`, base, '');
+    world.git(world.repo, 'worktree', 'add', '--quiet', folder, branch);
+    place = {
+      type, main: world.repo, path: folder, brief, root: null, outside: false, branch, new_branch: !existing,
+      base: existing ? null : 'origin/main', base_commit: base, made: { folder: true, brief: true, ...existing ? {} : { branch: true } },
+      git_directory: world.git(folder, 'rev-parse', '--absolute-git-dir'),
+    };
+    writeFileSync(join(place.git_directory, LAUNCH_MARK), `${LAUNCH}\n`);
+  } else {
+    mkdirSync(folder, { recursive: true });
+    place = { type, path: folder, brief, root: null, outside: false, made: { folder: true, brief: true } };
+  }
+  const info = lstatSync(folder, { bigint: true });
+  Object.assign(place, { device: String(info.dev), inode: String(info.ino), real: realpathSync(folder) });
+  writeFileSync(brief, briefText(place, LAUNCH));
+
+  // the pane runs before the server's first look, as the one that the launch opened.
+  const childSession = world.addSession({ host, conversation: CHILD, cwd: folder, mod: host === 'claude' });
+  if (host === 'claude') {
+    const file = sessionFile(world, childSession.hostPid);
+    writeFileSync(file, JSON.stringify({ sessionId: CHILD, cwd: folder, status: 'idle' }));
+  }
+  const command = [host, launchPrompt(LAUNCH)];
+  const pane = world.update(state => {
+    const block = state.blocks.find(entry => entry.block_id === childSession.blockId);
+    const program = state.processes.find(entry => entry.pid === childSession.hostPid);
+    state.processes = state.processes.filter(entry => entry.pid !== block.child.pid);
+    Object.assign(program, { ppid: 1, args: command.join(' '), startedAt: CREATED });
+    Object.assign(block, { child: { pid: childSession.hostPid, name: host }, label: 'Trace retries' });
+    return {
+      session: block.session_id, window: block.window_id, block: block.block_id, session_name: 'Main', name: block.label,
+      child_pid: childSession.hostPid, child_started: CREATED, command_digest: launchCommandDigest(command, process.platform),
+    };
+  });
+
+  const workspace = type === 'directory' ? { type } : { type: existing ? 'existing_branch' : 'new_branch', branch };
+  const { model, effort } = named(host);
+  const record = {
+    version: 1, launch_id: LAUNCH, request_key: 'key-1', request_hash: 'x', created_at: Date.now(), stage: accepted ? 'accepted' : 'launched',
+    kind: 'child', label: 'Trace retries', placement: 'same_session', task: 'Trace.', reply_language: 'Japanese', issue: null, forbid: [],
+    agent: { mode: 'auto', complexity: 'moderate' }, workspace,
+    repository: type === 'worktree' ? world.repo : null, own_repository: type === 'worktree' ? world.repo : null,
+    parent: { host: parentSession.host, conversation: parentSession.conversation, session: 'session-1', window: 'window-1', block: parentSession.blockId },
+    approvals: {}, attempts: [], choice: { host, model, effort }, place, pane,
+    child: accepted ? { host, conversation: CHILD, accepted_at: Date.now() } : null,
+    outcome: null,
+  };
+  mkdirSync(join(world.stateRoot, 'records'), { recursive: true });
+  writeFileSync(recordFile(world), JSON.stringify(record));
+
+  const connectChild = options => world.connect(childSession, options);
+  const head = () => world.git(world.repo, 'rev-parse', `refs/heads/${branch}`);
+  return {
+    world, parentSession, childSession, folder, brief, branch, base, head, connectChild,
+    hasBranch: () => world.branches().includes(branch),
+    hasFolder: () => existsSync(folder),
+  };
+}
+
+const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);

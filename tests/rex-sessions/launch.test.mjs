@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -67,6 +67,9 @@ test('a child is started in a new tab, accepts its assignment and only then is i
   assert.equal(statSync(join(world.stateRoot, 'records', `${answer.launch_id}.json`)).mode & 0o777, 0o600);
   const [record] = await world.records();
   assert.equal(record.stage, 'accepted');
+  assert.equal(record.place.root, join(answer.worktree, '..'));
+  const root = lstatSync(record.place.root, { bigint: true });
+  assert.deepEqual(record.place.root_identity, { device: String(root.dev), inode: String(root.ino) });
   assert.equal(record.child.conversation, pane.conversation);
   assert.ok(!JSON.stringify(answer).includes(record.parent.conversation));
   assert.ok(!JSON.stringify(answer).includes(record.child.conversation));

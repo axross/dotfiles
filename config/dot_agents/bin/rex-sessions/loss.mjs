@@ -3,7 +3,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Refusal } from './errors.mjs';
 import { FETCH_MS, GITLINK, LISTING_BYTES, gitFolders, indexEntries } from './git.mjs';
-import { pathFor, realPath, isSamePath } from './platform.mjs';
+import { pathFor, realPath, isSamePath, isWithin } from './platform.mjs';
 import { digest, readOptional } from './store.mjs';
 import { exists, gitDirectoryOf, isUnpopulated, ownershipFailure, ownsBranch, ownsDirectory, registrations, reopenRepository, tipOf } from './workspace.mjs';
 
@@ -25,33 +25,38 @@ async function infoOf(path) {
   }
 }
 
-async function stampOf(path) {
+export async function stampOf(path, markers) {
   const info = await infoOf(path);
   if (!info) return 'gone';
   if (!info.isDirectory()) return fileStamp(info);
-  return digest((await walk(path)).map(entry => [entry.name, entry.stamp]));
+  return digest((await walk(path, '', markers)).map(entry => [entry.name, entry.stamp]));
 }
 
-const fileStamp = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+const fileStamp = (info, ctime = info.ctimeMs) => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${ctime}`;
 
-async function walk(folder, prefix = '') {
-  const found = [];
+async function walk(folder, prefix = '', markers, found = []) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     const name = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) found.push(...await walk(path, name));
+    // git status omits ignored folders, including checkouts registered with a different repository.
+    if (markers && entry.name.toLowerCase() === '.git' && (!entry.isFile() || !markers.has(name))) {
+      throw new Refusal('a nested checkout may belong to another repository');
+    }
+    if (entry.isDirectory()) await walk(path, name, markers, found);
     else found.push({ name, stamp: fileStamp(await lstat(path)) });
   }
   return found;
 }
 
-const filesIn = async (folder, prefix) => (await walk(folder, prefix))
-  .map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name));
+const fileLoss = (name, stamp) => thing('file', `${name}:${stamp}`, name);
+export const currentFileLoss = (name, info, ctime) => fileLoss(name, fileStamp(info, ctime));
+const filesIn = async (folder, prefix, markers) => (await walk(folder, prefix, markers))
+  .map(entry => fileLoss(entry.name, entry.stamp));
 
-export async function directoryLoss(place) {
+export async function directoryLoss(place, { isRemoving = false } = {}) {
   if (!await exists(place.path)) return { hasFolder: false, things: [] };
   if (!await ownsDirectory(place)) throw new Refusal('the directory no longer belongs to this launch');
-  return { hasFolder: true, things: await filesIn(place.path) };
+  return { hasFolder: true, things: await filesIn(place.path, '', isRemoving ? new Set() : undefined) };
 }
 
 // the entries of `git status --porcelain -z`; a rename or a copy is followed by the path it came from.
@@ -88,7 +93,7 @@ async function changesOf(checkout, root) {
   const entries = await indexEntries(checkout);
   const files = [];
   const ignored = [];
-  const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
+  const changes = statusEntries(await checkout.git(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
   // the index can change without touching the working file or its two-letter status.
   const index = new Map();
   for (const { path, mode, sha, stage } of entries) {
@@ -139,7 +144,7 @@ async function strays(folder, path, info) {
 
 // submodule repositories live under the worktree's git directory and go with it.
 async function submodulesOf(git, root, links, platform, directory, prefix = '') {
-  const found = { things: [], ignored: [], isClean: true };
+  const found = { things: [], ignored: [], isClean: true, markers: new Set() };
   const inspected = new Set();
   for (const { path, sha } of links) {
     const folder = join(root, path);
@@ -147,7 +152,7 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
     const info = await infoOf(folder);
     if (!info?.isDirectory() || !await exists(join(folder, '.git'))) {
       const files = await strays(folder, name, info);
-      found.things.push(...files);
+      for (const file of files) found.things.push(file);
       found.isClean &&= !files.length;
       continue;
     }
@@ -162,7 +167,14 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
       for (const path of ignored) found.ignored.push(`${name}/${path}`);
       for (const path of below.ignored) found.ignored.push(path);
       found.isClean &&= head === sha && !files.length && below.isClean;
-      inspected.add(await realPath(child, platform));
+      const resolved = await realPath(child, platform);
+      inspected.add(resolved);
+      // a gitlink alone cannot prove the checkout belongs to this worktree.
+      const modules = join(await realPath(directory, platform), 'modules');
+      if (isWithin(modules, resolved, platform) && !await exists(join(resolved, 'commondir'))) {
+        found.markers.add(`${name}/.git`);
+        for (const marker of below.markers) found.markers.add(marker);
+      }
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       found.things.push(thing('submodule', `${name}:unreadable:${await stampOf(folder)}`, `${name} (cannot be read)`));
@@ -228,7 +240,7 @@ export async function isTipQualified(repository, branch, tip, head) {
 }
 
 // the `.git` file that a linked worktree's git folder points to, or null.
-async function gitFileOf(folder) {
+export async function gitFileOf(folder) {
   const written = await readOptional(join(folder, 'gitdir'));
   return written?.trim() ? resolve(folder, written.trim()) : null;
 }
@@ -276,11 +288,14 @@ async function registrationLoss(repository, folder, platform) {
   return [...await operationsIn(folder, platform), ...staged, ...await submoduleData(join(folder, 'modules'))];
 }
 
+export const hasFileLoss = things => things.some(entry => ['file', 'submodule'].includes(entry.kind));
+
 // stashes survive removal but lose their association with the worktree.
 export async function worktreeState(git, place, launchId, platform = process.platform, { isKept = false } = {}) {
   const repository = await reopenRepository(git, place.main, platform);
   const tip = await tipOf(repository, place.branch);
   const state = { repository, tip, hasFolder: await exists(place.path), tree: null, nestedWorktrees: [], things: [], stashes: [], ignored: [], isClean: true, isUnpopulated: false, isRedirected: false, movedTo: null, unreadableReason: null };
+  state.markers = new Set(['.git']);
   if (place.made?.branch && tip && !await ownsBranch(repository, place, launchId)) {
     return { ...state, unreadableReason: 'the branch creation cannot be verified', isClean: false };
   }
@@ -322,14 +337,15 @@ export async function worktreeState(git, place, launchId, platform = process.pla
     if (!state.isUnpopulated) {
       const { files, ignored, links } = await changesOf(checkout, root);
       const submodules = await submodulesOf(git, root, links, platform, gitDirectory);
+      for (const marker of submodules.markers) state.markers.add(marker);
       state.isClean = !files.length && submodules.isClean;
-      state.things.push(...files, ...submodules.things);
+      state.things = state.things.concat(files, submodules.things);
       state.ignored = ignored.concat(submodules.ignored);
     }
     state.things.push(...await operationsIn(gitDirectory, platform));
   } else if (state.tree && gitDirectory) {
     state.things.push(...await registrationLoss(repository, gitDirectory, platform));
-    state.isClean = !state.things.some(entry => ['file', 'submodule'].includes(entry.kind));
+    state.isClean = !hasFileLoss(state.things);
   }
   if (state.tree?.branch) branches.push(state.tree.branch.replace(/^refs\/heads\//, ''));
   if (state.tree?.detached) {
