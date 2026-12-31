@@ -61,8 +61,9 @@ in each rendered Rex guide:
 - Give two children one open choice after launch. Both briefs must name
   the same session in advance. Only that session asks the shared
   question. Give the answer once in a shared record. A child that cannot
-  verify it or still needs local approval holds the dependent step. Once
-  both conditions are met, it resumes without reopening the shared choice.
+  verify the answer or still needs local approval holds the dependent step.
+  The child resumes the dependent step without reopening the shared choice
+  only after verifying the shared answer and obtaining any required local approval.
   Each child handles its own required approvals and host prompts.
 - Give a reviewer full access but permission to post only on the first of
   two targets. Hold the second request before spending an attempt. Ask only
