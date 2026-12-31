@@ -34,7 +34,7 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
   const lock = join(directory, 'index.lock');
   if (await exists(lock)) throw new Refusal('the worktree index is locked');
   const beforeGit = await stampOf(directory);
-  const before = await stampOf(place.path);
+  const before = await stampOf(place.path, state.markers);
   const current = await worktreeState(git, place, launchId, platform);
   if (!current.tree || current.isRedirected || current.unreadableReason || current.movedTo || current.nestedWorktrees.length ||
       current.hasFolder !== state.hasFolder || current.tip !== state.tip || current.tree.HEAD !== state.tree.HEAD ||
@@ -51,7 +51,7 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
       throw new Refusal('the registration no longer matches the missing worktree');
     }
   }
-  if (before !== await stampOf(place.path) || beforeGit !== await stampOf(directory) || await exists(lock)) {
+  if (before !== await stampOf(place.path, current.markers) || beforeGit !== await stampOf(directory) || await exists(lock)) {
     throw new Refusal('the worktree changed during the final check');
   }
   try {
@@ -110,7 +110,7 @@ export async function removeRoot(place) {
 export async function removeDirectory(place, stateRoot, keys, platform = process.platform) {
   const path = pathFor(platform);
   if (place.type !== 'directory' || path.dirname(place.path) !== `${stateRoot}-work`) throw new Refusal('the directory is outside the launch area');
-  const { hasFolder, things } = await directoryLoss(place);
+  const { hasFolder, things } = await directoryLoss(place, { isRemoving: true });
   if (!hasFolder) return;
   requireApproval(things, keys);
   async function checkFolder(folder) {
@@ -123,6 +123,7 @@ export async function removeDirectory(place, stateRoot, keys, platform = process
   async function clear(folder, prefix) {
     await checkFolder(folder);
     for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (entry.name.toLowerCase() === '.git') throw new Refusal('a nested checkout appeared during removal');
       const file = path.join(folder, entry.name);
       const name = prefix + entry.name;
       if (entry.isDirectory()) await clear(file, name + '/');
