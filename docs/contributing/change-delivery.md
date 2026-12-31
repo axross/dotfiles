@@ -138,8 +138,7 @@ The run MUST, in order:
    outside migration, use the dedicated trigger comment;
 4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
-   for the host. For direct review, follow [submission verification](../governance/post-push-review.md#verify-the-submission)
-   after the completion notification. For Claude CI only, wait for the workflow;
+   for the host;
 5. address the review's findings and request a fresh review after each fix
    batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
    For the new direct route, the main agent delegates
