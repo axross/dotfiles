@@ -32,10 +32,9 @@ export async function stampOf(path, markers) {
   return digest((await walk(path, '', markers)).map(entry => [entry.name, entry.stamp]));
 }
 
-const fileStamp = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+const fileStamp = (info, ctime = info.ctimeMs) => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${ctime}`;
 
-async function walk(folder, prefix = '', markers) {
-  const found = [];
+async function walk(folder, prefix = '', markers, found = []) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     const name = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -43,14 +42,14 @@ async function walk(folder, prefix = '', markers) {
     if (markers && entry.name.toLowerCase() === '.git' && (!entry.isFile() || !markers.has(name))) {
       throw new Refusal('a nested checkout may belong to another repository');
     }
-    if (entry.isDirectory()) found.push(...await walk(path, name, markers));
+    if (entry.isDirectory()) await walk(path, name, markers, found);
     else found.push({ name, stamp: fileStamp(await lstat(path)) });
   }
   return found;
 }
 
 const fileLoss = (name, stamp) => thing('file', `${name}:${stamp}`, name);
-export const currentFileLoss = async (path, name) => fileLoss(name, fileStamp(await lstat(path)));
+export const currentFileLoss = (name, info, ctime) => fileLoss(name, fileStamp(info, ctime));
 const filesIn = async (folder, prefix, markers) => (await walk(folder, prefix, markers))
   .map(entry => fileLoss(entry.name, entry.stamp));
 
@@ -153,7 +152,7 @@ async function submodulesOf(git, root, links, platform, directory, prefix = '') 
     const info = await infoOf(folder);
     if (!info?.isDirectory() || !await exists(join(folder, '.git'))) {
       const files = await strays(folder, name, info);
-      found.things.push(...files);
+      for (const file of files) found.things.push(file);
       found.isClean &&= !files.length;
       continue;
     }
@@ -338,7 +337,7 @@ export async function worktreeState(git, place, launchId, platform = process.pla
       const submodules = await submodulesOf(git, root, links, platform, gitDirectory);
       for (const marker of submodules.markers) state.markers.add(marker);
       state.isClean = !files.length && submodules.isClean;
-      state.things.push(...files, ...submodules.things);
+      state.things = state.things.concat(files, submodules.things);
       state.ignored = ignored.concat(submodules.ignored);
     }
     state.things.push(...await operationsIn(gitDirectory, platform));

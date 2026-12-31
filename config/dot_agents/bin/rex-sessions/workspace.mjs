@@ -14,7 +14,7 @@ const HEX_ATTEMPTS = 32;
 const GIT_FOLDER = /[\\/]\.git([\\/]|$)/i;
 const SLUG_CHARACTERS = 30;
 
-const briefOf = folder => `${folder}.brief.md`;
+export const briefOf = folder => `${folder}.brief.md`;
 const keptAt = (place, reason) => new Refusal(`${reason}; everything is kept, so look at ${place.path}`);
 export const gitDirectoryOf = async checkout => (await checkout.git(['rev-parse', '--absolute-git-dir'])).trim();
 
@@ -175,7 +175,7 @@ export async function reopenRepository(git, main, platform) {
   return repository;
 }
 
-const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
+export const isBranchCheckedOut = async (repository, branch) => (await worktrees(repository)).some(tree => tree.branch === `refs/heads/${branch}`);
 
 // what must hold before a worktree is recorded.
 export async function checkBranches(repository, spec) {

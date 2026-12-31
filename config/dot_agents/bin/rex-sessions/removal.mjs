@@ -3,13 +3,13 @@
 import { lstat, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal, reportFailure } from './errors.mjs';
-import { gitFolders, worktrees } from './git.mjs';
+import { gitFolders } from './git.mjs';
 import { currentFileLoss, directoryLoss, gitFileOf, stampOf, worktreeState } from './loss.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { readOptional } from './store.mjs';
-import { assertOwnedDirectory, briefText, exists, gitDirectoryOf, ownsDirectory, ownershipFailure, ownsBranch, reopenRepository } from './workspace.mjs';
+import { assertOwnedDirectory, briefOf, briefText, exists, gitDirectoryOf, isBranchCheckedOut, ownsDirectory, ownershipFailure, ownsBranch, reopenRepository } from './workspace.mjs';
 
-export const REDIRECTED = 'the worktree folder no longer leads where it did';
+const REDIRECTED = 'the worktree folder no longer leads where it did';
 
 function requireApproval(things, keys) {
   if (things.some(thing => !keys.has(thing.key))) throw new Refusal('the losses changed before removal');
@@ -82,7 +82,7 @@ export async function deleteBranch(git, place, tip, launchId, platform = process
   if (!tip || !place.made?.branch || !place.new_branch) return false;
   const repository = await reopenRepository(git, place.main, platform);
   const ref = `refs/heads/${place.branch}`;
-  if ((await worktrees(repository)).some(tree => tree.branch === ref) || await isHeld(repository, place.branch)) return false;
+  if (await isBranchCheckedOut(repository, place.branch) || await isHeld(repository, place.branch)) return false;
   if (!await ownsBranch(repository, place, launchId)) return false;
   if ((await repository.attempt(['symbolic-ref', '-q', ref])).code !== 1) return false;
   if ((await repository.attempt(['update-ref', '--no-deref', '-d', ref, tip])).code !== 0) return false;
@@ -92,7 +92,7 @@ export async function deleteBranch(git, place, tip, launchId, platform = process
 
 export async function removeBrief(place, launchId) {
   if (!place.made?.brief || !launchId || !await exists(place.brief)) return;
-  if (place.brief !== `${place.path}.brief.md` || !place.real || !isSamePath(await realPath(place.brief), `${place.real}.brief.md`)) return;
+  if (place.brief !== briefOf(place.path) || !place.real || !isSamePath(await realPath(place.brief), briefOf(place.real))) return;
   if ((await lstat(place.brief)).isFile() && await readOptional(place.brief) === briefText(place, launchId)) await unlink(place.brief);
 }
 
@@ -120,6 +120,7 @@ export async function removeDirectory(place, stateRoot, keys, platform = process
       throw new Refusal('a directory was redirected before removal');
     }
   }
+  const unlinked = new Map();
   async function clear(folder, prefix) {
     await checkFolder(folder);
     for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -129,8 +130,16 @@ export async function removeDirectory(place, stateRoot, keys, platform = process
       if (entry.isDirectory()) await clear(file, name + '/');
       else {
         await checkFolder(folder);
-        requireApproval([await currentFileLoss(file, name)], keys);
+        // unlink changes the inode's ctime for its remaining names. reuse the original time only
+        // for that inode with exactly the expected link count. each name still needs its own key.
+        const info = await lstat(file);
+        const inode = `${info.dev}:${info.ino}`;
+        const prior = unlinked.get(inode);
+        const ctime = prior?.remaining === info.nlink ? prior.ctime : info.ctimeMs;
+        requireApproval([currentFileLoss(name, info, ctime)], keys);
         await unlink(file);
+        if (info.nlink > 1) unlinked.set(inode, { ctime, remaining: info.nlink - 1 });
+        else unlinked.delete(inode);
       }
     }
     await checkFolder(folder);
