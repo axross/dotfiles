@@ -28,14 +28,19 @@ function counts(things) {
   });
 }
 
+export function shown(value) {
+  if (!value || oneLine(value, Infinity) !== value || couldEndQuestion(value)) {
+    throw new Refusal('a name cannot be shown safely in the question, so everything is kept');
+  }
+  return value;
+}
+
 export function lossDetails(host, title, head, things) {
   const details = [...head];
   if (!things.length) details.push('Nothing uncommitted or unmerged would be lost.');
   else details.push('Would be lost:', ...counts(things));
   for (const { kind, name } of things) {
-    if (!name || oneLine(name, Infinity) !== name || couldEndQuestion(name)) {
-      throw new Refusal('a name cannot be shown safely in the question, so everything is kept');
-    }
+    shown(name);
     details.push(Object.hasOwn(COUNTED, kind) ? `${COUNTED[kind].label}: ${name}` : `- ${name}`);
   }
   if (rowsOf(questionText(host, title, details)) > ROWS) {

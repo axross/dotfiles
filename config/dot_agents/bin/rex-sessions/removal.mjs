@@ -7,7 +7,7 @@ import { currentFileLoss, directoryLoss, gitFileOf, hasFileLoss, stampOf, worktr
 import { pathFor, realPath, isSamePath } from './platform.mjs';
 import { assertOwnedDirectory, exists, gitDirectoryOf, ownershipFailure } from './workspace.mjs';
 
-const REDIRECTED = 'the worktree folder no longer leads where it did';
+export const REDIRECTED = 'the worktree folder no longer leads where it did';
 
 function requireApproval(things, keys) {
   if (things.some(thing => !keys.has(thing.key))) throw new Refusal('the losses changed before removal');

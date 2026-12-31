@@ -8,6 +8,7 @@ import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
 import { isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
+import { claimStart } from './release-guard.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -207,26 +208,24 @@ export function createLauncher(context) {
     // a default that is left out and one that is written out make the same request.
     const asked = { ...rest, placement: rest.placement ?? 'same_session', forbid: rest.forbid ?? [] };
     const hash = digest(canonical(asked));
-    return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
-      const existing = await findByKey(key);
-      if (existing) {
-        if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
-        return existing.launch_id;
-      }
-      const released = await store.releasedKey(caller, key);
-      if (released) throw new Refusal(`the request key was used for ${released}, which was released; a new start takes a new key`);
-      const repositories = await describeRequest(request);
-      const record = {
-        version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
-        kind: request.kind, label: labelOf(request), placement: asked.placement,
-        task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: asked.forbid,
-        agent: request.agent, workspace: request.workspace, ...repositories,
-        parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
-        approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
-      };
-      await store.write(record);
-      return record.launch_id;
-    });
+    const existing = await findByKey(key);
+    if (existing) {
+      if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
+      return existing.launch_id;
+    }
+    const released = await store.releasedKey(caller, key);
+    if (released) throw new Refusal(`the request key was used for ${released}, which was released; a new start takes a new key`);
+    const repositories = await describeRequest(request);
+    const record = {
+      version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
+      kind: request.kind, label: labelOf(request), placement: asked.placement,
+      task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: asked.forbid,
+      agent: request.agent, workspace: request.workspace, ...repositories,
+      parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
+      approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
+    };
+    await store.write(record);
+    return record.launch_id;
   }
 
   // the request of an unreadable record is unknown, so a repeated key cannot be told from a new one.
@@ -639,20 +638,20 @@ export function createLauncher(context) {
     }
   }
 
-  async function drive(id) {
-    const release = await store.tryLock(`drive:${id}`);
+  async function drive({ id, unlock }) {
     try {
       // read again after competing for the drive lock: release can remove the record in the meantime.
       const record = await store.read(id);
       if (!record) throw new Refusal(`${id} was released`);
-      if (!release) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+      if (!unlock) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
       // `closing` is left only by a release whose server died, perhaps after the pane was closed.
       if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
       return await advance(id);
-    } finally { await release?.(); }
+    } finally { await unlock?.(); }
   }
 
   return async function start(request) {
-    return drive(request.action === 'continue' ? await findMine(request) : await findOrCreate(request));
+    const find = () => request.action === 'continue' ? findMine(request) : findOrCreate(request);
+    return drive(await claimStart(context, find));
   };
 }
