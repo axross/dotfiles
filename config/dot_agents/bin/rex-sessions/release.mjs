@@ -355,7 +355,8 @@ async function finish(context, record, role, action, decision, keys, lists) {
     const removal = await remove(context, current, role, decision, lists);
     if (removal.isRepeat) return null;
     ({ reason, hasFailed } = removal);
-    if (!reason && (!hasFailed || removal.isBranchHeld) && !plan.isKeptByCaller) {
+    const isBuiltOn = plan.row === 1 && !approval;
+    if (!reason && (!hasFailed || removal.isBranchHeld) && !plan.isKeptByCaller && !isBuiltOn) {
       reason = await removeRest(context, await context.store.read(id), role, decision, lists);
     }
   }

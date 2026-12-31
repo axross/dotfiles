@@ -79,6 +79,9 @@ async function pullOf(context, record, lookup, previous) {
 
 async function decisionRow(context, record, role, look, outcome, previous) {
   const { place } = record;
+  if (role !== 'starter' && !look.state && look.hasTree && ['failed', 'abandoned'].includes(outcome)) {
+    return { row: decide({ outcome }) };
+  }
   if (role === 'starter' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
     return { row: { isTreeRemoved: true, isBranchRemoved: true } };
   }
