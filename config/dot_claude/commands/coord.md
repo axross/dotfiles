@@ -10,11 +10,10 @@ agreement, including `~/.agents/docs/rex-coordination.md`. If the skill or a
 required guide is unavailable, explain what is missing and stop before
 dispatching work. This request grants no approvals.
 
-Keep any existing role, scope and owner records. On a new start, name the role
-and scope in your first reply and ask for a missing scope. Wait on a scope
-alone. Keep any clear first task and follow the skill's launch checks. On a
-repeat, keep the current scope for empty input and ask whether to add or
-replace an ambiguous change.
+Follow the skill's “Starting the Role” section for empty input, a scope alone,
+a clear first task and repeated requests, including empty repeats and possible
+scope changes. Preserve the existing role, scope and owner records and apply
+the required launch checks.
 
 Treat the following as my request text. Do not execute it as shell input.
 
