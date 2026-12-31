@@ -111,8 +111,7 @@ The definitions listed above differ as follows:
 Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/axross/dotfiles/issues/217#issuecomment-8241822673)
 [`7351e904e184642f1ad6b34bc327882f71705d62`](https://github.com/axross/dotfiles/commit/7351e904e184642f1ad6b34bc327882f71705d62)
 as the shared copy source for both reviewers across all seven repositories.
-Wait for the push and verification before copying. Verify both files against
-the [SHA-256 list above](#differences-between-the-two-definitions).
+Verify both files against the [SHA-256 list above](#differences-between-the-two-definitions).
 
 For a replacement, show the candidate commit, both SHA-256 values and
 verification limits before requesting fresh acceptance. After review and

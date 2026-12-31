@@ -32,7 +32,8 @@ Its
 [delegation matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
 [handoff contract](../../.agents/skills/multiagent-orchestration/references/implementation-package.md)
 and [writer coordination](../../.agents/skills/multiagent-orchestration/references/coordination-and-recovery.md)
-govern contributions. For the new direct route, see [Delegating short edits](../governance/change-authority.md#delegating-short-edits).
+govern contributions. For the new direct route, see
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
 Loop's
 [plan-review route](../../.agents/skills/loop-engineering/references/plan-review.md)
 requires fresh independent review before presenting or using a substantive
@@ -109,8 +110,9 @@ Verify integration and explicit maintainer acceptance before closing #217.
 If the required link could close #217 before integration and acceptance are
 verified, ask the maintainer before delivery. Leave #151 open.
 
-For the new direct route, the main agent delegates implementation and tests to
-an `implementer`, including [short edits](../governance/change-authority.md#delegating-short-edits).
+For the new direct route, the main agent delegates
+[implementation and tests](../governance/change-authority.md#delegating-short-edits)
+to an `implementer`.
 The implementer returns local work. The main agent pushes and opens the draft PR.
 
 The run MUST, in order:
@@ -144,8 +146,9 @@ The run MUST, in order:
    the workflow run governs;
 5. address the review's findings and request a fresh review after each fix
    batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
-   For the new direct route, the main agent delegates fixes to the implementer,
-   including [short edits](../governance/change-authority.md#delegating-short-edits);
+   For the new direct route, the main agent delegates
+   [review fixes](../governance/change-authority.md#delegating-short-edits)
+   to the implementer;
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)
