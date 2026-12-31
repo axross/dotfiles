@@ -20,8 +20,7 @@ the post-push review procedure and binds the terms to this project:
 - Plan review and pre-push review each use a fresh `reviewer` instance per
   round: a Claude Code `reviewer` subagent on Claude Code, and Codex's
   `reviewer` subagent on Codex.
-- Pre-push review returns its findings privately to the main agent, which
-  triages them.
+- Plan and pre-push reviews return findings privately to the main agent.
 - Post-push review runs through the route this document selects.
 
 ## The Post-Push Review
@@ -41,7 +40,7 @@ subagent route, [the limits on the review subagent](#limits-on-the-review-subage
 apply to it. The review is reachable only through the run's draft pull request,
 so a run that has not opened it has not reached this gate and is not complete.
 
-The route is the same for every authoring host:
+The default route is the same for every authoring host:
 
 | Authoring host | Default review provider | Request |
 | --- | --- | --- |
@@ -52,7 +51,13 @@ The route is the same for every authoring host:
 The Claude Code review subagent is an explicitly selected alternative for a
 Claude Code run, not the default and not an automatic fallback. It is selected
 only by the maintainer, for a named run, and the selection is recorded as
-below. No other provider is a route of this repository.
+below. Codex has no ordinary direct route.
+
+For the [#151](https://github.com/axross/dotfiles/issues/151) migration,
+use authorized [direct review](#direct-review) only. Do not request CI
+review or use comment triggers. Keep the draft if the review gate is unmet.
+A trial alone grants no delivery credit. Follow [Switch review routes](../contributing/change-delivery.md#switch-review-routes)
+for adoption.
 
 Before the first request, an agent run MUST record its authoring host and
 selected provider in recoverable Loop Engineering run state through
@@ -64,11 +69,10 @@ remain unchanged; if the maintainer explicitly changes the provider, append
 that decision to the run state or PR description and update the selection
 first. Each round invokes exactly one provider. A failed, silent, or
 unavailable selected route blocks the review gate; it never causes an automatic
-request to another provider. A run requests at most four rounds. When the
-fourth round has not converged, the run records the unresolved findings and
-checks and reports a decision-waiting stop; a further round needs a human
-direction stating how many it allows, as the
-[delivery grant](./change-authority.md#authorizing-delivery-operations) states.
+request to another provider. Count failed attempts. At the [round limit](../../.agents/skills/loop-engineering/references/post-push-review.md#round-cap),
+stop autonomous addressing and record unresolved findings and checks.
+If review has not converged, report a decision-waiting stop. For any
+extension follow the [delivery grant](./change-authority.md#authorizing-delivery-operations).
 
 Trigger literals in this document are reference documentation, not requests.
 For a comment-triggered route, write the trigger literal in exactly one GitHub
@@ -110,6 +114,7 @@ The author MUST keep the review gate unresolved and the PR in draft for any of
 these blockers:
 
 - No posted post-push review identifiable against the reviewed material.
+- For direct review, any unresolved [counting check](#counting).
 - For Claude CI, an uncertain target or instruction source, ambiguous or
   partial delivery, any nonempty inline buffer, a failed or unconfirmed inline
   post, or missing current
@@ -249,6 +254,79 @@ still determine readiness. The adapter's
 section gives the local checks. A successful job supplies no review
 completion evidence unless it posted a qualifying result.
 
+### Direct review
+
+For the new route and trials, only the [main agent](../contributing/change-delivery.md#after-approval-delivery-without-another-prompt)
+starts the `reviewer` on its own host. The reviewer and implementer are
+peers. The reviewer posts directly. The main agent verifies the review
+and handles findings.
+
+#### Qualify the round
+
+Before dispatch, apply [Direct review authority](./change-authority.md#direct-review-authority)
+and [host qualification](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
+Check for automatic reviews before any potentially triggering action.
+Confirm the operator and a [permitted review mechanism](../../.agents/skills/github-operation/references/channel-selection.md#qualify-new-review-publication)
+that supports a submitted COMMENT with inline findings. Record the grounds
+for delegation in run state. Stop on uncertainty.
+
+#### Pin the review target
+
+The main agent reads the current PR and verifies the live default and target
+branch tips on GitHub. Use the default tip for trusted policy. Compare the PR
+diff with the range from the target's merge base to the head. Include the PR
+base and current criteria in the check. Record any absence of criteria.
+For Dependabot without criteria, use the described update as the scope.
+
+The reviewer independently checks the same target before inspection and
+again before submission. The main agent repeats the check at read-back.
+Changes to the target or scope invalidate coverage even at the same head.
+Stop before posting or keep the result pending if evidence is uncertain.
+
+#### Assign one reviewer
+
+After the draft exists, start a fresh independent `reviewer` for the round.
+Exclude the author's conversation and conclusions. Omit the implementation
+receipt and prior findings.
+Give the reviewer the following assignment details:
+
+- Repository, PR and round number, with the [review target](#pin-the-review-target) and criteria
+- Author checkout and trusted policy references, including `AGENTS.md` and `REVIEW.md`
+- Selected route and authority, with explicit instructions to submit the review
+- Expected GitHub login for publication
+
+Follow the [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md#write-a-checkpoint)
+for the assignment and outcome. The reviewer inspects the actual diff and
+surrounding code. Before posting, recheck authority and isolation. Stop and
+return unresolved decisions or access failures privately.
+
+Use [the reporting arrangement](../../REVIEW.md#claude-code-review-subagent-arrangement)
+and [GitHub Operation's publication checks](../../.agents/skills/github-operation/references/publication-and-recovery.md#verify-new-review-publication).
+The reviewer returns the review URL, reviewed commit and publishing account
+privately to the main agent. Name the GitHub login actually used. Report
+coverage gaps and delivery uncertainty. Include the working directory and
+the [host restrictions](#limits-on-the-review-subagent)
+that applied, including remaining write paths.
+
+#### Verify the submission
+
+The main agent MUST open the submitted review by URL on the named PR.
+Check the current target and read the associated comments. Verify the
+following against the assignment:
+
+- One unambiguous review from the assigned reviewer
+- A match between the publishing login returned privately, the assigned login
+  and the review author's login on GitHub
+- Submitted `COMMENTED` state and reviewed commit matching the current head
+- Marked summary and associated inline findings under [REVIEW.md](../../REVIEW.md#claude-code-review-subagent-arrangement)
+- Reported findings and gaps against the current diff and criteria
+
+A private return or proxy post cannot satisfy the gate. Keep the result
+pending if any login is missing or differs, or if other evidence is uncertain.
+Record the URL and reviewed commit under
+[Review coverage evidence](#review-coverage-evidence). Follow
+[recovery](#run-state-and-recovery) and [cleanup](#cleanup) on every exit.
+
 ### Alternative Claude Code review subagent
 
 Only when the maintainer explicitly selects it for a Claude Code run, the
@@ -265,120 +343,48 @@ because Claude Code documents the definition's Edit, Write, NotebookEdit, and
 Agent denials as host-enforced, while a general-purpose child's limits would all
 be instructions.
 Sharing the `reviewer` definition with pre-push review or plan-review instances
-does not disqualify an instance; sharing the author's context does.
+does not disqualify an instance. Sharing the author's context disqualifies it.
 
-1. **Qualify.** Before spawning, confirm that the session can discover and spawn
-   the `reviewer` definition, and that a sanctioned GitHub channel can submit a
-   COMMENT-type review with inline findings, as
-   [GitHub Operation's channel selection](../../.agents/skills/github-operation/references/channel-selection.md#qualify-new-review-publication)
-   describes. Record the delegation determination and its grounds in run state:
-   the plan-gate delivery and route answers
-   ([Confirming Delivery at the Plan Gate](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)),
-   the standing delivery grant, and the Agent tool's own usage conditions. If
-   any check fails, the post-push review gate is unmet, including under the
-   [draft exception for unavailable pre-push review](../contributing/change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable). Only a maintainer-selected change of
-   route replaces it: the Claude CI review, or a maintainer-instructed review
-   session that meets the qualification under Not counted, below. Claude Code
-   documents that a subagent in a worktree takes its starting instruction files
-   from the main conversation's checkout, which is the author's working copy;
-   this is documented, not exercised here. The assignment's default-branch
-   policy locators are therefore an instruction-only mitigation for the policy
-   documents, because the author's starting instructions still load as context.
-   When the pull request
-   changes `.claude/agents/reviewer.md`, the instance runs under the author's
-   edited definition, because Claude Code documents that the definition's body
-   is the instance's system prompt, read from the author's working copy; the
-   assignment's policy locators cannot override it. The run MUST record that in
-   run state, disclose it in the pull request body, and keep the pull request's
-   readiness from implying review under the default-branch definition: such a
-   pull request MUST receive the maintainer's review before merge.
-2. **Assign.** Prepare a neutral assignment that names:
-   - the repository, the pull request, the round number and the reviewed head
-     commit;
-   - the author's checkout path;
-   - [`REVIEW.md`](../../REVIEW.md) and the pull request body's acceptance
-     criteria;
-   - the governing policy, `REVIEW.md`, `AGENTS.md`, this document and
-     `docs/contributing/ai-agents/subagents.md`, including its hash command and
-     adopted hash values, as they stand on the default branch, read with
-     `git show origin/<default>:<path>` for each path. Follow the task routes in
-     those trusted agreements and read every applicable repository policy owner
-     they reach with the same `git show origin/<default>:<path>` method. Those owners
-     include `docs/contributing/configuration-safety.md` and applicable extracted
-     Claude rules in `docs/contributing/ai-agents/claude-code.md`; continue through
-     their applicable policy routes rather than stopping at the entry files.
-     The proposed checkout and the instance's loaded starting instructions supply
-     material under review, not the governing standard. A proposed safeguard and
-     a matching implementation cannot supply their own standard of review.
-     Compare proposed definitions against the trusted default-branch values;
-     matching proposed definitions and proposed hashes cannot authorize adoption;
-   - the round token: the tracking issue's number, or the pull request's number
-     when there is no issue, plus the round number.
+Follow the [direct review procedure](#direct-review) with the following
+Claude Code requirements:
 
-   The assignment MUST assign the instance as that round's post-push review of
-   the named pull request, naming the pull request, the round number, the head
-   commit and the author's checkout path, because the `reviewer` definition's
-   posting condition keys on that assignment. It MUST also tell the instance
-   that its posted summary carries the round token as well as the round number
-   and the reviewed commit, because `REVIEW.md` and Counting require the token
-   while the definition names only the round number. It tells the instance to
-   fetch the reviewed commit and check it out in its own worktree, since the
-   worktree branches from the default branch, to read there, and to stop and
-   post nothing if its working directory is the author's checkout. It excludes
-   the author's conversation, the implementation receipt, the pre-push review
-   ledger and findings, and the author's claimed verdicts. It also tells the
-   instance to name each item it did not check and whether it could reach it.
-3. **Spawn.** Spawn a fresh instance for the round, non-fork and never resumed,
-   as [Review Terms](../../.agents/skills/loop-engineering/references/review-workflow.md#review-terms),
-   [Delegation Matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
-   and [Not counted](#not-counted) require, with `isolation: worktree` on the
-   spawn call as
-   [Claude Code's Host Mechanics](../contributing/ai-agents/claude-code.md#host-mechanics) states. Give
-   it that assignment as its prompt and `subagent_type: reviewer`. The spawn's
-   `description` names the role and the round and embeds the round token. The
-   spawn does not override the definition's model or effort.
-4. **Checkpoint.** Immediately after the spawn, save the instance's identity in
-   run state, through the
-   [checkpoint procedure](../contributing/ai-agents/run-state-checkpoints.md):
-   its role, round, observed status, publication and cleanup outcomes. Once
-   the review is posted, record its locator and the commit the instance reports reading,
-   as [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states. Also
-   record the round token that step 2 defines and the expected commit. A resumed
-   run uses the token to find the review, as
-   [Run state and recovery](#run-state-and-recovery) states. The expected commit
-   is the head the assignment names, recorded at spawn; the reviewed commit is the one the
-   instance reports, and Counting checks it against the expected one. Record no
-   agent id and no task id.
-5. **Post.** The instance posts exactly one submitted COMMENT-type review under
-   the shared operator, never APPROVE or REQUEST_CHANGES, in the form
-   [`REVIEW.md`](../../REVIEW.md)'s Claude Code review subagent arrangement
-   sets: diff-anchored inline findings and one summary with the Important/Nit
-   tally, beginning with the `<!-- ai-agent -->` marker and carrying the round
-   token and the reviewed commit. Its only writes are fetching the commit,
-   checking it out, and composing that review. It returns the review's URL, the
-   commit it read, its working directory, the identity it posted under, each
-   item it did not check and whether it could reach it, and which limits the
-   host enforced and which it only followed. When it meets a
-   maintainer decision it cannot settle, it returns that decision and posts
-   nothing, and the round does not count.
-6. **Wait and read back.** Follow the host's waiting procedure: on Claude Code,
-   [Waiting on a Pull Request](../contributing/ai-agents/claude-code.md#waiting-on-a-pull-request) and
-   [Host Mechanics](../contributing/ai-agents/claude-code.md#host-mechanics) for the instance's completion
-   notification; the cross-host rule is
-   [Waiting on CI and Review](../contributing/ai-agents/host-delivery.md#waiting-on-ci-and-review).
-   Read the posted review back and confirm its state is submitted. Record the
-   review's URL, the instance's reported working directory, and the declared
-   model and effort in run state.
-   Report the model and effort as declared, not verified, under
-   [Multiagent Orchestration's Model and Effort Certainty contract](../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
-   Review coverage evidence, above, applies to the result.
-7. **Count.** Apply Counting, below, before relying on the round.
-8. **Clean up.** After each round, and before any next commit or the ready
-   transition, apply Cleanup, below.
+1. **Qualify.** Check the [plan-gate answers](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
+   and Agent tool conditions. The [draft exception](../contributing/change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable)
+   waives none of these checks. Claude Code takes starting instructions from
+   the main conversation and the system prompt from the loaded role. The
+   reviewer's worktree serves only to inspect the assigned commit. It cannot
+   change the startup inputs.
+
+   If the PR changes the role or other startup inputs, the run's main
+   conversation MUST start from independently trusted sources, such as a
+   separate clean checkout at the verified default tip. On resumption,
+   follow [state recovery](../contributing/ai-agents/resume-run.md#retrieve-state-on-resume).
+   Before dispatch, verify the loaded role and instructions under
+   [host qualification](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
+   Record differences between the trusted inputs and the PR in run state
+   and disclose them in the PR body. For changes to either definition, follow
+   [Branches and Merging](./change-authority.md#branches-and-merging).
+2. **Assign.** Include the round token. It combines the
+   tracking issue number, or the PR number when untracked, with the round
+   number. Require the reviewer to fetch and check out the assigned commit
+   in its own worktree. Stop if that is the author's checkout.
+3. **Spawn.** Use `subagent_type: reviewer` and `isolation: worktree` under
+   [Host Mechanics](../contributing/ai-agents/claude-code.md#host-mechanics).
+   Name the role and round in the description and include the token. Keep
+   the definition's model and effort.
+4. **Checkpoint.** Follow [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances).
+   Record the token and expected commit at dispatch. Include the reported
+   working directory and declared model and effort at completion. Follow
+   [Model and Effort Certainty](../../.agents/skills/multiagent-orchestration/references/role-reporting.md#model-and-effort-certainty).
+5. **Verify.** Match the round number and token in the submitted summary
+   before counting the result.
 
 #### Counting
 
-A round counts only when all of these hold:
+A direct result counts only after [submission verification](#verify-the-submission)
+and host qualification. For Codex, require evidence of independent inspection
+of immutable PR material without checkout writes or expanded permissions.
+For Claude Code reviewer subagents, also require both worktree checks:
 
 - The working directory the instance reports is under `.claude/worktrees/` and
   differs from the author's checkout path named in the assignment.
@@ -387,71 +393,66 @@ A round counts only when all of these hold:
   path named in the assignment; if it is, the check fails. If the host has
   already removed the path, the run records "removed by host", and the check
   does not fail.
-- The review reads back as submitted, not pending.
-- The review's marker, round token, and reviewed commit match the round.
 
-A review posted despite a failed check is reported and gets no credit. A fresh
-round follows, and the failed round still counts against the four-round cap.
+Report a failed check and withhold credit. The attempt still consumes a round.
 
 #### Not counted
 
 None of these satisfies or substitutes for the post-push review:
 
-- a fork;
-- a resumed or reused instance of any use;
-- an instance not assigned as that round's post-push review, or whose
-  assignment carries pre-push review findings;
-- a plan reviewer;
-- the author's own checks;
-- a review session that another session starts. Such a session counts only when
-  a recorded maintainer instruction names it for the run and it meets the same
-  qualification: a fresh context without the author's conversation, a neutral
-  assignment that carries no implementation receipt, pre-push review findings, or
-  claimed verdicts, a start after the draft pull request exists, and its own
-  COMMENT-type review that the run correlates with a round token and the
-  reviewed commit. A decision another session relays without that instruction
-  is not one.
+- A fork, resumed or reused instance
+- A reviewer without the current post-push assignment
+- A reviewer given pre-push findings or the author's verdict
+- The author's own checks
+- A review session started by another session, except as described below
+
+Only for ordinary delivery outside the new route and trials may the
+maintainer explicitly name a separate review session for the run. It MUST
+meet the same independence, assignment and posting requirements. Verify
+its own COMMENT against the round token and reviewed commit. A relayed
+decision without the recorded instruction cannot qualify.
 
 #### Cleanup
 
+On every exit, check the actual review target and private return. Follow
+[host delivery](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer)
+for the instance lifecycle. Record unknowns and keep unresolved cleanup
+pending. Before another commit, round or ready transition, check the following:
+
 - Confirm that the author's checkout and the pull request head are unchanged.
-- Inspect and report any remaining worktree. Claude Code documents that the
-  host removes a subagent's worktree when it finishes without changes, which
-  this repository has not verified, so record what the inspection found and
-  never assert that a worktree was cleaned up.
-- Close out each reviewer instance of the round as
+- Inspect and report any remaining worktree on Claude Code. Claude Code
+  documents automatic worktree removal when a subagent finishes without changes.
+  This repository has yet to verify that behavior. Record what the inspection
+  found and never assert that a worktree was cleaned up.
+- Close out each Claude Code reviewer instance of the round as
   [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states.
 
 #### Run state and recovery
 
 On resume, reconcile the recorded request with the target's posted result,
 available return and lifecycle evidence before requesting another assessment.
-Use the round token to find the review, as
-[Counting](#counting) requires,
-and retain a valid result for the recorded material. When no posted review
-matches a recorded round, leave publication pending. While an instance is
-still running or its outcome is unknown, keep the unresolved publication and
-cleanup pending under [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances)
-and follow [Waiting Bound](../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound)
-and the host's stop procedure. Missing evidence alone does not start a new
-assessment. Once a confirmed failure requires a new assessment, request a
-fresh round with the next round number, counting it against the four-round
-cap. After a failed counting check, the gate stays unmet until a fresh round
-of this route counts or the maintainer selects a different route.
+Use the review URL and reviewed commit. For the ordinary Claude Code
+alternative, use the round token as well. Preserve valid results for the
+recorded material.
 
-A confirmed inability to post, a confirmed publication or correlation failure,
-a failed counting check, and a missing or refused `reviewer` are failures of
-the selected child route, which block the review gate as The Post-Push
-Review, above, states. No other subagent, provider, or session the run chooses
-substitutes for the route; only the Claude CI review, or a review session the
-maintainer instructs under Not counted, above, applies, and only when the
-maintainer selects it for the run. Record the incomplete evidence.
+If delivery is uncertain, check GitHub before any retry. Keep unresolved
+publication and cleanup pending under [host delivery](../contributing/ai-agents/host-delivery.md#qualify-a-direct-reviewer).
+Follow [Waiting Bound](../../.agents/skills/loop-engineering/references/post-push-review.md#waiting-bound)
+and the host's stop procedure. Never repost a pending or published review.
 
-One `reviewer.md` serves both the pre-push review and this route, with an
-assignment-keyed posting exception, and its `sonnet` model and `xhigh` effort
-are kept and not overridden at spawn time. Both are maintainer decisions, and
-no rationale for the pin is recorded. The cost of the shared definition is
-the instruction-only exposure accepted in the [delivery grant](./change-authority.md#authorizing-delivery-operations).
+After a confirmed failure requiring reassessment or a fix batch, use a
+fresh reviewer within the [applicable budget](#the-post-push-review).
+Only on the ordinary Claude Code alternative may a successor session dispatch
+the fresh reviewer when resuming the run after a confirmed failure.
+Complete these three steps before reassignment:
+
+1. Reconcile the prior attempt.
+2. Renew host qualification.
+3. Recheck session-specific requests.
+
+A missing, refused or unverified review blocks the gate. Record the gap.
+Only for ordinary delivery outside the migration may the maintainer select
+Claude CI or instruct a review session under [Not counted](#not-counted).
 
 #### Limits on the review subagent
 
@@ -468,10 +469,8 @@ depend on instructions, and to identify any remaining write paths.
 The maintainer chose one `reviewer` definition for both uses and accepted its
 instruction-only posting condition as an exposure, and chose to forbid the
 session-starting and messaging tools by instruction rather than by widening
-`disallowedTools`. The `reviewer` definitions adopted here came from the
-maintainer's other project, where those choices were made; this repository
-inherits them and records no decision of its own beyond adopting the
-definitions.
+`disallowedTools`. The [paired decision](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
+records the current definitions and host differences.
 
 Reassess the choice if any of these holds:
 

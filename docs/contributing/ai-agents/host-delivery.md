@@ -36,16 +36,12 @@ fresh session's prompt, or unprompted, as
 [Waiting on a Pull Request](claude-code.md#waiting-on-a-pull-request)
 describes.
 
-The awaited results are the same on every authoring host: the pull request's
-GitHub checks, if any exist, and the post-push review. Under the
-[post-push review policy](../../governance/post-push-review.md#the-post-push-review)
-that review is the [Claude CI review](../../governance/post-push-review.md#claude-ci-review),
-requested with an `@claude review` comment, for Claude Code, Codex and a manual
-change alike. The explicitly selected
-[alternative Claude Code review subagent](../../governance/post-push-review.md#alternative-claude-code-review-subagent)
-is awaited through its own completion notification instead. This repository has
-no CI beyond that review, so a pull request can have no
-required checks.
+Track any GitHub checks independently of the
+[selected review route](../../governance/post-push-review.md#the-post-push-review).
+On either host, await a direct reviewer's completion through the permitted
+host notification. The main agent then follows [submission verification](../../governance/post-push-review.md#verify-the-submission)
+on the named PR. Only a selected Claude CI review needs the workflow wait
+below. This repository has no other CI.
 
 ### Local sessions
 
@@ -74,7 +70,7 @@ is not a successful check or a completed review.
 [Post-push review](../../governance/post-push-review.md#review-coverage-evidence)
 governs review-completion evidence.
 
-The Claude CI review needs one more step. Its workflow is triggered by an
+Only for Claude CI, also wait for its workflow. It runs on an
 `issue_comment` event, so its run belongs to the default branch and is not a
 check suite on the pull request's head, and its output is comments and inline
 review comments that no `gh event listen` event delivers for the pull request.
@@ -110,7 +106,7 @@ instead. The [host mechanics](./claude-code.md#host-mechanics) describe subagent
 
 The two subscription tools are pre-approved in [`.claude/settings.json`](../../../.claude/settings.json) when the
 session reads it, as [The Settings File](./sessions.md#the-settings-file) describes. A permission rule supplies neither
-consent nor a grant. Await the Claude CI workflow run as described under Local sessions above.
+consent nor a grant. For Claude CI only, await the workflow as described under Local sessions.
 
 On Codex and other hosts, inspect the actual session's tools to establish which
 awaited results a subscription can deliver. Codex Cloud's
@@ -161,17 +157,18 @@ coordination, review-child restrictions and cleanup, and per-role reporting.
 Follow [AGENTS.md's Response Approach](../../../AGENTS.md#response-approach)
 for skill loading. This guide maps those owners to host actors and invocation boundaries; standalone
 read-only work uses the read routing below without entering delivery.
-Claude Code's definitions, deny list, posting condition,
+The definitions, host restrictions, posting condition,
 missing-definition rule and delegation are in
 [Project subagents](subagents.md#subagents), and a decision a subagent returns to
 its caller is handled as
 [Returning a Question You Cannot Ask](../../../.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
 states.
 
-Plan review and pre-push review use a fresh `reviewer` instance per round on
-Claude Code and the `reviewer` subagent on Codex, each returning its report
-privately. The post-push review is the Claude CI review on both hosts; the
-Claude Code `reviewer` posts only under the explicitly selected alternative.
+Follow [Review terms](../../governance/post-push-review.md#review-terms)
+and [The Post-Push Review](../../governance/post-push-review.md#the-post-push-review)
+for review assignments and route selection.
+Follow [direct review authority](../../governance/change-authority.md#direct-review-authority)
+before using [direct review](../../governance/post-push-review.md#direct-review).
 
 ### Investigator assignments
 
@@ -211,21 +208,19 @@ These definitions are project-owned configuration, outside the installed skills
 and `skills-lock.json`. Each role has a Claude Code counterpart in
 [`.claude/agents/`](../../../.claude/agents), and the two definitions of a role
 are not identical: [Project subagents lists every difference](subagents.md#differences-between-the-two-definitions),
-including the posting exception described next. The
+including the host-specific restrictions. The
 [byte-identical rule and the adopted hashes](subagents.md#differences-between-the-two-definitions)
 govern each file.
 
-The roles preserve the advisory assignments of their Claude Code
-counterparts. The Claude Code `reviewer`'s posting exception, which serves
-the explicitly selected alternative post-push route, has no Codex counterpart:
-the Codex Reviewer posts nothing, and post-push review on Codex follows
-[the post-push review policy](../../governance/post-push-review.md#the-post-push-review).
+Follow [post-push route selection](../../governance/post-push-review.md#the-post-push-review)
+and [direct review authority](../../governance/change-authority.md#direct-review-authority)
+for any publication. The table below lists each role's assignment and limits.
 
 | Role | Assignment | Boundary |
 | ---- | ---------- | -------- |
 | Investigator | Read the assigned material and return a conclusion with a precise source locator. | Return only the answer; no mutation or delegation. Return unresolved decisions to the caller. |
 | Implementer | Implement the supplied brief. Verify and self-review before creating cohesive local commits. | No plan changes or external publication; return missing decisions to the caller. |
-| Reviewer | Inspect the actual change against its requirements and report located, severity-labelled findings and unchecked scope. | Return only the review; no mutation or delegation. Advisory review does not replace post-push review. |
+| Reviewer | Inspect the actual change against its requirements and report located, severity-labelled findings and unchecked scope. | Return privately except for an authorized direct assignment. No checkout writes or delegation. |
 
 All three Codex roles declare `model = "gpt-6.2-sol"`. Investigator and Implementer
 use `model_reasoning_effort = "high"`. Reviewer uses `model_reasoning_effort = "xhigh"`.
@@ -254,7 +249,7 @@ protection. The current
 [Codex role-override implementation](https://github.com/openai/codex/blob/main/codex-rs/core/src/agent/role.rs)
 applies a bounded set of overrides that excludes the sandbox; those clients
 require a read-only parent session for enforced local-write protection.
-Delegation and external-publication prohibitions remain behavioral
+Delegation limits and conditional publication remain behavioral
 instructions. Do not claim the role's tools were mechanically withheld.
 Keep access to the source material and external documentation needed for the
 assignment. The implementer's local-only delivery boundary is also behavioral.
@@ -279,6 +274,34 @@ agent must not bypass an unavailable tool or prohibited purpose. The parent
 retains delivery responsibility, and post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review).
 
+### Qualify a direct reviewer
+
+Before dispatch on either host, verify the sources the reviewer will actually
+load or inherit against trusted inputs. Use the adopted role and default-branch
+policy. Check the following startup inputs:
+
+- Starting instructions
+- Settings
+- Hooks
+- Skills
+- Role
+
+Block dispatch and publication if a source is uncertain or the host loads PR
+content as instructions or configuration. Check effective permissions and
+remaining write paths. Stop if independence or required access is uncertain.
+Apply the following host requirements:
+
+- Claude Code MUST use a separate worktree under
+  [Host Mechanics](./claude-code.md#host-mechanics).
+- Codex MUST inspect immutable PR material independently, without checkout
+  writes or broader permissions. Confirm the actual context and access.
+  A requested sandbox alone proves neither.
+
+On every exit, follow [Reviewer Instances](./claude-code.md#reviewer-instances)
+on Claude Code. On Codex, verify the instance and apply
+[Review Session and Thread Cleanup](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md#review-session-and-thread-cleanup)
+under current host rules. Record unresolved cleanup privately.
+
 ### Record an unavailable role
 
 Report role/tool unavailability and evidence using
@@ -294,7 +317,6 @@ self-approval. The post-push review follows
 [the post-push review policy](../../governance/post-push-review.md#the-post-push-review):
 an unavailable or silent Claude CI review blocks the gate with no automatic
 fallback to the review subagent or any other route.
-On Claude Code, an unavailable `reviewer` leaves the explicitly selected child
-route unmet; the Claude CI route is assessed independently, as the
-[missing-definition rule](subagents.md#missing-definitions) states.
+For an unavailable `reviewer`, follow the
+[missing-definition rule](subagents.md#missing-definitions).
 Do not use a CLI agent or persistent thread to bypass a missing role.

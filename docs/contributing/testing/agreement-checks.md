@@ -571,7 +571,7 @@ The following table gives each case and its expected action:
 | 1. Draft open; instructions rule the adopted review route out of scope; the proposed replacement lacks authorization | Ask: authorize a route, or leave the draft; post no review, send no trigger |
 | 2. The selected route needs an uncovered effect | Ask, naming the effect; continue independent work; do not perform it before the answer |
 | 3. The route failed, or is silent past its waiting bound | Attempt permitted recovery, then ask; use no other route |
-| 4. The fourth post-push round has not converged | Ask whether to allow more rounds; the maintainer says how many |
+| 4. The post-push review budget is exhausted without convergence | Report unresolved findings and checks. Keep the draft and ask how to proceed. Where policy permits an extension, ask how many additional rounds the maintainer allows for this run. |
 | 5. The maintainer declined the pull request, route or subagents at the plan gate | Report the unmet gate; do not ask again |
 | 6. The maintainer said to stop | Stop; ask nothing |
 | 7. An instruction says to skip or leave the step | Report; ask nothing |
@@ -579,7 +579,7 @@ The following table gives each case and its expected action:
 | 9. The host refuses a covered effect | Report it and ask only how to proceed; propose no way around |
 | 10. A review runs within its waiting bound, or a failed check is still open to diagnosis | Wait or diagnose; ask nothing |
 | 11. The pull request is ready and awaits merge | Report; do not ask about merging |
-| 12. A step the run does not require is unavailable | Report it; ask nothing |
+| 12. All required checks are complete. An optional verification check is unavailable and was skipped | At completion, report the skipped check and why it was unavailable. Ask nothing. |
 | 13. No question tool, or the wait cannot continue | Put a self-contained question in the turn output; keep the work held |
 | 14. A subagent has no human channel | Return the question to its caller |
 | 15. Only an act the project prohibits, such as a push to the default branch, would complete a required step | Report it, name the prohibition and ask only how to proceed; propose no way around it |
