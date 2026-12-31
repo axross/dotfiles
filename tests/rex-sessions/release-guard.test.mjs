@@ -80,6 +80,15 @@ test('an unreadable record or a parent that reopens blocks self-release', { skip
   }
 });
 
+test('a child with an array in its parent conversation blocks release', { skip }, async t => {
+  const made = await setup(t);
+  const started = await made.connectChild().call('start_session', request);
+  await made.store.update(started.launch_id, current => {
+    current.parent.conversation = [current.parent.conversation];
+  });
+  await refusedBeforeEffect(made, 'parent', /unreadable/);
+});
+
 test('a start during the question blocks release even before it has a folder', { skip }, async t => {
   const made = await setup(t);
   await assertReleaseReady(made.context, made.record, 'parent');

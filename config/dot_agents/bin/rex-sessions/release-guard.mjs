@@ -37,7 +37,9 @@ export async function assertReleaseReady(context, record, role) {
   const releasee = { host: record.child.host, conversations: await conversationsOf(store, record.child) };
   const { records, unreadable } = await store.scan();
   // the store recognizes a record by its header. for release we also have to know whose launch it is.
-  if (unreadable.length || records.some(({ parent }) => !HOSTS.includes(parent.host) || !CONVERSATION_ID.test(parent.conversation))) {
+  const invalidParent = ({ parent }) => !HOSTS.includes(parent.host) ||
+    typeof parent.conversation !== 'string' || !CONVERSATION_ID.test(parent.conversation);
+  if (unreadable.length || records.some(invalidParent)) {
     throw new Refusal('a launch record is unreadable, so the session may still have children to release');
   }
   const held = [];
