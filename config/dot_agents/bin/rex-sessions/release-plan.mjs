@@ -135,7 +135,7 @@ function lossOf(look, removes) {
 
 function optionsFor(record, look, plan) {
   const options = new Map();
-  if (plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
+  if (plan.row === 1 && !plan.ask || plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
   const isBranchRetained = record.place?.branch && (!look.hasBranch || !plan.isAllOffered);
   if (!isBranchRetained) options.set(REMOVE_ALL, { isTreeRemoved: look.hasTree, isBranchRemoved: look.hasBranch });
   if (look.hasTree && record.place?.branch) options.set(REMOVE_WORKTREE, { isTreeRemoved: true, isBranchRemoved: false });
@@ -173,11 +173,35 @@ export async function planRelease(context, record, role, action, previous) {
   const decision = { launchId: record.launch_id, outcome, look, plan, found, options: optionsFor(record, look, plan) };
   const approval = isStillApproved(decision, previous) ? previous : null;
   // a changed lookup may now permit automatic deletion. never let that widen the human's choice.
-  if (previous && !approval && decision.options.size) plan.ask ??= 'the release decision changed after the answer';
+  if ((previous?.choice || previous?.needsApproval) && !approval && decision.options.size) {
+    plan.ask ??= 'the release decision changed after the answer';
+  }
   if (look.keptTreeReason || plan.unanswered || !look.hasTree) plan.isTreeRemoved = false;
   if (look.keptTreeReason || plan.unanswered || !look.hasBranch) plan.isBranchRemoved = false;
   return { ...decision, approval };
 }
+
+export function needsDeletionQuestion({ look, plan, approval, options }) {
+  return !approval && options.size > 0 && Boolean(plan.ask || lossOf(look, plan).length);
+}
+
+// the last look is under the release guard. it must never ask a question there.
+export async function finalLook(context, record, role, { look, found, approval }, removes) {
+  if (found && (removes.isTreeRemoved || removes.isBranchRemoved)) {
+    const current = await readPull(look.state.repository, record.place.branch, context.tools);
+    if (!isDeepStrictEqual(current, found.source ?? found)) return null;
+  }
+  const last = await observe(context, record, role);
+  if (last.keptTreeReason) return last;
+  if (last.hasBranch && removes.isBranchRemoved) {
+    last.things.branch = [...await unmergedOf(record, last, role, found), ...last.stashes];
+  }
+  if ((removes.isTreeRemoved || removes.isBranchRemoved) && last.state?.tip !== look.state?.tip) return null;
+  if (lossOf(last, removes).some(entry => !approval?.keys.has(entry.key))) return null;
+  return last;
+}
+
+export { endedByClosing, MOVED, STILL_RUNS, sessionLine, placeLine };
 
 export function deletionQuestion(context, record, { look, plan, found, options }) {
   const { place } = record;
