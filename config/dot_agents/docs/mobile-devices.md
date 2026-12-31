@@ -258,13 +258,47 @@ Maestro that the app repository provides. If the repository provides none, stop
 and report that, and install nothing. For Android, see
 [Assess Android Maestro without a device](#assess-android-maestro-without-a-device).
 
+**Accepted exception for iPhone runs.** Maestro 2.14.0 looks for Android devices
+even when you name an iPhone. It asks the ADB server on port 5037, and starts
+one if none runs and it finds `adb`. Leave that server running. It can later
+attach to Android phones, and to emulators outside Simlock, that appear. Maestro
+runs read-only commands on each device the server lists. If no server lists a
+device, Maestro connects to ports 5555 to 5683 with your user's ADB key. It runs
+`echo success`, and the same read-only commands on each device that answers.
+Maestro creates that key if there is none. The port range includes the ports of
+Simlock's own emulators. Simlock runs none while you hold the iPhone, because it
+runs one device at a time. If you lose the lease just before Maestro looks,
+Maestro can reach an emulator that another session has started.
+
+The maintainer accepts all of this for `maestro test` on your leased iPhone
+only. For these runs, it replaces the rule to ask first for a device outside the
+five. It allows no command of your own on such a device, and no Android run. Run
+no other Maestro command that picks or lists devices, such as `hierarchy`,
+`record`, `query`, `list-devices`, `start-device` or `mcp`. Before you lease,
+check both conditions:
+
+```bash
+MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true maestro --version
+jq -e '(.capacity.strategy // "resource") == "resource" and
+  .capacity.config.limits.maxRunning == 1' ~/.simlock/config.json
+```
+
+Use the same Maestro that will run the flow. The version command reaches no
+device, so it alone runs without a lease and without `--device`. If the version
+is not 2.14.0, or the second command does not print `true`, do not run Maestro,
+and report it. Do not probe for other devices. If you know from the human, your
+task or your own work that an Android device, such as a phone, tablet or watch,
+or an emulator outside Simlock is connected or running on this Mac, do not start
+the run, and report it.
+
 The following rules hold for every Maestro command:
 
 - Set `MAESTRO_CLI_NO_ANALYTICS=1`, because Maestro sends usage data unless you
   turn it off.
-- Name your iPhone's identifier with `--device`. Never pick a simulator by name or
-  as `booted`: other simulators on this Mac can carry the same model name. Never
-  touch a `simlock-…` simulator that your session did not lease.
+- For every command that reaches a device, name your iPhone's identifier with
+  `--device`. Never pick a simulator by name or as `booted`: other simulators on
+  this Mac can carry the same model name. Never touch a `simlock-…` simulator
+  that your session did not lease.
 
 Do the following:
 
@@ -279,7 +313,7 @@ Do the following:
    prints exactly one. Otherwise run `agent-device close` and report. Never take an identifier from this list at
    another time: it shows every device leased with the shared token, so it can
    show another session's iPhone.
-2. Before each Maestro command, confirm that your session still holds the device:
+2. Before each `maestro test`, confirm that your session still holds the device:
 
    ```bash
    agent-device wait 1
