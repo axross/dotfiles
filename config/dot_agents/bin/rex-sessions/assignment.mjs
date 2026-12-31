@@ -1,6 +1,9 @@
 // binds the session that a launch opened to its record, once, and hands it the assignment.
 import { Refusal } from './errors.mjs';
 import { isCaller } from './identity.mjs';
+import { identifyLaunch } from './launch.mjs';
+import { launchProcessState } from './occupant.mjs';
+import { assertNotReleasing } from './release-guard.mjs';
 import { sleep } from './store.mjs';
 import { placeFields } from './workspace.mjs';
 
@@ -29,7 +32,8 @@ function assignment(record) {
   };
 }
 
-export async function acceptAssignment({ store, caller }, { launch_id: id }) {
+export async function acceptAssignment(context, { launch_id: id }) {
+  const { store, caller, tools: { rex } } = context;
   let record = await store.read(id);
   if (!record) throw new Refusal('there is no launch with that id');
   // the launching server may still be writing down the pane it just opened.
@@ -38,23 +42,30 @@ export async function acceptAssignment({ store, caller }, { launch_id: id }) {
     record = await store.read(id);
   }
   record = await store.update(id, async current => {
-    // once a release has closed or removed something, there is no assignment to hand out. while it closes the
-    // pane it holds acceptance back, for as long as its server holds the launch.
-    if (current.release?.acted || current.release?.closing && await store.isLocked(`drive:${id}`)) {
-      throw new Refusal('this launch is being released, or was released');
-    }
+    await assertNotReleasing(store, current);
     if (current.child) {
       if (!isCaller(current.child, caller)) throw new Refusal('this assignment is bound to another conversation');
       return false;
     }
     if (current.stage !== 'launched') throw new Refusal(`this launch cannot be accepted now (${current.stage})`);
     const { pane } = current;
-    const isItsPane = current.choice.host === caller.host && pane.block === caller.pane.blockId &&
-      (!pane.child_pid || pane.child_pid === caller.pane.childPid);
-    if (!isItsPane) throw new Refusal('only the session in the pane that this launch opened can accept it');
+    const wrongPane = 'only the session in the pane that this launch opened can accept it';
+    const { sessionId, blockId, childPid } = caller.pane;
+    if (pane.foreign || current.choice.host !== caller.host || pane.block !== blockId) throw new Refusal(wrongPane);
+    const child = (await rex.processOf(sessionId, blockId).catch(() => null))?.child;
+    if (pane.pending_start && child) {
+      await identifyLaunch(context.identity, pane, caller.host, child);
+      if (pane.foreign) return true;
+    }
+    const state = await launchProcessState(context, current, sessionId, child).catch(() => 'unknown');
+    if (state === 'unknown') {
+      throw new Refusal('the launch process could not be checked just now. Call accept_assignment again and tell the human if it is still refused');
+    }
+    if (state !== 'same' || pane.child_pid !== childPid) throw new Refusal(wrongPane);
     current.child = { host: caller.host, conversation: caller.conversation, accepted_at: Date.now() };
     current.stage = 'accepted';
     return true;
   });
+  if (!record.child) throw new Refusal('the pane no longer runs the launched process');
   return assignment(record);
 }

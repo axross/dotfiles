@@ -10,6 +10,7 @@ import { DAY_MS, HOURLY_LIMIT, TEXT_TTL_MS, newMessageId, pairOf } from './messa
 import { otherSessions, relatedPanes } from './others.mjs';
 import { isPresent, successors } from './presence.mjs';
 import { COLUMNS, HIDING_CHARACTERS, ROWS, couldEndQuestion, isAllowed, rowsOf } from './questions.mjs';
+import { assertNotReleasing } from './release-guard.mjs';
 import { atomicWrite, sleep } from './store.mjs';
 import { exists } from './workspace.mjs';
 
@@ -255,7 +256,8 @@ export async function sendMessage(context, { message }) {
   if (target.relation === 'other') checkShowable(message.text);
   // the outcome and the summary are the parent's to see even when nothing can be delivered.
   if (isReport) {
-    await context.store.update(target.launch_id, current => {
+    await context.store.update(target.launch_id, async current => {
+      await assertNotReleasing(context.store, current);
       Object.assign(current, { outcome: message.outcome, summary: message.text, reported_at: Date.now(), summary_expired: undefined });
     });
   }

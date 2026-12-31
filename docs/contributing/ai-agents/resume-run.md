@@ -30,6 +30,10 @@ and hold any uncovered effect.
 A resuming executor MUST use this procedure before acting on saved state:
 
 1. Identify the work target from the current session or an explicit handoff.
+   For an application issue, read its complete history and follow
+   [Resume deferred application](../post-merge-application.md#resume-deferred-application).
+   Use steps 2–6 below per source issue and integration commit, with
+   application checkpoints on the destination.
    From a PR, follow its tracking-issue link when present. Without an issue,
    review-only recovery uses the [PR-description exception](./run-state-checkpoints.md#storage-and-authorization); fixes use
    The Change Loop's issue-creation path. If the work target is absent or
@@ -62,6 +66,9 @@ A resuming executor MUST use this procedure before acting on saved state:
    [recheck affected machines against the merged diff](../change-delivery.md#decide-the-affected-machines)
    before applying or skipping application. Use
    [Post-merge application](../post-merge-application.md) for affected machines.
+   Follow recorded transfers even when the source is closed. Reconcile
+   [machine history](../post-merge-application.md#reconcile-machine-history)
+   before acting, including unlinked starts and interrupted closures.
    Apply only the commit and machines that the maintainer
    [confirmed](../post-merge-application.md#confirm-before-applying). A recorded
    confirmation still holds when run state records its evidence; otherwise ask.
@@ -89,7 +96,7 @@ request comment and skips its Review job unless an owner, member or
 collaborator posts a review request (see the
 [adapter](../../operations/ci/claude-review-adapter.md#action-admission-and-missing-results)). The catches that remain are
 human: the maintainer notices a missing draft pull request, or an open tracking
-issue whose run-state comment shows an affected machine still `pending` or
-`handed to the maintainer`. A run that resumes reads its run state and finishes
-from there, as [Retrieve state on resume](#retrieve-state-on-resume)
-describes.
+issue with outstanding work, or an open application issue. A later run
+checks machine history even if both issues closed before read-back. A run
+that resumes reads its run state and finishes from there, as
+[Retrieve state on resume](#retrieve-state-on-resume) describes.

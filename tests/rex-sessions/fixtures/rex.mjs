@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
 import { runHook } from './world-hook.mjs';
+import { CREATED } from './world-table.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 // ends a call with its answer, from any depth of it.
@@ -48,7 +49,11 @@ function respond(world, args) {
       screen: world.behaviour.screens?.[host] ?? world.behaviour.screen ?? 'Loading',
       command: argv, env: environment, cwd: directory,
     });
-    world.processes.push({ pid, ppid: 1, name: host });
+    // a test can replace the observed process before the server first probes the new pane.
+    world.processes.push({
+      pid, ppid: 1, name: host, args: [argv[0], ...world.behaviour.extraArgs ?? [], ...argv.slice(1)].join(' '), startedAt: CREATED,
+      ...world.behaviour.launchProcess,
+    });
     if (host === 'claude') {
       writeFileSync(join(world.home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ sessionId: conversation, cwd: directory }));
       // the opened session's mod marks itself at its start.
@@ -113,6 +118,10 @@ function respond(world, args) {
     const entry = found(option('-b'));
     // as rex does, a pane is found only in the session that holds it.
     if (entry.session_id !== session) end(3);
+    if (entry.command && args.at(-1) === 'process' && world.behaviour.missedProbes > 0) {
+      world.behaviour.missedProbes--;
+      end(1);
+    }
     // the whole pane, or the one read that is named.
     if (entry.unreadable === true || entry.unreadable === args.at(-1)) end(1);
     end(0, args.at(-1) === 'process'
@@ -137,7 +146,15 @@ function respond(world, args) {
   }
   if (args[0] === 'capture') {
     const entry = found(option('-b'));
-    end(entry.window_id === option('-w') ? 0 : 3, entry.screen);
+    if (entry.window_id !== option('-w')) end(3);
+    if (entry.captureFails) end(1);
+    const screen = entry.screen;
+    if (entry.exitDuringCapture) {
+      entry.screen = entry.exitDuringCapture;
+      delete entry.exitDuringCapture;
+      endProgram(world, entry, 1);
+    }
+    end(0, screen);
   }
   if (args[0] === 'run') launch(false);
   if (args[0] === 'new') launch(true);

@@ -31,8 +31,9 @@ Handle the pre-gate answer as follows:
 - If review remains unmet, return the actual output and gap without dependent use. When a plan exists, offer
   "approve with plan review unmet", "revise" or "decline". Such approval is a non-complete content disposition,
   neither ordinary approval nor permission to implement. Without a plan there is nothing to approve.
-- The plan-gate subagent question covers implementer, pre-push reviewer and, only on the selected alternative route,
-  post-push reviewer. These are distinct effects under Loop's Scoped Operation Grants.
+- The plan-gate subagent question covers the implementer, pre-push reviewer
+  and, on an authorized direct route, the post-push reviewer.
+  These are distinct effects under Loop's Scoped Operation Grants.
 
 ## Confirming Delivery at the Plan Gate
 
@@ -43,8 +44,12 @@ with at most four questions; the host's requirement for sequential questions tak
 2. **Draft PR delivery and post-gate subagents:** "pull request with subagents", "pull request without subagents",
    or "neither". State that without subagents pre-push review is unmet, the PR stays draft and the run ends reporting
    that unmet gate.
-3. **Post-push review:** the [policy-selected Claude CI](../../governance/post-push-review.md#the-post-push-review),
-   or the alternative reviewer subagent only when the human selects it.
+3. **Post-push review.** For the migration, offer only an authorized
+   [direct reviewer](../../governance/change-authority.md#direct-review-authority)
+   or leaving the PR draft. If no reviewer qualifies, follow the
+   [review blocker procedure](../change-delivery.md#after-approval-delivery-without-another-prompt).
+   Outside migration, offer [Claude CI or the ordinary alternative](../../governance/post-push-review.md#the-post-push-review).
+   The alternative requires explicit maintainer selection.
 4. **Watching PR activity** until ready or a reported stop: name local `gh event listen` or the cloud Claude Code Remote
    subscription.
 
@@ -56,14 +61,13 @@ the current plan following qualifying review; items 3–4 additionally require a
 Evaluate item 1 first. "Revise" holds items 2–4 without re-asking unless the revision expands their scope; "decline"
 discards them. Approval with review unmet activates none: retain only compatible, independently valid scoped grants
 subject to those conditions, and obtain qualifying current review and ordinary approval within the remaining budget.
-Handle missing/conflicting answers under Decisions in One Prompt. An alternative reviewer answer conflicts with
+Handle missing/conflicting answers under Decisions in One Prompt. A direct reviewer answer conflicts with
 "pull request without subagents"; the compatible delivery answer still stands.
 
 Apply each delivery, route and watching answer within those conditions:
 
 - **With subagents:** the human explicitly requests this run's PR and required post-gate subagents.
-- **Without subagents:** implement and fix single-agent under the [draft exception](../change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable).
-  Claude CI can still run; the alternative child cannot. The run never marks the PR ready and reports unmet gates.
+- **Without subagents:** follow the [draft exception](../change-delivery.md#deliver-a-draft-when-pre-push-review-is-unavailable).
 - **Neither:** no PR or post-gate subagent; report pre-push and post-push review unmet. Branch handling follows
   [Change authority](../../governance/change-authority.md#authorizing-delivery-operations); route/watching answers are discarded.
 - **Route declined:** keep the PR draft and report post-push review unmet.
@@ -83,8 +87,9 @@ Apply these requirements when revising a plan or resuming a run:
   answer that conversation lacks. This holds even when run state records an
   earlier answer and even when the run is already past push.
   - Each effect the host conditions on an explicit request, such as opening the
-    pull request or spawning a subagent. A recorded answer does not stand in for
-    the host's condition (`loop-engineering` Resuming and Handoff ›
+    pull request or spawning any subagent, including a direct reviewer.
+    A recorded answer does not stand in for the host's condition
+    (`loop-engineering` Resuming and Handoff ›
     Reconstructing State, the resumed-request example).
   - Watching, only when the pull request is open, or this session will open it
     under a pull-request delivery answer, and the run has not reached a stop
@@ -112,13 +117,13 @@ Start configured roles with Agent's `subagent_type`: `investigator`, `implemente
 `.claude/agents/`.
 
 The [entry file's host mechanics](../../../CLAUDE.md#host-mechanics) govern human questions and missing tools.
-Subagents run in the background; their completion notification resumes the run. An alternative post-push reviewer's
+Subagents run in the background; their completion notification resumes the run. A direct post-push reviewer's
 spawn call carries `isolation: worktree`.
 
 ### Reviewer Instances
 
 Follow [Review Session and Thread Cleanup](../../../.agents/skills/multiagent-orchestration/references/review-sessions.md#review-session-and-thread-cleanup)
-for every plan, pre-push or alternative post-push reviewer. The documented host has no end/close/archive operation, so
+for every plan, pre-push or direct post-push reviewer. The documented host has no end/close/archive operation, so
 apply the rule for a merely completed/stopped child. Stopping is not closing.
 
 The dated premise, read on 2026-12-07 for the maintainer's other project, comes from
@@ -133,7 +138,7 @@ Re-read those sections when applying this rule. If they now document closure, fo
 If unreadable, report missing lifecycle evidence and keep cleanup unresolved.
 
 Name role/round in the spawn description. Record role, round and reviewed commit as labels alongside the cleanup
-contract's evidence; an alternative post-push instance also records its posted-review locator. Public run state MUST
+contract's evidence. For a direct post-push instance, record its posted-review locator. Public run state MUST
 contain neither agent nor task IDs; quote neither to the human.
 
 At a stop, reconcile the available return and lifecycle evidence for every reviewer. When a PR exists, inspect it

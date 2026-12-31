@@ -11,7 +11,7 @@ import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-se
 import { CALLER_CONVERSATION, createWorld, failAfter, isStartedWorktree, named, newRequest, skip, YES, onClaude, continuing, again } from './fixtures/harness.mjs';
 import { ROWS, rowsOf } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { form } from './fixtures/messages.mjs';
-import { LAUNCH_MARK, ensureDirectory, ensureWorktree, projectFolders, reasonToKeep, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { LAUNCH_MARK, briefText, ensureDirectory, ensureWorktree, projectFolders, reasonToKeep, removePlace, writeBrief } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 
 const recordWorktree = place => async (what, found) => {
   Object.assign(place, found);
@@ -389,9 +389,10 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
 
   test('a brief that cannot be read is not taken for another\'s, and stops the call', { skip: skip || process.getuid?.() === 0 }, async t => {
     const world = await createWorld(t);
-    const brief = join(world.home, 'brief.md');
+    const path = join(realpathSync(world.home), 'gone');
+    const brief = `${path}.brief.md`;
     writeFileSync(brief, 'of nobody\n', { mode: 0o000 });
-    const place = { type: 'directory', path: join(world.home, 'gone'), brief, made: { brief: true } };
+    const place = { type: 'directory', path, real: path, brief, made: { brief: true } };
     await assert.rejects(removePlace(null, place, 'launch-0'), { code: 'EACCES' });
     await assert.rejects(writeBrief(place, 'launch-0', async () => {}), { code: 'EACCES' });
     // one that is gone meanwhile is no brief of this launch, and nothing is left to remove.
@@ -595,7 +596,9 @@ describe('what a repository cannot make a start do', { concurrency: 4 }, () => {
       type: 'worktree', main: world.repo, path, brief: `${path}.brief.md`, root, branch: 'fix/kept', new_branch: true,
       base_commit: world.git(world.repo, 'rev-parse', 'HEAD'),
     };
-    writeFileSync(place.brief, '\nLaunch: launch-0\n');
+    const { dev, ino } = statSync(root, { bigint: true });
+    place.root_identity = { device: String(dev), inode: String(ino) };
+    writeFileSync(place.brief, briefText(place, 'launch-0'));
     await removePlace(git, place, 'launch-0');
     assert.ok(existsSync(path) && existsSync(place.brief));
     assert.deepEqual(world.branches(), ['fix/kept', 'main']);

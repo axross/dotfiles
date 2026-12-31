@@ -5,9 +5,9 @@ import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titl
 import { Refusal, reportFailure } from './errors.mjs';
 import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
-import { processName, processStartedAt, shimmedProgram } from './platform.mjs';
+import { isClaudeDesktop, processName, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
-import { sleep } from './store.mjs';
+import { digest, sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
 // what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
@@ -34,6 +34,7 @@ async function claudeProcesses({ identity }, conversations) {
     if (entry.name !== 'claude') continue;
     if (identity.platform === 'win32' && shimmedProgram(table, entry.pid)) continue;
     const session = await claudeSessionFile(entry.pid, identity);
+    if (!session && isClaudeDesktop(entry, identity)) continue;
     if (!CONVERSATION_ID.test(session?.sessionId ?? '')) throw new Refusal('a running Claude Code session cannot be identified');
     if (conversations.includes(session.sessionId)) {
       found.push({ pid: entry.pid, status: session.status, chain: [entry.pid, ...ancestry(table, entry.pid).map(above => above.pid)] });
@@ -43,6 +44,45 @@ async function claudeProcesses({ identity }, conversations) {
 }
 
 export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
+
+// match the command prepared before rex opened the pane, including the unique launch id.
+// ps joins arguments with spaces. Windows quotes arguments with spaces in the command line.
+export function launchCommandDigest(command, platform) {
+  const rendered = command.map(arg => platform === 'win32' && /\s/.test(arg) ? `"${arg}"` : arg);
+  return digest(rendered.join(' '));
+}
+
+// the command line is never saved. read it between two observations of the same process.
+export async function launchStart(identity, pid, expected) {
+  try {
+    const started = await identity.launchStartedAt(pid);
+    const args = await identity.processArgs(pid);
+    if (!args) return {};
+    if (digest(args) !== expected) return { mismatch: true };
+    if (!started) return {};
+    const current = await identity.launchStartedAt(pid);
+    if (!current) return {};
+    return current === started ? { started } : { mismatch: true };
+  } catch {
+    return {};
+  }
+}
+
+export async function launchProcessState({ identity, tools: { rex } }, { pane, choice }, session, child) {
+  if (pane.foreign) return 'different';
+  const membership = program => {
+    if (!isPid(program?.pid) || !program.name || !isPid(pane.child_pid)) return 'unknown';
+    return program.pid === pane.child_pid && processName(program.name) === choice.host ? 'same' : 'different';
+  };
+  const first = membership(child);
+  if (first !== 'same') return first;
+  if (!pane.command_digest || !pane.child_started) return 'unknown';
+  const { started, mismatch } = await launchStart(identity, child.pid, pane.command_digest);
+  if (mismatch || (started && started !== pane.child_started)) return 'different';
+  if (!started) return 'unknown';
+  // a process can exit or leave this block while the OS probes run.
+  return membership((await rex.processOf(session, pane.block)).child);
+}
 
 async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
   const panes = await rex.terminalPanes({ verifyListing: true });
@@ -114,12 +154,12 @@ export async function observePane(context, record) {
   const found = await rex.processOf(location.session, pane.block);
   const isMoved = Boolean(pane.moved) || location.session !== pane.session || location.window !== pane.window;
   const seen = { location, isMoved, pid: found.child?.pid ?? null };
+  if (pane.foreign) return { ...seen, state: 'foreign' };
   if (hasExited(found)) return { ...seen, state: 'exited' };
   // a launch that no session accepted is known by the process that it started.
   if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
   if (!child) {
-    const isOriginal = pane.child_pid === seen.pid && pane.child_program && pane.child_program === processName(found.child.name) &&
-      await compareStart(context.identity, seen.pid, pane.child_started) === 'same';
+    const isOriginal = await launchProcessState(context, record, location.session, found.child) === 'same';
     return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
   }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
@@ -160,19 +200,12 @@ export async function waitForClose(pollMs, check) {
 export const hasEnded = async (context, pid) =>
   !pid || waitForClose(context.pollMs, async () => !(await context.identity.processTable()).has(pid));
 
-async function compareStart(identity, pid, recorded) {
-  if (!recorded) return 'unknown';
-  const current = identity.processStartedAt
-    ? await identity.processStartedAt(pid)
-    : await processStartedAt(pid, identity.platform, identity.env);
-  if (!current) return 'unknown';
-  return current === recorded ? 'same' : 'reused';
-}
-
 export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  // uncertainty blocks both closing a live pane and removing a workspace a process might still use.
-  return await compareStart(identity, pid, started) !== 'reused';
+  // without both timestamps the process might still use the workspace.
+  if (!started) return true;
+  const current = await identity.launchStartedAt(pid);
+  return !current || current === started;
 }
 
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.

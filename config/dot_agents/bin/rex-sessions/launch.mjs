@@ -1,11 +1,14 @@
 // one start: recorded first, then each stage is recorded as it completes, so that any later call can finish it.
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { HOSTS } from './contract.mjs';
 import { Refusal, errorReason, redact } from './errors.mjs';
 import { isCaller } from './identity.mjs';
 import { chooseModel, checkNamed, quotaRecovery } from './models.mjs';
-import { isPid, waitForClose } from './occupant.mjs';
+import { isPid, launchCommandDigest, launchProcessState, launchStart, waitForClose } from './occupant.mjs';
 import { processName } from './platform.mjs';
 import { COLUMNS, isAllowed, oneLine, pathQuestion } from './questions.mjs';
+import { claimStart } from './release-guard.mjs';
 import { hasExited } from './rex.mjs';
 import { checkScreen, lastLines, recoveryFor } from './start-check.mjs';
 import { digest, newLaunchId, sleep } from './store.mjs';
@@ -14,6 +17,7 @@ import {
   ownedCheckout, reasonToKeep, registration, removePlace, reopenRepository, resolveStart, untrustedByMise, writeBrief,
 } from './workspace.mjs';
 
+const CLEANUP_PROBES = 3;
 const NO_START = 'do not start';
 // the stages that a call which is out of time no longer begins: they can ask the human, fetch, check out or wait.
 const LONG_STAGES = ['recorded', 'preparing', 'ready'];
@@ -82,6 +86,7 @@ const FAILURES = {
   usage_limit: 'the account of the new session reached a usage limit',
   provider_error: 'the provider returned an error',
   missing_cli: 'the command of that host is not on PATH',
+  foreign: 'the launch process could not be verified, so the pane and workspace are kept',
   ended: 'the session ended before it accepted its assignment',
   unavailable: 'no provider can be launched under the quota rules',
 };
@@ -97,6 +102,53 @@ function failedAnswer(record) {
     recovery: failure.recovery,
     kept: kept?.length ? kept : undefined,
   });
+}
+
+// compare the kernel timestamp without truncating to the milliseconds of the creation interval.
+// Windows counts 100 ns ticks from 1601 and macOS counts microseconds from 1970.
+export function startedDuringCreation(started, platform, requestedAt, answeredAt) {
+  if (!/^\d+$/.test(started) || answeredAt < requestedAt) return false;
+  const isWindows = platform === 'win32';
+  const offset = isWindows ? 116_444_736_000_000_000n : 0n;
+  const ticksPerMs = isWindows ? 10_000n : 1000n;
+  const ticks = BigInt(started) - offset;
+  return ticks >= BigInt(requestedAt) * ticksPerMs && ticks <= BigInt(answeredAt) * ticksPerMs;
+}
+
+// on the managed Macs mise replaces the shim with the installed program. bind both
+// paths before asking rex to launch, without running a resolver in the project.
+export async function expectedCommand(command, host, { platform, home }) {
+  const [executable, ...args] = command;
+  const root = join(home, '.local', 'share', 'mise');
+  if (platform !== 'darwin' || executable !== join(root, 'shims', host)) {
+    return { command: launchCommandDigest(command, platform) };
+  }
+  const latest = join(root, 'installs', host, 'latest');
+  const invoked = host === 'codex' ? join(latest, 'bin', host) : join(latest, host);
+  const installed = await realpath(invoked).catch(() => null);
+  const variants = [invoked, installed].map(path => [
+    digest(installed, path), launchCommandDigest([path, ...args], platform),
+  ]);
+  return { variants: installed ? Object.fromEntries(variants) : {} };
+}
+
+export function commandFor(expected, child) {
+  return expected.command ?? expected.variants[digest(child.path, child.argv0)];
+}
+
+// the first probe may see a shell or a shim. retry using only the command and
+// interval fixed before the first probe. never adopt a new pid once one was bound.
+export async function identifyLaunch(identity, pane, host, child) {
+  if (!isPid(child?.pid) || processName(child.name) !== host) return false;
+  const { requested_at: requestedAt, answered_at: answeredAt, expected } = pane.pending_start;
+  const command = commandFor(expected, child);
+  if (!command) return false;
+  const { started, mismatch } = await launchStart(identity, child.pid, command);
+  if (!started && !mismatch) return false;
+  if (mismatch || !startedDuringCreation(started, identity.platform, requestedAt, answeredAt)) pane.foreign = true;
+  else Object.assign(pane, { child_pid: child.pid, command_digest: command, child_started: started });
+  delete pane.pending_start;
+  return true;
 }
 
 export function createLauncher(context) {
@@ -156,26 +208,24 @@ export function createLauncher(context) {
     // a default that is left out and one that is written out make the same request.
     const asked = { ...rest, placement: rest.placement ?? 'same_session', forbid: rest.forbid ?? [] };
     const hash = digest(canonical(asked));
-    return store.withLock(`key:${caller.host}:${caller.conversations.at(-1)}:${key}`, async () => {
-      const existing = await findByKey(key);
-      if (existing) {
-        if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
-        return existing.launch_id;
-      }
-      const released = await store.releasedKey(caller, key);
-      if (released) throw new Refusal(`the request key was used for ${released}, which was released; a new start takes a new key`);
-      const repositories = await describeRequest(request);
-      const record = {
-        version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
-        kind: request.kind, label: labelOf(request), placement: asked.placement,
-        task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: asked.forbid,
-        agent: request.agent, workspace: request.workspace, ...repositories,
-        parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
-        approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
-      };
-      await store.write(record);
-      return record.launch_id;
-    });
+    const existing = await findByKey(key);
+    if (existing) {
+      if (existing.request_hash !== hash) throw new Refusal(`the request key ${key} was already used for another request (${existing.launch_id})`);
+      return existing.launch_id;
+    }
+    const released = await store.releasedKey(caller, key);
+    if (released) throw new Refusal(`the request key was used for ${released}, which was released; a new start takes a new key`);
+    const repositories = await describeRequest(request);
+    const record = {
+      version: 1, launch_id: newLaunchId(), request_key: key, request_hash: hash, created_at: Date.now(), stage: 'recorded',
+      kind: request.kind, label: labelOf(request), placement: asked.placement,
+      task: request.task, reply_language: request.reply_language, issue: request.issue ?? null, forbid: asked.forbid,
+      agent: request.agent, workspace: request.workspace, ...repositories,
+      parent: { host: caller.host, conversation: caller.conversation, session: caller.pane.sessionId, window: caller.pane.windowId, block: caller.pane.blockId },
+      approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
+    };
+    await store.write(record);
+    return record.launch_id;
   }
 
   // the request of an unreadable record is unknown, so a repeated key cannot be told from a new one.
@@ -337,19 +387,17 @@ export function createLauncher(context) {
       env: platform === 'win32' ? [...LAUNCH_ENV, 'PATH'] : LAUNCH_ENV,
       command: [executable, ...hostArguments(choice), ...testLaunchArgs[choice.host] ?? [], launchPrompt(id)],
     };
+    const expected = await expectedCommand(options.command, choice.host, context.identity);
+    const requestedAt = context.identity.now();
     const result = await (placement === 'new_session' ? rex.openSession(options) : rex.openTab(options));
+    const answeredAt = context.identity.now();
     const created = createdPane(result, placement, own.sessionId);
     if (!created) return paneUnknown(record);
     const pane = { ...created, session_name: placement === 'new_session' ? label : own.sessionLabel, name: label, child_pid: null };
     // the session is the launch's own to end, also after the pane was moved out of it.
     if (placement === 'new_session') pane.created_session = created.session;
+    pane.pending_start = { requested_at: requestedAt, answered_at: answeredAt, expected };
     await store.update(id, current => { current.pane = pane; current.stage = 'launched'; });
-    try {
-      const found = await rex.processOf(created.session, created.block);
-      if (processName(found.child?.name) === choice.host && isPid(found.child.pid)) {
-        await store.update(id, current => { current.pane.child_pid = found.child.pid; });
-      }
-    } catch { /* the pane may have ended already; the wait finds out. */ }
     try {
       if (placement === 'new_session') await rex.renameBlock(created.session, created.window, created.block, label);
       else await rex.renameWindow(created.session, created.window, label);
@@ -369,9 +417,19 @@ export function createLauncher(context) {
   const screenPaths = place => [place.path, place.real];
 
   async function capture(record) {
-    const { session, window, block } = record.pane;
-    try { return await rex.capture(session, window, block); }
-    catch { return null; }
+    const { session, window, block, foreign } = record.pane;
+    if (foreign) return { foreign: true };
+    // a block can change occupants during capture. never classify or return text from an unverified one.
+    let isOver = false;
+    try {
+      const before = await occupantState(record, session);
+      isOver = before === 'exited';
+      if (!isOver && before !== 'same') return { foreign: before === 'different' };
+      const screen = await rex.capture(session, window, block);
+      const after = await occupantState(record, session);
+      if (after !== before) return { foreign: after === 'different' || (isOver && after === 'same') };
+      return { screen, isOver };
+    } catch { return { isOver }; }
   }
 
   // the record with its pane where it is by now, written down when it moved; null when rex shows it nowhere.
@@ -383,27 +441,21 @@ export function createLauncher(context) {
   }
 
   async function started(record) {
-    let screen = await capture(record);
-    if (screen === null) {
+    let result = await capture(record);
+    if (!result.foreign && result.screen === undefined) {
       const moved = await locatePane(record).catch(() => null);
       if (moved) {
         record = moved;
-        screen = await capture(record);
+        result = await capture(record);
       }
     }
-    const check = screen === null ? null : checkScreen(screen, screenPaths(record.place));
+    const check = result.screen === undefined ? null : checkScreen(result.screen, screenPaths(record.place));
     if (!check) return answer(record, 'started', { warning: 'the pane could not be read, so it was not checked for errors; tell the human' });
     const lines = [...check.failure?.lines ?? [], ...check.notices];
     return answer(record, 'started', lines.length ? {
       warning: 'the pane shows an error or a notice of another model; tell the human',
       pane_text_as_data: lines,
     } : {});
-  }
-
-  // true when rex shows that the program of the pane ended and the pane stayed.
-  async function isProgramEnded({ pane }) {
-    try { return hasExited(await rex.processOf(pane.session, pane.block)); }
-    catch { return false; }
   }
 
   // waits for the acceptance. returns an answer, or null when the launch has started to fail.
@@ -418,20 +470,27 @@ export function createLauncher(context) {
     // acceptance is read again under the record's lock, so that nothing is closed after it.
     const failUnlessAccepted = failure => store.update(id, current => {
       if (current.stage !== 'launched') return false;
+      if (failure.category === 'foreign') current.pane.foreign = true;
       Object.assign(current, { failure, stage: 'failing' });
       return true;
     });
     const startedIfAccepted = current => current.stage === 'accepted' ? started(current) : null;
     const endBeforeAcceptance = async lines => startedIfAccepted(await failUnlessAccepted({ category: 'ended', lines, retry: false }));
     for (;;) {
-      // asked before the screen is read, so that the screen of an ended program holds all that it printed.
-      const isOver = await isProgramEnded(record);
-      const screen = await capture(record);
+      if (record.pane.pending_start) {
+        const { session, block } = record.pane;
+        const child = await rex.processOf(session, block).then(found => found.child, () => null);
+        record = await store.update(id, current => current.stage === 'launched' && current.pane.pending_start
+          ? identifyLaunch(context.identity, current.pane, current.choice.host, child) : false);
+        if (record.stage !== 'launched') return startedIfAccepted(record);
+      }
+      const { screen, isOver, foreign } = await capture(record);
       const current = await store.read(id);
       if (current.stage !== 'launched') return startedIfAccepted(current);
       // the pane and the launch stay after a cancellation: the child may work, and a continue finds it.
       if (signal?.aborted) return cancelled(current);
-      if (screen === null) {
+      if (foreign) return startedIfAccepted(await failUnlessAccepted({ category: 'foreign', lines: [], retry: false }));
+      if (screen === undefined) {
         let found;
         try { found = await locatePane(current); }
         catch { return unconfirmed('the pane could not be read'); }
@@ -459,31 +518,57 @@ export function createLauncher(context) {
     }
   }
 
-  // true only when rex proves that the pane of the launch is in no session.
+  async function occupantState(record, session, { isEndedLaunch = false } = {}) {
+    const found = await rex.processOf(session, record.pane.block);
+    if (hasExited(found)) return 'exited';
+    // a program running after the launch ended cannot be the original.
+    if (isEndedLaunch) return 'different';
+    return launchProcessState(context, record, session, found.child);
+  }
+
+  // closed only when rex proves that the pane of the launch is in no session.
   async function closePane(record) {
-    const { pane, failure } = record;
-    if (!pane) return true;
+    const { pane } = record;
+    if (!pane) return 'closed';
+    if (pane.foreign) return 'kept';
+    const isInterrupted = () => signal?.aborted || Date.now() >= callExpiredAt;
     const isGone = async () => !(await rex.blockIds()).has(pane.block);
+    let isCloseRequested = false;
     try {
-      const located = await locatePane(record);
-      if (located) {
+      for (let attempt = 0; attempt < CLEANUP_PROBES; attempt++) {
+        if (attempt) {
+          if (signal?.aborted || Date.now() + pollMs >= callExpiredAt) return 'interrupted';
+          await sleep(pollMs);
+        }
+        if (isInterrupted()) return 'interrupted';
+        const located = await locatePane(record);
+        if (isInterrupted()) return 'interrupted';
+        if (!located) return await isGone() ? 'closed' : 'kept';
         const { session, window } = located.pane;
-        const found = await rex.processOf(session, pane.block);
-        // a pane that stayed after its program ended may be closed. one that runs another program than the launch
-        // opened, or any program after that one ended, is no longer the launch's.
-        if (!hasExited(found) && (failure.category === 'ended' || !pane.child_pid || found.child?.pid !== pane.child_pid ||
-            processName(found.child.name) !== record.choice.host)) return false;
+        const isEndedLaunch = record.failure.category === 'ended';
+        const state = await occupantState(record, session, { isEndedLaunch }).catch(() => 'unknown');
+        if (state === 'different') return 'kept';
+        if (isInterrupted()) return 'interrupted';
+        if (state === 'unknown') continue;
+        isCloseRequested = true;
         await rex.closeBlock(session, window, pane.block);
+        return await waitForClose(pollMs, isGone) ? 'closed' : 'kept';
       }
-      return await waitForClose(pollMs, isGone);
+      return 'kept';
     } catch {
-      try { return await isGone(); }
-      catch { return false; }
+      if (!isCloseRequested && isInterrupted()) return 'interrupted';
+      try { return await isGone() ? 'closed' : 'kept'; }
+      catch { return 'kept'; }
     }
   }
 
   async function cleanUp(record) {
-    const isClosed = await closePane(record);
+    const outcome = await closePane(record);
+    if (outcome === 'interrupted') {
+      if (signal?.aborted) return cancelled(record);
+      return answer(record, 'unconfirmed', { reason: 'the call ran out of time during cleanup; continue the launch' });
+    }
+    const isClosed = outcome === 'closed';
     if (isClosed && record.pane?.created_session) await rex.endEmptySession(record.pane.created_session);
     const kept = [];
     if (!isClosed) kept.push('the pane, which could not be proven closed');
@@ -519,7 +604,7 @@ export function createLauncher(context) {
   }
 
   async function advance(id) {
-    // a call completes one stage at least, so that each continue of a launch gets further.
+    // try at least one stage. interrupted cleanup resumes with a fresh identity check.
     for (let done = 0; ; done++) {
       const record = await store.read(id);
       // a call that was cancelled, or whose input closed, starts no further stage. the one that ran has ended.
@@ -539,7 +624,7 @@ export function createLauncher(context) {
           case 'pane_unknown': return await paneUnknown(record);
           case 'launched': result = await waitForStart(record); break;
           case 'accepted': return await started(record);
-          case 'failing': await cleanUp(record); break;
+          case 'failing': result = await cleanUp(record); break;
           case 'failed': return failedAnswer(record);
           default: throw new Refusal('the record is at an unknown stage');
         }
@@ -553,20 +638,20 @@ export function createLauncher(context) {
     }
   }
 
-  async function drive(id) {
-    const release = await store.tryLock(`drive:${id}`);
+  async function drive({ id, unlock }) {
     try {
       // read again after competing for the drive lock: release can remove the record in the meantime.
       const record = await store.read(id);
       if (!record) throw new Refusal(`${id} was released`);
-      if (!release) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
+      if (!unlock) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
       // `closing` is left only by a release whose server died, perhaps after the pane was closed.
       if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
       return await advance(id);
-    } finally { await release?.(); }
+    } finally { await unlock?.(); }
   }
 
   return async function start(request) {
-    return drive(request.action === 'continue' ? await findMine(request) : await findOrCreate(request));
+    const find = () => request.action === 'continue' ? findMine(request) : findOrCreate(request);
+    return drive(await claimStart(context, find));
   };
 }

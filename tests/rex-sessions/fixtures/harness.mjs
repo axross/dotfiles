@@ -24,7 +24,7 @@ export const YES = { action: 'accept', content: { choice: 'yes' } };
 export const choose = choice => ({ action: 'accept', content: { choice } });
 export const CALLER_CONVERSATION = '11111111-1111-4111-8111-111111111111';
 
-const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
+export const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function script(file, body) {
   // a stand-in here may be a link to the shared one, which must stay as it is.
@@ -302,7 +302,11 @@ export async function createWorld(t, { quota = {} } = {}) {
   function connect(session, options = {}) {
     const input = new PassThrough();
     const output = new PassThrough();
-    const server = createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    const probes = processTableOf(read);
+    const server = createServer({
+      ...settings(session, options), input, output, ...probes,
+      processArgs: options.processArgs ?? probes.processArgs,
+    });
     startups.push(server.startup);
     t.after(() => input.end());
     return connection(input, output, session, options);
