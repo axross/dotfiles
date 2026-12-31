@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again, continuing } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again, continuing, quoted } from './fixtures/harness.mjs';
 
 async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
@@ -34,6 +34,40 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
   assert.deepEqual(readdirSync(join(world.home, '.codex', 'worktrees')), []);
   // continuing again changes nothing.
   assert.deepEqual(await parent.call('start_session', again), failed);
+});
+
+test('a failed session lookup after close holds the fallback until cleanup resumes', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.screens = { claude: LIMIT }; });
+  const rex = join(world.stubs, 'rex');
+  const standIn = join(world.stubs, 'stand-in-rex');
+  renameSync(rex, standIn);
+  await world.script(rex, `
+if [ "$1 $2" = "block close" ]; then touch closed; fi
+if [ "$1 $2" = "session ls" ] && [ -f closed ]; then
+  rm closed
+  exit 1
+fi
+exec ${quoted(standIn)} "$@"
+`);
+  const parent = world.connect(world.addSession());
+  const pending = await parent.call('start_session', onClaude({ placement: 'new_session' }));
+  assert.equal(pending.status, 'unconfirmed');
+  assert.match(pending.reason, /session could not be cleaned up/);
+  const [record] = await world.records();
+  assert.equal(record.stage, 'failing');
+  const session = record.pane.created_session;
+  assert.ok(world.read().sessions.some(entry => entry.session_id === session));
+  assert.equal(world.launched().length, 0);
+  assert.ok(existsSync(pending.worktree));
+  assert.equal(world.read().log.filter(args => args[0] === 'new').length, 1);
+
+  const resumed = await parent.call('start_session', continuing(pending.launch_id));
+  assert.equal(resumed.agent.host, 'codex');
+  assert.equal(resumed.attempts.length, 1);
+  assert.equal(world.launched().length, 1);
+  assert.equal(world.read().sessions.some(entry => entry.session_id === session), false);
+  assert.deepEqual(world.read().log.filter(args => args[0] === 'kill'), [['kill', session]]);
 });
 
 test('an error of the provider that names no cause cleans up the launch and tries no other one', { skip }, async t => {

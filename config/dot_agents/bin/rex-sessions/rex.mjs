@@ -62,14 +62,15 @@ export function createRex({ executable, env, cwd }) {
 
   // only for a session that the caller's own launch created. rex keeps it after the last pane closes.
   // the block listing and kill are separate commands, so a new block could still arrive between them.
-  async function endEmptySession(session) {
+  async function endEmptySession(session, callerSessionId) {
     const isId = id => typeof id === 'string' && /^[^\s-][^\s]*$/.test(id);
-    if (!isId(session)) return 'failed';
+    if (!isId(session) || !isId(callerSessionId)) return 'failed';
     try {
       const ids = (await sessions()).map(entry => entry?.session_id);
       // the caller's own session must still be listed.
-      if (!ids.length || !ids.every(isId) || new Set(ids).size !== ids.length) return 'failed';
+      if (!ids.includes(callerSessionId) || !ids.every(isId) || new Set(ids).size !== ids.length) return 'failed';
       if (!ids.includes(session)) return 'gone';
+      if (session === callerSessionId) return 'nonempty';
 
       const found = await blocks(session);
       if (!found.every(block => isId(block?.block_id))) return 'failed';
