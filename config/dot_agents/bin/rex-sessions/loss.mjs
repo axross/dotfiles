@@ -90,7 +90,7 @@ async function changesOf(checkout, root) {
   const entries = await indexEntries(checkout);
   const files = [];
   const ignored = [];
-  const changes = statusEntries(await checkout.git(['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
+  const changes = statusEntries(await checkout.git(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all', '--ignore-submodules=all'], { maxBytes: LISTING_BYTES }));
   // the index can change without touching the working file or its two-letter status.
   const index = new Map();
   for (const { path, mode, sha, stage } of entries) {

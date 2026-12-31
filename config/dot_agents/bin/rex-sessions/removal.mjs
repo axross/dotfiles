@@ -31,6 +31,9 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
   const checkout = state.hasFolder ? await git.open(place.path) : null;
   const directory = checkout ? await gitDirectoryOf(checkout) : place.git_directory;
   // a forced removal skips git's own cleanliness check. detect writers during the final inventory too.
+  const lock = join(directory, 'index.lock');
+  if (await exists(lock)) throw new Refusal('the worktree index is locked');
+  const beforeGit = await stampOf(directory);
   const before = await stampOf(place.path);
   const current = await worktreeState(git, place, launchId, platform);
   if (!current.tree || current.isRedirected || current.unreadableReason || current.movedTo || current.nestedWorktrees.length ||
@@ -48,7 +51,9 @@ export async function removeWorktree(git, place, launchId, keys, platform = proc
       throw new Refusal('the registration no longer matches the missing worktree');
     }
   }
-  if (before !== await stampOf(place.path)) throw new Refusal('the worktree changed during the final check');
+  if (before !== await stampOf(place.path) || beforeGit !== await stampOf(directory) || await exists(lock)) {
+    throw new Refusal('the worktree changed during the final check');
+  }
   try {
     await current.repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path], { alsoOff: checkout?.overrides });
   } catch (error) {
@@ -73,7 +78,6 @@ async function isHeld(repository, branch) {
   return false;
 }
 
-// deletes the branch only while it is at `tip` and no checkout uses it. false when it was left.
 export async function deleteBranch(git, place, tip, launchId, platform = process.platform) {
   if (!tip || !place.made?.branch || !place.new_branch) return false;
   const repository = await reopenRepository(git, place.main, platform);
@@ -103,7 +107,6 @@ export async function removeRoot(place) {
   }
 }
 
-// unlink only the files checked above. rmdir leaves a folder when a new file appears.
 export async function removeDirectory(place, stateRoot, keys, platform = process.platform) {
   const path = pathFor(platform);
   if (place.type !== 'directory' || path.dirname(place.path) !== `${stateRoot}-work`) throw new Refusal('the directory is outside the launch area');

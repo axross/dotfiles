@@ -1,4 +1,3 @@
-// exercise the last checks before git or the filesystem removes a resource.
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -7,7 +6,7 @@ import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { directoryLoss, worktreeState } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { deleteBranch, removeBrief, removeDirectory, removeRoot, removeWorktree } from '../../config/dot_agents/bin/rex-sessions/removal.mjs';
 import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { skip } from './fixtures/harness.mjs';
+import { quoted, skip } from './fixtures/harness.mjs';
 import { LAUNCH, aroundGit, launch, readRecord } from './fixtures/release.mjs';
 
 const keysOf = state => new Set(state.things.map(entry => entry.key));
@@ -132,7 +131,7 @@ test('a file added while reopening a dirty worktree survives', { skip }, async t
   const keys = keysOf(await worktreeState(git, place, LAUNCH));
   const late = join(folder, 'late');
   await aroundGit(world, 'config --list', {
-    after: `if [ "$2" = '${folder}' ]; then if [ -f '${world.root}/seen' ]; then echo new > '${late}'; else touch '${world.root}/seen'; fi; fi`,
+    after: `if [ "$2" = ${quoted(folder)} ]; then if [ -f ${quoted(join(world.root, 'seen'))} ]; then echo new > ${quoted(late)}; else touch ${quoted(join(world.root, 'seen'))}; fi; fi`,
   });
   await assert.rejects(removeWorktree(wrappedGit(world), place, LAUNCH, keys), /losses changed|worktree changed/);
   assert.equal(readFileSync(late, 'utf8'), 'new\n');
@@ -144,7 +143,7 @@ test('a symbolic ref swapped in during branch deletion cannot delete its target'
   await removeWorktree(git, place, LAUNCH, new Set());
   const proof = join(world.root, 'swapped');
   await aroundGit(world, 'update-ref', {
-    before: `'${world.realGit}' -C '${world.repo}' symbolic-ref 'refs/heads/${branch}' refs/heads/main && touch '${proof}'`,
+    before: `${quoted(world.realGit)} -C ${quoted(world.repo)} symbolic-ref ${quoted('refs/heads/' + branch)} refs/heads/main && touch ${quoted(proof)}`,
   });
   await deleteBranch(wrappedGit(world), place, base, LAUNCH);
   assert.ok(existsSync(proof));
@@ -169,4 +168,28 @@ test('a replacement parent directory stays', { skip }, async t => {
   const path = join(root, 'child');
   await removeRoot({ root, path, real: path, root_identity: { device: String(info.dev), inode: String(info.ino) }, made: { root: true } });
   assert.ok(existsSync(root));
+});
+
+test('a staged change during the final inventory survives even when the working file stays unchanged', { skip }, async t => {
+  const { world, git, place, folder } = await setup(t);
+  const file = join(folder, 'note');
+  writeFileSync(file, 'new staged contents');
+  const blob = world.git(folder, 'hash-object', '-w', file);
+  writeFileSync(file, 'original contents');
+  world.git(folder, 'add', 'note');
+  const keys = keysOf(await worktreeState(git, place, LAUNCH));
+  const seen = quoted(join(world.root, "first stash's marker"));
+  await aroundGit(world, 'stash list', {
+    after: `if [ -f ${seen} ]; then ${quoted(world.realGit)} -C ${quoted(folder)} update-index --cacheinfo 100644,${blob},note; else touch ${seen}; fi`,
+  });
+  await assert.rejects(removeWorktree(wrappedGit(world), place, LAUNCH, keys), /changed during the final check/);
+  assert.equal(world.git(folder, 'show', ':note'), 'new staged contents');
+  assert.equal(readFileSync(file, 'utf8'), 'original contents');
+});
+
+test('an active index lock prevents worktree removal', { skip }, async t => {
+  const { git, place, hasFolder } = await setup(t);
+  writeFileSync(join(place.git_directory, 'index.lock'), 'in progress');
+  await assert.rejects(removeWorktree(git, place, LAUNCH, new Set()), /index is locked/);
+  assert.ok(hasFolder());
 });

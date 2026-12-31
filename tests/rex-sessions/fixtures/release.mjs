@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { launchCommandDigest } from '../../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { LAUNCH_MARK, briefText } from '../../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, named } from './harness.mjs';
+import { createWorld, named, quoted } from './harness.mjs';
 import { CREATED } from './world-table.mjs';
 
 const CHILD = '33333333-3333-4333-8333-333333333333';
@@ -14,7 +14,7 @@ export const LAUNCH = 'launch-0000000000000001';
 // replaces the world's git by one that runs `before` and `after` around the commands that hold `pattern`.
 export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
   await world.script(join(world.stubs, 'git'), [
-    `case " $* " in *" ${pattern} "*) ${before}`, `'${world.realGit}' "$@"; rc=$?`, after, 'exit $rc ;; esac', `exec '${world.realGit}' "$@"`,
+    `case " $* " in *" ${pattern} "*) ${before}`, `${quoted(world.realGit)} "$@"; rc=$?`, after, 'exit $rc ;; esac', `exec ${quoted(world.realGit)} "$@"`,
   ].join('\n'));
 }
 
