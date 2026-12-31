@@ -61,8 +61,9 @@ function problemWith({ failure, list }, owners) {
   }
 }
 
-// { lookup: 'none' | 'read' | 'unknown', pull: null | { state, head }, why }. gh runs outside any checkout, so
-// that no configuration of a repository takes part; the repository is named to it.
+// an unknown lookup can carry candidates, the listing or failure for each repository. this lets the
+// planner detect a change on any remote before reusing the human's answer. gh runs outside every
+// checkout so no repository configuration takes part. the repository is named to it.
 export async function readPull(repository, branch, tools) {
   const remotes = await hostingRemotes(repository);
   if (remotes.hasNoRemote) return { lookup: 'none', pull: null };

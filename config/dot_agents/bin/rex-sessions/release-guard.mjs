@@ -6,10 +6,13 @@ import { isLookedAfter } from './others.mjs';
 import { predecessors } from './presence.mjs';
 
 // a /clear keeps the same launches, including when it happens between a check and a start.
-const sessionKey = caller => `${caller.host}:${caller.conversations.at(-1)}`;
+async function sessionKey(store, { host, conversation }) {
+  const previous = host === 'claude' ? await predecessors(store.root, conversation) : [];
+  return `${host}:${previous.at(-1) ?? conversation}`;
+}
 
 export async function claimStart({ store, caller }, find) {
-  const key = sessionKey(caller);
+  const key = await sessionKey(store, caller);
   let unlock;
   try {
     const id = await store.withLock(`start:${key}`, async () => {
@@ -59,8 +62,7 @@ export async function assertReleaseReady(context, record, role) {
 // the caller holds the launch's drive lock. a start and a release each take their own lock before
 // checking the other's, so neither waits for the other while asking the human or running a program.
 async function reserveRelease(store, child) {
-  const previous = child.host === 'claude' ? await predecessors(store.root, child.conversation) : [];
-  const key = sessionKey({ host: child.host, conversations: [child.conversation, ...previous] });
+  const key = await sessionKey(store, child);
   const unlock = await store.tryLock(`release:${key}`);
   if (!unlock) throw new Refusal('another call is releasing this session; try again later');
   try {
