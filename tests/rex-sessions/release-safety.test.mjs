@@ -3,37 +3,18 @@ import { appendFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } fr
 import { join } from 'node:path';
 import test from 'node:test';
 import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
-import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
-import { approve, deletionQuestion, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
+import { approve, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
 import { REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
-import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { skip } from './fixtures/harness.mjs';
-import { launch, readRecord } from './fixtures/release.mjs';
-import { processTableOf } from './fixtures/world-table.mjs';
+import { plannerFixture } from './fixtures/planner.mjs';
 
 async function fixture(t, options) {
-  const made = await launch(t, options);
-  const { world, parentSession, branch, base } = made;
-  const { env, home, stubs, realGit, repo } = world;
-  const record = readRecord(world);
+  const made = await plannerFixture(t, { ...options, parent: true });
+  const { context, record } = made;
   record.outcome = 'merged';
-  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
-  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
-  world.update(state => { state.pulls = [{ branch, state: 'MERGED', head: base }]; });
-  const context = {
-    caller: { host: 'claude', pane: parentSession }, platform: process.platform,
-    store: { root: world.stateRoot },
-    identity: { env, home, platform: process.platform, ...processTableOf(world.read) },
-    tools: {
-      git: createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') }),
-      rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }),
-      env, home, find: async name => join(stubs, name),
-    },
-  };
   const role = record.child ? 'parent' : 'starter';
   const plan = previous => planRelease(context, record, role, {}, previous);
-  const question = decision => deletionQuestion(context, record, decision);
-  return { ...made, record, plan, question };
+  return { ...made, plan };
 }
 
 function assertKept(decision, reason) {
