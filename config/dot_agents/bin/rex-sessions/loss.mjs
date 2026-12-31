@@ -45,8 +45,10 @@ async function walk(folder, prefix = '') {
   return found;
 }
 
+const fileLoss = (name, stamp) => thing('file', `${name}:${stamp}`, name);
+export const currentFileLoss = async (path, name) => fileLoss(name, fileStamp(await lstat(path)));
 const filesIn = async (folder, prefix) => (await walk(folder, prefix))
-  .map(entry => thing('file', `${entry.name}:${entry.stamp}`, entry.name));
+  .map(entry => fileLoss(entry.name, entry.stamp));
 
 export async function directoryLoss(place) {
   if (!await exists(place.path)) return { hasFolder: false, things: [] };
