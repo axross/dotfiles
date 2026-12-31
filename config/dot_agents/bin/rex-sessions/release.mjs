@@ -1,6 +1,3 @@
-// releasing a launch: who may, what the clean-up table says, what would be lost, one question to the human,
-// and then only what the record says that the launch created. every step is recorded, and a later call sees
-// what is left by looking, so that a release can be repeated.
 import { lstat, readdir } from 'node:fs/promises';
 import { errorReason, redact, Refusal, reportFailure } from './errors.mjs';
 import { isCaller } from './identity.mjs';
@@ -169,6 +166,7 @@ async function remove(context, record, role, decision, lists) {
         lists.isEmptied = true;
         lists.kept.push(item(`the empty folder ${place.path}`, 'this session is in it, so tell the human to delete it after closing the session'));
       }
+      lists.folder = lists.isEmptied ? 'emptied' : 'gone';
       const ignored = last.state?.ignored ?? [];
       if (!lists.isEmptied) lists.removed.push(item(workspaceName(place), ignored.length
         ? `its ignored files went with it: ${ignored.slice(0, NAMED_IGNORED).join(', ')}${ignored.length > NAMED_IGNORED ? ` and ${ignored.length - NAMED_IGNORED} more` : ''}`
@@ -273,8 +271,6 @@ function reportOf({ outcome, summary, reported_at: reportedAt }) {
 
 const isFolderGone = async record => Boolean(record.place) && !await exists(record.place.path);
 
-// what a session that releases itself has to know: its pane stays, and its working directory may not. `folder`
-// is 'gone' or 'emptied' where it cannot be worked in.
 function ownTab(context, state) {
   const { pane } = context.caller;
   const folder = state ? `${state === 'gone' ? 'Your folder is gone' : 'Nothing is left in your folder'}, so a further command needs another working directory. ` : '';
@@ -307,6 +303,7 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
   }
   // a missing pane can leave its program running. keep its identity even after dropping the pane.
   const pid = seen.pid ?? look.pane.pid ?? record.pane.child_pid;
+  if (role === 'starter' && seen.state === 'gone' && !pid && look.pane.state !== 'gone') return { isRepeat: true };
   if (pid && !record.release?.running) {
     const started = seen.pid ? await context.identity.launchStartedAt(pid) : record.pane.child_started;
     checkCancellation(context);
@@ -399,12 +396,14 @@ async function releaseLaunch(context, id, action) {
       const named = new Set([...lists.closed, ...lists.removed, ...lists.kept].map(entry => entry.what));
       lists.kept.push(...leftOf(current, reason, { isPaneListed: role !== 'self' }).filter(entry => !named.has(entry.what)));
     }
-    return result(id, 'kept', lists, { reason, ...reportOf(current ?? record) });
+    const tell = role === 'self' ? { tell: ownTab(context, lists.folder) } : {};
+    return result(id, 'kept', lists, { reason, ...reportOf(current ?? record), ...tell });
   }
 }
 
 async function decideRelease(context, record, role, action, lists) {
   const id = record.launch_id;
+  let hasConfirmedExit = false;
   let previous;
   let closingKeys;
   let questionCount = 0;
@@ -414,6 +413,14 @@ async function decideRelease(context, record, role, action, lists) {
     await assertReleaseReady(context, record, role);
     const decision = await planRelease(context, record, role, action, previous);
     const { look, plan, approval, found, options } = decision;
+    if (role === 'starter' && look.pane.state === 'gone' && !record.pane.child_pid && !record.release?.running?.pid && !hasConfirmedExit) {
+      hasConfirmedExit = await askYes(context, 'Did you verify that the launch process has ended?', [
+        sessionLine(record), `Launch: ${id}`, ...record.place ? [placeLine(record.place)] : [],
+        'The pane disappeared before its process was identified. Say yes only after checking that the process has stopped.',
+      ]);
+      if (!hasConfirmedExit) return stop(context, id, role, 'needs_human', 'the process may still be running, so everything is kept', { lists });
+      continue;
+    }
     if (plan.unanswered) return stop(context, id, role, 'needs_human', `${plan.unanswered}; everything is kept`, { lists });
     // a human answer about the pull request also needs a fresh look before any effect.
     if (found?.source && previous?.found !== found) {

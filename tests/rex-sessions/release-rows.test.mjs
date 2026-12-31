@@ -199,6 +199,20 @@ test('a missing pane keeps its workspace until the child process exits', { skip 
   assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [false, false, false]);
 });
 
+test('a vanished pane without a recorded process needs the human to verify exit', { skip }, async t => {
+  const { world, childSession, connectParent, hasFolder, hasBranch, brief } = await launch(t, { accepted: false });
+  const record = readRecord(world);
+  Object.assign(record.pane, { child_pid: null, pending_start: {} });
+  writeFileSync(recordFile(world), JSON.stringify(record));
+  world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
+  const parent = connectParent();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await release(parent)).status, 'needs_human');
+    assert.deepEqual(readRecord(world).pane, record.pane);
+    assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [true, true, true]);
+  }
+});
+
 test('a failed session kill can be retried after the pane closes', { skip }, async t => {
   const { world, childSession, connectParent, paneOpen, hasFolder, records } = await merged(t);
   world.move(childSession.blockId);
