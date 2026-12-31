@@ -22,7 +22,7 @@ async function fixture(t, options) {
   const { world, branch, folder } = made;
   const { env, home, stubs, realGit, repo } = world;
   const record = readRecord(world);
-  if (record.child) record.kind = 'independent';
+  if (record.child && !options?.parent) record.kind = 'independent';
   writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
   world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
   const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
@@ -35,9 +35,12 @@ async function fixture(t, options) {
       return answers.shift();
     },
   }, { host: 'claude' });
+  const pane = options?.parent || !record.child ? made.parentSession : made.childSession;
   const context = {
-    caller: { host: 'claude', pane: made.childSession }, platform: process.platform, ask,
-    tools: { git, env, home, find: async name => join(stubs, name) },
+    caller: { host: 'claude', pane }, platform: process.platform, ask,
+    store: { root: world.stateRoot },
+    identity: { env, home, platform: process.platform, ...processTableOf(world.read) },
+    tools: { git, env, home, rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }), find: async name => join(stubs, name) },
   };
   const pulls = (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
   const merged = { state: 'MERGED', head: made.head() };
@@ -231,13 +234,7 @@ test('a short hex branch name pointing at the local tip cannot stand in for the 
 });
 
 test('a failed report warns that an open pull request stays open even when several share the branch', { skip }, async t => {
-  const { world, record, context, parentSession, pulls, merged, questions, question } = await fixture(t);
-  const { env, home, stubs, read } = world;
-  context.caller = { host: 'claude', pane: parentSession };
-  context.store = { root: world.stateRoot };
-  context.identity = { env, home, platform: process.platform, ...processTableOf(read) };
-  context.tools.rex = createRex({ executable: join(stubs, 'rex'), env, cwd: home });
-  record.kind = 'child';
+  const { record, context, pulls, merged, questions, question } = await fixture(t, { parent: true });
   record.outcome = 'failed';
   pulls(merged, { ...merged, state: 'OPEN' });
   const decision = await planRelease(context, record, 'parent', {});
@@ -262,8 +259,7 @@ test('an existing branch is named as staying and cannot be selected for deletion
 });
 
 test('an unrecorded pane blocks even a clean starter release until its absence is confirmed', { skip }, async t => {
-  const { context, record, parentSession, hasFolder, hasBranch } = await fixture(t, { accepted: false });
-  context.caller = { host: 'claude', pane: parentSession };
+  const { context, record, hasFolder, hasBranch } = await fixture(t, { accepted: false });
   record.pane = null;
   const inspect = () => planRelease(context, record, 'starter', {});
   for (const stage of ['creating', 'pane_unknown']) {
@@ -284,11 +280,21 @@ test('an unrecorded pane blocks even a clean starter release until its absence i
   }
 });
 
+test('a moved pane keeps the merged worktree after the pane and program are gone', { skip }, async t => {
+  const { context, record, world, childSession, parentSession } = await fixture(t, { parent: true });
+  record.outcome = 'merged';
+  record.pane.moved = true;
+  world.close(childSession);
+  context.tools.rex = { locate: async () => null, blockIds: async () => new Set([parentSession.blockId]) };
+  const { look, plan, options } = await planRelease(context, record, 'parent', {});
+  assert.deepEqual([look.pane.state, plan.row], ['gone', 7]);
+  assert.match(look.keptTreeReason, /moved/);
+  assert.deepEqual([plan.isTreeRemoved, plan.isBranchRemoved, options.size], [false, false, 0]);
+});
+
 test('a missing pane does not release a running unaccepted launch, even on retry', { skip }, async t => {
   const { context, record, world, parentSession } = await fixture(t, { accepted: false });
-  context.caller = { host: 'claude', pane: parentSession };
   context.tools.rex = { locate: async () => null, blockIds: async () => new Set([parentSession.blockId]) };
-  context.identity = processTableOf(world.read);
   const inspect = () => planRelease(context, record, 'starter', {});
   for (let attempt = 0; attempt < 2; attempt++) {
     const decision = await inspect();

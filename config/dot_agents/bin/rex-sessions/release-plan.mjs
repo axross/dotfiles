@@ -27,7 +27,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
   look.pane = role === 'self' ? { state: 'own' } : await observePane(context, record);
   if (look.pane.state === 'unrecorded') throw new Refusal('a pane may exist that the record does not name, so everything is kept');
   if (role !== 'self' && await isOpenElsewhere(context, record, look.pane)) look.keptTreeReason = 'its conversation is open elsewhere';
-  if (role !== 'self' && look.pane.isMoved) look.keptTreeReason = MOVED;
+  if (role !== 'self' && (record.pane?.moved || look.pane.isMoved)) look.keptTreeReason = MOVED;
   // a missing pane does not prove that its process has stopped using the workspace.
   if (['none', 'gone'].includes(look.pane.state)) {
     const program = record.release?.running ?? { pid: record.pane?.child_pid, started: record.pane?.child_started };
