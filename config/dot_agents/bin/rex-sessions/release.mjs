@@ -4,6 +4,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { errorReason, redact, Refusal, reportFailure } from './errors.mjs';
 import { isCaller } from './identity.mjs';
+import { TEXT_TTL_MS } from './messages.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, withReleaseGuard } from './release-guard.mjs';
@@ -13,7 +14,6 @@ import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
 import { deleteBranch, exists, ownsDirectory, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
 
-// how often one call asks anew because there is more to lose than what the human answered about.
 const MAX_QUESTIONS = 3;
 const MAX_LOOKS = 8;
 const NAMED_IGNORED = 5;
@@ -34,8 +34,6 @@ function result(id, status, lists, extra = {}) {
 const emptyLists = () => ({ closed: [], removed: [], kept: [] });
 const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 
-// what is left of a launch, as entries of the result. without `isPaneListed`, a session's own pane is left out,
-// which it is told about in another way.
 function leftOf(record, reason, { isPaneListed }) {
   const kept = [];
   if (record.pane && isPaneListed) {
@@ -148,16 +146,20 @@ async function remove(context, record, role, decision, lists) {
   const removes = approval?.removes ?? plan;
   const start = async () => {
     checkCancellation(context);
-    await update(context, id, current => { current.release.acted = true; });
+    let hadActed;
+    await update(context, id, current => {
+      hadActed = current.release.acted;
+      current.release.acted = true;
+    });
+    if (!hadActed && context.signal?.aborted) await update(context, id, current => { delete current.release.acted; });
     checkCancellation(context);
   };
   if (removes.isTreeRemoved) {
-    await start();
     const last = await finalLook(context, record, role, decision, removes);
     if (!last) return { isRepeat: true };
     if (last.keptTreeReason) return { reason: last.keptTreeReason };
     if (last.hasTree) {
-      checkCancellation(context);
+      await start();
       try { await removeWorkspace(context, place, approval, id); }
       catch (error) {
         if (error instanceof Refusal || role !== 'self' || !await isEmptied(context, place)) {
@@ -167,38 +169,36 @@ async function remove(context, record, role, decision, lists) {
         lists.isEmptied = true;
         lists.kept.push(item(`the empty folder ${place.path}`, 'this session is in it, so tell the human to delete it after closing the session'));
       }
-      await update(context, id, current => { current.place.made.folder = false; });
       const ignored = last.state?.ignored ?? [];
       if (!lists.isEmptied) lists.removed.push(item(workspaceName(place), ignored.length
         ? `its ignored files went with it: ${ignored.slice(0, NAMED_IGNORED).join(', ')}${ignored.length > NAMED_IGNORED ? ` and ${ignored.length - NAMED_IGNORED} more` : ''}`
         : 'the launch created it'));
+      await update(context, id, current => { current.place.made.folder = false; });
     }
   }
   if (removes.isBranchRemoved) {
-    await start();
     const last = await finalLook(context, await context.store.read(id), role, decision, removes);
     if (!last) return removes.isTreeRemoved ? { reason: 'it moved or the release decision changed, so release again' } : { isRepeat: true };
     if (last.keptTreeReason) return { reason: last.keptTreeReason };
     const name = `the branch ${place.branch}`;
+    if (last.hasBranch) await start();
     if (last.hasBranch && !await attempted(lists, name, async () => {
-      checkCancellation(context);
       if (!await deleteBranch(context.tools.git, place, look.state.tip, id, context.platform)) {
         lists.kept.push(item(name, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
         return false;
       }
-      await update(context, id, current => { current.place.made.branch = false; });
       lists.removed.push(item(name, 'the launch created it'));
     })) return { hasFailed: true, isBranchHeld: true };
+    if (last.hasBranch) await update(context, id, current => { current.place.made.branch = false; });
   }
   return {};
 }
 
-const repositoryOf = (context, place) => reopenRepository(context.tools.git, place.main, context.platform);
-
 // git still names a worktree whose folder is gone, until it is removed.
 async function isRegistered(context, place) {
   if (place.type !== 'worktree') return false;
-  return Boolean(await registration(await repositoryOf(context, place), place, context.platform));
+  const repository = await reopenRepository(context.tools.git, place.main, context.platform);
+  return Boolean(await registration(repository, place, context.platform));
 }
 
 // the helpers deliberately leave a changed brief or a nonempty root in place.
@@ -227,8 +227,8 @@ async function removeRest(context, record, role, decision, lists) {
       lists.kept.push(item(name, reason));
       return reason;
     }
-    await update(context, id, current => { current.place.made[key] = false; });
     lists.removed.push(item(name, 'the launch created it'));
+    await update(context, id, current => { current.place.made[key] = false; });
   }
 }
 
@@ -266,7 +266,10 @@ async function stop(context, id, role, status, reason, { lists = emptyLists() } 
   return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' && await isFolderGone(record) ? { tell: ownTab(context, 'gone') } : {} });
 }
 
-const reportOf = record => record.outcome ? { report: { outcome: record.outcome, summary: record.summary } } : {};
+function reportOf({ outcome, summary, reported_at: reportedAt }) {
+  if (!outcome) return {};
+  return { report: Date.now() - reportedAt >= TEXT_TTL_MS ? { outcome } : { outcome, summary } };
+}
 
 const isFolderGone = async record => Boolean(record.place) && !await exists(record.place.path);
 
@@ -317,6 +320,9 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
     checkCancellation(context);
     const cleanup = await context.tools.rex.endEmptySession(record.pane.created_session, context.caller.pane.sessionId);
     if (cleanup === 'failed') return { stopReason: 'the created Rex session could not be checked or ended; release again' };
+    const name = `the Rex session ${record.pane.session_name}`;
+    if (cleanup === 'nonempty') lists.kept.push(item(name, 'it still holds another pane'));
+    else lists.closed.push(item(name, cleanup === 'gone' ? 'it was closed already' : 'the launch left it empty'));
   }
   await update(context, id, current => {
     current.pane = null;
@@ -384,6 +390,21 @@ async function releaseLaunch(context, id, action) {
   if (unconfirmed) return stop(context, id, role, 'needs_human', `${unconfirmed}; nothing was changed`);
 
   const lists = emptyLists();
+  try { return await decideRelease(context, record, role, action, lists); }
+  catch (error) {
+    if (!lists.closed.length && !lists.removed.length && !lists.isEmptied) throw error;
+    const reason = `${errorReason(error)}; release again to check what remains`;
+    const current = await context.store.read(id).catch(() => null);
+    if (current) {
+      const named = new Set([...lists.closed, ...lists.removed, ...lists.kept].map(entry => entry.what));
+      lists.kept.push(...leftOf(current, reason, { isPaneListed: role !== 'self' }).filter(entry => !named.has(entry.what)));
+    }
+    return result(id, 'kept', lists, { reason, ...reportOf(current ?? record) });
+  }
+}
+
+async function decideRelease(context, record, role, action, lists) {
+  const id = record.launch_id;
   let previous;
   let closingKeys;
   let questionCount = 0;
@@ -426,8 +447,10 @@ async function releaseLaunch(context, id, action) {
       continue;
     }
     if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
-    const answer = await withReleaseGuard(context, record, role, () =>
-      finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists));
+    const answer = await withReleaseGuard(context, record, role, async () => {
+      if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+      return finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists);
+    });
     if (answer) return answer;
     record = await context.store.read(id);
     previous = approval ?? decision;
@@ -438,7 +461,7 @@ async function releaseLaunch(context, id, action) {
 async function decisionChanged(context, record, role) {
   const current = await context.store.read(record.launch_id);
   if (role === 'starter' && current.child) throw new Refusal('a session accepted this launch meanwhile, so it is now released as a session that was accepted');
-  return current.outcome !== record.outcome;
+  return current.outcome !== record.outcome || current.reported_at !== record.reported_at || current.summary !== record.summary;
 }
 
 async function makeIndependent(context) {

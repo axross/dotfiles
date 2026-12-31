@@ -61,7 +61,6 @@ test('row 7: a merged pull request at the tip of a clean worktree removes all th
   assert.deepEqual(parent.questions, []);
   assert.equal(paneOpen(), false);
   assert.equal(hasBranch(), false);
-  // never a remote branch.
   assert.equal(world.git(world.repo, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/fix'), 'refs/remotes/origin/fix/retries');
   assert.deepEqual(world.git(world.repo, 'worktree', 'list', '--porcelain').split('\n').filter(line => line.includes(folder) || line.includes(brief)), []);
   assert.deepEqual(records(), []);
@@ -69,7 +68,6 @@ test('row 7: a merged pull request at the tip of a clean worktree removes all th
   assert.match(whats(answer.removed), /worktree .*fix-retries\n.*branch fix\/retries/);
   assert.deepEqual(answer.kept, []);
   assert.deepEqual(answer.report, { outcome: 'merged', summary: 'Traced it.' });
-  // the repository is named to gh, which runs outside it.
   const [{ args, cwd }] = ghCalls(world);
   assert.equal(args[args.indexOf('--repo') + 1], 'github.com/acme/widgets');
   assert.equal(args[args.indexOf('--head') + 1], 'fix/retries');
