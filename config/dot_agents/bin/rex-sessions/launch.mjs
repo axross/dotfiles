@@ -145,7 +145,7 @@ export async function identifyLaunch(identity, pane, host, child) {
   const { started, mismatch } = await launchStart(identity, child.pid, command);
   if (!started && !mismatch) return false;
   if (mismatch || !startedDuringCreation(started, identity.platform, requestedAt, answeredAt)) pane.foreign = true;
-  else Object.assign(pane, { child_pid: child.pid, child_program: host, command_digest: command, child_started: started });
+  else Object.assign(pane, { child_pid: child.pid, command_digest: command, child_started: started });
   delete pane.pending_start;
   return true;
 }

@@ -76,8 +76,7 @@ export async function launchProcessState({ identity, tools: { rex } }, { pane, c
   };
   const first = membership(child);
   if (first !== 'same') return first;
-  if (!pane.child_program || !pane.command_digest || !pane.child_started) return 'unknown';
-  if (pane.child_program !== choice.host) return 'different';
+  if (!pane.command_digest || !pane.child_started) return 'unknown';
   const { started, mismatch } = await launchStart(identity, child.pid, pane.command_digest);
   if (mismatch || (started && started !== pane.child_started)) return 'different';
   if (!started) return 'unknown';

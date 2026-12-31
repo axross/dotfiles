@@ -32,7 +32,7 @@ async function paneFixture(t, { isAccepted = true, host = 'codex' } = {}) {
     state.processes = state.processes.filter(item => item.pid !== entry.child.pid);
     state.processes.find(item => item.pid === childSession.hostPid).ppid = 1;
     entry.child = { pid: childSession.hostPid, name: childSession.host };
-    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_program: host, child_started: '100' };
+    return { session: entry.session_id, window: entry.window_id, block, child_pid: entry.child.pid, child_started: '100' };
   });
   const record = {
     launch_id: 'launch-0123456789abcdef', choice: { host }, pane,
@@ -214,7 +214,7 @@ test('an unaccepted launch needs a matching program and start time even with the
     assert.equal(await state(), 'foreign');
   }
   context.identity.launchStartedAt = async () => '100';
-  for (const key of ['child_program', 'child_started', 'command_digest']) {
+  for (const key of ['child_started', 'command_digest']) {
     const pane = { ...record.pane, [key]: undefined };
     assert.equal((await observePane(context, { ...record, pane })).state, 'foreign');
   }
