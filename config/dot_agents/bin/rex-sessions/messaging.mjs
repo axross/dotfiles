@@ -124,6 +124,32 @@ function questionFor({ relation, place, to, launch_id: launchId }, text, isOverL
 
 const DECLINED = { status: 'needs_human', reason: 'the human did not allow this message, or could not be asked; nothing was sent' };
 
+// A release marks the record closing before sweeping its texts. Keep the record lock through
+// the write, but never across a question, proving the recipient or delivering the notice.
+async function updateRelationship(store, target, change) {
+  return store.update(target.launch_id, async current => {
+    if (current.kind !== 'child') throw new Refusal('the child is independent now');
+    const parent = target.relation === 'parent' ? target.from : target.to;
+    const child = target.relation === 'child' ? target.from : target.to;
+    if (current.parent.host !== parent.host || current.parent.conversation !== parent.conversation ||
+        current.child?.host !== child.host || current.child?.conversation !== child.conversation) {
+      throw new Refusal('the parent or child changed meanwhile');
+    }
+    await assertNotReleasing(store, current);
+    return change(current);
+  });
+}
+
+async function changeMessage(store, target, change) {
+  if (!target.launch_id) return change();
+  let result;
+  await updateRelationship(store, target, async () => {
+    result = await change();
+    return false;
+  });
+  return result;
+}
+
 // proves the recipient, asks the human for an unrelated one or past the hourly limit, and counts the notice under the
 // pair's lock.
 // `count` writes down the notice inside that lock. returns the live conversation, why there is none, or an answer
@@ -145,7 +171,7 @@ async function admit(context, target, text, count) {
       if (context.signal?.aborted) return { isCancelled: true };
       const isOverLimit = await context.messages.recentSends(pair) >= HOURLY_LIMIT;
       if (approved !== recipient && (isOverLimit || target.relation === 'other')) return { isOverLimit };
-      await count();
+      await changeMessage(context.store, target, count);
       return null;
     });
     if (!attempt) return { conversation };
@@ -256,12 +282,16 @@ export async function sendMessage(context, { message }) {
   if (target.relation === 'other') checkShowable(message.text);
   // the outcome and the summary are the parent's to see even when nothing can be delivered.
   if (isReport) {
-    await context.store.update(target.launch_id, async current => {
-      await assertNotReleasing(context.store, current);
+    await updateRelationship(context.store, target, current => {
       Object.assign(current, { outcome: message.outcome, summary: message.text, reported_at: Date.now(), summary_expired: undefined });
     });
   }
-  const kept = isReport ? '; the outcome and the summary are in your parent\'s listing' : '';
+  const reportStatus = async () => {
+    if (!isReport) return '';
+    const record = await context.store.read(target.launch_id).catch(() => null);
+    return record?.kind === 'child' ? '; the outcome and the summary are in your parent\'s listing'
+      : '; the outcome and the summary were saved before the send, but may no longer be in your parent\'s listing';
+  };
 
   const id = newMessageId();
   let isStored = false;
@@ -280,12 +310,12 @@ export async function sendMessage(context, { message }) {
     catch (error) {
       // a refusal before the message is stored: its recipient cannot be proven.
       if (isStored || !(error instanceof Refusal)) throw error;
-      return { status: 'not_delivered', reason: `${error.message}${kept}` };
+      return { status: 'not_delivered', reason: `${error.message}${await reportStatus()}` };
     }
-    if (admitted.answer) return { ...admitted.answer, reason: `${admitted.answer.reason}${kept}` };
-    if (admitted.failure) return { status: 'not_delivered', reason: `${admitted.failure}${kept}` };
+    if (admitted.answer) return { ...admitted.answer, reason: `${admitted.answer.reason}${await reportStatus()}` };
+    if (admitted.failure) return { status: 'not_delivered', reason: `${admitted.failure}${await reportStatus()}` };
     const answer = await deliver(context, id, target, admitted.conversation);
-    return answer.status === 'not_delivered' ? { ...answer, reason: `${answer.reason}${kept}` } : answer;
+    return answer.status === 'not_delivered' ? { ...answer, reason: `${answer.reason}${await reportStatus()}` } : answer;
   });
 }
 
@@ -304,11 +334,22 @@ async function resend(context, id) {
     return undefined;
   });
   return unknownOnError(id, () => true, async () => {
-    const admitted = await admit(context, target, text, count);
-    if (admitted.answer) return admitted.answer;
-    if (admitted.failure) {
-      return await messages.withdraw(id) ? { status: 'not_delivered', reason: admitted.failure } : { status: 'delivered', message_id: id };
+    let admitted;
+    try {
+      admitted = await admit(context, target, text, count);
+      if (admitted.failure) {
+        const withdrawn = await changeMessage(context.store, target, () => messages.withdraw(id));
+        return withdrawn ? { status: 'not_delivered', reason: admitted.failure } : { status: 'delivered', message_id: id };
+      }
+    } catch (error) {
+      if (!(error instanceof Refusal) || !launchId) throw error;
+      // A stale relationship cannot authorize another notice or take back an earlier one.
+      const current = await messages.read(id);
+      if (!current || current.gone) return { status: 'not_delivered', reason: error.message };
+      if (current.read_at) return { status: 'delivered', message_id: id };
+      return { status: current.notified ? 'pending' : 'unknown', message_id: id, reason: `${error.message}; the earlier message stays readable` };
     }
+    if (admitted.answer) return admitted.answer;
     return deliver(context, id, target, admitted.conversation, { isResend: true });
   });
 }
