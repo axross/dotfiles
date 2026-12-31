@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Refusal } from '../../config/dot_agents/bin/rex-sessions/errors.mjs';
+import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
+import { createAsker } from '../../config/dot_agents/bin/rex-sessions/questions.mjs';
+import { approve, deletionQuestion, planRelease } from '../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
+import { KEEP, REMOVE_ALL } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { skip } from './fixtures/harness.mjs';
+import { launch, readRecord } from './fixtures/release.mjs';
+import { processTableOf } from './fixtures/world-table.mjs';
+
+const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
+
+async function fixture(t, options) {
+  const made = await launch(t, options);
+  const { world, branch, folder } = made;
+  const { env, home, stubs, realGit, repo } = world;
+  const record = readRecord(world);
+  if (record.child) record.kind = 'independent';
+  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
+  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
+  const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
+  const questions = [];
+  const answers = [];
+  const ask = createAsker({
+    clientCapabilities: { elicitation: {} },
+    request: async (method, question) => {
+      questions.push(question);
+      return answers.shift();
+    },
+  }, { host: 'claude' });
+  const context = {
+    caller: { host: 'claude', pane: made.childSession }, platform: process.platform, ask,
+    tools: { git, env, home, find: async name => join(stubs, name) },
+  };
+  const pulls = (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
+  const merged = { state: 'MERGED', head: made.head() };
+  pulls(merged);
+  const write = (name, text = 'draft') => writeFileSync(join(folder, name), text);
+  const plan = previous => planRelease(context, record, 'self', { outcome: 'merged' }, previous);
+  const question = decision => deletionQuestion(context, record, decision);
+  return { ...made, context, record, questions, answers, pulls, merged, write, plan, question };
+}
+
+test('an unchanged dirty worktree keeps its approval, but a new or edited file needs another answer', { skip }, async t => {
+  const { plan, question, write } = await fixture(t);
+  write('draft.txt');
+  const first = await plan();
+  assert.equal(first.plan.row, 8);
+  assert.ok(question(first).details.includes('file: draft.txt'));
+  const approval = approve(first, REMOVE_ALL);
+  assert.deepEqual((await plan(approval)).approval, approval);
+
+  write('later.txt');
+  const added = await plan(approval);
+  assert.equal(added.approval, null);
+  assert.deepEqual(question(added).details.filter(line => line.startsWith('file: ')), ['file: draft.txt', 'file: later.txt']);
+  const renewed = approve(added, REMOVE_ALL);
+  write('later.txt', 'different contents');
+  assert.equal((await plan(renewed)).approval, null);
+});
+
+test('a changed pull request state invalidates approval even with the same head and losses', { skip }, async t => {
+  const { plan, question, write, pulls, merged } = await fixture(t);
+  write('draft.txt');
+  const approval = approve(await plan(), REMOVE_ALL);
+  pulls({ ...merged, state: 'CLOSED' });
+  const next = await plan(approval);
+  assert.equal(next.approval, null);
+  assert.equal(next.plan.row, 4);
+  assert.equal(next.plan.isPaneKept, true);
+  assert.match(question(next).details.join('\n'), /closed without merging/);
+});
+
+test('a merge cannot widen an earlier choice to keep the branch without asking again', { skip }, async t => {
+  const { plan, question, pulls, merged } = await fixture(t);
+  pulls({ ...merged, state: 'CLOSED' });
+  const first = await plan();
+  assert.equal(first.plan.row, 4);
+  const approval = approve(first, REMOVE_WORKTREE);
+  pulls(merged);
+  const next = await plan(approval);
+  assert.equal(next.plan.row, 7);
+  assert.equal(next.approval, null);
+  assert.ok(next.plan.ask);
+  assert.deepEqual(question(next).choices, [KEEP, REMOVE_ALL, REMOVE_WORKTREE]);
+});
+
+test('a changed pull request head invalidates approval even when both heads contain the same tip', { skip }, async t => {
+  const { world, folder, plan, write, pulls, merged } = await fixture(t);
+  world.git(folder, 'commit', '--allow-empty', '-m', 'later');
+  const later = world.git(folder, 'rev-parse', 'HEAD');
+  world.git(folder, 'reset', '--soft', merged.head);
+  write('draft.txt');
+  const approval = approve(await plan(), REMOVE_ALL);
+  pulls({ ...merged, head: later });
+  const next = await plan(approval);
+  assert.equal(next.found.pull.head, later);
+  assert.equal(next.plan.row, 8);
+  assert.deepEqual(next.look.things.branch, []);
+  assert.equal(next.approval, null);
+});
+
+test('a second pull request requires a human answer even after deletion was approved', { skip }, async t => {
+  const { plan, questions, pulls, merged, write, hasFolder, hasBranch } = await fixture(t);
+  write('draft.txt');
+  const approval = approve(await plan(), REMOVE_ALL);
+  pulls(merged, { ...merged, state: 'OPEN' });
+  const next = await plan(approval);
+  assert.equal(next.approval, null);
+  assert.ok(next.plan.unanswered);
+  assert.equal(questions.length, 1);
+  assert.match(questions[0].message.replace(/\s+/g, ' '), /several pull requests share the branch/);
+  assert.equal(questions[0].requestedSchema.properties.head.title, 'Head commit id');
+  assert.throws(() => approve(next, REMOVE_ALL), Refusal);
+  assert.ok(hasFolder() && hasBranch());
+});
+
+test('only the same ambiguity can reuse a human answer about the pull request', { skip }, async t => {
+  const { world, plan, pulls, merged, answers, questions, write } = await fixture(t);
+  write('draft.txt');
+  pulls(merged, { ...merged, state: 'OPEN' });
+  answers.push({ action: 'accept', content: { choice: 'merged', head: merged.head } });
+  const first = await plan();
+  assert.equal(first.plan.row, 8);
+  const approval = approve(first, REMOVE_ALL);
+  assert.deepEqual((await plan(approval)).approval, approval);
+  assert.equal(questions.length, 1);
+
+  world.update(state => { state.behaviour.gh = 'fail'; });
+  const changed = await plan(approval);
+  assert.equal(changed.approval, null);
+  assert.ok(changed.plan.unanswered);
+  assert.equal(questions.length, 2);
+  assert.match(questions[1].message.replace(/\s+/g, ' '), /gh could not list the pull requests/);
+});
+
+test('a changed head on one of several pull requests requires a new human answer', { skip }, async t => {
+  const { world, plan, pulls, merged, answers, questions, write } = await fixture(t);
+  write('draft.txt');
+  const open = { ...merged, state: 'OPEN' };
+  pulls(merged, open);
+  answers.push({ action: 'accept', content: { choice: 'merged', head: merged.head } });
+  const approval = approve(await plan(), REMOVE_ALL);
+
+  world.git(world.repo, 'commit', '--allow-empty', '-m', 'later');
+  const head = world.git(world.repo, 'rev-parse', 'HEAD');
+  pulls(merged, { ...open, head });
+  const changed = await plan(approval);
+  assert.equal(questions.length, 2);
+  assert.match(questions[1].message.replace(/\s+/g, ' '), /several pull requests share the branch/);
+  assert.ok(changed.plan.unanswered);
+  assert.equal(changed.approval, null);
+});
+
+test('a pull request state with a missing, empty or blank head cannot authorize removal', { skip }, async t => {
+  const { plan, pulls, merged, answers, questions } = await fixture(t);
+  pulls(merged, { ...merged, state: 'OPEN' });
+  for (const content of [{ choice: 'merged' }, { choice: 'open', head: '' }, { choice: 'closed unmerged', head: '  ' }]) {
+    answers.push({ action: 'accept', content });
+    const decision = await plan();
+    assert.ok(decision.plan.unanswered);
+    assert.equal(decision.approval, null);
+    assert.throws(() => approve(decision, REMOVE_ALL), Refusal);
+  }
+  assert.equal(questions.length, 3);
+  answers.push({ action: 'accept', content: { choice: 'no pull request' } });
+  assert.equal((await plan()).plan.row, 4);
+});
+
+test('an existing branch is named as staying and cannot be selected for deletion', { skip }, async t => {
+  const { plan, question, write, branch } = await fixture(t, { existing: true });
+  write('draft.txt');
+  const decision = await plan();
+  const prompt = question(decision);
+  assert.deepEqual(prompt.choices, [KEEP, REMOVE_WORKTREE]);
+  assert.ok(prompt.details.includes(`Branch (stays): ${branch}, pull request merged`));
+  assert.throws(() => approve(decision, REMOVE_ALL), Refusal);
+  const approval = approve(decision, REMOVE_WORKTREE);
+  assert.deepEqual(approval.removes, { isTreeRemoved: true, isBranchRemoved: false });
+  assert.deepEqual((await plan(approval)).approval, approval);
+});
+
+test('a missing pane does not release a running unaccepted launch, even on retry', { skip }, async t => {
+  const { context, record, world, parentSession } = await fixture(t, { accepted: false });
+  context.caller = { host: 'claude', pane: parentSession };
+  context.tools.rex = { locate: async () => null, blockIds: async () => new Set([parentSession.blockId]) };
+  context.identity = processTableOf(world.read);
+  const inspect = () => planRelease(context, record, 'starter', {});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const decision = await inspect();
+    assert.equal(decision.look.pane.state, 'gone');
+    assert.match(decision.look.keptTreeReason, /has not ended yet/);
+    assert.equal(decision.plan.isTreeRemoved, false);
+    assert.equal(decision.options.size, 0);
+    assert.throws(() => approve(decision, REMOVE_ALL), Refusal);
+  }
+  world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== record.pane.child_pid); });
+  assert.equal((await inspect()).look.keptTreeReason, null);
+});
