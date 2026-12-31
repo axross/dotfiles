@@ -551,10 +551,12 @@ test('a second pull request lookup sees a newly ambiguous branch', { skip }, asy
   assert.deepEqual(candidates[0].list.map(item => item.state), ['MERGED', 'OPEN']);
 });
 
-test('gh lists repositories concurrently and keeps every result in remote order', { skip }, async t => {
+test('gh lists up to eight repositories concurrently and keeps every result in remote order', { skip }, async t => {
   const { world, branch, repository, tools } = await pullFixture(t);
   world.git(world.repo, 'remote', 'set-url', '--push', 'origin', 'https://github.com/fork/widgets.git');
   world.git(world.repo, 'remote', 'add', 'upstream', 'https://github.com/upstream/widgets.git');
+  const extra = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'];
+  for (const name of extra) world.git(world.repo, 'remote', 'add', name, `https://github.com/${name}/widgets.git`);
   await world.script(await tools.find('gh'), `case "$4" in
     github.com/acme/widgets)
       touch origin-started || exit 1
@@ -562,13 +564,15 @@ test('gh lists repositories concurrently and keeps every result in remote order'
       exit 1 ;;
     github.com/fork/widgets) touch fork-started && printf '%s' invalid ;;
     github.com/upstream/widgets) touch upstream-started && printf '%s' '[]' ;;
+    github.com/v6/widgets) test -e release-origin && printf '%s' '[]' ;;
+    github.com/v[1-5]/widgets) touch "$(basename "$(dirname "$4")")-started" && printf '%s' '[]' ;;
     *) exit 1 ;;
   esac`);
   const lookup = readPull(repository, branch, tools);
   let result;
   try {
-    await world.until(() => ['origin', 'fork', 'upstream'].every(name => existsSync(join(tools.home, `${name}-started`))),
-      'all gh listings to start while origin is held');
+    await world.until(() => ['origin', 'fork', 'upstream', ...extra.slice(0, 5)].every(name => existsSync(join(tools.home, `${name}-started`))),
+      'the first eight gh listings to start while origin is held');
   } finally {
     writeFileSync(join(tools.home, 'release-origin'), '');
     result = await lookup;
@@ -579,6 +583,7 @@ test('gh lists repositories concurrently and keeps every result in remote order'
       { repository: 'acme/widgets', failure: 'gh could not list the pull requests' },
       { repository: 'fork/widgets', failure: 'gh returned invalid data' },
       { repository: 'upstream/widgets', list: [] },
+      ...extra.map(name => ({ repository: `${name}/widgets`, list: [] })),
     ],
   });
 });

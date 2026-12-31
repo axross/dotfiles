@@ -1,5 +1,5 @@
 // the state of a branch's pull request, asked from the hosting service. never taken from a report.
-import { run } from './exec.mjs';
+import { mapBounded, run } from './exec.mjs';
 
 const GH_MS = 60_000;
 // a listing this long can have left out the pull request that matters.
@@ -71,7 +71,7 @@ export async function readPull(repository, branch, tools) {
   const gh = await tools.find('gh');
   if (!gh) return unknown('gh is not on PATH');
   // a later repository can change while an earlier one stays ambiguous, or vice versa.
-  const candidates = await Promise.all(remotes.repositories.map(name => listingOf(gh, name, branch, tools)));
+  const candidates = await mapBounded(remotes.repositories, name => listingOf(gh, name, branch, tools));
   const why = candidates.map(candidate => problemWith(candidate, remotes.owners)).find(Boolean);
   if (why) return { ...unknown(why), candidates };
   const found = candidates.flatMap(candidate => candidate.list);

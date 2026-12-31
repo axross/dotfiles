@@ -11,7 +11,7 @@ import { plannerFixture } from './fixtures/planner.mjs';
 async function fixture(t, options) {
   const made = await plannerFixture(t, { ...options, parent: true });
   const { context, record } = made;
-  record.outcome = 'merged';
+  if (record.child) record.outcome = 'merged';
   const role = record.child ? 'parent' : 'starter';
   const plan = previous => planRelease(context, record, role, {}, previous);
   return { ...made, plan };
@@ -96,7 +96,8 @@ test('the same conversation open elsewhere blocks removal even in its original p
 });
 
 test('the deletion question names the live process of an unaccepted launch', { skip }, async t => {
-  const { plan, question } = await fixture(t, { accepted: false });
+  const { plan, question, record } = await fixture(t, { accepted: false });
+  assert.equal(record.outcome, null);
   const decision = await plan();
   assert.ok(question(decision).details.includes('- the session still runs in its pane, and closing it ends it'));
   assert.equal(question(decision).safe, KEEP);
