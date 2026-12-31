@@ -551,6 +551,38 @@ test('a second pull request lookup sees a newly ambiguous branch', { skip }, asy
   assert.deepEqual(candidates[0].list.map(item => item.state), ['MERGED', 'OPEN']);
 });
 
+test('gh lists repositories concurrently and keeps every result in remote order', { skip }, async t => {
+  const { world, branch, repository, tools } = await pullFixture(t);
+  world.git(world.repo, 'remote', 'set-url', '--push', 'origin', 'https://github.com/fork/widgets.git');
+  world.git(world.repo, 'remote', 'add', 'upstream', 'https://github.com/upstream/widgets.git');
+  await world.script(await tools.find('gh'), `case "$4" in
+    github.com/acme/widgets)
+      touch origin-started || exit 1
+      while [ ! -e release-origin ]; do /bin/sleep 0.01; done
+      exit 1 ;;
+    github.com/fork/widgets) touch fork-started && printf '%s' invalid ;;
+    github.com/upstream/widgets) touch upstream-started && printf '%s' '[]' ;;
+    *) exit 1 ;;
+  esac`);
+  const lookup = readPull(repository, branch, tools);
+  let result;
+  try {
+    await world.until(() => ['origin', 'fork', 'upstream'].every(name => existsSync(join(tools.home, `${name}-started`))),
+      'all gh listings to start while origin is held');
+  } finally {
+    writeFileSync(join(tools.home, 'release-origin'), '');
+    result = await lookup;
+  }
+  assert.deepEqual(result, {
+    lookup: 'unknown', pull: null, why: 'gh could not list the pull requests',
+    candidates: [
+      { repository: 'acme/widgets', failure: 'gh could not list the pull requests' },
+      { repository: 'fork/widgets', failure: 'gh returned invalid data' },
+      { repository: 'upstream/widgets', list: [] },
+    ],
+  });
+});
+
 test('the push owner counts on the fetch repository', { skip }, async t => {
   const { world, branch, base, repository, tools, pulls } = await pullFixture(t);
   world.git(world.repo, 'remote', 'set-url', '--push', 'origin', 'https://github.com/fork/widgets.git');

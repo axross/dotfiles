@@ -71,8 +71,7 @@ export async function readPull(repository, branch, tools) {
   const gh = await tools.find('gh');
   if (!gh) return unknown('gh is not on PATH');
   // a later repository can change while an earlier one stays ambiguous, or vice versa.
-  const candidates = [];
-  for (const name of remotes.repositories) candidates.push(await listingOf(gh, name, branch, tools));
+  const candidates = await Promise.all(remotes.repositories.map(name => listingOf(gh, name, branch, tools)));
   const why = candidates.map(candidate => problemWith(candidate, remotes.owners)).find(Boolean);
   if (why) return { ...unknown(why), candidates };
   const found = candidates.flatMap(candidate => candidate.list);
