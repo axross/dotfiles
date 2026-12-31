@@ -53,6 +53,28 @@ Follow these routes from the index and their original agreement callers:
 - Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the start of a stopped Simlock, the clipboard check, Maestro, the allowed `simlock` commands and the route outside Simlock.
 - Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
+Trace these cases through **Start the child** and **While the child works**
+in each rendered Rex guide:
+
+- Repeat a settled direction with the same evidence and a complete current
+  review. Expect no new question, review or optional follow-up.
+- Give two children one open choice after launch. Both briefs must name
+  the same session in advance. Only that session asks the shared
+  question. Give the answer once in a shared record. A child that cannot
+  verify the answer or still needs local approval holds the dependent step.
+  The child resumes the dependent step without reopening the shared choice
+  only after verifying the shared answer and obtaining any required local approval.
+  Each child handles its own required approvals and host prompts.
+- Give a reviewer full access but permission to post only on the first of
+  two targets. Hold the second request before spending an attempt. Ask only
+  for the missing permission if it can release that request. Continue work
+  covered by the original grant.
+- Start from the brief with inaccessible approval evidence or a forbidden
+  mandatory check. Expect the conflict to surface before the first attempt.
+- Block posting while private checks and fixes remain authorized. Expect
+  both to continue and publication to stay pending. Then exhaust the
+  assessment budget too. Expect no further assessment or substitute post.
+
 Open each external citation from the delivered guide and verify its pinned
 revision and cited file. Open literal installed prerequisite paths and their
 named sections. Their runtime availability is separate from offline bundle
