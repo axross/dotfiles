@@ -190,8 +190,8 @@ follow [Claude mechanics](./claude-code.md#host-mechanics).
 
 [AGENTS.md](../../../AGENTS.md#response-approach) owns the standing request and cross-host acceptance condition.
 Codex delegation does not require the Claude-only procedure. Map Orchestration's driver to the main agent, reader to
-`investigator`, writer to `implementer` and reviewer to `reviewer`. The main agent assigns implementation and review
-to these peers separately. Follow the [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
+`investigator`, writer to `implementer` and reviewer to `reviewer`. On the new direct route, the main agent assigns
+implementation and review to these peers separately. Follow the [delegation matrix](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
 including its exact-lookup rule. Apply the [short-edit exception for the new direct route](../../governance/change-authority.md#delegating-short-edits).
 The matrix grants no authority.
 Orchestration owns [qualification](../../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#checkpoint-qualification),

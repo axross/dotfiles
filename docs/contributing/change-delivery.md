@@ -104,8 +104,8 @@ the draft exception below states what "pull request without subagents" means.
 
 For [#217](https://github.com/axross/dotfiles/issues/217), use adopted authority
 only. Check for automatic reviews before any action that could trigger one.
-Do not request CI review or use a comment trigger. Keep the draft if no route
-qualifies. Follow [Tracking issue completion](#tracking-issue-completion).
+Follow the [migration review rules](../governance/post-push-review.md#the-post-push-review)
+and [Tracking issue completion](#tracking-issue-completion).
 Verify integration and explicit maintainer acceptance before closing #217.
 If the required link could close #217 before integration and acceptance are
 verified, ask the maintainer before delivery. Leave #151 open.
@@ -212,11 +212,36 @@ without the draft pull request, is never a completed loop.
 
 ### Switch review routes
 
-Keep existing checks and protections. Apply [#151](https://github.com/axross/dotfiles/issues/151)
-at the switch, including its existing adoption checks. Follow
+Keep existing tests and protections. Apply these [#151](https://github.com/axross/dotfiles/issues/151)
+checks only at the switch. Follow
 [direct review authority](../governance/change-authority.md#direct-review-authority)
-for live trials. Switching the default and retiring the old review workflow
-require separate maintainer decisions. Keep [#207](https://github.com/axross/dotfiles/issues/207) separate.
+for live trials.
+
+Before switching, the maintainer MUST resolve each earlier hold individually
+and verify branch protection separately. The maintainer MUST decide review
+coverage for the following PRs, including open work:
+
+- Manual PRs
+- Automated PRs
+- PRs from other hosts
+
+Record blocked paths. Complete the following checks before switching:
+
+- Qualify both Claude Code and Codex under trusted policy.
+- Verify isolation and permissions on each host.
+- Verify recovery and cleanup on each host.
+- Require each host to demonstrate genuine inline findings and a clean result
+  in authorized rounds.
+- Test failure handling separately.
+- Confirm adoption and verification of the reviewer roles. Confirm the same
+  for the rules and documentation.
+- Verify a real round per host under the merged policy against the PR head and
+  criteria. Check the submitted review and summary. Check inline findings when
+  applicable.
+
+Keep independent review of the evidence under #151. Switching the default and
+retiring the old review workflow require separate maintainer decisions.
+Keep [#207](https://github.com/axross/dotfiles/issues/207) separate.
 
 ### Deliver a draft when pre-push review is unavailable
 

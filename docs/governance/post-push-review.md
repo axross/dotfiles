@@ -384,7 +384,7 @@ Claude Code requirements:
 A direct result counts only after [submission verification](#verify-the-submission)
 and host qualification. For Codex, require evidence of independent inspection
 of immutable PR material without checkout writes or expanded permissions.
-For Claude Code, also require both worktree checks:
+For Claude Code reviewer subagents, also require both worktree checks:
 
 - The working directory the instance reports is under `.claude/worktrees/` and
   differs from the author's checkout path named in the assignment.
@@ -420,10 +420,10 @@ for the instance lifecycle. Record unknowns and keep unresolved cleanup
 pending. Before another commit, round or ready transition, check the following:
 
 - Confirm that the author's checkout and the pull request head are unchanged.
-- On Claude Code, inspect and report any remaining worktree. Claude Code
-  documents that the host removes a subagent's worktree when it finishes without changes, which
-  this repository has not verified, so record what the inspection found and
-  never assert that a worktree was cleaned up.
+- Inspect and report any remaining worktree on Claude Code. Claude Code
+  documents automatic worktree removal when a subagent finishes without changes.
+  This repository has yet to verify that behavior. Record what the inspection
+  found and never assert that a worktree was cleaned up.
 - Close out each Claude Code reviewer instance of the round as
   [Reviewer Instances](../contributing/ai-agents/claude-code.md#reviewer-instances) states.
 

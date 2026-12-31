@@ -164,9 +164,9 @@ its caller is handled as
 [Returning a Question You Cannot Ask](../../../.agents/skills/professional-behavior/references/asking-the-human.md#returning-a-question-you-cannot-ask)
 states.
 
-On both hosts, a fresh `reviewer` returns each plan and pre-push review privately.
-Claude CI remains the post-push default. Only Claude Code has an ordinary
-[direct alternative](../../governance/post-push-review.md#alternative-claude-code-review-subagent).
+Follow [Review terms](../../governance/post-push-review.md#review-terms)
+and [The Post-Push Review](../../governance/post-push-review.md#the-post-push-review)
+for review assignments and route selection.
 Follow [direct review authority](../../governance/change-authority.md#direct-review-authority)
 before using [direct review](../../governance/post-push-review.md#direct-review).
 
