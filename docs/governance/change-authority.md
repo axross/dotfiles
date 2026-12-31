@@ -375,15 +375,26 @@ as recorded in [the project lockfile](../../skills-lock.json), assigns the
 main agent an edit when the brief would be longer than the diff. For example,
 a one-line fix can require a longer brief naming the finding and its check.
 
-On this route, the main agent MUST delegate implementation, tests and review
-fixes to the `implementer` even in that case. This keeps responsibility for
-local edits with one role regardless of size. Other routes follow the matrix
-as written. Exact lookups, role eligibility, host restrictions and publication
-authority remain unchanged. This decision grants no permission to switch routes.
+On this route, the main agent MUST delegate the following work to the
+`implementer` even when the brief would be longer than the diff.
 
-Reassess when the installed rule, the route's assignment requirements or the
-maintainer's decision changes. If the conflict ends or the maintainer withdraws
-the exception, stop applying it and [remove the entry and update callers](./skill-exceptions/register-policy.md#reassess-and-remove).
+- Implementation
+- Tests
+- Review fixes
+
+This exception keeps responsibility for local edits with one role regardless
+of size. Other routes follow the matrix as written. Rules for exact lookups
+and role eligibility still apply. Host restrictions and publication authority
+remain unchanged. This decision grants no permission to switch routes.
+
+Reassess the exception after a change to any of the following.
+
+- The installed rule
+- The route's assignment requirements
+- The maintainer's decision
+
+If the conflict ends or the maintainer withdraws the exception, stop applying
+it and [remove the entry and update callers](./skill-exceptions/register-policy.md#reassess-and-remove).
 
 ## Branches and Merging
 

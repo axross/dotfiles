@@ -110,9 +110,8 @@ Verify integration and explicit maintainer acceptance before closing #217.
 If the required link could close #217 before integration and acceptance are
 verified, ask the maintainer before delivery. Leave #151 open.
 
-For the new direct route, the main agent delegates
-[implementation and tests](../governance/change-authority.md#delegating-short-edits)
-to an `implementer`.
+For local assignments on the new direct route, follow
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
 The implementer returns local work. The main agent pushes and opens the draft PR.
 
 The run MUST, in order:
@@ -132,18 +131,16 @@ The run MUST, in order:
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
-3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review).
-   For authorized [direct review](../governance/post-push-review.md#direct-review),
-   the main agent starts the reviewer. For [Claude CI](../governance/post-push-review.md#claude-ci-review)
-   outside migration, use the dedicated trigger comment;
+3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review)
+   under the procedure for [direct review](../governance/post-push-review.md#direct-review)
+   or, outside migration, [Claude CI](../governance/post-push-review.md#claude-ci-review);
 4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
    for the host;
 5. address the review's findings and request a fresh review after each fix
    batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
-   For the new direct route, the main agent delegates
-   [review fixes](../governance/change-authority.md#delegating-short-edits)
-   to the implementer;
+   For review fixes on the new direct route, follow
+   [Delegating short edits](../governance/change-authority.md#delegating-short-edits);
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)

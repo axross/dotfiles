@@ -52,7 +52,7 @@ For [#217](https://github.com/axross/dotfiles/issues/217), the maintainer approv
 changing both reviewer definitions together under plan
 `9b69f60450247d3ba20966ca741213b2b10aa21ea003c2ea36e0a82b9e09056e`.
 The main agent checks the reviewer's own submission on GitHub using its URL
-and reviewed commit. This keeps the evidence with the PR. The decision covers
+and reviewed commit. This verification keeps the evidence with the PR. The decision covers
 the pair only. [Change authority](../../governance/change-authority.md#direct-review-authority)
 governs use. The default branch remains the comparison source until integration.
 
@@ -113,10 +113,14 @@ Dotfiles alone maintains the pair. The [maintainer accepted](https://github.com/
 as the shared copy source for both reviewers across all seven repositories.
 Verify both files against the [SHA-256 list above](#differences-between-the-two-definitions).
 
-For a replacement, show the candidate commit, both SHA-256 values and
-verification limits before requesting fresh acceptance. After review and
-explicit maintainer acceptance, update the immutable dotfiles commit and
-both hashes here.
+Before requesting fresh acceptance of a replacement, show the following.
+
+- The candidate commit
+- Both SHA-256 values
+- The verification limits
+
+After review and explicit maintainer acceptance, update the immutable dotfiles
+commit and both hashes here.
 
 Use the accepted commit for both `.claude/agents/reviewer.md` and
 `.codex/agents/reviewer.toml`. Each adopting repository MUST obtain its own

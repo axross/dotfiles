@@ -315,7 +315,7 @@ Check the current target and read the associated comments. Verify the
 following against the assignment:
 
 - One unambiguous review from the assigned reviewer
-- The publishing login in the private return matches both the assigned login
+- A match between the publishing login returned privately, the assigned login
   and the review author's login on GitHub
 - Submitted `COMMENTED` state and reviewed commit matching the current head
 - Marked summary and associated inline findings under [REVIEW.md](../../REVIEW.md#claude-code-review-subagent-arrangement)
@@ -443,9 +443,12 @@ and the host's stop procedure. Never repost a pending or published review.
 After a confirmed failure requiring reassessment or a fix batch, use a
 fresh reviewer within the [applicable budget](#the-post-push-review).
 Only on the ordinary Claude Code alternative may a successor session dispatch
-the fresh reviewer when resuming the run after a confirmed failure. Reconcile
-the prior attempt, renew host qualification and recheck session-specific
-requests before reassignment.
+the fresh reviewer when resuming the run after a confirmed failure.
+Complete the following steps before reassignment.
+
+1. Reconcile the prior attempt.
+2. Renew host qualification.
+3. Recheck session-specific requests.
 
 A missing, refused or unverified review blocks the gate. Record the gap.
 Only for ordinary delivery outside the migration may the maintainer select
