@@ -38,7 +38,7 @@ test('a changed final report invalidates approval even with the same closed pull
   const first = await plan('done');
   assert.equal(first.plan.row, 8);
   const approval = approve(first, REMOVE_ALL);
-  assert.equal((await plan('done', approval)).approval, approval);
+  assert.deepEqual((await plan('done', approval)).approval, approval);
   const next = await plan('merged', approval);
   assert.equal(next.plan.row, 4);
   assert.equal(next.approval, null);

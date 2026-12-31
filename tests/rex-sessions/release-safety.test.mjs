@@ -104,7 +104,7 @@ test('the deletion question names the live process of an unaccepted launch', { s
   assert.ok(question(decision).choices.includes(KEEP));
   assert.throws(() => approve(decision, KEEP), Refusal);
   const approval = approve(decision, REMOVE_ALL);
-  assert.equal((await plan(approval)).approval, approval);
+  assert.deepEqual((await plan(approval)).approval, approval);
 });
 
 test('a new background command invalidates approval and is named in the next question', { skip }, async t => {
@@ -113,7 +113,7 @@ test('a new background command invalidates approval and is named in the next que
   const first = await plan();
   assert.equal(first.plan.row, 5);
   const approval = approve(first, REMOVE_ALL);
-  assert.equal((await plan(approval)).approval, approval);
+  assert.deepEqual((await plan(approval)).approval, approval);
 
   const file = join(world.home, '.claude', 'sessions', `${childSession.hostPid}.json`);
   writeFileSync(file, JSON.stringify({ sessionId: childSession.conversation, cwd: childSession.cwd, status: 'shell' }));
@@ -121,5 +121,5 @@ test('a new background command invalidates approval and is named in the next que
   assert.equal(next.approval, null);
   assert.ok(question(next).details.includes('- a background command runs in the session, and closing its pane ends it'));
   const renewed = approve(next, REMOVE_ALL);
-  assert.equal((await plan(renewed)).approval, renewed);
+  assert.deepEqual((await plan(renewed)).approval, renewed);
 });

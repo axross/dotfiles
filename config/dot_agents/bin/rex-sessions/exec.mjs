@@ -5,7 +5,7 @@ const DEFAULT_MS = 30_000;
 
 const SCAN_WIDTH = 8;
 
-// Read one batch at a time to limit open processes and keep results in input order.
+// the batch size limits how many processes the scan opens at once.
 export async function mapBounded(items, action) {
   const results = [];
   for (let index = 0; index < items.length; index += SCAN_WIDTH) {
