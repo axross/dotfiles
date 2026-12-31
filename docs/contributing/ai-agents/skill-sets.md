@@ -50,6 +50,11 @@ remain in `~/.agents/docs/rex-coordination.md`, whose
 are recorded with the child-session decisions. Neither `pbmb` nor `axpc`
 receives the skill in its recorded set or that routing.
 
+The former `pm` command has no source in this repository. Existing copies and
+conversations are handled by the separately confirmed
+[retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).
+Applying configuration does not remove those copies.
+
 In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
 `/coord` asks the current conversation to take that role. Only you can invoke
 it. The command loads the existing skill, whose direct invocation is disabled.
@@ -87,11 +92,6 @@ it. The coordinator asks if the change is unclear.
 Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
 `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SKILL_DIR}`. To keep those tokens literal,
 send them in a subsequent ordinary message. [Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
-
-The former `pm` command has no source in this repository. Existing copies and
-conversations are handled by the separately confirmed
-[retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).
-Applying configuration does not remove those copies.
 
 ## The project set
 
