@@ -1,6 +1,7 @@
 // each row of the clean-up table, carried out: what is closed, removed and kept.
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { releaseSession } from '../../config/dot_agents/bin/rex-sessions/release.mjs';
@@ -198,6 +199,60 @@ test('a missing pane keeps its workspace until the child process exits', { skip 
   world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); });
   assert.equal((await release(parent)).status, 'released');
   assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [false, false, false]);
+});
+
+test('a failed session kill can be retried after the pane closes', { skip }, async t => {
+  const { world, childSession, connectParent, paneOpen, hasFolder, records } = await merged(t);
+  world.move(childSession.blockId);
+  const { session_id: session, window_id: window } = world.read().blocks.find(block => block.block_id === childSession.blockId);
+  const record = readRecord(world);
+  record.placement = 'new_session';
+  Object.assign(record.pane, { session, window, created_session: session, session_name: 'Elsewhere' });
+  writeFileSync(recordFile(world), JSON.stringify(record));
+  const rex = join(world.stubs, 'rex');
+  const standIn = join(world.stubs, 'stand-in-rex');
+  renameSync(rex, standIn);
+  await world.script(rex, `
+if [ "$1" = kill ] && [ ! -f failed ]; then
+  touch failed
+  exit 1
+fi
+exec ${quoted(standIn)} "$@"
+`);
+  const parent = connectParent();
+  const first = await release(parent);
+  assert.equal(first.status, 'kept', JSON.stringify(first));
+  assert.match(whats(first.closed), /pane Trace retries/);
+  assert.match(whats(first.kept), /Rex session Elsewhere/);
+  assert.doesNotMatch(whats(first.kept), /pane Trace retries/);
+  assert.equal(paneOpen(), false);
+  assert.equal(hasFolder(), true);
+  assert.equal(readRecord(world).pane.created_session, session);
+
+  assert.equal((await release(parent)).status, 'released');
+  assert.deepEqual(world.read().sessions.map(entry => entry.session_id), ['session-1']);
+  assert.equal(world.read().log.filter(args => args[0] === 'block' && args[1] === 'close').length, 1);
+  assert.deepEqual(records(), []);
+});
+
+test('keep_all stays unsettled while the conversation is open elsewhere', { skip }, async t => {
+  const { world, childSession, connectParent, paneOpen, hasFolder, hasBranch } = await merged(t);
+  const other = world.addSession({ conversation: childSession.conversation });
+  world.update(state => {
+    const block = state.blocks.find(entry => entry.block_id === other.blockId);
+    other.blockId = block.block_id = `block:${randomUUID()}`;
+  });
+  const parent = connectParent();
+  const keep = { resources: 'keep_all' };
+  const first = await release(parent, keep);
+  assert.equal(first.status, 'kept', JSON.stringify(first));
+  assert.match(first.kept[0].reason, /conversation is open elsewhere/);
+  assert.deepEqual([paneOpen(), hasFolder(), hasBranch()], [false, true, true]);
+  assert.equal(readRecord(world).release.settled, undefined);
+
+  world.close(other);
+  assert.equal((await release(parent, keep)).status, 'kept');
+  assert.equal(readRecord(world).release.settled, true);
 });
 
 test('cancelling while recording the process prevents the close', { skip }, async t => {
