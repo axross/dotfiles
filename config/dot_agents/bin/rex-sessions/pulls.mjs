@@ -51,6 +51,7 @@ async function listingOf(gh, repository, branch, tools) {
 function problemWith({ failure, list }, owners) {
   if (failure) return failure;
   if (list.length >= MAX_LISTED_PULLS) return 'too many pull requests use that branch name';
+  // a fork can use the same branch name. an unknown owner is not proof that there is no pull request.
   for (const pull of list) {
     const owner = pull?.headRepositoryOwner?.login;
     if (typeof owner !== 'string' || !owner.trim()) return 'gh did not identify the pull request owner';

@@ -255,8 +255,10 @@ export async function sendMessage(context, { message }) {
   if (target.relation === 'other') checkShowable(message.text);
   // the outcome and the summary are the parent's to see even when nothing can be delivered.
   if (isReport) {
-    await context.store.update(target.launch_id, current => {
-      if (current.release?.closing || current.release?.acted) throw new Refusal('this launch is being released, or was released');
+    await context.store.update(target.launch_id, async current => {
+      if (current.release?.acted || current.release?.closing && await context.store.isLocked(`drive:${target.launch_id}`)) {
+        throw new Refusal('this launch is being released, or was released');
+      }
       Object.assign(current, { outcome: message.outcome, summary: message.text, reported_at: Date.now(), summary_expired: undefined });
     });
   }

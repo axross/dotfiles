@@ -60,6 +60,16 @@ test('a report cannot replace the decision during closure or after removal start
   assert.deepEqual(made.world.messages(), []);
 });
 
+test('a closing flag left by a dead server does not block the final report', { skip }, async t => {
+  const made = await setup(t);
+  await made.store.update(LAUNCH, current => { current.release = { closing: true }; });
+  const child = made.connectChild();
+  const message = report('merged');
+  await child.call('send_message', message);
+  const record = readRecord(made.world);
+  assert.deepEqual([record.outcome, record.summary], ['merged', message.message.text]);
+});
+
 test('an acceptance while the starter is deciding stops the effect', { skip }, async t => {
   const made = await setup(t, { accepted: false });
   assert.equal((await made.connectChild().call('accept_assignment', { launch_id: LAUNCH })).launch_id, LAUNCH);

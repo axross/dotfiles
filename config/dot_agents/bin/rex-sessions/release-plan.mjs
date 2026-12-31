@@ -4,11 +4,11 @@ import { isTipQualified, unmergedCommits, worktreeState } from './loss.mjs';
 import { isOpenElsewhere, isStillRunning, observePane } from './occupant.mjs';
 import { COMMIT, readPull } from './pulls.mjs';
 import { KEEP, REMOVE_ALL, directoryEntries, lossDetails, shown } from './release-question.mjs';
+import { REDIRECTED } from './removal.mjs';
 import { decide } from './table.mjs';
 import { exists } from './workspace.mjs';
 
 const REMOVE_WORKTREE = 'remove the worktree, keep the branch';
-const REDIRECTED = 'the worktree folder no longer leads where it did';
 
 const HUMAN_STATES = { merged: 'merged', open: 'open', 'closed unmerged': 'closed' };
 const NO_PULL = 'no pull request';
@@ -105,8 +105,8 @@ async function decisionRow(context, record, role, look, action, previous) {
   if (tip && found.pull && found.pull.head.length !== tip.length) {
     return { row: { unanswered: 'the pull request head is not a commit id of this repository' } };
   }
-  const qualified = found.pull?.state === 'merged' && await isTipQualified(repository, place.branch, tip, found.pull.head);
-  const row = decide({ outcome, lookup: found.lookup, pull: found.pull, isClean: look.isClean, isTipQualified: qualified });
+  const isQualified = found.pull?.state === 'merged' && await isTipQualified(repository, place.branch, tip, found.pull.head);
+  const row = decide({ outcome, lookup: found.lookup, pull: found.pull, isClean: look.isClean, isTipQualified: isQualified });
   return { row, found };
 }
 
@@ -146,8 +146,8 @@ function lossOf(look, removes) {
 function optionsFor(record, look, plan) {
   const options = new Map();
   if (plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
-  const keepBranch = record.place?.branch && (!look.hasBranch || !plan.isAllOffered);
-  if (!keepBranch) options.set(REMOVE_ALL, { isTreeRemoved: look.hasTree, isBranchRemoved: look.hasBranch });
+  const isBranchRetained = record.place?.branch && (!look.hasBranch || !plan.isAllOffered);
+  if (!isBranchRetained) options.set(REMOVE_ALL, { isTreeRemoved: look.hasTree, isBranchRemoved: look.hasBranch });
   if (look.hasTree && record.place?.branch) options.set(REMOVE_WORKTREE, { isTreeRemoved: true, isBranchRemoved: false });
   return options;
 }
@@ -159,7 +159,7 @@ export function approve({ launchId, look, found, options }, choice) {
   return { launchId, choice, removes, keys, tip: look.state?.tip, found };
 }
 
-function stillApproved({ look, found, options }, previous) {
+function isStillApproved({ look, found, options }, previous) {
   if (!previous || !isDeepStrictEqual(previous.found, found)) return false;
   const removes = options.get(previous.choice);
   if (!removes || removes.isBranchRemoved !== previous.removes.isBranchRemoved ||
@@ -175,10 +175,10 @@ export async function planRelease(context, record, role, action, previous) {
   if (look.hasBranch && !isKept && !row.unanswered) {
     look.things.branch = [...await unmergedOf(record, look, role, found), ...look.stashes];
   }
-  const branchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
-  const plan = applyChoice(row, branchOnly ? 'keep_all' : action.resources);
+  const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
+  const plan = applyChoice(row, isBranchOnly ? 'keep_all' : action.resources);
   const decision = { launchId: record.launch_id, look, plan, found, options: optionsFor(record, look, plan) };
-  const approval = stillApproved(decision, previous) ? previous : null;
+  const approval = isStillApproved(decision, previous) ? previous : null;
   // a changed lookup may now permit automatic deletion. never let that widen the human's choice.
   if (previous && !approval && decision.options.size) plan.ask ??= 'the release decision changed after the answer';
   if (look.keptTreeReason || plan.unanswered || !look.hasTree) plan.isTreeRemoved = false;

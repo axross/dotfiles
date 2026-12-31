@@ -148,9 +148,9 @@ test('a changed pull request on either remote invalidates an ambiguous answer', 
         { number: 1, state, headRefOid: merged.head, headRepositoryOwner: { login } },
       ]);
       const respond = async state => {
-        const fork = scenario === 'unrelated fork';
-        const first = fork ? listing('OPEN', 'outside') : listing(state);
-        const second = fork ? `echo '${listing(state)}'` : scenario === 'failed lookup' ? 'exit 1' : 'echo invalid';
+        const isFork = scenario === 'unrelated fork';
+        const first = isFork ? listing('OPEN', 'outside') : listing(state);
+        const second = isFork ? `echo '${listing(state)}'` : scenario === 'failed lookup' ? 'exit 1' : 'echo invalid';
         await world.script(join(world.stubs, 'gh'), `case "$4" in
           github.com/acme/widgets) echo '${first}' ;;
           github.com/team/widgets) ${second} ;;
