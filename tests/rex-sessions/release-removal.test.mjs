@@ -137,18 +137,19 @@ test('the parent folder that the launch made goes only when it is empty', { skip
       const made = await launch(tt, { outcome: 'done' });
       const root = join(made.world.root, 'codex-root');
       const folder = join(root, 'repo');
+      const brief = `${folder}.brief.md`;
       mkdirSync(root);
       made.world.git(made.world.repo, 'worktree', 'move', made.folder, folder);
       if (other) writeFileSync(join(root, 'other.txt'), 'x');
       trackRoot(made.world, root);
       writeRecord(made.world, record => {
-        Object.assign(record.place, { path: folder, real: folder, brief: `${folder}.brief.md` });
+        Object.assign(record.place, { path: folder, real: folder, brief });
       });
-      writeFileSync(`${folder}.brief.md`, briefText({ path: folder }, LAUNCH));
+      writeFileSync(brief, briefText({ path: folder }, LAUNCH));
       const result = await release(made.connectParent());
       assert.equal(existsSync(folder), false, JSON.stringify(result));
       assert.equal(existsSync(root), other);
-      assert.equal(existsSync(`${folder}.brief.md`), false);
+      assert.equal(existsSync(brief), false);
       if (other) assert.equal(readFileSync(join(root, 'other.txt'), 'utf8'), 'x');
     });
   }
