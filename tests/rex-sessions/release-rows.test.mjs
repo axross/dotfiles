@@ -216,7 +216,7 @@ test('self-release hands off only a verified empty folder and its otherwise empt
       const { world, folder, brief, connectChild, hasBranch } = await merged(tt, { kind: 'independent', host: 'codex' });
       const root = dirname(folder);
       trackRoot(world, root);
-      // reproduce the checkpoint after windows dropped the registration but left the directory.
+      // reproduce the checkpoint after Windows dropped the registration but left the directory.
       world.git(world.repo, 'worktree', 'remove', folder);
       mkdirSync(folder);
       const { dev, ino } = lstatSync(folder, { bigint: true });
@@ -339,6 +339,24 @@ test('only a completed self-release names the unlabelled pane to close', { skip 
   assert.equal(kept.status, 'kept', JSON.stringify(kept));
   assert.ok(kept.tell.endsWith(`pane ${childSession.blockId}.`), kept.tell);
   assert.equal(paneOpen(), true);
+});
+
+test('keeping after a manual close settles only a pane that stays gone', { skip }, async t => {
+  for (const reappears of [false, true]) {
+    const { world, childSession, folder, connectParent, paneOpen, closed } = await merged(t);
+    writeFileSync(join(folder, 'draft'), 'keep');
+    world.close(childSession);
+    const block = world.update(state => state.blocks.splice(state.blocks.findIndex(b => b.block_id === childSession.blockId), 1)[0]);
+    const parent = connectParent({ answer: () => {
+      if (reappears) world.update(state => state.blocks.push(block));
+      return choose(KEEP);
+    } });
+    const answer = await release(parent);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.deepEqual([paneOpen(), closed(), Boolean(readRecord(world).pane)], [reappears, false, reappears]);
+    assert.equal(Boolean(readRecord(world).release?.settled), !reappears);
+    assert.equal(readFileSync(join(folder, 'draft'), 'utf8'), 'keep');
+  }
 });
 
 test('keeping on a retry settles the launch after its pane closed', { skip }, async t => {

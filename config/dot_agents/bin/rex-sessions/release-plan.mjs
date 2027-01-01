@@ -19,6 +19,8 @@ const backgroundCommand = pane => ({ kind: 'process', key: `shell:${pane.pid}`, 
 const sessionLine = record => `Session: ${shown(record.label)}`;
 const placeLine = place => `${place.type === 'directory' ? 'Directory' : 'Worktree'}: ${shown(place.path)}`;
 
+export const isLiveStart = (role, pane) => role === 'starter' && pane.state === 'ours';
+
 async function observe(context, record, role, { isKept = false } = {}) {
   const { tools: { git }, platform } = context;
   const look = { things: { tree: [], branch: [] }, stashes: [], hasTree: false, hasBranch: false, isClean: true, keptTreeReason: null };
@@ -32,7 +34,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
     if (program.pid && await isStillRunning(context, program)) look.keptTreeReason = STILL_RUNS;
   }
   if (look.pane.state === 'foreign') look.keptTreeReason = 'its pane does not provably run what the launch started there';
-  look.isLive = role === 'starter' && look.pane.state === 'ours';
+  look.isLive = isLiveStart(role, look.pane);
 
   const { place } = record;
   if (!place) return look;

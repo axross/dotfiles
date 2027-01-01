@@ -5,7 +5,7 @@ import { isExpired } from './messages.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, CANCELLED, checkCancellation, REPORTED_SINCE, withReleaseGuard } from './release-guard.mjs';
-import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, made, MOVED, needsDeletionQuestion, outcomeOf, placeLine, planRelease,
+import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, isLiveStart, made, MOVED, needsDeletionQuestion, outcomeOf, placeLine, planRelease,
   sessionLine, STILL_RUNS } from './release-plan.mjs';
 import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
@@ -111,7 +111,7 @@ async function removeWorkspace(context, place, approved, launchId) {
     : removeWorktree(git, place, launchId, keys, platform);
 }
 
-// windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
+// Windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
 // empty. git has dropped the registration by then.
 async function isEmptied(context, place) {
   let names;
@@ -324,8 +324,9 @@ async function confirmNoPane(context, record) {
 async function closeLaunchPane(context, record, role, look, keys, lists) {
   const id = record.launch_id;
   const seen = await observePane(context, record);
+  if (look.pane.state === 'gone' && seen.state !== 'gone') return { stopReason: 'the pane reappeared, so it is left as it is' };
   if (seen.state === 'foreign' || (seen.isBusy && role === 'parent')) return { stopReason: 'its pane changed, so it is left as it is' };
-  if (endedByClosing({ pane: seen, isLive: role === 'starter' && seen.state === 'ours' }).some(entry => !keys?.has(entry.key))) {
+  if (endedByClosing({ pane: seen, isLive: isLiveStart(role, seen) }).some(entry => !keys?.has(entry.key))) {
     return { isRepeat: true };
   }
   // a missing pane can leave its program running. keep its identity even after dropping the pane.
@@ -480,12 +481,22 @@ async function decideRelease(context, record, role, action, lists) {
       if (!choice) return stop(context, id, role, 'needs_human', 'the question was not answered, so everything is kept', { lists });
       if (choice === KEEP) {
         const reason = 'the human chose to keep everything';
-        if (role !== 'self' && (record.pane || !record.release?.acted)) return stop(context, id, role, 'kept', reason, { lists });
+        if (role !== 'self' && look.pane.state !== 'gone' && (record.pane || !record.release?.acted)) {
+          return stop(context, id, role, 'kept', reason, { lists });
+        }
         return guarded(async () => {
           const last = await finalLook(context, record, role, decision, {});
           if (last.keptTreeReason) return stop(context, id, role, 'kept', last.keptTreeReason, { lists });
+          if (look.pane.state === 'gone') {
+            const closing = await closeLaunchPane(context, record, role, look, null, lists);
+            const blocked = closing.stopReason ?? closing.reason;
+            if (blocked || closing.isRepeat) return stop(context, id, role, 'kept', blocked ?? reason, { lists });
+          }
           checkCancellation(context);
-          await update(context, id, current => { current.release.settled = true; });
+          await update(context, id, current => {
+            if (look.pane.state === 'gone') delete current.release.running;
+            current.release.settled = true;
+          });
           return stop(context, id, role, 'kept', reason, { lists, isFinished: true });
         });
       }
