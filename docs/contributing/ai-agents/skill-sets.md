@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Skill sets"
-description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects."
+description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects. How to adopt and use /coord on axmb."
 ---
 
 # Skill sets
@@ -62,15 +62,12 @@ the existing skill, whose direct invocation is disabled.
 ### Check for a local command before adopting /coord
 
 Before the first apply that manages `/coord` on `axmb`, check
-`~/.claude/commands/coord.md` even on an existing machine. Stop if anything
-already exists at that path, including a dangling link, even if `chezmoi diff`
-shows no difference. Leave the local command in place until its owner resolves
-the conflict.
+`~/.claude/commands/coord.md` even on an existing machine. Repeat the check
+when resuming an interrupted first adoption.
 
-When resuming an interrupted first apply, accept an existing regular file only
-if the apply record proves that the interrupted apply created the file and the
-file matches the confirmed source byte for byte. Stop on any symlink, missing
-proof or mismatch. All other checks still apply.
+Stop if anything exists at that path, including a dangling link, even if
+`chezmoi diff` shows no difference. Leave the local command in place until its
+owner resolves the conflict.
 
 ### Use /coord in Claude Code
 
