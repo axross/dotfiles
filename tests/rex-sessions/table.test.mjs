@@ -15,6 +15,7 @@ import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { MESSAGES, createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { decide } from '../../config/dot_agents/bin/rex-sessions/table.mjs';
 import { LIMIT, again, choose, createWorld, logged, named, newRequest, skip } from './fixtures/harness.mjs';
+import { onGitHub, pullsFor } from './fixtures/release.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
 
 function updateBlock(world, id, change) {
@@ -56,14 +57,11 @@ async function pullFixture(t) {
   const { env, home, stubs, realGit, repo } = world;
   const branch = 'fix/retries';
   const base = world.git(repo, 'rev-parse', 'HEAD');
-  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
-  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
+  onGitHub(world);
   const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
   const repository = await git.open(repo);
   const tools = { env, home, find: async name => join(stubs, name) };
-  const pulls = (...list) => {
-    world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
-  };
+  const pulls = pullsFor(world, branch);
   return { world, branch, base, repository, tools, pulls };
 }
 

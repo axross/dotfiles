@@ -16,7 +16,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export const HOURLY_LIMIT = 20;
 
 export const newMessageId = () => `msg-${randomBytes(8).toString('hex')}`;
-const isExpired = createdAt => Date.now() - createdAt >= TEXT_TTL_MS;
+export const isExpired = createdAt => Date.now() - createdAt >= TEXT_TTL_MS;
 const party = ({ host, conversation }) => `${host}:${conversation}`;
 export const pairOf = (a, b) => digest(...[party(a), party(b)].sort()).slice(0, 32);
 
@@ -67,7 +67,8 @@ export function createMessages({ store }) {
 
   // takes the text back unless it was read. true when the recipient can never read it.
   const withdraw = id => locked(id, async message => {
-    if (!message || message.read_at) return !message;
+    if (!message) throw new Refusal('the message could not be checked before withdrawal');
+    if (message.read_at) return false;
     if (!message.gone) await write(withoutText(message, 'withdrawn'));
     return true;
   });

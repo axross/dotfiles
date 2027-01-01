@@ -5,7 +5,7 @@ import { isOpenElsewhere, isStillRunning, observePane } from './occupant.mjs';
 import { COMMIT, readPull } from './pulls.mjs';
 import { KEEP, REMOVE_ALL, REMOVE_WORKTREE, directoryEntries, lossDetails, shown } from './release-question.mjs';
 import { blockerOf } from './removal.mjs';
-import { decide } from './table.mjs';
+import { BUILT_ON_ROW, decide, isGivenUp } from './table.mjs';
 import { exists } from './workspace.mjs';
 
 const HUMAN_STATES = { merged: 'merged', open: 'open', 'closed unmerged': 'closed' };
@@ -16,8 +16,19 @@ const STILL_RUNS = 'the program of its pane has not ended yet, so release again'
 const made = record => record.place?.made ?? {};
 const isBranchKept = resources => ['keep_branch', 'remove_worktree'].includes(resources);
 const backgroundCommand = pane => ({ kind: 'process', key: `shell:${pane.pid}`, name: 'a background command runs in the session, and closing its pane ends it' });
-const sessionLine = record => `Session: ${shown(record.label)}`;
+// a stored label can be replaced by the launch id. names of losses must still be shown exactly.
+export function sessionLabel(record) {
+  try { return shown(record.label); }
+  catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return shown(record.launch_id);
+  }
+}
+
+const sessionLine = record => `Session: ${sessionLabel(record)}`;
 const placeLine = place => `${place.type === 'directory' ? 'Directory' : 'Worktree'}: ${shown(place.path)}`;
+
+export const isLiveStart = (role, pane) => role === 'starter' && pane.state === 'ours';
 
 async function observe(context, record, role, { isKept = false } = {}) {
   const { tools: { git }, platform } = context;
@@ -32,7 +43,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
     if (program.pid && await isStillRunning(context, program)) look.keptTreeReason = STILL_RUNS;
   }
   if (look.pane.state === 'foreign') look.keptTreeReason = 'its pane does not provably run what the launch started there';
-  look.isLive = role === 'starter' && look.pane.state === 'ours';
+  look.isLive = isLiveStart(role, look.pane);
 
   const { place } = record;
   if (!place) return look;
@@ -43,7 +54,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
     return look;
   }
   if (!await exists(place.main)) {
-    look.keptTreeReason = 'its repository cannot be found';
+    if (!isKept) look.keptTreeReason ??= 'its repository cannot be found';
     return look;
   }
   const state = await worktreeState(git, place, record.launch_id, platform, { isKept });
@@ -77,14 +88,19 @@ async function pullOf(context, record, lookup, previous) {
   return { source: lookup, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
 }
 
-async function decisionRow(context, record, role, look, outcome, previous) {
+async function decisionRow(context, record, role, look, outcome, previous, isBranchOnly) {
   const { place } = record;
-  if (role === 'starter' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
+  if (role !== 'starter' && !look.state && look.hasTree && isGivenUp(outcome)) {
+    return { row: decide({ outcome }) };
+  }
+  // a self-release leaves its pane open even after removing the worktree.
+  const isCleanupOnly = !look.hasTree && (!look.hasBranch || isBranchOnly);
+  if (role === 'starter' || !look.state || (isCleanupOnly && (role === 'self' || !record.pane))) {
     return { row: { isTreeRemoved: true, isBranchRemoved: true } };
   }
   const { repository, tip } = look.state;
   const lookup = await readPull(repository, place.branch, context.tools);
-  if (outcome === 'failed' || outcome === 'abandoned') {
+  if (isGivenUp(outcome)) {
     const row = decide({ outcome });
     if (lookup.pull?.state === 'open') row.ask += ', and the pull request is open and stays open';
     else if (lookup.lookup === 'unknown') row.ask += ', and any open pull request stays open';
@@ -98,6 +114,12 @@ async function decisionRow(context, record, role, look, outcome, previous) {
   const isQualified = found.pull?.state === 'merged' && await isTipQualified(repository, place.branch, tip, found.pull.head);
   const row = decide({ outcome, lookup: found.lookup, pull: found.pull, isClean: look.isClean, isTipQualified: isQualified });
   return { row, found };
+}
+
+export const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
+
+async function branchLossesOf(record, look, role, found) {
+  return [...await unmergedOf(record, look, role, found), ...look.stashes];
 }
 
 async function unmergedOf(record, look, role, found) {
@@ -135,7 +157,7 @@ function lossOf(look, removes) {
 
 function optionsFor(record, look, plan) {
   const options = new Map();
-  if (plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
+  if (plan.row === BUILT_ON_ROW && !plan.ask || plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
   const isBranchRetained = record.place?.branch && (!look.hasBranch || !plan.isAllOffered);
   if (!isBranchRetained) options.set(REMOVE_ALL, { isTreeRemoved: look.hasTree, isBranchRemoved: look.hasBranch });
   if (look.hasTree && record.place?.branch) options.set(REMOVE_WORKTREE, { isTreeRemoved: true, isBranchRemoved: false });
@@ -161,23 +183,47 @@ export async function planRelease(context, record, role, action, previous) {
   const isKept = action.resources === 'keep_all';
   const look = await observe(context, record, role, { isKept });
   if (previous?.launchId !== record.launch_id) previous = null;
-  const outcome = record.kind === 'child' ? record.outcome ?? action.outcome : action.outcome;
+  const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
+  const outcome = outcomeOf(record) ?? action.outcome;
   const { row, found } = action.builds_on
     ? { row: decide({ isBuiltOn: true }) }
-    : await decisionRow(context, record, role, look, outcome, previous);
+    : await decisionRow(context, record, role, look, outcome, previous, isBranchOnly);
   if (look.hasBranch && !isKept && !row.unanswered) {
-    look.things.branch = [...await unmergedOf(record, look, role, found), ...look.stashes];
+    look.things.branch = await branchLossesOf(record, look, role, found);
   }
-  const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
   const plan = applyChoice(row, isBranchOnly ? 'keep_all' : action.resources);
   const decision = { launchId: record.launch_id, outcome, look, plan, found, options: optionsFor(record, look, plan) };
   const approval = isStillApproved(decision, previous) ? previous : null;
   // a changed lookup may now permit automatic deletion. never let that widen the human's choice.
-  if (previous && !approval && decision.options.size) plan.ask ??= 'the release decision changed after the answer';
+  if ((previous?.choice || previous?.needsApproval) && !approval && decision.options.size) {
+    plan.ask ??= 'the release decision changed after the answer';
+  }
   if (look.keptTreeReason || plan.unanswered || !look.hasTree) plan.isTreeRemoved = false;
   if (look.keptTreeReason || plan.unanswered || !look.hasBranch) plan.isBranchRemoved = false;
   return { ...decision, approval };
 }
+
+export function needsDeletionQuestion({ look, plan, approval, options }) {
+  return !approval && options.size > 0 && Boolean(plan.ask || lossOf(look, plan).length);
+}
+
+// the last look is under the release guard. it must never ask a question there.
+export async function finalLook(context, record, role, { look, found, approval }, removes) {
+  if (found && (removes.isTreeRemoved || removes.isBranchRemoved)) {
+    const current = await readPull(look.state.repository, record.place.branch, context.tools);
+    if (!isDeepStrictEqual(current, found.source ?? found)) return null;
+  }
+  const last = await observe(context, record, role);
+  if (last.keptTreeReason) return last;
+  if (last.hasBranch && removes.isBranchRemoved) {
+    last.things.branch = await branchLossesOf(record, last, role, found);
+  }
+  if ((removes.isTreeRemoved || removes.isBranchRemoved) && last.state?.tip !== look.state?.tip) return null;
+  if (lossOf(last, removes).some(entry => !approval?.keys.has(entry.key))) return null;
+  return last;
+}
+
+export { endedByClosing, isBranchKept, made, MOVED, STILL_RUNS, sessionLine, placeLine };
 
 export function deletionQuestion(context, record, { look, plan, found, options }) {
   const { place } = record;

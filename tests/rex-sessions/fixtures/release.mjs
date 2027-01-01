@@ -1,14 +1,41 @@
 // build the launch record directly so removal tests need no running agent.
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { launchCommandDigest } from '../../../config/dot_agents/bin/rex-sessions/occupant.mjs';
+import { REMOVE_ALL } from '../../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { LAUNCH_MARK, briefText } from '../../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, named, quoted } from './harness.mjs';
+import { choose, createWorld, named, quoted } from './harness.mjs';
 import { CREATED } from './world-table.mjs';
 
 const CHILD = '33333333-3333-4333-8333-333333333333';
 export const LAUNCH = 'launch-0000000000000001';
+const BRANCH = 'fix/retries';
+export const ALL = REMOVE_ALL;
+export const CHOSEN = 'the human chose to keep everything';
+export const release = (connection, extra = {}) => connection.call('release_session', { action: { type: 'release', target: LAUNCH, ...extra } });
+export const answering = choice => () => choose(choice);
+export const why = answer => [answer.status, ...new Set(answer.reason ? [answer.reason] : answer.kept.map(entry => entry.reason))];
+
+export function commit(world, folder, file) {
+  writeFileSync(join(folder, file), 'work\n');
+  world.git(folder, 'add', file);
+  world.git(folder, 'commit', '--quiet', '-m', `add ${file}`);
+}
+
+export function onGitHub(world) {
+  writeFileSync(join(world.home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
+  world.git(world.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
+}
+
+export function pullsFor(world, branch) {
+  return (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
+}
+
+export const pulls = (world, pull) => pullsFor(world, BRANCH)(pull);
+
+export const ghCalls = world => readFileSync(join(world.root, 'world.json.gh'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
 
 // replaces the world's git by one that runs `before` and `after` around the commands that hold `pattern`.
 export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
@@ -17,14 +44,14 @@ export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
   ].join('\n'));
 }
 
-const recordFile = world => join(world.stateRoot, 'records', `${LAUNCH}.json`);
+export const recordFile = world => join(world.stateRoot, 'records', `${LAUNCH}.json`);
 export const readRecord = world => JSON.parse(readFileSync(recordFile(world), 'utf8'));
 
 // a parent session and the record, worktree or directory and pane of one launch of it.
-export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude' } = {}) {
+export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome } = {}) {
   const world = await createWorld(t);
   const parentSession = world.addSession({ host: 'claude' });
-  const branch = 'fix/retries';
+  const branch = BRANCH;
   const base = world.git(world.repo, 'rev-parse', 'HEAD');
   const folder = type === 'worktree' ? join(world.repo, '.claude', 'worktrees', branch.replaceAll('/', '-'))
     : join(`${world.stateRoot}-work`, 'trace-0a1b2c');
@@ -56,6 +83,10 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   }
   const command = [host, launchPrompt(LAUNCH)];
   const pane = world.update(state => {
+    for (const session of [parentSession, childSession]) {
+      const entry = state.blocks.find(block => block.block_id === session.blockId);
+      session.blockId = entry.block_id = `block:${randomUUID()}`;
+    }
     const block = state.blocks.find(entry => entry.block_id === childSession.blockId);
     const program = state.processes.find(entry => entry.pid === childSession.hostPid);
     state.processes = state.processes.filter(entry => entry.pid !== block.child.pid);
@@ -71,24 +102,37 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   const { model, effort } = named(host);
   const record = {
     version: 1, launch_id: LAUNCH, request_key: 'key-1', request_hash: 'x', created_at: Date.now(), stage: accepted ? 'accepted' : 'launched',
-    kind: 'child', label: 'Trace retries', placement: 'same_session', task: 'Trace.', reply_language: 'Japanese', issue: null, forbid: [],
+    kind, label: 'Trace retries', placement: 'same_session', task: 'Trace.', reply_language: 'Japanese', issue: null, forbid: [],
     agent: { mode: 'auto', complexity: 'moderate' }, workspace,
     repository: type === 'worktree' ? world.repo : null, own_repository: type === 'worktree' ? world.repo : null,
     parent: { host: parentSession.host, conversation: parentSession.conversation, session: 'session-1', window: 'window-1', block: parentSession.blockId },
     approvals: {}, attempts: [], choice: { host, model, effort }, place, pane,
     child: accepted ? { host, conversation: CHILD, accepted_at: Date.now() } : null,
-    outcome: null,
+    outcome: outcome ?? null, ...outcome ? { summary: 'Traced it.', reported_at: Date.now() } : {},
   };
   mkdirSync(join(world.stateRoot, 'records'), { recursive: true });
   writeFileSync(recordFile(world), JSON.stringify(record));
+  if (outcome) onGitHub(world);
 
   const connectChild = options => world.connect(childSession, options);
   const head = () => world.git(world.repo, 'rev-parse', `refs/heads/${branch}`);
   return {
     world, parentSession, childSession, folder, brief, branch, base, head, connectChild,
+    connectParent: options => world.connect(parentSession, options),
+    exitChild: () => world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); }),
+    paneOpen: () => world.read().blocks.some(block => block.block_id === childSession.blockId),
+    closed: () => world.read().log.some(args => args[0] === 'block' && args[1] === 'close'),
+    records: () => readdirSync(join(world.stateRoot, 'records')),
     hasBranch: () => world.branches().includes(branch),
     hasFolder: () => existsSync(folder),
   };
 }
 
 const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
+
+export async function merged(t, options) {
+  const made = await launch(t, { outcome: 'merged', ...options });
+  commit(made.world, made.folder, 'feature.txt');
+  pulls(made.world, { state: 'MERGED', head: made.head() });
+  return made;
+}

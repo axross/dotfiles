@@ -13,6 +13,7 @@ import { childEnvironment, findExecutable, isAbsolutePath, launchStartedAt, path
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
 import { createAsker } from './questions.mjs';
+import { releaseSession } from './release.mjs';
 import { createRex } from './rex.mjs';
 import { assertSandboxCannotWrite } from './sandbox.mjs';
 import { TOOLS, check } from './schemas.mjs';
@@ -88,6 +89,7 @@ export function createServer(options) {
     if (name === 'list_sessions') return listSessions(context, args);
     if (name === 'send_message') return sendMessage(context, args);
     if (name === 'read_message') return readMessage(context, args);
+    if (name === 'release_session') return releaseSession(context, args);
     return createLauncher({ ...context, probeOptions: { env: tools.env, home } })(args.request);
   }
 

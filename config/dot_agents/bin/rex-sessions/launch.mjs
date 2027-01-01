@@ -569,7 +569,13 @@ export function createLauncher(context) {
       return answer(record, 'unconfirmed', { reason: 'the call ran out of time during cleanup; continue the launch' });
     }
     const isClosed = outcome === 'closed';
-    if (isClosed && record.pane?.created_session) await rex.endEmptySession(record.pane.created_session);
+    if (isClosed && record.pane?.created_session) {
+      // an occupied session stays. an uncertain cleanup must keep its id before a fallback replaces the pane.
+      const session = await rex.endEmptySession(record.pane.created_session, caller.pane.sessionId);
+      if (session === 'failed') {
+        return answer(record, 'unconfirmed', { reason: 'the created Rex session could not be cleaned up; continue the launch' });
+      }
+    }
     const kept = [];
     if (!isClosed) kept.push('the pane, which could not be proven closed');
     let isRemoved = false;
@@ -646,6 +652,7 @@ export function createLauncher(context) {
       if (!unlock) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
       // `closing` is left only by a release whose server died, perhaps after the pane was closed.
       if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
+      if (record.release?.settled) await store.update(id, current => { delete current.release.settled; });
       return await advance(id);
     } finally { await unlock?.(); }
   }

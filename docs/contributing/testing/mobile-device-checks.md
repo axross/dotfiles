@@ -44,7 +44,9 @@ rendered guide:
   Simlock only with the start script, and only the section on targets outside
   Simlock unsets `AGENT_DEVICE_DAEMON_BASE_URL`.
 - Every step that leases an iPhone or iPad is followed by the clipboard check,
-  and every Maestro command names the leased device's identifier.
+  and every Maestro command that reaches a device names the leased device's
+  identifier.
+- Every Maestro version that the guide names is the same.
 - The waiting limits match the
   [device queue exception](../../governance/skill-exceptions/device-queue-waits.md).
 - The index's links into the guide resolve, and no deployed document tells an
@@ -94,22 +96,71 @@ This runs the guide's Maestro block with stand-ins for `maestro` and
 
 ```bash
 stand=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-maestro.XXXXXXXX") && printf 'Scratch directory: %s\n' "$stand"
-printf '#!/bin/sh\nsleep 597 &\nwait\n' > "$stand/maestro"
-printf '#!/bin/sh\n[ ! -e "$0.fail" ]\n' > "$stand/agent-device"
+cat > "$stand/maestro" <<'EOF'
+#!/bin/sh
+echo $$ > "${0%/*}/flow.pid"
+[ -z "${FLOW_ENDS:-}" ] || exit 3
+sleep 597 &
+wait
+EOF
+cat > "$stand/agent-device" <<'EOF'
+#!/bin/sh
+dir=${0%/*}
+if [ "$1" = wait ]; then
+  : > "$dir/waited"
+  sleep 0.1
+  [ -z "${WAIT_FAILS:-}" ]
+  exit
+fi
+# devices: LIST takes effect after the first wait, or after the flow has gone.
+case ${FROM:-} in
+  wait) [ -e "$dir/waited" ] || LIST= ;;
+  end) { [ -s "$dir/flow.pid" ] && ! kill -0 "$(cat "$dir/flow.pid")" 2>/dev/null; } || LIST= ;;
+esac
+case ${LIST:-} in
+  missing) echo '{"success":true,"data":{"devices":[{"id":"OTHER"}]}}' ;;
+  unreadable) echo '{"success":false,"error":{"message":"stand-in"}}'; exit 1 ;;
+  *) echo '{"success":true,"data":{"devices":[{"id":"IDENTIFIER"}]}}' ;;
+esac
+EOF
 chmod +x "$stand/maestro" "$stand/agent-device"
 awk '/^ *```bash$/{b="";f=1;next} /^ *```$/{if(f&&b~/flow=\$!/)printf "%s",b;f=0} f{b=b $0 "\n"}' \
   config/dot_agents/docs/mobile-devices.md > "$stand/block.sh"
-PATH="$stand:$PATH" bash "$stand/block.sh"
-PATH="$stand:$PATH" zsh -f "$stand/block.sh"
-touch "$stand/agent-device.fail"
-PATH="$stand:$PATH" bash "$stand/block.sh"
+run() {
+  printf '== %s\n' "$*"
+  rm -f "$stand/waited" "$stand/flow.pid"
+  env "$@" PATH="$stand:$PATH" bash "$stand/block.sh"
+  rm -f "$stand/waited" "$stand/flow.pid"
+  env "$@" PATH="$stand:$PATH" zsh -f "$stand/block.sh"
+}
+run FLOW_ENDS=1
+run
+run WAIT_FAILS=1
+run WAIT_FAILS=1 LIST=missing
+run LIST=missing FROM=wait
+run LIST=unreadable FROM=wait
+run FLOW_ENDS=1 LIST=missing FROM=end
+run FLOW_ENDS=1 LIST=unreadable FROM=end
 pgrep -fl 'sleep 597'
 ```
 
-The first two runs print `stopping Maestro: it still ran after the last wait`, and the
-third prints `stopping Maestro: a wait failed`. Each ends with `maestro exit 137`,
-and the last command prints nothing. If it prints a process, the block left
-Maestro's child running: end that process, and fix the block. Then
+Each `run` line runs the block in Bash and in Zsh. Both shells print the same
+lines from the block:
+
+| Run | Lines that the block prints |
+| --- | --- |
+| `run FLOW_ENDS=1` | `maestro exit 3` |
+| `run` | `stopping Maestro: it still ran after the last wait`, `maestro exit 137` |
+| `run WAIT_FAILS=1` | `stopping Maestro: a wait failed`, `maestro exit 137` |
+| `run WAIT_FAILS=1 LIST=missing` | `stopping Maestro: the iPhone is no longer listed`, `after Maestro: the iPhone is no longer listed`, `maestro exit 137` |
+| `run LIST=missing FROM=wait` | `stopping Maestro: the iPhone is no longer listed`, `after Maestro: the iPhone is no longer listed`, `maestro exit 137` |
+| `run LIST=unreadable FROM=wait` | `stopping Maestro: the device list could not be read`, `after Maestro: the device list could not be read`, `maestro exit 137` |
+| `run FLOW_ENDS=1 LIST=missing FROM=end` | `after Maestro: the iPhone is no longer listed`, `maestro exit 3` |
+| `run FLOW_ENDS=1 LIST=unreadable FROM=end` | `after Maestro: the device list could not be read`, `maestro exit 3` |
+
+Bash can also report a killed process. The last command prints nothing. If it
+prints a process, the block left Maestro's child running: end that process, and
+fix the block. Then
 [remove the scratch directory](./verification-commands.md#remove-a-scratch-directory).
 
 ## Restore and verify mobile devices
