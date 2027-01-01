@@ -77,12 +77,14 @@ async function pullOf(context, record, lookup, previous) {
   return { source: lookup, lookup: 'read', pull: { state: HUMAN_STATES[reply.choice], head } };
 }
 
-async function decisionRow(context, record, role, look, outcome, previous) {
+async function decisionRow(context, record, role, look, outcome, previous, isBranchOnly) {
   const { place } = record;
   if (role !== 'starter' && !look.state && look.hasTree && isGivenUp(outcome)) {
     return { row: decide({ outcome }) };
   }
-  if (role === 'starter' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
+  // A self-release leaves its pane open even after removing the worktree.
+  const onlyCleanup = !look.hasTree && (!look.hasBranch || isBranchOnly);
+  if (role === 'starter' || !look.state || (onlyCleanup && (role === 'self' || !record.pane))) {
     return { row: { isTreeRemoved: true, isBranchRemoved: true } };
   }
   const { repository, tip } = look.state;
@@ -170,14 +172,14 @@ export async function planRelease(context, record, role, action, previous) {
   const isKept = action.resources === 'keep_all';
   const look = await observe(context, record, role, { isKept });
   if (previous?.launchId !== record.launch_id) previous = null;
+  const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
   const outcome = outcomeOf(record) ?? action.outcome;
   const { row, found } = action.builds_on
     ? { row: decide({ isBuiltOn: true }) }
-    : await decisionRow(context, record, role, look, outcome, previous);
+    : await decisionRow(context, record, role, look, outcome, previous, isBranchOnly);
   if (look.hasBranch && !isKept && !row.unanswered) {
     look.things.branch = await branchLossesOf(record, look, role, found);
   }
-  const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
   const plan = applyChoice(row, isBranchOnly ? 'keep_all' : action.resources);
   const decision = { launchId: record.launch_id, outcome, look, plan, found, options: optionsFor(record, look, plan) };
   const approval = isStillApproved(decision, previous) ? previous : null;

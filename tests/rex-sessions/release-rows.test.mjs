@@ -149,6 +149,44 @@ test('row 8: a pull request closed without merging asks', { skip }, async t => {
   assert.equal(made.hasBranch(), false);
 });
 
+test('self-release retries the brief without reopening a settled worktree decision', { skip }, async t => {
+  for (const resources of ['remove_all', 'keep_branch', 'remove_worktree']) {
+    await t.test(resources, async tt => {
+      const made = await launch(tt, { kind: 'independent', outcome: 'done' });
+      const { world, brief } = made;
+      pulls(world, { state: 'OPEN', head: made.head() });
+      const keepsBranch = resources !== 'remove_all';
+      const child = made.connectChild({ answer: answering(keepsBranch ? REMOVE_WORKTREE : ALL) });
+      const action = { target: 'self', outcome: 'done', resources };
+      const original = readFileSync(brief);
+      writeFileSync(brief, 'replacement');
+      const first = await release(child, action);
+      assert.match(whats(first.kept), /brief/);
+      assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, keepsBranch]);
+      writeFileSync(brief, original);
+      const retry = await release(child, action);
+      assert.equal(retry.status, keepsBranch ? 'kept' : 'released', JSON.stringify(retry));
+      assert.deepEqual([existsSync(brief), made.hasBranch(), made.paneOpen()], [false, keepsBranch, true]);
+      assert.equal(child.questions.length, 1);
+    });
+  }
+});
+
+test('summary expiry during a deletion question leaves the answer valid', { skip }, async t => {
+  const { world, folder, connectParent } = await merged(t);
+  writeFileSync(join(folder, 'draft'), 'work');
+  const parent = connectParent({ answer: () => {
+    const record = readRecord(world);
+    delete record.summary;
+    record.summary_expired = true;
+    writeFileSync(recordFile(world), JSON.stringify(record));
+    return choose(ALL);
+  } });
+  const answer = await release(parent);
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.equal(parent.questions.length, 1);
+});
+
 test('a changed brief stays tracked until it is gone', { skip }, async t => {
   const { world, brief, connectParent, records } = await merged(t);
   writeFileSync(brief, 'replacement');
@@ -262,7 +300,7 @@ test('only a completed self-release names the unlabelled pane to close', { skip 
 
 test('keeping on a retry settles the launch after its pane closed', { skip }, async t => {
   const made = await merged(t);
-  const parent = made.connectParent({ answer: answering('keep') });
+  const parent = made.connectParent({ answer: answering(KEEP) });
   made.world.update(state => { state.behaviour.close = 'linger'; });
   assert.equal((await release(parent)).status, 'kept');
   assert.equal(readRecord(made.world).pane, null);
@@ -276,7 +314,7 @@ test('keeping on a retry settles the launch after its pane closed', { skip }, as
 test('keeping work completes self-release and leaves the pane to its owner', { skip }, async t => {
   const made = await launch(t, { kind: 'independent', type: 'directory' });
   writeFileSync(join(made.folder, 'draft'), 'keep');
-  const child = made.connectChild({ answer: answering('keep') });
+  const child = made.connectChild({ answer: answering(KEEP) });
   const answer = await release(child, { target: 'self', outcome: 'done' });
   assert.deepEqual(why(answer), ['kept', CHOSEN]);
   assert.match(answer.tell, /Close this session's pane yourself/);

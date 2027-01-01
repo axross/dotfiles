@@ -412,14 +412,14 @@ async function decideRelease(context, record, role, action, lists) {
   const id = record.launch_id;
   const reportedSince = () => stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
   const guarded = effect => withReleaseGuard(context, record, role,
-    async () => await decisionChanged(context, record, role) ? reportedSince() : effect());
+    async () => await hasReportChanged(context, record, role) ? reportedSince() : effect());
   let hasConfirmedExit = false;
   let previous;
   let closingKeys;
   let questionCount = 0;
   for (let lookCount = 0; lookCount < MAX_LOOKS; lookCount++) {
     if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED, { lists });
-    if (await decisionChanged(context, record, role)) return reportedSince();
+    if (await hasReportChanged(context, record, role)) return reportedSince();
     await assertReleaseReady(context, record, role);
     const decision = await planRelease(context, record, role, action, previous);
     const { look, plan, approval, found, options } = decision;
@@ -473,7 +473,7 @@ async function decideRelease(context, record, role, action, lists) {
       previous = approve(decision, choice);
       continue;
     }
-    if (await decisionChanged(context, record, role)) return reportedSince();
+    if (await hasReportChanged(context, record, role)) return reportedSince();
     const answer = await guarded(() => finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists));
     if (answer) return answer;
     record = await context.store.read(id);
@@ -482,10 +482,11 @@ async function decideRelease(context, record, role, action, lists) {
   return stop(context, id, role, 'needs_human', 'there was more to lose after each answer, so everything is kept', { lists });
 }
 
-async function decisionChanged(context, record, role) {
+async function hasReportChanged(context, record, role) {
   const current = await context.store.read(record.launch_id);
   if (role === 'starter' && current.child) throw new Refusal('a session accepted this launch meanwhile, so it is now released as a session that was accepted');
-  return current.outcome !== record.outcome || current.reported_at !== record.reported_at || current.summary !== record.summary;
+  return current.outcome !== record.outcome || current.reported_at !== record.reported_at ||
+    (!current.summary_expired && current.summary !== record.summary);
 }
 
 async function makeIndependent(context) {
