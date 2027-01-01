@@ -55,7 +55,7 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.deepEqual(everything(made), [false, false, false]);
   });
 
-  test('a pane that changes while the state is looked up is not closed', { skip }, async t => {
+  test('a missing session file during pull request lookup prevents pane closure', { skip }, async t => {
     const made = await merged(t);
     const childSessionFile = sessionFile(made.world, made.childSession.hostPid);
     made.world.update(state => { state.behaviour.atGh = `rm -f ${quoted(childSessionFile)}`; });
@@ -68,6 +68,18 @@ describe('release guards', { concurrency: 4 }, () => {
     const retry = await release(made.connectParent());
     assert.equal(retry.status, 'released', JSON.stringify(retry));
     assert.deepEqual(everything(made), [false, false, false]);
+  });
+
+  test('a pane that switches conversations during pull request lookup stays open', { skip }, async t => {
+    const made = await merged(t);
+    const file = sessionFile(made.world, made.childSession.hostPid);
+    const other = JSON.stringify({ sessionId: '44444444-4444-4444-8444-444444444444', cwd: made.folder, status: 'idle' });
+    made.world.update(state => { state.behaviour.atGh = `printf %s ${quoted(other)} > ${quoted(file)}`; });
+    const answer = await release(made.connectParent());
+    assert.equal(readFileSync(file, 'utf8'), other);
+    assert.equal(answer.status, 'kept', JSON.stringify(answer));
+    assert.match(answer.reason, /does not provably run/);
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
   });
 
   test('an acceptance discovered after the child exits stops pane closure', { skip }, async t => {
@@ -171,9 +183,7 @@ describe('release guards', { concurrency: 4 }, () => {
     try {
       await world.until(() => existsSync(removed), 'worktree removal');
       assert.equal(made.hasFolder(), false);
-      const requestId = parent.lastRequestId;
-      parent.input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } })}\n`);
-      await parent.request('ping');
+      await parent.cancel();
     } finally {
       writeFileSync(resume, '');
       const store = createStore({ root: world.stateRoot });

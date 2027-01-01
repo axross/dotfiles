@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createGit } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { observePane } from '../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { createRex } from '../../config/dot_agents/bin/rex-sessions/rex.mjs';
 import { ownedCheckout, ownsBranch, ownsDirectory, registration } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { skip } from './fixtures/harness.mjs';
+import { gitOf, skip } from './fixtures/harness.mjs';
 import { LAUNCH, launch, readRecord } from './fixtures/release.mjs';
 import { processTableOf } from './fixtures/world-table.mjs';
 
@@ -13,7 +12,7 @@ test('the release fixture owns its checkout but only a branch the launch created
   for (const existing of [false, true]) {
     const { world } = await launch(t, { existing });
     const { place } = readRecord(world);
-    const git = createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
+    const git = gitOf(world);
     const repository = await git.open(world.repo);
     const tree = await registration(repository, place, process.platform);
     const checkout = await ownedCheckout(git, place, LAUNCH, process.platform, tree);

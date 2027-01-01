@@ -216,11 +216,7 @@ for (const interruption of ['cancellation', 'too little time for another probe']
         const [record] = await world.records();
         if (record?.stage === 'failing' && record.pane.child_pid === pid && ++checks === 1) {
           if (!isCancellation) return '';
-          // initialize is request 1. a ping confirms receipt before the probe returns.
-          parent.input.write(JSON.stringify({
-            jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 },
-          }) + '\n');
-          await parent.request('ping', {});
+          await parent.cancel();
           cancelled.resolve(record.launch_id);
         }
         return processArgs(pid);

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createGit } from '../../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createServer } from '../../../config/dot_agents/bin/rex-sessions/server.mjs';
 import { lockWorld } from './world-lock.mjs';
 import { blockIdFor, processTableOf } from './world-table.mjs';
@@ -20,6 +21,7 @@ const repositoryRoot = join(fixtures, '..', '..', '..');
 const realGit = process.platform === 'win32' ? '' : execFileSync('/bin/sh', ['-c', 'command -v git']).toString().trim();
 
 export const skip = process.platform === 'win32' && 'the stand-in programs are POSIX scripts';
+export const gitOf = world => createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
 export const YES = { action: 'accept', content: { choice: 'yes' } };
 export const choose = choice => ({ action: 'accept', content: { choice } });
 export const CALLER_CONVERSATION = '11111111-1111-4111-8111-111111111111';
@@ -291,7 +293,11 @@ export async function createWorld(t, { quota = {} } = {}) {
       const response = await request('tools/call', { name, arguments: args, _meta: callMeta });
       return JSON.parse(response.result.content[0].text);
     };
-    return { call, request, questions, ready, input, get lastRequestId() { return id; } };
+    const cancel = async () => {
+      send({ method: 'notifications/cancelled', params: { requestId: id } });
+      await request('ping', {});
+    };
+    return { call, request, questions, ready, input, cancel };
   }
 
   const settings = (session, { waitMs = 250, ...options } = {}) => ({

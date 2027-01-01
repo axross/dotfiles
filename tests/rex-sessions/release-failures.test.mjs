@@ -3,15 +3,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { createGit, gitFolders } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
+import { gitFolders } from '../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { movedTo } from '../../config/dot_agents/bin/rex-sessions/loss.mjs';
 import { removeWorktree } from '../../config/dot_agents/bin/rex-sessions/removal.mjs';
 import { deleteBranch, LAUNCH_MARK, removeRoot } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { createWorld, quoted, reported, skip } from './fixtures/harness.mjs';
+import { createWorld, gitOf, quoted, reported, skip } from './fixtures/harness.mjs';
 import { aroundGit, directoryIdentity, everything, LAUNCH, launch, merged, readRecord, release, why } from './fixtures/release.mjs';
 
 const ELSEWHERE = /no longer leads to the repository that was chosen/;
-const gitOf = world => createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
 const savedRepo = world => `${world.repo}-was`;
 
 function cloneOf(world) {
@@ -176,7 +175,8 @@ describe('release failures', () => {
 
     const folder = join(world.root, 'linked');
     world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'spare', folder);
-    rmSync(folder, { recursive: true });
+    const moved = join(world.root, 'moved');
+    world.git(world.repo, 'worktree', 'move', folder, moved);
     const linked = join(gitDirectory, 'worktrees', 'linked');
     const place = { path: folder, git_directory: linked, made: { folder: true } };
     const mark = join(linked, LAUNCH_MARK);
@@ -184,6 +184,7 @@ describe('release failures', () => {
     assert.equal(await movedTo(place, LAUNCH), null);
     rmSync(mark, { recursive: true });
     writeFileSync(mark, `${LAUNCH}\n`);
+    assert.equal(await movedTo(place, LAUNCH), moved);
     const pointer = join(linked, 'gitdir');
     rmSync(pointer);
     mkdirSync(pointer);
