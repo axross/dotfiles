@@ -223,19 +223,41 @@ test('a settled self-release leaves its pane without blocking the previous gener
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).pane, child.pane);
 });
 
-test('a changed brief stays tracked until it is gone', { skip }, async t => {
+test('keeping a launch before its pane opens settles without preventing continuation', { skip }, async t => {
+  const { world, folder, connectParent, childSession } = await launch(t, { accepted: false });
+  world.close(childSession);
+  world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
+  writeFileSync(recordFile(world), JSON.stringify({ ...readRecord(world), stage: 'ready', pane: null }));
+  writeFileSync(join(folder, 'draft'), 'keep');
+  const answer = await release(connectParent({ answer: answering(KEEP) }));
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
+  const { release: state } = readRecord(world);
+  assert.equal(state?.settled, true);
+  assert.ok(!state.acted);
+  assert.equal(readFileSync(join(folder, 'draft'), 'utf8'), 'keep');
+});
+
+async function retryBrief(t, options) {
   const { world, brief, connectParent, records } = await merged(t);
+  const original = readFileSync(brief);
   writeFileSync(brief, 'replacement');
-  const parent = connectParent();
-  const answer = await release(parent);
+  const parent = connectParent({ answer: answering(ALL) });
+  const answer = await release(parent, options);
   assert.equal(answer.status, 'kept', JSON.stringify(answer));
   assert.match(whats(answer.kept), /brief/);
   assert.equal(readFileSync(brief, 'utf8'), 'replacement');
   assert.equal(readRecord(world).place.made.brief, true);
-  unlinkSync(brief);
-  assert.equal((await release(parent)).status, 'released');
+  if (options) writeFileSync(brief, original);
+  else unlinkSync(brief);
+  assert.equal((await release(parent, options)).status, 'released');
+  assert.equal(existsSync(brief), false);
+  assert.equal(parent.questions.length, options ? 1 : 0);
   assert.deepEqual(records(), []);
-});
+}
+
+test('a changed brief stays tracked until it is gone', { skip }, t => retryBrief(t));
+test('a dependent branch removed by approval leaves a retryable brief', { skip }, t =>
+  retryBrief(t, { builds_on: true, resources: 'remove_all' }));
 
 function trackRoot(world, root) {
   const { dev, ino } = lstatSync(root, { bigint: true });

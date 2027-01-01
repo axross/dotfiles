@@ -28,13 +28,13 @@ const paneName = record => `the pane ${record.pane.name} in the Rex session ${re
 const workspaceName = place => place.type === 'directory' ? `the directory ${place.path}` : `the worktree ${place.path}`;
 const movedAndClosed = place => `its pane had been moved from where it was opened, so the ${place?.type === 'directory' ? 'directory' : 'worktree'} stays; release again to check what can be removed`;
 
-function result(id, status, lists, extra = {}) {
-  return { status, launch_id: id, closed: lists.closed, removed: lists.removed, kept: lists.kept, ...extra };
+function result(id, status, effects, extra = {}) {
+  return { status, launch_id: id, closed: effects.closed, removed: effects.removed, kept: effects.kept, ...extra };
 }
-const emptyLists = () => ({ closed: [], removed: [], kept: [] });
+const emptyEffects = () => ({ closed: [], removed: [], kept: [] });
 const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 
-function listRemaining(lists, record, role, reason) {
+function listRemaining(effects, record, role, reason) {
   const kept = [];
   if (record.pane && role !== 'self') {
     if (!record.release?.pane_gone) kept.push(item(paneName(record), reason));
@@ -44,8 +44,8 @@ function listRemaining(lists, record, role, reason) {
   if (record.place && made(record).branch) kept.push(item(branchName(record.place), reason));
   if (made(record).brief) kept.push(item(briefName(record.place), reason));
   if (made(record).root) kept.push(item(rootName(record.place), reason));
-  const named = new Set([...lists.closed, ...lists.removed, ...lists.kept].map(entry => entry.what));
-  lists.kept.push(...kept.filter(entry => !named.has(entry.what)));
+  const named = new Set([...effects.closed, ...effects.removed, ...effects.kept].map(entry => entry.what));
+  effects.kept.push(...kept.filter(entry => !named.has(entry.what)));
 }
 
 function roleOf(record, caller) {
@@ -68,7 +68,7 @@ async function launchOf(context, target) {
 
 async function alreadyReleased(context, id) {
   if (!await context.store.isReleasedLaunch(id, context.caller)) throw new Refusal('there is no launch of yours with that id');
-  return result(id, 'released', emptyLists(), { reason: 'it was released before' });
+  return result(id, 'released', emptyEffects(), { reason: 'it was released before' });
 }
 
 const askYes = (context, title, details) => isAllowed(context.ask, { title, details }, context.signal);
@@ -113,7 +113,7 @@ async function removeWorkspace(context, place, approved, launchId) {
 
 // Windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
 // empty. git has dropped the registration by then.
-async function isEmptied(context, place) {
+async function isVerifiablyEmpty(context, place) {
   let names;
   try { names = await readdir(place.path); }
   catch (error) {
@@ -125,14 +125,14 @@ async function isEmptied(context, place) {
   return matchesDirectoryIdentity(place, context.platform);
 }
 
-function noteEmptyFolder(lists, place) {
-  lists.isEmptied = true;
-  lists.kept.push(item(`the empty folder ${place.path}`, 'delete it after closing this session if it is still empty'));
+function noteEmptyFolder(effects, place) {
+  effects.isFolderLeftEmpty = true;
+  effects.kept.push(item(`the empty folder ${place.path}`, 'delete it after closing this session if it is still empty'));
 }
 
 // once the decision is recorded, repeat the inventory before each removal. a late writer
 // can change the losses even after the pane has gone or the worktree has been removed.
-async function remove(context, record, role, decision, lists) {
+async function remove(context, record, role, decision, effects) {
   const { launch_id: id, place } = record;
   const { approval, plan, look } = decision;
   const removes = approval?.removes ?? plan;
@@ -154,24 +154,24 @@ async function remove(context, record, role, decision, lists) {
       await start();
       try { await removeWorkspace(context, place, approval, id); }
       catch (error) {
-        if (error instanceof Refusal || role !== 'self' || !await isEmptied(context, place) || context.platform !== 'win32') {
-          lists.kept.push(item(workspaceName(place), errorReason(error)));
+        if (error instanceof Refusal || role !== 'self' || !await isVerifiablyEmpty(context, place) || context.platform !== 'win32') {
+          effects.kept.push(item(workspaceName(place), errorReason(error)));
           return { hasFailed: true };
         }
-        noteEmptyFolder(lists, place);
+        noteEmptyFolder(effects, place);
       }
       const ignored = last.state?.ignored ?? [];
-      if (!lists.isEmptied) lists.removed.push(item(workspaceName(place), ignored.length
+      if (!effects.isFolderLeftEmpty) effects.removed.push(item(workspaceName(place), ignored.length
         ? `its ignored files went with it: ${ignored.slice(0, NAMED_IGNORED).join(', ')}${ignored.length > NAMED_IGNORED ? ` and ${ignored.length - NAMED_IGNORED} more` : ''}`
         : 'the launch created it'));
       await update(context, id, current => {
         current.place.made.folder = false;
-        if (lists.isEmptied) current.release.emptied = true;
+        if (effects.isFolderLeftEmpty) current.release.emptied = true;
       });
     }
   }
   if (removes.isBranchRemoved) {
-    if ((lists.isEmptied || record.release?.emptied) && await exists(place.path) && !await isEmptied(context, place)) {
+    if ((effects.isFolderLeftEmpty || record.release?.emptied) && await exists(place.path) && !await isVerifiablyEmpty(context, place)) {
       return { reason: CHANGED_FOLDER };
     }
     const last = await finalLook(context, await context.store.read(id), role, decision, removes);
@@ -182,14 +182,14 @@ async function remove(context, record, role, decision, lists) {
       await start();
       try {
         if (!await deleteBranch(context.tools.git, place, look.state.tip, id, context.platform)) {
-          lists.kept.push(item(name, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
+          effects.kept.push(item(name, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
           return { hasFailed: true, isBranchHeld: true };
         }
       } catch (error) {
-        lists.kept.push(item(name, error instanceof Refusal ? error.message : errorReason(error)));
+        effects.kept.push(item(name, error instanceof Refusal ? error.message : errorReason(error)));
         return { hasFailed: true, isBranchHeld: true };
       }
-      lists.removed.push(item(name, 'the launch created it'));
+      effects.removed.push(item(name, 'the launch created it'));
       await update(context, id, current => { current.place.made.branch = false; });
     }
   }
@@ -205,7 +205,7 @@ async function isRegistered(context, place) {
 
 // the helpers deliberately leave a changed brief or a nonempty root in place.
 // keep their flags until the paths have actually disappeared.
-async function removeRest(context, record, role, decision, lists) {
+async function removeRest(context, record, role, decision, effects) {
   const { place, launch_id: id } = record;
   if (!place) return;
   checkCancellation(context);
@@ -218,26 +218,26 @@ async function removeRest(context, record, role, decision, lists) {
   if (last.hasTree) return;
   if (await exists(place.path)) {
     if (role !== 'self' || !record.release?.emptied) return;
-    if (!await isEmptied(context, place)) return CHANGED_FOLDER;
-    if (!lists.isEmptied) noteEmptyFolder(lists, place);
+    if (!await isVerifiablyEmpty(context, place)) return CHANGED_FOLDER;
+    if (!effects.isFolderLeftEmpty) noteEmptyFolder(effects, place);
   }
   for (const key of ['brief', 'root']) {
     if (!made(record)[key]) continue;
     const name = key === 'brief' ? briefName(place) : rootName(place);
     checkCancellation(context);
     if (key === 'brief') await removeBrief(place, id);
-    else if (lists.isEmptied && await holdsOnlyWorkspace(place) && await isEmptied(context, place)) {
-      lists.kept.push(item(name, 'delete it if empty after deleting the workspace folder'));
+    else if (effects.isFolderLeftEmpty && await holdsOnlyWorkspace(place) && await isVerifiablyEmpty(context, place)) {
+      effects.kept.push(item(name, 'delete it if empty after deleting the workspace folder'));
       return;
     } else await removeRoot(place);
     if (await lstat(place[key]).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     })) {
       const reason = key === 'brief' ? 'the brief could not be verified' : 'the folder is not empty or its identity could not be verified';
-      lists.kept.push(item(name, reason));
+      effects.kept.push(item(name, reason));
       return reason;
     }
-    lists.removed.push(item(name, 'the launch created it'));
+    effects.removed.push(item(name, 'the launch created it'));
     await update(context, id, current => { current.place.made[key] = false; });
   }
 }
@@ -251,7 +251,7 @@ function keptReason(action, plan, approved, hasFailed) {
 
 // writes down what was decided, or forgets the launch when nothing that it names is left. `isDecided` says that
 // the human, the caller or the table chose to keep what is left; anything else is left for another release.
-async function settle(context, id, role, lists, reason, { isBlocked, isDecided }) {
+async function settle(context, id, role, effects, reason, { isBlocked, isDecided }) {
   const record = await context.store.read(id);
   const isGone = !isBlocked && !record.release?.running && (role === 'self' || !record.pane) && !Object.values(made(record)).some(Boolean) && !mayHavePane(record);
   if (isGone) {
@@ -265,14 +265,14 @@ async function settle(context, id, role, lists, reason, { isBlocked, isDecided }
     if (isDecided) current.release.settled = true;
     else delete current.release.settled;
   });
-  listRemaining(lists, record, role, reason);
+  listRemaining(effects, record, role, reason);
   return false;
 }
 
-async function stop(context, id, role, status, reason, { lists = emptyLists(), isFinished = false } = {}) {
+async function stop(context, id, role, status, reason, { effects = emptyEffects(), isFinished = false } = {}) {
   const record = await context.store.read(id);
-  listRemaining(lists, record, role, reason);
-  return result(id, status, lists, { reason, ...reportOf(record), ...await selfGuidance(context, record, role, lists, isFinished) });
+  listRemaining(effects, record, role, reason);
+  return result(id, status, effects, { reason, ...reportOf(record), ...await selfGuidance(context, record, role, effects, isFinished) });
 }
 
 function reportOf({ outcome, summary, reported_at: reportedAt }) {
@@ -280,17 +280,17 @@ function reportOf({ outcome, summary, reported_at: reportedAt }) {
   return { report: isExpired(reportedAt) ? { outcome } : { outcome, summary } };
 }
 
-async function folderState(record, lists) {
+async function folderState(record, effects) {
   if (record.place && !await exists(record.place.path).catch(() => {
     reportFailure('the working directory could not be checked');
     return true;
   })) return 'gone';
-  return lists.isEmptied ? 'emptied' : null;
+  return effects.isFolderLeftEmpty ? 'emptied' : null;
 }
 
-async function selfGuidance(context, record, role, lists, isFinished = false) {
+async function selfGuidance(context, record, role, effects, isFinished = false) {
   if (role !== 'self') return {};
-  const state = await folderState(record, lists);
+  const state = await folderState(record, effects);
   const details = [];
   if (state) {
     const notice = state === 'gone' ? 'Your folder is gone' : 'Nothing is left in your folder';
@@ -321,7 +321,7 @@ async function confirmNoPane(context, record) {
   }));
 }
 
-async function closeLaunchPane(context, record, role, look, keys, lists) {
+async function closeLaunchPane(context, record, role, look, keys, effects) {
   const id = record.launch_id;
   const seen = await observePane(context, record);
   if (look.pane.state === 'gone' && seen.state !== 'gone') return { stopReason: 'the pane reappeared, so it is left as it is' };
@@ -339,15 +339,15 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
   }
   checkCancellation(context);
   if (seen.state !== 'gone' && !await closePane(context, record, seen)) return { stopReason: 'the pane could not be proven closed, so everything is kept' };
-  lists.closed.push(item(paneName(record), seen.state === 'gone' ? 'it was closed already' : 'the launch opened it'));
+  effects.closed.push(item(paneName(record), seen.state === 'gone' ? 'it was closed already' : 'the launch opened it'));
   await update(context, id, current => { Object.assign(current.release, { acted: true, pane_gone: true }); });
   if (record.pane.created_session) {
     checkCancellation(context);
     const cleanup = await context.tools.rex.endEmptySession(record.pane.created_session, context.caller.pane.sessionId);
     if (cleanup === 'failed') return { stopReason: 'the created Rex session could not be checked or ended; release again' };
     const name = sessionName(record);
-    if (cleanup === 'nonempty') lists.kept.push(item(name, 'it still holds another pane'));
-    else lists.closed.push(item(name, cleanup === 'gone' ? 'it was closed already' : 'the launch left it empty'));
+    if (cleanup === 'nonempty') effects.kept.push(item(name, 'it still holds another pane'));
+    else effects.closed.push(item(name, cleanup === 'gone' ? 'it was closed already' : 'the launch left it empty'));
   }
   await update(context, id, current => {
     current.pane = null;
@@ -358,7 +358,7 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
   return {};
 }
 
-async function finish(context, record, role, action, decision, keys, lists) {
+async function finish(context, record, role, action, decision, keys, effects) {
   const { launch_id: id } = record;
   const { look, plan, approval } = decision;
   let reason = look.keptTreeReason;
@@ -368,9 +368,9 @@ async function finish(context, record, role, action, decision, keys, lists) {
       const last = await finalLook(context, record, role, decision, removes);
       if (!last || last.keptTreeReason) return null;
     }
-    const closing = await closeLaunchPane(context, record, role, look, keys, lists);
+    const closing = await closeLaunchPane(context, record, role, look, keys, effects);
     if (closing.isRepeat) return null;
-    if (closing.stopReason) return stop(context, id, role, 'kept', closing.stopReason, { lists });
+    if (closing.stopReason) return stop(context, id, role, 'kept', closing.stopReason, { effects });
     if (!reason || reason === MOVED) reason = closing.reason ?? reason;
   }
   const current = await context.store.read(id);
@@ -381,23 +381,23 @@ async function finish(context, record, role, action, decision, keys, lists) {
   }
   let hasFailed = false;
   if (!reason) {
-    const removal = await remove(context, current, role, decision, lists);
+    const removal = await remove(context, current, role, decision, effects);
     if (removal.isRepeat) return null;
     ({ reason, hasFailed } = removal);
-    const isRetry = action.resources === 'remove_worktree' && !made(record).folder && record.release?.acted;
+    const isRetry = ['remove_worktree', 'remove_all'].includes(action.resources) && !made(record).folder && record.release?.acted;
     const isBuiltOn = plan.row === BUILT_ON_ROW && !approval && !isRetry;
     if (!reason && (!hasFailed || removal.isBranchHeld) && action.resources !== 'keep_all' && !isBuiltOn) {
-      reason = await removeRest(context, await context.store.read(id), role, decision, lists);
+      reason = await removeRest(context, await context.store.read(id), role, decision, effects);
     }
   }
   checkCancellation(context);
   const isChosen = Boolean(approval || plan.reason) || isBranchKept(action.resources);
   const isBlocked = Boolean(hasFailed || reason);
-  const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen || lists.isEmptied);
+  const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen || effects.isFolderLeftEmpty);
   if (plan.isKeptByCaller && plan.contradiction && reason) reason = `${plan.contradiction}, and ${reason}; everything is kept`;
-  const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
-  const tell = await selfGuidance(context, record, role, lists, isGone || isDecided);
-  return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...reportOf(record), ...tell });
+  const isGone = await settle(context, id, role, effects, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
+  const tell = await selfGuidance(context, record, role, effects, isGone || isDecided);
+  return result(id, isGone && !effects.kept.length ? 'released' : 'kept', effects, { ...reportOf(record), ...tell });
 }
 
 async function releaseLaunch(context, id, action) {
@@ -416,21 +416,45 @@ async function releaseLaunch(context, id, action) {
   const unconfirmed = await confirmRelease(context, record, role, action.outcome);
   if (unconfirmed) return stop(context, id, role, 'needs_human', `${unconfirmed}; nothing was changed`);
 
-  const lists = emptyLists();
-  try { return await decideRelease(context, record, role, action, lists); }
+  const effects = emptyEffects();
+  try { return await decideRelease(context, record, role, action, effects); }
   catch (error) {
-    if (!lists.closed.length && !lists.removed.length && !lists.isEmptied) throw error;
+    if (!effects.closed.length && !effects.removed.length && !effects.isFolderLeftEmpty) throw error;
     const reason = `${errorReason(error)}; release again to check what remains`;
     const current = await context.store.read(id).catch(() => null);
-    if (current) listRemaining(lists, current, role, reason);
-    const tell = await selfGuidance(context, record, role, lists);
-    return result(id, 'kept', lists, { reason, ...reportOf(current ?? record), ...tell });
+    if (current) listRemaining(effects, current, role, reason);
+    const tell = await selfGuidance(context, record, role, effects);
+    return result(id, 'kept', effects, { reason, ...reportOf(current ?? record), ...tell });
   }
 }
 
-async function decideRelease(context, record, role, action, lists) {
+function keepEverything(context, record, role, decision, effects, guarded) {
   const id = record.launch_id;
-  const reportedSince = () => stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+  const { look } = decision;
+  const reason = 'the human chose to keep everything';
+  if (role !== 'self' && look.pane.state !== 'gone' && record.pane) {
+    return stop(context, id, role, 'kept', reason, { effects });
+  }
+  return guarded(async () => {
+    const last = await finalLook(context, record, role, decision, {});
+    if (last.keptTreeReason) return stop(context, id, role, 'kept', last.keptTreeReason, { effects });
+    if (look.pane.state === 'gone') {
+      const closing = await closeLaunchPane(context, record, role, look, null, effects);
+      const blocked = closing.stopReason ?? closing.reason;
+      if (blocked || closing.isRepeat) return stop(context, id, role, 'kept', blocked ?? reason, { effects });
+    }
+    checkCancellation(context);
+    await update(context, id, current => {
+      if (look.pane.state === 'gone') delete current.release.running;
+      current.release.settled = true;
+    });
+    return stop(context, id, role, 'kept', reason, { effects, isFinished: true });
+  });
+}
+
+async function decideRelease(context, record, role, action, effects) {
+  const id = record.launch_id;
+  const reportedSince = () => stop(context, id, role, 'kept', REPORTED_SINCE, { effects });
   const guarded = effect => withReleaseGuard(context, record, role,
     async () => await hasReportChanged(context, record, role) ? reportedSince() : effect());
   let hasConfirmedExit = false;
@@ -438,7 +462,7 @@ async function decideRelease(context, record, role, action, lists) {
   let closingKeys;
   let questionCount = 0;
   for (let lookCount = 0; lookCount < MAX_LOOKS; lookCount++) {
-    if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED, { lists });
+    if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED, { effects });
     if (await hasReportChanged(context, record, role)) return reportedSince();
     await assertReleaseReady(context, record, role);
     const decision = await planRelease(context, record, role, action, previous);
@@ -448,21 +472,21 @@ async function decideRelease(context, record, role, action, lists) {
         sessionLine(record), `Launch: ${id}`, ...record.place ? [placeLine(record.place)] : [],
         'The pane disappeared before its process was identified. Say yes only after checking that the process has stopped.',
       ]);
-      if (!hasConfirmedExit) return stop(context, id, role, 'needs_human', 'the process may still be running, so everything is kept', { lists });
+      if (!hasConfirmedExit) return stop(context, id, role, 'needs_human', 'the process may still be running, so everything is kept', { effects });
       continue;
     }
-    if (plan.unanswered) return stop(context, id, role, 'needs_human', `${plan.unanswered}; everything is kept`, { lists });
+    if (plan.unanswered) return stop(context, id, role, 'needs_human', `${plan.unanswered}; everything is kept`, { effects });
     // a human answer about the pull request also needs a fresh look before any effect.
     if (found?.source && previous?.found !== found) {
       previous = { ...decision, needsApproval: Boolean(previous?.choice || previous?.needsApproval) };
       continue;
     }
     if (look.pane.state === 'foreign' || look.pane.isBusy) {
-      return stop(context, id, role, 'kept', look.keptTreeReason ?? 'its pane changed, so it is left as it is', { lists });
+      return stop(context, id, role, 'kept', look.keptTreeReason ?? 'its pane changed, so it is left as it is', { effects });
     }
     if (plan.isPaneKept && !approval && !options.size && !(plan.isKeptByCaller && ['gone', 'none'].includes(look.pane.state))) {
       const reason = look.keptTreeReason ? `${plan.contradiction}, and ${look.keptTreeReason}` : plan.contradiction;
-      return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${reason}; everything is kept`, { lists });
+      return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${reason}; everything is kept`, { effects });
     }
     const ended = endedByClosing(look);
     const askToClose = !options.size && ended.some(entry => !closingKeys?.has(entry.key));
@@ -471,45 +495,25 @@ async function decideRelease(context, record, role, action, lists) {
       if (askToClose) {
         const details = [sessionLine(record), ...ended.map(entry => entry.name), 'Its worktree or directory and its branch stay.'];
         if (!await askYes(context, 'Close a session that is still running?', details)) {
-          return stop(context, id, role, 'needs_human', 'the human did not allow closing the running session; everything is kept', { lists });
+          return stop(context, id, role, 'needs_human', 'the human did not allow closing the running session; everything is kept', { effects });
         }
         closingKeys = new Set(ended.map(entry => entry.key));
         previous = decision;
         continue;
       }
       const choice = await context.ask(deletionQuestion(context, record, decision));
-      if (!choice) return stop(context, id, role, 'needs_human', 'the question was not answered, so everything is kept', { lists });
-      if (choice === KEEP) {
-        const reason = 'the human chose to keep everything';
-        if (role !== 'self' && look.pane.state !== 'gone' && (record.pane || !record.release?.acted)) {
-          return stop(context, id, role, 'kept', reason, { lists });
-        }
-        return guarded(async () => {
-          const last = await finalLook(context, record, role, decision, {});
-          if (last.keptTreeReason) return stop(context, id, role, 'kept', last.keptTreeReason, { lists });
-          if (look.pane.state === 'gone') {
-            const closing = await closeLaunchPane(context, record, role, look, null, lists);
-            const blocked = closing.stopReason ?? closing.reason;
-            if (blocked || closing.isRepeat) return stop(context, id, role, 'kept', blocked ?? reason, { lists });
-          }
-          checkCancellation(context);
-          await update(context, id, current => {
-            if (look.pane.state === 'gone') delete current.release.running;
-            current.release.settled = true;
-          });
-          return stop(context, id, role, 'kept', reason, { lists, isFinished: true });
-        });
-      }
+      if (!choice) return stop(context, id, role, 'needs_human', 'the question was not answered, so everything is kept', { effects });
+      if (choice === KEEP) return keepEverything(context, record, role, decision, effects, guarded);
       previous = approve(decision, choice);
       continue;
     }
     if (await hasReportChanged(context, record, role)) return reportedSince();
-    const answer = await guarded(() => finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists));
+    const answer = await guarded(() => finish(context, record, role, action, decision, approval?.keys ?? closingKeys, effects));
     if (answer) return answer;
     record = await context.store.read(id);
     previous = approval ?? decision;
   }
-  return stop(context, id, role, 'needs_human', 'there was more to lose after each answer, so everything is kept', { lists });
+  return stop(context, id, role, 'needs_human', 'there was more to lose after each answer, so everything is kept', { effects });
 }
 
 async function hasReportChanged(context, record, role) {
