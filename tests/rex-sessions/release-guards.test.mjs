@@ -201,13 +201,14 @@ describe('release guards', { concurrency: 4 }, () => {
     const id = 'launch-00000000000000aa';
     const parent = made.connectParent({ answer: () => {
       const { host, conversation, blockId } = made.childSession;
-      const { session, window } = readRecord(made.world).pane;
+      const current = readRecord(made.world);
+      const { session, window } = current.pane;
       const record = {
-        version: 1, launch_id: id, request_key: 'key-2', request_hash: 'y', created_at: Date.now(), stage: 'recorded',
-        kind: 'child', label: 'Check logs', placement: 'same_session', task: 'Check logs.', reply_language: 'Japanese',
-        issue: null, forbid: [], agent: { mode: 'auto', complexity: 'moderate' }, workspace: { type: 'directory' },
-        repository: null, own_repository: null, parent: { host, conversation, session, window, block: blockId },
-        approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
+        ...current, launch_id: id, request_key: 'key-2', request_hash: 'y', stage: 'recorded',
+        parent: { host, conversation, session, window, block: blockId },
+        workspace: { type: 'directory' }, repository: null, own_repository: null,
+        choice: null, place: null, pane: null, child: null, outcome: null,
+        summary: undefined, reported_at: undefined, release: undefined,
       };
       writeFileSync(recordFile(made.world, id), JSON.stringify(record));
       return choose(ALL);
