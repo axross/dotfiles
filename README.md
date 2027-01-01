@@ -116,7 +116,8 @@ setup, or to apply only a local source edit, skip to step 3:
    A Mac that still has Simlock's old login service follows
    [Switch a Mac](./docs/installation/simlock.md#switch-a-mac) instead, which has steps before the apply.
 
-   On `axmb`, [check for a local command before adopting `/coord`](./docs/contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord).
+   On `axmb`, [check for a local command before adopting `/coord`](./docs/contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+   unless a successful, verified apply managing `/coord` on `axmb` is on record.
 
 4. **Apply and verify.**
 

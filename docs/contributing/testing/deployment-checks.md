@@ -57,6 +57,7 @@ and one `$ARGUMENTS` placeholder.
 
 Limit discovery to the Claude Code menus. Before merge, use only an authorized
 isolated session that blocks access to real credentials and outbound traffic.
+Follow these steps in the isolated session:
 
 1. Create a fresh temporary `HOME` with a separate temporary `CLAUDE_CONFIG_DIR`.
    Copy only `commands/coord.md` from the scratch `axmb` render into that
@@ -69,13 +70,14 @@ isolated session that blocks access to real credentials and outbound traffic.
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
 3. Start Claude Code with `--setting-sources user --strict-mcp-config --mcp-config '{"mcpServers":{}}'`.
    Stop if Claude Code asks for login.
+4. Open `/skills` and filter for `coord`. Verify that the personal entry is
+   user-only. Match the slash menu's purpose to the rendered `description`.
+   Do not submit a prompt, send examples or launch a task.
 
-On `axmb`, check the installed command only after the confirmed apply.
-Open `/skills` and filter for `coord`. Check that the personal entry appears
-and that the slash menu shows the purpose from the rendered `description`.
-Do not submit a prompt, send examples or launch a task.
-After the isolated check, close the session and follow [scratch cleanup](./verification-commands.md#remove-a-scratch-directory)
+Close the isolated session and follow [scratch cleanup](./verification-commands.md#remove-a-scratch-directory)
 even on failure or interruption.
+
+On `axmb`, repeat only the menu check in step 4 after the confirmed apply.
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.

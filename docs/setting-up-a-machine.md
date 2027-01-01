@@ -112,7 +112,8 @@ explicit CLI commands. For an existing `axmb` installation, follow the
 [transition from pm](./installation/install-command.md#retire-pm-on-axmb)
 only after verifying the replacement.
 
-On `axmb`, [check for a local command before adopting `/coord`](./contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord).
+On `axmb`, [check for a local command before adopting `/coord`](./contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+unless a successful, verified apply managing `/coord` on `axmb` is on record.
 
 Immediately [compare both settings inputs](./installation/install-command.md#compare-immediately-before-apply).
 Only continue with unchanged input.

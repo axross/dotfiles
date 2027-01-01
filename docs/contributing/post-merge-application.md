@@ -565,9 +565,10 @@ checkout.
    On a Mac, then do the check in [A Mac with Simlock's old login
    service](#a-mac-with-simlocks-old-login-service), before any apply.
 
-5. On `axmb`, [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord).
-   Do this even if the checkout was already updated. A file with identical
-   contents may appear in neither status nor diff.
+5. On `axmb`, [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+   unless a successful, verified apply managing `/coord` on `axmb` is on record.
+   An updated checkout alone is insufficient. A file with identical contents
+   may appear in neither status nor diff.
 
    List the targets to apply, those with a letter in the second column:
 
@@ -1106,7 +1107,8 @@ private preview and the lockfile, either the merged one or one that an
 interrupted switch left, which the checks in [Update the managed
 checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
-On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord).
+On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+unless a successful, verified apply managing `/coord` on `axmb` is on record.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
 there says. A Mac with either file of [Simlock's old login
@@ -1181,7 +1183,8 @@ outstanding checks without applying again. Otherwise the maintainer privately
 reviews and accepts all unapplied changes. When no drift check passed before
 the update, the diff can also show edits made at home.
 On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
-even when the preview lists no change to the command.
+unless a successful, verified apply managing `/coord` on `axmb` is on record.
+An empty preview alone cannot establish adoption.
 [Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
 saving each set of variables before starting the next. Then review the private
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview):
