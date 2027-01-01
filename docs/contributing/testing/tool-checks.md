@@ -203,11 +203,18 @@ commands start nothing:
 ```bash
 jq . "$check_home/.simlock/config.json"
 jq -e '.drivers.ios == {"deviceSet": "default"}' "$check_home/.simlock/config.json"
+jq -e '(.capacity.strategy // "resource") == "resource" and
+  .capacity.config.limits.maxRunning == 1' "$check_home/.simlock/config.json"
 bash -n "$check_home/.config/simlock/start.sh"
 ```
 
 The second command prints `true`: the iOS setting is `default`, with no device
-root. Each path under a home in the settings starts with the real home directory,
+root. The third also prints `true`: the capacity strategy is `resource`, its
+default, and `maxRunning` is 1, so Simlock runs one device at a time. Another
+value ends the guide's
+[accepted exception for iPhone Maestro runs](../../../config/dot_agents/docs/mobile-devices.md#maestro-flows).
+
+Each path under a home in the settings starts with the real home directory,
 because the template uses chezmoi's `homeDir`, and the agent-device path goes
 through mise's `latest` link. The script's `JAVA_HOME` holds the Java version that
 the mise configuration pins. Neither file holds a token or an `AGENT_DEVICE_*`

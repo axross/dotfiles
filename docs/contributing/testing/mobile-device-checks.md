@@ -44,7 +44,9 @@ rendered guide:
   Simlock only with the start script, and only the section on targets outside
   Simlock unsets `AGENT_DEVICE_DAEMON_BASE_URL`.
 - Every step that leases an iPhone or iPad is followed by the clipboard check,
-  and every Maestro command names the leased device's identifier.
+  and every Maestro command that reaches a device names the leased device's
+  identifier.
+- Every Maestro version that the guide names is the same.
 - The waiting limits match the
   [device queue exception](../../governance/skill-exceptions/device-queue-waits.md).
 - The index's links into the guide resolve, and no deployed document tells an
