@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CLAIMED_SUFFIX, noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
-import { createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
-import { EXACT, OTHER, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
+import { noticeText } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
+import { createMessages, HOURLY_LIMIT } from '../../config/dot_agents/bin/rex-sessions/messages.mjs';
+import { sendMessage } from '../../config/dot_agents/bin/rex-sessions/messaging.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { YES, createWorld, named, newRequest, skip } from './fixtures/harness.mjs';
+import { EXACT, OTHER, claimNotice, family, note, read, report, resend, NEXT } from './fixtures/messages.mjs';
 
 async function sendAndRead(world, sender, recipient, conversation, args) {
   const before = new Set(world.messages().map(message => message.message_id));
@@ -56,18 +59,172 @@ test('an unread message is pending, counted in the listing, and only its recipie
   assert.equal((await child.call('send_message', resend(up.message_id))).status, 'delivered');
 });
 
+test('a final report cannot update a launch that became independent after the child listed it', { skip }, async t => {
+  const { world, launchId } = await family(t);
+  const store = createStore({ root: world.stateRoot });
+  const listed = await store.list();
+  const { child } = listed[0];
+  const caller = { ...child, conversations: [child.conversation] };
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  await assert.rejects(sendMessage({ store: { ...store, list: async () => listed }, caller }, report()), /independent/);
+  const record = await store.read(launchId);
+  assert.equal(record.outcome, listed[0].outcome);
+  assert.equal(record.summary, listed[0].summary);
+  assert.deepEqual(world.messages(), []);
+});
+
+test('an hourly-limit answer cannot admit a new message after independence or a release sweep', { skip }, async t => {
+  for (const change of ['independent', 'closing', 'released']) {
+    const { world, parent, parentSession, child, childSession, launchId } = await family(t);
+    const store = createStore({ root: world.stateRoot });
+    const messages = createMessages({ store });
+    world.takeNotices(parentSession.conversation, childSession.conversation);
+    const sent = await child.call('send_message', note('parent'));
+    assert.equal(sent.status, 'pending');
+    const [pending] = world.messages();
+    await messages.write({ ...pending, sends: Array(HOURLY_LIMIT).fill(Date.now()) });
+    let unlock;
+    const answer = async () => {
+      if (change === 'independent') {
+        await store.update(launchId, record => { record.kind = 'independent'; });
+      } else {
+        unlock = await store.tryLock(`drive:${launchId}`);
+        await store.update(launchId, record => { record.release = { closing: true }; });
+        await messages.removeLaunch(launchId);
+        if (change === 'released') await store.forget(await store.read(launchId));
+      }
+      return YES;
+    };
+    const sender = world.connect(change === 'independent' ? parentSession : childSession, { answer });
+    const args = change === 'independent' ? note(launchId) : change === 'closing' ? note('parent') : report();
+    const result = await sender.call('send_message', args);
+    await unlock?.();
+    assert.equal(sender.questions.length, 1);
+    assert.equal(result.status, 'not_delivered', change);
+    if (change === 'released') assert.match(result.reason, /may no longer be in your parent's listing/);
+    assert.deepEqual(world.messages().map(message => message.message_id), change === 'independent' ? [sent.message_id] : []);
+    if (change === 'independent') {
+      const retry = await world.connect(childSession, { answer: () => YES }).call('send_message', resend(sent.message_id));
+      assert.equal(retry.status, 'unknown');
+      assert.match(retry.reason, /independent/);
+      assert.equal(world.messages()[0].sends.length, HOURLY_LIMIT);
+      const listed = await parent.call('list_sessions', {});
+      assert.deepEqual(listed.unread_ids_from_others, [sent.message_id]);
+      assert.equal((await parent.call('read_message', read(sent.message_id))).text, EXACT);
+    }
+  }
+});
+
+test('a resend cannot infer nondelivery when the record of an earlier read is lost', { skip }, async t => {
+  for (const loss of ['release', 'independent', 'open', 'closed']) {
+    const { world, parent, parentSession, child, childSession, launchId } = await family(t);
+    const store = createStore({ root: world.stateRoot });
+    const messages = createMessages({ store });
+    const notices = world.takeNotices(parentSession.conversation);
+    const sent = await child.call('send_message', note('parent'));
+    assert.equal(sent.status, 'pending');
+    await messages.write({ ...world.messages()[0], sends: Array(HOURLY_LIMIT).fill(Date.now()) });
+    let received;
+    const sender = world.connect(childSession, { answer: async () => {
+      received = await parent.call('read_message', read(sent.message_id));
+      if (loss === 'release') {
+        await messages.removeLaunch(launchId);
+        await store.forget(await store.read(launchId));
+      } else {
+        if (loss === 'independent') await store.update(launchId, record => { record.kind = 'independent'; });
+        if (loss === 'closed') world.close(parentSession);
+        await writeFile(join(world.stateRoot, 'messages', `${sent.message_id}.json`), '{');
+      }
+      return YES;
+    } });
+    const retry = await sender.call('send_message', resend(sent.message_id));
+    assert.equal(received.text, EXACT);
+    assert.deepEqual([retry.status, retry.message_id], ['unknown', sent.message_id], loss);
+    assert.match(retry.reason, /earlier delivery could not be checked/);
+    assert.equal(notices.length, 1);
+  }
+});
+
+test('a resend after independence cannot withdraw the earlier text when the parent is away', { skip }, async t => {
+  const { world, parentSession, child, launchId } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  const store = createStore({ root: world.stateRoot });
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  world.close(parentSession);
+  const retry = await child.call('send_message', resend(sent.message_id));
+  assert.equal(retry.status, 'unknown');
+  assert.equal(world.messages()[0].text, EXACT);
+});
+
+test('a second report supersedes the first while its hourly-limit question is open', { skip }, async t => {
+  const { world, parent, parentSession, child, childSession } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  const messages = createMessages({ store: createStore({ root: world.stateRoot }) });
+  await messages.write({ ...world.messages()[0], sends: Array(HOURLY_LIMIT).fill(Date.now()) });
+  let second;
+  const first = world.connect(childSession, { answer: async () => {
+    second = await child.call('send_message', report('failed', 'The retry failed.'));
+    return { action: 'decline' };
+  } });
+  const result = await first.call('send_message', report('done', 'The retry passed.'));
+  assert.equal(first.questions.length, 1);
+  assert.equal(second.status, 'needs_human');
+  assert.equal(result.status, 'needs_human');
+  assert.match(result.reason, /may no longer be in your parent's listing/);
+  const [listed] = (await parent.call('list_sessions', {})).children;
+  assert.deepEqual([listed.outcome, listed.summary], ['failed', 'The retry failed.']);
+  assert.equal(world.messages().length, 1);
+});
+
+test('a resend admitted before independence keeps the text when its recipient closes during delivery', { skip }, async t => {
+  const { world, parentSession, child, childSession, launchId } = await family(t);
+  const sent = await child.call('send_message', note('parent'));
+  const name = `${sent.message_id}.json`;
+  await rm(join(world.stateRoot, 'inbox', parentSession.conversation, name));
+  const sender = world.connect(childSession, { readWaitMs: 1500 });
+  const sending = sender.call('send_message', resend(sent.message_id));
+  await world.until(() => world.inbox(parentSession.conversation).includes(name), 'the repeated notice');
+  const store = createStore({ root: world.stateRoot });
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  world.close(parentSession);
+  const retry = await sending;
+  assert.deepEqual([retry.status, retry.message_id], ['unknown', sent.message_id]);
+  const [saved] = world.messages();
+  assert.equal(saved.sends.length, 2);
+  assert.equal(saved.text, EXACT);
+  const resumed = world.connect(world.addSession({ conversation: parentSession.conversation, cwd: parentSession.cwd }));
+  assert.equal((await resumed.call('read_message', read(sent.message_id))).text, EXACT);
+});
+
 test('a message whose claimed notice was lost with its process is named in the listing, and can be read', { skip }, async t => {
   const { world, parent, childSession, launchId } = await family(t);
   const sent = await parent.call('send_message', note(launchId));
-  // as the mod claims a notice, whose process then ends before the submission enters.
-  const notice = join(world.stateRoot, 'inbox', childSession.conversation, `${sent.message_id}.json`);
-  await rename(notice, `${notice}${CLAIMED_SUFFIX}`);
+  await claimNotice(world, childSession.conversation, sent.message_id);
   world.close(childSession);
 
   const resumed = world.connect(world.addSession({ conversation: childSession.conversation, cwd: childSession.cwd }));
   const { parent: line } = await resumed.call('list_sessions', {});
   assert.deepEqual(line.unread_ids, [sent.message_id]);
   assert.equal((await resumed.call('read_message', read(line.unread_ids[0]))).text, EXACT);
+});
+
+test('a parent can find and read a note after its launch record becomes unreadable', { skip }, async t => {
+  const { world, parent, parentSession, child, launchId } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  await writeFile(join(world.stateRoot, 'records', `${launchId}.json`), '{ broken');
+
+  const listed = await parent.call('list_sessions', {});
+  assert.deepEqual(listed.children, []);
+  assert.deepEqual(listed.unread_ids_from_others, [sent.message_id]);
+  const received = await parent.call('read_message', read(listed.unread_ids_from_others[0]));
+  assert.equal(received.text, EXACT);
+  assert.equal(received.launch_id, launchId);
 });
 
 test('the listing names the oldest unread messages and counts the rest', { skip }, async t => {
@@ -79,16 +236,18 @@ test('the listing names the oldest unread messages and counts the rest', { skip 
   assert.deepEqual([line.unread, line.unread_ids, line.unread_more], [7, ids.slice(0, 5), 2]);
 });
 
-test('a message of a launch that the listing no longer shows is named with those of other sessions', { skip }, async t => {
+test('a parent can still read a pending message after its child becomes independent', { skip }, async t => {
   const { world, parent, parentSession, childSession, launchId } = await family(t);
   world.takeNotices(parentSession.conversation);
-  const child = world.connect(childSession, { answer: () => ({ action: 'accept', content: { choice: 'yes' } }) });
+  const child = world.connect(childSession, { answer: () => YES });
   const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
   assert.equal((await child.call('release_session', { action: { type: 'make_independent' } })).status, 'independent');
 
   const listed = await parent.call('list_sessions', {});
   assert.deepEqual([listed.children, listed.unread_from_others, listed.unread_ids_from_others], [[], 1, [sent.message_id]]);
-  assert.equal((await parent.call('read_message', read(sent.message_id))).launch_id, launchId);
+  const received = await parent.call('read_message', read(sent.message_id));
+  assert.deepEqual([received.launch_id, received.text], [launchId, EXACT]);
 });
 
 test('a Codex recipient gets the notice through codex queue, after its pane is proven', { skip }, async t => {
@@ -189,10 +348,8 @@ test('a closed session or one without a running mod is not delivered to, and its
 test('a claimed notice of a process that ended is unknown, and one still claimed by a live one is pending', { skip }, async t => {
   const { world, parent, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
   const claim = async () => {
-    const [name] = await world.until(() => world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')).length && world.inbox(childSession.conversation).filter(entry => entry.endsWith('.json')), 'the notice');
-    const file = join(world.stateRoot, 'inbox', childSession.conversation, name);
-    await writeFile(`${file}.claimed`, await readFile(file));
-    await rm(file);
+    const name = await world.until(() => world.inbox(childSession.conversation).find(entry => entry.endsWith('.json')), 'the notice');
+    await claimNotice(world, childSession.conversation, name.slice(0, -'.json'.length));
   };
   const busy = parent.call('send_message', note(launchId));
   await claim();
@@ -203,8 +360,7 @@ test('a claimed notice of a process that ended is unknown, and one still claimed
   assert.equal((await lost).status, 'unknown');
 });
 
-test('a notice that the recipient\'s host dropped is unknown, and a resend reaches it', { skip }, async t => {
-  const { world, parent, child, childSession, launchId } = await family(t, { options: { readWaitMs: 1500 } });
+async function dropNotice({ world, parent, childSession, launchId }) {
   const sending = parent.call('send_message', note(launchId));
   const file = await world.until(() => {
     const name = world.inbox(childSession.conversation).find(entry => entry.endsWith('.json'));
@@ -214,9 +370,29 @@ test('a notice that the recipient\'s host dropped is unknown, and a resend reach
   await rename(file, `${file}.dropped`);
   const dropped = await sending;
   assert.equal(dropped.status, 'unknown', JSON.stringify(dropped));
+  return dropped;
+}
+
+test('a notice that the recipient\'s host dropped is unknown, and a resend reaches it', { skip }, async t => {
+  const familyState = await family(t, { options: { readWaitMs: 1500 } });
+  const { world, parent, child, childSession } = familyState;
+  const dropped = await dropNotice(familyState);
   const taken = world.takeNotices(childSession.conversation);
   const again = await parent.call('send_message', resend(dropped.message_id));
   assert.deepEqual([again.status, taken.length], ['pending', 1], JSON.stringify(again));
+  assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
+});
+
+test('a dropped Claude notice stays unknown on resend after independence', { skip }, async t => {
+  const familyState = await family(t, { options: { readWaitMs: 1500 } });
+  const { world, parent, child, childSession, launchId } = familyState;
+  const dropped = await dropNotice(familyState);
+  const store = createStore({ root: world.stateRoot });
+  await store.update(launchId, record => { record.kind = 'independent'; });
+  const retry = await parent.call('send_message', resend(dropped.message_id));
+  assert.deepEqual([retry.status, retry.message_id], ['unknown', dropped.message_id]);
+  assert.equal(world.messages()[0].sends.length, 1);
+  assert.deepEqual(world.inbox(childSession.conversation), [`${dropped.message_id}.json.dropped`]);
   assert.equal((await child.call('read_message', read(dropped.message_id))).text, EXACT);
 });
 

@@ -14,11 +14,9 @@ function stateOf(record) {
   return record.stage === 'failing' ? 'failing' : 'starting';
 }
 
-// how many ids of unread messages one line of the listing names.
 const LISTED_IDS = 5;
 
-// what is unread of `messages`, which are all addressed to the caller. with the ids, a message whose notice was
-// lost can still be read.
+// a lost notice would leave the recipient without the id needed to read the message.
 function mailOf(messages) {
   const unread = messages.filter(message => !message.gone).sort((a, b) => a.created_at - b.created_at);
   const expired = messages.filter(message => message.gone === 'expired').length;
@@ -59,8 +57,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
   // an independent launch is its starter's duty only until it was accepted.
   const mine = records.filter(record => isLookedAfter(record, caller));
   const stateNow = async record => {
-    // a release has closed its pane, and what is left of it was kept or is still to be removed.
-    if (record.release?.acted && !record.pane) return record.release.settled ? 'released' : 'releasing';
+    if (record.release?.acted && (!record.pane || record.release.pane_gone)) return record.release.settled ? 'released' : 'releasing';
     if (record.stage === 'accepted') return await isRunning(record.pane.session, record.pane.block) ? 'running' : 'ended';
     // a server that stopped while it asked rex for a pane left a launch that nobody is starting.
     const isLeft = record.stage === 'creating' && !record.error && !await store.isLocked(`drive:${record.launch_id}`);
@@ -82,7 +79,6 @@ export async function listSessions(context, { include_others: includeOthers = fa
     ...placeFields(record.place),
   })));
 
-  // messages that no line above holds: of other sessions, and of a launch that the listing no longer shows.
   const listed = [parent, ...children].filter(Boolean).map(line => line.launch_id);
   const fromOthers = mailOf(inbox.filter(message => !listed.includes(message.launch_id)));
 

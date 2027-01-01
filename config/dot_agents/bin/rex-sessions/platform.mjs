@@ -7,6 +7,41 @@ import { isAbsolutePath as isAgentQuotaAbsolutePath } from '../agent-quota.mjs';
 
 const PROBE_MS = 15_000;
 const PROCESS_LIST_BYTES = 16 * 1024 * 1024;
+const MAX_DARWIN_PID = 0x7fffffff; // libproc takes a signed 32-bit int.
+const DESKTOP_MAC = '/Applications/Claude.app/Contents/MacOS/Claude';
+// the MSIX package includes its publisher ID. Squirrel instead uses a versioned directory.
+const DESKTOP_MSIX = /^claude_\d+\.\d+\.\d+\.\d+_(x64|arm64)__pzs8sxrjxfjjc\\app\\claude\.exe$/;
+const DESKTOP_SQUIRREL = /^app-\d+\.\d+\.\d+\\claude\.exe$/;
+
+// ps can report a caller-chosen argv[0]. ask the kernel for the executable instead.
+// the buffer is PROC_PIDPATHINFO_MAXSIZE from the macOS SDK.
+const EXECUTABLES_BY_PID = `
+ObjC.import('Foundation');
+ObjC.bindFunction('proc_pidpath', ['int', ['int', 'void *', 'unsigned int']]);
+function run(pids) {
+  return JSON.stringify(pids.map(pid => {
+    const data = $.NSMutableData.dataWithLength(4096);
+    const size = $.proc_pidpath(Number(pid), data.mutableBytes, data.length);
+    if (size <= 0 || size >= data.length) return [pid, null];
+    data.length = size;
+    return [pid, ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))];
+  }));
+}
+`;
+
+// the macOS SDK's PROC_PIDTBSDINFO (3) returns a 136-byte proc_bsdinfo.
+// copy only pbi_start_tvsec and pbi_start_tvusec at offsets 120 and 128.
+const LAUNCH_TIME_BY_PID = `
+ObjC.import('Foundation');
+ObjC.bindFunction('proc_pidinfo', ['int', ['int', 'int', 'unsigned long long', 'void *', 'int']]);
+function run(pids) {
+  const data = $.NSMutableData.dataWithLength(136);
+  const size = $.proc_pidinfo(Number(pids[0]), 3, 0, data.mutableBytes, data.length);
+  if (size !== 136) return '';
+  const time = data.subdataWithRange($.NSMakeRange(120, 16));
+  return ObjC.unwrap(time.base64EncodedStringWithOptions(0));
+}
+`;
 
 export const pathFor = platform => platform === 'win32' ? win32 : posix;
 
@@ -67,7 +102,11 @@ export function parsePsTable(text) {
   const table = new Map();
   for (const line of text.split('\n')) {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(.*\S)\s*$/);
-    if (match) table.set(Number(match[1]), { pid: Number(match[1]), ppid: Number(match[2]), name: processName(match[3]) });
+    if (!match) continue;
+    const pid = Number(match[1]);
+    const entry = { pid, ppid: Number(match[2]), name: processName(match[3]) };
+    if (match[3] === 'Claude') entry.ucomm = match[3];
+    table.set(pid, entry);
   }
   return table;
 }
@@ -81,10 +120,41 @@ export function parseCimTable(text) {
   }]));
 }
 
-export async function processTable(platform = process.platform, env = process.env) {
-  return platform === 'win32'
-    ? parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='StartedAt';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env))
-    : parsePsTable(await output('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
+export async function processTable(platform = process.platform, env = process.env, run = output) {
+  if (platform === 'win32') {
+    return parseCimTable(await powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n='StartedAt';e={$_.CreationDate.Ticks}} | ConvertTo-Json -Compress", env));
+  }
+  const table = parsePsTable(await run('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm='], env));
+  if (platform !== 'darwin') return table;
+  const candidates = [...table.values()].filter(entry => entry.ucomm === 'Claude' && entry.pid > 0 && entry.pid <= MAX_DARWIN_PID);
+  if (!candidates.length) return table;
+  const pids = candidates.map(entry => String(entry.pid));
+  let paths;
+  try {
+    paths = JSON.parse(await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', EXECUTABLES_BY_PID, ...pids], env));
+  } catch {
+    return table;
+  }
+  // require a complete reply in the requested order. a missing path leaves that process unidentified.
+  if (!Array.isArray(paths) || paths.length !== pids.length ||
+      !paths.every((row, index) => Array.isArray(row) && row.length === 2 && row[0] === pids[index])) return table;
+  for (const [pid, path] of paths) {
+    if (path === DESKTOP_MAC) table.get(Number(pid)).path = path;
+  }
+  return table;
+}
+
+export function isClaudeDesktop(entry, { platform, env, home }) {
+  if (platform === 'darwin') return entry.ucomm === 'Claude' && entry.path === DESKTOP_MAC;
+  if (platform !== 'win32' || !isAbsolutePath(entry.path, platform)) return false;
+  // a CLI bundled in Desktop lives below resources. match the app executable itself.
+  const programFiles = env.ProgramFiles ?? 'C:\\Program Files';
+  const local = env.LOCALAPPDATA ?? win32.join(home, 'AppData', 'Local');
+  const path = entry.path.toLowerCase();
+  const msix = win32.join(programFiles, 'WindowsApps', '\\').toLowerCase();
+  const squirrel = win32.join(local, 'AnthropicClaude', '\\').toLowerCase();
+  if (path.startsWith(msix)) return DESKTOP_MSIX.test(path.slice(msix.length));
+  return path.startsWith(squirrel) && DESKTOP_SQUIRREL.test(path.slice(squirrel.length));
 }
 
 const cimProcess = pid => `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}')`;
@@ -104,6 +174,23 @@ export async function processStartedAt(pid, platform = process.platform, env = p
       ? await powershell(`${cimProcess(pid)}.CreationDate.ToFileTimeUtc()`, env)
       : await output('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], env);
     return text.trim() || null;
+  } catch { return null; }
+}
+
+// launch identity needs finer resolution than the ps timestamp used by locks.
+// Windows supplies FILETIME ticks. macOS supplies microseconds since the Unix epoch.
+export async function launchStartedAt(pid, platform = process.platform, env = process.env) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+  if (platform === 'win32') return processStartedAt(pid, platform, env);
+  if (platform !== 'darwin' || pid > MAX_DARWIN_PID) return null;
+  try {
+    const text = (await output('/usr/bin/osascript', ['-l', 'JavaScript', '-e', LAUNCH_TIME_BY_PID, String(pid)], env)).trim();
+    const time = Buffer.from(text, 'base64');
+    if (time.length !== 16 || time.toString('base64') !== text) return null;
+    const seconds = time.readBigUInt64LE(0);
+    const micros = time.readBigUInt64LE(8);
+    if (!seconds || micros >= 1_000_000n) return null;
+    return String(seconds * 1_000_000n + micros);
   } catch { return null; }
 }
 

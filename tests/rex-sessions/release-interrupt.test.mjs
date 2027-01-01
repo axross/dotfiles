@@ -1,23 +1,21 @@
 // a release that is stopped, cancelled or raced: every step is left for a later call to see and finish.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import test from 'node:test';
-import { skip } from './fixtures/harness.mjs';
-import { accept, ALL, commit, everything, LAUNCH, merged, readRecord, release } from './fixtures/release.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
+import { choose, quoted, skip } from './fixtures/harness.mjs';
+import { ALL, assertNothingGone, commit, everything, LAUNCH, merged, readRecord, release } from './fixtures/release.mjs';
 
 // a git that stops at the command that matches, or right after it, as a server that is killed there would.
 async function hangGit(made, pattern, { isAfter = false } = {}) {
   const { world } = made;
   const marker = join(world.root, 'reached');
-  const plain = async body => {
-    await rm(join(world.stubs, 'git'));
-    await world.script(join(world.stubs, 'git'), body);
-  };
-  const done = isAfter ? `'${world.realGit}' "$@"; ` : '';
-  await plain(`case " $* " in *" ${pattern} "*) ${done}: > '${marker}'; sleep 30 ;; esac\nexec '${world.realGit}' "$@"`);
-  return { reached: () => existsSync(marker), repair: () => plain(`exec '${world.realGit}' "$@"`) };
+  const install = body => world.script(join(world.stubs, 'git'), body);
+  const done = isAfter ? `${quoted(world.realGit)} "$@" || exit 1; ` : '';
+  const runGit = `exec ${quoted(world.realGit)} "$@"`;
+  await install(`case " $* " in *" ${pattern} "*) ${done}: > ${quoted(marker)}; sleep 30 ;; esac\n${runGit}`);
+  return { reached: () => existsSync(marker), repair: () => install(runGit) };
 }
 
 async function killAt(made, { reached, repair, arrange }) {
@@ -40,7 +38,7 @@ const finishes = async made => {
 
 for (const [name, pattern] of [
   ['before the worktree is removed', 'worktree remove'],
-  ['between the worktree and the branch', 'update-ref -d'],
+  ['between the worktree and the branch', 'update-ref --no-deref -d'],
   ['between the branch and the brief', '--remove-section'],
 ]) {
   test(`a server killed ${name} is followed by one that finishes`, { skip }, async t => {
@@ -84,17 +82,17 @@ test('a server killed while it closes the pane or reads the state is followed by
   }
 });
 
-test('a cancelled call starts no further step, and says what is left to a repeat', { skip }, async t => {
+test('cancelling a release before the answer leaves the launch untouched', { skip }, async t => {
   const made = await merged(t);
   commit(made.world, made.folder, 'later.txt');
-  let parent;
-  parent = made.connectParent({ answer: () => {
-    parent.input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 } })}\n`);
-    return accept(ALL);
+  const parent = made.connectParent({ answer: async () => {
+    await parent.cancel();
+    return choose(ALL);
   } });
-  release(parent);
+  void release(parent);
   await made.world.until(() => parent.questions.length, 'the question');
-  await new Promise(resolve => setTimeout(resolve, 300));
-  assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+  const store = createStore({ root: made.world.stateRoot });
+  await store.withLock(`drive:${LAUNCH}`, async () => {});
+  assertNothingGone(made);
   assert.equal(readRecord(made.world).release, undefined);
 });

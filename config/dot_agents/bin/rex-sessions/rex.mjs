@@ -3,6 +3,7 @@ import { run } from './exec.mjs';
 import { Refusal, redact } from './errors.mjs';
 
 const TERMINAL = 'com.superlogical.terminal';
+const FULL_BLOCK = /^block:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const CALL_MS = 20_000;
 
 // a pane can stay after its program ended: rex then names no program and keeps how it exited.
@@ -34,10 +35,15 @@ export function createRex({ executable, env, cwd }) {
   const titleOf = (session, block) => json(['block', 'call', '-s', session, '-b', block, 'title']);
 
   // every block id of every session. an empty answer proves nothing, so it is refused.
-  async function blockIds() {
-    const ids = (await text(['block', 'ls', '-A', '-q', '--short=false'])).split('\n').map(line => line.trim()).filter(Boolean);
-    if (!ids.length) throw new Refusal('rex listed no block at all');
-    return new Set(ids);
+  async function blockIds({ requireFullIds = false } = {}) {
+    const output = await text(['block', 'ls', '-A', '-q', '--short=false']);
+    const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
+    const ids = new Set(lines.map(line => line.trim()).filter(Boolean));
+    if (!ids.size) throw new Refusal('rex listed no block at all');
+    if (requireFullIds && (lines.length !== ids.size || lines.some(line => !FULL_BLOCK.test(line)))) {
+      throw new Refusal('rex returned malformed or duplicate block ids');
+    }
+    return ids;
   }
 
   // where a block is by now, since a human can move a pane to another tab or session; null when it is in no
@@ -54,16 +60,29 @@ export function createRex({ executable, env, cwd }) {
     throw new Refusal('the pane is listed, but the session that holds it is not found');
   }
 
-  // ends a session that holds no block: rex keeps one after its last pane closed. only for a session that the
-  // caller's own launch created. it is left when rex does not say that it is empty.
-  async function endEmptySession(session) {
-    const listed = await call(['block', 'ls', '-s', session, '-q', '--short=false']);
-    if (listed.code !== 0 || listed.stdout.trim()) return false;
-    return (await call(['kill', session])).code === 0;
+  // only for a session that the caller's own launch created. rex keeps it after the last pane closes.
+  // the block listing and kill are separate commands, so a new block could still arrive between them.
+  async function endEmptySession(session, callerSessionId) {
+    const isId = id => typeof id === 'string' && /^[^\s-][^\s]*$/.test(id);
+    if (!isId(session) || !isId(callerSessionId)) return 'failed';
+    try {
+      const ids = (await sessions()).map(entry => entry?.session_id);
+      if (!ids.includes(callerSessionId) || !ids.every(isId) || new Set(ids).size !== ids.length) return 'failed';
+      if (!ids.includes(session)) return 'gone';
+      if (session === callerSessionId) return 'nonempty';
+
+      const found = await blocks(session);
+      if (!found.every(block => isId(block?.block_id))) return 'failed';
+      if (found.length) return 'nonempty';
+      return (await call(['kill', session])).code === 0 ? 'ended' : 'failed';
+    } catch {
+      return 'failed';
+    }
   }
 
-  async function terminalPanes() {
+  async function terminalPanes({ verifyListing = false } = {}) {
     const result = [];
+    const seen = new Set();
     for (const { session_id: sessionId, label: sessionLabel } of await sessions()) {
       let found;
       try { found = await blocks(sessionId); }
@@ -73,9 +92,18 @@ export function createRex({ executable, env, cwd }) {
         throw error;
       }
       for (const block of found) {
+        if (verifyListing && (!block.creator_name || !block.block_id || seen.has(block.block_id))) {
+          throw new Refusal('rex returned an incomplete or duplicate block');
+        }
+        seen.add(block.block_id);
         if (block.creator_name !== TERMINAL) continue;
         result.push({ sessionId, sessionLabel, windowId: block.window_id, blockId: block.block_id, label: block.label || '' });
       }
+    }
+    if (verifyListing) {
+      // all blocks count here, including non-terminal panes.
+      const ids = await blockIds();
+      if (seen.size !== ids.size || [...ids].some(id => !seen.has(id))) throw new Refusal('the two pane listings disagree');
     }
     return result;
   }

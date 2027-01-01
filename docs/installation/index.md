@@ -3,7 +3,8 @@
 Chezmoi applies configuration. The owner installs packages and global skills
 with explicit commands after inspecting the applied files.
 
-- [Applying configuration](./install-command.md) — source roots, machine selection, diffs, local changes and the checks before the `pm` command's first apply.
+- [Applying configuration](./install-command.md) — source roots, machine selection, diffs and local changes.
+- [Retire the former pm command on axmb](./install-command.md#retire-pm-on-axmb) — confirm both clients load the replacement, move continuing conversations and check the old files before removal.
 - [Homebrew packages](./homebrew.md) — install or update the macOS Brewfile.
 - [WinGet packages](./winget.md) — check, install or update the Windows WinGet Configuration file.
 - [mise tools](./mise.md) — install the selected tools from mise's global configuration, retire the old `~/mise.toml`, where an agent may grant mise trust itself and why, and the query-tool exception to the agent's trust and install rules.

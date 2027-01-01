@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Skill sets"
-description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects."
+description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects. How to adopt and use /coord on axmb."
 ---
 
 # Skill sets
@@ -40,16 +40,87 @@ With `XDG_STATE_HOME` set, the CLI uses
 home lockfile, so [resolve and reconcile the CLI path](./install-skills.md#select-the-global-cli-lockfile)
 before installation and when collecting generated output.
 
-## The command dotfiles owns
+## Ongoing coordination on axmb
 
-One global command is in neither set. This repository owns `pm`, keeps its
-source under [`config/dot_agents/skills/pm/`](../../../config/dot_agents/skills/pm/SKILL.md),
-and deploys it with chezmoi to `~/.agents/skills/pm/` and, as a relative link,
-to `~/.claude/skills/pm` on `axmb` alone. No lockfile records it, and the skills
-CLI never installs, refreshes or removes it. Its source is tracked because it is
-written for this public repository. The maintainer's decision, its boundaries
-and what reopens it are in the
-[register entry](../../governance/skill-exceptions/global-skill-bodies.md#the-pm-command-is-owned-by-dotfiles).
+The global set of `axmb` includes `work-coordination`. An ordinary request to
+keep coordinating work over time makes the machine agreement route to that
+skill; the skill decides whether the role starts. The machine-specific steps
+remain in `~/.agents/docs/rex-coordination.md`, whose
+[design and boundaries](./child-sessions.md#coordination-guide-decisions-of-2026-12-27)
+are recorded with the child-session decisions. Neither `pbmb` nor `axpc`
+receives the skill in its recorded set or that routing.
+
+The former `pm` command has no source in this repository. Existing copies and
+conversations are handled by the separately confirmed
+[retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).
+Applying configuration does not remove those copies.
+
+In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
+`/coord` asks the current conversation to take that role. The command loads
+the existing skill, whose direct invocation is disabled.
+
+### Check for a local command before adopting /coord
+
+Skip this collision check only with evidence that `axmb` already adopted
+`/coord`. Keep the usual drift checks. Either of the following suffices:
+
+- The [machine status](../post-merge-application.md#record-each-machines-status)
+  says `applied and verified` for an `axmb` apply that managed `/coord`.
+- The owner explicitly confirms a completed, verified apply that managed
+  `/coord` on `axmb`, including a manual apply.
+
+None of the following establishes adoption on its own:
+
+- The checkout already contains the command.
+- The local file matches the source byte for byte.
+- An interrupted apply may have written the command.
+
+If the evidence is unclear, stop and ask the owner whether the machine has
+already adopted `/coord`.
+
+If `axmb` has yet to adopt `/coord`, check these paths before the first apply
+or any retry:
+
+1. Check `~/.claude/commands` first. Stop if it is a symlink, including a
+   dangling link, or if it exists and is not a directory.
+2. Check `~/.claude/commands/coord.md`. Stop if anything exists there, including
+   a dangling link, even if `chezmoi diff` shows no difference.
+
+Leave any conflicting path in place until its owner resolves the conflict.
+
+### Use /coord in Claude Code
+
+Check for `~/.agents/skills/work-coordination/SKILL.md` and its Claude link
+`~/.claude/skills/work-coordination`. Check for the Rex coordination guide at
+`~/.agents/docs/rex-coordination.md`.
+In the intended project, open `/skills` and filter for `coord`.
+Check that the personal entry matches the description in the slash menu,
+“Coordinate work over time in this conversation”. If the entry is missing or
+another definition competes for the name, resolve that first. A skill named
+`coord` can shadow a command. [Claude Code name resolution](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
+
+Start your message with `/coord` to invoke the command directly. After plain
+text, a separate `/coord` with no punctuation attached gives Claude permission
+only for that message. Claude decides from context whether to invoke the command.
+[How command placement affects invocation in Claude Code](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name)
+
+A scope covers a topic or one or more repositories. You can include both.
+For example, type `/coord` alone to have the coordinator ask for a scope.
+During coordination, the same request keeps the current scope.
+
+Type `/coord dotfiles` to name the repository. The coordinator names the role
+and scope and waits for work.
+
+To include a first task, type `/coord dotfiles #244 の検証を始めて`.
+The coordinator follows the usual launch checks.
+
+If you name another scope while coordinating, say whether to add or replace
+it. The coordinator asks if the change is unclear.
+
+Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
+variables such as `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SESSION_ID}`.
+To keep these tokens literal, send them in a subsequent ordinary message.
+[Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
 
 ## The project set
 
@@ -80,7 +151,7 @@ hook, monthly budget and provisioning scripts here.
 | `axross/secret-skills` | Private | All machines |
 | `axross/parsable-skills` | Private | `pbmb` |
 
-The recorded global sets currently contain ten skills on `axmb`, ten on `axpc`
+The recorded global sets currently contain eleven skills on `axmb`, ten on `axpc`
 and twelve on `pbmb`. Every machine holds these nine from `axross/skills`:
 
 - `adaptive-communication`, `technical-grilling`, `technical-writing`
@@ -88,11 +159,17 @@ and twelve on `pbmb`. Every machine holds these nine from `axross/skills`:
 - `effective-data-querying`, `goal-driven-development`
 - `multiagent-orchestration`, `software-development`
 
-The maintainer chose them on 2026-12-23, in
+The maintainer chose those nine on 2026-12-23, in
 [axross/dotfiles#115](https://github.com/axross/dotfiles/issues/115). The
 lockfiles hold the authoritative names, and each entry records the commit it was
-installed from, one release commit for these nine. Restoring installs that
-commit again, and [a later refresh](./install-skills.md#update-skills) installs a
+installed from. The nine normally share a release commit. On `axmb`,
+`work-coordination` and `multiagent-orchestration` instead record the checked
+commit `45778ead3adfb1226de37f215f2f6b9846d0c22f`, adopted together under
+[axross/dotfiles#205](https://github.com/axross/dotfiles/issues/205).
+The [one-time scratch generation](./install-skills.md#axmb-coordination-adoption-record)
+preserved every other entry; the other machines' records are unchanged.
+Restoring installs each recorded commit again, and
+[a later refresh](./install-skills.md#update-skills) installs a
 newly named one. The project set's bodies and lockfile are already included in a
 normal clone.
 

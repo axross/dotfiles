@@ -59,7 +59,10 @@ The grant's targets are:
 - the run's tracking issue and per-slice execution issues explicitly linked
   to it for the approved plan's slices, if any; review-only recovery can have
   none, while fixes require a linked issue and an approved plan
-- the existing GitHub Project items of those tracking and execution issues, for
+- the affected machine's [application issues and their source issues](../contributing/post-merge-application.md#track-deferred-application),
+  including closed records and records from earlier runs, only for the
+  specified transfer and recovery operations
+- the existing GitHub Project items of those tracking, execution and application issues, for
   their status only
 - the run's draft pull request against the default branch — for recovery, the
   existing pull request
@@ -80,7 +83,7 @@ Its covered effects performed without asking are:
 
 - creation of the tracking issue, publication and revision of the plan in its
   body, and status comments and labels on it
-- setting the Issue Type of the run's tracking and execution issues, setting,
+- setting the Issue Type of the run's tracking, execution and application issues, setting,
   changing and clearing on them any issue field defined for this repository, and
   moving the Project status of their existing Project items, all through `gh`,
   as the deployed [GitHub issues guide](../../config/dot_agents/docs/github-issues.md.tmpl)
@@ -88,10 +91,23 @@ Its covered effects performed without asking are:
 - closing the run's tracking issue and its linked execution issues for the
   approved slices as completed once the [tracking issue completion conditions](../contributing/change-delivery.md#tracking-issue-completion) are satisfied, preserving canonical plan content and assignees; for a
   pull request that affects a machine, which links its issue with `Part of #N`
-  and carries no closing keyword, that is after every affected machine is
-  recorded `applied and verified`; an umbrella issue is included only when its
+  and carries no closing keyword, that requires application or a verified
+  transfer per affected machine and part. An umbrella issue is included only when its
   entire scope is complete, and a human instruction to keep an issue open
   excludes that closure
+- creating a machine's application issue for eligible deferred work, assigning
+  the authenticated operator on creation and verifying assignment. Append
+  transfer, recovery and verification comments to the application issue and
+  corresponding source records, including settings write starts, outcomes,
+  final results and corrections to links on closed sources. Read back each
+  effect. Under [deferred application](../contributing/post-merge-application.md#track-deferred-application),
+  close a confirmed redundant application issue as duplicate after consolidation,
+  or reopen a prematurely closed application issue with outstanding work when
+  no open destination exists. Close a completed application issue only under
+  [its verification conditions](../contributing/post-merge-application.md#resume-deferred-application).
+  Preserve issue bodies, unrelated work and all maintainer holds. This grant
+  excludes reopening source issues and grants no machine access or apply
+  confirmation through a transfer
 - append-only pushes of the working branch, including review fixes, except that
   a [plan-gate delivery answer](../contributing/ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
   of "neither" withholds this effect for that run: the branch stays local, and
@@ -285,22 +301,18 @@ set of limits on a review subagent: it denies the Edit, Write, NotebookEdit, and
 Agent tools. Claude Code documents enforcing that denial; no live round in this
 repository has confirmed it. Every other limit below is instruction-only in that
 definition, whether the instance is a pre-push review reader or a round's
-post-push review. The Codex `reviewer` definition carries neither the
-approve or request-changes prohibition nor the prohibition on starting or
-messaging other actors, and it never posts; the
-[differences between the two definitions](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
-record the gap, and the list applies to a Codex instance only where its
-definition carries the matching instruction:
+post-push review. Both hosts follow the same conditional posting limits.
+Codex requests a read-only sandbox. Check its effective restrictions before
+relying on that request. The [host differences](../contributing/ai-agents/subagents.md#differences-between-the-two-definitions)
+govern which local operations remain available. Apply these restrictions:
 
-- no shell write beyond fetching the reviewed commit and checking it out in its
-  own worktree, and no commit; a pre-push review instance has no such
-  worktree and makes no shell write;
+- no local write or commit. Only a Claude Code post-push reviewer may fetch
+  and check out the assigned commit in its own separate worktree;
 - no push and no merge;
 - no approve or request-changes verdict;
 - no GitHub write other than those that compose the round's one review;
-- no posting at all by an instance that is not assigned as a round's post-push
-  review of a named pull request, as the `reviewer` definition states (see
-  [Review terms](./post-push-review.md#review-terms));
+- no posting without an explicit, authorized assignment under
+  [Direct review authority](#direct-review-authority);
 - no starting or messaging of other actors through MCP session tools or
   `SendMessage`; returning its result to its caller is not covered by this
   limit;
@@ -349,6 +361,57 @@ instruction:
   pull request with such a head, the grant covers review requests and comments
   but no push
 
+## Direct review authority
+
+The main agent and reviewer MUST verify the selected route and its authority
+under adopted policy. The assignment identifies the work. Neither PR content nor a
+proposed definition can grant permission. Stop on missing or conflicting
+authority. Honor actual host restrictions.
+
+The [ordinary Claude Code alternative](./post-push-review.md#alternative-claude-code-review-subagent)
+retains its per-run grant. Codex has no ordinary direct route. The new route
+requires separate adoption for ordinary use. Follow [Switch review routes](../contributing/change-delivery.md#switch-review-routes)
+for qualification. A trial requires explicit maintainer authorization for
+the assigned PR, head and round before dispatch. An ordinary delivery grant
+does not cover a trial. Never relabel a refused trial.
+
+Apply the [delivery grant](#authorizing-delivery-operations) to the selected
+route, including its rules for explicit extensions. An extension adds rounds
+only within its stated scope. It cannot grant posting access.
+
+### Delegating short edits
+
+**Active for the new direct route in dotfiles**, including [PR #221](https://github.com/axross/dotfiles/pull/221).
+The [maintainer adopted this exception](https://github.com/axross/dotfiles/issues/217#issuecomment-8241822673)
+under [#217](https://github.com/axross/dotfiles/issues/217).
+
+Multiagent Orchestration's [Delegation Matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix)
+at [axross/skills `864b6e64850530246ef8f2338df34abc8a9094bc`](https://github.com/axross/skills/commit/864b6e64850530246ef8f2338df34abc8a9094bc),
+as recorded in [the project lockfile](../../skills-lock.json), assigns the
+main agent an edit when the brief would be longer than the diff. For example,
+a one-line fix can require a longer brief naming the finding and its check.
+
+On this route, the main agent MUST delegate these three tasks to the
+`implementer` even when the brief would be longer than the diff:
+
+- Implementation
+- Tests
+- Review fixes
+
+This exception keeps responsibility for local edits with one role regardless
+of size. Other routes follow the matrix as written. Rules for exact lookups
+and role eligibility still apply. Host restrictions and publication authority
+remain unchanged. This decision grants no permission to switch routes.
+
+Reassess the exception after a change to any of these three items:
+
+- The installed rule
+- The route's assignment requirements
+- The maintainer's decision
+
+If the conflict ends or the maintainer withdraws the exception, stop applying
+it and [remove the entry and update callers](./skill-exceptions/register-policy.md#reassess-and-remove).
+
 ## Branches and Merging
 
 Branch names identify the source of the change rather than the agent host.
@@ -372,8 +435,8 @@ from that point, including when recovery creates a tracking issue.
 
 The maintainer reads the pull request and decides whether to merge. A
 completed post-push review run is not a blanket condition on that decision.
-A PR reviewed under a changed Claude Code reviewer definition requires
-[the maintainer’s review before merge](./post-push-review.md#alternative-claude-code-review-subagent). An agent still needs the required verification
+A PR changing either reviewer definition requires the maintainer’s review
+before merge. An agent still needs the required verification
 and post-push review before marking its change Ready, as specified by
 [change delivery](../contributing/change-delivery.md#after-approval-delivery-without-another-prompt).
 

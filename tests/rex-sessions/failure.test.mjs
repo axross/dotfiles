@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again, continuing } from './fixtures/harness.mjs';
+import { createWorld, failAfter, named, newRequest, skip, LIMIT, onClaude, again, continuing, quoted } from './fixtures/harness.mjs';
 
 async function start(t, screens, request = onClaude()) {
   const world = await createWorld(t);
@@ -36,6 +36,40 @@ test('a usage limit cleans up the launch and tries the other provider once', { s
   assert.deepEqual(await parent.call('start_session', again), failed);
 });
 
+test('a failed session lookup after close holds the fallback until cleanup resumes', { skip }, async t => {
+  const world = await createWorld(t);
+  world.update(state => { state.behaviour.screens = { claude: LIMIT }; });
+  const rex = join(world.stubs, 'rex');
+  const standIn = join(world.stubs, 'stand-in-rex');
+  renameSync(rex, standIn);
+  await world.script(rex, `
+if [ "$1 $2" = "block close" ]; then touch closed; fi
+if [ "$1 $2" = "session ls" ] && [ -f closed ]; then
+  rm closed
+  exit 1
+fi
+exec ${quoted(standIn)} "$@"
+`);
+  const parent = world.connect(world.addSession());
+  const pending = await parent.call('start_session', onClaude({ placement: 'new_session' }));
+  assert.equal(pending.status, 'unconfirmed');
+  assert.match(pending.reason, /session could not be cleaned up/);
+  const [record] = await world.records();
+  assert.equal(record.stage, 'failing');
+  const session = record.pane.created_session;
+  assert.ok(world.read().sessions.some(entry => entry.session_id === session));
+  assert.equal(world.launched().length, 0);
+  assert.ok(existsSync(pending.worktree));
+  assert.equal(world.read().log.filter(args => args[0] === 'new').length, 1);
+
+  const resumed = await parent.call('start_session', continuing(pending.launch_id));
+  assert.equal(resumed.agent.host, 'codex');
+  assert.equal(resumed.attempts.length, 1);
+  assert.equal(world.launched().length, 1);
+  assert.equal(world.read().sessions.some(entry => entry.session_id === session), false);
+  assert.deepEqual(world.read().log.filter(args => args[0] === 'kill'), [['kill', session]]);
+});
+
 test('an error of the provider that names no cause cleans up the launch and tries no other one', { skip }, async t => {
   const { world, answer } = await start(t, { claude: 'API Error: 500 {"type":"error"}' });
   assert.equal(answer.status, 'failed', JSON.stringify(answer));
@@ -64,6 +98,27 @@ test('a worktree in which anything changed is kept, and nothing replaces it', { 
   assert.deepEqual(world.branches().sort(), ['fix/retries', 'main']);
   assert.match(answer.kept[0], /fix\/retries/);
 });
+
+for (const stale of [false, true]) {
+  test(stale ? 'a stale registration keeps staged work after a failed start' : 'a missing registration is reported after a failed start', { skip }, async t => {
+    const world = await createWorld(t);
+    world.update(state => { state.behaviour.screens = {}; });
+    const parent = world.connect(world.addSession(), { waitMs: 0 });
+    const pending = await parent.call('start_session', onClaude());
+    assert.equal(pending.status, 'unconfirmed');
+    if (stale) {
+      writeFileSync(join(pending.worktree, 'README.md'), 'saved');
+      world.git(pending.worktree, 'add', 'README.md');
+      rmSync(pending.worktree, { recursive: true });
+    } else world.git(world.repo, 'worktree', 'remove', '--', pending.worktree);
+    world.update(state => { state.blocks.find(block => block.command).screen = LIMIT; });
+    const failed = await parent.call('start_session', continuing(pending.launch_id));
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.kept[0], stale ? /Keep the registration.*staged work/ : /registration is missing/);
+    assert.equal(world.git(world.repo, 'worktree', 'list', '--porcelain').includes(pending.worktree), stale);
+    assert.ok(world.branches().includes('fix/retries'));
+  });
+}
 
 test('a file that git ignores is a change too: the worktree is kept, and the answer says why', { skip }, async t => {
   const world = await createWorld(t);

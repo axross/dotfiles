@@ -6,7 +6,7 @@ description: "The local exception that writes issue fields, types and Project st
 
 # Issue metadata writes through gh
 
-**Active for the reads and writes that the [GitHub issues guide](../../../config/dot_agents/docs/github-issues.md.tmpl) names, on repositories owned by `axross`.** For this repository's own delivery, the [delivery grant](../change-authority.md#authorizing-delivery-operations) limits the writes to a run's tracking and execution issues and their Project items.
+**Active for the reads and writes that the [GitHub issues guide](../../../config/dot_agents/docs/github-issues.md.tmpl) names, on repositories owned by `axross`.** For this repository's own delivery, the [delivery grant](../change-authority.md#authorizing-delivery-operations) limits the writes to a run's tracking, execution and application issues and their Project items.
 
 **Rules departed from.** The quotations below are exact except that a link inside one is shown as its link text. GitHub Operation's [Boundaries for Every Operation](../../../.agents/skills/github-operation/SKILL.md#boundaries-for-every-operation) states:
 

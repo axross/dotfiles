@@ -110,7 +110,8 @@ test('each release form holds its own fields alone', () => {
 });
 
 test('the tool definitions stay small, with a plain object at the top', () => {
-  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 8192);
+  const toolsByteBudget = 8 * 1024;
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= toolsByteBudget);
   for (const { inputSchema } of TOOLS) {
     assert.equal(inputSchema.type, 'object');
     assert.ok(!inputSchema.oneOf && !inputSchema.anyOf && !inputSchema.allOf);
@@ -118,6 +119,8 @@ test('the tool definitions stay small, with a plain object at the top', () => {
   assert.deepEqual(TOOLS.map(entry => entry.name), ['start_session', 'accept_assignment', 'list_sessions', 'send_message', 'read_message', 'release_session']);
   assert.deepEqual(TOOLS.filter(entry => entry.annotations.destructiveHint).map(entry => entry.name), ['release_session']);
   assert.match(TOOLS.at(-1).description, /A self-release comes last/);
+  assert.match(TOOLS.at(-1).description, /deletes ignored files without asking/);
+  assert.match(TOOLS.at(-1).description, /independent or needs_human/);
 });
 
 test('the protocol answers both hosts\' openings', async t => {

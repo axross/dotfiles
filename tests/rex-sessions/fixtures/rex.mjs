@@ -1,15 +1,17 @@
-// a stand-in for the rex command line over a world kept in one JSON file. rex-server.mjs answers with it.
-import { execFileSync } from 'node:child_process';
+// a stand-in for the rex command line over a world kept in one JSON file.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
+import { runHook } from './world-hook.mjs';
+import { blockIdFor, CREATED } from './world-table.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 // ends a call with its answer, from any depth of it.
 const end = (code, output, hang = 0) => { throw { code, output, hang }; };
 
-// one call: `{ code, output, hang }`, where `hang` is how long the answer takes to come.
-export function rex(file, args) {
+// save the command and process changes together before anything outside the world runs.
+function rex(file, args) {
   const unlock = lockWorld(file);
   try {
     const world = JSON.parse(readFileSync(file, 'utf8'));
@@ -17,20 +19,14 @@ export function rex(file, args) {
     try { respond(world, args); }
     catch (answer) {
       if (answer instanceof Error) throw answer;
-      meanwhile(world, args);
+      const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
+      world.processes.push(...hook?.processes ?? []);
       writeFileSync(`${file}.tmp`, JSON.stringify(world));
       renameSync(`${file}.tmp`, file);
-      return { ...answer, output: typeof answer.output === 'object' ? JSON.stringify(answer.output) : answer.output ?? '' };
+      return { ...answer, home: world.home, hook: hook?.run,
+        output: typeof answer.output === 'object' ? JSON.stringify(answer.output) : answer.output ?? '' };
     }
   } finally { unlock(); }
-}
-
-// what a test lets happen as rex answers a command, such as what a program writes as its pane closes.
-function meanwhile(world, args) {
-  const hook = world.behaviour.at?.[args.slice(0, 2).join(' ')];
-  if (!hook) return;
-  world.processes.push(...hook.processes ?? []);
-  if (hook.run) execFileSync('/bin/sh', ['-c', hook.run]);
 }
 
 function respond(world, args) {
@@ -42,7 +38,7 @@ function respond(world, args) {
 
   function createPane(sessionId, windowId, directory, label, argv, environment) {
     const pid = world.nextPid++;
-    const id = `block-${pid}`;
+    const id = blockIdFor(pid);
     const host = basename(argv[0]);
     const conversation = `00000000-0000-4000-8000-${String(pid).padStart(12, '0')}`;
     const program = { pid, name: host, cwd: directory };
@@ -53,7 +49,11 @@ function respond(world, args) {
       screen: world.behaviour.screens?.[host] ?? world.behaviour.screen ?? 'Loading',
       command: argv, env: environment, cwd: directory,
     });
-    world.processes.push({ pid, ppid: 1, name: host });
+    // a test can replace the observed process before the server first probes the new pane.
+    world.processes.push({
+      pid, ppid: 1, name: host, args: [argv[0], ...world.behaviour.extraArgs ?? [], ...argv.slice(1)].join(' '), startedAt: CREATED,
+      ...world.behaviour.launchProcess,
+    });
     if (host === 'claude') {
       writeFileSync(join(world.home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ sessionId: conversation, cwd: directory }));
       // the opened session's mod marks itself at its start.
@@ -118,6 +118,10 @@ function respond(world, args) {
     const entry = found(option('-b'));
     // as rex does, a pane is found only in the session that holds it.
     if (entry.session_id !== session) end(3);
+    if (entry.command && args.at(-1) === 'process' && world.behaviour.missedProbes > 0) {
+      world.behaviour.missedProbes--;
+      end(1);
+    }
     // the whole pane, or the one read that is named.
     if (entry.unreadable === true || entry.unreadable === args.at(-1)) end(1);
     end(0, args.at(-1) === 'process'
@@ -142,9 +146,25 @@ function respond(world, args) {
   }
   if (args[0] === 'capture') {
     const entry = found(option('-b'));
-    end(entry.window_id === option('-w') ? 0 : 3, entry.screen);
+    if (entry.window_id !== option('-w')) end(3);
+    if (entry.captureFails) end(1);
+    const screen = entry.screen;
+    if (entry.exitDuringCapture) {
+      entry.screen = entry.exitDuringCapture;
+      delete entry.exitDuringCapture;
+      endProgram(world, entry, 1);
+    }
+    end(0, screen);
   }
   if (args[0] === 'run') launch(false);
   if (args[0] === 'new') launch(true);
   end(2);
 }
+
+const [file, ...args] = process.argv.slice(2);
+const { code, output, hang, home, hook } = rex(file, args);
+// what a test lets happen before rex answers, such as what a program writes as its pane closes.
+runHook(home, hook);
+if (hang) sleepSync(hang);
+process.stdout.write(output);
+process.exitCode = code;

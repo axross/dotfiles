@@ -9,11 +9,11 @@ import { createLauncher } from './launch.mjs';
 import { listSessions } from './listing.mjs';
 import { createMessages } from './messages.mjs';
 import { readMessage, sendMessage } from './messaging.mjs';
-import { childEnvironment, findExecutable, isAbsolutePath, pathFor, processArgs, processStartedAt, processTable } from './platform.mjs';
+import { childEnvironment, findExecutable, isAbsolutePath, launchStartedAt, pathFor, processArgs, processTable } from './platform.mjs';
 import { predecessors, requirePresence } from './presence.mjs';
 import { createConnection } from './protocol.mjs';
-import { releaseSession } from './release.mjs';
 import { createAsker } from './questions.mjs';
+import { releaseSession } from './release.mjs';
 import { createRex } from './rex.mjs';
 import { assertSandboxCannotWrite } from './sandbox.mjs';
 import { TOOLS, check } from './schemas.mjs';
@@ -38,9 +38,10 @@ export function createServer(options) {
   const messages = createMessages({ store });
   const identity = {
     env, home, platform, selfPid,
+    now: options.now ?? Date.now,
     processTable: options.processTable ?? (() => processTable(platform, env)),
     processArgs: options.processArgs ?? (pid => processArgs(pid, platform, env)),
-    processStartedAt: options.processStartedAt ?? (pid => processStartedAt(pid, platform, env)),
+    launchStartedAt: options.launchStartedAt ?? (pid => launchStartedAt(pid, platform, env)),
   };
   const codexHome = isAbsolutePath(env.CODEX_HOME, platform) ? env.CODEX_HOME : pathFor(platform).join(home, '.codex');
 
@@ -104,6 +105,6 @@ export function createServer(options) {
 
   const connection = createConnection({ input, output, tools: TOOLS, callTool });
   // at its start every server removes what passed its age, and makes the folders before the mod writes in them.
-  store.init().then(() => messages.sweep()).catch(reportSweep);
+  connection.startup = store.init().then(() => messages.sweep()).catch(reportSweep);
   return connection;
 }

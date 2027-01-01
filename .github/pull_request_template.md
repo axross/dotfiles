@@ -29,10 +29,9 @@ including a single PR or the final part. A merge changes no machine's home;
 manual closure follows the full tracking issue completion conditions in
 docs/contributing/change-delivery.md#tracking-issue-completion.
 Use a closing keyword only for a single PR or final part that affects no
-machine, such as an edit confined to docs/. Earlier parts' incomplete scope,
-verification, integration or machine application still block closing under the
-tracking issue completion conditions above. Put closing keywords only here in
-the body, never in commit messages. If there is no related issue, say so here
+machine, such as an edit confined to docs/. Earlier parts must meet all completion
+conditions, including application or verified transfer on each affected machine.
+Put closing keywords only here in the body, never in commit messages. If there is no related issue, say so here
 instead of deleting the section.
 -->
 
@@ -81,12 +80,13 @@ After the maintainer merges, the run asks them to confirm, then applies the
 change on every affected machine it can reach, through Rex for a machine that is
 not its own, as
 docs/contributing/post-merge-application.md#apply-a-merged-change-to-each-machine
-sets out. The maintainer applies on any machine the run hands over. This list
-only names the machines the change affects. Each machine's status
+sets out. The run tracks deferred applications in one open issue per machine
+under docs/contributing/post-merge-application.md#track-deferred-application.
+This list only names the machines the change affects. Each machine's status
 (applied and verified, not affected, handed to the maintainer or pending) is
-recorded in the tracking issue's run state, not here. Delete a machine this
-change does not reach, and delete the whole section when "Machines affected"
-says `none`.
+recorded in the tracking issue's run state with any transfer link. Delete a
+machine this change does not reach, and delete the whole section when
+"Machines affected" says `none`.
 -->
 
 - axmb

@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createGit } from '../../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createServer } from '../../../config/dot_agents/bin/rex-sessions/server.mjs';
 import { lockWorld } from './world-lock.mjs';
-import { processTableOf } from './world-table.mjs';
+import { blockIdFor, processTableOf } from './world-table.mjs';
 import { readLines } from '../../../config/dot_agents/bin/rex-sessions/protocol.mjs';
 import { endProgram } from './world-exit.mjs';
 import { sleep } from '../../../config/dot_agents/bin/rex-sessions/store.mjs';
@@ -20,11 +21,12 @@ const repositoryRoot = join(fixtures, '..', '..', '..');
 const realGit = process.platform === 'win32' ? '' : execFileSync('/bin/sh', ['-c', 'command -v git']).toString().trim();
 
 export const skip = process.platform === 'win32' && 'the stand-in programs are POSIX scripts';
+export const gitOf = world => createGit({ executable: world.realGit, env: world.env, emptyHooks: join(world.root, 'no-hooks') });
 export const YES = { action: 'accept', content: { choice: 'yes' } };
 export const choose = choice => ({ action: 'accept', content: { choice } });
 export const CALLER_CONVERSATION = '11111111-1111-4111-8111-111111111111';
 
-const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
+export const quoted = value => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function script(file, body) {
   // a stand-in here may be a link to the shared one, which must stay as it is.
@@ -32,33 +34,6 @@ async function script(file, body) {
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   await chmod(file, 0o755);
 }
-
-// rex is called dozens of times in a test, so one process answers for the whole test file.
-async function rexServer(socket) {
-  const server = spawn(process.execPath, [join(fixtures, 'rex-server.mjs'), socket], { stdio: ['pipe', 'pipe', 'inherit'] });
-  await new Promise((resolve, reject) => {
-    server.once('exit', () => reject(new Error('the stand-in rex did not start')));
-    server.stdout.once('data', resolve);
-  });
-  // neither it nor its pipes keep the test file running.
-  server.unref();
-  server.stdin.unref();
-  server.stdout.unref();
-}
-
-// after one builtin line, only netcat is started. a slow answer is waited for by the process that was called, so
-// that stopping it stops everything.
-const rexScript = socket => [
-  `r=$(printf '%s\\0' "$d/world.json" "$#" "$@" | /usr/bin/nc -U ${quoted(socket)})`,
-  'head=${r%%',
-  '*}',
-  'body=${r#*',
-  '}',
-  'status=${head% *} wait=${head#* }',
-  '[ "$wait" = 0 ] || exec /bin/sleep "$wait"',
-  "printf '%s' \"${body%x}\"",
-  'exit "$status"',
-];
 
 // the stand-ins are one script each for a whole test file, which every world links to: macOS checks a new
 // executable when it first runs, which takes far longer than the run. a script finds its world above the link.
@@ -68,12 +43,10 @@ function sharedStandIns() {
   return shared ??= (async () => {
     const folder = await mkdtemp(join(tmpdir(), 'rex-stand-ins-'));
     process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
-    const socket = join(folder, 'rex.sock');
-    await rexServer(socket);
     for (const name of STAND_INS) {
       await script(join(folder, name), [
         'd=${0%/*}; while [ ! -f "$d/world.json" ]; do d=${d%/*}; [ -n "$d" ] || exit 127; done',
-        ...name === 'rex' ? rexScript(socket) : [`exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`],
+        `exec ${quoted(process.execPath)} ${quoted(join(fixtures, `${name}.mjs`))} "$d/world.json" "$@"`,
       ].join('\n'));
     }
     return folder;
@@ -164,10 +137,12 @@ export async function createWorld(t, { quota = {} } = {}) {
   const stateRoot = join(home, '.local', 'state', 'rex-sessions');
   const repo = join(root, 'repo');
   const children = [];
+  const startups = [];
   t.after(async () => {
     for (const child of children) {
       try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
     }
+    await Promise.all(startups);
     await rm(root, { recursive: true, force: true, maxRetries: 5 });
   });
 
@@ -192,8 +167,7 @@ export async function createWorld(t, { quota = {} } = {}) {
   const made = await templateRepository(env);
   const origin = join(root, 'origin.git');
   for (const name of ['origin.git', 'repo']) cpSync(join(made, name), join(root, name), { recursive: true });
-  const config = join(repo, '.git', 'config');
-  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(join(made, 'origin.git'), origin));
+  git(repo, 'remote', 'set-url', 'origin', origin);
 
   const now = Date.now();
   const account = { accountUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', organizationUuid: 'org', emailAddress: 'someone@example.invalid' };
@@ -265,7 +239,7 @@ export async function createWorld(t, { quota = {} } = {}) {
       const hostPid = value.nextPid++;
       const serverPid = value.nextPid++;
       value.processes.push({ pid: hostPid, ppid: parent, name: host }, { pid: serverPid, ppid: hostPid, name: 'node' });
-      const blockId = `block-${shell}`;
+      const blockId = blockIdFor(shell);
       if (inPane) {
         value.blocks.push({
           block_id: blockId, session_id: 'session-1', window_id: 'window-1', label: 'Caller', host, conversation,
@@ -319,7 +293,12 @@ export async function createWorld(t, { quota = {} } = {}) {
       const response = await request('tools/call', { name, arguments: args, _meta: callMeta });
       return JSON.parse(response.result.content[0].text);
     };
-    return { call, request, questions, ready, input };
+    const cancel = async () => {
+      send({ method: 'notifications/cancelled', params: { requestId: id } });
+      // a notification gets no reply, so the ping confirms the server has read it before the test continues.
+      await request('ping', {});
+    };
+    return { call, request, questions, ready, input, cancel };
   }
 
   const settings = (session, { waitMs = 250, ...options } = {}) => ({
@@ -330,14 +309,19 @@ export async function createWorld(t, { quota = {} } = {}) {
   function connect(session, options = {}) {
     const input = new PassThrough();
     const output = new PassThrough();
-    createServer({ ...settings(session, options), input, output, ...processTableOf(read) });
+    const probes = processTableOf(read);
+    const server = createServer({
+      ...settings(session, options), input, output, ...probes,
+      processArgs: options.processArgs ?? probes.processArgs,
+    });
+    startups.push(server.startup);
     t.after(() => input.end());
     return connection(input, output, session, options);
   }
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true, cwd: options.cwd });
+      { cwd: options.cwd, stdio: ['pipe', 'pipe', 'inherit'], detached: true });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {

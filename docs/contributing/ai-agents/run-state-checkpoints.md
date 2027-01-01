@@ -17,13 +17,19 @@ Detailed recovery and detection limits belong to [Resume a development run](./re
 A run with a tracking issue saves its state as append-only status comments on
 that issue, never in the body, which stays the canonical plan so that its
 approval identity does not change. Run state includes the per-machine apply
-[record](../post-merge-application.md#record-each-machines-status). Review-only recovery without a tracking issue appends dated
+[record](../post-merge-application.md#record-each-machines-status). For a [transfer](../post-merge-application.md#track-deferred-application),
+append the destination and entry link to the source issue. Subsequent
+application checkpoints go on the machine's issue, identifying the source
+and commit. Also record each settings write start, its outcome link and the
+final verified result on the source issue.
+Keep the source plan and earlier records intact.
+Review-only recovery without a tracking issue appends dated
 entries under a separate **Run state** heading in the existing pull request
 description instead, preserving earlier entries and the rest of the body, and
 does not create an issue solely for storage. If fixes later need a tracking
 issue, its first state comment links the retained history.
 
-Both publications are the status-comment and pull-request-description effects
+These publications are the status-comment and pull-request-description effects
 of the [standing delivery grant](../../governance/change-authority.md#authorizing-delivery-operations).
 A run still qualifies its route under GitHub Operation and validates the current
 default-branch grant before relying on it. [Write a checkpoint](#write-a-checkpoint)
@@ -67,11 +73,15 @@ one that names an affected machine:
   integration, every affected machine is `pending`. After integration, follow
   [the status and evidence rules](../post-merge-application.md#record-each-machines-status)
   for the confirmed apply, the outcome that allowed each status and citing
-  maintainer reports. Once the maintainer
+  maintainer reports. After integration, record the full integration commit
+  for each part and, for each machine and part, any unresolved settings write
+  and any current transfer link. Keep private recovery evidence local.
+  Once the maintainer
   [confirms](../post-merge-application.md#confirm-before-applying), add the
-  commit, the machines and the confirmation's evidence, and for each machine the
-  run updates, the commit before the update and that the drift check passed, so
-  that a later session can resume. Assess closure under the full
+  commit, the machines and the confirmation's evidence. For each updated
+  machine, follow the [status and evidence rules](../post-merge-application.md#record-each-machines-status)
+  for the pre-update commit and actual drift check result. Record unknowns
+  explicitly. Assess closure under the full
   [Tracking issue completion](../change-delivery.md#tracking-issue-completion) decision.
 
 When the [mise recording trigger](../mise-resource-release.md#release-the-mise-trust-and-versions-a-run-recorded)

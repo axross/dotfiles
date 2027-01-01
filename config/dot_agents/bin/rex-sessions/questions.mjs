@@ -129,7 +129,9 @@ export function createAsker(connection, { host, timeout = QUESTION_MS } = {}) {
       }, { timeout, signal });
       // a yes that arrives after the call was cancelled must not act.
       if (signal?.aborted || reply?.action !== 'accept' || !choices.includes(reply.content?.choice)) return unanswered;
-      return field ? { choice: reply.content.choice, [field.name]: String(reply.content[field.name] ?? '') } : reply.content.choice;
+      if (!field) return reply.content.choice;
+      const value = reply.content[field.name] ?? '';
+      return typeof value === 'string' ? { choice: reply.content.choice, [field.name]: value } : unanswered;
     } catch { return unanswered; }
   };
 }
