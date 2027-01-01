@@ -1,7 +1,7 @@
 ---
 type: "Architecture"
 title: "Skill sets"
-description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects."
+description: "The global and project skill sets, their upstreams, installation locations, generated lockfiles, the four skills in both and which copy a host selects. How to adopt and use /coord on axmb."
 ---
 
 # Skill sets
@@ -54,6 +54,73 @@ The former `pm` command has no source in this repository. Existing copies and
 conversations are handled by the separately confirmed
 [retirement on axmb](../../installation/install-command.md#retire-pm-on-axmb).
 Applying configuration does not remove those copies.
+
+In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
+`/coord` asks the current conversation to take that role. The command loads
+the existing skill, whose direct invocation is disabled.
+
+### Check for a local command before adopting /coord
+
+Skip this collision check only with evidence that `axmb` already adopted
+`/coord`. Keep the usual drift checks. Either of the following suffices:
+
+- The [machine status](../post-merge-application.md#record-each-machines-status)
+  says `applied and verified` for an `axmb` apply that managed `/coord`.
+- The owner explicitly confirms a completed, verified apply that managed
+  `/coord` on `axmb`, including a manual apply.
+
+None of the following establishes adoption on its own:
+
+- The checkout already contains the command.
+- The local file matches the source byte for byte.
+- An interrupted apply may have written the command.
+
+If the evidence is unclear, stop and ask the owner whether the machine has
+already adopted `/coord`.
+
+If `axmb` has yet to adopt `/coord`, check these paths before the first apply
+or any retry:
+
+1. Check `~/.claude/commands` first. Stop if it is a symlink, including a
+   dangling link, or if it exists and is not a directory.
+2. Check `~/.claude/commands/coord.md`. Stop if anything exists there, including
+   a dangling link, even if `chezmoi diff` shows no difference.
+
+Leave any conflicting path in place until its owner resolves the conflict.
+
+### Use /coord in Claude Code
+
+Check for `~/.agents/skills/work-coordination/SKILL.md` and its Claude link
+`~/.claude/skills/work-coordination`. Check for the Rex coordination guide at
+`~/.agents/docs/rex-coordination.md`.
+In the intended project, open `/skills` and filter for `coord`.
+Check that the personal entry matches the description in the slash menu,
+“Coordinate work over time in this conversation”. If the entry is missing or
+another definition competes for the name, resolve that first. A skill named
+`coord` can shadow a command. [Claude Code name resolution](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
+
+Start your message with `/coord` to invoke the command directly. After plain
+text, a separate `/coord` with no punctuation attached gives Claude permission
+only for that message. Claude decides from context whether to invoke the command.
+[How command placement affects invocation in Claude Code](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name)
+
+A scope covers a topic or one or more repositories. You can include both.
+For example, type `/coord` alone to have the coordinator ask for a scope.
+During coordination, the same request keeps the current scope.
+
+Type `/coord dotfiles` to name the repository. The coordinator names the role
+and scope and waits for work.
+
+To include a first task, type `/coord dotfiles #244 の検証を始めて`.
+The coordinator follows the usual launch checks.
+
+If you name another scope while coordinating, say whether to add or replace
+it. The coordinator asks if the change is unclear.
+
+Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
+variables such as `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SESSION_ID}`.
+To keep these tokens literal, send them in a subsequent ordinary message.
+[Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
 
 ## The project set
 

@@ -45,6 +45,9 @@ On a Mac, when the preview adds Simlock's files, do
 A Mac that still has Simlock's old login service follows
 [Switch a Mac](./simlock.md#switch-a-mac) instead, which has steps before the apply.
 
+On `axmb`, [check for a local command before adopting `/coord`](../contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+only for first adoption, including retries.
+
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),
 even if there is nothing to pull. When it finds a skill to install or remove, a

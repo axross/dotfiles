@@ -2,7 +2,11 @@
 
 My macOS and Windows configuration, managed by [chezmoi](https://www.chezmoi.io/). Configuration lives in `config/`. Packages and global agent skills are installed with explicit commands.
 
-On `axmb`, ask Claude Code or Codex to “keep coordinating this repository from now on” to use `work-coordination`. A request for a single summary leaves the conversation in its usual role. If you used the old `pm` command, [move continuing conversations before retiring it](./docs/installation/install-command.md#retire-pm-on-axmb).
+On `axmb`, ask Claude Code or Codex to “keep coordinating this repository from now on” to use `work-coordination`. A request for a single summary leaves the conversation in its usual role.
+
+In Claude Code you can also type `/coord` followed by a scope and an optional first task. A scope covers a topic or one or more repositories. You can include both. [Check the command and see examples](./docs/contributing/ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
+
+If you used the old `pm` command, [move continuing conversations before retiring it](./docs/installation/install-command.md#retire-pm-on-axmb).
 
 ## Set up a new machine
 
@@ -115,6 +119,9 @@ setup, or to apply only a local source edit, skip to step 3:
    [the checks before their first apply](./docs/installation/simlock.md#before-the-first-apply-on-a-mac).
    A Mac that still has Simlock's old login service follows
    [Switch a Mac](./docs/installation/simlock.md#switch-a-mac) instead, which has steps before the apply.
+
+   On `axmb`, [check for a local command before adopting `/coord`](./docs/contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+   only for first adoption, including retries.
 
 4. **Apply and verify.**
 
