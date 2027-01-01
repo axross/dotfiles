@@ -58,6 +58,9 @@ test('a report that arrives while the release asks goes into the result and stay
   const answer = await release(parent, { outcome: 'done' });
   assert.deepEqual(why(answer), ['kept', CHOSEN]);
   assert.deepEqual(answer.report, { outcome: 'failed', summary: 'It did not work.' });
+  const listed = await made.connectParent().call('list_sessions', {});
+  assert.equal(listed.children[0].summary, answer.report.summary);
+  assert.equal(listed.children[0].unread, 1);
   assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
 });
 
@@ -105,14 +108,14 @@ test('a released launch leaves no record and no text, and its request key starts
   await started.child.call('send_message', { message: { type: 'report', outcome: 'done', text: 'Traced it.' } });
   assert.equal(world.messages().length, 1);
 
-  const released = await parent.call('release_session', { action: { type: 'release', target: launchId } });
+  const released = await release(parent, { target: launchId });
   // origin is a folder here, so the state comes from the human, who is not there.
   assert.deepEqual(why(released), ['needs_human', UNKNOWN_PULL]);
   const human = world.connect(parentSession, { answer: answering('no pull request') });
-  const done = await human.call('release_session', { action: { type: 'release', target: launchId } });
+  const done = await release(human, { target: launchId });
   assert.deepEqual(why(done), ['kept', NO_PULL_REQUEST]);
-  const removed = await world.connect(parentSession, { answer: answering('no pull request', ALL) })
-    .call('release_session', { action: { type: 'release', target: launchId, resources: 'remove_all' } });
+  const approved = world.connect(parentSession, { answer: answering('no pull request', ALL) });
+  const removed = await release(approved, { target: launchId, resources: 'remove_all' });
   assert.equal(removed.status, 'released', JSON.stringify(removed));
   assert.deepEqual(await world.records(), []);
   assert.deepEqual(world.messages(), []);
@@ -123,7 +126,7 @@ test('a released launch leaves no record and no text, and its request key starts
   for (const form of [{ request_key: request.request.request_key }, { launch_id: launchId }]) {
     assert.match((await parent.call('start_session', { request: { action: 'continue', ...form } })).reason, /was released/);
   }
-  const repeated = await parent.call('release_session', { action: { type: 'release', target: launchId } });
+  const repeated = await release(parent, { target: launchId });
   assert.equal(repeated.status, 'released', JSON.stringify(repeated));
   assert.equal(runs(world), 1);
   assert.equal(world.launched().length, 0);
