@@ -239,7 +239,7 @@ test('the listing names the oldest unread messages and counts the rest', { skip 
 test('a parent can still read a pending message after its child becomes independent', { skip }, async t => {
   const { world, parent, parentSession, childSession, launchId } = await family(t);
   world.takeNotices(parentSession.conversation);
-  const child = world.connect(childSession, { answer: () => ({ action: 'accept', content: { choice: 'yes' } }) });
+  const child = world.connect(childSession, { answer: () => YES });
   const sent = await child.call('send_message', note('parent'));
   assert.equal(sent.status, 'pending');
   assert.equal((await child.call('release_session', { action: { type: 'make_independent' } })).status, 'independent');

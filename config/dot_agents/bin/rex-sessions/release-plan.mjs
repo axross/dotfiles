@@ -16,7 +16,16 @@ const STILL_RUNS = 'the program of its pane has not ended yet, so release again'
 const made = record => record.place?.made ?? {};
 const isBranchKept = resources => ['keep_branch', 'remove_worktree'].includes(resources);
 const backgroundCommand = pane => ({ kind: 'process', key: `shell:${pane.pid}`, name: 'a background command runs in the session, and closing its pane ends it' });
-const sessionLine = record => `Session: ${shown(record.label)}`;
+// a stored label can be replaced by the launch id. names of losses must still be shown exactly.
+export function sessionLabel(record) {
+  try { return shown(record.label); }
+  catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return shown(record.launch_id);
+  }
+}
+
+const sessionLine = record => `Session: ${sessionLabel(record)}`;
 const placeLine = place => `${place.type === 'directory' ? 'Directory' : 'Worktree'}: ${shown(place.path)}`;
 
 export const isLiveStart = (role, pane) => role === 'starter' && pane.state === 'ours';

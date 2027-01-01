@@ -6,8 +6,8 @@ import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from '.
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, CANCELLED, checkCancellation, REPORTED_SINCE, withReleaseGuard } from './release-guard.mjs';
 import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, isLiveStart, made, MOVED, needsDeletionQuestion, outcomeOf, placeLine, planRelease,
-  sessionLine, STILL_RUNS } from './release-plan.mjs';
-import { KEEP, shown } from './release-question.mjs';
+  sessionLabel, sessionLine, STILL_RUNS } from './release-plan.mjs';
+import { KEEP } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
 import { BUILT_ON_ROW } from './table.mjs';
 import { deleteBranch, exists, holdsOnlyWorkspace, matchesDirectoryIdentity, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
@@ -20,7 +20,7 @@ const UNRECORDED = 'a pane may exist that the record does not name, so nothing i
 const CALLER_KEPT = 'the caller chose to keep it';
 const HUMAN_KEPT = 'the human chose to keep it';
 
-const sessionName = record => `the Rex session ${record.label}`;
+const sessionName = record => `the Rex session ${sessionLabel(record)}`;
 const branchName = place => `the branch ${place.branch}`;
 const briefName = place => `the brief ${place.brief}`;
 const rootName = place => `the launch folder ${place.root}`;
@@ -307,11 +307,11 @@ async function selfGuidance(context, record, role, lists, isFinished = false) {
 // only the human can say that no pane is left of a start that recorded none. their yes is kept, and lets the
 // launch go on as one whose pane is gone.
 async function confirmNoPane(context, record) {
-  const { launch_id: id, label, place, placement } = record;
+  const { launch_id: id, place, placement } = record;
   const where = placement === 'new_session' ? 'a Rex session named' : 'a tab named';
   const isConfirmed = await askYes(context, 'Did you look for this launch\'s pane?', [
     sessionLine(record), `Launch: ${id}`,
-    `Its pane would be ${where} ${shown(label)}.`,
+    `Its pane would be ${where} ${sessionLabel(record)}.`,
     ...place ? [placeLine(place)] : [],
     'Say yes only if you looked for it and closed it, or found none.',
   ]);

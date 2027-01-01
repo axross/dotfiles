@@ -61,7 +61,8 @@ test('row 7: a merged pull request at the tip of a clean worktree removes all th
   assert.equal(paneOpen(), false);
   assert.equal(hasBranch(), false);
   assert.equal(world.git(world.repo, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/fix'), 'refs/remotes/origin/fix/retries');
-  assert.deepEqual(world.git(world.repo, 'worktree', 'list', '--porcelain').split('\n').filter(line => line.includes(folder) || line.includes(brief)), []);
+  assert.deepEqual(world.git(world.repo, 'worktree', 'list', '--porcelain').split('\n').filter(line => line.includes(folder)), []);
+  assert.deepEqual([existsSync(folder), existsSync(brief)], [false, false]);
   assert.deepEqual(records(), []);
   assert.match(whats(answer.closed), /pane Trace retries/);
   assert.match(whats(answer.removed), /worktree .*fix-retries\n.*branch fix\/retries/);
@@ -187,6 +188,41 @@ test('summary expiry during a deletion question leaves the answer valid', { skip
   assert.equal(parent.questions.length, 1);
 });
 
+test('an unsafe stored label falls back to the launch id without hiding losses', { skip }, async t => {
+  for (const label of ['A\u200bB', '[End of the question]']) {
+    const { world, connectParent, folder } = await merged(t);
+    writeFileSync(recordFile(world), JSON.stringify({ ...readRecord(world), label }));
+    writeFileSync(join(folder, 'draft.txt'), 'keep');
+    const parent = connectParent({ answer: answering(KEEP) });
+    assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
+    const [{ message }] = parent.questions;
+    assert.ok(message.includes(`Session: ${LAUNCH}`));
+    assert.ok(!message.includes(label));
+    assert.match(message, /draft\.txt/);
+    assert.equal((await release(parent, { resources: 'keep_all' })).status, 'kept');
+  }
+});
+
+test('a settled self-release leaves its pane without blocking the previous generation', { skip }, async t => {
+  const { world, connectParent } = await merged(t);
+  const record = readRecord(world);
+  const id = 'launch-0000000000000002';
+  const file = join(dirname(recordFile(world)), `${id}.json`);
+  const child = {
+    ...record, launch_id: id, parent: record.child, child: { ...record.child, conversation: randomUUID() },
+    pane: { ...record.pane, block: `block:${randomUUID()}` }, place: null,
+  };
+  writeFileSync(file, JSON.stringify(child));
+  const parent = connectParent();
+  const blocked = await release(parent);
+  assert.equal(blocked.status, 'refused');
+  assert.match(blocked.reason, /release them first/);
+  writeFileSync(file, JSON.stringify({ ...child, release: { settled: true } }));
+  const answer = await release(parent);
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).pane, child.pane);
+});
+
 test('a changed brief stays tracked until it is gone', { skip }, async t => {
   const { world, brief, connectParent, records } = await merged(t);
   writeFileSync(brief, 'replacement');
@@ -232,6 +268,9 @@ test('self-release hands off only a verified empty folder and its otherwise empt
         const original = readFileSync(brief);
         writeFileSync(file, 'preserve');
         const blocked = await release(child, action);
+        assert.equal(blocked.status, 'kept', JSON.stringify(blocked));
+        const reasons = { sibling: /folder is not empty/, contents: /no longer verifiably empty/, brief: /brief could not be verified/ };
+        assert.match(blocked.kept.map(entry => entry.reason).join('\n'), reasons[obstacle]);
         assert.doesNotMatch(blocked.tell ?? '', /Close this session/);
         assert.equal(readFileSync(file, 'utf8'), 'preserve');
         if (obstacle === 'contents') assert.equal(hasBranch(), true);
