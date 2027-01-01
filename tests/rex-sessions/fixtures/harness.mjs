@@ -314,7 +314,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
+      { cwd: options.cwd, stdio: ['pipe', 'pipe', 'inherit'], detached: true });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {

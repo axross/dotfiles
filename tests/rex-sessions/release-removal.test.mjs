@@ -1,12 +1,12 @@
 // how what was chosen is removed: only what the launch made, and only where it still is.
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { briefText } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
-import { skip } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, LAUNCH, launch, pulls, readRecord, release, why, writeRecord } from './fixtures/release.mjs';
+import { quoted, skip } from './fixtures/harness.mjs';
+import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, LAUNCH, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
 
 test('any file in a private directory needs the question, and a link in it is removed, not followed', { skip }, async t => {
   const made = await launch(t, { type: 'directory', outcome: 'done' });
@@ -115,17 +115,17 @@ test('no hook or configured program of the repository runs while it is released'
   const marker = join(made.world.root, 'ran');
   for (const hook of ['reference-transaction', 'post-checkout']) {
     const file = join(made.world.repo, '.git', 'hooks', hook);
-    writeFileSync(file, `#!/bin/sh\n: > '${marker}'\n`);
+    writeFileSync(file, `#!/bin/sh\n: > ${quoted(marker)}\n`);
     await chmod(file, 0o755);
   }
-  made.world.git(made.world.repo, 'config', 'core.fsmonitor', `: > '${marker}'`);
-  made.world.git(made.world.repo, 'config', 'filter.probe.clean', `: > '${marker}'; cat`);
+  made.world.git(made.world.repo, 'config', 'core.fsmonitor', `: > ${quoted(marker)}`);
+  made.world.git(made.world.repo, 'config', 'filter.probe.clean', `: > ${quoted(marker)}; cat`);
   made.world.git(made.world.repo, 'config', 'extensions.worktreeConfig', 'true');
-  made.world.git(made.folder, 'config', '--worktree', 'filter.own.clean', `: > '${marker}'; cat`);
+  made.world.git(made.folder, 'config', '--worktree', 'filter.own.clean', `: > ${quoted(marker)}; cat`);
   writeFileSync(join(made.world.repo, '.git', 'info', 'attributes'), '* filter=probe\nREADME.md filter=own\n');
   // git has to read a file whose date changed through the filter to say whether it changed. the date changes after
   // the release's own reading, which refreshes what git holds of it.
-  await aroundGit(made.world, 'worktree remove', { before: `touch -t 200001010000 '${join(made.folder, 'README.md')}'` });
+  await aroundGit(made.world, 'worktree remove', { before: `touch -t 200001010000 ${quoted(join(made.folder, 'README.md'))} || exit 1` });
   const result = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
   assert.equal(result.status, 'released', JSON.stringify(result));
   assert.equal(existsSync(marker), false);
@@ -153,37 +153,35 @@ test('the parent folder that the launch made goes only when it is empty', { skip
   }
 });
 
-// On POSIX neither a replacement nor a failed rmdir proves Windows left the caller's own folder.
+// on POSIX neither a replacement nor a failed rmdir proves Windows left the caller's own folder.
 const retained = (answer, made) => {
   assert.equal(answer.status, 'kept', JSON.stringify(answer));
   assert.ok(answer.kept.some(entry => entry.what.endsWith(made.folder)));
   assert.deepEqual(readdirSync(made.folder), []);
   assert.deepEqual([existsSync(made.brief), made.records()], [true, [`${LAUNCH}.json`]]);
-  assert.equal(readRecord(made.world).place.made.folder, true);
-  assert.equal(readRecord(made.world).place.made.brief, true);
-  assert.ok(!readRecord(made.world).release.settled);
 };
 
 test('an empty replacement after failed worktree removal leaves the branch and brief alone', { skip }, async t => {
   const made = await launch(t, { kind: 'independent', outcome: 'merged' });
   commit(made.world, made.folder, 'feature.txt');
   pulls(made.world, { state: 'MERGED', head: made.head() });
-  await aroundGit(made.world, 'worktree remove', { after: `mkdir '${made.folder}'; rc=255` });
+  await aroundGit(made.world, 'worktree remove', { after: `mkdir ${quoted(made.folder)} || exit 1; rc=255` });
   const answer = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
   retained(answer, made);
   assert.equal(made.hasBranch(), true);
   assert.doesNotMatch(made.world.git(made.world.repo, 'worktree', 'list'), /fix-retries/);
+  rmdirSync(made.folder);
+  const retry = await release(made.connectChild(), { target: 'self', outcome: 'merged' });
+  assert.equal(retry.status, 'released', JSON.stringify(retry));
+  assert.deepEqual([made.hasBranch(), existsSync(made.brief)], [false, false]);
 });
 
 test('a failed directory removal on POSIX preserves the record even when the directory is empty', { skip }, async t => {
   const made = await launch(t, { kind: 'independent', type: 'directory' });
   const work = dirname(made.folder);
   writeFileSync(join(made.folder, 'notes.txt'), 'x');
-  const brief = join(made.world.root, 'brief.md');
-  const original = readFileSync(made.brief);
-  renameSync(made.brief, brief);
-  made.brief = brief;
-  writeRecord(made.world, record => { record.place.brief = brief; });
+  const { brief } = made;
+  const original = readFileSync(brief);
   await chmod(work, 0o500);
   // writable again before the world is cleared away.
   try {
@@ -191,4 +189,7 @@ test('a failed directory removal on POSIX preserves the record even when the dir
     assert.deepEqual(readFileSync(brief), original);
   }
   finally { await chmod(work, 0o700); }
+  const retry = await release(made.connectChild(), { target: 'self', outcome: 'done' });
+  assert.equal(retry.status, 'released', JSON.stringify(retry));
+  assert.deepEqual([existsSync(made.folder), existsSync(brief)], [false, false]);
 });

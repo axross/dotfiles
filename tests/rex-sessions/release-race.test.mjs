@@ -87,7 +87,6 @@ test('what was kept is listed, and the report stays with the parent until the la
   assert.equal(listed.children[0].branch, 'fix/retries');
 });
 
-// a whole launch through the tools, from its start to its release.
 test('a released launch leaves no record and no text, and its request key starts nothing again', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });

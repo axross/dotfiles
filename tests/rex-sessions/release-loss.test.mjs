@@ -1,6 +1,6 @@
 // what would be lost: named in one question, and removed only when the human chooses it.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
@@ -10,6 +10,10 @@ test('uncommitted files, tracked or not, stay under every answer but a choice to
   const made = await launch(t, { outcome: 'done' });
   writeFileSync(join(made.folder, 'README.md'), 'changed\n');
   writeFileSync(join(made.folder, 'notes.txt'), 'new\n');
+  const assertPreserved = name => {
+    assert.equal(readFileSync(join(made.folder, 'README.md'), 'utf8'), 'changed\n', name);
+    assert.equal(readFileSync(join(made.folder, 'notes.txt'), 'utf8'), 'new\n', name);
+  };
   const answers = [
     ['keep', () => accept('keep'), 'kept', CHOSEN],
     ['declined', () => ({ action: 'decline' }), 'needs_human', UNANSWERED],
@@ -23,10 +27,12 @@ test('uncommitted files, tracked or not, stay under every answer but a choice to
     const result = await release(parent);
     assert.deepEqual(why(result), [status, reason], name);
     assert.deepEqual(everything(made), [true, true, true], name);
+    assertPreserved(name);
   }
   const unable = await release(made.connectParent({ capabilities: {} }));
   assert.deepEqual(why(unable), ['needs_human', UNANSWERED]);
   assert.equal(made.closed(), false);
+  assertPreserved('unavailable');
 
   const parent = made.connectParent({ answer: answering(ALL) });
   const result = await release(parent);
@@ -98,9 +104,14 @@ test('files and commits added while the question is open are not lost: the human
   const made = await launch(t, { outcome: 'done' });
   const { world, folder } = made;
   writeFileSync(join(folder, 'first.txt'), '1\n');
+  let tip;
   const parent = made.connectParent({ answer: answering(
     () => { writeFileSync(join(folder, 'second.txt'), '2\n'); return accept(ALL); },
-    () => { commit(world, folder, 'third.txt'); return accept(ALL); },
+    () => {
+      commit(world, folder, 'third.txt');
+      tip = made.head();
+      return accept(ALL);
+    },
     'keep',
   ) });
   const result = await release(parent);
@@ -109,6 +120,10 @@ test('files and commits added while the question is open are not lost: the human
   assert.match(parent.questions[1].message, /file: second\.txt/);
   assert.match(parent.questions[2].message, /1 unmerged commit/);
   assert.deepEqual(everything(made), [true, true, true]);
+  assert.equal(readFileSync(join(folder, 'first.txt'), 'utf8'), '1\n');
+  assert.equal(readFileSync(join(folder, 'second.txt'), 'utf8'), '2\n');
+  assert.equal(readFileSync(join(folder, 'third.txt'), 'utf8'), 'work\n');
+  assert.equal(made.head(), tip);
 });
 
 test('a file that changes again and again is asked about three times, and then everything stays', { skip }, async t => {
@@ -120,6 +135,7 @@ test('a file that changes again and again is asked about three times, and then e
   assert.deepEqual(why(result), ['needs_human', 'there was more to lose after each answer, so everything is kept']);
   assert.equal(parent.questions.length, 3);
   assert.deepEqual(everything(made), [true, true, true]);
+  assert.equal(readFileSync(join(made.folder, 'log.txt'), 'utf8'), `1\n${'x'.repeat(30)}`);
 });
 
 for (const [name, reason] of [

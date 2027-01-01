@@ -5,16 +5,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { skip } from './fixtures/harness.mjs';
+import { quoted, skip } from './fixtures/harness.mjs';
 import { accept, ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, everything, launch, NO_PULL_REQUEST, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
 
-// a program that leaves a mark when it runs.
-function marker(world) {
-  const mark = join(world.root, 'ran');
-  return { mark, command: `sh -c ': > ${mark}; cat'` };
-}
-
-// a repository of its own to add as a submodule.
 function source(world, name) {
   const folder = join(world.root, name);
   execFileSync(world.realGit, ['init', '--quiet', '--initial-branch=main', folder], { env: world.env });
@@ -22,7 +15,6 @@ function source(world, name) {
   return folder;
 }
 
-// a submodule, with one inside it when `nested`, checked out in the launch's worktree and committed.
 function addSubmodule(made, nested = false) {
   const { world, folder } = made;
   const outer = source(world, 'outer');
@@ -34,14 +26,6 @@ function addSubmodule(made, nested = false) {
   if (nested) world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init', '--recursive');
   world.git(folder, 'commit', '--quiet', '-m', 'add sub');
   return join(folder, 'sub');
-}
-
-// a filter that the submodule's own configuration names, over every file of it.
-function filterIn(world, sub, command) {
-  world.git(sub, 'config', 'filter.probe.clean', command);
-  const gitDirectory = world.git(sub, 'rev-parse', '--absolute-git-dir');
-  mkdirSync(join(gitDirectory, 'info'), { recursive: true });
-  writeFileSync(join(gitDirectory, 'info', 'attributes'), '* filter=probe\n');
 }
 
 describe('release and what a repository holds', { concurrency: 4 }, () => {
@@ -59,9 +43,9 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
   test('a program that the configuration names for signatures does not run', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const { world, folder } = made;
-    const { mark } = marker(world);
+    const mark = join(world.root, 'ran');
     const program = join(world.root, 'gpg');
-    writeFileSync(program, `#!/bin/sh\n: > '${mark}'\n`);
+    writeFileSync(program, `#!/bin/sh\n: > ${quoted(mark)}\n`);
     await chmod(program, 0o755);
     // the second parent makes it a commit that a stash list can name.
     const index = world.git(folder, 'commit-tree', '-p', 'HEAD', '-m', 'index', 'HEAD^{tree}');
@@ -84,8 +68,12 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
   test('a filter of a submodule\'s own configuration does not run, and the submodule goes only by choice', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const sub = addSubmodule(made);
-    const { mark, command } = marker(made.world);
-    filterIn(made.world, sub, command);
+    const { world } = made;
+    const mark = join(world.root, 'ran');
+    world.git(sub, 'config', 'filter.probe.clean', `: > ${quoted(mark)}; cat`);
+    const gitDirectory = world.git(sub, 'rev-parse', '--absolute-git-dir');
+    mkdirSync(join(gitDirectory, 'info'), { recursive: true });
+    writeFileSync(join(gitDirectory, 'info', 'attributes'), '* filter=probe\n');
     writeFileSync(join(sub, 'file'), 'bbbb\n');
     const parent = made.connectParent({ answer: answering('keep', ALL) });
     assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
@@ -226,10 +214,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
   });
 
-  for (const [name, start] of [
-    ['rebasing', ['rebase', '--quiet', '--exec', 'false', 'HEAD~1']],
-    ['bisecting', ['bisect', 'start', 'HEAD', 'HEAD~2']],
-  ]) {
+  for (const name of ['rebasing', 'bisecting']) {
     test(`a branch that a checkout is ${name} is not deleted`, { skip }, async t => {
       const made = await launch(t, { outcome: 'merged' });
       commit(made.world, made.folder, 'feature.txt');
@@ -238,8 +223,15 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
       made.world.git(made.world.repo, 'worktree', 'remove', made.folder);
       const other = join(made.world.root, 'other');
       made.world.git(made.world.repo, 'worktree', 'add', '--quiet', other, made.branch);
-      try { made.world.git(other, ...start); } catch { /* a rebase that stops reports a failure. */ }
-      assert.doesNotMatch(made.world.git(made.world.repo, 'worktree', 'list'), /\[fix\/retries\]/);
+      const gitDirectory = made.world.git(other, 'rev-parse', '--absolute-git-dir');
+      if (name === 'rebasing') {
+        assert.throws(() => made.world.git(other, 'rebase', '--quiet', '--exec', 'false', 'HEAD~1'), { status: 1 });
+        assert.equal(readFileSync(join(gitDirectory, 'rebase-merge', 'head-name'), 'utf8').trim(), `refs/heads/${made.branch}`);
+      } else {
+        made.world.git(other, 'bisect', 'start', 'HEAD', 'HEAD~2');
+        assert.equal(readFileSync(join(gitDirectory, 'BISECT_START'), 'utf8').trim(), made.branch);
+      }
+      assert.equal(made.world.git(other, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD');
       const answer = await release(made.connectParent());
       assert.deepEqual(why(answer), ['kept', 'it moved, or a checkout has it checked out, rebases it or bisects it']);
       assert.equal(made.hasBranch(), true);
@@ -255,14 +247,15 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     feed(['update-index', '--index-info'], paths.map(path => `100644 ${blob}\t${path}\n`).join(''));
     feed(['update-index', '--skip-worktree', '--stdin'], paths.join('\n'));
     feed(['commit', '--quiet', '-m', 'many']);
-    await aroundGit(world, 'ls-files', { before: `[ ! -e '${world.root}/no-listing' ] || exit 1` });
-    writeFileSync(join(world.root, 'no-listing'), '');
+    const noListing = join(world.root, 'no-listing');
+    await aroundGit(world, 'ls-files', { before: `[ ! -e ${quoted(noListing)} ] || exit 1` });
+    writeFileSync(noListing, '');
     const parent = made.connectParent({ answer: answering(ALL) });
     const kept = await release(parent, { resources: 'keep_all' });
     assert.deepEqual(why(kept), ['kept', BY_CALLER]);
     assert.deepEqual(parent.questions, []);
     assert.equal(made.hasFolder(), true);
-    execFileSync('/bin/rm', [join(world.root, 'no-listing')]);
+    execFileSync('/bin/rm', [noListing]);
     const answer = await release(parent, { resources: 'remove_all' });
     assert.equal(answer.status, 'released', JSON.stringify(answer));
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, false]);
