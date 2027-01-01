@@ -46,7 +46,7 @@ A Mac that still has Simlock's old login service follows
 [Switch a Mac](./simlock.md#switch-a-mac) instead, which has steps before the apply.
 
 On `axmb`, [check for a local command before adopting `/coord`](../contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
-unless a successful, verified apply managing `/coord` on `axmb` is on record.
+only for first adoption, including retries.
 
 Except on first setup, next run the comparison in [Switch a machine's global
 skills](../contributing/ai-agents/install-skills.md#switch-a-machines-global-skills),

@@ -117,7 +117,7 @@ setup, or to apply only a local source edit, skip to step 3:
    [Switch a Mac](./docs/installation/simlock.md#switch-a-mac) instead, which has steps before the apply.
 
    On `axmb`, [check for a local command before adopting `/coord`](./docs/contributing/ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
-   unless a successful, verified apply managing `/coord` on `axmb` is on record.
+   only for first adoption, including retries.
 
 4. **Apply and verify.**
 

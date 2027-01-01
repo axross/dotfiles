@@ -61,14 +61,20 @@ the existing skill, whose direct invocation is disabled.
 
 ### Check for a local command before adopting /coord
 
-Skip this collision check only if the record shows a successful, verified
-apply that managed `/coord` on `axmb`. Keep the usual drift checks.
+Skip this collision check only with evidence that `axmb` already adopted
+`/coord`. Keep the usual drift checks. Either of the following suffices:
+
+- The [machine status](../post-merge-application.md#record-each-machines-status)
+  says `applied and verified` for an `axmb` apply that managed `/coord`.
+- The owner explicitly confirms a completed, verified apply that managed
+  `/coord` on `axmb`, including a manual apply.
 
 An updated checkout, identical bytes or an interrupted apply alone cannot
 establish adoption. If the evidence is unclear, stop and ask the owner
 whether the machine has already adopted `/coord`.
 
-Before first adoption on `axmb`, including a retry, check these paths in order:
+If `axmb` has yet to adopt `/coord`, check these paths before the first apply
+or any retry:
 
 1. Check `~/.claude/commands` first. Stop if it is a symlink, including a
    dangling link, or if it exists and is not a directory.

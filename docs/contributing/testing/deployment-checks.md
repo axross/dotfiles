@@ -55,8 +55,9 @@ On `pbmb` and `axpc`, `ignored` lists `.claude/commands` and a fresh scratch
 home has no such directory. On `axmb`, check for `disable-model-invocation: true`
 and one `$ARGUMENTS` placeholder.
 
-Limit discovery to the Claude Code menus. Before merge, use only an authorized
-isolated session that blocks access to real credentials and outbound traffic.
+Limit discovery to the Claude Code menus. Before merge, use an isolated session
+only with the maintainer's authorization. Supply no real credentials.
+The settings below alone do not block network access or macOS Keychain access.
 Follow these steps in the isolated session:
 
 1. Create a fresh temporary `HOME` with a separate temporary `CLAUDE_CONFIG_DIR`.
