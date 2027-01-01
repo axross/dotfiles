@@ -1,4 +1,3 @@
-// each row of the clean-up table, carried out: what is closed, removed and kept.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';

@@ -347,7 +347,8 @@ async function finish(context, record, role, action, decision, keys, lists) {
   }
   const current = await context.store.read(id);
   if (current.release?.running) {
-    if (await isStillRunning(context, current.release.running)) reason = STILL_RUNS;
+    const isCallerProcess = role === 'self' && current.release.running.pid === context.caller.pane.childPid;
+    if (!isCallerProcess && await isStillRunning(context, current.release.running)) reason = STILL_RUNS;
     else await update(context, id, next => { delete next.release.running; });
   }
   let hasFailed = false;
@@ -431,7 +432,7 @@ async function decideRelease(context, record, role, action, lists) {
     if (look.pane.state === 'foreign' || look.pane.isBusy) {
       return stop(context, id, role, 'kept', look.keptTreeReason ?? 'its pane changed, so it is left as it is', { lists });
     }
-    if (plan.isPaneKept && !approval && !options.size && !(plan.isKeptByCaller && look.pane.state === 'gone')) {
+    if (plan.isPaneKept && !approval && !options.size && !(plan.isKeptByCaller && ['gone', 'none'].includes(look.pane.state))) {
       const reason = look.keptTreeReason ? `${plan.contradiction}, and ${look.keptTreeReason}` : plan.contradiction;
       return stop(context, id, role, plan.isKeptByCaller ? 'kept' : 'needs_human', `${reason}; everything is kept`, { lists });
     }
