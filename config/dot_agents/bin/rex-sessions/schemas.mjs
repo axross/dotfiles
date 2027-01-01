@@ -98,7 +98,7 @@ export const TOOLS = [
   },
   {
     name: 'release_session',
-    description: 'Release a finished session. The server asks the human before discarding uncommitted changes, unmerged commits or private directory files. Removing a worktree also deletes ignored files without asking. Self-release comes last. Relay released, kept or needs_human and what changed or stayed and why. Or request independence (independent or needs_human).',
+    description: 'Release a finished session. The server asks the human before discarding uncommitted changes, unmerged commits or private directory files. Removing a worktree also deletes ignored files without asking. A self-release comes last. Relay released, kept or needs_human and what changed or stayed and why. Or request independence (independent or needs_human).',
     inputSchema: object({
       action: {
         oneOf: [
