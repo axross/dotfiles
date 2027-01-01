@@ -72,7 +72,9 @@ test('the caller\'s choice keeps more without a question, and removes more only 
   const more = await launch(t, { outcome: 'done' });
   const parent = more.connectParent({ answer: answering(KEEP, ALL) });
   assert.deepEqual(why(await release(parent, { resources: 'remove_all' })), ['kept', CHOSEN]);
-  assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [1, true, true]);
+  assert.equal(parent.questions.length, 1);
+  assert.match(parent.questions[0].message, /you asked for more to be removed/);
+  assertNothingGone(more);
   assert.equal((await release(parent, { resources: 'remove_all' })).status, 'released');
   assert.deepEqual([parent.questions.length, more.hasFolder(), more.hasBranch()], [2, false, false]);
 });
@@ -100,15 +102,6 @@ test('more pull requests of the branch\'s name than one listing holds cannot be 
   const answer = await release(parent);
   assert.deepEqual(why(answer), ['needs_human', UNKNOWN_PULL]);
   assert.match(parent.questions[0].message.replace(/\s+/g, ' '), /too many pull requests/);
-  assertNothingGone(made);
-});
-
-test('a removal beyond the table leads to the question, also where nothing would be lost', { skip }, async t => {
-  const made = await launch(t, { outcome: 'done' });
-  const parent = made.connectParent({ answer: answering(KEEP) });
-  const answer = await release(parent, { resources: 'remove_all' });
-  assert.deepEqual(why(answer), ['kept', CHOSEN]);
-  assert.match(parent.questions[0].message, /you asked for more to be removed/);
   assertNothingGone(made);
 });
 

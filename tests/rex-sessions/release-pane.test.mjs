@@ -60,14 +60,14 @@ test('a child whose conversation is open elsewhere keeps its worktree', { skip }
 });
 
 test('a pane that does not close keeps everything, and so does a program that outlives its pane', { skip }, async t => {
-  for (const [close, why, open] of [['ignore', /could not be proven closed/, true], ['linger', /has not ended yet/, false]]) {
+  for (const [close, reason, isOpen] of [['ignore', /could not be proven closed/, true], ['linger', /has not ended yet/, false]]) {
     await t.test(close, async tt => {
       const made = await reportedDone(tt);
       made.world.update(state => { state.behaviour.close = close; });
       const answer = await release(made.connectParent());
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
-      assert.match(answer.kept.at(-1).reason, why);
-      assert.deepEqual(everything(made), [open, true, true]);
+      assert.match(answer.kept.at(-1).reason, reason);
+      assert.deepEqual(everything(made), [isOpen, true, true]);
     });
   }
 });
@@ -156,23 +156,23 @@ test('the drawn form of a running turn or an open question is read, not words of
 });
 
 test('a session of the launch\'s own that its last pane leaves empty is ended, and one that holds another pane stays', { skip }, async t => {
-  for (const shared of [false, true]) {
-    await t.test(shared ? 'shared' : 'empty', async tt => {
+  for (const isShared of [false, true]) {
+    await t.test(isShared ? 'shared' : 'empty', async tt => {
       const made = await reportedDone(tt);
       made.world.update(state => {
         state.sessions.push({ session_id: 'session-9', label: 'Own' });
         const block = state.blocks.find(entry => entry.block_id === made.childSession.blockId);
         Object.assign(block, { session_id: 'session-9', window_id: 'window-1' });
-        if (shared) state.blocks.push({ block_id: 'block:ffffffff-ffff-4fff-8fff-ffffffffffff', session_id: 'session-9', window_id: 'window-1', label: '', child: { pid: 1 }, foreground: { name: 'zsh' } });
+        if (isShared) state.blocks.push({ block_id: 'block:ffffffff-ffff-4fff-8fff-ffffffffffff', session_id: 'session-9', window_id: 'window-1', label: '', child: { pid: 1 }, foreground: { name: 'zsh' } });
       });
       writeRecord(made.world, record => { Object.assign(record.pane, { session: 'session-9', session_name: 'Own', created_session: 'session-9' }); });
       const answer = await release(made.connectParent());
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
       const names = list => list.map(entry => entry.what);
       assert.ok(names(answer.closed).some(name => name.includes('pane Trace retries')));
-      assert.equal(names(answer.closed).includes('the Rex session Trace retries'), !shared);
-      assert.equal(names(answer.kept).includes('the Rex session Trace retries'), shared);
-      assert.equal(made.world.read().sessions.some(session => session.session_id === 'session-9'), shared);
+      assert.equal(names(answer.closed).includes('the Rex session Trace retries'), !isShared);
+      assert.equal(names(answer.kept).includes('the Rex session Trace retries'), isShared);
+      assert.equal(made.world.read().sessions.some(session => session.session_id === 'session-9'), isShared);
       assert.equal(made.paneOpen(), false);
     });
   }

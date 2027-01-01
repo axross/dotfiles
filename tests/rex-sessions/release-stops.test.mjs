@@ -12,6 +12,19 @@ const accepting = made => made.connectChild().call('accept_assignment', { launch
 const childFile = made => sessionFile(made.world, made.childSession.hostPid);
 const state = async parent => (await parent.call('list_sessions', {})).children[0].state;
 
+function editAtGh(made, change, after = '') {
+  const file = join(made.world.root, 'world.json');
+  const script = `
+    const fs = require('node:fs');
+    const [, path, blockId] = process.argv;
+    const world = JSON.parse(fs.readFileSync(path));
+    (${change})(world, blockId);
+    fs.writeFileSync(path, JSON.stringify(world));
+  `;
+  const args = [process.execPath, '-e', script, file, made.childSession.blockId].map(quoted);
+  behave(made, { atGh: args.join(' ') + after });
+}
+
 // a launch of the child's own that still has its pane.
 function ownLaunch(made) {
   const { pane, choice } = readRecord(made.world);
@@ -22,7 +35,7 @@ function ownLaunch(made) {
 }
 
 describe('release that stopped short', { concurrency: 4 }, () => {
-  for (const [name, arrange, why] of [
+  for (const [name, arrange, reason] of [
     ['could not prove the pane closed', made => behave(made, { close: 'ignore' }), /could not be proven closed/],
     ['found its pane changed', made => {
       const other = idleSession('44444444-4444-4444-8444-444444444444', made.folder);
@@ -33,7 +46,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
       const made = await merged(t);
       arrange(made);
       const answer = await release(made.connectParent());
-      assert.match(answer.reason, why, JSON.stringify(answer));
+      assert.match(answer.reason, reason, JSON.stringify(answer));
       assert.equal(readRecord(made.world).release.closing, undefined);
       writeFileSync(childFile(made), idleSession(made.childSession.conversation, made.folder));
       assert.equal((await accepting(made)).launch_id, LAUNCH);
@@ -130,9 +143,10 @@ describe('release that stopped short', { concurrency: 4 }, () => {
 
   test('a pane that moves while the pull request is looked up keeps the worktree', { skip }, async t => {
     const made = await merged(t);
-    const file = join(made.world.root, 'world.json');
-    const move = `const fs=require("fs");const w=JSON.parse(fs.readFileSync(process.argv[1]));w.windows.push({window_id:"window-9",session_id:"session-1",label:""});w.blocks.find(b=>b.block_id==="${made.childSession.blockId}").window_id="window-9";fs.writeFileSync(process.argv[1],JSON.stringify(w))`;
-    behave(made, { atGh: `${quoted(process.execPath)} -e ${quoted(move)} ${quoted(file)}` });
+    editAtGh(made, (world, blockId) => {
+      world.windows.push({ window_id: 'window-9', session_id: 'session-1', label: '' });
+      world.blocks.find(block => block.block_id === blockId).window_id = 'window-9';
+    });
     const answer = await release(made.connectParent());
     assert.equal(answer.status, 'kept', JSON.stringify(answer));
     assert.match(answer.kept[0].reason, /pane had been moved .*release again to check what can be removed/);
@@ -142,8 +156,8 @@ describe('release that stopped short', { concurrency: 4 }, () => {
   test('a background command that starts after the look is asked about, and not ended with the pane', { skip }, async t => {
     const made = await merged(t);
     const session = childFile(made);
-    const state = JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'shell' });
-    behave(made, { atGh: `printf %s ${quoted(state)} > ${quoted(session)}` });
+    const sessionState = JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'shell' });
+    behave(made, { atGh: `printf %s ${quoted(sessionState)} > ${quoted(session)}` });
     const parent = made.connectParent();
     const answer = await release(parent);
     assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
@@ -153,10 +167,9 @@ describe('release that stopped short', { concurrency: 4 }, () => {
 
   test('a vanished pane and an unidentified program block removal during the pull request lookup', { skip }, async t => {
     const made = await merged(t);
-    const file = join(made.world.root, 'world.json');
-    const vanish = `const fs=require("fs");const w=JSON.parse(fs.readFileSync(process.argv[1]));w.blocks=w.blocks.filter(b=>b.block_id!=="${made.childSession.blockId}");fs.writeFileSync(process.argv[1],JSON.stringify(w))`;
-    const session = childFile(made);
-    behave(made, { atGh: `${quoted(process.execPath)} -e ${quoted(vanish)} ${quoted(file)} && rm -f ${quoted(session)}` });
+    editAtGh(made, (world, blockId) => {
+      world.blocks = world.blocks.filter(block => block.block_id !== blockId);
+    }, ` && rm -f ${quoted(childFile(made))}`);
     const answer = await release(made.connectParent());
     assert.equal(answer.status, 'refused', JSON.stringify(answer));
     assert.match(answer.reason, /running Claude Code session cannot be identified/);
