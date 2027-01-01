@@ -21,10 +21,10 @@ function ownLaunch({ world, childSession }) {
 
 describe('release guards', { concurrency: 4 }, () => {
   test('keeping new losses at the last look leaves a ready launch resumable', { skip }, async t => {
-    const made = await merged(t, { commits: false, accepted: false, stage: 'ready', outcome: null });
+    const made = await launch(t, { accepted: false });
     made.endChild();
     const file = recordFile(made.world);
-    writeRecord(made.world, record => { record.pane = null; });
+    writeRecord(made.world, record => { record.stage = 'ready'; record.pane = null; });
     await aroundGit(made.world, 'status', {
       before: `if grep -q '"closing":true' ${quoted(file)}; then echo late > ${quoted(join(made.folder, 'late.txt'))}; fi`,
     });
@@ -62,19 +62,20 @@ describe('release guards', { concurrency: 4 }, () => {
 
   test('a pane that changes while the state is looked up is not closed', { skip }, async t => {
     const made = await merged(t);
-    made.world.update(state => { state.behaviour.atGh = `rm -f ${quoted(made.childSessionFile)}`; });
+    const childSessionFile = sessionFile(made.world, made.childSession.hostPid);
+    made.world.update(state => { state.behaviour.atGh = `rm -f ${quoted(childSessionFile)}`; });
     const answer = await release(made.connectParent());
     assert.equal(answer.status, 'refused', JSON.stringify(answer));
     assert.match(answer.reason, /a running Claude Code session cannot be identified/);
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
     made.world.update(state => { delete state.behaviour.atGh; });
-    writeFileSync(made.childSessionFile, JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'idle' }));
+    writeFileSync(childSessionFile, JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'idle' }));
     const retry = await release(made.connectParent());
     assert.equal(retry.status, 'released', JSON.stringify(retry));
     assert.deepEqual(everything(made), [false, false, false]);
   });
 
-  test('a session that accepts just before its pane would close is not closed', { skip }, async t => {
+  test('an acceptance discovered after the child exits stops pane closure', { skip }, async t => {
     const made = await launch(t, { accepted: false });
     made.world.exit(made.childSession.blockId);
     const accepted = join(made.world.root, 'accepted.json');
@@ -103,20 +104,25 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.equal(readFileSync(join(made.folder, 'feature.txt'), 'utf8'), 'work\n');
   });
 
-  test('a branch that moves after the last look is not deleted', { skip }, async t => {
-    const made = await merged(t);
-    const moved = made.world.git(made.world.repo, 'commit-tree', '-p', made.head(), '-m', 'more', `${made.head()}^{tree}`);
-    const ref = `refs/heads/${made.branch}`;
-    await aroundGit(made.world, 'worktree remove', {
-      after: `${quoted(made.world.realGit)} -C ${quoted(made.world.repo)} update-ref ${quoted(ref)} ${quoted(moved)}`,
+  for (const [when, command, phase, reason] of [
+    ['during worktree removal', 'worktree remove', 'after', /release decision changed/],
+    ['at branch deletion', 'update-ref --no-deref -d', 'before', /it moved, or a checkout/],
+  ]) {
+    test(`a branch that moves ${when} is not deleted`, { skip }, async t => {
+      const made = await merged(t);
+      const moved = made.world.git(made.world.repo, 'commit-tree', '-p', made.head(), '-m', 'more', `${made.head()}^{tree}`);
+      const ref = `refs/heads/${made.branch}`;
+      await aroundGit(made.world, command, {
+        [phase]: `${quoted(made.world.realGit)} -C ${quoted(made.world.repo)} update-ref ${quoted(ref)} ${quoted(moved)}`,
+      });
+      const answer = await release(made.connectParent());
+      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      assert.deepEqual(everything(made), [false, false, true]);
+      assert.match(answer.kept[0].reason, reason, JSON.stringify(answer));
+      assert.equal(made.head(), moved);
+      assert.equal(made.world.git(made.world.repo, 'show', `${moved}:feature.txt`), 'work');
     });
-    const answer = await release(made.connectParent());
-    assert.equal(answer.status, 'kept', JSON.stringify(answer));
-    assert.deepEqual(everything(made), [false, false, true]);
-    assert.match(answer.kept[0].reason, /it moved/, JSON.stringify(answer));
-    assert.equal(made.head(), moved);
-    assert.equal(made.world.git(made.world.repo, 'show', `${moved}:feature.txt`), 'work');
-  });
+  }
 
   test('a folder that becomes a link just before its removal is left, and so is where it leads', { skip }, async t => {
     const made = await merged(t, { kind: 'independent' });
@@ -138,13 +144,16 @@ describe('release guards', { concurrency: 4 }, () => {
 
   test('a pane that runs the conversation in another process than the launch started is left', { skip }, async t => {
     const made = await merged(t);
+    const pid = 7000;
     made.world.update(state => {
       const block = state.blocks.find(entry => entry.block_id === made.childSession.blockId);
       state.processes = state.processes.filter(entry => entry.pid !== block.child.pid);
-      state.processes.push({ pid: 7000, ppid: 1, name: 'claude' });
-      block.child = { pid: 7000, name: 'claude' };
+      state.processes.push({ pid, ppid: 1, name: 'claude' });
+      block.child = { pid, name: 'claude' };
+      block.foreground.pid = pid;
+      block.title.owner.pid = pid;
     });
-    writeFileSync(sessionFile(made.world, 7000), JSON.stringify({ sessionId: made.childSession.conversation }));
+    writeFileSync(sessionFile(made.world, pid), JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'idle' }));
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /does not provably run/, JSON.stringify(answer));
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
@@ -201,6 +210,7 @@ describe('release guards', { concurrency: 4 }, () => {
     }, KEEP) });
     const answer = await release(parent);
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
+    assert.deepEqual([made.paneOpen(), made.closed()], [true, false]);
     assert.match(parent.questions[0].message, /file: first\.txt/);
     assert.match(parent.questions[1].message, /file: late\.txt/);
     assert.equal(readFileSync(join(made.folder, 'first.txt'), 'utf8'), 'x');
@@ -217,6 +227,7 @@ describe('release guards', { concurrency: 4 }, () => {
     }, KEEP) });
     const answer = await release(parent);
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
     assert.match(parent.questions[0].message, /add first\.txt/);
     assert.match(parent.questions[1].message, /add late\.txt/);
     assert.equal(readFileSync(join(made.folder, 'first.txt'), 'utf8'), 'work\n');
@@ -234,10 +245,10 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(parent, { resources: 'remove_all' });
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.equal(parent.questions.length, 2);
+    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
     assert.match(parent.questions[0].message, /add first\.txt/);
     assert.equal(made.head(), made.base);
     assert.equal(made.world.git(made.folder, 'rev-parse', 'HEAD'), made.base);
-    assert.equal(made.hasFolder(), true);
   });
 
   const reportsFailure = made => ({ ...readRecord(made.world), outcome: 'failed', summary: 'It failed.', reported_at: Date.now() });

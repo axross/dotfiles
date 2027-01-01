@@ -76,9 +76,7 @@ export function trackRoot(world, root) {
 
 // a parent session and the record, worktree or directory and pane of one launch of it.
 export async function launch(t, {
-  accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome,
-  stage = accepted ? 'accepted' : 'launched', withNamesake = false,
-  useGitHub = Boolean(outcome) || (accepted && type === 'worktree'),
+  accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome, withNamesake = false,
 } = {}) {
   const world = await createWorld(t);
   const parentSession = world.addSession({ host: 'claude' });
@@ -130,7 +128,7 @@ export async function launch(t, {
   const workspace = type === 'directory' ? { type } : { type: existing ? 'existing_branch' : 'new_branch', branch };
   const { model, effort } = named(host);
   const record = {
-    version: 1, launch_id: LAUNCH, request_key: 'key-1', request_hash: 'x', created_at: Date.now(), stage,
+    version: 1, launch_id: LAUNCH, request_key: 'key-1', request_hash: 'x', created_at: Date.now(), stage: accepted ? 'accepted' : 'launched',
     kind, label: 'Trace retries', placement: 'same_session', task: 'Trace.', reply_language: 'Japanese', issue: null, forbid: [],
     agent: { mode: 'auto', complexity: 'moderate' }, workspace,
     repository: type === 'worktree' ? world.repo : null, own_repository: type === 'worktree' ? world.repo : null,
@@ -141,7 +139,7 @@ export async function launch(t, {
   };
   mkdirSync(join(world.stateRoot, 'records'), { recursive: true });
   writeFileSync(recordFile(world), JSON.stringify(record));
-  if (useGitHub) onGitHub(world);
+  if (outcome || (accepted && type === 'worktree')) onGitHub(world);
 
   const connectChild = options => world.connect(childSession, options);
   const exitChild = () => world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); });
@@ -149,7 +147,6 @@ export async function launch(t, {
   return {
     world, parentSession, childSession, folder, namesake, brief, branch, base, head, connectChild,
     connectParent: options => world.connect(parentSession, options),
-    childSessionFile: sessionFile(world, childSession.hostPid),
     exitChild,
     endChild: () => {
       exitChild();
@@ -165,9 +162,9 @@ export async function launch(t, {
 
 export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
 
-export async function merged(t, { commits = true, ...options } = {}) {
-  const made = await launch(t, { outcome: 'merged', ...options, useGitHub: true });
-  if (commits) commit(made.world, made.folder, 'feature.txt');
+export async function merged(t, options) {
+  const made = await launch(t, { outcome: 'merged', ...options });
+  commit(made.world, made.folder, 'feature.txt');
   pulls(made.world, { state: 'MERGED', head: made.head() });
   return made;
 }
