@@ -5,7 +5,7 @@ import test, { describe } from 'node:test';
 import { REPORTED_SINCE } from '../../config/dot_agents/bin/rex-sessions/release-guard.mjs';
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
-import { choose, quoted, skip, YES } from './fixtures/harness.mjs';
+import { choose, continuing, quoted, skip, YES } from './fixtures/harness.mjs';
 import { ALL, answering, aroundGit, CHOSEN, commit, everything, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
 
 const atClose = (made, hook) => made.world.update(state => { state.behaviour.at = { 'block close': hook }; });
@@ -25,8 +25,12 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.match(parent.questions.at(-1).message, /late\.txt/);
     assert.ok(!readRecord(made.world).release?.acted);
     assert.equal(readFileSync(join(made.folder, 'late.txt'), 'utf8'), 'late\n');
-    const resumed = await parent.call('start_session', { request: { action: 'continue', launch_id: LAUNCH } });
+    const resumed = await parent.call('start_session', continuing(LAUNCH));
     assert.equal(resumed.status, 'unconfirmed', JSON.stringify(resumed));
+    const panes = made.world.launched();
+    assert.equal(panes.length, 1);
+    assert.equal(made.world.launchIdOf(panes[0]), LAUNCH);
+    assert.equal(readRecord(made.world).pane.block, panes[0].block_id);
   });
 
   test('what is written as the pane closes is not lost: the human is asked about it', { skip }, async t => {
