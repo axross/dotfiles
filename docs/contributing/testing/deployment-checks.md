@@ -55,12 +55,27 @@ On `pbmb` and `axpc`, `ignored` lists `.claude/commands` and a fresh scratch
 home has no such directory. On `axmb`, check for `disable-model-invocation: true`
 and one `$ARGUMENTS` placeholder.
 
-Limit discovery to the Claude Code menus. Before merge, use an authorized
-isolated Claude Code session with the command rendered in the scratch home.
+Limit discovery to the Claude Code menus. Before merge, use only an authorized
+isolated session that blocks access to real credentials and outbound traffic.
+
+1. Create a fresh temporary `HOME` with a separate temporary `CLAUDE_CONFIG_DIR`.
+   Copy only `commands/coord.md` from the scratch `axmb` render into that
+   config directory. Omit settings and hooks. Use synthetic onboarding state
+   only if needed.
+2. Use an empty working directory and a private temporary `TMPDIR`. Clear
+   inherited variables with `env -i` and set the temporary paths explicitly.
+   Set `ANTHROPIC_API_KEY` to a dummy value and
+   `ANTHROPIC_BASE_URL=http://127.0.0.1:1`. Disable nonessential traffic with
+   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
+3. Start Claude Code with `--setting-sources user --strict-mcp-config --mcp-config '{"mcpServers":{}}'`.
+   Stop if Claude Code asks for login.
+
 On `axmb`, check the installed command only after the confirmed apply.
 Open `/skills` and filter for `coord`. Check that the personal entry appears
 and that the slash menu shows the purpose from the rendered `description`.
-Do not send examples or launch a task.
+Do not submit a prompt, send examples or launch a task.
+After the isolated check, close the session and follow [scratch cleanup](./verification-commands.md#remove-a-scratch-directory)
+even on failure or interruption.
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.

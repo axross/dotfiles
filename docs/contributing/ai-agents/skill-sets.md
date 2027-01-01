@@ -61,13 +61,15 @@ the existing skill, whose direct invocation is disabled.
 
 ### Check for a local command before adopting /coord
 
-Before the first apply that manages `/coord` on `axmb`, check
-`~/.claude/commands/coord.md` even on an existing machine. Repeat the check
-when resuming an interrupted first adoption.
+Before the first apply that manages `/coord` on `axmb`, check both paths below.
+Check even on an existing machine or when resuming an interrupted first adoption.
 
-Stop if anything exists at that path, including a dangling link, even if
-`chezmoi diff` shows no difference. Leave the local command in place until its
-owner resolves the conflict.
+1. Check `~/.claude/commands` first. Stop if it is a symlink, including a
+   dangling link, or if it exists and is not a directory.
+2. Check `~/.claude/commands/coord.md`. Stop if anything exists there, including
+   a dangling link, even if `chezmoi diff` shows no difference.
+
+Leave any conflicting path in place until its owner resolves the conflict.
 
 ### Use /coord in Claude Code
 
@@ -98,9 +100,9 @@ If you name another scope while coordinating, say whether to add or replace
 it. The coordinator asks if the change is unclear.
 
 Claude Code passes the text after `/coord` through `$ARGUMENTS` and can expand
-variables such as `${CLAUDE_PROJECT_DIR}`, `${CLAUDE_SKILL_DIR}` and
-`${CLAUDE_SESSION_ID}`. To keep these tokens literal, send them in a
-subsequent ordinary message. [Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
+variables such as `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_SESSION_ID}`.
+To keep these tokens literal, send them in a subsequent ordinary message.
+[Claude Code substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)
 
 ## The project set
 
