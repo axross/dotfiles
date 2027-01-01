@@ -53,8 +53,14 @@ cmp "$check_home/.claude/commands/coord.md" config/dot_claude/commands/coord.md
 
 On `pbmb` and `axpc`, `ignored` lists `.claude/commands` and a fresh scratch
 home has no such directory. On `axmb`, check for `disable-model-invocation: true`
-and one `$ARGUMENTS` placeholder. Check discovery in Claude Code separately
-using the [command examples](../ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
+and one `$ARGUMENTS` placeholder.
+
+Limit discovery to the Claude Code menus. Before merge, use an authorized
+isolated Claude Code session with the command rendered in the scratch home.
+On `axmb`, check the installed command only after the confirmed apply.
+Open `/skills` and filter for `coord`. Check that the personal entry appears
+and that the slash menu shows the purpose from the rendered `description`.
+Do not send examples or launch a task.
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
