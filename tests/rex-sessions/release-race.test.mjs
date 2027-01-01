@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { HEARTBEAT_MS } from '../../config/dot_agents/bin/rex-sessions/contract.mjs';
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { choose, named, newRequest, createWorld, runs, skip } from './fixtures/harness.mjs';
 import { ALL, answering, BY_CALLER, CHOSEN, everything, launch, LAUNCH, NO_PULL_REQUEST, release, sessionFile, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
@@ -94,8 +95,12 @@ test('the released launch still lists the report and the retained branch', { ski
 
 /** @throws when the simulated session file contains invalid JSON. */
 test('a released launch leaves no record and no text, and its request key starts nothing again', { skip }, async t => {
+  let heartbeat;
+  t.after(() => clearInterval(heartbeat));
   const world = await createWorld(t);
   const parentSession = world.addSession();
+  // a slow launch and several releases can outlast a single presence mark.
+  heartbeat = setInterval(() => world.mark(parentSession.conversation), HEARTBEAT_MS);
   const parent = world.connect(parentSession, { waitMs: 20_000 });
   const request = newRequest({ agent: named('claude') });
   const started = await world.startAndAccept(parent, request);
