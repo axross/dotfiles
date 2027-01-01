@@ -103,6 +103,12 @@ async function decisionRow(context, record, role, look, outcome, previous) {
   return { row, found };
 }
 
+export const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
+
+async function branchLossesOf(record, look, role, found) {
+  return [...await unmergedOf(record, look, role, found), ...look.stashes];
+}
+
 async function unmergedOf(record, look, role, found) {
   const { tip, repository } = look.state;
   // nothing was committed on a branch that is still where the launch created it.
@@ -164,12 +170,12 @@ export async function planRelease(context, record, role, action, previous) {
   const isKept = action.resources === 'keep_all';
   const look = await observe(context, record, role, { isKept });
   if (previous?.launchId !== record.launch_id) previous = null;
-  const outcome = record.kind === 'child' ? record.outcome ?? action.outcome : action.outcome;
+  const outcome = outcomeOf(record) ?? action.outcome;
   const { row, found } = action.builds_on
     ? { row: decide({ isBuiltOn: true }) }
     : await decisionRow(context, record, role, look, outcome, previous);
   if (look.hasBranch && !isKept && !row.unanswered) {
-    look.things.branch = [...await unmergedOf(record, look, role, found), ...look.stashes];
+    look.things.branch = await branchLossesOf(record, look, role, found);
   }
   const isBranchOnly = look.hasBranch && !look.hasTree && isBranchKept(action.resources);
   const plan = applyChoice(row, isBranchOnly ? 'keep_all' : action.resources);
@@ -197,7 +203,7 @@ export async function finalLook(context, record, role, { look, found, approval }
   const last = await observe(context, record, role);
   if (last.keptTreeReason) return last;
   if (last.hasBranch && removes.isBranchRemoved) {
-    last.things.branch = [...await unmergedOf(record, last, role, found), ...last.stashes];
+    last.things.branch = await branchLossesOf(record, last, role, found);
   }
   if ((removes.isTreeRemoved || removes.isBranchRemoved) && last.state?.tip !== look.state?.tip) return null;
   if (lossOf(last, removes).some(entry => !approval?.keys.has(entry.key))) return null;

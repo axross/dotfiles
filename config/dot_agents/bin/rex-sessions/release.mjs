@@ -5,7 +5,7 @@ import { isExpired } from './messages.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, CANCELLED, checkCancellation, REPORTED_SINCE, withReleaseGuard } from './release-guard.mjs';
-import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, made, MOVED, needsDeletionQuestion, placeLine, planRelease,
+import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, made, MOVED, needsDeletionQuestion, outcomeOf, placeLine, planRelease,
   sessionLine, STILL_RUNS } from './release-plan.mjs';
 import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
@@ -19,7 +19,6 @@ const UNRECORDED = 'a pane may exist that the record does not name, so nothing i
 const CALLER_KEPT = 'the caller chose to keep it';
 const HUMAN_KEPT = 'the human chose to keep it';
 
-const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
 const sessionName = record => `the Rex session ${record.label}`;
 const branchName = place => `the branch ${place.branch}`;
 const briefName = place => `the brief ${place.brief}`;
@@ -411,13 +410,16 @@ async function releaseLaunch(context, id, action) {
 
 async function decideRelease(context, record, role, action, lists) {
   const id = record.launch_id;
+  const reportedSince = () => stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+  const guarded = effect => withReleaseGuard(context, record, role,
+    async () => await decisionChanged(context, record, role) ? reportedSince() : effect());
   let hasConfirmedExit = false;
   let previous;
   let closingKeys;
   let questionCount = 0;
   for (let lookCount = 0; lookCount < MAX_LOOKS; lookCount++) {
     if (context.signal?.aborted) return stop(context, id, role, 'kept', CANCELLED, { lists });
-    if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+    if (await decisionChanged(context, record, role)) return reportedSince();
     await assertReleaseReady(context, record, role);
     const decision = await planRelease(context, record, role, action, previous);
     const { look, plan, approval, found, options } = decision;
@@ -460,8 +462,7 @@ async function decideRelease(context, record, role, action, lists) {
       if (choice === KEEP) {
         const reason = 'the human chose to keep everything';
         if (role !== 'self' && (record.pane || !record.release?.acted)) return stop(context, id, role, 'kept', reason, { lists });
-        return withReleaseGuard(context, record, role, async () => {
-          if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+        return guarded(async () => {
           const last = await finalLook(context, record, role, decision, {});
           if (last.keptTreeReason) return stop(context, id, role, 'kept', last.keptTreeReason, { lists });
           checkCancellation(context);
@@ -472,11 +473,8 @@ async function decideRelease(context, record, role, action, lists) {
       previous = approve(decision, choice);
       continue;
     }
-    if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
-    const answer = await withReleaseGuard(context, record, role, async () => {
-      if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
-      return finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists);
-    });
+    if (await decisionChanged(context, record, role)) return reportedSince();
+    const answer = await guarded(() => finish(context, record, role, action, decision, approval?.keys ?? closingKeys, lists));
     if (answer) return answer;
     record = await context.store.read(id);
     previous = approval ?? decision;

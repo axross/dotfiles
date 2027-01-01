@@ -336,6 +336,7 @@ exec ${quoted(standIn)} "$@"
   assert.equal(paneOpen(), false);
   assert.equal(hasFolder(), true);
   assert.equal(readRecord(world).pane.created_session, session);
+  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'releasing');
 
   assert.equal((await release(parent)).status, 'released');
   assert.deepEqual(world.read().sessions.map(entry => entry.session_id), ['session-1']);

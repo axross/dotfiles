@@ -24,9 +24,16 @@ export function commit(world, folder, file) {
   world.git(folder, 'commit', '--quiet', '-m', `add ${file}`);
 }
 
-export function pulls(world, pull) {
-  world.update(state => { state.pulls = [{ branch: BRANCH, ...pull }]; });
+export function onGitHub(world) {
+  writeFileSync(join(world.home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
+  world.git(world.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
 }
+
+export function pullsFor(world, branch) {
+  return (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
+}
+
+export const pulls = (world, pull) => pullsFor(world, BRANCH)(pull);
 
 export const ghCalls = world => readFileSync(join(world.root, 'world.json.gh'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
 
@@ -105,10 +112,7 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   };
   mkdirSync(join(world.stateRoot, 'records'), { recursive: true });
   writeFileSync(recordFile(world), JSON.stringify(record));
-  if (outcome) {
-    writeFileSync(join(world.home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
-    world.git(world.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
-  }
+  if (outcome) onGitHub(world);
 
   const connectChild = options => world.connect(childSession, options);
   const head = () => world.git(world.repo, 'rev-parse', `refs/heads/${branch}`);

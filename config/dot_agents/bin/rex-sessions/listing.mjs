@@ -57,7 +57,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
   // an independent launch is its starter's duty only until it was accepted.
   const mine = records.filter(record => isLookedAfter(record, caller));
   const stateNow = async record => {
-    if (record.release?.acted && !record.pane) return record.release.settled ? 'released' : 'releasing';
+    if (record.release?.acted && (!record.pane || record.release.pane_gone)) return record.release.settled ? 'released' : 'releasing';
     if (record.stage === 'accepted') return await isRunning(record.pane.session, record.pane.block) ? 'running' : 'ended';
     // a server that stopped while it asked rex for a pane left a launch that nobody is starting.
     const isLeft = record.stage === 'creating' && !record.error && !await store.isLocked(`drive:${record.launch_id}`);
