@@ -104,9 +104,11 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const sub = addSubmodule(made);
     made.world.git(sub, 'commit', '--quiet', '--allow-empty', '-m', 'more');
     made.world.git(made.folder, 'add', 'sub');
+    const staged = made.world.git(sub, 'rev-parse', 'HEAD');
     const parent = made.connectParent();
     assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: sub\n/);
+    assert.equal(made.world.git(made.folder, 'rev-parse', ':sub'), staged);
   });
 
   test('files where a submodule belongs but none is checked out are named, not silently removed', { skip }, async t => {
@@ -117,6 +119,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const parent = made.connectParent();
     assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /file: sub\/notes\.txt/);
+    assert.equal(readFileSync(join(sub, 'notes.txt'), 'utf8'), 'x');
   });
 
   test('a submodule that git is not run in is a loss that cannot be read, and changes in it are still noticed', { skip }, async t => {
@@ -129,6 +132,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.equal(parent.questions.length, 2);
     assert.match(parent.questions[0].message, /submodule: sub \(cannot be read\)/);
+    assert.equal(readFileSync(join(sub, 'late.txt'), 'utf8'), 'x');
   });
 
   test('a worktree whose folder is gone still holds its submodule repositories', { skip }, async t => {
@@ -246,7 +250,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     });
   }
 
-  test('a repository too large for one listing can still be released, and kept without listing it', { skip }, async t => {
+  test('a listing above the ordinary output limit still permits release, and keeping skips the listing', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const { world, folder } = made;
     const blob = world.git(folder, 'hash-object', '-w', 'README.md');
@@ -263,7 +267,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     assert.deepEqual(why(kept), ['kept', BY_CALLER]);
     assert.deepEqual(parent.questions, []);
     assert.equal(made.hasFolder(), true);
-    execFileSync('/bin/rm', [noListing]);
+    rmSync(noListing);
     const answer = await release(parent, { resources: 'remove_all' });
     assert.equal(answer.status, 'released', JSON.stringify(answer));
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, false]);

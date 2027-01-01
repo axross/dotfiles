@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
-import { choose, named, newRequest, createWorld, skip } from './fixtures/harness.mjs';
+import { choose, named, newRequest, createWorld, runs, skip } from './fixtures/harness.mjs';
 import { ALL, answering, BY_CALLER, CHOSEN, everything, launch, LAUNCH, NO_PULL_REQUEST, release, sessionFile, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
 
 async function whileAsking(made, meanwhile) {
@@ -94,7 +94,8 @@ test('the released launch still lists the report and the retained branch', { ski
 /** @throws when the simulated session file contains invalid JSON. */
 test('a released launch leaves no record and no text, and its request key starts nothing again', { skip }, async t => {
   const world = await createWorld(t);
-  const parent = world.connect(world.addSession(), { waitMs: 20_000 });
+  const parentSession = world.addSession();
+  const parent = world.connect(parentSession, { waitMs: 20_000 });
   const request = newRequest({ agent: named('claude') });
   const started = await world.startAndAccept(parent, request);
   const launchId = started.answer.launch_id;
@@ -107,10 +108,10 @@ test('a released launch leaves no record and no text, and its request key starts
   const released = await parent.call('release_session', { action: { type: 'release', target: launchId } });
   // origin is a folder here, so the state comes from the human, who is not there.
   assert.deepEqual(why(released), ['needs_human', UNKNOWN_PULL]);
-  const human = world.connect(world.addSession(), { answer: answering('no pull request') });
+  const human = world.connect(parentSession, { answer: answering('no pull request') });
   const done = await human.call('release_session', { action: { type: 'release', target: launchId } });
   assert.deepEqual(why(done), ['kept', NO_PULL_REQUEST]);
-  const removed = await world.connect(world.addSession(), { answer: answering('no pull request', ALL) })
+  const removed = await world.connect(parentSession, { answer: answering('no pull request', ALL) })
     .call('release_session', { action: { type: 'release', target: launchId, resources: 'remove_all' } });
   assert.equal(removed.status, 'released', JSON.stringify(removed));
   assert.deepEqual(await world.records(), []);
@@ -124,6 +125,7 @@ test('a released launch leaves no record and no text, and its request key starts
   }
   const repeated = await parent.call('release_session', { action: { type: 'release', target: launchId } });
   assert.equal(repeated.status, 'released', JSON.stringify(repeated));
+  assert.equal(runs(world), 1);
   assert.equal(world.launched().length, 0);
 });
 

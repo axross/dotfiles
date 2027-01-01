@@ -152,6 +152,8 @@ test('the parent folder that the launch made goes only when it is empty', { skip
       const result = await release(made.connectParent());
       assert.equal(existsSync(folder), false, JSON.stringify(result));
       assert.equal(existsSync(root), other);
+      assert.equal(existsSync(`${folder}.brief.md`), false);
+      if (other) assert.equal(readFileSync(join(root, 'other.txt'), 'utf8'), 'x');
     });
   }
 });
