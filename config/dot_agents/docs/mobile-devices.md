@@ -313,28 +313,63 @@ Do the following:
    prints exactly one. Otherwise run `agent-device close` and report. Never take an identifier from this list at
    another time: it shows every device leased with the shared token, so it can
    show another session's iPhone.
-2. Before each `maestro test`, confirm that your session still holds the device:
+2. Before each `maestro test`, confirm that your session still holds your
+   iPhone. This command never asks for a device:
+
+   ```bash
+   agent-device devices --platform ios --json |
+     jq -e --arg id IDENTIFIER 'any(.data.devices[]; .id == $id)'
+   ```
+
+   Act on what it prints:
+
+   - `true`: your session holds that iPhone. Go on with the command below.
+   - `false`: your session no longer holds it. Connect again with `--force` and
+     lease again as in [Errors and recovery](#errors-and-recovery), then read
+     the new identifier. If you only stop, still run that `connect --force`
+     command, because it also gives back any replacement device, which `close`
+     does not.
+   - Anything else: the list could not be read. Run the `agent-device` command
+     alone to see the error. If it says `refused: simlock picks the device` or
+     that the lease ended, Simlock no longer knows the lease: do as for `false`.
+     Otherwise stop and report.
+
+   After `true`, run:
 
    ```bash
    agent-device wait 1
    ```
 
-   It passes with no app open. Do not use `open` or `install` for this, because
-   they can ask for another device. If the error says that your session has no
-   active lease, or that Simlock ended it, lease again as in
-   [Errors and recovery](#errors-and-recovery) and read the new identifier. On any
-   other failure, stop and report.
+   It passes with no app open. `wait` alone is not enough, because it can lease a
+   different device when an earlier `close` did not finish cleanly. Do not use
+   `open` or `install` for this check, because they can ask for another device.
+   If the error says that your session has no active lease, or that Simlock ended
+   it, lease again as in [Errors and recovery](#errors-and-recovery) and read the
+   new identifier. On any other failure, stop and report.
 3. Run the flow. Maestro's actions do not renew your lease, which ends about 5
    minutes after your last `agent-device` command, so this block waits beside
-   Maestro until Maestro ends, for at most 14 waits of a minute:
+   Maestro until Maestro ends, for at most 14 waits of a minute. Before each wait,
+   and once after Maestro ends, it checks your iPhone as in step 2:
 
    ```bash
    export AGENT_DEVICE_SESSION=YOUR_NAME
-   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device IDENTIFIER test FLOW &
+   udid=IDENTIFIER
+   check_iphone() {
+     list=$(agent-device devices --platform ios --json) || list=
+     case $(printf '%s\n' "$list" |
+       jq -e --arg id "$udid" 'any(.data.devices[]; .id == $id)') in
+       true) return 0 ;;
+       false) lost='the iPhone is no longer listed' ;;
+       *) lost='the device list could not be read' ;;
+     esac
+     return 1
+   }
+   MAESTRO_CLI_NO_ANALYTICS=1 maestro --device "$udid" test FLOW &
    flow=$!
    why='it still ran after the last wait'
    for i in {1..14}; do
      kill -0 "$flow" 2>/dev/null || break
+     check_iphone || { why=$lost; break; }
      agent-device wait 60000 || { why='a wait failed'; break; }
    done
    if kill -0 "$flow" 2>/dev/null; then
@@ -342,20 +377,26 @@ Do the following:
      kill -KILL "$flow" $(pgrep -P "$flow")
    fi
    wait "$flow"
-   echo "maestro exit $?"
+   maestro_rc=$?
+   check_iphone || echo "after Maestro: $lost"
+   echo "maestro exit $maestro_rc"
    ```
 
    In Claude Code, run the block as a background command (`run_in_background`), so
    that Maestro and the waits both run in the background: a foreground command
    there ends after at most 10 minutes. A subagent's background command can stop
    when the subagent returns, so a subagent does not return before the block has
-   ended and it has run `agent-device close`. Read the `maestro exit` line for the
-   flow's result: the block itself always ends with 0. If the block prints
-   `stopping Maestro`, it stopped a flow that had not ended: report that line,
-   then close as in step 4.
+   ended and it has given the device back as in step 4. Read the `maestro exit`
+   line for the flow's result: the block itself always ends with 0. That result
+   counts only when the block prints neither `stopping Maestro` nor
+   `after Maestro`. Report such a line. If it says
+   `the iPhone is no longer listed`, recover as for `false` in step 2. If it says
+   `the device list could not be read`, do as step 2 says for anything else. Then
+   give the device back as in step 4.
 4. Give the device back after the block ends, because `close` fails while a wait
-   runs. When Maestro ends early, the last wait delays `close` by at most a
-   minute:
+   runs. If you lost your iPhone, do not use `close`, which does not give back a
+   replacement device: recover as for `false` in step 2. Otherwise run `close`.
+   When Maestro ends early, the last wait delays it by at most a minute:
 
    ```bash
    agent-device close
