@@ -565,10 +565,10 @@ checkout.
    On a Mac, then do the check in [A Mac with Simlock's old login
    service](#a-mac-with-simlocks-old-login-service), before any apply.
 
-5. On `axmb`, [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
-   only for first adoption, including retries.
+5. [Check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+   on `axmb` only for first adoption, including retries.
 
-   List the targets to apply, those with a letter in the second column:
+   On every machine, list the targets to apply, those with a letter in the second column:
 
    ```sh
    chezmoi_others status

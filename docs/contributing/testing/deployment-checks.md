@@ -1,13 +1,16 @@
 ---
 type: "Procedure"
 title: "Deployment checks"
-description: "Check deployed inventory and lockfile bytes, machine selection, macOS exclusions and source attributes."
+description: "Check deployed inventory and lockfile bytes. Verify machine selection and macOS exclusions. Inspect source attributes. Check the Claude Code /coord menu on axmb."
 ---
 
 # Deployment checks
 
-Contributors use this guide to check deployed inventory and lockfile bytes,
-machine selection, macOS exclusions and source attributes.
+Check the deployed inventory and lockfile bytes. Verify machine selection and
+macOS exclusions. Inspect source attributes.
+The `/coord` menu check on `axmb` requires the Claude Code client.
+Get separate maintainer authorization for the isolated check before merge
+or to start a fresh loading session after apply.
 Select only the applicable operations below; other platform and configuration checks
 are selected separately through [verification selection](./verification-commands.md#choose-checks-for-the-changed-surface).
 
@@ -65,8 +68,10 @@ On `pbmb` and `axpc`, `ignored` lists `.claude/commands` and a fresh scratch
 home has no such directory. On `axmb`, check for `disable-model-invocation: true`
 and one `$ARGUMENTS` placeholder.
 
-Limit discovery to the Claude Code menus. Before merge, use an isolated session
-only with the maintainer's authorization. Supply no real credentials.
+Review [delivery authorization](../../governance/change-authority.md#authorizing-delivery-operations)
+before checking the Claude Code menus. Limit discovery to those menus.
+Before merge, use an isolated session only with the maintainer's authorization.
+Supply no real credentials.
 The settings below alone do not block network access or macOS Keychain access.
 Follow these steps in the isolated session:
 
@@ -103,7 +108,7 @@ After the confirmed apply on `axmb`, repeat only the menu check in step 4.
 Confirmation to apply alone does not authorize a fresh Claude Code session.
 Start one only if the maintainer's confirmation names a loading session on
 `axmb`. Otherwise, use an existing client or leave the check to the maintainer
-if none is open. [Delivery authorization](../../governance/change-authority.md#authorizing-delivery-operations)
+if none is open.
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.

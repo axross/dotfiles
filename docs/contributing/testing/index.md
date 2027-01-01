@@ -6,7 +6,7 @@ Render configuration in a scratch home for each affected machine. For review aut
 - [Agreement checks](./agreement-checks.md) — shared agreement text, privacy, sizes, the per-host visual-deliverables separation, shared Mac text checks, rendered guide script syntax and blocked-step question cases.
 - [Mobile-device checks](./mobile-device-checks.md) — mobile-specific exercises and ordered device restoration; also requires shared agreement checks.
 - [Deployed guide checks](./deployed-guide-checks.md) — validate each clean applied guide collection independently and trace its callers.
-- [Deployment checks](./deployment-checks.md) — check deployed inventory and lockfile bytes, machine selection, macOS exclusions and source attributes.
+- [Deployment checks](./deployment-checks.md) — check deployed inventory and lockfile bytes. Verify machine selection and macOS exclusions. Inspect source attributes. Check the Claude Code `/coord` menu on `axmb`.
 - [Windows checks](./windows-checks.md) — check Windows exclusions, PowerShell profiles and native Windows behavior.
 - [Tool checks](./tool-checks.md) — check rendered TOML, mise definitions, agent-device launchers, the telemetry configuration, the Simlock configuration and Git and SSH identity.
 - [Codex checks](./codex-checks.md) — check Codex preferences and local state using private synthetic scratch inputs.

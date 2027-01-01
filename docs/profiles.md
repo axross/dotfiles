@@ -178,7 +178,7 @@ Only `axmb` receives `~/.claude/commands/coord.md`, the [manual Claude Code
 shortcut](./contributing/ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
 Chezmoi ignores `.claude/commands` on `pbmb` and `axpc`.
 
-With the telemetry files, coordination guide and command, `axmb` has 164 managed files.
+`axmb` has 164 managed files.
 `axpc` has 152 and `pbmb` has 144. None has a managed link.
 The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
