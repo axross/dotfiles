@@ -63,11 +63,11 @@ test('a worktree that took the freed git folder name is not taken for the remove
 
 test('a server killed while it closes the pane or reads the state is followed by one that finishes', { skip }, async t => {
   // what the record says of the release as the server dies: nothing yet, or that the pane is being closed.
-  for (const [name, behaviour, reached, left] of [
-    ['gh', 'gh', made => () => existsSync(`${join(made.world.root, 'world.json')}.gh`), undefined],
-    ['close', 'close', made => () => made.world.read().log.some(args => args[1] === 'close'), ['closing', 'running']],
+  for (const [behaviour, reached, left] of [
+    ['gh', made => () => existsSync(`${join(made.world.root, 'world.json')}.gh`), undefined],
+    ['close', made => () => made.world.read().log.some(args => args[1] === 'close'), ['closing', 'running']],
   ]) {
-    await t.test(name, async tt => {
+    await t.test(behaviour, async tt => {
       const made = await merged(tt);
       await killAt(made, {
         arrange: () => made.world.update(state => { state.behaviour[behaviour] = 'hang'; }),
