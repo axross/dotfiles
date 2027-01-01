@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { skip } from './fixtures/harness.mjs';
-import { accept, ALL, answering, CHOSEN, commit, everything, launch, release, UNANSWERED, why } from './fixtures/release.mjs';
+import { KEEP, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { choose, skip } from './fixtures/harness.mjs';
+import { ALL, answering, CHOSEN, commit, everything, launch, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 test('uncommitted files, tracked or not, stay under every answer but a choice to delete', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
@@ -15,11 +16,11 @@ test('uncommitted files, tracked or not, stay under every answer but a choice to
     assert.equal(readFileSync(join(made.folder, 'notes.txt'), 'utf8'), 'new\n', name);
   };
   const answers = [
-    ['keep', () => accept('keep'), 'kept', CHOSEN],
+    [KEEP, () => choose(KEEP), 'kept', CHOSEN],
     ['declined', () => ({ action: 'decline' }), 'needs_human', UNANSWERED],
     ['dismissed', () => ({ action: 'cancel' }), 'needs_human', UNANSWERED],
     ['empty', () => ({ action: 'accept', content: {} }), 'needs_human', UNANSWERED],
-    ['unexpected', () => accept('yes'), 'needs_human', UNANSWERED],
+    ['unexpected', () => choose('yes'), 'needs_human', UNANSWERED],
     ['expired', () => null, 'needs_human', UNANSWERED],
   ];
   for (const [name, reply, status, reason] of answers) {
@@ -39,8 +40,8 @@ test('uncommitted files, tracked or not, stay under every answer but a choice to
   assert.equal(result.status, 'released', JSON.stringify(result));
   const [{ message, requestedSchema }] = parent.questions;
   assert.match(message, /- 2 uncommitted or untracked files\nfile: README\.md\nfile: notes\.txt/);
-  assert.deepEqual(requestedSchema.properties.choice.enum, ['keep', ALL, 'remove the worktree, keep the branch']);
-  assert.equal(requestedSchema.properties.choice.default, 'keep');
+  assert.deepEqual(requestedSchema.properties.choice.enum, [KEEP, ALL, REMOVE_WORKTREE]);
+  assert.equal(requestedSchema.properties.choice.default, KEEP);
   assert.deepEqual(everything(made), [false, false, false]);
 });
 
@@ -55,7 +56,7 @@ test('ignored files go with a clean worktree, and the result names them', { skip
   assert.equal(made.hasFolder(), false);
 });
 
-test('a stash, an operation in progress, a lock and a hidden change are each named, and then removed by choice', { skip }, async t => {
+test('the question names a merge, lock and hidden change, and the stash survives deletion', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
   const { world, folder } = made;
   writeFileSync(join(folder, 'README.md'), 'stashed\n');
@@ -80,7 +81,7 @@ test('commits of a detached HEAD are named before the worktree goes', { skip }, 
   const made = await launch(t, { outcome: 'done' });
   made.world.git(made.folder, 'checkout', '--quiet', '--detach');
   commit(made.world, made.folder, 'loose.txt');
-  const parent = made.connectParent({ answer: answering('keep') });
+  const parent = made.connectParent({ answer: answering(KEEP) });
   assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /1 commit of a detached HEAD\n[\s\S]*add loose\.txt/);
   assert.equal(made.hasFolder(), true);
@@ -91,7 +92,7 @@ test('a submodule that was checked out is named, as its repository goes with the
   const { world, folder } = made;
   world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', world.origin, 'library');
   world.git(folder, 'commit', '--quiet', '-m', 'add a submodule');
-  const parent = made.connectParent({ answer: answering('keep', ALL) });
+  const parent = made.connectParent({ answer: answering(KEEP, ALL) });
   assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /1 submodule\n[\s\S]*submodule: library/);
   writeFileSync(join(folder, 'library', 'README.md'), 'changed inside\n');
@@ -106,13 +107,13 @@ test('files and commits added while the question is open are not lost: the human
   writeFileSync(join(folder, 'first.txt'), '1\n');
   let tip;
   const parent = made.connectParent({ answer: answering(
-    () => { writeFileSync(join(folder, 'second.txt'), '2\n'); return accept(ALL); },
+    () => { writeFileSync(join(folder, 'second.txt'), '2\n'); return choose(ALL); },
     () => {
       commit(world, folder, 'third.txt');
       tip = made.head();
-      return accept(ALL);
+      return choose(ALL);
     },
-    'keep',
+    KEEP,
   ) });
   const result = await release(parent);
   assert.deepEqual(why(result), ['kept', CHOSEN]);
@@ -129,7 +130,7 @@ test('files and commits added while the question is open are not lost: the human
 test('a file that changes again and again is asked about three times, and then everything stays', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
   writeFileSync(join(made.folder, 'log.txt'), '1\n');
-  const grow = () => { writeFileSync(join(made.folder, 'log.txt'), 'x'.repeat(10), { flag: 'a' }); return accept(ALL); };
+  const grow = () => { writeFileSync(join(made.folder, 'log.txt'), 'x'.repeat(10), { flag: 'a' }); return choose(ALL); };
   const parent = made.connectParent({ answer: answering(grow, grow, grow, grow) });
   const result = await release(parent);
   assert.deepEqual(why(result), ['needs_human', 'there was more to lose after each answer, so everything is kept']);

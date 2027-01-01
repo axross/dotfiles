@@ -1,24 +1,28 @@
 // calls that run into a release, and what is there once it is done.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { named, newRequest, createWorld, skip } from './fixtures/harness.mjs';
-import { accept, ALL, answering, BY_CALLER, CHOSEN, everything, launch, LAUNCH, NO_PULL_REQUEST, release, sessionFile, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
+import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { choose, named, newRequest, createWorld, skip } from './fixtures/harness.mjs';
+import { ALL, answering, BY_CALLER, CHOSEN, everything, launch, LAUNCH, NO_PULL_REQUEST, release, sessionFile, UNKNOWN_PULL, why, writeRecord } from './fixtures/release.mjs';
 
-// holds the question of a first release open while something else calls.
 async function whileAsking(made, meanwhile) {
   let finish;
   const open = new Promise(resolve => { finish = resolve; });
-  const first = made.connectParent({ answer: async () => { await open; return accept(ALL); } });
+  const first = made.connectParent({ answer: async () => { await open; return choose(ALL); } });
   const pending = release(first);
-  await made.world.until(() => first.questions.length, 'the question');
-  await meanwhile();
-  finish();
+  try {
+    await made.world.until(() => first.questions.length, 'the question');
+    await meanwhile();
+  } finally {
+    finish();
+    await pending;
+  }
   return pending;
 }
 
-test('a second release and a resume wait out a release that is under way', { skip }, async t => {
+test('a release in progress rejects a second release and a resume', { skip }, async t => {
   const made = await launch(t, { accepted: false });
   const answer = await whileAsking(made, async () => {
     const other = made.connectParent();
@@ -46,9 +50,9 @@ test('a report that arrives while the release asks goes into the result and stay
   const child = made.connectChild();
   let asked = 0;
   const parent = made.connectParent({ answer: async () => {
-    if (++asked === 1) return accept('yes');
+    if (++asked === 1) return choose('yes');
     await child.call('send_message', { message: { type: 'report', outcome: 'failed', text: 'It did not work.' } });
-    return accept('keep');
+    return choose(KEEP);
   } });
   writeFileSync(join(made.folder, 'work.txt'), 'x');
   const answer = await release(parent, { outcome: 'done' });
@@ -78,15 +82,16 @@ test('once a release has begun, the launch is neither accepted nor continued', {
   assert.match(resumed.reason, /a release of .* has begun/);
 });
 
-test('what was kept is listed, and the report stays with the parent until the launch is released', { skip }, async t => {
+test('the released launch still lists the report and the retained branch', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
   await release(made.connectParent());
   const listed = await made.connectParent().call('list_sessions', {});
   assert.equal(listed.children[0].state, 'released');
   assert.equal(listed.children[0].summary, 'Traced it.');
-  assert.equal(listed.children[0].branch, 'fix/retries');
+  assert.equal(listed.children[0].branch, made.branch);
 });
 
+/** @throws when the simulated session file contains invalid JSON. */
 test('a released launch leaves no record and no text, and its request key starts nothing again', { skip }, async t => {
   const world = await createWorld(t);
   const parent = world.connect(world.addSession(), { waitMs: 20_000 });
@@ -114,7 +119,7 @@ test('a released launch leaves no record and no text, and its request key starts
 
   const again = await parent.call('start_session', request);
   assert.match(again.reason, new RegExp(`${launchId}, which was released; a new start takes a new key`));
-  for (const form of [{ request_key: 'key-1' }, { launch_id: launchId }]) {
+  for (const form of [{ request_key: request.request.request_key }, { launch_id: launchId }]) {
     assert.match((await parent.call('start_session', { request: { action: 'continue', ...form } })).reason, /was released/);
   }
   const repeated = await parent.call('release_session', { action: { type: 'release', target: launchId } });
@@ -127,7 +132,7 @@ test('a session releases itself from the folder that it removes, and its server 
   const child = made.world.spawnServer(made.childSession, { cwd: made.folder });
   const released = await release(child, { target: 'self', outcome: 'done' });
   assert.deepEqual(why(released), ['kept', NO_PULL_REQUEST]);
-  assert.equal(existsSync(made.folder), false);
+  assert.deepEqual(everything(made), [true, false, true]);
   const listed = await child.call('list_sessions', {});
   assert.deepEqual(listed.children, [], JSON.stringify(listed));
   const again = await release(child, { target: 'self', outcome: 'done', resources: 'keep_all' });

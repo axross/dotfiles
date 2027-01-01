@@ -1,10 +1,11 @@
 // how what was chosen is removed: only what the launch made, and only where it still is.
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { briefText } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
+import { KEEP, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { quoted, skip } from './fixtures/harness.mjs';
 import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, LAUNCH, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
 
@@ -14,10 +15,10 @@ test('any file in a private directory needs the question, and a link in it is re
   writeFileSync(outside, 'mine\n');
   mkdirSync(join(made.folder, 'sub'));
   symlinkSync(made.world.root, join(made.folder, 'sub', 'link'));
-  const parent = made.connectParent({ answer: answering('keep', ALL) });
+  const parent = made.connectParent({ answer: answering(KEEP, ALL) });
   assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.match(parent.questions[0].message, /- 1 file in the directory\nfile: sub\/link/);
-  assert.deepEqual(parent.questions[0].requestedSchema.properties.choice.enum, ['keep', ALL]);
+  assert.deepEqual(parent.questions[0].requestedSchema.properties.choice.enum, [KEEP, ALL]);
   const result = await release(parent);
   assert.equal(result.status, 'released', JSON.stringify(result));
   assert.equal(existsSync(made.folder), false);
@@ -41,7 +42,7 @@ test('a retry after approved worktree removal on a dependent branch finishes the
   const made = await launch(t, { outcome: 'done' });
   const original = readFileSync(made.brief);
   writeFileSync(made.brief, 'changed');
-  const parent = made.connectParent({ answer: answering('remove the worktree, keep the branch') });
+  const parent = made.connectParent({ answer: answering(REMOVE_WORKTREE) });
   const choice = { builds_on: true, resources: 'remove_worktree' };
   const first = await release(parent, choice);
   assert.equal(first.status, 'kept', JSON.stringify(first));
@@ -93,6 +94,8 @@ test('a directory or a worktree that was swapped for a link is left, and so is w
       assert.deepEqual(why(result), type === 'directory'
         ? ['refused', 'the directory no longer belongs to this launch']
         : ['kept', 'the worktree folder no longer leads where it did'], JSON.stringify(result));
+      assert.equal(lstatSync(made.folder).isSymbolicLink(), true);
+      assert.equal(readlinkSync(made.folder), target);
       assert.equal(readFileSync(join(target, 'keep.txt'), 'utf8'), 'mine\n');
       assert.ok(existsSync(moved));
     });
@@ -102,7 +105,7 @@ test('a directory or a worktree that was swapped for a link is left, and so is w
 test('a branch that another checkout holds is not deleted', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
   made.world.git(made.world.repo, 'worktree', 'remove', made.folder);
-  made.world.git(made.world.repo, 'checkout', '--quiet', 'fix/retries');
+  made.world.git(made.world.repo, 'checkout', '--quiet', made.branch);
   const result = await release(made.connectParent(), { resources: 'keep_branch' });
   assert.deepEqual(why(result), ['kept', BY_CALLER]);
   const again = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
@@ -183,7 +186,6 @@ test('a failed directory removal on POSIX preserves the record even when the dir
   const { brief } = made;
   const original = readFileSync(brief);
   await chmod(work, 0o500);
-  // writable again before the world is cleared away.
   try {
     retained(await release(made.connectChild({ answer: answering(ALL) }), { target: 'self', outcome: 'done' }), made);
     assert.deepEqual(readFileSync(brief), original);

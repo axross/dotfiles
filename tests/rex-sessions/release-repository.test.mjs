@@ -5,8 +5,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
-import { quoted, skip } from './fixtures/harness.mjs';
-import { accept, ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, everything, launch, NO_PULL_REQUEST, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
+import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { choose, quoted, skip } from './fixtures/harness.mjs';
+import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, everything, launch, NO_PULL_REQUEST, pulls, release, UNANSWERED, why } from './fixtures/release.mjs';
 
 function source(world, name) {
   const folder = join(world.root, name);
@@ -75,7 +76,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     mkdirSync(join(gitDirectory, 'info'), { recursive: true });
     writeFileSync(join(gitDirectory, 'info', 'attributes'), '* filter=probe\n');
     writeFileSync(join(sub, 'file'), 'bbbb\n');
-    const parent = made.connectParent({ answer: answering('keep', ALL) });
+    const parent = made.connectParent({ answer: answering(KEEP, ALL) });
     assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
     assert.match(parent.questions[0].message, /submodule: sub/);
     const answer = await release(parent);
@@ -90,7 +91,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
       const inside = nested ? join(sub, 'inner') : sub;
       writeFileSync(join(inside, 'file'), 'bbbb\n');
       const parent = made.connectParent({ answer: answering(
-        () => { writeFileSync(join(inside, 'file'), 'cccccc\n'); return accept(ALL); }, 'keep') });
+        () => { writeFileSync(join(inside, 'file'), 'cccccc\n'); return choose(ALL); }, KEEP) });
       const answer = await release(parent);
       assert.deepEqual(why(answer), ['kept', CHOSEN]);
       assert.equal(parent.questions.length, 2);
@@ -123,7 +124,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const sub = addSubmodule(made);
     made.world.git(sub, 'config', 'core.sshCommand', 'false');
     const parent = made.connectParent({ answer: answering(
-      () => { writeFileSync(join(sub, 'late.txt'), 'x'); return accept(ALL); }, 'keep') });
+      () => { writeFileSync(join(sub, 'late.txt'), 'x'); return choose(ALL); }, KEEP) });
     const answer = await release(parent);
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.equal(parent.questions.length, 2);
@@ -132,23 +133,30 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
 
   test('a worktree whose folder is gone still holds its submodule repositories', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
-    addSubmodule(made);
+    const sub = addSubmodule(made);
+    const gitDirectory = made.world.git(sub, 'rev-parse', '--absolute-git-dir');
+    const head = readFileSync(join(gitDirectory, 'HEAD'));
     rmSync(made.folder, { recursive: true });
     const parent = made.connectParent();
     const answer = await release(parent);
     assert.deepEqual(why(answer), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /submodule data of this worktree/);
+    assert.deepEqual(readFileSync(join(gitDirectory, 'HEAD')), head);
   });
 
   test('what is staged or under way in a worktree whose folder is gone is named', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'staged.txt'), 'x');
     made.world.git(made.folder, 'add', 'staged.txt');
-    writeFileSync(join(made.world.git(made.folder, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'), `${made.base}\n`);
+    const gitDirectory = made.world.git(made.folder, 'rev-parse', '--absolute-git-dir');
+    const index = readFileSync(join(gitDirectory, 'index'));
+    writeFileSync(join(gitDirectory, 'MERGE_HEAD'), `${made.base}\n`);
     rmSync(made.folder, { recursive: true });
     const parent = made.connectParent();
     assert.deepEqual(why(await release(parent)), ['needs_human', UNANSWERED]);
     assert.match(parent.questions[0].message, /a merge in progress[\s\S]*file: staged\.txt/);
+    assert.equal(readFileSync(join(gitDirectory, 'MERGE_HEAD'), 'utf8'), `${made.base}\n`);
+    assert.deepEqual(readFileSync(join(gitDirectory, 'index')), index);
   });
 
   test('a folder that has lost its .git file is not read as the repository around it', { skip }, async t => {

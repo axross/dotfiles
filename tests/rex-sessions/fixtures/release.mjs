@@ -19,7 +19,6 @@ export const NO_PULL_REQUEST = 'no pull request: the branch stays';
 export const UNKNOWN_PULL = 'the state of the pull request is not known; everything is kept';
 export const BY_CALLER = 'the caller chose to keep it';
 export const release = (connection, extra = {}) => connection.call('release_session', { action: { type: 'release', target: LAUNCH, ...extra } });
-export const accept = choose;
 export const answering = (...replies) => (params, number) => {
   const reply = replies.length === 1 ? replies[0] : replies[number - 1];
   if (reply === undefined) return { action: 'decline' };
