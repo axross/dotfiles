@@ -260,6 +260,29 @@ test('only a completed self-release names the unlabelled pane to close', { skip 
   assert.equal(paneOpen(), true);
 });
 
+test('keeping on a retry settles the launch after its pane closed', { skip }, async t => {
+  const made = await merged(t);
+  const parent = made.connectParent({ answer: answering('keep') });
+  made.world.update(state => { state.behaviour.close = 'linger'; });
+  assert.equal((await release(parent)).status, 'kept');
+  assert.equal(readRecord(made.world).pane, null);
+  made.world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== made.childSession.hostPid); });
+  writeFileSync(join(made.folder, 'late.txt'), 'keep');
+  assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
+  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'released');
+  assert.equal(readFileSync(join(made.folder, 'late.txt'), 'utf8'), 'keep');
+});
+
+test('keeping work completes self-release and leaves the pane to its owner', { skip }, async t => {
+  const made = await launch(t, { kind: 'independent', type: 'directory' });
+  writeFileSync(join(made.folder, 'draft'), 'keep');
+  const child = made.connectChild({ answer: answering('keep') });
+  const answer = await release(child, { target: 'self', outcome: 'done' });
+  assert.deepEqual(why(answer), ['kept', CHOSEN]);
+  assert.match(answer.tell, /Close this session's pane yourself/);
+  assert.deepEqual([made.paneOpen(), made.hasFolder()], [true, true]);
+});
+
 test('a missing pane keeps its workspace until the child process exits', { skip }, async t => {
   const { world, childSession, connectParent, hasFolder, hasBranch, brief } = await merged(t);
   world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
@@ -308,7 +331,7 @@ exec ${quoted(standIn)} "$@"
   const first = await release(parent);
   assert.equal(first.status, 'kept', JSON.stringify(first));
   assert.match(whats(first.closed), /pane Trace retries/);
-  assert.match(whats(first.kept), /Rex session Elsewhere/);
+  assert.match(whats(first.kept), /Rex session Trace retries/);
   assert.doesNotMatch(whats(first.kept), /pane Trace retries/);
   assert.equal(paneOpen(), false);
   assert.equal(hasFolder(), true);

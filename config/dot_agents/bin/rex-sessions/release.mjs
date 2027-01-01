@@ -1,7 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { errorReason, redact, Refusal, reportFailure } from './errors.mjs';
 import { isCaller } from './identity.mjs';
-import { TEXT_TTL_MS } from './messages.mjs';
+import { isExpired } from './messages.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
 import { assertReleaseReady, CANCELLED, checkCancellation, REPORTED_SINCE, withReleaseGuard } from './release-guard.mjs';
@@ -20,7 +20,7 @@ const CALLER_KEPT = 'the caller chose to keep it';
 const HUMAN_KEPT = 'the human chose to keep it';
 
 const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
-const sessionName = record => `the Rex session ${record.pane.session_name}`;
+const sessionName = record => `the Rex session ${record.label}`;
 const branchName = place => `the branch ${place.branch}`;
 const briefName = place => `the brief ${place.brief}`;
 const rootName = place => `the launch folder ${place.root}`;
@@ -37,8 +37,8 @@ const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 function listRemaining(lists, record, role, reason) {
   const kept = [];
   if (record.pane && role !== 'self') {
-    const what = record.release?.pane_gone ? sessionName(record) : paneName(record);
-    kept.push(item(what, reason));
+    if (!record.release?.pane_gone) kept.push(item(paneName(record), reason));
+    if (record.pane.created_session) kept.push(item(sessionName(record), reason));
   }
   if (record.place && made(record).folder) kept.push(item(workspaceName(record.place), reason));
   if (record.place && made(record).branch) kept.push(item(branchName(record.place), reason));
@@ -251,15 +251,15 @@ async function settle(context, id, role, lists, reason, { isBlocked, isDecided }
   return false;
 }
 
-async function stop(context, id, role, status, reason, { lists = emptyLists() } = {}) {
+async function stop(context, id, role, status, reason, { lists = emptyLists(), isFinished = false } = {}) {
   const record = await context.store.read(id);
   listRemaining(lists, record, role, reason);
-  return result(id, status, lists, { reason, ...reportOf(record), ...await selfGuidance(context, record, role, lists) });
+  return result(id, status, lists, { reason, ...reportOf(record), ...await selfGuidance(context, record, role, lists, isFinished) });
 }
 
 function reportOf({ outcome, summary, reported_at: reportedAt }) {
   if (!outcome) return {};
-  return { report: Date.now() - reportedAt >= TEXT_TTL_MS ? { outcome } : { outcome, summary } };
+  return { report: isExpired(reportedAt) ? { outcome } : { outcome, summary } };
 }
 
 async function folderState(record, lists) {
@@ -332,7 +332,7 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
   }
   await update(context, id, current => {
     current.pane = null;
-    if (!['creating', 'pane_unknown'].includes(current.stage)) delete current.release.pane_gone;
+    delete current.release.pane_gone;
   });
   if (!await hasEnded(context, pid)) return { reason: STILL_RUNS };
   if (seen.isMoved || look.pane.isMoved) return { reason: movedAndClosed(record.place) };
@@ -457,7 +457,18 @@ async function decideRelease(context, record, role, action, lists) {
       }
       const choice = await context.ask(deletionQuestion(context, record, decision));
       if (!choice) return stop(context, id, role, 'needs_human', 'the question was not answered, so everything is kept', { lists });
-      if (choice === KEEP) return stop(context, id, role, 'kept', 'the human chose to keep everything', { lists });
+      if (choice === KEEP) {
+        const reason = 'the human chose to keep everything';
+        if (role !== 'self' && (record.pane || !record.release?.acted)) return stop(context, id, role, 'kept', reason, { lists });
+        return withReleaseGuard(context, record, role, async () => {
+          if (await decisionChanged(context, record, role)) return stop(context, id, role, 'kept', REPORTED_SINCE, { lists });
+          const last = await finalLook(context, record, role, decision, {});
+          if (last.keptTreeReason) return stop(context, id, role, 'kept', last.keptTreeReason, { lists });
+          checkCancellation(context);
+          await update(context, id, current => { current.release.settled = true; });
+          return stop(context, id, role, 'kept', reason, { lists, isFinished: true });
+        });
+      }
       previous = approve(decision, choice);
       continue;
     }
