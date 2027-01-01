@@ -184,7 +184,8 @@ export async function launch(t, {
   };
 }
 
-export const idleSession = (sessionId, cwd) => JSON.stringify({ sessionId, cwd, status: 'idle' });
+export const sessionState = (sessionId, cwd, status) => JSON.stringify({ sessionId, cwd, status });
+export const idleSession = (sessionId, cwd) => sessionState(sessionId, cwd, 'idle');
 export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
 
 export async function merged(t, options) {

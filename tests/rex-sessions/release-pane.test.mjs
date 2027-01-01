@@ -5,13 +5,13 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { choose, skip } from './fixtures/harness.mjs';
-import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, launch, NO_PULL_REQUEST, release, sessionFile, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, launch, NO_PULL_REQUEST, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
 
 const OTHER = '44444444-4444-4444-8444-444444444444';
 const reportedDone = (t, options) => launch(t, { outcome: 'done', ...options });
 function publishStatus({ world, childSession, folder }, status) {
-  const session = { sessionId: childSession.conversation, cwd: folder, status };
-  writeFileSync(sessionFile(world, childSession.hostPid), JSON.stringify(session));
+  const session = sessionState(childSession.conversation, folder, status);
+  writeFileSync(sessionFile(world, childSession.hostPid), session);
 }
 const paneIs = (made, change) => made.world.update(state => change(state.blocks.find(block => block.block_id === made.childSession.blockId), state));
 

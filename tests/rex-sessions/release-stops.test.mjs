@@ -5,7 +5,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { choose, continuing, quoted, skip } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, assertNothingGone, everything, grandchild, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, readRecord, release, sessionFile, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, everything, grandchild, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, readRecord, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
 
 const behave = (made, change) => made.world.update(state => { Object.assign(state.behaviour, change); });
 const accepting = made => made.connectChild().call('accept_assignment', { launch_id: LAUNCH });
@@ -156,8 +156,8 @@ describe('release that stopped short', { concurrency: 4 }, () => {
   test('a background command that starts after the look is asked about, and not ended with the pane', { skip }, async t => {
     const made = await merged(t);
     const session = childFile(made);
-    const sessionState = JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'shell' });
-    behave(made, { atGh: `printf %s ${quoted(sessionState)} > ${quoted(session)}` });
+    const shell = sessionState(made.childSession.conversation, made.folder, 'shell');
+    behave(made, { atGh: `printf %s ${quoted(shell)} > ${quoted(session)}` });
     const parent = made.connectParent();
     const answer = await release(parent);
     assert.equal(answer.status, 'needs_human', JSON.stringify(answer));
