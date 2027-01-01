@@ -254,7 +254,7 @@ async function settle(context, id, role, lists, reason, { isBlocked, isDecided }
 async function stop(context, id, role, status, reason, { lists = emptyLists() } = {}) {
   const record = await context.store.read(id);
   listRemaining(lists, record, role, reason);
-  return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {} });
+  return result(id, status, lists, { reason, ...reportOf(record), ...await selfGuidance(context, record, role, lists) });
 }
 
 function reportOf({ outcome, summary, reported_at: reportedAt }) {
@@ -270,10 +270,20 @@ async function folderState(record, lists) {
   return lists.isEmptied ? 'emptied' : null;
 }
 
-function ownTab(context, state) {
-  const { pane } = context.caller;
-  const folder = state ? `${state === 'gone' ? 'Your folder is gone' : 'Nothing is left in your folder'}, so a further command needs another working directory. ` : '';
-  return redact(`${folder}Close this session's pane yourself: Rex session ${pane.sessionLabel}, pane ${pane.label || pane.blockId}.`);
+async function selfGuidance(context, record, role, lists, isFinished = false) {
+  if (role !== 'self') return {};
+  const state = await folderState(record, lists);
+  const details = [];
+  if (state) {
+    const notice = state === 'gone' ? 'Your folder is gone' : 'Nothing is left in your folder';
+    details.push(`${notice}, so a further command needs another working directory.`);
+  }
+  if (isFinished) {
+    const { pane } = context.caller;
+    const name = pane.label ? redact(pane.label) : pane.blockId;
+    details.push(`Close this session's pane yourself: Rex session ${redact(pane.sessionLabel)}, pane ${name}.`);
+  }
+  return details.length ? { tell: details.join(' ') } : {};
 }
 
 // only the human can say that no pane is left of a start that recorded none. their yes is kept, and lets the
@@ -367,7 +377,7 @@ async function finish(context, record, role, action, decision, keys, lists) {
   const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen);
   if (plan.isKeptByCaller && plan.contradiction && reason) reason = `${plan.contradiction}, and ${reason}; everything is kept`;
   const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
-  const tell = role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {};
+  const tell = await selfGuidance(context, record, role, lists, isGone || isDecided);
   return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...reportOf(record), ...tell });
 }
 
@@ -394,7 +404,7 @@ async function releaseLaunch(context, id, action) {
     const reason = `${errorReason(error)}; release again to check what remains`;
     const current = await context.store.read(id).catch(() => null);
     if (current) listRemaining(lists, current, role, reason);
-    const tell = role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {};
+    const tell = await selfGuidance(context, record, role, lists);
     return result(id, 'kept', lists, { reason, ...reportOf(current ?? record), ...tell });
   }
 }

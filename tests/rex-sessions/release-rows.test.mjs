@@ -246,6 +246,20 @@ test('keep_all settles a contradiction after the closed pane’s program exits',
   assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, true, true]);
 });
 
+test('only a completed self-release names the unlabelled pane to close', { skip }, async t => {
+  const { world, parentSession, childSession, connectChild, paneOpen } = await launch(t, { type: 'directory' });
+  world.close(parentSession);
+  world.update(state => { state.blocks.find(block => block.block_id === childSession.blockId).label = ''; });
+  const action = { target: 'self', outcome: 'done', resources: 'keep_all' };
+  const declined = await release(connectChild({ answer: answering('no') }), action);
+  assert.equal(declined.status, 'needs_human', JSON.stringify(declined));
+  assert.equal(declined.tell, undefined);
+  const kept = await release(connectChild({ answer: answering('yes') }), action);
+  assert.equal(kept.status, 'kept', JSON.stringify(kept));
+  assert.ok(kept.tell.endsWith(`pane ${childSession.blockId}.`), kept.tell);
+  assert.equal(paneOpen(), true);
+});
+
 test('a missing pane keeps its workspace until the child process exits', { skip }, async t => {
   const { world, childSession, connectParent, hasFolder, hasBranch, brief } = await merged(t);
   world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
