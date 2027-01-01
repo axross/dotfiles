@@ -118,7 +118,7 @@ case ${FROM:-} in
   end) { [ -s "$dir/flow.pid" ] && ! kill -0 "$(cat "$dir/flow.pid")" 2>/dev/null; } || LIST= ;;
 esac
 case ${LIST:-} in
-  missing) echo '{"success":true,"data":{"devices":[]}}' ;;
+  missing) echo '{"success":true,"data":{"devices":[{"id":"OTHER"}]}}' ;;
   unreadable) echo '{"success":false,"error":{"message":"stand-in"}}'; exit 1 ;;
   *) echo '{"success":true,"data":{"devices":[{"id":"IDENTIFIER"}]}}' ;;
 esac

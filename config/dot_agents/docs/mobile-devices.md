@@ -390,13 +390,17 @@ Do the following:
    line for the flow's result: the block itself always ends with 0. That result
    counts only when the block prints neither `stopping Maestro` nor
    `after Maestro`. Report such a line. If it says
-   `the iPhone is no longer listed`, recover as for `false` in step 2. If it says
-   `the device list could not be read`, do as step 2 says for anything else. Then
-   give the device back as in step 4.
+   `the iPhone is no longer listed`, you lost your iPhone. If it says
+   `the device list could not be read`, run the `devices` command alone, as in
+   step 2. You also lost your iPhone if the error shows that the lease is gone,
+   or if the list lacks your identifier. Otherwise report the error, if there is
+   one. Then give the device back as in step 4.
 4. Give the device back after the block ends, because `close` fails while a wait
-   runs. If you lost your iPhone, do not use `close`, which does not give back a
-   replacement device: recover as for `false` in step 2. Otherwise run `close`.
-   When Maestro ends early, the last wait delays it by at most a minute:
+   runs. If you lost your iPhone, run the `connect --force` command of
+   [Errors and recovery](#errors-and-recovery) instead of `close`, which does not
+   give back a replacement device. Lease again only to run the flow again.
+   Otherwise run `close`. When Maestro ends early, the last wait delays this by
+   at most a minute:
 
    ```bash
    agent-device close
