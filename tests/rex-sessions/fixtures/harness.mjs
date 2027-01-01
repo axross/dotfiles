@@ -291,7 +291,7 @@ export async function createWorld(t, { quota = {} } = {}) {
       const response = await request('tools/call', { name, arguments: args, _meta: callMeta });
       return JSON.parse(response.result.content[0].text);
     };
-    return { call, request, questions, ready, input };
+    return { call, request, questions, ready, input, get lastRequestId() { return id; } };
   }
 
   const settings = (session, { waitMs = 250, ...options } = {}) => ({

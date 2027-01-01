@@ -4,20 +4,11 @@ import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { REPORTED_SINCE } from '../../config/dot_agents/bin/rex-sessions/release-guard.mjs';
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
+import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { choose, quoted, skip, YES } from './fixtures/harness.mjs';
 import { ALL, answering, aroundGit, CHOSEN, commit, everything, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
 
 const atClose = (made, hook) => made.world.update(state => { state.behaviour.at = { 'block close': hook }; });
-
-const OWN_LAUNCH = 'launch-00000000000000aa';
-
-function ownLaunch({ world, childSession }) {
-  const record = {
-    ...readRecord(world), launch_id: OWN_LAUNCH, request_key: 'key-2', child: null, outcome: null,
-    parent: { host: childSession.host, conversation: childSession.conversation }, place: null,
-  };
-  writeFileSync(recordFile(world, OWN_LAUNCH), JSON.stringify(record));
-}
 
 describe('release guards', { concurrency: 4 }, () => {
   test('keeping new losses at the last look leaves a ready launch resumable', { skip }, async t => {
@@ -176,13 +167,16 @@ describe('release guards', { concurrency: 4 }, () => {
     try {
       await world.until(() => existsSync(removed), 'worktree removal');
       assert.equal(made.hasFolder(), false);
-      const requestId = 2; // initialize uses the first id.
+      const requestId = parent.lastRequestId;
       parent.input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } })}\n`);
       await parent.request('ping');
     } finally {
       writeFileSync(resume, '');
+      const store = createStore({ root: world.stateRoot });
+      await store.withLock(`drive:${LAUNCH}`, async () => {
+        assert.ok(!(await store.read(LAUNCH)).release.closing);
+      });
     }
-    await world.until(() => !readRecord(world).release.closing, 'the end of the guarded release');
     assert.deepEqual(everything(made), [false, false, true]);
     assert.equal(made.head(), head);
     assert.deepEqual(readRecord(world).place.made, { folder: false, brief: true, branch: true });
@@ -191,12 +185,22 @@ describe('release guards', { concurrency: 4 }, () => {
   test('a new launch by the child during the question stops release before the pane closes', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'work.txt'), 'x');
+    const id = 'launch-00000000000000aa';
     const parent = made.connectParent({ answer: () => {
-      ownLaunch(made);
+      const { host, conversation, blockId } = made.childSession;
+      const { session, window } = readRecord(made.world).pane;
+      const record = {
+        version: 1, launch_id: id, request_key: 'key-2', request_hash: 'y', created_at: Date.now(), stage: 'recorded',
+        kind: 'child', label: 'Check logs', placement: 'same_session', task: 'Check logs.', reply_language: 'Japanese',
+        issue: null, forbid: [], agent: { mode: 'auto', complexity: 'moderate' }, workspace: { type: 'directory' },
+        repository: null, own_repository: null, parent: { host, conversation, session, window, block: blockId },
+        approvals: {}, attempts: [], choice: null, place: null, pane: null, child: null, outcome: null,
+      };
+      writeFileSync(recordFile(made.world, id), JSON.stringify(record));
       return choose(ALL);
     } });
     const answer = await release(parent);
-    assert.ok(answer.reason.includes(`release them first: ${OWN_LAUNCH}`), JSON.stringify(answer));
+    assert.ok(answer.reason.includes(`release them first: ${id}`), JSON.stringify(answer));
     assert.equal(readFileSync(join(made.folder, 'work.txt'), 'utf8'), 'x');
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
   });

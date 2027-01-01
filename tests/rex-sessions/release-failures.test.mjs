@@ -1,4 +1,3 @@
-// what a release cannot open, read or remove is refused, answered or reported, and never passed over.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { chmod } from 'node:fs/promises';
@@ -21,7 +20,6 @@ function cloneOf(world) {
   return folder;
 }
 
-// put another repository at the launch's path during the git call.
 function swapped(world) {
   const other = cloneOf(world);
   return `mv ${quoted(world.repo)} ${quoted(savedRepo(world))} && ln -s ${quoted(other)} ${quoted(world.repo)}`;
