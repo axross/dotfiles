@@ -327,12 +327,13 @@ Do the following:
    - `false`: your session no longer holds it. Connect again with `--force` and
      lease again as in [Errors and recovery](#errors-and-recovery), then read
      the new identifier. If you only stop, still run that `connect --force`
-     command, because it also gives back any replacement device, which `close`
-     does not.
+     command. A replacement device is one that `wait` leased in place of your
+     iPhone. `connect --force` gives it back too, and `close` does not.
    - Anything else: the list could not be read. Run the `agent-device` command
      alone to see the error. If it says `refused: simlock picks the device` or
      that the lease ended, Simlock no longer knows the lease: do as for `false`.
-     Otherwise stop and report.
+     If the list now lacks your identifier, also do as for `false`. Otherwise
+     run `agent-device close` and report.
 
    After `true`, run:
 
@@ -398,9 +399,9 @@ Do the following:
 4. Give the device back after the block ends, because `close` fails while a wait
    runs. If you lost your iPhone, run the `connect --force` command of
    [Errors and recovery](#errors-and-recovery) instead of `close`, which does not
-   give back a replacement device. Lease again only to run the flow again.
-   Otherwise run `close`. When Maestro ends early, the last wait delays this by
-   at most a minute:
+   give back a replacement device, and lease again only to run the flow again.
+   If you did not lose it, run `close`. When Maestro ends early, the last wait
+   delays giving the device back by at most a minute:
 
    ```bash
    agent-device close
