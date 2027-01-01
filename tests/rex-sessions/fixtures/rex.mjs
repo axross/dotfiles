@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { sleepSync } from './sleep-sync.mjs';
 import { endProgram } from './world-exit.mjs';
 import { runHook } from './world-hook.mjs';
-import { CREATED } from './world-table.mjs';
+import { blockIdFor, CREATED } from './world-table.mjs';
 import { lockWorld } from './world-lock.mjs';
 
 // ends a call with its answer, from any depth of it.
@@ -38,7 +38,7 @@ function respond(world, args) {
 
   function createPane(sessionId, windowId, directory, label, argv, environment) {
     const pid = world.nextPid++;
-    const id = `block-${pid}`;
+    const id = blockIdFor(pid);
     const host = basename(argv[0]);
     const conversation = `00000000-0000-4000-8000-${String(pid).padStart(12, '0')}`;
     const program = { pid, name: host, cwd: directory };

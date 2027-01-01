@@ -1,7 +1,6 @@
 // build the launch record directly so removal tests need no running agent.
-import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
 import { launchCommandDigest } from '../../../config/dot_agents/bin/rex-sessions/occupant.mjs';
 import { REMOVE_ALL } from '../../../config/dot_agents/bin/rex-sessions/release-question.mjs';
@@ -14,12 +13,21 @@ export const LAUNCH = 'launch-0000000000000001';
 const BRANCH = 'fix/retries';
 export const ALL = REMOVE_ALL;
 export const CHOSEN = 'the human chose to keep everything';
+export const UNANSWERED = 'the question was not answered, so everything is kept';
+export const NO_PULL_REQUEST = 'no pull request: the branch stays';
+export const UNKNOWN_PULL = 'the state of the pull request is not known; everything is kept';
+export const BY_CALLER = 'the caller chose to keep it';
 export const release = (connection, extra = {}) => connection.call('release_session', { action: { type: 'release', target: LAUNCH, ...extra } });
-export const answering = choice => () => choose(choice);
+export const answering = (...replies) => (params, number) => {
+  const reply = replies.length === 1 ? replies[0] : replies[number - 1];
+  if (reply === undefined) return { action: 'decline' };
+  return typeof reply === 'function' ? reply(params) : choose(reply);
+};
+export const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
 export const why = answer => [answer.status, ...new Set(answer.reason ? [answer.reason] : answer.kept.map(entry => entry.reason))];
 
-export function commit(world, folder, file) {
-  writeFileSync(join(folder, file), 'work\n');
+export function commit(world, folder, file, text = 'work\n') {
+  writeFileSync(join(folder, file), text);
   world.git(folder, 'add', file);
   world.git(folder, 'commit', '--quiet', '-m', `add ${file}`);
 }
@@ -47,8 +55,23 @@ export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
 export const recordFile = world => join(world.stateRoot, 'records', `${LAUNCH}.json`);
 export const readRecord = world => JSON.parse(readFileSync(recordFile(world), 'utf8'));
 
+export function writeRecord(world, change) {
+  const record = readRecord(world);
+  change(record);
+  writeFileSync(recordFile(world), JSON.stringify(record));
+}
+
+export function trackRoot(world, root) {
+  const { dev, ino } = lstatSync(root, { bigint: true });
+  writeRecord(world, record => {
+    record.place.root = root;
+    record.place.root_identity = { device: String(dev), inode: String(ino) };
+    record.place.made.root = true;
+  });
+}
+
 // a parent session and the record, worktree or directory and pane of one launch of it.
-export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome } = {}) {
+export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome, withNamesake = false } = {}) {
   const world = await createWorld(t);
   const parentSession = world.addSession({ host: 'claude' });
   const branch = BRANCH;
@@ -56,6 +79,9 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   const folder = type === 'worktree' ? join(world.repo, '.claude', 'worktrees', branch.replaceAll('/', '-'))
     : join(`${world.stateRoot}-work`, 'trace-0a1b2c');
   const brief = `${folder}.brief.md`;
+  // create a same-name worktree first so git numbers the launch's git directory.
+  const namesake = join(world.root, 'namesake', basename(folder));
+  if (withNamesake) world.git(world.repo, 'worktree', 'add', '--quiet', '-b', 'namesake', namesake);
   let place;
   if (type === 'worktree') {
     if (existing) world.git(world.repo, 'branch', branch);
@@ -83,10 +109,6 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   }
   const command = [host, launchPrompt(LAUNCH)];
   const pane = world.update(state => {
-    for (const session of [parentSession, childSession]) {
-      const entry = state.blocks.find(block => block.block_id === session.blockId);
-      session.blockId = entry.block_id = `block:${randomUUID()}`;
-    }
     const block = state.blocks.find(entry => entry.block_id === childSession.blockId);
     const program = state.processes.find(entry => entry.pid === childSession.hostPid);
     state.processes = state.processes.filter(entry => entry.pid !== block.child.pid);
@@ -112,12 +134,12 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   };
   mkdirSync(join(world.stateRoot, 'records'), { recursive: true });
   writeFileSync(recordFile(world), JSON.stringify(record));
-  if (outcome) onGitHub(world);
+  if (outcome || (accepted && type === 'worktree')) onGitHub(world);
 
   const connectChild = options => world.connect(childSession, options);
   const head = () => world.git(world.repo, 'rev-parse', `refs/heads/${branch}`);
   return {
-    world, parentSession, childSession, folder, brief, branch, base, head, connectChild,
+    world, parentSession, childSession, folder, namesake, brief, branch, base, head, connectChild,
     connectParent: options => world.connect(parentSession, options),
     exitChild: () => world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); }),
     paneOpen: () => world.read().blocks.some(block => block.block_id === childSession.blockId),
@@ -128,7 +150,7 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   };
 }
 
-const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
+export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
 
 export async function merged(t, options) {
   const made = await launch(t, { outcome: 'merged', ...options });

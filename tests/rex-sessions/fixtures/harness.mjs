@@ -9,7 +9,7 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../../../config/dot_agents/bin/rex-sessions/server.mjs';
 import { lockWorld } from './world-lock.mjs';
-import { processTableOf } from './world-table.mjs';
+import { blockIdFor, processTableOf } from './world-table.mjs';
 import { readLines } from '../../../config/dot_agents/bin/rex-sessions/protocol.mjs';
 import { endProgram } from './world-exit.mjs';
 import { sleep } from '../../../config/dot_agents/bin/rex-sessions/store.mjs';
@@ -237,7 +237,7 @@ export async function createWorld(t, { quota = {} } = {}) {
       const hostPid = value.nextPid++;
       const serverPid = value.nextPid++;
       value.processes.push({ pid: hostPid, ppid: parent, name: host }, { pid: serverPid, ppid: hostPid, name: 'node' });
-      const blockId = `block-${shell}`;
+      const blockId = blockIdFor(shell);
       if (inPane) {
         value.blocks.push({
           block_id: blockId, session_id: 'session-1', window_id: 'window-1', label: 'Caller', host, conversation,
@@ -314,7 +314,7 @@ export async function createWorld(t, { quota = {} } = {}) {
 
   function spawnServer(session, options = {}) {
     const child = spawn(process.execPath, [join(fixtures, 'serve.mjs'), JSON.stringify({ ...settings(session, options), world: file })],
-      { stdio: ['pipe', 'pipe', 'inherit'], detached: true });
+      { cwd: options.cwd, stdio: ['pipe', 'pipe', 'inherit'], detached: true });
     children.push(child);
     const client = connection(child.stdin, child.stdout, session, options);
     const kill = () => new Promise(resolve => {
