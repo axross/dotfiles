@@ -69,9 +69,14 @@ Skip this collision check only with evidence that `axmb` already adopted
 - The owner explicitly confirms a completed, verified apply that managed
   `/coord` on `axmb`, including a manual apply.
 
-An updated checkout, identical bytes or an interrupted apply alone cannot
-establish adoption. If the evidence is unclear, stop and ask the owner
-whether the machine has already adopted `/coord`.
+None of the following establishes adoption on its own:
+
+- The checkout already contains the command.
+- The local file matches the source byte for byte.
+- An interrupted apply may have written the command.
+
+If the evidence is unclear, stop and ask the owner whether the machine has
+already adopted `/coord`.
 
 If `axmb` has yet to adopt `/coord`, check these paths before the first apply
 or any retry:
@@ -99,6 +104,7 @@ text, a separate `/coord` with no punctuation attached gives Claude permission
 only for that message. Claude decides from context whether to invoke the command.
 [How command placement affects invocation in Claude Code](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name)
 
+A scope covers a topic or one or more repositories. You can include both.
 For example, type `/coord` alone to have the coordinator ask for a scope.
 During coordination, the same request keeps the current scope.
 
