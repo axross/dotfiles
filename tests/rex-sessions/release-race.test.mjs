@@ -47,12 +47,10 @@ test('a launch that is accepted while its release asks is not closed as one that
 test('a report that arrives while the release asks goes into the result and stays the parent\'s', { skip }, async t => {
   const made = await launch(t);
   const child = made.connectChild();
-  let asked = 0;
-  const parent = made.connectParent({ answer: async () => {
-    if (++asked === 1) return choose('yes');
+  const parent = made.connectParent({ answer: answering('yes', async () => {
     await child.call('send_message', { message: { type: 'report', outcome: 'failed', text: 'It did not work.' } });
     return choose(KEEP);
-  } });
+  }) });
   writeFileSync(join(made.folder, 'work.txt'), 'x');
   const answer = await release(parent, { outcome: 'done' });
   assert.deepEqual(why(answer), ['kept', CHOSEN]);
@@ -60,6 +58,7 @@ test('a report that arrives while the release asks goes into the result and stay
   const listed = await made.connectParent().call('list_sessions', {});
   assert.equal(listed.children[0].summary, answer.report.summary);
   assert.equal(listed.children[0].unread, 1);
+  assert.equal(listed.children[0].branch, made.branch);
   assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
 });
 

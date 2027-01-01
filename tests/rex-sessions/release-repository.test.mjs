@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
@@ -46,8 +45,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const { world, folder } = made;
     const mark = join(world.root, 'ran');
     const program = join(world.root, 'gpg');
-    writeFileSync(program, `#!/bin/sh\n: > ${quoted(mark)}\n`);
-    await chmod(program, 0o755);
+    await world.script(program, `: > ${quoted(mark)}`);
     // the second parent makes it a commit that a stash list can name.
     const index = world.git(folder, 'commit-tree', '-p', 'HEAD', '-m', 'index', 'HEAD^{tree}');
     const signed = execFileSync(world.realGit, ['-C', folder, 'hash-object', '-t', 'commit', '-w', '--stdin'], { env: world.env, input: [
@@ -170,7 +168,7 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const parent = made.connectParent({ answer: answering(ALL) });
     const answer = await release(parent);
     assert.equal(answer.status, 'kept', JSON.stringify(answer));
-    assert.match(answer.kept[0].reason, /cannot be read/);
+    assert.match(answer.kept[0].reason, /it is not a repository of its own/);
     assert.deepEqual(parent.questions, []);
     assert.equal(existsSync(join(made.folder, 'work.txt')), true);
   });

@@ -115,8 +115,7 @@ test('no hook or configured program of the repository runs while it is released'
   const marker = join(made.world.root, 'ran');
   for (const hook of ['reference-transaction', 'post-checkout']) {
     const file = join(made.world.repo, '.git', 'hooks', hook);
-    writeFileSync(file, `#!/bin/sh\n: > ${quoted(marker)}\n`);
-    await chmod(file, 0o755);
+    await made.world.script(file, `: > ${quoted(marker)}`);
   }
   made.world.git(made.world.repo, 'config', 'core.fsmonitor', `: > ${quoted(marker)}`);
   made.world.git(made.world.repo, 'config', 'filter.probe.clean', `: > ${quoted(marker)}; cat`);
