@@ -4,23 +4,26 @@ import { isCaller } from './identity.mjs';
 import { TEXT_TTL_MS } from './messages.mjs';
 import { closePane, hasEnded, isStillRunning, mayHavePane, observePane } from './occupant.mjs';
 import { isAllowed } from './questions.mjs';
-import { assertReleaseReady, withReleaseGuard } from './release-guard.mjs';
+import { assertReleaseReady, CANCELLED, checkCancellation, REPORTED_SINCE, withReleaseGuard } from './release-guard.mjs';
 import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, made, MOVED, needsDeletionQuestion, placeLine, planRelease,
   sessionLine, STILL_RUNS } from './release-plan.mjs';
 import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
+import { BUILT_ON_ROW } from './table.mjs';
 import { deleteBranch, exists, ownsDirectory, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
 
 const MAX_QUESTIONS = 3;
 const MAX_LOOKS = 8;
 const NAMED_IGNORED = 5;
-const REPORTED_SINCE = 'it sent its final report meanwhile, so release it again';
 const UNRECORDED = 'a pane may exist that the record does not name, so nothing is removed; tell the human to look for it';
-const CANCELLED = 'the call was cancelled, so no further step was started; release it again';
 const CALLER_KEPT = 'the caller chose to keep it';
 const HUMAN_KEPT = 'the human chose to keep it';
 
 const outcomeOf = record => record.kind === 'child' ? record.outcome ?? null : null;
+const sessionName = record => `the Rex session ${record.pane.session_name}`;
+const branchName = place => `the branch ${place.branch}`;
+const briefName = place => `the brief ${place.brief}`;
+const rootName = place => `the launch folder ${place.root}`;
 const paneName = record => `the pane ${record.pane.name} in the Rex session ${record.pane.session_name}`;
 const workspaceName = place => place.type === 'directory' ? `the directory ${place.path}` : `the worktree ${place.path}`;
 const movedAndClosed = place => `its pane had been moved from where it was opened, so the ${place?.type === 'directory' ? 'directory' : 'worktree'} stays; release again to check what can be removed`;
@@ -31,17 +34,18 @@ function result(id, status, lists, extra = {}) {
 const emptyLists = () => ({ closed: [], removed: [], kept: [] });
 const item = (what, reason) => ({ what: redact(what), reason: redact(reason) });
 
-function leftOf(record, reason, { isPaneListed }) {
+function listRemaining(lists, record, role, reason) {
   const kept = [];
-  if (record.pane && isPaneListed) {
-    const what = record.release?.pane_gone ? `the Rex session ${record.pane.session_name}` : paneName(record);
+  if (record.pane && role !== 'self') {
+    const what = record.release?.pane_gone ? sessionName(record) : paneName(record);
     kept.push(item(what, reason));
   }
   if (record.place && made(record).folder) kept.push(item(workspaceName(record.place), reason));
-  if (record.place && made(record).branch) kept.push(item(`the branch ${record.place.branch}`, reason));
-  if (made(record).brief) kept.push(item(`the brief ${record.place.brief}`, reason));
-  if (made(record).root) kept.push(item(`the launch folder ${record.place.root}`, reason));
-  return kept;
+  if (record.place && made(record).branch) kept.push(item(branchName(record.place), reason));
+  if (made(record).brief) kept.push(item(briefName(record.place), reason));
+  if (made(record).root) kept.push(item(rootName(record.place), reason));
+  const named = new Set([...lists.closed, ...lists.removed, ...lists.kept].map(entry => entry.what));
+  lists.kept.push(...kept.filter(entry => !named.has(entry.what)));
 }
 
 function roleOf(record, caller) {
@@ -100,16 +104,6 @@ async function update(context, id, change) {
   });
 }
 
-// one step of a removal. what was removed before a failing one stays reported, and the rest is left for another
-// release.
-async function attempted(lists, what, step) {
-  try { return await step() !== false; }
-  catch (error) {
-    lists.kept.push(item(what, error instanceof Refusal ? error.message : errorReason(error)));
-    return false;
-  }
-}
-
 async function removeWorkspace(context, place, approved, launchId) {
   const { tools: { git }, platform, stateRoot } = context;
   const keys = approved?.keys ?? new Set();
@@ -129,10 +123,6 @@ async function isEmptied(context, place) {
   }
   if (names.length || await isRegistered(context, place)) return false;
   return context.platform === 'win32' && await ownsDirectory(place, context.platform);
-}
-
-function checkCancellation(context) {
-  if (context.signal?.aborted) throw new Refusal(CANCELLED);
 }
 
 // once the decision is recorded, repeat the inventory before each removal. a late writer
@@ -166,7 +156,6 @@ async function remove(context, record, role, decision, lists) {
         lists.isEmptied = true;
         lists.kept.push(item(`the empty folder ${place.path}`, 'this session is in it, so tell the human to delete it after closing the session'));
       }
-      lists.folder = lists.isEmptied ? 'emptied' : 'gone';
       const ignored = last.state?.ignored ?? [];
       if (!lists.isEmptied) lists.removed.push(item(workspaceName(place), ignored.length
         ? `its ignored files went with it: ${ignored.slice(0, NAMED_IGNORED).join(', ')}${ignored.length > NAMED_IGNORED ? ` and ${ignored.length - NAMED_IGNORED} more` : ''}`
@@ -178,16 +167,21 @@ async function remove(context, record, role, decision, lists) {
     const last = await finalLook(context, await context.store.read(id), role, decision, removes);
     if (!last) return removes.isTreeRemoved ? { reason: 'it moved or the release decision changed, so release again' } : { isRepeat: true };
     if (last.keptTreeReason) return { reason: last.keptTreeReason };
-    const name = `the branch ${place.branch}`;
-    if (last.hasBranch) await start();
-    if (last.hasBranch && !await attempted(lists, name, async () => {
-      if (!await deleteBranch(context.tools.git, place, look.state.tip, id, context.platform)) {
-        lists.kept.push(item(name, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
-        return false;
+    if (last.hasBranch) {
+      const name = branchName(place);
+      await start();
+      try {
+        if (!await deleteBranch(context.tools.git, place, look.state.tip, id, context.platform)) {
+          lists.kept.push(item(name, 'it moved, or a checkout has it checked out, rebases it or bisects it'));
+          return { hasFailed: true, isBranchHeld: true };
+        }
+      } catch (error) {
+        lists.kept.push(item(name, error instanceof Refusal ? error.message : errorReason(error)));
+        return { hasFailed: true, isBranchHeld: true };
       }
       lists.removed.push(item(name, 'the launch created it'));
-    })) return { hasFailed: true, isBranchHeld: true };
-    if (last.hasBranch) await update(context, id, current => { current.place.made.branch = false; });
+      await update(context, id, current => { current.place.made.branch = false; });
+    }
   }
   return {};
 }
@@ -214,7 +208,7 @@ async function removeRest(context, record, role, decision, lists) {
   if (last.hasTree || !lists.isEmptied && await exists(place.path)) return;
   for (const key of ['brief', 'root']) {
     if (!made(record)[key]) continue;
-    const name = key === 'brief' ? `the brief ${place.brief}` : `the launch folder ${place.root}`;
+    const name = key === 'brief' ? briefName(place) : rootName(place);
     checkCancellation(context);
     if (key === 'brief') await removeBrief(place, id);
     else await removeRoot(place);
@@ -253,15 +247,14 @@ async function settle(context, id, role, lists, reason, { isBlocked, isDecided }
     if (isDecided) current.release.settled = true;
     else delete current.release.settled;
   });
-  const named = new Set(lists.kept.map(entry => entry.what));
-  lists.kept.push(...leftOf(record, reason, { isPaneListed: role !== 'self' }).filter(entry => !named.has(entry.what)));
+  listRemaining(lists, record, role, reason);
   return false;
 }
 
 async function stop(context, id, role, status, reason, { lists = emptyLists() } = {}) {
   const record = await context.store.read(id);
-  lists.kept.push(...leftOf(record, reason, { isPaneListed: role !== 'self' }));
-  return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' && await isFolderGone(record) ? { tell: ownTab(context, 'gone') } : {} });
+  listRemaining(lists, record, role, reason);
+  return result(id, status, lists, { reason, ...reportOf(record), ...role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {} });
 }
 
 function reportOf({ outcome, summary, reported_at: reportedAt }) {
@@ -269,7 +262,13 @@ function reportOf({ outcome, summary, reported_at: reportedAt }) {
   return { report: Date.now() - reportedAt >= TEXT_TTL_MS ? { outcome } : { outcome, summary } };
 }
 
-const isFolderGone = async record => Boolean(record.place) && !await exists(record.place.path);
+async function folderState(record, lists) {
+  if (record.place && !await exists(record.place.path).catch(() => {
+    reportFailure('the working directory could not be checked');
+    return true;
+  })) return 'gone';
+  return lists.isEmptied ? 'emptied' : null;
+}
 
 function ownTab(context, state) {
   const { pane } = context.caller;
@@ -317,7 +316,7 @@ async function closeLaunchPane(context, record, role, look, keys, lists) {
     checkCancellation(context);
     const cleanup = await context.tools.rex.endEmptySession(record.pane.created_session, context.caller.pane.sessionId);
     if (cleanup === 'failed') return { stopReason: 'the created Rex session could not be checked or ended; release again' };
-    const name = `the Rex session ${record.pane.session_name}`;
+    const name = sessionName(record);
     if (cleanup === 'nonempty') lists.kept.push(item(name, 'it still holds another pane'));
     else lists.closed.push(item(name, cleanup === 'gone' ? 'it was closed already' : 'the launch left it empty'));
   }
@@ -356,8 +355,9 @@ async function finish(context, record, role, action, decision, keys, lists) {
     const removal = await remove(context, current, role, decision, lists);
     if (removal.isRepeat) return null;
     ({ reason, hasFailed } = removal);
-    const isBuiltOn = plan.row === 1 && !approval;
-    if (!reason && (!hasFailed || removal.isBranchHeld) && !plan.isKeptByCaller && !isBuiltOn) {
+    const isRetry = action.resources === 'remove_worktree' && !made(record).folder && record.release?.acted;
+    const isBuiltOn = plan.row === BUILT_ON_ROW && !approval && !isRetry;
+    if (!reason && (!hasFailed || removal.isBranchHeld) && action.resources !== 'keep_all' && !isBuiltOn) {
       reason = await removeRest(context, await context.store.read(id), role, decision, lists);
     }
   }
@@ -367,8 +367,7 @@ async function finish(context, record, role, action, decision, keys, lists) {
   const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen);
   if (plan.isKeptByCaller && plan.contradiction && reason) reason = `${plan.contradiction}, and ${reason}; everything is kept`;
   const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
-  const folder = await isFolderGone(record) ? 'gone' : lists.isEmptied ? 'emptied' : null;
-  const tell = role === 'self' ? { tell: ownTab(context, folder) } : {};
+  const tell = role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {};
   return result(id, isGone && !lists.kept.length ? 'released' : 'kept', lists, { ...reportOf(record), ...tell });
 }
 
@@ -394,11 +393,8 @@ async function releaseLaunch(context, id, action) {
     if (!lists.closed.length && !lists.removed.length && !lists.isEmptied) throw error;
     const reason = `${errorReason(error)}; release again to check what remains`;
     const current = await context.store.read(id).catch(() => null);
-    if (current) {
-      const named = new Set([...lists.closed, ...lists.removed, ...lists.kept].map(entry => entry.what));
-      lists.kept.push(...leftOf(current, reason, { isPaneListed: role !== 'self' }).filter(entry => !named.has(entry.what)));
-    }
-    const tell = role === 'self' ? { tell: ownTab(context, lists.folder) } : {};
+    if (current) listRemaining(lists, current, role, reason);
+    const tell = role === 'self' ? { tell: ownTab(context, await folderState(record, lists)) } : {};
     return result(id, 'kept', lists, { reason, ...reportOf(current ?? record), ...tell });
   }
 }

@@ -5,7 +5,7 @@ import { isOpenElsewhere, isStillRunning, observePane } from './occupant.mjs';
 import { COMMIT, readPull } from './pulls.mjs';
 import { KEEP, REMOVE_ALL, REMOVE_WORKTREE, directoryEntries, lossDetails, shown } from './release-question.mjs';
 import { blockerOf } from './removal.mjs';
-import { decide } from './table.mjs';
+import { BUILT_ON_ROW, decide, isGivenUp } from './table.mjs';
 import { exists } from './workspace.mjs';
 
 const HUMAN_STATES = { merged: 'merged', open: 'open', 'closed unmerged': 'closed' };
@@ -43,7 +43,7 @@ async function observe(context, record, role, { isKept = false } = {}) {
     return look;
   }
   if (!await exists(place.main)) {
-    look.keptTreeReason = 'its repository cannot be found';
+    if (!isKept) look.keptTreeReason ??= 'its repository cannot be found';
     return look;
   }
   const state = await worktreeState(git, place, record.launch_id, platform, { isKept });
@@ -79,7 +79,7 @@ async function pullOf(context, record, lookup, previous) {
 
 async function decisionRow(context, record, role, look, outcome, previous) {
   const { place } = record;
-  if (role !== 'starter' && !look.state && look.hasTree && ['failed', 'abandoned'].includes(outcome)) {
+  if (role !== 'starter' && !look.state && look.hasTree && isGivenUp(outcome)) {
     return { row: decide({ outcome }) };
   }
   if (role === 'starter' || !look.state || (!record.pane && !look.hasTree && !look.hasBranch)) {
@@ -87,7 +87,7 @@ async function decisionRow(context, record, role, look, outcome, previous) {
   }
   const { repository, tip } = look.state;
   const lookup = await readPull(repository, place.branch, context.tools);
-  if (outcome === 'failed' || outcome === 'abandoned') {
+  if (isGivenUp(outcome)) {
     const row = decide({ outcome });
     if (lookup.pull?.state === 'open') row.ask += ', and the pull request is open and stays open';
     else if (lookup.lookup === 'unknown') row.ask += ', and any open pull request stays open';
@@ -138,7 +138,7 @@ function lossOf(look, removes) {
 
 function optionsFor(record, look, plan) {
   const options = new Map();
-  if (plan.row === 1 && !plan.ask || plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
+  if (plan.row === BUILT_ON_ROW && !plan.ask || plan.isKeptByCaller || look.keptTreeReason || plan.unanswered) return options;
   const isBranchRetained = record.place?.branch && (!look.hasBranch || !plan.isAllOffered);
   if (!isBranchRetained) options.set(REMOVE_ALL, { isTreeRemoved: look.hasTree, isBranchRemoved: look.hasBranch });
   if (look.hasTree && record.place?.branch) options.set(REMOVE_WORKTREE, { isTreeRemoved: true, isBranchRemoved: false });

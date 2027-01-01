@@ -5,6 +5,13 @@ import { conversationsOf, isOpenAnywhere, mayHavePane } from './occupant.mjs';
 import { isLookedAfter } from './others.mjs';
 import { predecessors } from './presence.mjs';
 
+export const REPORTED_SINCE = 'it sent its final report meanwhile, so release it again';
+export const CANCELLED = 'the call was cancelled, so no further step was started; release it again';
+
+export function checkCancellation({ signal }) {
+  if (signal?.aborted) throw new Refusal(CANCELLED);
+}
+
 // a /clear keeps the same launches, including when it happens between a check and a start.
 async function sessionKey(store, { host, conversation }) {
   const previous = host === 'claude' ? await predecessors(store.root, conversation) : [];
@@ -87,7 +94,7 @@ async function reserveRelease(store, child) {
 // use the record that the decision was made on. a report or acceptance that won the record lock
 // first invalidates it, and one that comes later sees closing. never hold this guard across a question.
 export async function withReleaseGuard(context, record, role, effect) {
-  const { store, signal } = context;
+  const { store } = context;
   const id = record.launch_id;
   let wasClosing;
   const unlock = record.child && await reserveRelease(store, record.child);
@@ -96,15 +103,16 @@ export async function withReleaseGuard(context, record, role, effect) {
       if (current.child?.host !== record.child?.host || current.child?.conversation !== record.child?.conversation || current.kind !== record.kind) {
         throw new Refusal('the assignment changed meanwhile, so release it again');
       }
-      if (current.outcome !== record.outcome) throw new Refusal('it sent its final report meanwhile, so release it again');
+      if (current.outcome !== record.outcome) throw new Refusal(REPORTED_SINCE);
       current.release ??= {};
       // a previous server may have closed the pane before it could record the result.
       wasClosing = current.release.closing;
+      delete current.release.settled;
       current.release.closing = true;
     });
     try {
       await assertReleaseReady(context, record, role);
-      if (signal?.aborted) throw new Refusal('the call was cancelled, so no further step was started; release it again');
+      checkCancellation(context);
       return await effect();
     } finally {
       if (!wasClosing && await store.read(id)) await store.update(id, current => { delete current.release.closing; });

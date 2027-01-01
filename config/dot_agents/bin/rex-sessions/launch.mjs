@@ -652,6 +652,7 @@ export function createLauncher(context) {
       if (!unlock) return answer(record, 'unconfirmed', { reason: 'another call is working on this launch; check it again later' });
       // `closing` is left only by a release whose server died, perhaps after the pane was closed.
       if (record.release?.acted || record.release?.closing) throw new Refusal(`a release of ${id} has begun, so it cannot be continued`);
+      if (record.release?.settled) await store.update(id, current => { delete current.release.settled; });
       return await advance(id);
     } finally { await unlock?.(); }
   }
