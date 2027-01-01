@@ -110,7 +110,7 @@ export async function launch(t, {
   const childSession = world.addSession({ host, conversation: CHILD, cwd: folder, mod: host === 'claude' });
   if (host === 'claude') {
     const file = sessionFile(world, childSession.hostPid);
-    writeFileSync(file, JSON.stringify({ sessionId: CHILD, cwd: folder, status: 'idle' }));
+    writeFileSync(file, idleSession(CHILD, folder));
   }
   const command = [host, launchPrompt(LAUNCH)];
   const pane = world.update(state => {
@@ -160,6 +160,7 @@ export async function launch(t, {
   };
 }
 
+export const idleSession = (sessionId, cwd) => JSON.stringify({ sessionId, cwd, status: 'idle' });
 export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
 
 export async function merged(t, options) {

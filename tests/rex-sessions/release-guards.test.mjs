@@ -6,7 +6,7 @@ import { REPORTED_SINCE } from '../../config/dot_agents/bin/rex-sessions/release
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { choose, continuing, quoted, skip, YES } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, CHOSEN, commit, everything, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, CHOSEN, commit, everything, idleSession, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
 
 const atClose = (made, hook) => made.world.update(state => { state.behaviour.at = { 'block close': hook }; });
 
@@ -64,7 +64,7 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.match(answer.reason, /a running Claude Code session cannot be identified/);
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
     made.world.update(state => { delete state.behaviour.atGh; });
-    writeFileSync(childSessionFile, JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'idle' }));
+    writeFileSync(childSessionFile, idleSession(made.childSession.conversation, made.folder));
     const retry = await release(made.connectParent());
     assert.equal(retry.status, 'released', JSON.stringify(retry));
     assert.deepEqual(everything(made), [false, false, false]);
@@ -73,7 +73,7 @@ describe('release guards', { concurrency: 4 }, () => {
   test('a pane that switches conversations during pull request lookup stays open', { skip }, async t => {
     const made = await merged(t);
     const file = sessionFile(made.world, made.childSession.hostPid);
-    const other = JSON.stringify({ sessionId: '44444444-4444-4444-8444-444444444444', cwd: made.folder, status: 'idle' });
+    const other = idleSession('44444444-4444-4444-8444-444444444444', made.folder);
     made.world.update(state => { state.behaviour.atGh = `printf %s ${quoted(other)} > ${quoted(file)}`; });
     const answer = await release(made.connectParent());
     assert.equal(readFileSync(file, 'utf8'), other);
@@ -160,7 +160,7 @@ describe('release guards', { concurrency: 4 }, () => {
       block.foreground.pid = pid;
       block.title.owner.pid = pid;
     });
-    writeFileSync(sessionFile(made.world, pid), JSON.stringify({ sessionId: made.childSession.conversation, cwd: made.folder, status: 'idle' }));
+    writeFileSync(sessionFile(made.world, pid), idleSession(made.childSession.conversation, made.folder));
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /does not provably run/, JSON.stringify(answer));
     assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
@@ -187,10 +187,9 @@ describe('release guards', { concurrency: 4 }, () => {
     } finally {
       writeFileSync(resume, '');
       const store = createStore({ root: world.stateRoot });
-      await store.withLock(`drive:${LAUNCH}`, async () => {
-        assert.ok(!(await store.read(LAUNCH)).release.closing);
-      });
+      await store.withLock(`drive:${LAUNCH}`, async () => {});
     }
+    assert.ok(!readRecord(world).release.closing);
     assert.deepEqual(everything(made), [false, false, true]);
     assert.equal(made.head(), head);
     assert.deepEqual(readRecord(world).place.made, { folder: false, brief: true, branch: true });

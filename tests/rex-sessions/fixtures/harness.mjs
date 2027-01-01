@@ -295,6 +295,7 @@ export async function createWorld(t, { quota = {} } = {}) {
     };
     const cancel = async () => {
       send({ method: 'notifications/cancelled', params: { requestId: id } });
+      // a notification gets no reply, so the ping confirms the server has read it before the test continues.
       await request('ping', {});
     };
     return { call, request, questions, ready, input, cancel };
