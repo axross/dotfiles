@@ -154,7 +154,7 @@ async function remove(context, record, role, decision, lists) {
       await start();
       try { await removeWorkspace(context, place, approval, id); }
       catch (error) {
-        if (error instanceof Refusal || role !== 'self' || context.platform !== 'win32' || !await isEmptied(context, place)) {
+        if (error instanceof Refusal || role !== 'self' || !await isEmptied(context, place) || context.platform !== 'win32') {
           lists.kept.push(item(workspaceName(place), errorReason(error)));
           return { hasFailed: true };
         }
