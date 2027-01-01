@@ -10,8 +10,9 @@ import { approve, deletionQuestion, endedByClosing, finalLook, isBranchKept, mad
 import { KEEP, shown } from './release-question.mjs';
 import { removeDirectory, removeWorktree } from './removal.mjs';
 import { BUILT_ON_ROW } from './table.mjs';
-import { deleteBranch, exists, ownsDirectory, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
+import { deleteBranch, exists, holdsOnlyWorkspace, matchesDirectoryIdentity, registration, removeBrief, removeRoot, reopenRepository } from './workspace.mjs';
 
+const CHANGED_FOLDER = 'the leftover folder is no longer verifiably empty';
 const MAX_QUESTIONS = 3;
 const MAX_LOOKS = 8;
 const NAMED_IGNORED = 5;
@@ -110,7 +111,7 @@ async function removeWorkspace(context, place, approved, launchId) {
     : removeWorktree(git, place, launchId, keys, platform);
 }
 
-// Windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
+// windows removes what is in the folder that a session is in, and then fails on the folder itself, which stays
 // empty. git has dropped the registration by then.
 async function isEmptied(context, place) {
   let names;
@@ -121,7 +122,12 @@ async function isEmptied(context, place) {
     return false;
   }
   if (names.length || await isRegistered(context, place)) return false;
-  return context.platform === 'win32' && await ownsDirectory(place, context.platform);
+  return matchesDirectoryIdentity(place, context.platform);
+}
+
+function noteEmptyFolder(lists, place) {
+  lists.isEmptied = true;
+  lists.kept.push(item(`the empty folder ${place.path}`, 'delete it after closing this session if it is still empty'));
 }
 
 // once the decision is recorded, repeat the inventory before each removal. a late writer
@@ -148,21 +154,26 @@ async function remove(context, record, role, decision, lists) {
       await start();
       try { await removeWorkspace(context, place, approval, id); }
       catch (error) {
-        if (error instanceof Refusal || role !== 'self' || !await isEmptied(context, place)) {
+        if (error instanceof Refusal || role !== 'self' || context.platform !== 'win32' || !await isEmptied(context, place)) {
           lists.kept.push(item(workspaceName(place), errorReason(error)));
           return { hasFailed: true };
         }
-        lists.isEmptied = true;
-        lists.kept.push(item(`the empty folder ${place.path}`, 'this session is in it, so tell the human to delete it after closing the session'));
+        noteEmptyFolder(lists, place);
       }
       const ignored = last.state?.ignored ?? [];
       if (!lists.isEmptied) lists.removed.push(item(workspaceName(place), ignored.length
         ? `its ignored files went with it: ${ignored.slice(0, NAMED_IGNORED).join(', ')}${ignored.length > NAMED_IGNORED ? ` and ${ignored.length - NAMED_IGNORED} more` : ''}`
         : 'the launch created it'));
-      await update(context, id, current => { current.place.made.folder = false; });
+      await update(context, id, current => {
+        current.place.made.folder = false;
+        if (lists.isEmptied) current.release.emptied = true;
+      });
     }
   }
   if (removes.isBranchRemoved) {
+    if ((lists.isEmptied || record.release?.emptied) && await exists(place.path) && !await isEmptied(context, place)) {
+      return { reason: CHANGED_FOLDER };
+    }
     const last = await finalLook(context, await context.store.read(id), role, decision, removes);
     if (!last) return removes.isTreeRemoved ? { reason: 'it moved or the release decision changed, so release again' } : { isRepeat: true };
     if (last.keptTreeReason) return { reason: last.keptTreeReason };
@@ -204,13 +215,21 @@ async function removeRest(context, record, role, decision, lists) {
   if (made(record).branch && !last.hasBranch) gone.branch = false;
   if (made(record).folder && !last.hasTree && !await exists(place.path)) gone.folder = false;
   if (Object.keys(gone).length) await update(context, id, current => { Object.assign(current.place.made, gone); });
-  if (last.hasTree || !lists.isEmptied && await exists(place.path)) return;
+  if (last.hasTree) return;
+  if (await exists(place.path)) {
+    if (role !== 'self' || !record.release?.emptied) return;
+    if (!await isEmptied(context, place)) return CHANGED_FOLDER;
+    if (!lists.isEmptied) noteEmptyFolder(lists, place);
+  }
   for (const key of ['brief', 'root']) {
     if (!made(record)[key]) continue;
     const name = key === 'brief' ? briefName(place) : rootName(place);
     checkCancellation(context);
     if (key === 'brief') await removeBrief(place, id);
-    else await removeRoot(place);
+    else if (lists.isEmptied && await holdsOnlyWorkspace(place) && await isEmptied(context, place)) {
+      lists.kept.push(item(name, 'delete it if empty after deleting the workspace folder'));
+      return;
+    } else await removeRoot(place);
     if (await lstat(place[key]).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     })) {
@@ -373,7 +392,7 @@ async function finish(context, record, role, action, decision, keys, lists) {
   checkCancellation(context);
   const isChosen = Boolean(approval || plan.reason) || isBranchKept(action.resources);
   const isBlocked = Boolean(hasFailed || reason);
-  const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen);
+  const isDecided = !isBlocked && (plan.isKeptByCaller || isChosen || lists.isEmptied);
   if (plan.isKeptByCaller && plan.contradiction && reason) reason = `${plan.contradiction}, and ${reason}; everything is kept`;
   const isGone = await settle(context, id, role, lists, reason ?? keptReason(action, plan, approval, hasFailed), { isBlocked, isDecided });
   const tell = await selfGuidance(context, record, role, lists, isGone || isDecided);

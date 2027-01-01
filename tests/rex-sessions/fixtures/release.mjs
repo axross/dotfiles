@@ -119,6 +119,7 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   return {
     world, parentSession, childSession, folder, brief, branch, base, head, connectChild,
     connectParent: options => world.connect(parentSession, options),
+    exitChild: () => world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); }),
     paneOpen: () => world.read().blocks.some(block => block.block_id === childSession.blockId),
     closed: () => world.read().log.some(args => args[0] === 'block' && args[1] === 'close'),
     records: () => readdirSync(join(world.stateRoot, 'records')),

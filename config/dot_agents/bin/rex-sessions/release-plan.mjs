@@ -82,9 +82,9 @@ async function decisionRow(context, record, role, look, outcome, previous, isBra
   if (role !== 'starter' && !look.state && look.hasTree && isGivenUp(outcome)) {
     return { row: decide({ outcome }) };
   }
-  // A self-release leaves its pane open even after removing the worktree.
-  const onlyCleanup = !look.hasTree && (!look.hasBranch || isBranchOnly);
-  if (role === 'starter' || !look.state || (onlyCleanup && (role === 'self' || !record.pane))) {
+  // a self-release leaves its pane open even after removing the worktree.
+  const isCleanupOnly = !look.hasTree && (!look.hasBranch || isBranchOnly);
+  if (role === 'starter' || !look.state || (isCleanupOnly && (role === 'self' || !record.pane))) {
     return { row: { isTreeRemoved: true, isBranchRemoved: true } };
   }
   const { repository, tip } = look.state;

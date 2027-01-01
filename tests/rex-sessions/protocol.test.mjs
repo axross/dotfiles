@@ -110,7 +110,8 @@ test('each release form holds its own fields alone', () => {
 });
 
 test('the tool definitions stay small, with a plain object at the top', () => {
-  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= 8192);
+  const toolsByteBudget = 8 * 1024;
+  assert.ok(Buffer.byteLength(JSON.stringify(TOOLS)) <= toolsByteBudget);
   for (const { inputSchema } of TOOLS) {
     assert.equal(inputSchema.type, 'object');
     assert.ok(!inputSchema.oneOf && !inputSchema.anyOf && !inputSchema.allOf);

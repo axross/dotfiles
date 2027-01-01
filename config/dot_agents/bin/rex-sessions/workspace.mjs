@@ -504,11 +504,20 @@ export async function removeBrief(place, launchId) {
   if ((await lstat(place.brief)).isFile() && await readOptional(place.brief) === briefText(place, launchId)) await unlink(place.brief);
 }
 
+async function ownsRoot(place) {
+  const path = pathFor(process.platform);
+  if (!place.made?.root || !place.root || !place.real || path.dirname(place.path) !== place.root) return false;
+  return matchesDirectoryIdentity({ ...place.root_identity, path: place.root, real: path.dirname(place.real) });
+}
+
+export async function holdsOnlyWorkspace(place) {
+  if (!await ownsRoot(place)) return false;
+  const names = await readdir(place.root);
+  return names.length === 1 && names[0] === pathFor(process.platform).basename(place.path);
+}
+
 export async function removeRoot(place) {
-  if (!place.made?.root || !place.root || pathFor(process.platform).dirname(place.path) !== place.root) return;
-  if (!place.real || !await ownsDirectory({
-    ...place.root_identity, path: place.root, real: pathFor(process.platform).dirname(place.real), made: { folder: true },
-  })) return;
+  if (!await ownsRoot(place)) return;
   try { await rmdir(place.root); }
   catch (error) {
     if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) reportFailure('a launch folder cannot be removed');
@@ -578,7 +587,11 @@ async function directoryIdentity(folder) {
 }
 
 export async function ownsDirectory(place, platform = process.platform) {
-  if (!place.made?.folder || !place.device || !place.inode) return false;
+  return Boolean(place.made?.folder) && await matchesDirectoryIdentity(place, platform);
+}
+
+export async function matchesDirectoryIdentity(place, platform = process.platform) {
+  if (!place.device || !place.inode) return false;
   try {
     const identity = await directoryIdentity(place.path);
     return identity?.device === place.device && identity.inode === place.inode

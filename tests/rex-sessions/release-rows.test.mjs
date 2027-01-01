@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { releaseSession } from '../../config/dot_agents/bin/rex-sessions/release.mjs';
@@ -201,17 +201,60 @@ test('a changed brief stays tracked until it is gone', { skip }, async t => {
   assert.deepEqual(records(), []);
 });
 
-async function retryRoot(t, options) {
-  const { world, folder, connectParent, records, hasBranch } = await merged(t);
-  const root = dirname(folder);
-  const other = join(root, 'other.txt');
-  writeFileSync(other, 'unrelated work');
+function trackRoot(world, root) {
   const { dev, ino } = lstatSync(root, { bigint: true });
   const record = readRecord(world);
   record.place.root = root;
   record.place.root_identity = { device: String(dev), inode: String(ino) };
   record.place.made.root = true;
   writeFileSync(recordFile(world), JSON.stringify(record));
+}
+
+test('self-release hands off only a verified empty folder and its otherwise empty root', { skip }, async t => {
+  for (const obstacle of ['none', 'sibling', 'contents', 'brief']) {
+    await t.test(obstacle, async tt => {
+      const { world, folder, brief, connectChild, hasBranch } = await merged(tt, { kind: 'independent', host: 'codex' });
+      const root = dirname(folder);
+      trackRoot(world, root);
+      // reproduce the checkpoint after windows dropped the registration but left the directory.
+      world.git(world.repo, 'worktree', 'remove', folder);
+      mkdirSync(folder);
+      const { dev, ino } = lstatSync(folder, { bigint: true });
+      const record = readRecord(world);
+      Object.assign(record.place, { device: String(dev), inode: String(ino) });
+      record.place.made.folder = false;
+      record.release = { acted: true, emptied: true };
+      writeFileSync(recordFile(world), JSON.stringify(record));
+      const child = connectChild();
+      const action = { target: 'self', outcome: 'merged' };
+      if (obstacle !== 'none') {
+        const file = obstacle === 'brief' ? brief : join(obstacle === 'contents' ? folder : root, 'other');
+        const original = readFileSync(brief);
+        writeFileSync(file, 'preserve');
+        const blocked = await release(child, action);
+        assert.doesNotMatch(blocked.tell ?? '', /Close this session/);
+        assert.equal(readFileSync(file, 'utf8'), 'preserve');
+        if (obstacle === 'contents') assert.equal(hasBranch(), true);
+        assert.ok(!readRecord(world).release.settled);
+        if (file === brief) writeFileSync(file, original);
+        else unlinkSync(file);
+      }
+      const answer = await release(child, action);
+      assert.match(answer.tell, /Close this session/, JSON.stringify(answer));
+      assert.equal(readRecord(world).release.settled, true);
+      assert.match(whats(answer.kept), /empty folder/);
+      assert.match(whats(answer.kept), /launch folder/);
+      assert.deepEqual([existsSync(folder), existsSync(brief), hasBranch()], [true, false, false]);
+    });
+  }
+});
+
+async function retryRoot(t, options) {
+  const { world, folder, connectParent, records, hasBranch } = await merged(t);
+  const root = dirname(folder);
+  const other = join(root, 'other.txt');
+  writeFileSync(other, 'unrelated work');
+  trackRoot(world, root);
   const parent = connectParent();
   const first = await release(parent, options);
   assert.equal(first.status, 'kept', JSON.stringify(first));
@@ -277,7 +320,7 @@ test('keep_all settles a contradiction after the closed pane’s program exits',
   const parent = made.connectParent({ answer: answering(ALL) });
   assert.equal((await release(parent)).status, 'kept');
   assert.equal(readRecord(made.world).release.settled, undefined);
-  made.world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== made.childSession.hostPid); });
+  made.exitChild();
   const retry = await release(parent, { resources: 'keep_all' });
   assert.equal(retry.status, 'kept', JSON.stringify(retry));
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'released');
@@ -304,7 +347,7 @@ test('keeping on a retry settles the launch after its pane closed', { skip }, as
   made.world.update(state => { state.behaviour.close = 'linger'; });
   assert.equal((await release(parent)).status, 'kept');
   assert.equal(readRecord(made.world).pane, null);
-  made.world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== made.childSession.hostPid); });
+  made.exitChild();
   writeFileSync(join(made.folder, 'late.txt'), 'keep');
   assert.deepEqual(why(await release(parent)), ['kept', CHOSEN]);
   assert.equal((await parent.call('list_sessions', {})).children[0].state, 'released');
@@ -322,13 +365,13 @@ test('keeping work completes self-release and leaves the pane to its owner', { s
 });
 
 test('a missing pane keeps its workspace until the child process exits', { skip }, async t => {
-  const { world, childSession, connectParent, hasFolder, hasBranch, brief } = await merged(t);
+  const { world, childSession, connectParent, hasFolder, hasBranch, brief, exitChild } = await merged(t);
   world.update(state => { state.blocks = state.blocks.filter(block => block.block_id !== childSession.blockId); });
   const parent = connectParent();
   const answer = await release(parent);
   assert.equal(answer.status, 'kept', JSON.stringify(answer));
   assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [true, true, true]);
-  world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== childSession.hostPid); });
+  exitChild();
   assert.equal((await release(parent)).status, 'released');
   assert.deepEqual([hasFolder(), hasBranch(), existsSync(brief)], [false, false, false]);
 });
