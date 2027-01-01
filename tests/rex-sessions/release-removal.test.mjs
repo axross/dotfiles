@@ -178,7 +178,7 @@ test('an empty replacement after failed worktree removal leaves the branch and b
   assert.deepEqual([made.hasBranch(), existsSync(made.brief)], [false, false]);
 });
 
-test('a failed directory removal on POSIX preserves the record even when the directory is empty', { skip }, async t => {
+test('a failed directory removal on POSIX preserves the record even when the directory is empty', { skip: skip || process.getuid?.() === 0 }, async t => {
   const made = await launch(t, { kind: 'independent', type: 'directory' });
   const work = dirname(made.folder);
   writeFileSync(join(made.folder, 'notes.txt'), 'x');
