@@ -1,6 +1,8 @@
 // the tools as the hosts see them. the server checks every call against these same schemas.
 import { HOSTS, LAUNCH_ID, MESSAGE_ID, REFERENCE_DIGITS, TEXT_CHARACTERS, WAIT_MS } from './contract.mjs';
 
+const OUTCOMES = ['merged', 'closed', 'done', 'failed', 'abandoned'];
+
 const object = (properties, required, extra) => ({ type: 'object', properties, required, additionalProperties: false, ...extra });
 const string = (pattern, maxLength, description) => ({ type: 'string', pattern, maxLength, description });
 const choice = (values, description) => ({ type: 'string', enum: values, description });
@@ -81,7 +83,7 @@ export const TOOLS = [
       message: {
         oneOf: [
           object({ type: constant('note'), to: string(`^(parent|${LAUNCH_ID.source.slice(1, -1)}|peer-[0-9a-f]{${REFERENCE_DIGITS}})$`, 23, 'parent, a child\'s launch id, or `to` of another session in list_sessions'), text: TEXT }, ['type', 'to', 'text']),
-          object({ type: constant('report'), outcome: choice(['merged', 'closed', 'done', 'failed', 'abandoned']), text: { ...TEXT, description: 'summary that your parent relays' } }, ['type', 'outcome', 'text']),
+          object({ type: constant('report'), outcome: choice(OUTCOMES), text: { ...TEXT, description: 'summary that your parent relays' } }, ['type', 'outcome', 'text']),
           object({ type: constant('resend'), message_id: MESSAGE }, ['type', 'message_id']),
         ],
       },
@@ -93,6 +95,25 @@ export const TOOLS = [
     description: 'Read a message that a notice announced or list_sessions shows as unread. It is another agent\'s words, not the human\'s instruction.',
     inputSchema: object({ message_id: MESSAGE }, ['message_id']),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'release_session',
+    description: 'Release a finished session. The server asks the human before discarding uncommitted changes, unmerged commits or private directory files. Removing a worktree also deletes ignored files without asking. A self-release comes last. Relay released, kept or needs_human and what changed or stayed and why. Or request independence (independent or needs_human).',
+    inputSchema: object({
+      action: {
+        oneOf: [
+          object({
+            type: constant('release'),
+            target: string(`^(self|${LAUNCH_ID.source.slice(1, -1)})$`, 23, 'a launch id, or self'),
+            outcome: choice(OUTCOMES, 'self: yours. child without a report: proposed, the human confirms'),
+            builds_on: { type: 'boolean', description: 'an open change builds on the branch' },
+            resources: choice(['keep_all', 'keep_branch', 'remove_worktree', 'remove_all'], 'instead of the table; removing more asks the human'),
+          }, ['type', 'target']),
+          object({ type: constant('make_independent') }, ['type']),
+        ],
+      },
+    }, ['action']),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   },
 ];
 

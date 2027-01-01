@@ -236,6 +236,20 @@ test('the listing names the oldest unread messages and counts the rest', { skip 
   assert.deepEqual([line.unread, line.unread_ids, line.unread_more], [7, ids.slice(0, 5), 2]);
 });
 
+test('a parent can still read a pending message after its child becomes independent', { skip }, async t => {
+  const { world, parent, parentSession, childSession, launchId } = await family(t);
+  world.takeNotices(parentSession.conversation);
+  const child = world.connect(childSession, { answer: () => YES });
+  const sent = await child.call('send_message', note('parent'));
+  assert.equal(sent.status, 'pending');
+  assert.equal((await child.call('release_session', { action: { type: 'make_independent' } })).status, 'independent');
+
+  const listed = await parent.call('list_sessions', {});
+  assert.deepEqual([listed.children, listed.unread_from_others, listed.unread_ids_from_others], [[], 1, [sent.message_id]]);
+  const received = await parent.call('read_message', read(sent.message_id));
+  assert.deepEqual([received.launch_id, received.text], [launchId, EXACT]);
+});
+
 test('a Codex recipient gets the notice through codex queue, after its pane is proven', { skip }, async t => {
   const { world, parent, child, childSession, launchId } = await family(t, { host: 'codex' });
   const sent = await parent.call('send_message', note(launchId));

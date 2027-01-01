@@ -4,17 +4,16 @@ import { createGit } from '../../../config/dot_agents/bin/rex-sessions/git.mjs';
 import { createAsker } from '../../../config/dot_agents/bin/rex-sessions/questions.mjs';
 import { deletionQuestion, planRelease } from '../../../config/dot_agents/bin/rex-sessions/release-plan.mjs';
 import { createRex } from '../../../config/dot_agents/bin/rex-sessions/rex.mjs';
-import { launch, readRecord } from './release.mjs';
+import { launch, onGitHub, pullsFor, readRecord } from './release.mjs';
 import { processTableOf } from './world-table.mjs';
 
 export async function plannerFixture(t, options) {
   const made = await launch(t, options);
   const { world, branch, folder } = made;
-  const { env, home, stubs, realGit, repo } = world;
+  const { env, home, stubs, realGit } = world;
   const record = readRecord(world);
   if (record.child && !options?.parent) record.kind = 'independent';
-  writeFileSync(join(home, '.gitconfig'), '[protocol "https"]\n\tallow = never\n');
-  world.git(repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/widgets.git');
+  onGitHub(world);
   const git = createGit({ executable: realGit, env, emptyHooks: join(world.root, 'no-hooks') });
   const questions = [];
   const answers = [];
@@ -32,7 +31,7 @@ export async function plannerFixture(t, options) {
     identity: { env, home, platform: process.platform, ...processTableOf(world.read) },
     tools: { git, env, home, rex: createRex({ executable: join(stubs, 'rex'), env, cwd: home }), find: async name => join(stubs, name) },
   };
-  const pulls = (...list) => world.update(state => { state.pulls = list.map(pull => ({ branch, ...pull })); });
+  const pulls = pullsFor(world, branch);
   const merged = { state: 'MERGED', head: made.head() };
   pulls(merged);
   const write = (name, text = 'draft') => writeFileSync(join(folder, name), text);
