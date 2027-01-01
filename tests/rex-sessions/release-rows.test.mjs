@@ -163,8 +163,8 @@ test('a changed brief stays tracked until it is gone', { skip }, async t => {
   assert.deepEqual(records(), []);
 });
 
-test('a nonempty launch folder stays tracked for another release', { skip }, async t => {
-  const { world, folder, connectParent, records } = await merged(t);
+async function retryRoot(t, options) {
+  const { world, folder, connectParent, records, hasBranch } = await merged(t);
   const root = dirname(folder);
   const other = join(root, 'other.txt');
   writeFileSync(other, 'unrelated work');
@@ -175,15 +175,75 @@ test('a nonempty launch folder stays tracked for another release', { skip }, asy
   record.place.made.root = true;
   writeFileSync(recordFile(world), JSON.stringify(record));
   const parent = connectParent();
-  const first = await release(parent);
+  const first = await release(parent, options);
   assert.equal(first.status, 'kept', JSON.stringify(first));
   assert.match(whats(first.kept), /launch folder/);
   assert.equal(readRecord(world).place.made.root, true);
   assert.equal(readFileSync(other, 'utf8'), 'unrelated work');
   unlinkSync(other);
-  assert.equal((await release(parent)).status, 'released');
+  const retry = await release(parent, options);
   assert.equal(existsSync(root), false);
-  assert.deepEqual(records(), []);
+  assert.equal(hasBranch(), Boolean(options));
+  if (options) {
+    assert.equal(retry.status, 'kept', JSON.stringify(retry));
+    assert.equal(readRecord(world).place.made.root, false);
+    assert.equal(readRecord(world).release.settled, true);
+  } else {
+    assert.equal(retry.status, 'released');
+    assert.deepEqual(records(), []);
+  }
+}
+
+test('a nonempty launch folder stays tracked for another release', { skip }, t => retryRoot(t));
+test('keep_branch still removes the launch folder once empty', { skip }, t => retryRoot(t, { resources: 'keep_branch' }));
+
+test('keep_all settles without the repository when nothing else blocks release', { skip }, async t => {
+  const { world, connectParent, paneOpen } = await merged(t);
+  renameSync(world.repo, `${world.repo}-away`);
+  const answer = await release(connectParent(), { resources: 'keep_all' });
+  assert.equal(answer.status, 'kept', JSON.stringify(answer));
+  assert.equal(paneOpen(), false);
+  assert.equal(readRecord(world).release.settled, true);
+  assert.deepEqual(answer.removed, []);
+});
+
+test('a later release clears the earlier decision before removal can be interrupted', { skip }, async t => {
+  const { world, connectParent, hasFolder } = await merged(t);
+  const parent = connectParent();
+  await release(parent, { resources: 'keep_all' });
+  assert.equal(readRecord(world).release.settled, true);
+  const snapshot = join(world.root, 'during-removal');
+  await aroundGit(world, 'worktree remove', { before: `cp ${quoted(recordFile(world))} ${quoted(snapshot)}; exit 1` });
+  assert.equal((await release(parent)).status, 'kept');
+  assert.equal(JSON.parse(readFileSync(snapshot, 'utf8')).release.settled, undefined);
+  assert.equal(readRecord(world).release.settled, undefined);
+  assert.equal(hasFolder(), true);
+});
+
+test('a failed close does not make self-release wait for the caller to exit', { skip }, async t => {
+  const made = await merged(t);
+  made.world.update(state => { state.behaviour.close = 'ignore'; });
+  assert.equal((await release(made.connectParent())).status, 'kept');
+  assert.equal(readRecord(made.world).release.running.pid, made.childSession.hostPid);
+  const child = made.connectChild({ answer: answering('yes') });
+  assert.equal((await child.call('release_session', { action: { type: 'make_independent' } })).status, 'independent');
+  const answer = await release(child, { target: 'self', outcome: 'merged' });
+  assert.equal(answer.status, 'released', JSON.stringify(answer));
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [true, false, false]);
+});
+
+test('keep_all settles a contradiction after the closed pane’s program exits', { skip }, async t => {
+  const made = await launch(t, { outcome: 'done' });
+  pulls(made.world, { state: 'OPEN', head: made.head() });
+  made.world.update(state => { state.behaviour.close = 'linger'; });
+  const parent = made.connectParent({ answer: answering(ALL) });
+  assert.equal((await release(parent)).status, 'kept');
+  assert.equal(readRecord(made.world).release.settled, undefined);
+  made.world.update(state => { state.processes = state.processes.filter(entry => entry.pid !== made.childSession.hostPid); });
+  const retry = await release(parent, { resources: 'keep_all' });
+  assert.equal(retry.status, 'kept', JSON.stringify(retry));
+  assert.equal((await parent.call('list_sessions', {})).children[0].state, 'released');
+  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, true, true]);
 });
 
 test('a missing pane keeps its workspace until the child process exits', { skip }, async t => {
