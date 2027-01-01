@@ -136,6 +136,7 @@ run() {
 run FLOW_ENDS=1
 run
 run WAIT_FAILS=1
+run WAIT_FAILS=1 LIST=missing
 run LIST=missing FROM=wait
 run LIST=unreadable FROM=wait
 run FLOW_ENDS=1 LIST=missing FROM=end
@@ -151,6 +152,7 @@ lines from the block:
 | `run FLOW_ENDS=1` | `maestro exit 3` |
 | `run` | `stopping Maestro: it still ran after the last wait`, `maestro exit 137` |
 | `run WAIT_FAILS=1` | `stopping Maestro: a wait failed`, `maestro exit 137` |
+| `run WAIT_FAILS=1 LIST=missing` | `stopping Maestro: the iPhone is no longer listed`, `after Maestro: the iPhone is no longer listed`, `maestro exit 137` |
 | `run LIST=missing FROM=wait` | `stopping Maestro: the iPhone is no longer listed`, `after Maestro: the iPhone is no longer listed`, `maestro exit 137` |
 | `run LIST=unreadable FROM=wait` | `stopping Maestro: the device list could not be read`, `after Maestro: the device list could not be read`, `maestro exit 137` |
 | `run FLOW_ENDS=1 LIST=missing FROM=end` | `after Maestro: the iPhone is no longer listed`, `maestro exit 3` |

@@ -397,11 +397,11 @@ Do the following:
    or if the list lacks your identifier. Otherwise report the error, if there is
    one. Then give the device back as in step 4.
 4. Give the device back after the block ends, because `close` fails while a wait
-   runs. If you lost your iPhone, run the `connect --force` command of
-   [Errors and recovery](#errors-and-recovery) instead of `close`, which does not
-   give back a replacement device, and lease again only to run the flow again.
-   If you did not lose it, run `close`. When Maestro ends early, the last wait
-   delays giving the device back by at most a minute:
+   runs. When Maestro ends early, the last wait delays this step by at most a
+   minute. If you lost your iPhone, do not run `close`, which does not give back
+   a replacement device. Run the `connect --force` command of
+   [Errors and recovery](#errors-and-recovery) instead, and lease again only to
+   run the flow again. If you did not lose your iPhone, run:
 
    ```bash
    agent-device close
