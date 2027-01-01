@@ -56,26 +56,37 @@ conversations are handled by the separately confirmed
 Applying configuration does not remove those copies.
 
 In Claude Code on `axmb`, [the personal command](../../../config/dot_claude/commands/coord.md)
-`/coord` asks the current conversation to take that role. Only you can invoke
-it. The command loads the existing skill, whose direct invocation is disabled.
+`/coord` asks the current conversation to take that role. The command loads
+the existing skill, whose direct invocation is disabled.
 
 ### Check for a local command before adopting /coord
 
 Before the first apply that manages `/coord` on `axmb`, check
-`~/.claude/commands/coord.md`. This includes adding the command to an existing
-machine. Stop if anything already exists at that path, including a dangling
-link, even if `chezmoi diff` shows no difference. Leave the local command in
-place until its owner resolves the conflict.
+`~/.claude/commands/coord.md` even on an existing machine. Stop if anything
+already exists at that path, including a dangling link, even if `chezmoi diff`
+shows no difference. Leave the local command in place until its owner resolves
+the conflict.
+
+When resuming an interrupted first apply, accept an existing regular file only
+if the apply record proves that the interrupted apply created the file and the
+file matches the confirmed source byte for byte. Stop on any symlink, missing
+proof or mismatch. All other checks still apply.
 
 ### Use /coord in Claude Code
 
-Check that `~/.agents/skills/work-coordination/SKILL.md`, its Claude link
-`~/.claude/skills/work-coordination` and the Rex guide are present.
+Check for `~/.agents/skills/work-coordination/SKILL.md` and its Claude link
+`~/.claude/skills/work-coordination`. Check for the Rex coordination guide at
+`~/.agents/docs/rex-coordination.md`.
 In the intended project, open `/skills` and filter for `coord`.
 Check that the personal entry matches the description in the slash menu,
 “Coordinate work over time in this conversation”. If the entry is missing or
 another definition competes for the name, resolve that first. A skill named
 `coord` can shadow a command. [Claude Code name resolution](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)
+
+Start your message with `/coord` to invoke the command directly. After plain
+text, a separate `/coord` with no punctuation attached gives Claude permission
+only for that message. Claude decides from context whether to invoke the command.
+[How command placement affects invocation in Claude Code](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name)
 
 For example, type `/coord` alone to have the coordinator ask for a scope.
 During coordination, the same request keeps the current scope.
