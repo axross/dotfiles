@@ -6,7 +6,7 @@ import { REPORTED_SINCE } from '../../config/dot_agents/bin/rex-sessions/release
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { choose, continuing, quoted, skip, YES } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, assertNothingGone, CHOSEN, commit, everything, idleSession, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, CHOSEN, commit, everything, grandchild, idleSession, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
 
 const atClose = (made, hook) => made.world.update(state => { state.behaviour.at = { 'block close': hook }; });
 
@@ -198,23 +198,13 @@ describe('release guards', { concurrency: 4 }, () => {
   test('a new launch by the child during the question stops release before the pane closes', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'work.txt'), 'x');
-    const id = 'launch-00000000000000aa';
+    let child;
     const parent = made.connectParent({ answer: () => {
-      const { host, conversation, blockId } = made.childSession;
-      const current = readRecord(made.world);
-      const { session, window } = current.pane;
-      const record = {
-        ...current, launch_id: id, request_key: 'key-2', request_hash: 'y', stage: 'recorded',
-        parent: { host, conversation, session, window, block: blockId },
-        workspace: { type: 'directory' }, repository: null, own_repository: null,
-        choice: null, place: null, pane: null, child: null, outcome: null,
-        summary: undefined, reported_at: undefined, release: undefined,
-      };
-      writeFileSync(recordFile(made.world, id), JSON.stringify(record));
+      child = grandchild(made, { stage: 'recorded' });
       return choose(ALL);
     } });
     const answer = await release(parent);
-    assert.ok(answer.reason.includes(`release them first: ${id}`), JSON.stringify(answer));
+    assert.ok(answer.reason.includes(`release them first: ${child.launch_id}`), JSON.stringify(answer));
     assert.equal(readFileSync(join(made.folder, 'work.txt'), 'utf8'), 'x');
     assertNothingGone(made);
   });

@@ -5,17 +5,15 @@ import { basename, join } from 'node:path';
 import test from 'node:test';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { choose, quoted, skip } from './fixtures/harness.mjs';
-import { ALL, assertNothingGone, commit, everything, LAUNCH, merged, readRecord, release } from './fixtures/release.mjs';
+import { ALL, aroundGit, assertNothingGone, commit, everything, LAUNCH, merged, readRecord, release } from './fixtures/release.mjs';
 
 // a git that stops at the command that matches, or right after it, as a server that is killed there would.
 async function hangGit(made, pattern, { isAfter = false } = {}) {
   const { world } = made;
   const marker = join(world.root, 'reached');
-  const install = body => world.script(join(world.stubs, 'git'), body);
-  const done = isAfter ? `${quoted(world.realGit)} "$@" || exit 1; ` : '';
-  const runGit = `exec ${quoted(world.realGit)} "$@"`;
-  await install(`case " $* " in *" ${pattern} "*) ${done}: > ${quoted(marker)}; sleep 30 ;; esac\n${runGit}`);
-  return { reached: () => existsSync(marker), repair: () => install(runGit) };
+  const stop = `: > ${quoted(marker)}; sleep 30`;
+  await aroundGit(world, pattern, isAfter ? { after: `if [ "$rc" = 0 ]; then ${stop}; fi` } : { before: stop });
+  return { reached: () => existsSync(marker), repair: () => aroundGit(world, pattern, {}) };
 }
 
 async function killAt(made, { reached, repair, arrange }) {

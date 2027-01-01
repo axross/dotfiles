@@ -64,6 +64,21 @@ export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
 export const recordFile = (world, id = LAUNCH) => join(world.stateRoot, 'records', `${id}.json`);
 export const readRecord = world => JSON.parse(readFileSync(recordFile(world), 'utf8'));
 
+export function grandchild(made, overrides) {
+  const current = readRecord(made.world);
+  const { host, conversation, blockId } = made.childSession;
+  const { session, window } = current.pane;
+  const record = {
+    ...current, launch_id: 'launch-00000000000000aa', request_key: 'key-2', request_hash: 'y',
+    parent: { host, conversation, session, window, block: blockId },
+    workspace: { type: 'directory' }, repository: null, own_repository: null,
+    choice: null, place: null, pane: null, child: null, outcome: null,
+    summary: undefined, reported_at: undefined, release: undefined, ...overrides,
+  };
+  writeFileSync(recordFile(made.world, record.launch_id), JSON.stringify(record));
+  return record;
+}
+
 export function writeRecord(world, change) {
   const record = readRecord(world);
   change(record);

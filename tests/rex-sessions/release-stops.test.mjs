@@ -5,7 +5,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { choose, continuing, quoted, skip } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, assertNothingGone, everything, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, readRecord, recordFile, release, sessionFile, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, everything, grandchild, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, readRecord, release, sessionFile, why, writeRecord } from './fixtures/release.mjs';
 
 const behave = (made, change) => made.world.update(state => { Object.assign(state.behaviour, change); });
 const accepting = made => made.connectChild().call('accept_assignment', { launch_id: LAUNCH });
@@ -14,16 +14,11 @@ const state = async parent => (await parent.call('list_sessions', {})).children[
 
 // a launch of the child's own that still has its pane.
 function ownLaunch(made) {
-  const launchId = 'launch-00000000000000aa';
-  const current = readRecord(made.world);
-  const { host, conversation, blockId } = made.childSession;
-  const record = {
-    ...current, launch_id: launchId, request_key: 'key-2', stage: 'launched', child: null, place: null,
-    parent: { host, conversation, session: current.pane.session, window: current.pane.window, block: blockId },
-    pane: { ...current.pane, block: 'block:44444444-4444-4444-8444-444444444444' },
-    outcome: null, summary: undefined, reported_at: undefined, release: undefined,
-  };
-  writeFileSync(recordFile(made.world, launchId), JSON.stringify(record));
+  const { pane, choice } = readRecord(made.world);
+  grandchild(made, {
+    stage: 'launched', choice,
+    pane: { ...pane, block: 'block:44444444-4444-4444-8444-444444444444' },
+  });
 }
 
 describe('release that stopped short', { concurrency: 4 }, () => {
@@ -190,7 +185,8 @@ describe('release that stopped short', { concurrency: 4 }, () => {
       const parent = made.connectParent();
       assert.deepEqual(why(await release(parent)), ['kept', ...reasons]);
       assert.ok(!readRecord(made.world).release.settled);
-      if (!made.paneOpen()) assert.equal(await state(parent), 'releasing');
+      assert.equal(made.paneOpen(), false);
+      assert.equal(await state(parent), 'releasing');
     });
   }
 

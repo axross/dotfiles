@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
-import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, independent, launch, LAUNCH, NO_PULL_REQUEST, readRecord, recordFile, release, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, grandchild, independent, launch, LAUNCH, NO_PULL_REQUEST, readRecord, recordFile, release, why, writeRecord } from './fixtures/release.mjs';
 
 const STRANGER = '99999999-9999-4999-8999-999999999999';
 const self = (connection, extra) => release(connection, { target: 'self', ...extra });
@@ -65,10 +65,10 @@ test('an independent session releases its own worktree, and its pane stays', { s
   const made = await launch(t, { kind: 'independent' });
   assert.match((await release(made.connectParent())).reason, /independent session releases itself/);
   assert.match((await self(made.connectChild())).reason, /give the outcome of your own work/);
-  const parent = made.connectChild();
-  const released = await self(parent, { outcome: 'done' });
+  const child = made.connectChild();
+  const released = await self(child, { outcome: 'done' });
   assert.deepEqual(why(released), ['kept', NO_PULL_REQUEST]);
-  assert.deepEqual(parent.questions, []);
+  assert.deepEqual(child.questions, []);
   assert.equal(made.closed(), false);
   assert.deepEqual(everything(made), [true, false, true]);
   assert.match(released.tell, /folder is gone/);
@@ -108,20 +108,12 @@ test('a child becomes independent only after the human\'s yes, and its parent th
   assertNothingGone(made);
 });
 
-// a launch of the child's own, with a directory that it recorded creating.
-function grandchild(made) {
-  const id = 'launch-00000000000000aa';
-  const current = readRecord(made.world);
-  const record = { ...current, launch_id: id, request_key: 'key-2', stage: 'ready', pane: null, child: null,
-    parent: current.child, outcome: null, summary: undefined, reported_at: undefined, workspace: { type: 'directory' },
-    place: { type: 'directory', path: join(`${made.world.stateRoot}-work`, 'none'), made: { folder: true } } };
-  writeFileSync(recordFile(made.world, id), JSON.stringify(record));
-  return record;
-}
-
 test('a session releases its own children first', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
-  const child = grandchild(made);
+  const child = grandchild(made, {
+    stage: 'ready',
+    place: { type: 'directory', path: join(`${made.world.stateRoot}-work`, 'none'), made: { folder: true } },
+  });
   const answer = await release(made.connectParent());
   assert.match(answer.reason, new RegExp(`release them first: ${child.launch_id}`));
   assertNothingGone(made);
@@ -149,7 +141,7 @@ for (const [name, arrange, options, isHeld] of [
   ['keep_all, which closes the pane', () => {}, { resources: 'keep_all' }, false],
   ['a pane that runs something else by now', made => made.world.become(made.childSession, STRANGER), {}, true],
 ]) {
-  test(`a child's open pane blocks release of its parent: ${name}`, { skip }, async t => {
+  test(`a child blocks its parent's release only while its pane stays open: ${name}`, { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     arrange(made);
     const answer = await release(made.connectParent({ answer: answering('keep') }), options);
