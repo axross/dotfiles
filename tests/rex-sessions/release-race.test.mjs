@@ -46,7 +46,6 @@ test('a launch that is accepted while its release asks is not closed as one that
 
 test('a report that arrives while the release asks goes into the result and stays the parent\'s', { skip }, async t => {
   const made = await launch(t);
-  writeRecord(made.world, record => { record.outcome = null; });
   const child = made.connectChild();
   let asked = 0;
   const parent = made.connectParent({ answer: async () => {

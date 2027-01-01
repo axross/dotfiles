@@ -7,7 +7,7 @@ import test from 'node:test';
 import { briefText } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { KEEP, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { quoted, skip } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, LAUNCH, launch, pulls, release, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, LAUNCH, launch, pulls, release, trackRoot, why, writeRecord } from './fixtures/release.mjs';
 
 test('any file in a private directory needs the question, and a link in it is removed, not followed', { skip }, async t => {
   const made = await launch(t, { type: 'directory', outcome: 'done' });
@@ -57,11 +57,7 @@ test('a retry after approved worktree removal on a dependent branch finishes the
 test('row 1 keeps a brief and root after the worktree is gone', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
   const root = dirname(made.folder);
-  const { dev, ino } = lstatSync(root, { bigint: true });
-  writeRecord(made.world, record => {
-    Object.assign(record.place, { root, root_identity: { device: String(dev), inode: String(ino) } });
-    record.place.made.root = true;
-  });
+  trackRoot(made.world, root);
   made.world.git(made.world.repo, 'worktree', 'remove', made.folder);
   const parent = made.connectParent();
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -115,6 +111,7 @@ test('a branch that another checkout holds is not deleted', { skip }, async t =>
 
 test('no hook or configured program of the repository runs while it is released', { skip }, async t => {
   const made = await launch(t, { outcome: 'done' });
+  commit(made.world, made.folder, 'other.txt');
   const marker = join(made.world.root, 'ran');
   for (const hook of ['reference-transaction', 'post-checkout']) {
     const file = join(made.world.repo, '.git', 'hooks', hook);
@@ -128,7 +125,8 @@ test('no hook or configured program of the repository runs while it is released'
   writeFileSync(join(made.world.repo, '.git', 'info', 'attributes'), '* filter=probe\nREADME.md filter=own\n');
   // git has to read a file whose date changed through the filter to say whether it changed. the date changes after
   // the release's own reading, which refreshes what git holds of it.
-  await aroundGit(made.world, 'worktree remove', { before: `touch -t 200001010000 ${quoted(join(made.folder, 'README.md'))} || exit 1` });
+  const files = ['README.md', 'other.txt'].map(name => quoted(join(made.folder, name)));
+  await aroundGit(made.world, 'worktree remove', { before: `touch -t 200001010000 ${files.join(' ')} || exit 1` });
   const result = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
   assert.equal(result.status, 'released', JSON.stringify(result));
   assert.equal(existsSync(marker), false);
@@ -143,10 +141,9 @@ test('the parent folder that the launch made goes only when it is empty', { skip
       mkdirSync(root);
       made.world.git(made.world.repo, 'worktree', 'move', made.folder, folder);
       if (other) writeFileSync(join(root, 'other.txt'), 'x');
-      const info = lstatSync(root, { bigint: true });
-      const root_identity = { device: String(info.dev), inode: String(info.ino) };
+      trackRoot(made.world, root);
       writeRecord(made.world, record => {
-        Object.assign(record.place, { path: folder, real: folder, root, root_identity, brief: `${folder}.brief.md`, made: { ...record.place.made, root: true } });
+        Object.assign(record.place, { path: folder, real: folder, brief: `${folder}.brief.md` });
       });
       writeFileSync(`${folder}.brief.md`, briefText({ path: folder }, LAUNCH));
       const result = await release(made.connectParent());

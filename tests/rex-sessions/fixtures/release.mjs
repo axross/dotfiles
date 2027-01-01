@@ -1,5 +1,4 @@
 // build the launch record directly so removal tests need no running agent.
-import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
@@ -62,6 +61,15 @@ export function writeRecord(world, change) {
   writeFileSync(recordFile(world), JSON.stringify(record));
 }
 
+export function trackRoot(world, root) {
+  const { dev, ino } = lstatSync(root, { bigint: true });
+  writeRecord(world, record => {
+    record.place.root = root;
+    record.place.root_identity = { device: String(dev), inode: String(ino) };
+    record.place.made.root = true;
+  });
+}
+
 // a parent session and the record, worktree or directory and pane of one launch of it.
 export async function launch(t, { accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome, withNamesake = false } = {}) {
   const world = await createWorld(t);
@@ -101,10 +109,6 @@ export async function launch(t, { accepted = true, type = 'worktree', existing =
   }
   const command = [host, launchPrompt(LAUNCH)];
   const pane = world.update(state => {
-    for (const session of [parentSession, childSession]) {
-      const entry = state.blocks.find(block => block.block_id === session.blockId);
-      session.blockId = entry.block_id = `block:${randomUUID()}`;
-    }
     const block = state.blocks.find(entry => entry.block_id === childSession.blockId);
     const program = state.processes.find(entry => entry.pid === childSession.hostPid);
     state.processes = state.processes.filter(entry => entry.pid !== block.child.pid);

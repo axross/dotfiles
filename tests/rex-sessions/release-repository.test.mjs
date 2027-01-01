@@ -11,20 +11,20 @@ import { ALL, answering, aroundGit, BY_CALLER, CHOSEN, commit, everything, launc
 
 function source(world, name) {
   const folder = join(world.root, name);
-  execFileSync(world.realGit, ['init', '--quiet', '--initial-branch=main', folder], { env: world.env });
+  world.git(world.root, 'init', '--quiet', '--initial-branch=main', folder);
   commit(world, folder, 'file', 'aaaa\n');
   return folder;
 }
 
-function addSubmodule(made, nested = false) {
+function addSubmodule(made, isNested = false) {
   const { world, folder } = made;
   const outer = source(world, 'outer');
-  if (nested) {
+  if (isNested) {
     world.git(outer, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source(world, 'inner'), 'inner');
     world.git(outer, 'commit', '--quiet', '-m', 'add inner');
   }
   world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', outer, 'sub');
-  if (nested) world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init', '--recursive');
+  if (isNested) world.git(folder, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init', '--recursive');
   world.git(folder, 'commit', '--quiet', '-m', 'add sub');
   return join(folder, 'sub');
 }
@@ -84,11 +84,11 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     assert.deepEqual([...everything(made), existsSync(mark)], [false, false, false, false]);
   });
 
-  for (const nested of [false, true]) {
-    test(`what changes inside a ${nested ? 'nested submodule' : 'submodule'} while the question is open is asked about again`, { skip }, async t => {
+  for (const isNested of [false, true]) {
+    test(`what changes inside a ${isNested ? 'nested submodule' : 'submodule'} while the question is open is asked about again`, { skip }, async t => {
       const made = await launch(t, { outcome: 'done' });
-      const sub = addSubmodule(made, nested);
-      const inside = nested ? join(sub, 'inner') : sub;
+      const sub = addSubmodule(made, isNested);
+      const inside = isNested ? join(sub, 'inner') : sub;
       writeFileSync(join(inside, 'file'), 'bbbb\n');
       const parent = made.connectParent({ answer: answering(
         () => { writeFileSync(join(inside, 'file'), 'cccccc\n'); return choose(ALL); }, KEEP) });
@@ -179,8 +179,8 @@ describe('release and what a repository holds', { concurrency: 4 }, () => {
     const made = await launch(t, { outcome: 'done' });
     const moved = join(made.world.root, 'moved');
     made.world.git(made.world.repo, 'worktree', 'move', made.folder, moved);
-    for (const detach of [false, true]) {
-      if (detach) made.world.git(moved, 'checkout', '--quiet', '--detach');
+    for (const isDetached of [false, true]) {
+      if (isDetached) made.world.git(moved, 'checkout', '--quiet', '--detach');
       const answer = await release(made.connectParent({ answer: answering(ALL) }), { resources: 'remove_all' });
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
       assert.match(answer.kept[0].reason, /moved to .*\/moved/);

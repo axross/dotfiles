@@ -9,7 +9,7 @@ import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs'
 import { LAUNCH_MARK } from '../../config/dot_agents/bin/rex-sessions/workspace.mjs';
 import { choose, quoted, skip } from './fixtures/harness.mjs';
 import { plannerFixture } from './fixtures/planner.mjs';
-import { ALL, LAUNCH, answering, aroundGit, CHOSEN, commit, ghCalls, launch, merged, pulls, readRecord, recordFile, release, why } from './fixtures/release.mjs';
+import { ALL, LAUNCH, answering, aroundGit, CHOSEN, commit, ghCalls, launch, merged, pulls, readRecord, recordFile, release, trackRoot, why } from './fixtures/release.mjs';
 
 const whats = list => list.map(entry => entry.what).join('\n');
 
@@ -259,15 +259,6 @@ test('a changed brief stays tracked until it is gone', { skip }, t => retryBrief
 test('a dependent branch removed by approval leaves a retryable brief', { skip }, t =>
   retryBrief(t, { builds_on: true, resources: 'remove_all' }));
 
-function trackRoot(world, root) {
-  const { dev, ino } = lstatSync(root, { bigint: true });
-  const record = readRecord(world);
-  record.place.root = root;
-  record.place.root_identity = { device: String(dev), inode: String(ino) };
-  record.place.made.root = true;
-  writeFileSync(recordFile(world), JSON.stringify(record));
-}
-
 test('self-release hands off only a verified empty folder and its otherwise empty root', { skip }, async t => {
   for (const obstacle of ['none', 'sibling', 'contents', 'brief']) {
     await t.test(obstacle, async tt => {
@@ -507,10 +498,6 @@ exec ${quoted(standIn)} "$@"
 test('keep_all stays unsettled while the conversation is open elsewhere', { skip }, async t => {
   const { world, childSession, connectParent, paneOpen, hasFolder, hasBranch } = await merged(t);
   const other = world.addSession({ conversation: childSession.conversation });
-  world.update(state => {
-    const block = state.blocks.find(entry => entry.block_id === other.blockId);
-    other.blockId = block.block_id = `block:${randomUUID()}`;
-  });
   const parent = connectParent();
   const keep = { resources: 'keep_all' };
   const first = await release(parent, keep);
