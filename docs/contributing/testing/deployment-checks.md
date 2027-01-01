@@ -99,7 +99,11 @@ Close the isolated session even on failure or interruption. Restore the
 original working directory and `TMPDIR` before following
 [scratch cleanup](./verification-commands.md#remove-a-scratch-directory).
 
-On `axmb`, repeat only the menu check in step 4 after the confirmed apply.
+After the confirmed apply on `axmb`, repeat only the menu check in step 4.
+Confirmation to apply alone does not authorize a fresh Claude Code session.
+Start one only if the maintainer's confirmation names a loading session on
+`axmb`. Otherwise, use an existing client or leave the check to the maintainer
+if none is open. [Delivery authorization](../../governance/change-authority.md#authorizing-delivery-operations)
 
 For `mobile-devices.md`, check that both Macs manage identical guide bytes and
 that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.

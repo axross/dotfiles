@@ -24,7 +24,6 @@ configuration.winget
 .simlock
 {{ end }}
 {{ if ne .machine "axmb" }}
-# Only axmb uses the Rex coordination guide and its Claude Code shortcut.
 .agents/docs/rex-coordination.md
 .claude/commands
 {{ end }}
