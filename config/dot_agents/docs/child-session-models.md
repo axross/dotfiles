@@ -13,6 +13,18 @@ with a recovery step. Read this guide when a person or agent must resolve a
 quota matter: paid use, sign-in or a lock.
 [Rex child sessions](./rex.md) says how a session is started.
 
+## Tiers
+
+See the [tier table](./task-models.md#tiers) for each provider's model and effort.
+
+## Choose a tier
+
+Use the [selection criteria](./task-models.md#choose-a-tier) to assess the task.
+
+## Change a model
+
+Follow [Change a model](./task-models.md#change-a-model) to update a tier's model.
+
 ## Ultra conditions
 
 ## Confirm an Ultra launch

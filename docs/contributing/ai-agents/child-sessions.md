@@ -617,7 +617,8 @@ compared its model with its task: High work could start unnoticed on the managed
 Claude Code default, Sonnet, and Moderate work started on more than it needs on
 the Codex default at the time, `gpt-6.3-astra`. The old guide kept its path
 because the GitHub issue field Complexity named it and an apply does not remove
-an old file. It now covers quota and retains the old Ultra headings for links.
+an old file. It now covers quota and keeps the earlier tier, model and Ultra
+headings so existing links still work.
 The [task model guide](../../../config/dot_agents/docs/task-models.md#tiers)
 owns the current tiers.
 
