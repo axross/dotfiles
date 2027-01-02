@@ -264,6 +264,38 @@ The checks are in
 [Assess Android Maestro without a device](./maestro.md#assess-android-maestro-without-a-device)
 of the Maestro guide.
 
+### Match the versions
+
+See [Match the versions](./maestro.md#match-the-versions).
+
+### Trace connections before and after selection
+
+See [Trace connections before and after selection](./maestro.md#trace-connections-before-and-after-selection).
+
+### Check lease ownership
+
+See [Check lease ownership](./maestro.md#check-lease-ownership).
+
+### Evidence for a future trial
+
+See [Evidence for a future trial](./maestro.md#evidence-for-a-future-trial).
+
+#### Connection records
+
+See [Connection records](./maestro.md#connection-records).
+
+#### Lease checks and timing
+
+See [Lease checks and timing](./maestro.md#lease-checks-and-timing).
+
+#### Every exit
+
+See [Every exit](./maestro.md#every-exit).
+
+### Report the result
+
+See [Report the result](./maestro.md#report-the-result).
+
 ## Simlock commands
 
 Run only these:
