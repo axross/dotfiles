@@ -6,7 +6,7 @@ import { REPORTED_SINCE } from '../../config/dot_agents/bin/rex-sessions/release
 import { KEEP } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
 import { createStore } from '../../config/dot_agents/bin/rex-sessions/store.mjs';
 import { choose, continuing, quoted, skip, YES } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, CHOSEN, commit, everything, idleSession, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, CHOSEN, commit, everything, grandchild, idleSession, launch, LAUNCH, merged, readRecord, recordFile, release, sessionFile, UNANSWERED, why, writeRecord } from './fixtures/release.mjs';
 
 const atClose = (made, hook) => made.world.update(state => { state.behaviour.at = { 'block close': hook }; });
 
@@ -62,7 +62,7 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(made.connectParent());
     assert.equal(answer.status, 'refused', JSON.stringify(answer));
     assert.match(answer.reason, /a running Claude Code session cannot be identified/);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
     made.world.update(state => { delete state.behaviour.atGh; });
     writeFileSync(childSessionFile, idleSession(made.childSession.conversation, made.folder));
     const retry = await release(made.connectParent());
@@ -79,7 +79,7 @@ describe('release guards', { concurrency: 4 }, () => {
     assert.equal(readFileSync(file, 'utf8'), other);
     assert.equal(answer.status, 'kept', JSON.stringify(answer));
     assert.match(answer.reason, /does not provably run/);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('an acceptance discovered after the child exits stops pane closure', { skip }, async t => {
@@ -93,7 +93,7 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /accepted this launch meanwhile/, JSON.stringify(answer));
     assert.deepEqual(readRecord(made.world).child, child);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('a conversation that opens elsewhere as its pane closes keeps the worktree', { skip }, async t => {
@@ -163,7 +163,7 @@ describe('release guards', { concurrency: 4 }, () => {
     writeFileSync(sessionFile(made.world, pid), idleSession(made.childSession.conversation, made.folder));
     const answer = await release(made.connectParent());
     assert.match(answer.reason, /does not provably run/, JSON.stringify(answer));
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('a call cancelled while the worktree goes leaves the branch', { skip }, async t => {
@@ -198,25 +198,15 @@ describe('release guards', { concurrency: 4 }, () => {
   test('a new launch by the child during the question stops release before the pane closes', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     writeFileSync(join(made.folder, 'work.txt'), 'x');
-    const id = 'launch-00000000000000aa';
+    let child;
     const parent = made.connectParent({ answer: () => {
-      const { host, conversation, blockId } = made.childSession;
-      const current = readRecord(made.world);
-      const { session, window } = current.pane;
-      const record = {
-        ...current, launch_id: id, request_key: 'key-2', request_hash: 'y', stage: 'recorded',
-        parent: { host, conversation, session, window, block: blockId },
-        workspace: { type: 'directory' }, repository: null, own_repository: null,
-        choice: null, place: null, pane: null, child: null, outcome: null,
-        summary: undefined, reported_at: undefined, release: undefined,
-      };
-      writeFileSync(recordFile(made.world, id), JSON.stringify(record));
+      child = grandchild(made, { stage: 'recorded' });
       return choose(ALL);
     } });
     const answer = await release(parent);
-    assert.ok(answer.reason.includes(`release them first: ${id}`), JSON.stringify(answer));
+    assert.ok(answer.reason.includes(`release them first: ${child.launch_id}`), JSON.stringify(answer));
     assert.equal(readFileSync(join(made.folder, 'work.txt'), 'utf8'), 'x');
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('files added to a directory while the question is open are asked about again', { skip }, async t => {
@@ -245,7 +235,7 @@ describe('release guards', { concurrency: 4 }, () => {
     }, KEEP) });
     const answer = await release(parent);
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
     assert.match(parent.questions[0].message, /add first\.txt/);
     assert.match(parent.questions[1].message, /add late\.txt/);
     assert.equal(readFileSync(join(made.folder, 'first.txt'), 'utf8'), 'work\n');
@@ -263,7 +253,7 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(parent, { resources: 'remove_all' });
     assert.deepEqual(why(answer), ['kept', CHOSEN]);
     assert.equal(parent.questions.length, 2);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
     assert.match(parent.questions[0].message, /add first\.txt/);
     assert.equal(made.head(), made.base);
     assert.equal(made.world.git(made.folder, 'rev-parse', 'HEAD'), made.base);
@@ -280,7 +270,7 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(parent, { outcome: 'merged' });
     assert.deepEqual(why(answer), ['kept', REPORTED_SINCE]);
     assert.deepEqual(answer.report, { outcome: 'failed', summary: 'It failed.' });
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('a report that arrives while the pull request is read stops the release before the pane closes', { skip }, async t => {
@@ -291,7 +281,7 @@ describe('release guards', { concurrency: 4 }, () => {
     const answer = await release(made.connectParent({ answer: answering('yes') }), { outcome: 'merged' });
     assert.deepEqual(why(answer), ['kept', REPORTED_SINCE]);
     assert.deepEqual(answer.report, { outcome: 'failed', summary: 'It failed.' });
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 
   test('keeping work settles a missing pane once and preserves the draft on retry', { skip }, async t => {

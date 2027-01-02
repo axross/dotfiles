@@ -1,4 +1,5 @@
 // build the launch record directly so removal tests need no running agent.
+import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { launchPrompt } from '../../../config/dot_agents/bin/rex-sessions/launch.mjs';
@@ -9,6 +10,7 @@ import { choose, createWorld, named, quoted } from './harness.mjs';
 import { CREATED } from './world-table.mjs';
 
 const CHILD = '33333333-3333-4333-8333-333333333333';
+export const OTHER_CONVERSATION = '44444444-4444-4444-8444-444444444444';
 export const LAUNCH = 'launch-0000000000000001';
 const BRANCH = 'fix/retries';
 export const ALL = REMOVE_ALL;
@@ -18,12 +20,20 @@ export const NO_PULL_REQUEST = 'no pull request: the branch stays';
 export const UNKNOWN_PULL = 'the state of the pull request is not known; everything is kept';
 export const BY_CALLER = 'the caller chose to keep it';
 export const release = (connection, extra = {}) => connection.call('release_session', { action: { type: 'release', target: LAUNCH, ...extra } });
+export const independent = connection => connection.call('release_session', { action: { type: 'make_independent' } });
 export const answering = (...replies) => (params, number) => {
   const reply = replies.length === 1 ? replies[0] : replies[number - 1];
   if (reply === undefined) return { action: 'decline' };
   return typeof reply === 'function' ? reply(params) : choose(reply);
 };
 export const everything = made => [made.paneOpen(), made.hasFolder(), made.hasBranch()];
+export function assertNothingGone(made) {
+  assert.ok(made.paneOpen(), 'pane is still open');
+  assert.ok(made.hasFolder(), 'folder still exists');
+  assert.ok(made.hasBranch(), 'branch still exists');
+  assert.equal(made.closed(), false, 'no pane was closed');
+}
+
 export const why = answer => [answer.status, ...new Set(answer.reason ? [answer.reason] : answer.kept.map(entry => entry.reason))];
 
 export function commit(world, folder, file, text = 'work\n') {
@@ -55,6 +65,21 @@ export async function aroundGit(world, pattern, { before = ':', after = ':' }) {
 export const recordFile = (world, id = LAUNCH) => join(world.stateRoot, 'records', `${id}.json`);
 export const readRecord = world => JSON.parse(readFileSync(recordFile(world), 'utf8'));
 
+export function grandchild(made, overrides) {
+  const current = readRecord(made.world);
+  const { host, conversation, blockId } = made.childSession;
+  const { session, window } = current.pane;
+  const record = {
+    ...current, launch_id: 'launch-00000000000000aa', request_key: 'key-2', request_hash: 'y',
+    parent: { host, conversation, session, window, block: blockId },
+    workspace: { type: 'directory' }, repository: null, own_repository: null,
+    choice: null, place: null, pane: null, child: null, outcome: null,
+    summary: undefined, reported_at: undefined, release: undefined, ...overrides,
+  };
+  writeFileSync(recordFile(made.world, record.launch_id), JSON.stringify(record));
+  return record;
+}
+
 export function writeRecord(world, change) {
   const record = readRecord(world);
   change(record);
@@ -76,10 +101,10 @@ export function trackRoot(world, root) {
 
 // a parent session and the record, worktree or directory and pane of one launch of it.
 export async function launch(t, {
-  accepted = true, type = 'worktree', existing = false, host = 'claude', kind = 'child', outcome, withNamesake = false,
+  accepted = true, type = 'worktree', existing = false, host = 'claude', parentHost = 'claude', kind = 'child', outcome, withNamesake = false,
 } = {}) {
   const world = await createWorld(t);
-  const parentSession = world.addSession({ host: 'claude' });
+  const parentSession = world.addSession({ host: parentHost });
   const branch = BRANCH;
   const base = world.git(world.repo, 'rev-parse', 'HEAD');
   const folder = type === 'worktree' ? join(world.repo, '.claude', 'worktrees', branch.replaceAll('/', '-'))
@@ -160,7 +185,8 @@ export async function launch(t, {
   };
 }
 
-export const idleSession = (sessionId, cwd) => JSON.stringify({ sessionId, cwd, status: 'idle' });
+export const sessionState = (sessionId, cwd, status) => JSON.stringify({ sessionId, cwd, status });
+export const idleSession = (sessionId, cwd) => sessionState(sessionId, cwd, 'idle');
 export const sessionFile = (world, pid) => join(world.home, '.claude', 'sessions', `${pid}.json`);
 
 export async function merged(t, options) {
