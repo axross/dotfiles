@@ -41,10 +41,13 @@ test('row 3: the state and head that the human gives go through the rows that fo
 test('row 3: what is typed as the head is used only as a commit id', { skip }, async t => {
   const made = await launch(t, { outcome: 'merged' });
   outsideGitHub(made);
-  for (const head of ['main', 'HEAD', '--output=/tmp/x', 'fix/retries']) {
+  const tip = made.head();
+  const ref = 'fix/retries'.padEnd(tip.length, 'r');
+  made.world.git(made.world.repo, 'branch', ref, tip);
+  for (const head of ['main', 'HEAD', '--output=/tmp/x', 'fix/retries', ref]) {
     const answer = await release(made.connectParent({ answer: () => ({ action: 'accept', content: { choice: 'merged', head } }) }));
     assert.equal(answer.status, 'needs_human', head);
-    assert.match(answer.reason, /not a commit id/);
+    assert.match(answer.reason, /what was given as the head is not a commit id/, head);
   }
   assertNothingGone(made);
 });
