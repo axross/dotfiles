@@ -168,17 +168,6 @@ unchanged:
 - Git identity and signing settings
 - Skill lockfile
 
-When extending support from the private Mac alone to both Macs, require exactly
-five changed outputs on `pbmb` relative to that earlier release:
-
-- `~/.config/mise/config.toml`
-- `~/.agents/AGENTS.md`
-- `~/.codex/AGENTS.md`
-- `~/.agents/docs/index.md`
-- `~/.agents/docs/mobile-devices.md` (newly managed)
-
-Require unchanged output on `axmb` and `axpc` for that migration.
-
 Both Macs declare the same tool entry:
 `npm:agent-device` has both `version = "latest"` and `node = "latest"`.
 The shared Node definition and project Node selection remain unchanged.
