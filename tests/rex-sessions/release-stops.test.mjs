@@ -5,7 +5,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import { choose, continuing, quoted, skip } from './fixtures/harness.mjs';
-import { ALL, answering, aroundGit, assertNothingGone, everything, grandchild, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, readRecord, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, everything, grandchild, idleSession, independent, launch, LAUNCH, merged, NO_PULL_REQUEST, OTHER_CONVERSATION, readRecord, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
 
 const behave = (made, change) => made.world.update(state => { Object.assign(state.behaviour, change); });
 const accepting = made => made.connectChild().call('accept_assignment', { launch_id: LAUNCH });
@@ -38,7 +38,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
   for (const [name, arrange, reason] of [
     ['could not prove the pane closed', made => behave(made, { close: 'ignore' }), /could not be proven closed/],
     ['found its pane changed', made => {
-      const other = idleSession('44444444-4444-4444-8444-444444444444', made.folder);
+      const other = idleSession(OTHER_CONVERSATION, made.folder);
       behave(made, { atGh: `printf %s ${quoted(other)} > ${quoted(childFile(made))}` });
     }, /its pane does not provably run/],
   ]) {
@@ -85,7 +85,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     await server.kill();
     // the pane may be closed by now, so a start is not continued over it.
     const continued = await made.connectParent().call('start_session', continuing(LAUNCH));
-    assert.match(continued.reason, /a release of launch-0000000000000001 has begun/, JSON.stringify(continued));
+    assert.match(continued.reason, new RegExp(`a release of ${LAUNCH} has begun`), JSON.stringify(continued));
     assert.equal((await accepting(made)).launch_id, LAUNCH);
     assert.equal((await independent(made.connectChild({ answer: answering('yes') }))).status, 'independent');
   });
@@ -136,7 +136,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     assert.deepEqual([made.hasFolder(), made.hasBranch()], [true, true]);
     assert.equal(readRecord(made.world).release.running.pid, pid);
     start('Mon Dec 28 07:05:00 2026');
-    writeFileSync(sessionFile(made.world, pid), idleSession('44444444-4444-4444-8444-444444444444', made.folder));
+    writeFileSync(sessionFile(made.world, pid), idleSession(OTHER_CONVERSATION, made.folder));
     const answer = await release(parent);
     assert.equal(answer.status, 'released', JSON.stringify(answer));
   });

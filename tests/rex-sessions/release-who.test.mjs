@@ -1,6 +1,6 @@
 // who may release what: the parent, the session itself, or the starter of a launch that nobody accepted.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
@@ -215,7 +215,7 @@ test('the human who finds no pane of such a launch lets it go on under the usual
   assert.deepEqual(why(kept), ['kept', CHOSEN]);
   const [first, second] = parent.questions.map(question => question.message);
   assert.match(first, /Did you look for this launch's pane\?/);
-  assert.match(first, /Session: Trace retries[\s\S]*Launch: launch-0000000000000001[\s\S]*a tab named Trace retries[\s\S]*Worktree: .*fix-retries/);
+  assert.match(first, new RegExp(String.raw`Session: Trace retries[\s\S]*Launch: ${LAUNCH}[\s\S]*a tab named Trace retries[\s\S]*Worktree: .*fix-retries`));
   assert.match(first, /closed it, or found none/);
   assert.equal(parent.questions[0].requestedSchema.properties.choice.default, 'no');
   assert.match(second, /file: work\.txt/);
@@ -241,7 +241,6 @@ test('a launch that opened no pane and made nothing is forgotten', { skip }, asy
   const made = await unrecordedPane(t, 'recorded');
   made.endChild();
   writeRecord(made.world, record => { record.place = null; });
-  mkdirSync(join(made.world.stateRoot, 'messages'), { recursive: true });
   const answer = await release(made.connectParent());
   assert.equal(answer.status, 'released', JSON.stringify(answer));
   assert.deepEqual(made.records(), []);

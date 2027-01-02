@@ -10,6 +10,7 @@ import { choose, createWorld, named, quoted } from './harness.mjs';
 import { CREATED } from './world-table.mjs';
 
 const CHILD = '33333333-3333-4333-8333-333333333333';
+export const OTHER_CONVERSATION = '44444444-4444-4444-8444-444444444444';
 export const LAUNCH = 'launch-0000000000000001';
 const BRANCH = 'fix/retries';
 export const ALL = REMOVE_ALL;

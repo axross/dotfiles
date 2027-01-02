@@ -5,9 +5,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { choose, skip } from './fixtures/harness.mjs';
-import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, launch, NO_PULL_REQUEST, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
+import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, launch, NO_PULL_REQUEST, OTHER_CONVERSATION, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
 
-const OTHER = '44444444-4444-4444-8444-444444444444';
 const reportedDone = (t, options) => launch(t, { outcome: 'done', ...options });
 function publishStatus({ world, childSession, folder }, status) {
   const session = sessionState(childSession.conversation, folder, status);
@@ -16,7 +15,7 @@ function publishStatus({ world, childSession, folder }, status) {
 const paneIs = (made, change) => made.world.update(state => change(state.blocks.find(block => block.block_id === made.childSession.blockId), state));
 
 for (const [name, arrange] of [
-  ['another conversation', made => made.world.become(made.childSession, OTHER)],
+  ['another conversation', made => made.world.become(made.childSession, OTHER_CONVERSATION)],
   ['another program', made => paneIs(made, (block, state) => {
     block.child = { pid: 9000, name: 'zsh' };
     state.processes.push({ pid: 9000, ppid: 1, name: 'zsh' });
@@ -122,7 +121,7 @@ test('a Codex child is proven by the title of its pane, and left while its scree
   const made = await reportedDone(t, { host: 'codex' });
   paneIs(made, block => { block.screen = '• Working (12s • esc to interrupt)\n> '; });
   assert.match((await release(made.connectParent())).reason, /in the middle of a turn/);
-  paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER}`; });
+  paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER_CONVERSATION}`; });
   const foreign = await release(made.connectParent());
   assert.deepEqual(why(foreign), ['kept', 'its pane does not provably run what the launch started there']);
   assert.equal(made.closed(), false);
