@@ -162,7 +162,7 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   the usage hook.
 - The usage hook, `~/.codex/hooks/report-usage.mjs`, and the shared rules that it
   imports, `~/.codex/hooks/agent-usage-core.mjs`.
-- The eight files of a second Claude Code mod, `~/.claude/mods/agent-usage/`,
+- The eight files of a third Claude Code mod, `~/.claude/mods/agent-usage/`,
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 

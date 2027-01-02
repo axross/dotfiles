@@ -24,6 +24,7 @@ Use this map to find the source that owns a configuration or repository file:
 | `config/dot_agents/AGENTS.md.tmpl`, `config/dot_agents/docs/` | The machine agreement template also rendered for Codex, and the machine documents it links, such as `~/.agents/docs/rex.md` and `~/.agents/docs/mise-disposable-directories.md` |
 | `config/dot_claude/` | Installed Claude settings, hook, the `/coord` command on `axmb`, the tui-panes, agent-usage and rex-sessions mods, the monthly budget script and host mechanics |
 | `config/dot_codex/modify_private_config.toml`, `config/.chezmoitemplates/codex-config` | Codex preferences and machine-specific handling of local state |
+| `config/.chezmoitemplates/path-separator` | The native separator shared by the Codex configuration and the path to mise's Node executable. |
 | `config/.chezmoitemplates/mise-node` | The full path of mise's own `node`, which the `rex-sessions` server entries of Claude Code and Codex run |
 | `config/dot_config/mise/config.toml.tmpl` | Shared mise tools, macOS agent-device and Simlock with bound Node and `android-cli`, and Windows additions, deployed as mise's global config |
 | `config/private_dot_simlock/`, `config/dot_config/simlock/` | [Simlock](../installation/simlock.md)'s settings and start script on the Macs |

@@ -41,6 +41,7 @@ agreement at `~/.agents/AGENTS.md` and of its guides:
 | The limit on starting a session without being asked | The human's request for the role permits these launches. |
 | Loading a repository's change loop before a change is assigned | Assign without loading it. The child that makes the change loads it and follows its gates. |
 | Keeping the Low parts of a split request, and integrating the results of its parts | Children take the Low parts and the integration. |
+| Notes to a child, including requests for independence | Send nothing after the brief. Follow [Child panes](#child-panes). |
 | A follow-up that the current session would otherwise do itself | It goes to a child. |
 
 Only for launches through `rex-sessions`, the machine agreement and this

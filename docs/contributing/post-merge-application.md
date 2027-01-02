@@ -191,13 +191,13 @@ precede the merged change. Do not substitute the merge's parent or the
 already-updated `HEAD` when choosing the case:
 
 ```sh
-git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config' ':(top)config/.chezmoitemplates/mise-node'
+git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config' ':(top)config/.chezmoitemplates/mise-node' ':(top)config/.chezmoitemplates/path-separator'
 ```
 
 If it prints a file, the merge changes how the Codex config renders:
 [follow the changed case](#apply-when-the-merge-changes-the-codex-config). If it
 prints nothing, [follow the unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged).
-These three files render the Codex config. Add any new source they read
+These four files render the Codex config. Add any new source they read
 to this command. A change to
 the agreement copy `~/.codex/AGENTS.md` alone is the unchanged case, as is any
 other change. If the command fails, for example because the run's checkout lacks
@@ -1065,6 +1065,11 @@ out in the source checkout, and a session there switches that checkout to
 recorded resources afterwards, and a stop before the switch leaves both undone.
 
 ### Hand off the other machines
+
+For the first apply that registers `rex-sessions`, include
+[Finish sessions that the earlier procedure started](#finish-sessions-that-the-earlier-procedure-started)
+in every handoff, even for an updated checkout. Include the client restart
+steps for immediately after the apply.
 
 Before preparing or issuing a handoff, MUST complete the
 [mandatory entry checks](#mandatory-entry-checks).

@@ -158,10 +158,7 @@
     {{- fail "Unsupported Codex machine" -}}
   {{- end -}}
 {{- end -}}
-{{- $separator := "/" -}}
-{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|//|\\\\)` .chezmoi.destDir) -}}
-  {{- $separator = "\\" -}}
-{{- end -}}
+{{- $separator := includeTemplate "path-separator" . -}}
 {{- $home := replace "/" $separator .chezmoi.destDir | trimSuffix $separator -}}
 {{- $eligible := list -}}
 {{- range $machine.eligible -}}

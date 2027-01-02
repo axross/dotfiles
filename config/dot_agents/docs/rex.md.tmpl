@@ -59,6 +59,8 @@ once the answer names it. Call `start_session` with a `request` object containin
 A start can take long and Claude Code may move it to the background. Wait for
 its answer instead of calling again. Tell the human the Rex session, tab and
 pane, the worktree and branch and which agent it runs, and relay any warning.
+Even on success, report each failed provider in `attempts`, its error and
+the recovery step.
 
 ## What each start answer asks
 

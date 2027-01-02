@@ -1,0 +1,5 @@
+{{- $separator := "/" -}}
+{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|//|\\\\)` .chezmoi.destDir) -}}
+  {{- $separator = "\\" -}}
+{{- end -}}
+{{- $separator -}}
