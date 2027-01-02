@@ -187,6 +187,18 @@ from your `open`. If minutes passed before the block, lower its 14 by as many.
 Maestro 2.14.0 shows that discovery can contact other devices before Maestro
 compares serials.
 
+Maestro 2.14.0 also writes ADB server port 5038 into its code beside 5037, on
+three paths:
+
+- the Android probe of a run with `--host` and no port;
+- a `--host` run that names neither a port nor a device;
+- the search for a named emulator.
+
+The first two use it only when the usual search finds no device. 5038 is also
+the default port of Simlock's own ADB server. So Maestro can reach Simlock's
+server without naming the leased emulator, and a server on that port does not
+isolate a run. An iPhone run that this guide allows uses none of the three.
+
 Assess the proposal using local files alone. Do not run the mobile tools,
 even to query daemon status. Do not contact a device or service.
 Do not acquire a lease.
