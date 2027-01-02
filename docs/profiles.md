@@ -103,21 +103,24 @@ The source uses `private_` independently on both directories; making only the
 parent private would leave `bin` subject to widening. Other entries in both
 directories remain unmanaged and keep their bytes and modes. Windows ignores
 the entire `.local` tree.
-Both Macs also receive `~/.agents/docs/mobile-devices.md` and two files of
+Both Macs also receive `~/.agents/docs/mobile-devices.md`,
+`~/.agents/docs/maestro.md` and two files of
 [Simlock](./installation/simlock.md), the queue that shares simulators and
 emulators between agent sessions:
 
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 144 common and macOS files
-and thirteen shared procedures. The extra coordination guide on `axmb` brings
-its total to fourteen procedures. The mobile-device guide owns simulator, emulator, phone and
+With these four files, each Mac has 145 common and macOS files
+and fourteen shared procedures. The extra coordination guide on `axmb` brings
+its total to fifteen procedures. The mobile-device guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
-one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
-link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
-the guide and the two files, preserving any unrelated file already at those
-paths. Before first deployment on a Mac, follow the
+one and the rules for a target outside Simlock. The Maestro guide owns Maestro
+flows on a leased iPhone and the Android assessment without a device. Both Macs’
+indexes link both guides, and their agreements link the mobile-device guide. Each
+Mac keeps its own Simlock state and devices. Windows ignores the two guides and
+the two Simlock files, preserving any unrelated file already at those paths.
+Before first deployment on a Mac, follow the
 [conflict check for an unmanaged guide](./contributing/post-merge-application.md#update-the-managed-checkout).
 Both Macs also create
 `~/Repositories` through a `.keep` entry. The zsh environment currently uses

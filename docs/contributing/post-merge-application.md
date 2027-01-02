@@ -530,9 +530,10 @@ checkout.
 
 4. Record in run state the commit before the update, and that the drift check
    passed. On a Mac, before adopting a newly managed
-   `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
-   symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. Before the apply that first places
+   `~/.agents/docs/mobile-devices.md` or `~/.agents/docs/maestro.md`, check that
+   no unmanaged file, including a symlink, already exists at that path. If one
+   does, stop without changing or adopting it until its owner reconciles the
+   conflict. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -1107,8 +1108,9 @@ checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
 On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
 only for first adoption, including retries.
-On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
-merge starts managing it, and do Simlock's checks before its first apply, as step 4
+On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` or
+`~/.agents/docs/maestro.md` when the merge starts managing it, and do Simlock's
+checks before its first apply, as step 4
 there says. A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply after

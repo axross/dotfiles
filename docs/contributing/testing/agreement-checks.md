@@ -16,7 +16,7 @@ select mobile exercises and independent collection validation.
 Before this section, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
 and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-For changes to the mobile-device guide, also run [Mobile-device checks](./mobile-device-checks.md).
+For changes to the mobile-device or Maestro guide, also run [Mobile-device checks](./mobile-device-checks.md).
 For changes under `config/dot_agents/docs/`, also run [Deployed guide checks](./deployed-guide-checks.md).
 
 Check for work-only names in the applied scratch files on private machines.
@@ -54,26 +54,28 @@ fi
 Expect `clean` on both private machines and no output on `pbmb`.
 A match or a read error fails the check.
 
-With the same scratch setup, check the deployed mobile-device guide on both Macs. No output
-from these searches is the passing result:
+With the same scratch setup, check the deployed mobile-device and Maestro guides
+on both Macs. No output from these searches is the passing result:
 
 ```bash
 if test "${target_os:?Run the scratch setup first}" = darwin; then
-  mobile_guide="$check_tmp/mobile-devices-rendered.md"
-  chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/mobile-devices.md" > "$mobile_guide" || exit "$?"
-  grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
-  grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
-  for deployed in AGENTS.md docs/index.md docs/mobile-devices.md; do
+  for deployed in AGENTS.md docs/index.md docs/mobile-devices.md docs/maestro.md; do
     guard_text="$check_tmp/guard-text-rendered.md"
     chezmoi "${check_args[@]}" cat "$check_home/.agents/$deployed" > "$guard_text" || exit "$?"
     grep -niE 'device guard|wait_for_guard' "$guard_text" || { test "$?" = 1 || exit 1; }
   done
-  awk '{
-    line=$0
-    gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
-    gsub(/\]\(https?:\/\/[^)]*\)/, "", line)
-    if (line ~ /\]\([^)]*docs\//) print NR ":" $0
-  }' "$mobile_guide"
+  for guide_name in mobile-devices maestro; do
+    mobile_guide="$check_tmp/$guide_name-rendered.md"
+    chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$guide_name.md" > "$mobile_guide" || exit "$?"
+    grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+    grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+    awk '{
+      line=$0
+      gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
+      gsub(/\]\(https?:\/\/[^)]*\)/, "", line)
+      if (line ~ /\]\([^)]*docs\//) print FILENAME ":" FNR ":" $0
+    }' "$mobile_guide"
+  done
 fi
 ```
 

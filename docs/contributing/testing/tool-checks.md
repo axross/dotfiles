@@ -160,8 +160,9 @@ mise resolved. These are post-merge queries, not scratch-development commands.
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
 Compare managed lists and rendered bytes for all three profiles against the
-expected changes. Check Windows preservation with a separately seeded unrelated
-mobile guide. On the work Mac, check that these remain unchanged:
+expected changes. Check Windows preservation with separately seeded unrelated
+mobile-device and Maestro guides. On the work Mac, check that these remain
+unchanged:
 
 - Work-only instructions in both agreements
 - Git identity and signing settings
@@ -212,7 +213,7 @@ The second command prints `true`: the iOS setting is `default`, with no device
 root. The third also prints `true`: the capacity strategy is `resource`, its
 default, and `maxRunning` is 1, so Simlock runs one device at a time. Another
 value ends the guide's
-[accepted exception for iPhone Maestro runs](../../../config/dot_agents/docs/mobile-devices.md#maestro-flows).
+[accepted exception for iPhone Maestro runs](../../../config/dot_agents/docs/maestro.md#maestro-flows).
 
 Each path under a home in the settings starts with the real home directory,
 because the template uses chezmoi's `homeDir`, and the agent-device path goes
@@ -268,7 +269,7 @@ keys with the validators in `dist/core/config/` and, for `drivers.ios`, with
 `dist/drivers/ios/driver-options.js` of the current Simlock package. An unknown
 settings key only logs a warning. These checks do not lease a device;
 [mobile-device checks](./mobile-device-checks.md#exercise-the-guide) run the
-guide's steps, its Maestro steps included, on a leased iPhone.
+device guide's steps, and the Maestro guide's, on a leased iPhone.
 
 ## Git and SSH identity
 
