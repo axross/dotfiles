@@ -972,8 +972,8 @@ Codex uses `worktrees/<4 hex>/<repo name>` in the Codex home. The caller can
 specify a project's location with `worktree_path` or `worktree_parent`.
 The server writes a brief beside the worktree. The
 [mise trust rule](../../../config/dot_agents/docs/mise-disposable-directories.md.tmpl#child-session-worktrees)
-checks the brief's `Worktree:` line under the two default roots. A custom
-location outside those roots is beyond that scan.
+checks the brief's `Worktree:` line in the worktree's parent directory and
+under the two default roots. The parent check covers custom locations too.
 
 The parent relays the report and calls `release_session`. Without a report,
 the human confirms the proposed outcome. The starter handles any unaccepted
