@@ -141,7 +141,7 @@ for (const [name, arrange, options, isHeld] of [
   ['keep_all, which closes the pane', () => {}, { resources: 'keep_all' }, false],
   ['a pane that runs something else by now', made => made.world.become(made.childSession, STRANGER), {}, true],
 ]) {
-  test(`a child blocks its parent's release only while its pane stays open: ${name}`, { skip }, async t => {
+  test(`${name}: the parent ${isHeld ? 'cannot' : 'can'} be released`, { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     arrange(made);
     const answer = await release(made.connectParent({ answer: answering('keep') }), options);

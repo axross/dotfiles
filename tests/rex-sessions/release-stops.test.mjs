@@ -203,7 +203,7 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     });
   }
 
-  test('what the human or the table decided to keep is finished', { skip }, async t => {
+  test('release settles when the table keeps a branch without a pull request', { skip }, async t => {
     const made = await launch(t, { outcome: 'done' });
     const parent = made.connectParent();
     assert.deepEqual(why(await release(parent)), ['kept', NO_PULL_REQUEST]);
