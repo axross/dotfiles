@@ -1,13 +1,14 @@
 ---
 type: "Procedure"
 title: "Mobile-device checks"
-description: "Check the mobile-device guide's text and commands, exercise it through Simlock and restore the Mac, retaining private evidence."
+description: "Check the text and commands of the mobile-device and Maestro guides, exercise them through Simlock and restore the Mac, retaining private evidence."
 ---
 
 # Mobile-device checks
 
-Contributors verifying the mobile-device guide use this procedure. Shared text
-checks remain in the agreement procedure linked below.
+Contributors verifying the mobile-device guide or the Maestro guide use this
+procedure. Below, the device guide is `mobile-devices.md` and the Maestro guide
+is `maestro.md`. Shared text checks remain in the agreement procedure linked below.
 
 Before any check, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites)
 and [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface).
@@ -15,7 +16,8 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Also run the [shared agreement checks](./agreement-checks.md), including its
 helper and all shared Mac text checks in their documented shell order. Before any
 device operation, MUST read and follow the deployed
-`~/.agents/docs/mobile-devices.md`. To verify a changed guide, MUST read the
+`~/.agents/docs/mobile-devices.md`, and before any Maestro command also the
+deployed `~/.agents/docs/maestro.md`. To verify a changed guide, MUST read the
 deployed guide first, then exercise the candidate rendered in a scratch home.
 
 ## Check the guide's text
@@ -24,20 +26,23 @@ These checks need no device. Run them in the shell of each Mac's
 [scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home):
 
 ```bash
-guide="$check_home/.agents/docs/mobile-devices.md"
-awk '/^ *```bash$/{f=1;next} /^ *```$/{f=0} f' "$guide" > "$check_tmp/guide-blocks.sh"
-test -s "$check_tmp/guide-blocks.sh" && bash -n "$check_tmp/guide-blocks.sh"
-echo "rc=$?"
+for guide_name in mobile-devices maestro; do
+  guide="$check_home/.agents/docs/$guide_name.md"
+  blocks="$check_tmp/$guide_name-blocks.sh"
+  awk '/^ *```bash$/{f=1;next} /^ *```$/{f=0} f' "$guide" > "$blocks"
+  test -s "$blocks" && bash -n "$blocks"
+  echo "rc=$? $guide_name"
+done
 ```
 
-`rc=0` means that the guide has commands and all of them parse. Then read the
-rendered guide:
+Each `rc=0` means that the guide has commands and all of them parse. Then read
+the two rendered guides:
 
-- Its five targets match the models that
+- The device guide's five targets match the models that
   [Simlock on the Macs](../../installation/simlock.md#prepare-the-models)
   prepares, by model and OS version.
-- Each `agent-device` command and flag is in the installed `agent-device help`,
-  and each `simlock` command and flag in the current Simlock package's usage
+- Each `agent-device` command and flag in either guide is in the installed
+  `agent-device help`, and each `simlock` command and flag in the current Simlock package's usage
   text. Do not run `simlock` for this: a command can start a stopped daemon.
 - An agent may run only `simlock daemon status` and, while the daemon runs,
   `catalog`, `doctor` without options, `adb` and `simctl`. It starts a stopped
@@ -46,11 +51,11 @@ rendered guide:
 - Every step that leases an iPhone or iPad is followed by the clipboard check,
   and every Maestro command that reaches a device names the leased device's
   identifier.
-- Every Maestro version that the guide names is the same.
+- Every Maestro version that either guide names is the same.
 - The waiting limits match the
   [device queue exception](../../governance/skill-exceptions/device-queue-waits.md).
-- The index's links into the guide resolve, and no deployed document tells an
-  agent to take a device guard.
+- The index's links into both guides and the links between the two resolve, and
+  no deployed document tells an agent to take a device guard.
 
 ## Exercise the guide
 
@@ -74,13 +79,14 @@ are the following:
   then give an agent in each host device work. Confirm that it reports the
   refusal and leaves Simlock stopped. Then have the owner end the pause and start
   Simlock, and confirm with `simlock daemon status`.
-- On a leased iPhone, follow the guide's Maestro steps with a flow longer than 5
+- On a leased iPhone, follow the Maestro guide's steps with a flow longer than 5
   minutes. Confirm that the flow passes, that the session keeps the device and
-  that `close` works afterwards. Check how the guide's block
+  that `close` works afterwards. Check how the Maestro guide's block
   [stops Maestro](#stop-a-maestro-flow-with-stand-ins) without a device.
 - On one iOS and one Android model, install an app build and take a screenshot.
   On Android, also forward the Metro port with `simlock adb reverse`.
-- Leave a session idle until it loses its device, then recover by the guide.
+- Leave a session idle until it loses its device, then recover by the device
+  guide.
 - After a leased use, list the Mac's local devices under a new session name with
   the address unset. Report a phone as not tested unless one was connected.
 
@@ -91,7 +97,7 @@ application regression testing.
 
 Before action, MUST follow the [verification entry](./verification-commands.md#choose-checks-for-the-changed-surface).
 
-This runs the guide's Maestro block with stand-ins for `maestro` and
+This runs the Maestro guide's block with stand-ins for `maestro` and
 `agent-device`, so it uses no device. Run it from the repository root:
 
 ```bash
@@ -125,7 +131,7 @@ esac
 EOF
 chmod +x "$stand/maestro" "$stand/agent-device"
 awk '/^ *```bash$/{b="";f=1;next} /^ *```$/{if(f&&b~/flow=\$!/)printf "%s",b;f=0} f{b=b $0 "\n"}' \
-  config/dot_agents/docs/mobile-devices.md > "$stand/block.sh"
+  config/dot_agents/docs/maestro.md > "$stand/block.sh"
 run() {
   printf '== %s\n' "$*"
   rm -f "$stand/waited" "$stand/flow.pid"
@@ -167,9 +173,11 @@ fix the block. Then
 
 Before any restoration action, MUST follow [Shared verification prerequisites](./verification-commands.md#shared-verification-prerequisites),
 [select the union of applicable checks](./verification-commands.md#choose-checks-for-the-changed-surface),
-and read and follow the deployed `~/.agents/docs/mobile-devices.md`. When the
-guide itself is under test, read it first, then follow the candidate rendered in
-a scratch home, as above. Then restore and compare in the following order:
+and read and follow the deployed `~/.agents/docs/mobile-devices.md`, and the
+deployed `~/.agents/docs/maestro.md` if the run used Maestro. When either guide
+is itself under test, read the deployed guide first, then follow the candidate
+rendered in a scratch home, as above. Then restore and compare in the following
+order:
 
 1. Close every session this run opened.
 2. Restore each setting the run changed on a target outside Simlock, and shut

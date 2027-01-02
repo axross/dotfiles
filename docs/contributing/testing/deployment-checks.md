@@ -23,13 +23,14 @@ Check the following counts for the selected machine:
 
 | Machine | Common files | OS additions | Telemetry files | Coordination guide | `/coord` command | Total files |
 |---|---:|---:|---:|---:|---:|---:|
-| `axmb` | 135 | 9 | 18 | 1 | 1 | 164 |
+| `axmb` | 135 | 10 | 18 | 1 | 1 | 165 |
 | `axpc` | 135 | 3 | 14 | 0 | 0 | 152 |
-| `pbmb` | 135 | 9 | 0 | 0 | 0 | 144 |
+| `pbmb` | 135 | 10 | 0 | 0 | 0 | 145 |
 
 Both Macs receive the following files among their OS additions:
 
 - `~/.agents/docs/mobile-devices.md`
+- `~/.agents/docs/maestro.md`
 - `~/.simlock/config.json`
 - `~/.config/simlock/start.sh`
 
@@ -110,11 +111,12 @@ Start one only if the maintainer's confirmation names a loading session on
 `axmb`. Otherwise, use an existing client or leave the check to the maintainer
 if none is open.
 
-For `mobile-devices.md`, check that both Macs manage identical guide bytes and
-that both agreement copies on each Mac link to `~/.agents/docs/mobile-devices.md`.
-Confirm Windows has neither link nor managed path. Before applying Windows,
-seed an unrelated file at that destination; confirm it survives byte for byte.
-Separately seed an unmanaged guide on the work Mac and rehearse the rollout
+For `mobile-devices.md` and `maestro.md`, check that both Macs manage identical
+guide bytes and that both agreement copies on each Mac link to
+`~/.agents/docs/mobile-devices.md`. Confirm Windows has neither that link nor
+either managed path. Before applying Windows, seed an unrelated file at each of
+the two destinations; confirm both survive byte for byte. Separately seed an
+unmanaged guide at each destination on the work Mac and rehearse the rollout
 stop: leave it unchanged and unadopted until its owner reconciles the conflict.
 A guide-only change affects both Macs; shared ignore-rule edits affect all three.
 
@@ -188,7 +190,8 @@ check that its directory is `0700` and that both Claude scripts,
 (`stat -f '%Lp %N' <path>`). Parse `.zshenv` and `.zshrc` with `zsh -n`, and
 check that `.zshenv` appends the Android SDK directories to `PATH` after the
 mise activation, so that mise's `android` comes before the SDK's. For `axpc`,
-`chezmoi ... ignored` lists `.agents/docs/mobile-devices.md`,
+`chezmoi ... ignored` lists `.agents/docs/maestro.md`,
+`.agents/docs/mobile-devices.md`,
 `.agents/docs/rex-coordination.md`, `.claude/commands`,
 `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`,
 `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`,
