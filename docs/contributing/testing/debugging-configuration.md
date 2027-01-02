@@ -174,7 +174,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 164 axmb, 144 pbmb, 152 axpc
+chezmoi "${check_args[@]}" managed --include files                           # 165 axmb, 145 pbmb, 152 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree
@@ -187,7 +187,7 @@ for `axpc`) printed them in this order:
 
 - `axmb`: `.codex/hooks/report-repository.ps1`, `.config/alloy/agent-usage.ps1`, `.config/alloy/report-usage.cmd`, `Documents`, `configuration.winget`.
 - `pbmb`: `.agents/docs/rex-coordination.md`, `.claude/commands`, `.claude/mods/agent-usage`, `.codex/hooks`, `.config/alloy`, `Documents`, `configuration.winget`.
-- `axpc`: `.agents/docs/mobile-devices.md`, `.agents/docs/rex-coordination.md`, `.claude/commands`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-work.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
+- `axpc`: `.agents/docs/maestro.md`, `.agents/docs/mobile-devices.md`, `.agents/docs/rex-coordination.md`, `.claude/commands`, `.claude/monthly-budget.sh`, `.codex/hooks/report-repository.sh`, `.config/alloy/agent-usage-core.mjs`, `.config/alloy/agent-usage-tasks.mjs`, `.config/alloy/agent-usage-work.mjs`, `.config/alloy/agent-usage.sh`, `.config/alloy/local.agent-usage-alloy.plist`, `.config/alloy/local.agent-usage-tasks.plist`, `.config/karabiner`, `.config/simlock`, `.local`, `.simlock`, `.zshenv`, `.zshrc`, `Brewfile`, `Repositories`.
 
 A file that is missing from `managed` and absent from `ignored` is either not a source file chezmoi recognizes, or its name has the wrong
 attribute; check the name
@@ -483,7 +483,7 @@ produce. It does not show what Windows does with that output.
 
 | Question | Evidence a substituted-OS render gives | What needs a native Windows run |
 | --- | --- | --- |
-| Which files `axpc` receives | `managed --include files` prints 152 entries, which include both PowerShell profiles and all three mods, and `ignored` prints the seven macOS-only targets, the seven macOS telemetry files, `.agents/docs/mobile-devices.md`, `.agents/docs/rex-coordination.md`, `.claude/commands` and Simlock's `.config/simlock` and `.simlock`. | Nothing further for the list. |
+| Which files `axpc` receives | `managed --include files` prints 152 entries, which include both PowerShell profiles and all three mods, and `ignored` prints the seven macOS-only targets, the seven macOS telemetry files, `.agents/docs/maestro.md`, `.agents/docs/mobile-devices.md`, `.agents/docs/rex-coordination.md`, `.claude/commands` and Simlock's `.config/simlock` and `.simlock`. | Nothing further for the list. |
 | What a template renders for `axpc` | `cat` of any target, parsed as above. | Whether the tool that reads the file accepts it. |
 | Executable and private attributes | The `dump` entries show the intended permission bits. | ACLs. POSIX modes printed by Git Bash do not establish SSH file ownership and ACL requirements; check with `Get-Acl` and parse the config with the installed `ssh.exe -G <host>`. |
 | Codex local state and paths | Synthetic trust filtering and native-path-shaped TOML can be inspected. | Codex consumption of native absolute project keys and before/after file ACLs with `Get-Acl`; stop if readers broaden or access is unverified. |

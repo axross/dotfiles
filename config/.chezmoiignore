@@ -18,6 +18,7 @@ Documents
 configuration.winget
 {{ end }}
 {{ if not (or (eq .machine "axmb") (eq .machine "pbmb")) }}
+.agents/docs/maestro.md
 .agents/docs/mobile-devices.md
 # Simlock shares the simulators and emulators of the Macs.
 .config/simlock

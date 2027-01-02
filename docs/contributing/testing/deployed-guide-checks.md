@@ -18,7 +18,7 @@ and [select the union of applicable checks](./verification-commands.md#choose-ch
 Verify each profile's clean applied `~/.agents/docs/` as a separate OKF 0.3
 bundle. Use a clean home for this check. Test preservation of unrelated excluded
 files separately so they do not become part of the bundle under inspection.
-The index lists fourteen guides on `axmb`, thirteen on `pbmb` and twelve on
+The index lists fifteen guides on `axmb`, fourteen on `pbmb` and twelve on
 `axpc`. Confirm
 that each index destination is managed, each managed guide is reached, and no
 excluded guide is listed. The agreement's index link is optional on both copies.
@@ -50,7 +50,8 @@ Follow these routes from the index and their original agreement callers:
 - Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index. Trace ownership, definition lookup, creation, takeover, progress, forward-only Project status, unpermitted writes and failed writes. Compare a whole issue with a smaller assignment. Check the old and new field descriptions, a missing option and a historical Ultra value.
 - Check mise eligibility, the child worktree exclusion with its on-disk test of a started session's worktree, handback and cleanup.
 - Check Codex live prompts, partial replies, lost controls and handoff.
-- Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the start of a stopped Simlock, the clipboard check, Maestro, the allowed `simlock` commands and the route outside Simlock.
+- Check the mobile-device guide on both Macs: targets, session names, waiting, recovery, the start of a stopped Simlock, the clipboard check, the allowed `simlock` commands and the route outside Simlock.
+- Check the Maestro guide on both Macs, from the device guide and the index: the flow steps, the Android assessment and its links back to the device guide. Confirm that `axpc` has neither guide nor an index entry for one.
 - Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
 Trace these cases through **Start the child** and **While the child works**
