@@ -67,8 +67,8 @@ if test "${target_os:?Run the scratch setup first}" = darwin; then
   for guide_name in mobile-devices maestro; do
     guide_file="$check_tmp/$guide_name-rendered.md"
     chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$guide_name.md" > "$guide_file" || exit "$?"
-    grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$guide_file" || { test "$?" = 1 || exit 1; }
-    grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$guide_file" || { test "$?" = 1 || exit 1; }
+    grep -HnE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$guide_file" || { test "$?" = 1 || exit 1; }
+    grep -HnE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$guide_file" || { test "$?" = 1 || exit 1; }
     awk '{
       line=$0
       gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
