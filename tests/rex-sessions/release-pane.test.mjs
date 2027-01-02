@@ -4,16 +4,18 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { skip } from './fixtures/harness.mjs';
-import { accept, ALL, answering, BY_CALLER, CHILD, CHOSEN, everything, launch, NO_PULL_REQUEST, release, why, writeRecord } from './fixtures/release.mjs';
+import { choose, skip } from './fixtures/harness.mjs';
+import { ALL, answering, assertNothingGone, BY_CALLER, CHOSEN, everything, launch, NO_PULL_REQUEST, OTHER_CONVERSATION, release, sessionFile, sessionState, why, writeRecord } from './fixtures/release.mjs';
 
-const OTHER = '44444444-4444-4444-8444-444444444444';
 const reportedDone = (t, options) => launch(t, { outcome: 'done', ...options });
-const publishSession = (made, value) => writeFileSync(made.childSessionFile, JSON.stringify(value));
+function publishStatus({ world, childSession, folder }, status) {
+  const session = sessionState(childSession.conversation, folder, status);
+  writeFileSync(sessionFile(world, childSession.hostPid), session);
+}
 const paneIs = (made, change) => made.world.update(state => change(state.blocks.find(block => block.block_id === made.childSession.blockId), state));
 
 for (const [name, arrange] of [
-  ['another conversation', made => made.world.become(made.childSession, OTHER)],
+  ['another conversation', made => made.world.become(made.childSession, OTHER_CONVERSATION)],
   ['another program', made => paneIs(made, (block, state) => {
     block.child = { pid: 9000, name: 'zsh' };
     state.processes.push({ pid: 9000, ppid: 1, name: 'zsh' });
@@ -28,7 +30,7 @@ for (const [name, arrange] of [
     assert.equal(answer.status, 'kept', JSON.stringify(answer));
     assert.match(answer.reason, /does not provably run what the launch started/);
     assert.deepEqual(parent.questions, []);
-    assert.deepEqual([...everything(made), made.closed()], [true, true, true, false]);
+    assertNothingGone(made);
   });
 }
 
@@ -37,7 +39,7 @@ test('a pane that was moved is closed for the recorded conversation, keeps its w
   made.world.move(made.childSession.blockId);
   const first = await release(made.connectParent());
   assert.equal(first.status, 'kept', JSON.stringify(first));
-  assert.equal(first.kept[0].reason, 'its pane had been moved from where it was opened, so the worktree stays; another release removes it');
+  assert.equal(first.kept[0].reason, 'its pane had been moved from where it was opened, so the worktree stays; release again to check what can be removed');
   assert.deepEqual(everything(made), [false, true, true]);
   const again = await release(made.connectParent());
   assert.deepEqual(everything(made), [false, false, true], JSON.stringify(again));
@@ -47,7 +49,7 @@ test('a child whose conversation is open elsewhere keeps its worktree', { skip }
   for (const host of ['claude', 'codex']) {
     await t.test(host, async tt => {
       const made = await reportedDone(tt, { host });
-      made.world.addSession({ host, conversation: CHILD });
+      made.world.addSession({ host, conversation: made.childSession.conversation });
       const answer = await release(made.connectParent());
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
       assert.match(answer.kept[0].reason, /open elsewhere/);
@@ -57,14 +59,14 @@ test('a child whose conversation is open elsewhere keeps its worktree', { skip }
 });
 
 test('a pane that does not close keeps everything, and so does a program that outlives its pane', { skip }, async t => {
-  for (const [close, why, open] of [['ignore', /could not be proven closed/, true], ['linger', /has not ended yet/, false]]) {
+  for (const [close, reason, isOpen] of [['ignore', /could not be proven closed/, true], ['linger', /has not ended yet/, false]]) {
     await t.test(close, async tt => {
       const made = await reportedDone(tt);
       made.world.update(state => { state.behaviour.close = close; });
       const answer = await release(made.connectParent());
       assert.equal(answer.status, 'kept', JSON.stringify(answer));
-      assert.match(answer.kept.at(-1).reason, why);
-      assert.deepEqual(everything(made), [open, true, true]);
+      assert.match(answer.kept.at(-1).reason, reason);
+      assert.deepEqual(everything(made), [isOpen, true, true]);
     });
   }
 });
@@ -72,13 +74,13 @@ test('a pane that does not close keeps everything, and so does a program that ou
 test('a child in the middle of a turn, or waiting for its human, is left as it is', { skip }, async t => {
   const made = await reportedDone(t);
   for (const status of ['busy', 'waiting', 'something new']) {
-    publishSession(made, { sessionId: CHILD, cwd: made.folder, status });
+    publishStatus(made, status);
     assert.match((await release(made.connectParent())).reason, /in the middle of a turn or waits/, status);
   }
-  assert.deepEqual(everything(made), [true, true, true]);
+  assertNothingGone(made);
 });
 
-const inBackground = made => publishSession(made, { sessionId: CHILD, cwd: made.folder, status: 'shell' });
+const inBackground = made => publishStatus(made, 'shell');
 const COMMAND = /a background command runs in the session, and closing its pane ends it/;
 
 test('a command that runs in the child\'s background is named, and the pane goes only by the human\'s choice', { skip }, async t => {
@@ -107,7 +109,7 @@ test('where the worktree and the branch are kept, the background command is stil
 test('a background command that is found after an answer is asked about before the pane goes', { skip }, async t => {
   const made = await reportedDone(t);
   writeFileSync(join(made.folder, 'notes.txt'), 'x');
-  const parent = made.connectParent({ answer: answering(() => { inBackground(made); return accept(ALL); }, ALL) });
+  const parent = made.connectParent({ answer: answering(() => { inBackground(made); return choose(ALL); }, ALL) });
   const answer = await release(parent);
   assert.equal(answer.status, 'released', JSON.stringify(answer));
   assert.equal(parent.questions.length, 2);
@@ -119,11 +121,11 @@ test('a Codex child is proven by the title of its pane, and left while its scree
   const made = await reportedDone(t, { host: 'codex' });
   paneIs(made, block => { block.screen = '• Working (12s • esc to interrupt)\n> '; });
   assert.match((await release(made.connectParent())).reason, /in the middle of a turn/);
-  paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER}`; });
+  paneIs(made, block => { block.screen = '> '; block.title.title = `work | ${OTHER_CONVERSATION}`; });
   const foreign = await release(made.connectParent());
   assert.deepEqual(why(foreign), ['kept', 'its pane does not provably run what the launch started there']);
   assert.equal(made.closed(), false);
-  paneIs(made, block => { block.title.title = `work | ${CHILD}`; });
+  paneIs(made, block => { block.title.title = `work | ${made.childSession.conversation}`; });
   await release(made.connectParent());
   assert.deepEqual(everything(made), [false, false, true]);
 });
@@ -144,7 +146,7 @@ test('the drawn form of a running turn or an open question is read, not words of
     paneIs(made, block => { block.screen = screen; });
     assert.match((await release(made.connectParent())).reason, /in the middle of a turn/, screen);
   }
-  assert.deepEqual(everything(made), [true, true, true]);
+  assertNothingGone(made);
   paneIs(made, block => {
     block.screen = `• The hint says esc to interrupt, and a form says enter to submit.\n• Press esc to cancel there.\n${below(5)}`;
   });
@@ -153,18 +155,23 @@ test('the drawn form of a running turn or an open question is read, not words of
 });
 
 test('a session of the launch\'s own that its last pane leaves empty is ended, and one that holds another pane stays', { skip }, async t => {
-  for (const shared of [false, true]) {
-    await t.test(shared ? 'shared' : 'empty', async tt => {
+  for (const isShared of [false, true]) {
+    await t.test(isShared ? 'shared' : 'empty', async tt => {
       const made = await reportedDone(tt);
       made.world.update(state => {
         state.sessions.push({ session_id: 'session-9', label: 'Own' });
         const block = state.blocks.find(entry => entry.block_id === made.childSession.blockId);
         Object.assign(block, { session_id: 'session-9', window_id: 'window-1' });
-        if (shared) state.blocks.push({ block_id: 'block-other', session_id: 'session-9', window_id: 'window-1', label: '', child: { pid: 1 }, foreground: { name: 'zsh' } });
+        if (isShared) state.blocks.push({ block_id: 'block:ffffffff-ffff-4fff-8fff-ffffffffffff', session_id: 'session-9', window_id: 'window-1', label: '', child: { pid: 1 }, foreground: { name: 'zsh' } });
       });
       writeRecord(made.world, record => { Object.assign(record.pane, { session: 'session-9', session_name: 'Own', created_session: 'session-9' }); });
-      await release(made.connectParent());
-      assert.equal(made.world.read().sessions.some(session => session.session_id === 'session-9'), shared);
+      const answer = await release(made.connectParent());
+      assert.equal(answer.status, 'kept', JSON.stringify(answer));
+      const names = list => list.map(entry => entry.what);
+      assert.ok(names(answer.closed).some(name => name.includes('pane Trace retries')));
+      assert.equal(names(answer.closed).includes('the Rex session Trace retries'), !isShared);
+      assert.equal(names(answer.kept).includes('the Rex session Trace retries'), isShared);
+      assert.equal(made.world.read().sessions.some(session => session.session_id === 'session-9'), isShared);
       assert.equal(made.paneOpen(), false);
     });
   }

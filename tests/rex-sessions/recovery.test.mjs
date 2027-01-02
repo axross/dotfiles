@@ -61,13 +61,17 @@ test('a creation that fails or answers nothing usable keeps everything', { skip 
     await t.test(mode, async tt => {
       const world = await createWorld(tt);
       world.update(state => { state.behaviour.run = mode; });
-      const result = await world.connect(world.addSession()).call('start_session', onClaude());
+      const parent = world.connect(world.addSession());
+      const result = await parent.call('start_session', onClaude());
       assert.equal(result.status, 'unconfirmed', JSON.stringify(result));
       assert.match(result.reason, /pane may exist/);
       assert.ok(existsSync(result.worktree));
       assert.equal(world.launched().length, 1);
-      const [record] = await world.records();
-      assert.equal(record.stage, 'pane_unknown');
+      const continued = await parent.call('start_session', again);
+      assert.equal(continued.status, 'unconfirmed', JSON.stringify(continued));
+      assert.equal(continued.launch_id, result.launch_id);
+      assert.equal(world.launched().length, 1);
+      assert.ok(existsSync(result.worktree));
     });
   }
 });

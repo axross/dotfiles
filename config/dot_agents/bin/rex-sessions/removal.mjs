@@ -1,73 +1,126 @@
 // removes what a launch made, one thing at a time, and only as its record says. never a remote branch, and no
 // hook or configured program runs.
-import { lstat, readdir, rm, rmdir } from 'node:fs/promises';
+import { lstat, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Refusal, reportFailure } from './errors.mjs';
-import { gitFolders, worktrees } from './git.mjs';
+import { redact, Refusal } from './errors.mjs';
+import { currentFileLoss, directoryLoss, gitFileOf, hasFileLoss, stampOf, worktreeState } from './loss.mjs';
 import { pathFor, realPath, isSamePath } from './platform.mjs';
-import { readOptional } from './store.mjs';
-import { exists, isOurBrief, registration, removeRegisteredWorktree, reopenRepository } from './workspace.mjs';
+import { assertOwnedDirectory, exists, gitDirectoryOf, ownershipFailure } from './workspace.mjs';
 
-export const REDIRECTED = 'the worktree folder no longer leads where it did';
+const REDIRECTED = 'the worktree folder no longer leads where it did';
 
-// `forceCount` is 0 without the human's choice to lose what was named, 1 with it, and 2 for a locked worktree.
-export async function removeWorktree(git, place, forceCount, platform) {
-  const repository = await reopenRepository(git, place.main, platform);
-  // resolved again directly before it is removed: a link put there since must not lead the removal elsewhere.
-  if (!isSamePath(await realPath(place.path, platform), place.real, platform)) throw new Refusal(REDIRECTED);
-  if (await registration(repository, place, platform)) await removeRegisteredWorktree(git, repository, place.path, Array(forceCount).fill('--force'));
-  // a folder that git does not know is removed only when it is empty.
-  else if (await exists(place.path)) await rmdir(place.path);
+function requireApproval(things, keys) {
+  if (things.some(thing => !keys.has(thing.key))) throw new Refusal('the losses changed before removal');
 }
 
-// what a rebase or a bisect that is under way writes down of the branch that it comes back to.
-const HELD_IN = ['rebase-merge/head-name', 'rebase-merge/update-refs', 'rebase-apply/head-name', 'BISECT_START'];
+export function blockerOf(state, place) {
+  if (state.movedTo) return `it was moved to ${redact(state.movedTo)}, so it is not removed`;
+  if (state.isRedirected) return REDIRECTED;
+  // a checkout that someone made at this path since is on a branch of its own.
+  if (state.tree?.branch && state.tree.branch !== `refs/heads/${place.branch}`) {
+    return `it is on the branch ${redact(state.tree.branch.replace(/^refs\/heads\//, ''))}, so it is not taken for the launch's worktree`;
+  }
+  if (state.unreadableReason) return `it cannot be read as a worktree of its own (${state.unreadableReason})`;
+  if (state.nestedWorktrees.length) return `another worktree lies inside it (${redact(state.nestedWorktrees[0])})`;
+  return null;
+}
 
-// such a checkout is detached, so that the list of worktrees does not name its branch.
-async function isHeld(repository, branch) {
-  const { common, linked } = await gitFolders(repository);
-  for (const directory of [common, ...linked]) {
-    for (const file of HELD_IN) {
-      const lines = (await readOptional(join(directory, file)) ?? '').split('\n').map(line => line.trim());
-      // a bisect writes the short name, a rebase the full one.
-      if (lines.includes(`refs/heads/${branch}`) || (file === 'BISECT_START' && lines.includes(branch))) return true;
+// git refuses even an empty modules directory. never force removal to get past that check.
+async function pruneEmptyModules(folder) {
+  try {
+    if (!(await lstat(folder)).isDirectory()) throw new Refusal('the modules folder was replaced');
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (!entry.isDirectory()) throw new Refusal('the modules folder is not empty');
+      await pruneEmptyModules(join(folder, entry.name));
+    }
+    await rmdir(folder);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+// inspect again after the decision was recorded. a lock needs two force flags, even on a clean checkout.
+export async function removeWorktree(git, place, launchId, keys, platform = process.platform) {
+  const state = await worktreeState(git, place, launchId, platform);
+  const blocker = blockerOf(state, place);
+  if (blocker || !place.made?.folder) throw new Refusal(blocker ?? 'the launch did not create this folder');
+  if (!state.tree) {
+    if (await exists(place.path)) throw new Refusal('the worktree registration is missing');
+    return;
+  }
+  requireApproval([...state.things, ...state.stashes], keys);
+  // git reads the checkout's own configuration. verify ownership again after opening it.
+  const checkout = state.hasFolder ? await git.open(place.path) : null;
+  const directory = checkout ? await gitDirectoryOf(checkout) : place.git_directory;
+  // a forced removal skips git's own cleanliness check. detect writers during the final inventory too.
+  const lock = join(directory, 'index.lock');
+  if (await exists(lock)) throw new Refusal('the worktree index is locked');
+  const beforeGit = await stampOf(directory);
+  const before = await stampOf(place.path, state.markers);
+  const current = await worktreeState(git, place, launchId, platform);
+  if (!current.tree || blockerOf(current, place) ||
+      current.hasFolder !== state.hasFolder || current.tip !== state.tip || current.tree.HEAD !== state.tree.HEAD ||
+      current.tree.branch !== state.tree.branch) throw new Refusal('the worktree changed before removal');
+  requireApproval([...current.things, ...current.stashes], keys);
+  const forceCount = current.tree.locked ? 2 : current.isUnpopulated || hasFileLoss(current.things) ? 1 : 0;
+  const failure = await ownershipFailure(place, directory, launchId, platform);
+  if (failure) throw new Refusal(failure);
+  if (checkout) await assertOwnedDirectory(place, platform);
+  else {
+    const file = await gitFileOf(directory);
+    if (!file || !isSamePath(await realPath(file, platform), join(place.real, '.git'), platform) || await exists(place.path)) {
+      throw new Refusal('the registration no longer matches the missing worktree');
     }
   }
-  return false;
-}
-
-// deletes the branch only while it is at `tip` and no checkout uses it. false when it was left.
-export async function deleteBranch(git, place, tip, platform) {
-  const repository = await reopenRepository(git, place.main, platform);
-  const ref = `refs/heads/${place.branch}`;
-  if ((await worktrees(repository)).some(tree => tree.branch === ref) || await isHeld(repository, place.branch)) return false;
-  if ((await repository.attempt(['update-ref', '-d', ref, tip])).code !== 0) return false;
-  await repository.attempt(['config', '--remove-section', `branch.${place.branch}`]);
-  return true;
-}
-
-export async function removeBrief(place, launchId) {
-  if (await isOurBrief(place.brief, launchId)) await rm(place.brief, { force: true });
-}
-
-export async function removeRoot(place) {
-  try { await rmdir(place.root); }
-  catch (error) {
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) reportFailure('a launch folder cannot be removed');
+  if (before !== await stampOf(place.path, current.markers) || beforeGit !== await stampOf(directory) || await exists(lock)) {
+    throw new Refusal('the worktree changed during the final check');
+  }
+  if (checkout && !forceCount) await pruneEmptyModules(join(directory, 'modules'));
+  try {
+    await current.repository.git(['worktree', 'remove', ...Array(forceCount).fill('--force'), '--', place.path], { alsoOff: checkout?.overrides });
+  } catch (error) {
+    // distinguish a failed git removal from a refusal before the attempt.
+    throw new Error(error.message, { cause: error });
   }
 }
 
-// the private directory of a launch, only as a plain folder of the tool's own work folder. links in it are
-// removed, not followed.
-export async function removeDirectory(place, stateRoot, platform) {
+export async function removeDirectory(place, stateRoot, keys, platform = process.platform) {
   const path = pathFor(platform);
-  const work = `${stateRoot}-work`;
-  const expected = path.join(await realPath(work, platform), path.basename(place.path));
-  const isOwn = path.dirname(place.path) === work && (await lstat(place.path)).isDirectory() &&
-    isSamePath(await realPath(place.path, platform), expected, platform);
-  if (!isOwn) throw new Refusal('the directory no longer leads where it did');
-  // what is in it goes first: a folder that a program is in stays, empty, when the rest is gone.
-  for (const name of await readdir(place.path)) await rm(join(place.path, name), { recursive: true, maxRetries: 3 });
-  await rmdir(place.path);
+  if (place.type !== 'directory' || path.dirname(place.path) !== path.normalize(`${stateRoot}-work`)) throw new Refusal('the directory is outside the launch area');
+  const { hasFolder, things } = await directoryLoss(place, { isRemoving: true });
+  if (!hasFolder) return;
+  requireApproval(things, keys);
+  async function checkFolder(folder) {
+    await assertOwnedDirectory(place, platform);
+    const expected = path.join(place.real, path.relative(place.path, folder));
+    if (!(await lstat(folder)).isDirectory() || !isSamePath(await realPath(folder, platform), expected, platform)) {
+      throw new Refusal('a directory was redirected before removal');
+    }
+  }
+  const unlinked = new Map();
+  async function clear(folder, prefix) {
+    await checkFolder(folder);
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (entry.name.toLowerCase() === '.git') throw new Refusal('a nested checkout appeared during removal');
+      const file = path.join(folder, entry.name);
+      const name = prefix + entry.name;
+      if (entry.isDirectory()) await clear(file, name + '/');
+      else {
+        await checkFolder(folder);
+        // unlink changes the inode's ctime for its remaining names. reuse the original time only
+        // for that inode with exactly the expected link count. each name still needs its own key.
+        const info = await lstat(file);
+        const inode = `${info.dev}:${info.ino}`;
+        const prior = unlinked.get(inode);
+        const ctime = prior?.remaining === info.nlink ? prior.ctime : info.ctimeMs;
+        requireApproval([currentFileLoss(name, info, ctime)], keys);
+        await unlink(file);
+        if (info.nlink > 1) unlinked.set(inode, { ctime, remaining: info.nlink - 1 });
+        else unlinked.delete(inode);
+      }
+    }
+    await checkFolder(folder);
+    await rmdir(folder);
+  }
+  await clear(place.path, '');
 }
-

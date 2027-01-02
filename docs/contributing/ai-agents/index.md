@@ -6,7 +6,7 @@ Configure a coding agent, install and verify its skills, or resume its work.
 - [Project subagents](./subagents.md) — Choose and brief a role, handle missing definitions and preserve the six adopted files and host differences.
 - [Agent Sessions](./sessions.md) — Select the checkout, understand and recover the settings file, and learn the project-entry hook, how the global session-start hook supplies mise, why the managed Claude settings allowlist the visual-deliverable tools, why the deployed visual-deliverable guidance is split by host and reach the separately owned subagent reference.
 - [Agent Skills](./skill-conventions.md) — Apply project skills, identify applicable rules and handle departures from installed guidance.
-- [Skill sets](./skill-sets.md) — Compare the global and project skill sets, their upstreams, lockfiles and overlap, and know which copy a host selects.
+- [Skill sets](./skill-sets.md) — Compare the global and project skill sets, their upstreams, lockfiles and overlap, and know which copy a host selects. Adopt and use `/coord` on `axmb`.
 - [Install and manage skills](./install-skills.md) — Refresh the project set, handle upstream renames, verify loading in the active host, and switch, restore, change and record the global set.
 - [Issue metadata](./issue-metadata.md) — Find why agents set an issue's type, fields and Project status, what the maintainer rejected, and which commands are unverified.
 - [Child sessions in Rex](./child-sessions.md) — Start, message and release child and independent sessions with the `rex-sessions` tools, name ordinary Rex work, and find why the tools replaced the shell procedure.

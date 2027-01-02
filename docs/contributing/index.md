@@ -27,7 +27,7 @@ Browse the owning guides for the selected task:
 - [Run-state checkpoints](./ai-agents/run-state-checkpoints.md) — select authorized storage and write checkpoints.
 - [Resume a development run](./ai-agents/resume-run.md) — recover the approved plan and grants and reconcile actual effects before resumed assignments or implementation.
 - [Testing and verification](./testing/index.md) — choose the checks a change owes, render each machine in a scratch home and debug a failing render.
-- [Agreement checks](./testing/agreement-checks.md), [mobile-device checks](./testing/mobile-device-checks.md) and [deployed guide checks](./testing/deployed-guide-checks.md) — combine the applicable routes selected for changed agreements or machine guides.
+- [Agreement checks](./testing/agreement-checks.md), [mobile-device checks](./testing/mobile-device-checks.md) and [deployed guide checks](./testing/deployed-guide-checks.md) — combine the applicable routes selected for changed agreements, machine guides or the review-blocker rules in change delivery.
 - [Development agents](./ai-agents/index.md) — configure a coding agent, install the skill sets, check delegation and resume a run.
 - [Child sessions in Rex](./ai-agents/child-sessions.md) — start, message and release child and independent sessions with the `rex-sessions` tools, name ordinary Rex work, and find why a session compares its model with its task, the risks the maintainer accepted and how this meets Loop Engineering here.
 - [Place and maintain documentation](./documentation.md#choose-the-owner) — choose a subject, a concept type and the owning page, and run the documentation check.

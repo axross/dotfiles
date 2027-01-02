@@ -32,7 +32,9 @@ Its
 [delegation matrix](../../.agents/skills/multiagent-orchestration/references/subagent-delegation.md#delegation-matrix),
 [handoff contract](../../.agents/skills/multiagent-orchestration/references/implementation-package.md)
 and [writer coordination](../../.agents/skills/multiagent-orchestration/references/coordination-and-recovery.md)
-govern contributions; Loop's
+govern contributions. For the new direct route, see
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
+Loop's
 [plan-review route](../../.agents/skills/loop-engineering/references/plan-review.md)
 requires fresh independent review before presenting or using a substantive
 research, plan or design deliverable.
@@ -99,6 +101,19 @@ a new session resumes the run, and MUST NOT stop after push to ask for it;
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 describes Claude Code's plan-gate confirmation and what its other answers mean;
 the draft exception below states what "pull request without subagents" means.
+
+For [#217](https://github.com/axross/dotfiles/issues/217), use adopted authority
+only. Check for automatic reviews before any action that could trigger one.
+Follow the [migration review rules](../governance/post-push-review.md#the-post-push-review)
+and [Tracking issue completion](#tracking-issue-completion).
+Verify integration and explicit maintainer acceptance before closing #217.
+If the required link could close #217 before integration and acceptance are
+verified, ask the maintainer before delivery. Leave #151 open.
+
+For local assignments on the new direct route, follow
+[Delegating short edits](../governance/change-authority.md#delegating-short-edits).
+The implementer returns local work. The main agent pushes and opens the draft PR.
+
 The run MUST, in order:
 
 1. verify locally with the scratch-home checks in
@@ -109,26 +124,20 @@ The run MUST, in order:
 2. open the draft pull request from the [template](../../.github/pull_request_template.md),
    naming the machines affected and linking the tracking issue by what that
    section says. A pull request whose "Machines affected" is anything but
-   `none` links it with `Part of #N` and no closing keyword, because a merge
-   closes nothing until the change is applied; the run closes the issue after
-   every affected machine is recorded as applied, as
-   [Tracking issue completion](#tracking-issue-completion) sets out. A pull
+   `none` links it with `Part of #N` and no closing keyword. After merge the
+   run checks application or a verified transfer before manual closure under
+   [Tracking issue completion](#tracking-issue-completion). A pull
    request that affects no machine, such as a documentation-only change, links
    it with a closing keyword, or with `Part of #N` on every part of a split
    change except the last;
-3. request the post-push review on the route
-   [post-push review](../governance/post-push-review.md#the-post-push-review)
-   selects: by default the [Claude CI review](../governance/post-push-review.md#claude-ci-review),
-   requested with a dedicated `@claude review` pull request comment, whichever
-   host authored the change;
-4. wait for the review result as
+3. request the [selected post-push review](../governance/post-push-review.md#the-post-push-review);
+4. wait for the selected review and any independent GitHub checks under
    [Waiting on CI and Review](./ai-agents/host-delivery.md#waiting-on-ci-and-review)
-   sets out for the host. Do not assume the pull request listener covers the
-   Claude CI review: it runs from a comment event, which `gh event listen` does
-   not deliver for the pull request, so that section's mechanism for watching
-   the workflow run governs;
+   for the host;
 5. address the review's findings and request a fresh review after each fix
-   batch, up to the four-round cap;
+   batch within the [review budget](../governance/post-push-review.md#the-post-push-review).
+   For review fixes on the new direct route, follow
+   [Delegating short edits](../governance/change-authority.md#delegating-short-edits);
 6. move the pull request to ready, unless a plan-gate delivery answer narrowed
    the request, and only after the qualifying
    [posted review of the current change](../governance/post-push-review.md#review-coverage-evidence)
@@ -167,18 +176,71 @@ authorized work. Other human waits are:
   resume the run, as [Host Mechanics](ai-agents/claude-code.md#host-mechanics) describes.
   Read available results on resumption;
 - on Claude Code, a review subagent's permission prompt that the run cannot
-  answer on the human's behalf.
+  answer on the human's behalf;
+- the decision that releases a blocked post-push review gate, as the
+  review-blocker rules below set out.
 
-A silent or failed review route, and the review cap reached without
-convergence, are blockers. The run MUST record each in run state, report it and
-keep the pull request draft. The run does not switch to another route
-automatically.
+A silent, failed or unavailable post-push review route, including one that an
+instruction only puts out of this run's scope, and the post-push round cap
+reached without convergence, are blockers. The run MUST record each in run
+state, report it and keep the pull request draft. The run MUST also ask for the
+decision that releases the gate, as soon as permitted recovery is exhausted,
+continuing independent work meanwhile, and MUST NOT end on a report alone. The
+run does not ask in these cases:
+
+- the maintainer has stopped the run;
+- the maintainer has declined that gate, route, delegation or pull request;
+- an instruction says to skip or leave that gate or pull request.
+
+The question offers each of the following that applies:
+
+- more rounds, in a number the maintainer gives;
+- a route or effect that the project's policy lets the maintainer authorize;
+- leaving the draft.
+
+After a host refusal the run asks only how to proceed and proposes no other route
+or effect. It does not switch routes automatically. A change to these rules
+re-runs the
+[blocked-step cases](./testing/agreement-checks.md#check-blocked-step-questions).
 
 A run MUST NOT report itself complete except at the ready transition or at a
 reported stop that names its unmet gate. Where the host asked the plan-gate
 delivery question, a "pull request without subagents" or "neither" answer ends
 the run at such a stop, never at the ready transition. Stopping after push, or
 without the draft pull request, is never a completed loop.
+
+### Switch review routes
+
+Keep existing tests and protections. Apply these [#151](https://github.com/axross/dotfiles/issues/151)
+checks only at the switch. Follow
+[direct review authority](../governance/change-authority.md#direct-review-authority)
+for live trials.
+
+Before switching, the maintainer MUST resolve each earlier hold individually
+and verify branch protection separately. The maintainer MUST decide review
+coverage for the following PRs, including open work:
+
+- Manual PRs
+- Automated PRs
+- PRs from other hosts
+
+Record blocked paths. Complete the following checks before switching:
+
+- Qualify both Claude Code and Codex under trusted policy.
+- Verify isolation and permissions on each host.
+- Verify recovery and cleanup on each host.
+- Require each host to demonstrate genuine inline findings and a clean result
+  in authorized rounds.
+- Test failure handling separately.
+- Confirm adoption and verification of the reviewer roles. Confirm the same
+  for the rules and documentation.
+- Verify a real round per host under the merged policy against the PR head and
+  criteria. Check the submitted review and summary. Check inline findings when
+  applicable.
+
+Keep independent review of the evidence under #151. Switching the default and
+retiring the old review workflow require separate maintainer decisions.
+Keep [#207](https://github.com/axross/dotfiles/issues/207) separate.
 
 ### Deliver a draft when pre-push review is unavailable
 
@@ -195,13 +257,12 @@ Where a host asks the plan-gate delivery question, the answer "pull request
 without subagents" is a named case of this exception: the human declined
 subagents, so the run spawns no reviewer, pre-push review is unavailable, and
 the draft opens with that gap named under the pull request body's risks
-section. The run requests the post-push review on the selected route and
-addresses findings single-agent. Under that answer the run never marks the pull
+section. If Claude CI is selected outside migration, the run MUST request
+that review and address findings single-agent. Under that answer the run never marks the pull
 request ready; readying it is the human's own act, and the run ends with the
-pre-push review gate reported unmet. Where the alternative review subagent is
-the selected route, no post-push reviewer can be spawned, so the post-push
-review gate is reported unmet as well. The exception excludes "neither", which
-opens no pull request.
+pre-push review gate reported unmet. When direct review is selected or
+required for migration, the run also reports post-push review unmet.
+The exception excludes "neither", which opens no pull request.
 [Confirming Delivery at the Plan Gate](ai-agents/claude-code.md#confirming-delivery-at-the-plan-gate)
 states the confirmation itself and what its other answers mean; this section
 states what "pull request without subagents" means.
@@ -214,8 +275,8 @@ review gate remains mandatory.
 On Claude Code, a missing or unspawnable `reviewer` subagent leaves pre-push
 review unmet, which the run reports, and the pull request stays draft. It also
 leaves post-push review unmet when the
-[alternative review subagent](../governance/post-push-review.md#alternative-claude-code-review-subagent)
-is the selected route. The default Claude CI review is assessed independently
+[direct reviewer](../governance/post-push-review.md#direct-review)
+is the selected route. Outside migration, the default Claude CI review is assessed independently
 and supplies no missing pre-push review. The run never switches routes
 automatically.
 
@@ -227,14 +288,22 @@ A tracking issue is complete when:
 - Required verification evidence is complete.
 - Its configuration or document changes, if any, are integrated into the
   default branch.
-- Each machine the change affects is recorded as `applied and verified` in a
-  run-state comment under
-  [Record each machine's status](./post-merge-application.md#record-each-machines-status).
-  When [the merged-diff decision](#decide-the-affected-machines) identifies no
-  affected machine, no per-machine apply record is needed.
+- For each integrated part and affected machine, the source issue's run state
+  records `applied and verified` or a [verified transfer](./post-merge-application.md#track-deferred-application)
+  to that machine's open application issue. With no affected machine, no
+  application record is needed. Reconcile current machine history at closure.
+  If a transferred entry has since been verified, use its final source
+  checkpoint even when the application issue has closed.
 
-A merge does not waive outstanding acceptance obligations, and it does not
-complete the issue while a machine is `pending` or `handed to the maintainer`.
+A transfer moves only the remaining application work. Keep the source open
+in any of these cases:
+
+- Application is pending solely because confirmation is missing.
+- The application outcome is unknown.
+- The transfer is unverified.
+
+Preserve any explicit hold and all other obligations, including the separate
+coordination transition on `axmb`.
 
 After the maintainer reports integration, the agent MUST verify its tracking
 scope and [decide the affected machines from the merged diff](#decide-the-affected-machines)
@@ -250,20 +319,18 @@ maintainer.
 PR closing keywords complete linked issues when the PR reaches the default
 branch. A closing keyword fires at merge, before any machine has been updated,
 so a pull request that affects a machine never carries one: it links its issue
-with `Part of #N`, the merge leaves the issue open, and the run closes it as
-manual closure under the standing delivery grant once the apply record shows
-every affected machine `applied and verified`. A machine `handed to the
-maintainer` keeps the issue open until the maintainer reports it applied and the
-run records that report. This departs from the installed pull request
+with `Part of #N`. The run closes it manually after checking the conditions
+above and reads back the state. This departs from the installed pull request
 description rules, and the
 [register entry](../governance/skill-exceptions/machine-change-issue-links.md#linking-a-pull-request-that-affects-a-machine-to-its-tracking-issue)
 records the departure and its boundary. A pull request that affects no machine
 carries a closing keyword only when it is a single PR or the final part of a
 split change; intermediate parts use `Part of #N`. Before adding a closing
 keyword, verify that earlier parts meet all completion obligations, including
-verification, integration and affected-machine application. Earlier incomplete
-work blocks closing even when this PR affects no machine. A slice merged into
-an intermediate branch still needs its changes integrated into the default branch.
+verification, integration and the machine records required above. Earlier
+incomplete work blocks closing even when this PR affects no machine. A slice
+merged into an intermediate branch still needs its changes integrated into
+the default branch.
 For a multi-PR task, the umbrella issue can be completed only after every part
 of its scope is complete, whether each slice reaches the default branch directly
 or through another PR. A broader parent with remaining work stays open. An
@@ -301,7 +368,8 @@ it. The affected machines are the union over all the changed paths:
 | [`.gitattributes`](../../.gitattributes) | Every machine, because it sets the line endings of `config/**`, `*.sh`, `.chezmoiroot` and the [subagent definitions](./ai-agents/subagents.md#differences-between-the-two-definitions). `axpc` needs a native check of its checkout's line endings. |
 | `config/.skill-locks/<machine>.json` | Only that machine. |
 | Only `config/dot_agents/docs/mobile-devices.md`, `config/private_dot_simlock/` or `config/dot_config/simlock/` | Both Macs, `axmb` and `pbmb`. Their agreement links are conditional, and Windows ignores the guide and Simlock's files. A change to the shared ignore template still affects all three under the row below. |
-| Only `config/dot_agents/skills/` or `config/dot_claude/skills/`, the sources of [the `pm` command](./ai-agents/skill-sets.md#the-command-dotfiles-owns) | `axmb`, the one machine that manages them. A change to the shared ignore template still affects all three under the row below. |
+| Only `config/dot_agents/docs/rex-coordination.md` | `axmb`, the one machine that receives it. Its agreement section and index entry are conditional. A change to the shared ignore template still affects all three under the row below. |
+| Only `config/dot_claude/commands/` | `axmb` alone. Chezmoi ignores `.claude/commands` on `pbmb` and `axpc`. A change to the shared `config/.chezmoiignore` affects all three. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `config/dot_claude/mods/agent-usage/`, which [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on `pbmb`, or `config/.chezmoitemplates/agent-usage-core.mjs`, which only those three folders include and `tests/agent-usage/` tests | `axmb` and `axpc`; a `.sh` or `.plist` file there, `agent-usage-tasks.mjs`, `agent-usage-work.mjs` and `config/dot_config/alloy/agent-usage-core.mjs.tmpl` affect `axmb` alone, and a `.ps1` or `.cmd` file `axpc` alone. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but macOS, in its `{{ if ne .chezmoi.os "darwin" }}` block (`Brewfile`, `.zshrc`, `.zshenv`, Karabiner, `monthly-budget.sh`, `.local` (the `agent-quota` wrapper), `Repositories`) | `axmb` and `pbmb`, the macOS machines in the registry. |
 | A path that [`config/.chezmoiignore`](../../config/.chezmoiignore) ignores on every OS but Windows, in its `{{ if ne .chezmoi.os "windows" }}` block (`configuration.winget` and `Documents`, which holds the PowerShell profiles), or `config/.powershell/`, which only the Windows profiles include | `axpc`, the Windows machine in the registry. |
@@ -331,7 +399,9 @@ is affected. Application skips do not skip these obligations.
 ### Hand off the other machines
 
 Use the [handoff](./post-merge-application.md#hand-off-the-other-machines) for
-each affected machine the run cannot apply.
+each affected machine the run cannot apply. After recording the outcome,
+[track deferred application](./post-merge-application.md#track-deferred-application)
+before closing the source issue.
 
 ### Record each machine's status
 

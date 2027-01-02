@@ -46,9 +46,8 @@ that templates include: `config/.powershell/profile.ps1` is included by the two
 profile templates under `config/Documents/`. Its leading `.` keeps chezmoi from
 deploying it, as with `.skill-locks/`. Reusable machine validation and the Codex modifier templates belong in
 `.chezmoitemplates/`. Global skill bodies live in `~/.agents/skills` and are
-installed by the CLI. One global command, `pm`, is the exception: this repository
-owns it. [Skill sets](./contributing/ai-agents/skill-sets.md) describes that
-ownership.
+installed by the CLI. [Skill sets](./contributing/ai-agents/skill-sets.md)
+describes the two sets and their ownership.
 
 Keep `~/Library/Developer/XCTestDevices` outside symlink management. agent-device
 startup on macOS removes even an owner-created link; Xcode first-launch cleanup
@@ -63,15 +62,15 @@ Mac, [before the first apply](./installation/simlock.md#before-the-first-apply-o
 
 ## Deployed files
 
-All three machines receive 133 files:
+All three machines receive 135 files:
 
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
-- `~/.agents/bin/rex-sessions.mjs` and the thirty modules under `~/.agents/bin/rex-sessions/`, a local MCP server with tools that start an agent session in Rex, hand it its assignment, list sessions, carry messages between them and release a finished one. Its git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. A release does not detect a draft that was typed and not sent in a child's pane, so the draft goes when the pane is closed. It asks before it closes the pane of a Claude Code session whose background command still runs. Claude Code loads it from the `rex-sessions` mod and Codex from the `mcp_servers.rex-sessions` entry of its configuration.
+- `~/.agents/bin/rex-sessions.mjs` and the thirty-two modules under `~/.agents/bin/rex-sessions/`, a local MCP server with six tools. Five tools cover session management and messaging. The sixth, `release_session`, uses `release.mjs` to release a finished session or let a child become independent with the human's approval. `release-plan.mjs` and `release-guard.mjs` prepare and check release decisions. Closing a child's pane discards any unsent draft. The server asks before closing a Claude Code pane with a running background command. The server's git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. Claude Code loads it through the `rex-sessions` mod and Codex through `mcp_servers.rex-sessions`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs.
+- `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs, and its coordination entry on `axmb` alone.
 - `~/.agents/docs/installing-tools.md`, the conditional tool rules, including implicit installs and failures.
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
 - `~/.agents/docs/github-issues.md`, the procedure for an issue's type, fields and Project status. It is a template that renders each machine's name into the session identifier, with PowerShell 7 commands on Windows.
@@ -111,8 +110,9 @@ emulators between agent sessions:
 - `~/.simlock/config.json`, its settings, in a private folder.
 - `~/.config/simlock/start.sh`, its start script, which is executable. An apply only places it, and no login service runs it.
 
-With these three files, each Mac has 142 common and macOS files
-and thirteen procedures. The shared guide owns simulator, emulator, phone and
+With these three files, each Mac has 144 common and macOS files
+and thirteen shared procedures. The extra coordination guide on `axmb` brings
+its total to fourteen procedures. The mobile-device guide owns simulator, emulator, phone and
 agent-device use on a Mac: the five devices reached through Simlock, waiting for
 one and the rules for a target outside Simlock. Both Macs’ indexes and agreements
 link the guide. Each Mac keeps its own Simlock state and devices. Windows ignores
@@ -132,7 +132,7 @@ Windows adds `~/configuration.winget`, the WinGet Configuration counterpart of
 the Brewfile, and the two PowerShell profiles,
 `~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
 `~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1` (Windows
-PowerShell 5.1), to the 133 common payloads, making 136 common
+PowerShell 5.1), to the 135 common payloads, making 138 common
 and Windows files and twelve procedures. Its
 `~/.config/mise/config.toml` includes the two Windows tools, PowerShell and
 Python, as well as the shared tools. Starship and mise itself come from the
@@ -163,19 +163,24 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
-`axmb` alone also receives [the `pm` command](./contributing/ai-agents/skill-sets.md#the-command-dotfiles-owns),
-which Claude Code runs as `/pm` and Codex as `$pm`:
+Only `axmb` records `work-coordination` in its global skill set. The skills CLI
+installs its body and Claude Code link. Chezmoi ignores both skill directories
+on every machine. An existing installation needs a separate
+[transition from pm](./installation/install-command.md#retire-pm-on-axmb).
 
-- `~/.agents/skills/pm/SKILL.md`, the body that both hosts load.
-- `~/.agents/skills/pm/agents/openai.yaml`, which keeps Codex from invoking it on its own.
-- `~/.claude/skills/pm`, a relative link to that folder, for Claude Code. A link is not a file, so the counts list it apart.
+`axmb` alone also receives `~/.agents/docs/rex-coordination.md`, the guide for
+a session that coordinates [Rex child sessions](./contributing/ai-agents/child-sessions.md#coordination-guide-decisions-of-2026-12-27)
+over time: what it reads at each stage, and its rules for launches, child panes,
+reports, release, tasks without Git and private records. It is not a template.
+The agreement's "Ongoing Coordination" section, on `axmb` alone, routes to it.
 
-Chezmoi manages `~/.agents/skills` and `~/.claude/skills` there as ordinary
-directories, and every other entry in them stays with the skills CLI. Before the
-first apply, follow
-[the path checks](./installation/install-command.md#check-the-pm-command-paths-on-axmb).
+Only `axmb` receives `~/.claude/commands/coord.md`, the [manual Claude Code
+shortcut](./contributing/ai-agents/skill-sets.md#ongoing-coordination-on-axmb).
+Chezmoi ignores `.claude/commands` on `pbmb` and `axpc`.
 
-With the telemetry files and the command's two files, `axmb` has 162 managed files and one managed link, and `axpc` has 150 managed files, while `pbmb` stays at 142. The credential file beside the configuration,
+`axmb` has 164 managed files.
+`axpc` has 152 and `pbmb` has 144. None has a managed link.
+The credential file beside the configuration,
 `~/.codex/hooks.json` and the issue job's state files are not managed. On `axmb`
 the Brewfile also declares `grafana-alloy`, and `~/.claude/settings.json` and
 `~/.codex/config.toml` on both private machines send telemetry to the local
@@ -268,7 +273,7 @@ The modifier manages these common preferences:
 
 | Group | Managed values |
 | --- | --- |
-| Model and memory | `gpt-6.2-sol`, high reasoning and memories enabled. |
+| Model and memory | `gpt-6.3-astra`, medium reasoning and memories enabled. |
 | Context | `model_context_window = 272000` and `model_auto_compact_token_limit = 244800` on all three machines. |
 | Permissions | `on-request`, `auto_review` and `workspace-write`; only `axpc` selects the elevated Windows sandbox. |
 | Long terminal waits | `background_terminal_max_timeout = 2100000` (35 minutes), only on Macs, so that one terminal poll can collect an `agent-device open` that [waits for a mobile device](../config/dot_agents/docs/mobile-devices.md#waiting-for-a-device). It raises the longest wait that any single empty terminal poll can request from 5 to 35 minutes. |

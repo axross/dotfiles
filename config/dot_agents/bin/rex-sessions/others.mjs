@@ -7,7 +7,7 @@ import { pathFor, processName } from './platform.mjs';
 import { COLUMNS, oneLine } from './questions.mjs';
 import { digest } from './store.mjs';
 
-const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
+export const CUT_TITLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{5,11}\.\.\.$/i;
 const HISTORY_FILE = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 
 const referenceOf = (blockId, host, conversation) => `peer-${digest(blockId, host, conversation).slice(0, REFERENCE_DIGITS)}`;

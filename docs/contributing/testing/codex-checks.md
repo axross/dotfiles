@@ -31,15 +31,15 @@ limit to report. Run these checks:
 1. Render a fresh home with the [scratch sequence](./verification-commands.md#render-a-machine-in-a-scratch-home).
    Confirm these results:
 
-   - The managed list has 162 files on `axmb`, 150
-     on `axpc` and 142 on `pbmb`.
+   - The managed list has 164 files on `axmb`, 152
+     on `axpc` and 144 on `pbmb`.
    - `.codex/config.toml`, which carries the Codex preferences, and
      `.codex/AGENTS.md`, the copy of the machine agreement, are the only Codex
      files in the list, apart from the three hook files on `axmb` and `axpc`:
      `.codex/hooks/report-repository.sh` (`.ps1` on `axpc`),
      `.codex/hooks/report-usage.mjs` and `.codex/hooks/agent-usage-core.mjs`.
-     The `pm` command that `axmb` alone receives is under `.agents/skills/pm/`,
-     where its `agents/openai.yaml` keeps Codex from invoking it on its own.
+     On `axmb` the agreement routes ongoing requests to `work-coordination`.
+     Check the [global skill directories](./deployment-checks.md#global-skill-directories) separately.
    - On `axmb` and `axpc`, `[otel]` matches
      [the configuration contract](../../profiles.md#codex-preferences-and-local-state);
      on `pbmb` there is no `[otel]` table.

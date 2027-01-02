@@ -18,7 +18,9 @@ from the current default branch against the proposed effects. Hold uncovered
 effects. An apply also needs the maintainer's
 [confirmation](#confirm-before-applying). Respect host permission prompts,
 refusals, instructions and tool usage limits even for a covered effect; never
-work around those boundaries.
+work around those boundaries. Before a machine preview or write, handoff or
+application-related closure, [reconcile machine history](#reconcile-machine-history)
+even for a new run or an offline machine.
 
 Use this procedure after the maintainer reports integration and
 [delivery's affected-machine decision](./change-delivery.md#decide-the-affected-machines)
@@ -50,6 +52,7 @@ order:
 3. [Confirm before applying](#confirm-before-applying).
 4. [Apply on each confirmed machine](#apply-on-a-confirmed-machine).
 5. [Record each machine's status](#record-each-machines-status).
+6. [Track deferred application](#track-deferred-application) before assessing closure.
 
 ### Decide the affected machines
 
@@ -115,8 +118,10 @@ from that commit.
 
 ### Confirm before applying
 
-First establish each machine's actual pre-update `MACHINE_COMMIT`. If its
-checkout already holds the confirmed commit and that earlier commit is unknown,
+For a deferred entry, first [check for a later checkout commit](#resume-deferred-application)
+and use the resulting target. Establish each machine's actual pre-update
+`MACHINE_COMMIT`. If the checkout already holds the confirmed commit and
+that earlier commit is unknown,
 hand it to the maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout).
 State that the update range is unknown and offer no agent apply for that
 machine. Do not substitute the merge's parent.
@@ -131,8 +136,6 @@ For the remaining machines, ask the maintainer one question for the merge. It na
   each step of [the switch](../installation/simlock.md#switch-a-mac) that is left
   for that Mac, before and after the apply. The apply there waits while one is
   declined, or one that comes before it is not done;
-- when the apply first places the `pm` command on `axmb`, that it installs `pm`
-  there;
 - as separate requests, which of installing Simlock's tool, starting or restarting
   Simlock and preparing the models the merge calls for;
 - any machine the run will hand over, and why;
@@ -168,6 +171,16 @@ delivery answer are not this confirmation.
 The confirmation holds for that commit on those machines until each is applied,
 also in a resumed session when run state records its evidence. A later commit
 needs a new one. Record the commit, the machines and the evidence in run state.
+
+For the coordination adoption on `axmb`, use the skill-switch confirmation
+above to name installation of both recorded skills and the fresh-session
+loading checks in both clients. Applying configuration leaves any existing
+`pm` files and link alone. After successful application and verification,
+the skill-switch route below enters
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb)
+at its fresh-client loading checks. That procedure then moves or closes the
+old conversations and requires separate confirmation naming the paths before
+removal. Plan approval, merge and confirmation to apply do not authorize removal.
 
 Decide each machine's Codex case from the commits it would receive, in the
 run's checkout. The case controls drift and preview checks, with no shutdown
@@ -387,7 +400,9 @@ machine at a time, under the machine's Codex case:
    files and lockfile without the skills. When it prints `skills match` alone,
    apply as the Codex case says. When it adds `lockfile bytes differ`, apply the
    other files as the case says, then run step 5 of the switch and only then the
-   verification.
+   verification. For the coordination adoption on `axmb`, after successful
+   application and verification in either match case, continue with step 6's
+   loading and retirement instructions below.
 3. Otherwise, run step 2 of the switch, which installs the missing and changed
    skills and checks them.
 4. Apply the other files as the machine's Codex case says, naming every listed
@@ -405,16 +420,22 @@ machine at a time, under the machine's Codex case:
 5. Run steps 4 and 5 of the switch: remove the retired skills, then record the
    lockfile.
 6. Run the verification that the Codex case left out, on every target including
-   the lockfile, with its rendered-file checks. Then start the loading check's
-   fresh agent session if the confirmation names it for the agent, and otherwise
-   ask the maintainer to run it. A question about the Codex config's settings
-   comes after this step.
+   the lockfile, with its rendered-file checks. After successful application
+   and verification, check the startup skills as step 6 of the switch directs.
+   For the coordination adoption on `axmb`, use the same fresh session for
+   that client's part of
+   [Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb).
+   Begin with both skills in both fresh clients, as assigned to the agent or
+   maintainer in the confirmation. Then follow that procedure's conversation
+   transition and separate removal confirmation in order. A question about
+   the Codex config's settings comes after this step.
 
 Record in run state each step of the switch as it finishes. When step 2 stops only
 on a 64-character folder hash, retry it as the install guide says instead of going
-back. When step 2 otherwise fails before any file of the change was applied, [go
-back](./ai-agents/install-skills.md#go-back) under the same confirmation, with
-`MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
+back. For a [later checkout commit](#resume-deferred-application), stop and
+report a failure without rolling back. Otherwise, when step 2 fails before any
+file of the change was applied, [go back](./ai-agents/install-skills.md#go-back)
+under the same confirmation, with `MACHINE_COMMIT` as the commit to return to. When it fails in a repair, after a
 full apply had already brought the new files, do not go back: stop, keep what was
 installed, report and retry step 2 once the cause is fixed. When a later step
 fails, stop on that machine and report.
@@ -452,11 +473,8 @@ checkout.
    named. For a machine that was unreachable when the question was asked, ask about
    any other commits first. When `HEAD` already is the confirmed commit, there is
    no update and no separate drift check: run step 4's `chezmoi init` where it
-   applies, do Simlock's checks that step 4 names before the apply that first
-   places its files on a Mac and, on `axmb`, before the apply that first places the
-   `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. On a Mac, also do the check in
+   applies, and do Simlock's checks that step 4 names before the apply that first
+   places its files on a Mac. On a Mac, also do the check in
    [A Mac with Simlock's old login service](#a-mac-with-simlocks-old-login-service).
    Then continue at step 5, where every difference has to be explained by the
    confirmed commits.
@@ -528,10 +546,7 @@ checkout.
    passed. On a Mac, before adopting a newly managed
    `~/.agents/docs/mobile-devices.md`, check that no unmanaged file, including a
    symlink, already exists there. If one does, stop without changing or adopting
-   it until its owner reconciles the conflict. On `axmb`, before the apply that
-   first places the `pm` command, do
-   [its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-   and stop on any result but `clear`. Before the apply that first places
+   it until its owner reconciles the conflict. Before the apply that first places
    Simlock's files, also do [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac).
    Then update to the confirmed
    commit and no further, so that a later merge on `origin/main` is not applied:
@@ -564,7 +579,10 @@ checkout.
    On a Mac, then do the check in [A Mac with Simlock's old login
    service](#a-mac-with-simlocks-old-login-service), before any apply.
 
-5. List the targets to apply, those with a letter in the second column:
+5. [Check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+   on `axmb` only for first adoption, including retries.
+
+   On every machine, list the targets to apply, those with a letter in the second column:
 
    ```sh
    chezmoi_others status
@@ -825,6 +843,13 @@ Once the write is authorized and the input still matches, follow these steps:
    any associated consent.
 2. Record the target and that its write is starting, identifying the original
    input, expected-output and access evidence without publishing their contents.
+   Before writing, append and read back a start checkpoint on the source issue
+   identifying the machine, full integration commit and public target. For
+   transferred work, also link that start on the application issue. Keep
+   input, output, access evidence and recovery paths private. Stop if the
+   checkpoint cannot be verified. Record the outcome against that start,
+   including a withheld write. On transferred work, link the outcome back
+   to the source so the start can be reconciled from either issue.
    [Compare the input immediately before apply](../installation/install-command.md#compare-immediately-before-apply).
    Record a withheld write if the comparison fails. Otherwise apply only the
    selected target once. Run the following on macOS.
@@ -1001,18 +1026,21 @@ complete. Retain earlier copies for recovery.
 A skill switch also follows [Resume an interrupted switch](./ai-agents/install-skills.md#resume-an-interrupted-switch).
 Its accepted partial lockfile does not waive settings reconciliation.
 
+For a deferred entry, use the [checked target and range](#resume-deferred-application).
 Recover the actual recorded pre-update `MACHINE_COMMIT`, the confirmed commit
-and the listed intervening commits before choosing the Codex case. Use that
-original range even when the checkout is now updated. If the update has not
-started, verify the original commit against the confirmed checkout instead.
+and the listed intervening commits for that update before choosing the Codex
+case. Use that original range even when the checkout is now updated. If the
+update has not started, verify the original commit against the confirmed
+checkout instead.
 If the range cannot be established, stop and hand the machine to the
 maintainer with the [updated-checkout steps](#hand-off-an-updated-checkout)
 when it is already updated. State the unknown range and withhold agent apply
 and skill-switch rollback commands.
 
 Once prior writes are reconciled, inspect the checkout's current branch,
-status and commit. If the update has not happened, return to the first
-unfinished step of [Update the managed checkout](#update-the-managed-checkout),
+status and commit. If application is complete, finish the outstanding checks
+without repeating the apply. Otherwise, if the update has not happened,
+return to the first unfinished step of [Update the managed checkout](#update-the-managed-checkout),
 with fresh checks and any renewed confirmation its rules require. Do not
 require the confirmed commit to be checked out before that update. If the
 checkout already holds it, finish outstanding initialization and repeat step 5,
@@ -1091,11 +1119,11 @@ private preview and the lockfile, either the merged one or one that an
 interrupted switch left, which the checks in [Update the managed
 checkout](#update-the-managed-checkout) establish after `chezmoi git -- fetch`
 with `origin/main` in place of the commit. Edits made at home are adopted first.
+On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+only for first adoption, including retries.
 On a Mac, also check for an unmanaged `~/.agents/docs/mobile-devices.md` when the
 merge starts managing it, and do Simlock's checks before its first apply, as step 4
-there says. On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-too. A Mac with either file of [Simlock's old login
+there says. A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply after
 the pull below, applies only when both files are gone, and does the remaining
@@ -1158,11 +1186,17 @@ render.
 
 #### Hand off an updated checkout
 
-The checkout already holds the confirmed commit, so there is nothing to pull and
-the diff is not empty. State whether the actual pre-update `MACHINE_COMMIT`
-is known. An unknown range is a handoff reason, not a value to guess. The
-maintainer privately reviews and accepts all unapplied changes. When no drift check passed before the update, the diff can
-also show edits made at home. [Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
+The checkout already holds the named commit, so there is nothing to pull.
+For a [later checkout commit](#resume-deferred-application), name the actual
+`HEAD` and the earlier entry. State whether the actual pre-update
+`MACHINE_COMMIT` is known. An unknown range is a handoff reason, not a value
+to guess. If application is complete, verify the checkout and finish the
+outstanding checks without applying again. Otherwise the maintainer privately
+reviews and accepts all unapplied changes. When no drift check passed before
+the update, the diff can also show edits made at home.
+On `axmb`, have the maintainer [check for a local command before adopting `/coord`](./ai-agents/skill-sets.md#check-for-a-local-command-before-adopting-coord)
+only for first adoption, including retries.
+[Prepare one settings file at a time](../installation/install-command.md#back-up-settings-before-writing),
 saving each set of variables before starting the next. Then review the private
 [snapshot and preview](../installation/install-command.md#snapshot-and-preview):
 
@@ -1177,9 +1211,6 @@ maintainer accepts every difference. The named commits MUST explain the other
 files; an edit made at home is adopted first. The Codex config may also differ in its own settings, which only this private
 preview shows. On a Mac, when this apply first places Simlock's files, do
 [its checks](../installation/simlock.md#before-the-first-apply-on-a-mac) now.
-On `axmb`, when this apply first places the `pm` command, do
-[its path checks](../installation/install-command.md#check-the-pm-command-paths-on-axmb)
-now too.
 A Mac with either file of [Simlock's old login
 service](#a-mac-with-simlocks-old-login-service) does the steps of the switch that
 come before the apply now,
@@ -1208,6 +1239,22 @@ provide only the read-only comparison and report the missing rollback basis.
 Do not start the switch or supply its rollback commands until the maintainer
 resolves that basis.
 
+For the coordination adoption on an existing `axmb`, the handoff also names a
+separate pending coordination transition. After the manual apply and its
+verification, have the maintainer return the result to the agent delivering
+the merged change. That agent resumes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+with the fresh-client checks assigned in the confirmation: both skills in both
+clients, plus the role, scope and approval-boundary checks in each. Follow that
+sole procedure through the conversation transition, separate removal
+confirmation and final checks. A new machine needs no retirement.
+
+Carry the transition's recovery evidence in a private record across the
+handoff and resumption: client-check results, conversation-transition progress,
+removal check digest and completed removal steps. Keep private paths, client
+and conversation details, and the digest out of public run state. Report only
+the sanitized transition outcome there.
+
 ### Record each machine's status
 
 Before recording a post-integration status, MUST complete the
@@ -1217,7 +1264,8 @@ Before declaring a machine applied and verified, reconcile all started
 settings writes under [Resume after a stop](#resume-after-a-stop). Missing
 checks cannot be replaced by a fresh render or a completed skill switch.
 Record the outcome per machine in an append-only run-state comment on the
-tracking issue, using one of the following four statuses:
+source tracking issue or, after transfer, on the application issue. Use one
+of the following four statuses:
 
 - `applied and verified`, with the date and the outcome that allowed it, when the
   run applied the machine or the maintainer reported it. A Codex config that the
@@ -1230,17 +1278,192 @@ tracking issue, using one of the following four statuses:
   a change that an apply by path skips, a second clone or a cloud session;
 - `pending`, when the question is unanswered, the machine is unreachable or a
   stop waits for the maintainer's decision, including on a remaining Codex
-  difference. Before the maintainer reports integration, every affected machine
-  is `pending`.
+  difference, and when application fails or its outcome is unknown. Before the
+  maintainer reports integration, every affected machine is `pending`.
 
-For a confirmed apply, the comment also records the commit, the confirmation's
-evidence, and per updated machine the commit before the update and that the
-drift check passed. For a switch of the global skills, it records the finished
-steps and the loading check's result, or that the check is the maintainer's. It
-carries no private Codex value, key name, connector ID or path.
+For a confirmed apply, the comment also records the commit and confirmation
+evidence. For each updated machine, record the pre-update commit and drift
+check result. For an updated checkout with an unknown range, record what
+is unknown and use the [handoff restrictions](#hand-off-an-updated-checkout).
+For a switch of the global skills, record the finished steps and the loading
+check's result, or that the check is the maintainer's. Exclude private Codex
+values, key names, connector IDs and paths.
 
-A machine `handed to the maintainer` stays so until the maintainer reports it
-applied; the run then records `applied and verified` from that report and says it
-is the maintainer's report, citing that report. Then assess closure under the full
+For a machine `handed to the maintainer`, keep that status until the maintainer
+reports application. Cite that report when recording `applied and verified`.
+For the coordination adoption on an existing `axmb`, this settles the
+machine's application status only. Keep the coordination transition
+recorded separately as pending until the delivering agent completes
+[Retire pm on axmb](../installation/install-command.md#retire-pm-on-axmb),
+including its final checks. Retain the four machine statuses above; the
+transition is a separate record, not a fifth status. Do not declare the
+adoption complete or close its issue while that transition is pending, failed
+or unknown. Then assess closure under the full
 [Tracking issue completion](./change-delivery.md#tracking-issue-completion)
 decision; an umbrella issue stays open while accepted work remains unfinished.
+
+### Reconcile machine history
+
+Use one writer per machine for discovery, handoff, correction and closure.
+Check active runs and their latest checkpoints. If another session owns the
+machine, record the source and commit for that writer in run state and
+report the handoff to the maintainer. Confirm ownership with the maintainer
+when unclear. Verify an interrupted writer has stopped before taking over.
+Record the writer's session and machine in the source checkpoint before
+starting. Read back the latest claims and record when the writer stops.
+If claims overlap, stop and have the maintainer designate one writer.
+Hold competing writes and dependent closure while ownership is uncertain.
+
+Coordinate one writer per shared source issue for all checkpoints and closure,
+even when different sessions own its machines. Apply the same ownership checks
+to that writer. Record each machine's handoff for the source writer in run
+state. Before each append or closure, the source writer reads the latest
+verified records and combines the state for every machine and integrated part,
+including pending work, unresolved starts and transfer links. Read back each
+append. If records conflict, reconcile the source and application histories
+against the evidence and append a corrected source checkpoint before relying
+on it. Hold dependent action and closure until the correction is verified.
+
+Use a qualified [GitHub route](../../.agents/skills/github-operation/references/channel-selection.md)
+to enumerate all pages of open and closed repository issues, excluding PRs.
+Check titles, bodies and all comment pages for the profile, including
+equivalent application issues and source checkpoints without a destination
+link. Follow references in both directions. Search results alone can miss
+recent writes. Before each operation named in the [entry checks](#mandatory-entry-checks),
+refresh this history. From a verified baseline, a complete read of changes
+since that baseline suffices if it covers new issues, comments, edits and
+state changes. Otherwise repeat the full read. Hold dependent operations
+when history is incomplete.
+
+Match each entry to its machine, source issue and full integration commit.
+Check for unfinished transfers, interrupted applications and closures without
+read-back. If a machine write could have started and its result is missing,
+treat the outcome as unknown until evidence establishes what ran and the
+result. Include other-file applies and skill switches as well as settings
+writes. Preserve the original update range and reconcile the actual state
+under [Resume after a stop](#resume-after-a-stop) before retrying.
+A failed or unknown write blocks later previews and writes on that machine,
+even for another confirmed commit, until reconciliation and any required
+maintainer recovery decision. Record the failure or uncertainty and the
+outstanding work on GitHub while machine operations are blocked.
+
+Before creating a destination or deciding closure, recover outstanding work
+even when the machine is offline. Include confirmed failures found only on
+a source issue and late entries on closed issues. For an unlinked start with
+unknown outcome, retain the source and request recovery. Handle each
+confirmed transfer below, including work from earlier runs.
+
+### Track deferred application
+
+After integration, transfer confirmed outstanding application work in any
+of these cases:
+
+- The machine is unreachable.
+- Application fails.
+- A person must take over.
+
+Keep the actual status and reason. A missing answer alone does not qualify.
+If the application outcome is unknown, keep the source open and record the
+uncertainty even after a human handoff. If application is known incomplete
+but the pre-update commit is unknown, transfer the work with the unknown
+range and [updated-checkout restrictions](#hand-off-an-updated-checkout).
+
+Follow these steps for each confirmed transfer:
+
+1. [Reconcile machine history](#reconcile-machine-history). Resolve ambiguous
+   matches with the maintainer before writing. Reuse the open
+   application issue for that profile, including an equivalent with a
+   different title. If none exists, first recover any prematurely closed
+   destination with outstanding work as described below. If there is still
+   no open issue, create `Pull and apply dotfiles changes on MACHINE` with
+   the profile name, for example `Pull and apply dotfiles changes on pbmb`.
+   In the body identify the machine and the purpose of the issue. Verify
+   the stored title, body and open state. Assign the authenticated operator
+   on creation and verify assignment. Follow the
+   [GitHub issues guide](../../config/dot_agents/docs/github-issues.md.tmpl)
+   for creation and actual work. Keep normally completed issues closed.
+   A successful apply needs no new issue and leaves other outstanding entries open.
+2. Append a [checkpoint](./ai-agents/run-state-checkpoints.md#write-a-checkpoint)
+   to the application issue for each eligible transfer by source issue and full
+   integration commit. Record these details:
+
+   - The machine and a link to the source checkpoint.
+   - The actual status and reason.
+   - The remaining steps and any recovery restrictions.
+
+   Use the machine-specific instructions above for human handoffs. Keep private evidence local.
+   Preserve earlier entries and both issue bodies. A retry of the same pair
+   uses the existing entry. Two merges from the same issue need two entries.
+   For changed evidence, append a correction linked to that entry.
+3. Read back the open destination and entry. Append its link to the source
+   checkpoint history for that machine and commit. Verify both records and
+   the destination's open state before [source closure](./change-delivery.md#tracking-issue-completion).
+   A missing or uncertain record leaves the source open. On retry, finish
+   only missing steps. Recheck each destination against current history
+   at closure, including on resumption. Reconcile uncertain creation against
+   open and closed candidates before retrying. If the outcome is still
+   unknown, hold creation and source closure.
+
+If concurrent writers created duplicates, coordinate one writer and keep
+the oldest matching open issue. Check each issue for other work before
+consolidating. Preserve every entry and its evidence, including completed
+work, by linking to the original history. Copy missing
+outstanding entries once and verify corrected links on all affected sources,
+including closed ones, before closing a confirmed redundant issue as a
+duplicate. If a late entry landed on a closed issue, move it to the current
+open issue by the same steps. Reopen the prematurely closed issue only if
+there is no open destination. Preserve history and verify every correction.
+Hold closure on ambiguous matches, unrelated work or a maintainer hold.
+After any closure, check for late entries as described below, including
+on an issue closed as a duplicate.
+
+### Resume deferred application
+
+Read the application issue and recover each source's plan, checkpoints,
+confirmation and original update range under [run recovery](./ai-agents/resume-run.md#retrieve-state-on-resume).
+Reconcile machine history first, even when the source is closed. Process
+outstanding entries oldest integration first. Before each entry, read the
+managed checkout's branch, status and `HEAD` under
+[Find the machines the run can apply](#find-the-machines-the-run-can-apply).
+In the run's checkout, fetch and use `git merge-base --is-ancestor` with
+full SHAs to compare the machine's `HEAD` with the entry commit. Stop on
+missing evidence, divergent history or a changed checkout. If `HEAD` is
+equal to or an ancestor of the entry commit, follow this guide from the first
+unfinished step with [confirmation](#confirm-before-applying) for that commit
+and machine.
+
+If the entry commit is an ancestor of a later `HEAD`, keep the checkout there.
+Use these checks before continuing:
+
+1. Require a clean `main` tracking `origin/main`. Verify in the run's checkout
+   that the machine's `HEAD` is an ancestor of `origin/main` and check the
+   maintainer's integration report for that later commit.
+2. Preserve each entry's original range and evidence. Recover the actual
+   pre-update commit, intervening commits and drift evidence for the update
+   that brought the machine to `HEAD`. If a required pre-update range is
+   unknown, stop and use the [updated-checkout handoff](#hand-off-an-updated-checkout)
+   naming the actual `HEAD`. Otherwise require [confirmation](#confirm-before-applying)
+   for that later commit, machine and intervening changes before proceeding.
+3. Use the verified `HEAD` as the confirmed target. Follow [Resume after a stop](#resume-after-a-stop)
+   with the recorded range for that update. For each entry, use its own
+   evidence to identify the remaining checks and run them against `HEAD`.
+   Keep its original requirements and restrictions.
+   Never roll back or repeat a completed apply. A later apply does not
+   establish earlier checks. If the remaining checks cannot be established,
+   keep the entry outstanding and report the blocker.
+
+Record verification or the remaining blocker per entry on the application
+issue, including the full SHA checked. On verification, append
+`applied and verified` and the evidence link to the source for that
+machine and original entry commit. Verify both records before closing the application issue.
+For a split change, the final source checkpoint records completion for that
+machine and commit even while the source remains open for later parts.
+
+Before closing, re-read the full history and check for new entries, unresolved
+starts and holds. Close as completed only when every entry is applied and
+verified and all other obligations are complete. After any application issue
+closure, read back its state and all entries again. If a concurrent update
+left work outstanding, use the [transfer recovery steps](#track-deferred-application).
+A fresh run performs the same reconciliation even if the previous session
+stopped between closure and read-back. If only the source is still open,
+finish its missing checkpoint or closure under the original completion rules.

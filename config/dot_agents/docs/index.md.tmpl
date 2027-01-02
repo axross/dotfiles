@@ -34,6 +34,14 @@ Name an ordinary shell, or start and release child and independent sessions:
 - [Release a child or yourself](./rex.md#clean-up).
 - [Resolve a quota matter](./child-session-models.md), such as an [interrupted quota check](./child-session-models.md#recover-an-interrupted-quota-check).
 
+{{ if eq .machine "axmb" -}}
+## Ongoing coordination
+
+Read the guide in a session that the human made an ongoing coordinator:
+
+- [Launch, track and release a coordinator's Rex children](./rex-coordination.md).
+
+{{ end -}}
 ## Tool installation
 
 Choose the installation route before a tool command or declaration change:
@@ -97,6 +105,7 @@ Read the guide before using `agent-device` or a mobile device:
 - [Recover from errors](./mobile-devices.md#errors-and-recovery), including [a stopped Simlock](./mobile-devices.md#when-the-service-is-down).
 - [Set up an app](./mobile-devices.md#app-work).
 - [Run a Maestro flow](./mobile-devices.md#maestro-flows) on a leased iPhone.
+- [Assess Android Maestro without a device](./mobile-devices.md#assess-android-maestro-without-a-device).
 - [Use only the allowed Simlock commands](./mobile-devices.md#simlock-commands).
 - [Use a phone or another target outside Simlock](./mobile-devices.md#outside-simlock).
 {{ end -}}

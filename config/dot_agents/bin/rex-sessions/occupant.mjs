@@ -1,11 +1,13 @@
 // who is in the pane of a launch by now, and whether a conversation is open anywhere. a pane is closed only
 // when it still provably holds what the launch put there.
-import { ancestry, claudeSessionFile, paneProcesses, panesShowing, titleShows } from './identity.mjs';
+import { CONVERSATION_ID } from './contract.mjs';
+import { ancestry, claudeSessionFile, paneProcesses, scanPanes, titleShows, titleTail } from './identity.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
+import { CUT_TITLE_ID } from './others.mjs';
 import { predecessors, successors } from './presence.mjs';
-import { processName } from './platform.mjs';
+import { isClaudeDesktop, processName, shimmedProgram } from './platform.mjs';
 import { hasExited } from './rex.mjs';
-import { sleep } from './store.mjs';
+import { digest, sleep } from './store.mjs';
 
 const CLOSE_CHECKS = 10;
 // what Claude Code publishes while no turn runs and nothing waits on the human. with `shell`, a command that the
@@ -30,17 +32,91 @@ async function claudeProcesses({ identity }, conversations) {
   const found = [];
   for (const entry of table.values()) {
     if (entry.name !== 'claude') continue;
+    if (identity.platform === 'win32' && shimmedProgram(table, entry.pid)) continue;
     const session = await claudeSessionFile(entry.pid, identity);
-    if (conversations.includes(session?.sessionId)) {
+    if (!session && isClaudeDesktop(entry, identity)) continue;
+    if (!CONVERSATION_ID.test(session?.sessionId ?? '')) throw new Refusal('a running Claude Code session cannot be identified');
+    if (conversations.includes(session.sessionId)) {
       found.push({ pid: entry.pid, status: session.status, chain: [entry.pid, ...ancestry(table, entry.pid).map(above => above.pid)] });
     }
   }
   return found;
 }
 
-async function codexPanes({ identity, tools: { rex } }, conversations) {
-  const panes = await rex.terminalPanes();
-  return (await Promise.all(conversations.map(conversation => panesShowing({ ...identity, rex }, panes, conversation)))).flat();
+export const isPid = pid => Number.isSafeInteger(pid) && pid > 0;
+
+// match the command prepared before rex opened the pane, including the unique launch id.
+// ps joins arguments with spaces. Windows quotes arguments with spaces in the command line.
+export function launchCommandDigest(command, platform) {
+  const rendered = command.map(arg => platform === 'win32' && /\s/.test(arg) ? `"${arg}"` : arg);
+  return digest(rendered.join(' '));
+}
+
+// the command line is never saved. read it between two observations of the same process.
+export async function launchStart(identity, pid, expected) {
+  try {
+    const started = await identity.launchStartedAt(pid);
+    const args = await identity.processArgs(pid);
+    if (!args) return {};
+    if (digest(args) !== expected) return { mismatch: true };
+    if (!started) return {};
+    const current = await identity.launchStartedAt(pid);
+    if (!current) return {};
+    return current === started ? { started } : { mismatch: true };
+  } catch {
+    return {};
+  }
+}
+
+export async function launchProcessState({ identity, tools: { rex } }, { pane, choice }, session, child) {
+  if (pane.foreign) return 'different';
+  const membership = program => {
+    if (!isPid(program?.pid) || !program.name || !isPid(pane.child_pid)) return 'unknown';
+    return program.pid === pane.child_pid && processName(program.name) === choice.host ? 'same' : 'different';
+  };
+  const first = membership(child);
+  if (first !== 'same') return first;
+  if (!pane.command_digest || !pane.child_started) return 'unknown';
+  const { started, mismatch } = await launchStart(identity, child.pid, pane.command_digest);
+  if (mismatch || (started && started !== pane.child_started)) return 'different';
+  if (!started) return 'unknown';
+  // a process can exit or leave this block while the OS probes run.
+  return membership((await rex.processOf(session, pane.block)).child);
+}
+
+async function codexPanes({ identity, caller, tools: { rex } }, conversations) {
+  const panes = await rex.terminalPanes({ verifyListing: true });
+  if (!panes.some(pane => pane.blockId === caller.pane.blockId)) throw new Refusal('the terminal list lacks the caller’s pane');
+  const processes = paneProcesses(identity);
+  const table = await identity.processTable();
+  const codexRoots = new Set();
+  for (const entry of table.values()) {
+    if (entry.name !== 'codex') continue;
+    codexRoots.add(entry.pid);
+    for (const parent of ancestry(table, entry.pid)) codexRoots.add(parent.pid);
+  }
+  return scanPanes(rex, panes, async pane => {
+    const found = await rex.processOf(pane.sessionId, pane.blockId);
+    if (hasExited(found)) return null;
+    if (!found.foreground?.name) throw new Refusal('a pane has no identifiable foreground program');
+    if (!isPid(found.child?.pid) || !isPid(found.foreground.pid)) throw new Refusal('a pane has no process id');
+    if (processName(found.foreground.name) !== 'codex') {
+      if (processName(found.child.name) === 'codex' || codexRoots.has(found.child.pid)) {
+        throw new Refusal('another foreground program obscures a Codex conversation');
+      }
+      return null;
+    }
+    const title = await rex.titleOf(pane.sessionId, pane.blockId);
+    if (!isPid(title?.owner?.pid)) throw new Refusal('a Codex title has no process id');
+    const pids = await processes.ends(found.foreground.pid);
+    if (conversations.some(id => titleShows(title, id, pids))) return pane;
+    // only a verified different conversation proves the one sought is absent.
+    const other = titleTail(title);
+    if (!(CONVERSATION_ID.test(other) || CUT_TITLE_ID.test(other)) || !titleShows(title, other, pids)) {
+      throw new Refusal('a Codex conversation cannot be identified');
+    }
+    return null;
+  });
 }
 
 export async function isOpenAnywhere(context, host, conversations) {
@@ -51,7 +127,7 @@ export async function isOpenAnywhere(context, host, conversations) {
 
 // the caller's own pane shows that the listing is complete.
 async function listedBlocks(context) {
-  const blocks = await context.tools.rex.blockIds();
+  const blocks = await context.tools.rex.blockIds({ requireFullIds: true });
   if (!blocks.has(context.caller.pane.blockId)) throw new Refusal('the list of panes lacks this session\'s own, so nothing is proven');
   return blocks;
 }
@@ -72,60 +148,77 @@ export async function observePane(context, record) {
   const { rex } = context.tools;
   const location = await rex.locate(pane.block);
   if (!location) {
-    await listedBlocks(context);
+    if ((await listedBlocks(context)).has(pane.block)) throw new Refusal('the pane reappeared while checking its location');
     return { state: 'gone' };
   }
   const found = await rex.processOf(location.session, pane.block);
   const isMoved = Boolean(pane.moved) || location.session !== pane.session || location.window !== pane.window;
   const seen = { location, isMoved, pid: found.child?.pid ?? null };
+  if (pane.foreign) return { ...seen, state: 'foreign' };
   if (hasExited(found)) return { ...seen, state: 'exited' };
   // a launch that no session accepted is known by the process that it started.
-  if (!child) return { ...seen, state: pane.child_pid && found.child?.pid === pane.child_pid ? 'ours' : 'foreign' };
+  if (!isPid(seen.pid)) return { ...seen, state: 'foreign' };
+  if (!child) {
+    const isOriginal = await launchProcessState(context, record, location.session, found.child) === 'same';
+    return { ...seen, state: isOriginal ? 'ours' : 'foreign' };
+  }
   if (pane.child_pid && found.child?.pid !== pane.child_pid) return { ...seen, state: 'foreign' };
   const conversations = await conversationsOf(context.store, child);
   if (child.host === 'codex') {
     const title = await rex.titleOf(location.session, pane.block);
-    const isCodex = processName(found.foreground?.name) === 'codex';
+    const isCodex = processName(found.foreground?.name) === 'codex' && isPid(found.foreground.pid) && isPid(title?.owner?.pid);
     const pids = isCodex ? await paneProcesses(context.identity).ends(found.foreground.pid) : [];
     const isShown = isCodex && conversations.some(conversation => titleShows(title, conversation, pids));
     let isBusy = false;
     if (isShown) isBusy = isCodexBusy(await rex.capture(location.session, location.window, pane.block));
     return { ...seen, state: isShown ? 'ours' : 'foreign', isBusy };
   }
-  const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(found.child?.pid));
-  // a status that this code does not know counts as busy.
-  const isBusy = inPane.some(entry => entry.status !== undefined && !CLAUDE_AT_REST.includes(entry.status));
-  const hasBackgroundCommand = inPane.some(entry => entry.status === 'shell');
-  return { ...seen, state: inPane.length ? 'ours' : 'foreign', isBusy, hasBackgroundCommand };
+  const foreground = found.foreground;
+  if (processName(foreground?.name) !== 'claude' || !isPid(foreground.pid)) return { ...seen, state: 'foreign' };
+  const pids = await paneProcesses(context.identity).ends(foreground.pid);
+  const inPane = (await claudeProcesses(context, conversations)).filter(entry => entry.chain.includes(seen.pid));
+  if (inPane.length !== 1 || !pids.includes(inPane[0].pid)) return { ...seen, state: 'foreign' };
+  const { status, pid: claudePid } = inPane[0];
+  return { ...seen, state: 'ours', claudePid, isBusy: !CLAUDE_AT_REST.includes(status), hasBackgroundCommand: status === 'shell' };
 }
 
 export async function isOpenElsewhere(context, record, seen) {
   if (!record.child) return false;
   const conversations = await conversationsOf(context.store, record.child);
   if (record.child.host === 'codex') return (await codexPanes(context, conversations)).some(pane => pane.blockId !== record.pane?.block);
-  return (await claudeProcesses(context, conversations)).some(entry => !seen.pid || !entry.chain.includes(seen.pid));
+  return (await claudeProcesses(context, conversations)).some(entry => entry.pid !== seen.claudePid);
 }
 
-export async function hasEnded(context, pid) {
-  for (let attempt = 0; pid && attempt < CLOSE_CHECKS; attempt++) {
-    if (!(await context.identity.processTable()).has(pid)) return true;
-    await sleep(context.pollMs);
+export async function waitForClose(pollMs, check) {
+  for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
+    if (await check()) return true;
+    await sleep(pollMs);
   }
-  return !pid;
+  return false;
 }
 
-// another program with the number of the one that was closed on started at another time.
-export async function isStillRunning({ identity }, { pid, started: recordedStartedAt }) {
+export const hasEnded = async (context, pid) =>
+  !pid || waitForClose(context.pollMs, async () => !(await context.identity.processTable()).has(pid));
+
+export async function isStillRunning({ identity }, { pid, started }) {
   if (!(await identity.processTable()).has(pid)) return false;
-  const startedAt = await identity.processStartedAt(pid);
-  // an unreadable start time cannot prove that the process id was reused.
-  return !recordedStartedAt || !startedAt || startedAt === recordedStartedAt;
+  // without both timestamps the process might still use the workspace.
+  if (!started) return true;
+  const current = await identity.launchStartedAt(pid);
+  return !current || current === started;
 }
 
 // closes the pane that `seen` proved, directly before. true only when it is then in no session.
 export async function closePane(context, record, seen) {
   const { rex } = context.tools;
   const { block } = record.pane;
+  if (!['ours', 'exited'].includes(seen.state) || block === context.caller.pane.blockId) return false;
+  // the release can have waited on locks since the last observation.
+  const current = await observePane(context, record);
+  if (current.state === 'gone') return true;
+  if (current.state !== seen.state || current.pid !== seen.pid || current.claudePid !== seen.claudePid || current.location.session !== seen.location.session ||
+      current.location.window !== seen.location.window || current.isBusy !== seen.isBusy ||
+      current.hasBackgroundCommand !== seen.hasBackgroundCommand || context.signal?.aborted) return false;
   const isGone = async () => !(await listedBlocks(context)).has(block);
   try {
     await rex.closeBlock(seen.location.session, seen.location.window, block);
@@ -133,9 +226,5 @@ export async function closePane(context, record, seen) {
     // the listing says what became of the pane.
     reportFailure('rex could not close a pane');
   }
-  for (let attempt = 0; attempt < CLOSE_CHECKS; attempt++) {
-    if (await isGone()) return true;
-    await sleep(context.pollMs);
-  }
-  return false;
+  return waitForClose(context.pollMs, isGone);
 }

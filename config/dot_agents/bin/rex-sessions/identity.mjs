@@ -3,11 +3,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { CONVERSATION_ID, HOSTS, SANDBOX_META } from './contract.mjs';
 import { Refusal, reportFailure } from './errors.mjs';
+import { mapBounded } from './exec.mjs';
 import { isAbsolutePath, pathFor, processName, shimAncestors, shimmedProgram } from './platform.mjs';
 
 const SESSION_FILE_BYTES = 64 * 1024;
 const SHORTEST_CUT_TITLE_ID = 32; // 29 characters and "..."
-const SCAN_WIDTH = 8;
 
 // whether `entry` of a record is the caller: its conversation, or one that the caller's /clear followed.
 export const isCaller = (entry, caller) => Boolean(entry) && entry.host === caller.host && caller.conversations.includes(entry.conversation);
@@ -86,14 +86,6 @@ export async function identifyHost(meta, dependencies) {
     ? codexConversation(meta, dependencies)
     : await claudeConversation(chain[0].pid, dependencies);
   return { host, ...conversation, chain, table };
-}
-
-async function mapBounded(items, action) {
-  const results = [];
-  for (let index = 0; index < items.length; index += SCAN_WIDTH) {
-    results.push(...await Promise.all(items.slice(index, index + SCAN_WIDTH).map(action)));
-  }
-  return results;
 }
 
 // runs a read on every pane. a pane that closed meanwhile is skipped; any other failure stops the scan,

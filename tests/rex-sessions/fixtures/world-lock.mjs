@@ -6,13 +6,17 @@ const STALE_MS = 5000;
 
 export function lockWorld(file) {
   const lock = `${file}.lock`;
+  const deadline = performance.now() + 2 * STALE_MS;
   for (;;) {
     try {
       mkdirSync(lock);
       return () => rmdirSync(lock);
-    } catch {
+    } catch (error) {
+      if (error.code !== 'EEXIST' || performance.now() >= deadline) throw error;
       try { if (Date.now() - statSync(lock).mtimeMs > STALE_MS) rmdirSync(lock); }
-      catch { /* released meanwhile */ }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
       sleepSync(5);
     }
   }
