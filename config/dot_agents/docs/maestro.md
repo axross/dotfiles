@@ -9,7 +9,8 @@ description: "Run Maestro flows on a leased iPhone and assess Android Maestro wi
 Read [Shared mobile devices](./mobile-devices.md) before this guide. It owns the
 following, also for Maestro:
 
-- [session names](./mobile-devices.md#name-your-session);
+- [session names](./mobile-devices.md#name-your-session), and how to replace a
+  word in capitals in a command;
 - [leasing a device](./mobile-devices.md#one-use) and
   [waiting for one](./mobile-devices.md#waiting-for-a-device);
 - [recovery from errors](./mobile-devices.md#errors-and-recovery);
