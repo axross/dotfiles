@@ -79,8 +79,8 @@ describe('release that stopped short', { concurrency: 4 }, () => {
     const made = await merged(t);
     behave(made, { close: 'hang' });
     const server = made.world.spawnServer(made.parentSession);
-    server.call('release_session', { action: { type: 'release', target: LAUNCH } });
-    await made.world.until(() => made.closed(), 'the close');
+    void release(server);
+    await made.world.until(made.closed, 'the close');
     assert.match((await accepting(made)).reason, /being released/);
     await server.kill();
     // the pane may be closed by now, so a start is not continued over it.

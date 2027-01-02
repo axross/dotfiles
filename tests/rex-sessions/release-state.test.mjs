@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { skip } from './fixtures/harness.mjs';
 import { KEEP, REMOVE_WORKTREE } from '../../config/dot_agents/bin/rex-sessions/release-question.mjs';
-import { ALL, answering, aroundGit, assertNothingGone, BY_CALLER, CHOSEN, commit, launch, merged, pulls, pullsFor, release, UNKNOWN_PULL, why } from './fixtures/release.mjs';
+import { ALL, answering, aroundGit, assertNothingGone, BY_CALLER, CHOSEN, commit, everything, launch, merged, pulls, pullsFor, release, UNKNOWN_PULL, why } from './fixtures/release.mjs';
 
 const outsideGitHub = ({ world }) => world.git(world.repo, 'remote', 'set-url', 'origin', world.origin);
 
@@ -109,7 +109,7 @@ test('keeping everything by the caller closes the pane, and a release that kept 
   const made = await merged(t);
   const kept = await release(made.connectParent(), { resources: 'keep_all' });
   assert.deepEqual(why(kept), ['kept', BY_CALLER]);
-  assert.deepEqual([made.paneOpen(), made.hasFolder(), made.hasBranch()], [false, true, true]);
+  assert.deepEqual(everything(made), [false, true, true]);
   const again = await release(made.connectParent());
   assert.equal(again.status, 'released', JSON.stringify(again));
   assert.deepEqual([made.hasFolder(), made.hasBranch()], [false, false]);

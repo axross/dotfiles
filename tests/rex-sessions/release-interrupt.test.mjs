@@ -19,7 +19,7 @@ async function hangGit(made, pattern, { isAfter = false } = {}) {
 async function killAt(made, { reached, repair, arrange }) {
   await arrange?.();
   const server = made.world.spawnServer(made.parentSession);
-  server.call('release_session', { action: { type: 'release', target: LAUNCH } });
+  void release(server);
   await made.world.until(reached, 'the step');
   await server.kill();
   await repair?.();
@@ -65,7 +65,7 @@ test('a server killed while it closes the pane or reads the state is followed by
   // what the record says of the release as the server dies: nothing yet, or that the pane is being closed.
   for (const [behaviour, reached, left] of [
     ['gh', made => () => existsSync(`${join(made.world.root, 'world.json')}.gh`), undefined],
-    ['close', made => () => made.world.read().log.some(args => args[1] === 'close'), ['closing', 'running']],
+    ['close', made => made.closed, ['closing', 'running']],
   ]) {
     await t.test(behaviour, async tt => {
       const made = await merged(tt);
