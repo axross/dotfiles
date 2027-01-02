@@ -47,13 +47,15 @@ limit to report. Run these checks:
      `model_auto_compact_token_limit = 244800`.
    - No project or hook trust was seeded.
    - No connector approval was seeded.
-   - `mcp_servers.rex-sessions` is the only MCP server entry. Its `command` is
-     the `node` of mise's own install under the destination home (`node.exe`
-     on `axpc`), its `args` name `~/.agents/bin/rex-sessions.mjs` there,
+   - `mcp_servers.rex-sessions` is the only MCP server entry. Its `command`
+     matches the [Claude server command](./claude-checks.md#claude-settings-hooks-and-budget-script)
+     for this destination. Its sole argument is the full path to
+     `~/.agents/bin/rex-sessions.mjs` under the same home,
      `env_vars` is `REX_SERVER`, `CODEX_HOME` and `SSH_AUTH_SOCK`,
      `tool_timeout_sec` is `5400`, and `tools` gives `approval_mode = "approve"`
      to exactly `accept_assignment`, `list_sessions`, `send_message`,
-     `read_message` and `release_session`.
+     `read_message` and `release_session`. Check that `start_session` has no
+     saved approval.
    - `[tui]` has neither `fullscreen_transcript` nor `alternate_screen`, and its
      `terminal_title` is `activity`, `thread-name`, `project-name` and
      `thread-id`, in that order.
@@ -76,8 +78,9 @@ limit to report. Run these checks:
      another value for one it sets. `axmb` and `axpc` keep the first and replace
      the second; `pbmb` keeps both.
    - Another MCP server over stdio and one over HTTP, which every machine keeps
-     as they were, and a `rex-sessions` entry with a
-     `tools.start_session` approval, which every machine replaces.
+     as they were. Seed `rex-sessions` with a different command, an extra key
+     and a `tools.start_session` approval. Compare the entire resulting entry
+     with step 1 to verify that each machine replaced it.
    - `[tui]` with `fullscreen_transcript = true`, `alternate_screen = "always"`, `sidebar_width_percent = 50` and another
      `terminal_title`, which every machine replaces with the list of step 1.
 

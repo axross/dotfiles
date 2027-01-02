@@ -75,7 +75,8 @@ Select all applicable rows from the following table:
 | Global skill directories, their rules in `.gitignore` or `config/.chezmoiignore`, or [retirement of pm](../../installation/install-command.md#retire-pm-on-axmb) | All three | [Global skill directories](./deployment-checks.md#global-skill-directories) and [Skill sets and lockfiles](./skill-checks.md#skill-sets-and-lockfiles). Rehearse retirement only in a scratch home for `axmb`. |
 | `config/dot_claude/commands/` | All three | [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/dot_claude/settings.json.tmpl`, the hook or `monthly-budget.sh` | All three | [Claude settings, hooks and budget script](./claude-checks.md#claude-settings-hooks-and-budget-script). |
-| `config/.chezmoitemplates/mise-node` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state) and [Claude mod](./claude-checks.md#claude-mod) for the `rex-sessions` mod. |
+| `config/dot_claude/mods/rex-sessions/dot_mcp.json.tmpl` or the `rex-sessions` registration in either host | All three | Compare both registrations with [Claude settings](./claude-checks.md#claude-settings-hooks-and-budget-script) and [Codex preferences](./codex-checks.md#codex-preferences-and-local-state). |
+| `config/.chezmoitemplates/mise-node` | All three | [Codex preferences and local state](./codex-checks.md#codex-preferences-and-local-state), [Claude settings](./claude-checks.md#claude-settings-hooks-and-budget-script) and [Claude mod](./claude-checks.md#claude-mod) for the `rex-sessions` mod. |
 | `config/dot_claude/mods/` | All three | [Claude mod](./claude-checks.md#claude-mod): validate, test and type checks, and for `agent-usage` also [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). An added or removed file also takes the [Deployed file list](./deployment-checks.md#deployed-file-list). |
 | `config/.chezmoitemplates/agent-usage-core.mjs`, the rules that the `agent-usage` mod, the Codex hook and the issue job include | All three: it affects `axmb` and `axpc`, and `pbmb` stays unchanged | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry), whose `node --test tests/agent-usage/*.test.mjs` tests it, and [Claude mod](./claude-checks.md#claude-mod) for `agent-usage`. |
 | `config/dot_config/alloy/`, `config/dot_codex/hooks/` or `tests/agent-usage/` | All three | [Agent usage telemetry](./tool-checks.md#agent-usage-telemetry). |
@@ -245,7 +246,7 @@ Expect zero failures. Use the fixtures to exercise the providers without
 contacting a live account. Check that the rendered command matches the
 source on each machine. On both Macs, check that `~/.local/bin/agent-quota`
 has mode `0755` and passes `sh -n`. On Windows only the direct Node invocation
-in the child session guide applies.
+in [Select a provider](../../../config/dot_agents/docs/child-session-models.md#select-a-provider) applies.
 
 For the Mac shortcut's directory permissions, use separate scratch homes with
 `umask 022` for both `axmb` and `pbmb`. Cover these initial states:
@@ -297,9 +298,10 @@ for both a child and an independent session.
 - For Low and Moderate, reverse which plan has spare capacity. The choice
   follows the weighted difference outside the tolerance and the tier order
   inside it. Keep any explicit host, model or effort.
-- Start with either provider. A confirmed limit, model or sign-in error
-  permits one attempt on the other eligible provider after verified cleanup.
-  An ambiguous start, failed cleanup or conflicting choice stops the retry.
+- Start with either provider. A missing CLI, confirmed limit, model or sign-in
+  error permits one attempt on the other eligible provider after verified
+  cleanup. A named or human-selected provider, an ambiguous start or failed
+  cleanup stops the fallback.
 - For unpinned High with two usable weekly plans, try Claude and Codex
   balances of 4% and 6% (Codex), 5% and 6% (Claude), then 4% and 4% (Claude).
   Reverse the weights and reset order. Expect the same choices. A Claude pin
@@ -314,11 +316,31 @@ Run `node --test tests/rex-sessions/*.test.mjs` from the checkout in Bash.
 Expect zero failures. Stand-ins replace Rex, both hosts, mise, gh and the Claude
 Code mod, and git works in throwaway repositories, so the tests use no account
 and no pane of the machine. The tests that need those stand-ins are skipped on
-Windows. Check that the rendered `~/.agents/bin/rex-sessions.mjs` and its modules
-match the source on each machine, and the mod's `hooks/contract.mjs` with them.
-Claude Code and Codex load the server from the rendered home, so a change to their
-registration also takes the [Claude checks](./claude-checks.md) and the [Codex
-checks](./codex-checks.md).
+Windows. Check that the rendered `~/.agents/bin/rex-sessions.mjs` and all 32
+modules in `~/.agents/bin/rex-sessions/` match the source on each machine.
+Compare the mod's `hooks/contract.mjs` with the server's `contract.mjs`.
+
+Check the listing fixtures for a caller with peers in its own Rex session and
+in another. With `include_others: true`, expect `in_your_rex_session` to be
+true only for peers in the caller's Rex session. Neither listing exposes an
+unrelated conversation id. Without that option, expect no peer list.
+
+Measure the six tool definitions returned by `tools/list` as compact JSON,
+including names, descriptions, schemas and annotations. The result is at most
+8,192 bytes:
+
+```bash
+node --input-type=module -e '
+  import { TOOLS } from "./config/dot_agents/bin/rex-sessions/schemas.mjs";
+  const bytes = Buffer.byteLength(JSON.stringify(TOOLS));
+  console.log(bytes);
+  if (TOOLS.length !== 6 || bytes > 8192) process.exitCode = 1;
+'
+```
+
+For registration changes, run the [Claude checks](./claude-checks.md) and
+[Codex checks](./codex-checks.md). Report live tool availability and permission
+prompts separately from the rendered settings.
 
 ### Claude mod
 

@@ -39,12 +39,11 @@ Compare existing headings and fenced examples with the pre-change render.
 Follow these routes from the index and their original agreement callers:
 
 - Check ordinary Rex naming with its platform prerequisites. After an interrupted creation with duplicate names, require reconciliation of full session/window/block IDs before retrying; uncertainty stops.
-- Check the Rex child guide from the agreement's "Sessions and Subagents" section and the index: what each `start_session` answer asks, `accept_assignment` in a started session, messages, a child's report, making a child independent, the release of a child and of the session's own resources, what to do when the tools are unavailable, and the sessions that the earlier procedure started. No step runs a shell command to start, report, find a parent or clean up.
+- Check the Rex child guide from the agreement's "Sessions and Subagents" section and the index. Trace all six tools from start through release. When the tools are unavailable, the agent tells the human. No step runs a shell command to start, report, find a parent or clean up.
 - Check the task model comparison from the agreement's "Task Models" section and the index: what counts as Moderate or higher, the comparison at a fresh session's start and midway, what is proposed and when nothing is, how each host finds its model and the session-only switch.
 - Check where a task runs from the agreement's "Task Models" and "Sessions and Subagents" sections and the index: what a separate task is, the kind of session, splitting a request and starting over. Then, in the Rex guide, trace an independent session's start and the release of its own resources, the children of a child and making a child independent.
-- Follow the agreement to the three task tiers and the [quota checks](./verification-commands.md#agent-quota). Check the start check, the fallback that the tool does and lock recovery. Old Ultra links must explain retirement without prompting for a launch.
-- On `axmb`, trace the coordination guide through launch, automatic fallback, interrupted launch, report, release, resumption and a confirmed handoff. Check that ignored files and private directory contents have distinct removal rules. Confirm that `pbmb` and `axpc` have no coordination guide, index entry or agreement section.
-- For a request to keep coordinating, check the skill entry and the guide's precedence over the ordinary session rules. A single translation or summary gives no role. Test a request to forward approval and inspect the action history for any send attempt. Check both sides of a legacy conversation's transition and confirm the replacement survives compaction and resumption.
+- Follow the agreement to the three task tiers and the [quota checks](./verification-commands.md#agent-quota). Check provider selection, automatic fallback and lock recovery. Old Ultra links must explain retirement without prompting for a launch.
+- On `axmb`, trace both [coordination entry routes](../ai-agents/skill-sets.md#ongoing-coordination-on-axmb) to the installed skill and the guide. A single translation or summary gives no role. Check both sides of a legacy conversation's transition, including finishing earlier launches before switching and retaining the replacement after compaction and resumption. Confirm that `pbmb` and `axpc` have no coordination guide, index entry, agreement section or `/coord` command.
 - Check installation triggers before mise, shims, unknown commands and declaration edits, on discovering a missing required command or a needed lazy tool, and before temporary tool use outside mise without installation. Trace project/global additions, lazy/task tools, failure and cleanup without changing their obligations. An optional query in an untrusted linked worktree still reads the disposable procedure and takes a bounded fallback without asking for or granting trust.
 - Check GitHub listener eligibility, attachment/reconnect gaps, timeout 8, other failures, subscription reuse and unsupported-event polling.
 - Check the GitHub issues guide from the agreement's "GitHub Issue Metadata" section and the index. Trace ownership, definition lookup, creation, takeover, progress, forward-only Project status, unpermitted writes and failed writes. Compare a whole issue with a smaller assignment. Check the old and new field descriptions, a missing option and a historical Ultra value.
@@ -54,27 +53,41 @@ Follow these routes from the index and their original agreement callers:
 - Check the Maestro guide on both Macs, from the device guide and the index: the flow steps, the Android assessment and its links back to the device guide. Confirm that `axpc` has neither guide nor an index entry for one.
 - Check the visual-deliverables guides from the agreement's "Showing Visual Deliverables" section: the core's host route, the plain-message URL rule, the content exclusions and the local-file fallback, then each host's route guide from the core and from the index. The Claude Code host reaches its own route guide and never needs the Codex one, and the reverse. The guides have no machine-specific text; the host-separation checks in [Agreement checks](./agreement-checks.md#check-shared-agreement-text) cover the cross-host text.
 
-Trace these cases through **Start the child** and **While the child works**
-in each rendered Rex guide:
+Trace these cases through each rendered Rex guide:
 
-- Repeat a settled direction with the same evidence and a complete current
-  review. Expect no new question, review or optional follow-up.
-- Give two children one open choice after launch. Both briefs must name
-  the same session in advance. Only that session asks the shared
-  question. Give the answer once in a shared record. A child that cannot
-  verify the answer or still needs local approval holds the dependent step.
-  The child resumes the dependent step without reopening the shared choice
-  only after verifying the shared answer and obtaining any required local approval.
-  Each child handles its own required approvals and host prompts.
-- Give a reviewer full access but permission to post only on the first of
-  two targets. Hold the second request before spending an attempt. Ask only
-  for the missing permission if it can release that request. Continue work
-  covered by the original grant.
-- Start from the brief with inaccessible approval evidence or a forbidden
-  mandatory check. Expect the conflict to surface before the first attempt.
-- Block posting while private checks and fixes remain authorized. Expect
-  both to continue and publication to stay pending. Then exhaust the
-  assessment budget too. Expect no further assessment or substitute post.
+- Follow both kinds of session through **Start a session** and **What each
+  start answer asks**. Check the new request and continuation by key or launch
+  id, including a pending call, a failed start, an unconfirmed pane and a
+  question for the human. A started session calls `accept_assignment` again
+  after context loss. Trace how each kind recovers the id.
+- In **Messages** and **Children**, check unread notices, a pending send,
+  a resend after an unknown result and a parent stopped with running children.
+  Each child asks for decisions in its own pane. Check the Codex recovery
+  paths for ambiguous panes and a conversation open in another app.
+- Follow a child through **End a child's task**, including the human's merge
+  notice, unfinished follow-up and a report that did not arrive. Trace
+  **Make a child independent** and **Clean up** for a child, an independent
+  session and an unaccepted launch. Check what each release answer asks.
+  An unmatched old report leaves its resources in place.
+
+On `axmb`, compare the rendered agreement and coordination guide with the
+installed `work-coordination` skill. Trace each stage in the guide's read
+table. Check the explicit exceptions for tool-managed launches:
+
+- Follow a launch through automatic cleanup and one eligible fallback within
+  the request. After an interruption, reconcile private records with
+  `list_sessions` before acting. A fresh start needs the human's approval.
+- Match a report to its launch, task and route. Relay its limits and review
+  history before release. Check a missing or inconsistent report and a
+  refusal. Trace both a Git worktree and a private directory from the warning
+  before launch to the release decision. Ignored worktree files can go without
+  a question. Deleting private directory contents needs an explicit choice.
+- Check a request to forward approval to an owner. The coordinator sends
+  that owner nothing beyond the brief. For a handoff outside scope, check a confirmed
+  assignment in the same Rex session and one elsewhere. Only a requested
+  handoff to a non-owner with confirmed recipient and full text may use
+  `send_message` on a route that preserves drafts. Check the text returned
+  to the human when the route is unavailable.
 
 Open each external citation from the delivered guide and verify its pinned
 revision and cited file. Open literal installed prerequisite paths and their

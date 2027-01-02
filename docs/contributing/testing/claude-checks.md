@@ -35,8 +35,8 @@ actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts_
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
-Do the same for the session tools. Five are allowed, `start_session` is not, and
-`session allowlist rc=0` confirms it:
+Compare the session allowlist with the five names below. `start_session` remains
+subject to the host's approval. Expect `session allowlist rc=0`:
 
 ```bash
 expected=$(printf 'mcp__plugin_rex-sessions_rex-sessions__%s\n' \
@@ -46,13 +46,16 @@ actual=$(jq -r '.permissions.allow[] | select(test("rex-sessions"))' \
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "session allowlist rc=$?"
 ```
 
-On each profile, the `rex-sessions` mod's server command is the `node` of mise's
-own install under the rendered home, the same as the `command` of the Codex entry:
-`.local/share/mise/installs/node/latest/bin/node`, or
-`AppData/Local/mise/installs/node/latest/node.exe` on `axpc`.
+On each profile, compare the `rex-sessions` mod's server command with the Codex
+entry. Both must use the full path to mise's own `node` under the rendered home.
+Expect `.local/share/mise/installs/node/latest/bin/node` there, or
+`AppData/Local/mise/installs/node/latest/node.exe` on `axpc`. Check the single
+argument and the 90-minute timeout in milliseconds as well:
 
 ```bash
-jq -r '.mcpServers["rex-sessions"].command' "$check_home/.claude/mods/rex-sessions/.mcp.json"
+jq -e '.mcpServers["rex-sessions"] |
+  select(.args == ["${CLAUDE_PLUGIN_ROOT}/../../../.agents/bin/rex-sessions.mjs"]
+    and .timeout == 5400000) | .command' "$check_home/.claude/mods/rex-sessions/.mcp.json"
 ```
 
 Then read the values that load [the mod](../../claude-code-mod.md) and the
