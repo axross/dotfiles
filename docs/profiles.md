@@ -326,8 +326,9 @@ The modifier preserves these local records:
 - Local skill choices.
 
 The modifier neither copies local records between machines nor restores records
-deleted locally. An empty destination receives preferences without trust or
-approvals. Malformed TOML or a `default_permissions` selection stops replacement.
+deleted locally. An empty destination receives the managed preferences and
+five `rex-sessions` tool approvals, with no local trust or local approvals.
+Malformed TOML or a `default_permissions` selection stops replacement.
 The named permission selection takes precedence over the sandbox preference and
 must be resolved explicitly before retrying.
 

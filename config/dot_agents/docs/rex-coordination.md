@@ -195,7 +195,7 @@ Before release:
 For a finished child, call `release_session` with its launch id and set
 `builds_on` when an open change depends on its branch. For a launch that
 no session accepted, release only once the human gives it up. Use the
-ordinary release table and the tool's questions. It checks what it made,
+[Clean up](./rex.md#clean-up) procedure and the tool's questions. It checks what it made,
 whether it can close the pane and what it can remove. The human answers
 directly. A refusal or uncertain result stops that step. Relay the answer,
 including what stayed and why, and record the changes. Follow the answer

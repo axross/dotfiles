@@ -60,6 +60,10 @@ Trace these cases through each rendered Rex guide:
   id, including a pending call, a failed start, an unconfirmed pane and a
   question for the human. A started session calls `accept_assignment` again
   after context loss. Trace how each kind recovers the id.
+- Trace settled decisions and permission evidence into each split brief.
+  Check that one session asks shared questions and each child verifies the
+  answer and its own approvals. Missing prerequisites or exhausted review
+  rounds block that step while independent checks continue.
 - In **Messages** and **Children**, check unread notices, a pending send,
   a resend after an unknown result and a parent stopped with running children.
   Each child asks for decisions in its own pane. Check the Codex recovery
