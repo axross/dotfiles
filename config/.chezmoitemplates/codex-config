@@ -158,10 +158,7 @@
     {{- fail "Unsupported Codex machine" -}}
   {{- end -}}
 {{- end -}}
-{{- $separator := "/" -}}
-{{- if and (eq .machine "axpc") (regexMatch `^([A-Za-z]:|//|\\\\)` .chezmoi.destDir) -}}
-  {{- $separator = "\\" -}}
-{{- end -}}
+{{- $separator := includeTemplate "path-separator" . -}}
 {{- $home := replace "/" $separator .chezmoi.destDir | trimSuffix $separator -}}
 {{- $eligible := list -}}
 {{- range $machine.eligible -}}
@@ -179,6 +176,22 @@
   {{- end -}}
 {{- end -}}
 {{- $_ := set $config "projects" $projects -}}
+
+{{- /* the rex-sessions server. the whole entry is managed, so that no saved approval reaches
+      start_session. */ -}}
+{{- $approvals := dict -}}
+{{- range list "accept_assignment" "list_sessions" "send_message" "read_message" "release_session" -}}
+  {{- $_ := set $approvals . (dict "approval_mode" "approve") -}}
+{{- end -}}
+{{- /* a start can wait through a fetch, a checkout and several questions: about 65 minutes. */ -}}
+{{- $servers := get $config "mcp_servers" | default dict -}}
+{{- $_ := set $servers "rex-sessions" (dict
+  "command" (includeTemplate "mise-node" .)
+  "args" (list (printf "%s%s%s" $home $separator (join $separator (list ".agents" "bin" "rex-sessions.mjs"))))
+  "env_vars" (list "REX_SERVER" "CODEX_HOME" "SSH_AUTH_SOCK")
+  "tool_timeout_sec" 5400
+  "tools" $approvals) -}}
+{{- $_ := set $config "mcp_servers" $servers -}}
 
 {{- $globals := dict -}}
 {{- $core := list -}}

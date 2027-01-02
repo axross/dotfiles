@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "rex-sessions": {
+      "command": {{ includeTemplate "mise-node" . | toJson }},
+      "args": ["${CLAUDE_PLUGIN_ROOT}/../../../.agents/bin/rex-sessions.mjs"],
+      "timeout": 5400000
+    }
+  }
+}

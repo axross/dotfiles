@@ -436,7 +436,8 @@ Edit common preferences or the selected machine block in
 `config/dot_codex/modify_private_config.toml` delegates through `includeTemplate`.
 Do not `chezmoi add` or `re-add` the live Codex TOML: it contains private state.
 Local integrations and approvals remain in the destination and are preserved by
-the modifier. Remove a local approval in Codex or the local file; a later apply
+the modifier, except that it replaces the whole `mcp_servers.rex-sessions`
+table. Remove a local approval in Codex or the local file; a later apply
 does not seed it again. Public preference edits belong in the shared source.
 When the template sets or removes another key, add it to both copies of the
 [public list](#compare-codex-configuration-without-showing-values).
@@ -940,6 +941,14 @@ tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes
+mcp_servers.rex-sessions.command mcp_servers.rex-sessions.args
+mcp_servers.rex-sessions.env_vars mcp_servers.rex-sessions.tool_timeout_sec
+mcp_servers.rex-sessions.tools.accept_assignment.approval_mode
+mcp_servers.rex-sessions.tools.list_sessions.approval_mode
+mcp_servers.rex-sessions.tools.send_message.approval_mode
+mcp_servers.rex-sessions.tools.read_message.approval_mode
+mcp_servers.rex-sessions.tools.release_session.approval_mode
+mcp_servers.rex-sessions.tools.start_session.approval_mode
 plugins.github@openai-curated.enabled
 plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
 plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled
@@ -1016,6 +1025,14 @@ tui.theme tui.status_line_use_colors tui.status_line tui.terminal_title
 otel.exporter otel.exporter.otlp-http.endpoint otel.exporter.otlp-http.protocol
 otel.log_user_prompt otel.log_agent_responses otel.log_guardian_assessments
 otel.log_sse_deltas otel.tool_result.max_bytes
+mcp_servers.rex-sessions.command mcp_servers.rex-sessions.args
+mcp_servers.rex-sessions.env_vars mcp_servers.rex-sessions.tool_timeout_sec
+mcp_servers.rex-sessions.tools.accept_assignment.approval_mode
+mcp_servers.rex-sessions.tools.list_sessions.approval_mode
+mcp_servers.rex-sessions.tools.send_message.approval_mode
+mcp_servers.rex-sessions.tools.read_message.approval_mode
+mcp_servers.rex-sessions.tools.release_session.approval_mode
+mcp_servers.rex-sessions.tools.start_session.approval_mode
 plugins.github@openai-curated.enabled
 plugins.browser@openai-bundled.enabled plugins.computer-use@openai-bundled.enabled
 plugins.unified-computer-use@openai-bundled.enabled plugins.codex-app-tools@openai-bundled.enabled

@@ -271,13 +271,13 @@ The exception stays narrow:
 - It never covers third-party content, a read-only role (a reviewer or an
   investigator), a plain file copy of a checkout, the maintainer's own checkouts,
   home, or any directory outside a disposable directory.
-- It does not cover the worktree of a `rex.md` child or independent session.
-  Step 3 of [Rex child sessions](../../config/dot_agents/docs/rex.md.tmpl) still
-  stops and asks on any untrusted directory there, and a session or a subagent
-  that works in such a worktree never applies the exception to a linked
-  worktree. Which worktree is a started session's is decided on disk, by a brief
-  whose `Worktree:` line names it; the `REX_SESSION_BRIEF` and
-  `REX_PARENT_BLOCK` variables that an earlier launch set still count too.
+- It does not cover the worktree of a started child or independent session.
+  The `rex-sessions` server answers `needs_human` about an untrusted directory
+  there and opens no session while mise lists it, and a session or a subagent that works in such a
+  worktree never applies the exception to a linked worktree. Which worktree is a
+  started session's is decided on disk, by a `<worktree>.brief.md` file whose
+  `Worktree:` line names it, which the server writes; the `REX_SESSION_BRIEF` and
+  `REX_PARENT_BLOCK` variables that the earlier procedure set still count too.
   Recording and cleaning up installs in such a worktree waits for the follow-up
   issue
   axross/dotfiles#52, which also carries the reconciliation of `rex.md` and
@@ -648,7 +648,7 @@ outside that cleanup stay unrestricted.
 ### Known limits of the record
 
 - Until the follow-up issue axross/dotfiles#52 lands, an install in the
-  worktree of a `rex.md` child or independent session is not recorded or cleaned
+  worktree of a started child or independent session is not recorded or cleaned
   up (confirmed by the maintainer on 2026-12-16 for a child, and extended to an
   independent session by the plan approved on 2026-12-23).
 - A versioned tool whose version entry fails the strict form, such as a `ubi:`

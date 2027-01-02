@@ -35,7 +35,31 @@ actual=$(jq -r '.permissions.allow[] | select(startswith("mcp__claude-artifacts_
 diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "allowlist rc=$?"
 ```
 
-Then read the values that load [the mod](../../claude-code-mod.md):
+Compare the session allowlist with the five names below. `start_session` remains
+subject to the host's approval. Expect `session allowlist rc=0`:
+
+```bash
+expected=$(printf 'mcp__plugin_rex-sessions_rex-sessions__%s\n' \
+  accept_assignment list_sessions read_message release_session send_message | sort)
+actual=$(jq -r '.permissions.allow[] | select(test("rex-sessions"))' \
+  "$check_home/.claude/settings.json" | sort)
+diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"); echo "session allowlist rc=$?"
+```
+
+On each profile, compare the `rex-sessions` mod's server command with the Codex
+entry. Both must use the full path to mise's own `node` under the rendered home.
+Expect `.local/share/mise/installs/node/latest/bin/node` there, or
+`AppData/Local/mise/installs/node/latest/node.exe` on `axpc`. Check the single
+argument and the 90-minute timeout in milliseconds as well:
+
+```bash
+jq -e '.mcpServers["rex-sessions"] |
+  select(.args == ["${CLAUDE_PLUGIN_ROOT}/../../../.agents/bin/rex-sessions.mjs"]
+    and .timeout == 5400000) | .command' "$check_home/.claude/mods/rex-sessions/.mcp.json"
+```
+
+Then read the values that load [the mod](../../claude-code-mod.md) and the
+`rex-sessions` mod:
 
 ```bash
 jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DIRS")))), theme, statusLine: has("statusLine")}' \
@@ -45,12 +69,13 @@ jq -c '{env: (.env | with_entries(select(.key | test("TASKS|TODO_TOOLS|PLUGIN_DI
 On `pbmb` it prints:
 
 ```text
-{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes"},"theme":"custom:tui-panes:dark","statusLine":false}
+{"env":{"CLAUDE_CODE_ENABLE_TASKS":"0","CLAUDE_CODE_ENABLE_TODO_TOOLS":"1","CLAUDE_CODE_PLUGIN_DIRS":"~/.claude/mods/tui-panes:~/.claude/mods/rex-sessions"},"theme":"custom:tui-panes:dark","statusLine":false}
 ```
 
-On `axmb` and `axpc`, `CLAUDE_CODE_PLUGIN_DIRS` lists a second mod:
-`~/.claude/mods/tui-panes:~/.claude/mods/agent-usage` in a `darwin` render, and
-the same two paths joined by `;` in a `windows` render.
+On `axmb` and `axpc`, `CLAUDE_CODE_PLUGIN_DIRS` lists a third mod:
+`~/.claude/mods/tui-panes:~/.claude/mods/rex-sessions:~/.claude/mods/agent-usage`
+in a `darwin` render, and the same three paths joined by `;` in a `windows`
+render.
 
 On `axmb` and `axpc`, `jq .env` of the rendered settings also lists the telemetry
 variables, with the four content-logging ones at `0` and both endpoints on
@@ -199,8 +224,10 @@ Before action, MUST follow the [verification entry](./verification-commands.md#c
 Run these against a rendered copy of each mod that the change touches: the source
 folder's manifest folder is `dot_claude-plugin`, which Claude Code does not read,
 `agent-usage` also renders its core from a template, and `rex-sessions` renders
-its `hooks/contract.mjs` from the MCP server's module. A mod's files are the
-same on every machine that receives it, so one rendered `axmb` home is enough;
+its `hooks/contract.mjs` from the MCP server's module and its `.mcp.json` from
+the machine's path of mise's `node`. A mod's files are the
+same on every machine that receives it, that path aside, so one rendered `axmb`
+home is enough;
 `pbmb` has no `agent-usage`. Some changes to a mod also need the
 [native Windows test run](#native-windows-tests-of-a-mod). In the shell that ran the
 [scratch setup and apply](./verification-commands.md#render-a-machine-in-a-scratch-home):

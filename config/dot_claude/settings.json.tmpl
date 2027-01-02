@@ -52,7 +52,12 @@
       "mcp__claude-artifacts__copy_file",
       "mcp__claude-artifacts__copy_asset",
       "mcp__claude-artifacts__describe_capabilities",
-      "mcp__claude-artifacts__read_asset"
+      "mcp__claude-artifacts__read_asset",
+      "mcp__plugin_rex-sessions_rex-sessions__accept_assignment",
+      "mcp__plugin_rex-sessions_rex-sessions__list_sessions",
+      "mcp__plugin_rex-sessions_rex-sessions__send_message",
+      "mcp__plugin_rex-sessions_rex-sessions__read_message",
+      "mcp__plugin_rex-sessions_rex-sessions__release_session"
     ]
   },
   "model": "opus",
@@ -62,7 +67,7 @@
 {{- if or (eq .machine "axmb") (eq .machine "pbmb") }}
     "AGENT_DEVICE_DAEMON_BASE_URL": "http://127.0.0.1:4701/v1/agent-device",
 {{- end }}
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/tui-panes
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/tui-panes{{ ternary ";" ":" (eq .chezmoi.os "windows") }}~/.claude/mods/rex-sessions
 {{- if or (eq .machine "axmb") (eq .machine "axpc") }}{{ ternary ";" ":" (eq .chezmoi.os "windows") }}~/.claude/mods/agent-usage{{ end }}"
 {{- if or (eq .machine "axmb") (eq .machine "axpc") }},
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",

@@ -87,6 +87,25 @@ test('an unrelated session is messaged only after the human saw the recipient an
   assert.match((await client.call('send_message', note('peer-000000000000'))).reason, /no open session has that reference/);
 });
 
+test('the listing says which other sessions are in the caller\'s own Rex session', { skip }, async t => {
+  const world = await createWorld(t);
+  const client = world.connect(world.addSession());
+  const session = stranger(world);
+  async function checkLocation(expected) {
+    const { others } = await client.call('list_sessions', { include_others: true });
+    assert.equal(others.length, 1);
+    assert.equal(others[0].in_your_rex_session, expected);
+    const listing = JSON.stringify(others);
+    const pane = world.read().blocks.find(block => block.block_id === session.blockId);
+    for (const id of [session.blockId, session.conversation, pane.session_id, pane.window_id]) {
+      assert.ok(!listing.includes(id));
+    }
+  }
+  await checkLocation(true);
+  world.move(session.blockId);
+  await checkLocation(false);
+});
+
 // two panes of one history: a /clear in `First`, and its earlier conversation open again in `Second`.
 async function clearedAndResumed(t, { isSecondFirst, answer }) {
   const world = await createWorld(t);

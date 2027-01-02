@@ -10,9 +10,7 @@ Use this guide to choose a model for any task and the session that holds it. The
 machine agreement at `~/.agents/AGENTS.md`, section "Task Models", says when to
 read it. This guide is the only definition of the tiers: other documents link
 here and repeat no tier's model or effort.
-[Child session models](./child-session-models.md) adds what only a started
-session's launch needs, and [Rex child sessions](./rex.md) holds the launch and
-release steps.
+[Rex child sessions](./rex.md) says how a session is started and released.
 
 ## Tiers
 
@@ -26,11 +24,10 @@ High includes work formerly rated Ultra. Ultra is historical, not a new task or
 launch tier. The Claude Ultra subscription and historical telemetry still use
 the name. Codex's effort named `ultra` is separate from a complexity tier.
 
-For a new child or independent session, follow
-[Select a provider](./child-session-models.md#select-a-provider) before launch,
-then take the model and effort from the selected cell. Selection leaves the
-tier, placement and split unchanged. It does not apply to human-started
-sessions or subagents.
+For a new child or independent session, the launch tool picks the provider by
+[quota](./child-session-models.md#select-a-provider) and takes that cell's model
+and effort. That leaves the tier, placement and split unchanged. It does not
+apply to human-started sessions or subagents.
 
 ## Ultra conditions
 
@@ -112,20 +109,19 @@ started them.
   request or for a separate task, under the rules above. A problem found during a
   task starts no session by itself: tell the human. A subagent starts none, and a
   role's own prohibition prevails.
-- Before either kind of launch, the starting session
-  [selects a provider](./child-session-models.md#select-a-provider) from the
-  tier's row. The started session works in its own worktree when the task
-  is in a git repository.
+- Either kind is started as [Rex child sessions](./rex.md#start-a-session) sets
+  out. The started session works in its own worktree when the task is in a git
+  repository.
 - When the task builds on work that is not merged, the starting session commits
-  nothing for it, creates the worktree from that work's branch and names the
-  branch in the brief. When that work is uncommitted or the base is unclear, ask
+  nothing for it, starts the session from that work's branch and names the
+  branch in the task. When that work is uncommitted or the base is unclear, ask
   the human before launching.
 - Announce every launch in one line with its kind, tier, model and reason. A
   launch waits for an answer for a [proposal to start over](#start-over) and
   the cases where these rules or
   [Rex child sessions](./rex.md) say to ask the human.
-- Outside Rex, for a task in another repository, or where the launch steps cannot
-  create a worktree, ask the human.
+- Outside Rex, for a task in another repository, or where the tool cannot create
+  a worktree, ask the human.
 
 ## Split a request
 
@@ -221,15 +217,15 @@ In Rex, a yes lets the session start the new session itself, under
 child, as its own child. Outside Rex, the human starts it.
 
 - Leave the work on the task to the new session. Midway, give it a short summary,
-  in its brief or for the human to paste: the task, what is done and what is
+  in the task or for the human to paste: the task, what is done and what is
   left, and the branch and any uncommitted files.
 - A replacement session takes over the obligation of the one it replaces. So a
   child starts the stronger session as its own child and passes its result to the
   parent.
 - A session with running children does not offer to start over: it continues and
   tells the human that the work needs a stronger model.
-- A replaced session that is not a child names at the handoff the worktree,
-  branch and brief that a launch or it created, if any.
+- A replaced session that is not a child names at the handoff the worktree and
+  branch that a launch or it created, if any.
   [Clean up](./rex.md#clean-up) says who releases a replaced session and when.
 - When the replaced session already has a pull request open, ask the human
   whether the replacement continues that branch, before launching.
@@ -249,13 +245,13 @@ child, as its own child. Outside Rex, the human starts it.
 Edit the First choice or Fallback cell of the tier's row: host, model ID and
 effort. To change the eligible hosts for a tier, update `eligibleProviders` in
 the source of `~/.agents/bin/agent-quota.mjs`
-and the [launch rules](./child-session-models.md#select-a-provider) together
+and the [quota rules](./child-session-models.md#select-a-provider) together
 with the row.
 
 Swapping the High cells leaves the automatic preference for Claude unchanged.
 To change that preference or the weekly exception, update `choose()` and
 `HIGH_CLAUDE_WEEKLY_MINIMUM` as needed in the same source. Keep the High
-row, the launch guide's decision table and the selector tests in sync.
+row, the quota guide's decision table and the selector tests in sync.
 
 `codex debug models` lists the Codex model IDs and the efforts each one
 supports. `claude --help` lists Claude Code's effort levels and says that

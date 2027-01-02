@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "rex-sessions": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/../../../.agents/bin/rex-sessions.mjs"]
-    }
-  }
-}

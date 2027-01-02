@@ -1,7 +1,7 @@
 ---
 type: "Convention"
 title: "Child sessions in Rex"
-description: "Why an agent session starts a child or an independent session in a named Rex tab and its own worktree, how a child reports and each is cleaned up, why a session compares its model with its task, why a coordinator has a guide of its own, the risks the maintainer accepted, and how this meets Loop Engineering here."
+description: "Why an agent session starts a child or an independent session with the rex-sessions tools, how a child reports and each is cleaned up, why a session compares its model with its task, why a coordinator has a guide of its own, the risks the maintainer accepted, and how this meets Loop Engineering here."
 ---
 
 # Child sessions in Rex
@@ -11,17 +11,19 @@ The machine agreement's `Sessions and Subagents` section
 owns the rules for a session that another session starts. The deployed guide
 `~/.agents/docs/task-models.md`
 ([`config/dot_agents/docs/task-models.md`](../../../config/dot_agents/docs/task-models.md))
-owns the complexity tiers, each tier's host, model, effort and fallback, how
-a session compares them with its running model, where a task runs and when a
+owns the complexity tiers, the model and effort for each provider, how a
+session compares them with its running model, where a task runs and when a
 request splits. [Issue metadata](./issue-metadata.md) explains how the same
 criteria apply to the whole issue. `~/.agents/docs/child-session-models.md`
 ([`config/dot_agents/docs/child-session-models.md`](../../../config/dot_agents/docs/child-session-models.md))
-owns what only a launch needs: capacity selection, a
-partly named choice and recovery in either provider direction. The deployed protocol,
+owns quota selection, paid use, sign-in, fallback and lock recovery.
 `~/.agents/docs/rex.md`
-([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl)),
-owns child placement, lookup and recovery. What an ongoing coordinator adds to it
-on `axmb` is owned by `~/.agents/docs/rex-coordination.md`
+([`config/dot_agents/docs/rex.md.tmpl`](../../../config/dot_agents/docs/rex.md.tmpl))
+owns when to start a session, what each tool answer asks of the agent and the
+rules that the tools cannot enforce. The `rex-sessions` server
+([`config/dot_agents/bin/rex-sessions.mjs`](../../../config/dot_agents/bin/rex-sessions.mjs)
+and its modules) owns identity, worktrees, placement, delivery and clean-up.
+The guide for an ongoing coordinator on `axmb` is `~/.agents/docs/rex-coordination.md`
 ([`config/dot_agents/docs/rex-coordination.md`](../../../config/dot_agents/docs/rex-coordination.md)).
 The coordinator's role and portable behavior come from the global `work-coordination` skill;
 the machine agreement routes an ordinary request for ongoing coordination to
@@ -47,10 +49,10 @@ returns its result to that session. See
 for publication duties. A **Rex session** is Rex's group of tabs
 and panes. A session that another session starts is a **child session** when the
 work of the starting session, its parent, needs the result, and an
-**independent session** otherwise. A child reports to its parent; an independent
-session reports to nobody and releases its own worktree and branch. Neither is
-the starting session's subagent, and neither is a review child in Multiagent
-Orchestration's sense, so neither is a review route.
+**independent session** otherwise. A child reports to its parent. An independent
+session reports to nobody and releases its own resources. Neither is the starting
+session's subagent or a review child in Multiagent Orchestration's sense.
+A started session is never a review route.
 
 The maintainer confirmed the subagent's purpose in session on 2026-12-15: it
 exists so that context the main agent need not keep for long, such as a fetched
@@ -63,6 +65,75 @@ task that needs its own dialogue with the human.
 A Rex **tab** is a CLI `window`, a switchable layout inside a Rex session. A **pane** is a CLI `block`, which can run its own shell. The deployed naming guide's `Name sessions, tabs and panes` section pairs these levels with `rex new` / `rex session new`, `rex window new` and `rex split`, including ordinary-shell examples for both platforms. Names describe purpose; full session, window and block IDs identify operations.
 
 ## Decisions
+
+The [session tool decisions](#session-tool-decisions-of-2026-12-28) replaced the
+shell procedure. The dated entries below preserve the rules and risks as the
+maintainer considered them. For current behavior, follow the deployed guides
+above and the [report channel](#the-report-channel) and [release rules](#worktrees-and-clean-up)
+below. The older commands, parent lookup, shared tabs, typed reports and
+two-question deletion procedure belonged to the shell protocol.
+
+### Session tool decisions of 2026-12-28
+
+Approved in [#204](https://github.com/axross/dotfiles/issues/204):
+
+- **Tools replaced the procedure.** Starting, messaging and releasing a session
+  meant following long shell blocks, about 134 KB on macOS. A report to a parent
+  other than a Claude Code one was typed into its terminal, a child could report
+  only at the end of its task, and every step was left to the agent's judgment.
+  The `rex-sessions` MCP server carries out the steps, so that an agent states
+  what it wants and the tool acts or refuses. A notice reaches Codex through
+  `codex queue` and Claude Code through the mod. Neither path types into an
+  input box. Since `codex queue` gives what it carries the user's authority,
+  the notice carries only a message id and fixed instructions. The recipient
+  reads the agent's words with `read_message`. The server keeps the text privately
+  until withdrawal, full release of its launch or expiry after seven days.
+- **Parent and child exchange notes.** The maintainer allowed notes between
+  them for findings, questions and answers the other needs. Skip acknowledgements
+  that carry no new information. After 20 messages between the pair in an hour, the next needs
+  the human's yes. Decisions and approvals go to the human in each session.
+  This allows the mid-task report that [#134](https://github.com/axross/dotfiles/issues/134)
+  held. The [coordinator's owner restriction](#coordination-guide-decisions-of-2026-12-27)
+  still applies. For other recipients, the human must request the message and
+  confirm the recipient and full text in the tool's question.
+- **No manual fallback.** When the tools are unavailable, the agent tells the
+  human. Finish old launches before the switch. They have no tool record, so
+  the human handles any remaining cleanup. An open session needs a restart to
+  load the tools. Codex's shared process may also need a restart by the human.
+- **Five tools have host allow rules.** Each host allows `accept_assignment`,
+  `list_sessions`, `send_message`, `read_message` and `release_session` by name.
+  This partly reverses the earlier decision to add no allow rules. The server
+  checks ownership and asks the human directly where required. `start_session`
+  keeps each host's normal approval because it starts an agent outside the
+  caller's sandbox. In Codex the managed entry replaces the whole server table,
+  including any saved approval for `start_session`.
+- **`complexity` excludes host, model and effort.** A start takes either a
+  complexity, and the tool picks by the tier table and quota, or all three
+  values. When the human names only some of them, the agent fills in the rest
+  from the tier table. The quota check still applies to that provider. The
+  server tries no substitute for a named choice.
+- **One record per launch.** A repeated request key with different content
+  is refused. A continuation checks the same launch by key or id. This lets
+  the starter recover a missing answer without opening a second session.
+  A pane that may exist but is missing from the record stops automatic cleanup.
+- **One session per tab.** Every start uses a new tab in the caller's Rex session
+  by default. The server also supports a new Rex session. There is no shared
+  child tab to count or recover.
+- **Server registration.** Claude Code loads the server from the `rex-sessions`
+  mod. Codex loads it from `mcp_servers.rex-sessions`. Each host gives a call
+  90 minutes to allow for a fetch, a checkout and several questions. Both run
+  mise's Node by full path from one template. A shared Codex process can lack
+  mise on its `PATH`, and a project can put another `node` first on the `PATH`
+  of a Claude Code session. Codex forwards `REX_SERVER`, `CODEX_HOME` and
+  `SSH_AUTH_SOCK`, the last for the server's `git fetch` over SSH.
+
+The maintainer accepted that a sandboxed parent can message a child with
+wider permissions. The child treats those words as data. A trusted project
+hook could answer a direct question on the human's behalf. The managed settings
+include no such hook. The [typed report risks](#report-route-decisions-of-2026-12-23)
+belong to the earlier procedure.
+
+### Naming, placement and release decisions
 
 The naming and placement decisions below were adopted on 2026-12-16 in [the approved plan](https://github.com/axross/dotfiles/issues/58). The remaining decisions were given in session on 2026-12-15:
 
@@ -100,17 +171,17 @@ For a new High session, the maintainer prefers Claude. The low-balance
 exception conserves the last of Claude's weekly allowance. Applying the ordinary
 weighted score here could switch providers even with plenty of Claude capacity. An inconclusive sign-in
 check could also force a switch by mistake, so it requires a human decision.
-The [launch guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
-owns the boundary cases, explicit choices and recovery.
+The [quota guide](../../../config/dot_agents/docs/child-session-models.md#select-a-provider)
+owns the boundary cases and recovery.
 
 ### Capacity selection decision of 2026-12-25
 
-Under [the approved plan](https://github.com/axross/dotfiles/issues/186), a new
-child or independent session uses `agent-quota select --tier <tier>` before
-launch. Low and Moderate can use either provider in their row. The existing
-First choice is the default within the comparison tolerance, rather than a
-rule that reserves the second provider for failure. This supersedes that part
-of the [routing decisions](#routing-decisions-of-2026-12-21) and
+Under [the approved plan](https://github.com/axross/dotfiles/issues/186), the
+starter ran `agent-quota select --tier <tier>` before launch. The server now
+uses the same selector for automatic starts. Low and Moderate can use either
+provider in their row. Within the comparison tolerance, the first choice in
+the table wins. This supersedes the failure-only rule in
+the [routing decisions](#routing-decisions-of-2026-12-21) and
 [model default decisions](#model-default-decisions-of-2026-12-22).
 [Task models](../../../config/dot_agents/docs/task-models.md) remains the only
 owner of current model IDs and efforts; the command returns a provider and
@@ -177,14 +248,14 @@ the pipes and stops only the direct child, so a wrapper's descendants may
 keep running. There is no monitoring daemon, cross-machine synchronization
 or new dependency.
 
-Recovery works in either provider direction so that the initial capacity
-choice does not prevent using an available alternative. The deployed
-[fallback procedure](../../../config/dot_agents/docs/child-session-models.md#fall-back)
-owns eligibility, attempt limits and pins; the
-[Rex failure steps](../../../config/dot_agents/docs/rex.md.tmpl#launch-failure)
-preserve the existing identity, absence and loss-free cleanup safeguards.
-User-started sessions, subagent selection, task splitting and live migration
-are outside this change.
+The [fallback procedure](../../../config/dot_agents/docs/child-session-models.md#fall-back)
+owns eligibility, attempt limits and pins. Before acceptance, the server can
+clean up a verified failed attempt and try one eligible alternative within the
+same request. It keeps a changed workspace, including changes to ignored files.
+A named choice or a provider chosen by the human when quota is unknown prevents
+fallback. After acceptance, a screen error can produce a warning on `started`.
+It cannot trigger another launch. User-started sessions, subagent selection,
+task splitting and live migration are outside the quota policy.
 
 ### Report route decisions of 2026-12-23
 
@@ -197,9 +268,8 @@ On 2026-12-22 and 2026-12-23 on `axmb`, a parent session with ten Claude Code ch
 - A parent never replies to a report with `SendMessage`, and a duplicate report is ignored. The rule that a parent sends a child no input unless the human asks stays.
 - The report line's format, the sanitizer and the clean-up decision table do not change. No helper script was added: the procedure stays in the deployed guide, whose input-box finder, reading of the screen included, sits in its own fenced block so that the guide checks can extract it.
 
-The launch no longer passes `REX_PARENT_SOCKET` and the other parent variables;
-the parent's socket and PID are lines of the child's brief
-([2026-12-27](#codex-shared-server-decisions-of-2026-12-27)).
+In the last shell procedure the parent's socket and PID came from the brief
+instead of launch variables ([2026-12-27](#codex-shared-server-decisions-of-2026-12-27)).
 
 The four residual risks accepted on 2026-12-15 change status as follows, and approving the plan accepted this table:
 
@@ -210,7 +280,7 @@ The four residual risks accepted on 2026-12-15 change status as follows, and app
 | 3. Two reports interleave | Gone | Changed: a second child that sees the first child's line declines; a random delay spreads children, and the exact-match check keeps two that pass together from pressing Enter |
 | 4. Any process can type into the parent's pane | Changed: a process of the same user that reaches the parent's socket can send a message that looks like a report | Unchanged |
 
-The deployed guide lists these and the new risks the routes bring.
+These were the risks of the two shell-era report routes.
 
 Alternatives considered:
 
@@ -275,8 +345,8 @@ Alternatives considered:
 - Require the recorded pane for Claude Code too. The maintainer chose to reach the
   conversation wherever it runs.
 
-The deployed guide's residual risks list what is new. A child launched before
-this change has no conversation id and behaves as before.
+A child launched before this change lacked the conversation id and retained the
+earlier lookup.
 
 ### Shim decision of 2026-12-24
 
@@ -296,12 +366,12 @@ Windows also accepts that exact chain:
   it cannot pass, even if Rex named it.
 - No process started later than its child, because Windows reuses process ids.
 - A failed or partial query refuses the report. A broken chain only gives
-  `pane: no`, so `SendMessage` still works.
+  `pane: no`, so `SendMessage` still worked under that procedure.
 
-The lookup still depends on which program Rex names as the pane's. It could be the
+The lookup depended on which program Rex named as the pane's. It could be the
 wrong one of two that the pane's own shell started, or a Claude Code program that
 runs below the session the pane shows, which passes as an equal id without a check of
-the chain. Neither was seen. The deployed guide lists both as residual risks.
+the chain. Neither was seen. Both remained risks of the shell lookup.
 
 Alternatives considered:
 
@@ -314,9 +384,9 @@ Alternatives considered:
 - Ask Claude Code's files which session the pane shows. They name no pane.
 - Record the shim's process id at launch. A restart starts a new shim.
 
-A parent started through another wrapper, such as a typed `mise exec -- claude`, or
-through the shim from a second shell inside the pane's shell, still gets `pane: no`. macOS needs no such rule: there the pane's program and Claude Code's
-file named the same process in every session checked.
+The shell lookup returned `pane: no` for another wrapper such as `mise exec -- claude`
+or for the shim from a second shell inside the pane's shell. On macOS the pane's
+program and Claude Code's file named the same process in every session checked.
 
 ### Routing decisions of 2026-12-21
 
@@ -398,15 +468,12 @@ both choices as they were made;
 [Task models](../../../config/dot_agents/docs/task-models.md) owns the current
 values.
 
-- The guide says that Ultra sets no effort, because codex-cli 0.179.0 lists
-  `ultra` among the efforts of `gpt-6.3-astra`. Without that sentence, a parent
-  could read the tier's name as the effort to launch with.
-- Ultra still has no fallback, because the maintainer named none. When its
-  model is unavailable, the parent asks the human.
-- Every Ultra launch is still confirmed first, as decided on 2026-12-21.
-  Confirmation follows the tier, not the model, so it stays although Ultra and
-  High no longer share a model.
-- The tier's conditions and the other tiers do not change.
+At the time, the guide distinguished Ultra from the `ultra` effort listed for
+`gpt-6.3-astra` by codex-cli 0.179.0. The maintainer kept a confirmation for
+each Ultra launch and named no fallback. An unavailable model required a
+question. The tier's conditions and the other tiers stayed as they were.
+[Three tiers and the High reserve](#three-tiers-and-the-high-reserve)
+superseded that choice.
 
 ### Name prefix decision of 2026-12-22
 
@@ -478,8 +545,9 @@ The one rule of ours that differed was the child guide's sibling directory.
   worktree rule still wins.
 - These dotfiles do not manage `desktop.git-worktree-root`, and the guide
   assumes it is unset.
-- The parent still creates the worktree itself, so that it knows the path and
-  branch before launch. Letting `codex --worktree` create it was rejected.
+- The parent created the worktree itself to know the path and branch before
+  launch. Letting `codex --worktree` create it was rejected. The server now
+  records both before launching the agent.
 - Codex Desktop's automatic worktree cleanup is turned off with
   `desktop.worktree-auto-cleanup-enabled = false`. Codex lists any linked
   worktree at `<root>/<4 hex>/<repo name>` as managed, by path alone
@@ -544,15 +612,15 @@ The approved plan made these choices:
 
 [Task models](../../../config/dot_agents/docs/task-models.md) holds the
 procedure. It was split off from the child session model guide because that guide
-is read only before launching a child, so a session the human started never
+was then read only before launching a child, so a session the human started never
 compared its model with its task: High work could start unnoticed on the managed
 Claude Code default, Sonnet, and Moderate work started on more than it needs on
-the Codex default at the time, `gpt-6.3-astra`. The old guide keeps its path and
-headings, each moved heading linking to the new one, because the description of
-the GitHub issue field Complexity names that path and an apply does not remove an
-old file. Renaming it was rejected for the same reason. These decisions
-supersede the earlier statements that Child session models owns the tiers; the
-tiers' values do not change.
+the Codex default at the time, `gpt-6.3-astra`. The old guide kept its path
+because the GitHub issue field Complexity named it and an apply does not remove
+an old file. It now covers quota and keeps the earlier tier, model and Ultra
+headings so existing links still work.
+The [task model guide](../../../config/dot_agents/docs/task-models.md#tiers)
+owns the current tiers.
 
 These facts shaped the procedure:
 
@@ -586,8 +654,9 @@ The maintainer decided these, under
 - A separate task that needs another model, requested while another task is in
   progress or after one has finished, runs in a session that does not report to
   the one that started it. That session cleans up after itself.
-- Splitting a request needs no confirmation before launch. An Ultra launch is
-  still always confirmed.
+- At the time, splitting a request needed no confirmation before launch.
+  Every Ultra launch still needed one. The [three-tier decision](#three-tiers-and-the-high-reserve)
+  retired Ultra. Each host now applies its normal approval to `start_session`.
 - A started session is a child when the work of the session that started it needs
   its result, and independent when it does not. A human's explicit instruction
   about reporting prevails.
@@ -602,6 +671,8 @@ The maintainer decided these, under
   delivery of [#117](https://github.com/axross/dotfiles/issues/117). Until then
   the child tells the human in its own pane.
   [#134](https://github.com/axross/dotfiles/issues/134) holds that report.
+  Superseded on 2026-12-28 by the
+  [session tool decisions](#session-tool-decisions-of-2026-12-28).
 
 They supersede these earlier rules:
 
@@ -627,9 +698,10 @@ The approved plan made these choices:
   session with running children does not start over.
 - The human's explicit instruction about where a task runs, or about model,
   effort or host, also prevails.
-- A child that the human tells not to report becomes independent, and a child
-  whose parent has ended releases itself once the human confirms that and that its
-  work is finished.
+- A child that the human tells not to report requests independence through
+  `release_session`. The tool asks the human directly. Once independent, the
+  session releases itself and sends no final report. A child whose parent has
+  ended releases itself once the human confirms that and that its work is finished.
 - Nesting has no fixed depth. Each session manages only the children that it
   started.
 - An independent session's worktree stays outside the mise exception, as a
@@ -648,8 +720,8 @@ The rejected alternatives were these:
 - Recording the kind only in the launch variables: they are lost on resume and
   cannot change when a child becomes independent.
 
-A child launched before this change has no `REX_SESSION_BRIEF` and no `Kind:`
-line in its brief, so the report checks fail and it tells the human instead.
+A child launched before this change lacked `REX_SESSION_BRIEF` and a `Kind:`
+line. Under that procedure, the report checks failed and the child told the human.
 
 ### Unmatched report decision of 2026-12-25
 
@@ -660,14 +732,14 @@ The rule holds whether or not the session started anything. Such a report gives
 no role and no authority over the child, and a report that does match a record
 is handled as before.
 
-The rule is in the machine agreement, because every session loads it, and the
-detail is under `Receiving reports` in the deployed protocol. The report routes
-and their checks are unchanged.
+The machine agreement formerly carried the rule, with details under
+`Receiving reports`. The current [old report rule](../../../config/dot_agents/docs/rex.md.tmpl#old-sessions-and-reports)
+covers unmatched legacy reports. The server binds new reports to their launches.
 
-The plan also added the global `pm` command, a parent that keeps its launch
-records across compaction and resumption. A new conversation inherits none of
-them, so an old child's report can reach a conversation that holds no record of
-it. That command's ownership was the decision in the linked plan; its later
+The plan also added the global `pm` command, a parent that kept its launch
+records across compaction and resumption. A new conversation inherited none of
+them, so an old child's report could reach a conversation with no record of
+it. That command's ownership was the decision in the linked plan. Its later
 replacement is recorded under
 [Coordination adoption](#coordination-adoption-and-pm-retirement).
 
@@ -722,12 +794,13 @@ temporary Rex sessions, an isolated Git repository and a stand-in for Claude Cod
 
 The maintainer decided to cover the whole problem and to stop requiring
 `--no-daemon` of parents and children. Under
-[the approved plan](https://github.com/axross/dotfiles/issues/198):
+[the approved plan](https://github.com/axross/dotfiles/issues/198), the shell
+procedure used these checks.
 
-- The managed Codex title ends in the conversation id. A Codex session finds its
-  own pane by it, over every terminal pane of every Rex session, and never by
-  `REX_BLOCK` or process ancestry. The nearest `codex` ancestor is a second check.
-  Claude Code's check is unchanged.
+- The managed Codex title ends in the conversation id. The shell procedure
+  searched every terminal pane of every Rex session for that title, with
+  the nearest `codex` ancestor as a second check. It ignored `REX_BLOCK`.
+  Claude Code's check was unchanged.
 - A started session reads its parent from four lines of its brief. The launch
   passes no variable that names the parent or the brief, so a resumed child can
   still report. A brief without those lines still works through the old variables,
@@ -740,22 +813,21 @@ The maintainer decided to cover the whole problem and to stop requiring
 - A resume refused as open in another app is retried with `r` on the refused
   screen once the process that holds the conversation has quit.
 
-The table below states the design, and the lookup by title has not run on Windows.
-It replaces the Codex rows of the
-[2026-12-24 table](#restarted-parent-decisions-of-2026-12-24), on macOS and
-Windows alike:
+The table records the design at the time. The lookup by title had not run on
+Windows. It replaced the Codex rows of the
+[2026-12-24 table](#restarted-parent-decisions-of-2026-12-24) on both platforms.
 
 | Parent | Child | After a restart |
 | --- | --- | --- |
 | Codex, with or without `--no-daemon` | Either | Rex route, in the recorded pane |
 
-Accepted limits:
+These were the accepted limits.
 
 - A conversation that runs on the server while its only Rex screen is a refused
   one can match that screen. It has no input box, so a report is not typed.
-- Which process Rex names as the title's owner on Windows is unknown. If the shim
-  rule does not fit it, the check stops and asks. `axpc` cannot be tested before
-  about 2027-01-19.
+- Which process Rex named as the title's owner on Windows was unknown. The
+  shell procedure stopped if the shim rule failed. At the time, the earliest
+  expected test on `axpc` was about 2027-01-19.
 - A later Codex or Rex version can change the title or its owner, and the check
   then stops.
 - A Codex screen opened before the apply shows no id until it is reopened.
@@ -799,27 +871,46 @@ can discuss an issue without taking over its metadata. A reporting child also
 has a different relationship to the author than an independent reviewer at a
 repository gate.
 
-A Rex report fits on one line. It can omit limits and open findings, and a
-missing or mismatched report leaves the outcome uncertain. Those are reasons
-for the [relay and release checks](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
-Git can remove ignored files, including local settings, from a worktree it
-calls clean. Closing the pane too early also loses access to the child's
-summary.
+The original one-line report could omit limits and open findings. A missing
+or mismatched report left the outcome uncertain. Closing the pane too early
+could also lose the child's summary. A failed launch could leave a workspace
+or a running child, and a fresh start could give the same task to two owners.
+These risks explain why the coordinator keeps a private record and reconciles
+it before acting.
 
-A [failed launch](../../../config/dot_agents/docs/rex-coordination.md#after-a-failed-launch)
-can leave a workspace or even a running child. An automatic retry could give
-the same task to a second owner. For [work without Git](../../../config/dot_agents/docs/rex-coordination.md#tasks-without-git),
-the private directory may contain the only copy of the result.
+Under [#204](https://github.com/axross/dotfiles/issues/204), a coordinator on
+`axmb` uses the same tools as other parents. For tool-managed launches only,
+the machine agreement and guide override the conflicting failure and workspace rules
+in Work Coordination. A start may clean up and try another provider within
+one request. After a [failed launch](../../../config/dot_agents/docs/rex-coordination.md#after-a-failed-launch)
+the coordinator checks the record, reports what remains and asks before a
+fresh start. An uncertain launch stays tracked. The server handles release
+and any required confirmation. The coordinator does no separate cleanup.
+
+Before launch the coordinator explains that closing a pane discards an unsent
+draft and removing a worktree can delete ignored files without a question.
+For [work without Git](../../../config/dot_agents/docs/rex-coordination.md#tasks-without-git)
+the private directory may contain the only copy of the result. Removing its
+files requires the human's explicit choice.
+
+On resumption the coordinator reconciles private records with `list_sessions`.
+The [relay and release checks](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release)
+match the launch, task and route, relay limits and review history, and require
+a question before release when evidence is missing, changed or incomplete.
+The coordinator sends an owner only the launch brief. The human instructs,
+approves, stops or makes the child independent in its own pane. For a handoff
+outside scope, the coordinator suggests only confirmed assignments and names
+in its Rex session. It can use `send_message` for a non-owner only when the
+human requests it, confirms the recipient and full text, and the route
+preserves drafts. Otherwise the human gets text to forward.
 
 The guide is separate from the Rex guide, because every child and every ordinary
 parent would otherwise read rules that are not theirs. It is separate from the
 skill, because the skill is portable and names no terminal program.
 
-The agreement has its own section for two reasons. `Sessions and Subagents` is
-close to [its limit](#why-the-agreement-section-is-short), and the agreement
-itself holds several of the rules that a coordinator departs from, so the
-section names each one. The task model guide stays unchanged: a rule there would
-reach `pbmb` and `axpc` without the guide that protects it.
+The agreement has its own section because a coordinator departs from several
+machine rules. It names each departure there. Putting the rules in the shared
+task model guide would reach `pbmb` and `axpc` without the coordination guide.
 
 ### Coordination adoption and pm retirement
 
@@ -834,8 +925,9 @@ unchanged. The project skill set is unchanged.
 
 `~/.agents/skills/work-coordination/SKILL.md` owns the role, scope, delegation,
 relay, continuity and requests outside the scope. The Rex coordination guide
-owns the machine-specific details and overrides described above. The ordinary
-Rex protocol and task model guides keep their existing behavior.
+owns the machine-specific details and overrides described above. On `axmb`,
+the [personal `/coord` command](./skill-sets.md#use-coord-in-claude-code)
+also starts the role in Claude Code. The switch to MCP preserves both routes.
 
 The old command's source and link have been retired from the checkout, and all
 global bodies and links are ignored. Applying that source does not delete an
@@ -847,150 +939,88 @@ confirmed removal, including their order and stop conditions.
 
 ## The report channel
 
-A child reports when its task ends, with one line that starts with
-`[child-session report <child's pane id>]` and an outcome word (`merged`,
-`closed`, `done`, `failed` or `abandoned`). It carries no branch name or path,
-because the parent created the branch and worktree and knows them, and at most
-300 characters. The child keeps only ASCII letters, digits, space and
-`. , : - _ # [ ] ( ) =`, which removes control bytes, escape sequences, newlines,
-backslashes and every non-ASCII character, then checks the final string. It
-reports only to the parent that its brief names. A Claude Code parent is the
-process the parent recorded at launch (`Parent PID:`, checked against the pane's
-`.foreground.pid` and `.foreground.name`) or, when the pane no longer shows that
-process, the one running process that has the parent's conversation open
-(`Parent conversation:`). A Codex parent is the recorded pane while its title
-shows the parent's conversation. So neither a shell nor a later session in that
-pane receives it. The
-[2026-12-24 decisions](#restarted-parent-decisions-of-2026-12-24), the
-[2026-12-27 decisions](#codex-shared-server-decisions-of-2026-12-27) and, for
-Windows, the [shim decision](#shim-decision-of-2026-12-24) give the reasons and
-the exceptions. It also sends only if its brief says `child`, so an independent
-session, or a child made independent, sends nothing. The deployed document has the commands.
+A child reports once, when its task ends, with `send_message`. The report
+carries an outcome (`merged`, `closed`, `done`, `failed` or `abandoned`) and a
+summary that the parent relays. The server records both before attempting
+delivery. Even if the notice fails, the parent can recover them from
+`list_sessions`. The summary expires after seven days. The listing marks
+that expiry and retains the outcome until full release. An independent
+session reports to nobody.
 
-How the line travels depends on the pair, since the
-[2026-12-23 decision](#report-route-decisions-of-2026-12-23):
+The launch prompt gives an id. The started session calls `accept_assignment`
+from the launched pane, binding the task to its conversation. That conversation can
+retrieve the assignment again after losing context. The server uses the
+conversation to route notices, including after a restart. Claude Code's
+`/clear` in the same process and pane preserves the relationship through
+the mod. Opening another conversation does not. Codex's `/new` starts without
+the earlier launches. Returning to the original conversation restores them.
 
-- **`SendMessage`**, from a Claude Code child to a Claude Code parent. The child
-  sends the line as a cross-session message to the parent's
-  `uds:<CLAUDE_CODE_MESSAGING_SOCKET>` address. Nothing is typed, so the line
-  cannot land in a message the human is typing. The child does not wait for a
-  reply, and the parent never answers with `SendMessage`.
-- **The Rex route**, for every other pair and when `SendMessage` fails or is
-  refused. The child waits while the parent's pane is focused, for at most five
-  minutes, in calls of at most 110 seconds with a deadline copied between calls.
-  Its final invocation then rechecks the line and the guards, waits a random
-  zero to three seconds and rechecks focus. It refuses when the parent's
-  `program_status` has a `blocked` record, runs the input-box finder twice, at
-  least a second apart, and rechecks focus and `program_status`. Only when both
-  reads give an empty box, and no more than 15 seconds have passed since the
-  first read began, does it type the line with `rex send`. The child presses
-  Enter only when two consecutive reads show the same box holding exactly the
-  line, and checks the parent's screen again two seconds later. When the box
-  holds text or cannot be read, or the parent is blocked on a prompt, it types
-  nothing and tells the human, and the line stays in the child's final message.
-  `outcome: wait` is the only outcome that sends the child back to the wait.
-
-The finder is anchored on the terminal cursor. It reads the parent's screen with
-the block's `format` method (VT form, with the cursor position and the terminal
-modes), reading a large snapshot's tail with `blob_read`, and checks that the row
-count did not change. The mode prefix says whether the cursor is hidden, which a
-TUI does at a permission or question prompt, and the cursor row leads to the
-prompt mark row. The box's border decides where it ends: a rule row above and
-below, or, for Codex only, a blank padding row above and below. It finds no box
-when a row below it starts with the prompt mark (an option list). The box is
-empty when it holds only whitespace and dim text, which covers a placeholder
-(the plain-text capture cannot show it, so the finder reads the SGR attributes)
-and the cursor sits on the mark row at column 3. The finder prints a verdict
-(`empty`, `text`, `nobox` or `unreadable`) with the number of box lines, then
-those lines, then the screen from the last mark row down, which the check after
-Enter compares. A failed Rex call is a failure, never `nobox`. The [agreement
-checks](../testing/agreement-checks.md) extract and parse the guide's fenced
-blocks, the finder's among them.
-
-Two alternatives were rejected on 2026-12-15. Having the human press Enter, or
-having the parent read the child's pane, is safe, but neither arrives by itself,
-and the point of the report is that the parent acts when the task ends. The
-child's pane still holds the line in its final message, so the human can have
-the parent read it when a route does not deliver.
-
-The maintainer accepted four residual risks on 2026-12-15: a typed report can
-answer a prompt the parent is showing, including a deletion question (risk 1,
-with risk 3 for two children at once); it can be appended to a draft the human
-was writing (2); two reports can interleave (3); and any process in the Rex
-session can type into the parent's pane, so a child steered by untrusted content
-can send unprefixed text that the parent cannot tell from the human (4). The
-process check cannot see any of them. With risks 1 and 3, a stray report could
-answer yes to a deletion question. The second question that names any loss
-limits that to clean, fully merged or loss-free cases for one stray report. Both
-questions list deletion first, so two stray Enters can still confirm a named
-loss, which the maintainer accepted and the document discloses. The
-[2026-12-23 table](#report-route-decisions-of-2026-12-23) gives each risk's
-status now; the deployed document also lists the risks the routes add: a hold or
-a late refusal that reaches no one until the human acts, an uncommitted
-input-method composition that the finder cannot see, the finder's trust in a TUI
-to hide its cursor or report `blocked` whenever its box does not take typing (a
-text field inside a dialog, the `/` and `@` menus and similar states were not
-checked), a draft whose first line is empty and is followed by a line that bounds
-the box, a TUI release that changes its prompt mark, border or cursor behaviour,
-a `blocked` record left behind, the hidden cursor under ConPTY on Windows
-(unobserved; the cursor's position was observed at an empty input box), the screen held by the Rex server for each read, the finder being
-transcribed by the child on every report, and a permission prompt for each wait
-call in a manual-mode child.
+A parent and its child can also exchange notes. On a notice, the recipient
+calls `read_message`. The sender leaves a pending message alone. For an
+unknown delivery the sender uses `resend` with the same id. For an unrelated recipient,
+`list_sessions` with `include_others` shows a reference, name, host, folder
+and `in_your_rex_session`. That flag lets a coordinator limit suggestions
+without reading another conversation or exposing its id. The
+[report route decisions](#report-route-decisions-of-2026-12-23) record
+the earlier typed and `SendMessage` routes.
 
 ## Worktrees and clean-up
 
-The parent creates the child's worktree, following the project's own rules where
-its agent file or a document it routes to has them. Otherwise the worktree lives
-where the child's own CLI puts worktrees, on a new `--no-track` branch from the
-default branch, or from the unmerged branch that the task builds on:
-`.claude/worktrees/<dir>` in the main worktree for Claude Code, and
-`worktrees/<4 hex>/<repo name>` in the Codex home (`CODEX_HOME`, or else
-`~/.codex`) for Codex
-([why](#worktree-location-decision-of-2026-12-22)). The brief goes in a file in
-`.claude/worktrees` or the `<4 hex>` directory, so that no brief text passes
-through the pane's login shell. The parent never passes a CLI's own
-`--worktree` flag, because it would create the worktree where the parent does
-not know it.
+The server creates a worktree for a started session in a Git repository. The
+[default locations](#worktree-location-decision-of-2026-12-22) follow the
+session's CLI. Claude Code uses `.claude/worktrees/<dir>` in the main checkout.
+Codex uses `worktrees/<4 hex>/<repo name>` in the Codex home. The caller can
+specify a project's location with `worktree_path` or `worktree_parent`.
+The server writes a brief beside the worktree. The
+[mise trust rule](../../../config/dot_agents/docs/mise-disposable-directories.md.tmpl#child-session-worktrees)
+checks the brief's `Worktree:` line in the worktree's parent directory and
+under the two default roots. The parent check covers custom locations too.
 
-An independent session releases its own worktree, branch and brief, after a
-human message says that its work is finished, under the same state checks,
-decision table and deletion questions; it closes no pane, because the human
-closes its tab. On Windows an empty worktree directory can remain, because a
-session cannot delete its own working directory.
+The parent relays the report and calls `release_session`. Without a report,
+the human confirms the proposed outcome. The starter handles any unaccepted
+launch, including an independent one. Closing a still-running unaccepted
+session needs the human's yes. An accepted independent session releases itself
+after its human says that the work is finished. A child whose parent is gone
+can do so after the human confirms both facts. A session releases its own
+children first. A self-release leaves the pane for the human to close. On
+Windows the human may also need to remove a folder left empty by self-release.
 
-After a report an ongoing coordinator first follows
-[Reports and release](../../../config/dot_agents/docs/rex-coordination.md#reports-and-release).
-For other parents, or once those checks permit release, the parent reads
-the state itself and applies the Rex guide's
-decision table, which stands alone in every repository, and the report is only a
-prompt. A merged change whose tip is the final head and whose worktree is clean
-is removed, worktree first and then the local branch. A recorded dependent change
-keeps both. A non-pull-request worktree that is clean is removed and its branch
-is kept. In every other case the parent asks the human, with deletion as the
-first choice and a second question that names any loss. A repository with no
-hosting remote (no git remote configured) has no pull requests; any configured
-remote the parent cannot query is treated as one that cannot be reached, and the
-parent asks the human for the state and head. An open pull request reported
-`merged`, `closed` or `done`, a `merged` or `closed` report with no pull request,
-and a `merged` report on a pull request closed unmerged keep the pane, the
-worktree and the branch, and the parent asks; a `failed` or `abandoned` report still gets the deletion question. A
-parent that is not driving a change loop has no record of a dependent change, so
-that row applies only where the record exists.
+The [decision table](../../../config/dot_agents/bin/rex-sessions/table.mjs)
+uses pull request state from the hosting service. If the state cannot be read,
+the server asks the human for it and the head when needed. A clean worktree
+qualifies for removal with its launch-created branch when the pull request
+merged and the branch tip is the final head or an ancestor of it. A clean
+worktree with no pull request can be removed while its branch stays.
+The caller sets `builds_on` to keep the worktree and branch for dependent
+work. The server never deletes a pre-existing branch or a remote branch.
 
-`git worktree remove` without `--force` refuses a worktree with uncommitted or
-untracked files and, by git's own definition of a clean worktree, deletes ignored
-files. The document says so. Claude Code (`~/.claude.json`) and Codex
-(`~/.codex/config.toml`) keep per-project entries that outlive a removed
-worktree, and agents do not edit those files.
+The server checks the pane and occupant before closure. Closing a child's
+pane discards an unsent draft. A busy child blocks closure, and a running
+Claude Code background command requires confirmation. Before removing a
+child's workspace, the server checks that the pane is gone and its
+conversation is open nowhere else in Rex. Even when the worktree and branch
+stay, the server can close the pane.
+
+When the table requires a decision, a report conflicts with the pull request
+state, or deletion would lose uncommitted files, unmerged commits or files
+in a private directory, the server asks directly. Keeping is preselected.
+The question names the losses. A changed decision or additional loss requires
+a fresh answer before deletion. If the server cannot show the losses in full,
+it keeps everything. A worktree's ignored files are excluded from that
+question. Removing the worktree takes them too. The result names them, with
+a count for any beyond the display limit. The caller relays what closed,
+what was removed and what stayed.
+
+Claude Code (`~/.claude.json`) and Codex (`~/.codex/config.toml`) keep per-project
+entries that outlive a removed worktree. Agents leave those entries alone.
 
 ## How this meets Loop Engineering here
 
 A loop-driving parent records each child's role, relative worktree name and branch
 only in public run state at its checkpoints. A Codex worktree's relative name is
-`<4 hex>/<repo name>`. Rex purpose names, full
-session/window/block IDs, raw creation responses, process identities and
-absolute paths stay in private session state for launch reconciliation and
-cleanup; display names alone never establish ownership. The parent's release of them follows Loop Engineering's
+`<4 hex>/<repo name>`. Rex names and ids, conversation ids and absolute paths stay
+out of public text; the server keeps them in its private launch records. The
+parent's release of them follows Loop Engineering's
 [Release a Finished Change](../../../.agents/skills/loop-engineering/references/phase-progression.md#release-a-finished-change).
 That section says release "is a later, separate entry … entered when a human
 message or a fresh session shows the change merged or closed", and its first
@@ -998,26 +1028,21 @@ guideline says to "enter release only when a human message or a fresh session
 shows the change merged or closed, and MUST NOT arm a subscription, a scheduled
 check-in or polling to observe one".
 
-A child doing pull-request work ends its task only after a human message in its
-pane says that the pull request merged or closed, and it arms no listener, poll
-or check-in. The parent treats the report only as a prompt and re-derives the
-merged or closed state and the final head from the hosting service before it
-releases anything under that section's conditions. So release is entered on a
-human message, as the section requires, without any subscription or polling. An
-independent session likewise releases only after a human message in its pane, and
-arms nothing to observe one. The
-merged row and the dependent-change row of the decision table are Release's
-own rows. The maintainer judged on 2026-12-15 that this is not a departure from
-Loop Engineering, so no register entry is added.
+A child doing pull-request work normally ends its task when its human says in
+its pane that the pull request merged or closed and the available follow-up
+is done. It arms no listener, poll or check-in. The parent treats the report
+as a prompt. The server checks the pull request state and final head before
+automatic removal. An independent session likewise releases only after a
+human message in its pane. The merged and dependent-change rows follow
+Release. The maintainer judged on 2026-12-15 that this fits Loop Engineering
+without a register entry.
 
-Two parts of the table go beyond Release, and the maintainer judged each not a
-departure on 2026-12-15:
+The maintainer also accepted two cases beyond Release on 2026-12-15.
 
-1. **A deletion Release would not do on its own** (`--force` or `-D` on a closed,
-   failed, abandoned or not-qualifying branch). The parent first keeps everything
-   as Release requires and asks. Only the human's yes, and a second yes naming
-   any loss, directs the deletion, so it is the human's operation, outside the
-   limits Release sets on what a run does unprompted.
+1. **A deletion Release would not do on its own** (of a closed, failed, abandoned
+   or not-qualifying branch). The server asks before deletion. The human's
+   choice directs the operation, outside the limits Release sets on what
+   a run does unprompted.
 2. **Removing a clean non-pull-request worktree while keeping its branch.**
    Release is entered only after a merge or close, so it does not reach
    non-pull-request work.
@@ -1034,20 +1059,19 @@ not hold its worktree.
 
 The protocol meets this repository's rules in these ways:
 
-- Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed document names no project, so the parent takes the name from the project's rules.
-- `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and brief, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
+- Branch names follow [Branches and Merging](../../governance/change-authority.md#branches-and-merging): `issue-<n>-<short description>`, or `noissue-<short description>`. The deployed guide names no project, so the parent takes the name from the project's rules.
+- `/.claude/worktrees/` is ignored by `.gitignore`, so a Claude Code child's default worktree and the file beside it, inside the checkout, stay untracked. In other repositories the global ignore file (`config/dot_gitignore_global`) covers them. A Codex child's default worktree lies in the Codex home, outside the checkout.
 - A worktree has the committed `.claude/settings.json` but not the gitignored `.claude/settings.local.json` ([The Settings File](./sessions.md#the-settings-file)).
-- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The parent runs the machine agreement's trust check on the worktree before launching and stops on anything untrusted.
+- Under mise, trust recorded for the main checkout also covers the same path in a linked worktree, and a config at another path there needs its own trust ([mise tools](../../installation/mise.md#agents-and-tool-installation)). The server runs the trust check on the worktree before it opens the session, and answers `needs_human`, opening none, when anything is untrusted or the check cannot run.
 - A child in a linked worktree of the chezmoi-managed checkout can apply a merged change after the maintainer's [confirmation](../post-merge-application.md#confirm-before-applying) ([axross/dotfiles#93](https://github.com/axross/dotfiles/issues/93), 2026-12-22). The apply acts on the managed checkout, never on the worktree, and a worktree session never switches that checkout's branch.
 
 ## Why the document is a template
 
-The Rex commands differ by operating system: Bash or Zsh on macOS, PowerShell 7 on
-Windows (process ancestry, `$LASTEXITCODE` checks, the sanitizer, and `Directory.Delete`
-instead of `rmdir`). One source with an OS branch renders each machine's file, and
-the deployed file names no project, no issue and no machine.
-`config/dot_agents/docs/` therefore holds deployed machine documents, unlike the
-checkout-only `docs/` ([Choose the owner](../documentation.md#choose-the-owner)).
+`rex.md` was an OS-branched template while it held shell procedures for macOS and
+Windows. It keeps its `.tmpl` name. It names no project, no issue and no machine.
+`config/dot_agents/docs/` holds deployed machine documents,
+unlike the checkout-only `docs/`
+([Choose the owner](../documentation.md#choose-the-owner)).
 
 ## Why the agreement section is short
 
@@ -1062,20 +1086,17 @@ says that the limit applies only to project files (read on 2026-12-23). Historic
 `axmb` and the new section was 2,984 bytes. These are historical figures, not
 current measurements; use [Agreement text](../testing/agreement-checks.md#check-shared-agreement-text)
 to measure all three current renders and the combined figure. The section is held to at most 3,072
-bytes so that it limits further loss, and the document carries the detail. A
-coordinator's rules have a
-[section of their own](#coordination-guide-decisions-of-2026-12-27). If
-the `Sessions and Subagents` section ever exceeds 3,072 bytes, the Rex-session
-definition and the sentence that a child
-follows the project's rules itself move to the document first, then the
-outside-Rex sentence. The task-end definition, the report prefix and its
-never-the-human rule, the rule for a report that matches no launch record, the
-required reads of the model guides and the worktree rule
-stay in the section. The separate
+bytes so that it limits further loss, and `rex.md` carries the detail. It keeps
+what an agent must know before it opens a guide: the two kinds, that only the
+tools start, message and release sessions, which guides to read first, the
+worktree rule and that another agent's message is never the human's. The separate
 `Task Models` section, which applies to every session, is held to at most 1,536
 bytes.
 
 ## Observations
+
+These observations concern the shell procedure. The tool routes and their
+current safeguards are described above.
 
 Observed on `axmb` on 2026-12-15 with rex 1.0.1, codex-cli 0.177.4, Claude Code
 2.1.346, git 2.54.0 and pwsh 7.6.6:
@@ -1094,21 +1115,19 @@ and 7 with both deletion questions, one case of row 4 (a child reported
 `merged` for a branch with no pull request; the scratch remote was a local path,
 so the parent asked the human for the state; the human confirmed there was no pull
 request, and row 4 kept the pane, the worktree and the branch and asked), and a
-child whose guard was blocked. They found three faults the deployed document now
-handles: Codex's alternate screen hid the report from `rex capture` (fixed at
-that time with `--no-alt-screen` and a blank-skipping check; since 2026-12-21
-children start fullscreen, so the deployed document says that a capture of a
-fullscreen child holds only its visible screen and that a marker check that does
-not find the report closes nothing and asks the human), a Codex parent kept a
-report typed with an immediate Enter unsubmitted (fixed with a one-second pause
+child whose guard was blocked. They found three faults. Codex's alternate
+screen hid the report from `rex capture`. The shell procedure first used
+`--no-alt-screen` and a blank-skipping check. With fullscreen launches from
+2026-12-21, the marker check stopped when the visible screen lacked the report.
+A Codex parent kept a report typed with an immediate Enter unsubmitted
+(fixed with a one-second pause
 and an input-box check, which was observed only against a Codex parent's layout,
 in a TUI mode the run did not record; a status line or an agent panel below a
 Claude Code parent's input line can push it out of the last four lines; the
-input-box finder of 2026-12-23 replaced that check), and a
-Claude Code child in an untrusted repository first shows the folder trust
-prompt. The tracking issue's run state records the case list. The cases
-the deployed document lists as untested remain unverified. The Windows round trip
-ran on `axpc` on 2026-12-24, as recorded below.
+input-box finder of 2026-12-23 replaced that check). A Claude Code child in an
+untrusted repository first showed the folder trust prompt. The tracking issue's
+run state recorded the case list. The Windows round trip ran on `axpc` on
+2026-12-24, as recorded below.
 
 Fullscreen children and parent, observed on `axmb` on 2026-12-21 with rex 1.0.1,
 Claude Code 2.1.354 and codex-cli 0.179.0, in a fullscreen Claude Code parent:
@@ -1173,7 +1192,7 @@ and the panes were throwaway ones, closed afterwards:
   --json` gives `active_window_id` and each window's `focused_block_id`, and a
   pane in a background tab showed as its window's focused block while another
   window was active. `program_status` was `idle`, `done` or `blocked` (kind
-  `permission`); the Rex route reads it and refuses on `blocked`. A prompt that
+  `permission`). The Rex route read it and refused on `blocked`. A prompt that
   was escaped left no `blocked` record (an answered prompt was not checked).
 - In `rex capture --format=vt`, an empty Claude Code input box showed a dim
   placeholder (SGR 2), or nothing after a turn; typed text had no dim attribute.
@@ -1227,7 +1246,7 @@ codex-cli 0.179.0, in throwaway sessions:
   mode, because it could not parse its here-documents, and would have refused it
   after about two minutes without an answer. The lookup therefore has none.
 
-The deployed guide's observations list the live cases.
+The deployed guide listed the live cases for the shell procedure.
 
 Restarted parents on Windows, observed on `axpc` on 2026-12-24 with rex 1.0.1,
 PowerShell 7.6.6, mise 2026.12.6, Claude Code 2.1.357 and codex-cli 0.180.0, in
@@ -1249,7 +1268,7 @@ throwaway panes. The evidence is in
   it was told that the launch block had made that check. Why `mise` was missing was
   not examined. Its sandbox then blocked the Rex socket, so the lookup read the
   parent's pane as closed, until it was told to request approval, which the
-  configured `auto_review` gave. The guide now says that these calls need it.
+  configured `auto_review` gave. The shell guide then called for that approval.
 - A new Codex child stopped at Codex's folder trust prompt in a repository that
   Codex did not know.
 

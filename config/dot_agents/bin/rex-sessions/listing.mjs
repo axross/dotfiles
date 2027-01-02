@@ -85,7 +85,7 @@ export async function listSessions(context, { include_others: includeOthers = fa
   let others;
   if (includeOthers) {
     others = (await otherSessions(context, records, relatedPanes(caller, records)))
-      .map(({ name, host, folder, reference }) => ({ to: reference, name, host, folder }));
+      .map(({ name, host, folder, reference, sessionId }) => ({ to: reference, name, host, folder, in_your_rex_session: sessionId === caller.pane.sessionId }));
   }
   return {
     parent, children,

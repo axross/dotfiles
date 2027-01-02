@@ -191,17 +191,31 @@ precede the merged change. Do not substitute the merge's parent or the
 already-updated `HEAD` when choosing the case:
 
 ```sh
-git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config'
+git diff --name-only MACHINE_COMMIT COMMIT -- ':(top)config/dot_codex/modify_private_config.toml' ':(top)config/.chezmoitemplates/codex-config' ':(top)config/.chezmoitemplates/mise-node' ':(top)config/.chezmoitemplates/path-separator'
 ```
 
 If it prints a file, the merge changes how the Codex config renders:
 [follow the changed case](#apply-when-the-merge-changes-the-codex-config). If it
 prints nothing, [follow the unchanged case](#apply-when-the-merge-leaves-the-codex-config-unchanged).
-These two files render the Codex config and read no other source file; a change
-that makes them read one adds it to this command. A change to
+These four files render the Codex config. Add any new source they read
+to this command. A change to
 the agreement copy `~/.codex/AGENTS.md` alone is the unchanged case, as is any
 other change. If the command fails, for example because the run's checkout lacks
 the machine's commit, stop for that machine.
+
+### Finish sessions that the earlier procedure started
+
+This step applies to the apply that first registers the `rex-sessions` server on
+a machine. Before it, the maintainer finishes, or cleans up by hand, every
+session that the earlier shell procedure started there. Those sessions have no
+launch record, so the tools can neither receive their reports nor release them,
+and the guide that they followed is gone after the apply. Ask before the apply
+and keep the machine pending until the answer. A session that is open during the
+apply can still hold the earlier procedure in its context and start a child
+without a record, so also ask the maintainer to close or restart every open agent
+session right after the apply, and to start no child from one before that. An open
+session gets the tools only once it restarts, and Codex's shared background process may
+need a restart too.
 
 ### Apply on a confirmed machine
 
@@ -1051,6 +1065,11 @@ out in the source checkout, and a session there switches that checkout to
 recorded resources afterwards, and a stop before the switch leaves both undone.
 
 ### Hand off the other machines
+
+For the first apply that registers `rex-sessions`, include
+[Finish sessions that the earlier procedure started](#finish-sessions-that-the-earlier-procedure-started)
+in every handoff, even for an updated checkout. Include the client restart
+steps for immediately after the apply.
 
 Before preparing or issuing a handoff, MUST complete the
 [mandatory entry checks](#mandatory-entry-checks).

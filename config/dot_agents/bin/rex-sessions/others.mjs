@@ -100,6 +100,7 @@ export async function otherSessions(context, records, exclude) {
       host, conversation, ...names,
       name: [names.session, names.tab, names.pane].filter(Boolean).join(' / '),
       folder: foreground.cwd ? redact(foreground.cwd) : undefined,
+      sessionId: pane.sessionId,
       reference: conversation ? referenceOf(pane.blockId, host, conversation) : undefined,
     };
   });

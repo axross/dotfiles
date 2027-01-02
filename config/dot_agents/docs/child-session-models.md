@@ -1,77 +1,55 @@
 ---
 type: "Procedure"
 title: "Child session models"
-description: "Choose a started session's provider from fresh capacity observations, preserve the tier and human choices and recover a failed launch."
+description: "How a started session's provider is picked from quota observations, and the rules on paid use, sign-in, fallback and lock recovery."
 ---
 
 # Child session models
 
-Use this guide when launching a session of either kind, child or independent,
-after [Task models](./task-models.md), which holds the tiers, how to choose one
-and [where a task runs](./task-models.md#where-a-task-runs). This guide holds
-what only a launch needs. The machine agreement at `~/.agents/AGENTS.md`,
-section "Sessions and Subagents", requires reading both and owns the rules for
-started sessions. [Rex child sessions](./rex.md) holds the launch and recovery
-commands.
+The `rex-sessions` tools pick the provider of a started session from the tier's
+row in [Task models](./task-models.md#tiers) and fresh quota observations. Of
+the sign-in and quota failures, only a failed sign-in and some quota states come
+with a recovery step. Read this guide when a person or agent must resolve a
+quota matter: paid use, sign-in or a lock.
+[Rex child sessions](./rex.md) says how a session is started.
 
 ## Tiers
 
-The tier table is in [Task models](./task-models.md#tiers).
-
-## Ultra conditions
-
-Ultra is historical. [Task models](./task-models.md#ultra-conditions) explains
-its retirement; use Low, Moderate or High for a new launch.
+See the [tier table](./task-models.md#tiers) for each provider's model and effort.
 
 ## Choose a tier
 
-Judge the tier as [Task models](./task-models.md#choose-a-tier) sets out. At a
-launch:
+Use the [selection criteria](./task-models.md#choose-a-tier) to assess the task.
 
-- The starting session says the kind, tier, model and reason in one line.
-- When the human names a host or model, the starting session takes the remaining
-  values from the matching cell of the tier's row, preserving any named effort.
-  When no cell matches, it asks the human.
-  When only an effort is named, it selects the provider below and uses that
-  provider's tier-row model with the named effort.
+## Change a model
+
+Follow [Change a model](./task-models.md#change-a-model) to update a tier's model.
+
+## Ultra conditions
+
+## Confirm an Ultra launch
+
+These headings remain for earlier links. Ultra is historical and asks no launch
+question: [Task models](./task-models.md#ultra-conditions) explains. Use Low,
+Moderate or High.
 
 ## Select a provider
 
-Before starting either a child or an independent session, run the local
-selector with the chosen tier. On macOS, the wrapper is
-`~/.local/bin/agent-quota`; `agent-quota select --tier Moderate` works when that
-directory is on `PATH`. To run Node directly, use the command for your shell.
+To check a choice by hand, run the local selector with the tier. It selects a
+provider, not a model or effort.
 
 - macOS shell — `node "$HOME/.agents/bin/agent-quota.mjs" select --tier Moderate`
 - Windows PowerShell — `& "$env:LOCALAPPDATA\mise\installs\node\latest\node.exe" "$HOME\.agents\bin\agent-quota.mjs" select --tier Moderate`
 
-On Windows use the managed executables. If a path is missing, stop and check
-the installation. Never substitute a program in the project directory.
+If a path is missing, stop and check the installation. Never substitute a
+program in the project directory. A Codex session in a workspace sandbox
+requests escalated execution for the selector, which needs the network and
+writes per-user state: a restricted probe can make a provider look unavailable.
 
-A Codex parent running in a workspace sandbox requests escalated execution
-for the selector on the first call and each retry. It needs network access
-for the provider CLI and write access to per-user state outside the workspace.
-If the host refuses, stop and ask the human. A restricted probe can make one
-provider appear unavailable.
-
-Tier names are case-insensitive; Ultra is rejected as a new command tier.
-Read the provider and reason, plan basis,
-remaining percentage and reset time from the output. Then read the selected
-provider's model and effort from the [tier row](./task-models.md#tiers).
-The command selects a provider, not a model or effort. Include its reason in
-the launch announcement. When it requests human input, stop and ask; do not
-turn unknown availability into permission to launch.
-
-Preserve everything the human named, including a partial choice. Pass
-`--host claude` or `--host codex` when the named host or model pins that
-provider; a named effort alone stays in effect with either eligible provider.
-If no tier cell matches the named host or model, ask as above. A pin never
-authorizes paid overflow, a change of tier or a conflicting replacement.
-If the pinned provider is unavailable or unconfirmed, ask rather than choosing
-the other one. Capacity selection changes
-neither a running session nor a subagent; both models in the High row suit an
-existing High session. Ordinary same-host switch proposals still follow
-[Task models](./task-models.md#match-the-running-model).
+A host that the human named, or implied by a named model, is passed with
+`--host claude` or `--host codex`. A pin never authorizes paid overflow, a
+change of tier or a conflicting replacement. When the selector asks for human
+input, ask; unknown availability is no permission to launch.
 
 For High the selector follows this decision table, without capacity weights,
 reset-time scoring or the Low and Moderate tolerance:
@@ -140,32 +118,14 @@ it. The block applies to that account in the same Codex profile
 (`CODEX_HOME` or `~/.codex`) on this machine. Keep its records and ask the
 human to investigate. Do not enable paid use to make a candidate usable.
 
-## Confirm an Ultra launch
-
-This heading remains for earlier links. Ultra launches and their special
-confirmation question are retired. Choose a current tier, then follow
-[Select a provider](#select-a-provider) and [Fall back](#fall-back).
-
 ## Fall back
 
-- When a launch confirms a missing CLI, a missing or inaccessible model,
-  a sign-in failure or a usage limit, try the other
-  eligible, untried provider once. This applies in both directions: Claude Code
-  to Codex and Codex to Claude Code, regardless of the row's column order.
-  Record attempted providers and say which failed and why. A wish for another
-  price or speed is not a startup failure.
-- If a launch was already attempted, first reconcile it under the Rex guide's
-  [launch failure](./rex.md#launch-failure) steps. Prove it is gone and complete
-  those cleanup checks before selecting or launching a replacement. An
-  interrupted, timed-out or uncertain start is not proof of unavailability.
-- Rerun selection with `--exclude claude` or `--exclude codex` for the failed
-  provider, keeping the tier and any `--host` pin. Take the model and effort
-  from the alternative's cell and preserve any named effort. Never retry an
-  already attempted provider automatically.
-- If state is ambiguous, cleanup fails, a replacement conflicts with anything
-  the human named, or no eligible confirmed usable alternative remains,
-  preserve the work and ask. High has both providers in its row; retries keep
-  pins and exclusions in either direction.
+When a start fails for a missing CLI, a missing or inaccessible model, a sign-in
+failure or a usage limit, the tool tries the other eligible provider once, in
+either direction, unless the human named the host, model or effort, or picked
+the provider when the tool asked about an unknown quota. An
+interrupted, timed-out or uncertain start is not proof of unavailability. When
+no confirmed usable alternative remains, preserve the work and ask.
 
 ## Recover an interrupted quota check
 
@@ -182,7 +142,3 @@ recovery. If either check is uncertain, leave the lock alone. Remove only
 the empty, abandoned `.lock` directory with a nonrecursive directory removal.
 Resume observations and retry [provider selection](#select-a-provider).
 A missing observation still requires a fresh response.
-
-## Change a model
-
-To change a tier's model, follow [Task models](./task-models.md#change-a-model).

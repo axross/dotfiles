@@ -84,9 +84,8 @@ Other choices:
   a recorded failed fullscreen start). `CLAUDE_CODE_NO_FLICKER=1` also overrides that
   automatic disabling (read from Claude Code 2.1.340's binary).
 - **Children follow their parent.** A Claude Code child that a parent starts in Rex
-  is fullscreen too, so a parent's `rex capture` of it holds only the child's visible
-  screen ([the protocol](./contributing/ai-agents/child-sessions.md) records what
-  that means for the report).
+  is fullscreen too, so a `rex capture` of it holds only the child's visible
+  screen.
 
 ## History
 

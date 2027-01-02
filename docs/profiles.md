@@ -67,7 +67,7 @@ All three machines receive 135 files:
 - `~/.config/mise/config.toml`, `~/.config/starship.toml` and `~/.codex/config.toml`.
 - The selected `~/.agents/.skill-lock.json`.
 - `~/.agents/bin/agent-quota.mjs`, the Node command that [selects a provider for a new session](../config/dot_agents/docs/child-session-models.md#select-a-provider).
-- `~/.agents/bin/rex-sessions.mjs` and the thirty-two modules under `~/.agents/bin/rex-sessions/`, a local MCP server with six tools. Five tools cover session management and messaging. The sixth, `release_session`, uses `release.mjs` to release a finished session or let a child become independent with the human's approval. `release-plan.mjs` and `release-guard.mjs` prepare and check release decisions. Closing a child's pane discards any unsent draft. The server asks before closing a Claude Code pane with a running background command. The server's git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. No host configuration loads it yet.
+- `~/.agents/bin/rex-sessions.mjs` and the thirty-two modules under `~/.agents/bin/rex-sessions/`, a local MCP server with six tools. Five tools cover session management and messaging. The sixth, `release_session`, uses `release.mjs` to release a finished session or let a child become independent with the human's approval. `release-plan.mjs` and `release-guard.mjs` prepare and check release decisions. Closing a child's pane discards any unsent draft. The server asks before closing a Claude Code pane with a running background command. The server's git calls run no repository hook and switch every filter off, so a repository whose files need a required filter, such as Git LFS, is refused. Claude Code loads it through the `rex-sessions` mod and Codex through `mcp_servers.rex-sessions`.
 - `~/.ssh/config`, `~/.gitignore_global` and `~/.gitconfig`.
 - `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
 - `~/.agents/docs/index.md`, the optional task index for the procedures installed on the selected machine. Its mobile entries appear on both Macs, and its coordination entry on `axmb` alone.
@@ -75,17 +75,17 @@ All three machines receive 135 files:
 - `~/.agents/docs/github-waits.md`, the event listener selection, state reconciliation and polling exceptions.
 - `~/.agents/docs/github-issues.md`, the procedure for an issue's type, fields and Project status. It is a template that renders each machine's name into the session identifier, with PowerShell 7 commands on Windows.
 - `~/.agents/docs/rex-naming.md`, ordinary Rex naming, platform prerequisites and partial-creation recovery.
-- `~/.agents/docs/rex.md`, the protocol for child and independent sessions in Rex that the machine agreement links. It is a template with an OS branch: Bash or Zsh commands on macOS and PowerShell 7 commands on Windows.
-- `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with the same OS branch as `rex.md`, and it renders the OS temporary directory's name for that machine.
+- `~/.agents/docs/rex.md`, the guide to child and independent sessions in Rex that the machine agreement links: when to start one, what each `rex-sessions` answer asks of the agent and the rules that the tools cannot enforce. It renders the same on every machine.
+- `~/.agents/docs/mise-disposable-directories.md`, the procedure for the agreement's disposable-directory exception to the mise trust rules: when an agent may grant trust itself, what it records and how it cleans up. It is a template with an OS branch, Bash or Zsh commands on macOS and PowerShell 7 commands on Windows, and it renders the OS temporary directory's name for that machine.
 - `~/.agents/docs/task-models.md`, the complexity tiers with each tier's host, model, effort and fallback, and the procedure for comparing them with the running session's model, choosing where a task runs and splitting a request. It is not a template and renders the same on every machine. The agreement's "Task Models" section makes reading it mandatory.
-- `~/.agents/docs/child-session-models.md`, provider selection by tier and available capacity, partial choices and fallback for a new session.
+- `~/.agents/docs/child-session-models.md`, the quota rules behind provider selection for a new session: sign-in, paid use, fallback and lock recovery.
 - `~/.agents/docs/visual-deliverables.md`, the host-neutral core of the procedure for publishing a visual deliverable (a design option, an interactive report, a diagram or a chart) as a private artifact page: when it applies, what may go on a page, which route guide each host reads, how to give the URL in a plain message and the local-file fallback. The agreement's "Showing Visual Deliverables" section makes reading it mandatory. It is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-claude-code.md`, the Claude Code route guide: publishing through the `claude-artifacts` MCP tools. It is read only by Claude Code, is not a template and renders the same on every machine.
 - `~/.agents/docs/visual-deliverables-codex.md`, the Codex route guide: publishing a ChatGPT Space Page in the personal scope. It is read only by Codex, is not a template and renders the same on every machine.
 - `~/.agents/docs/codex-questions.md`, the Codex-only procedure for keeping required asynchronous questions answerable while waiting where the host and project permit it. The common agreement routes only Codex to read it.
-- `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses, and the settings load the mod below.
+- `~/.claude/settings.json` and `~/.claude/hooks/session-start.sh`. The settings allowlist includes the eighteen `mcp__claude-artifacts__` tools that the Claude Code route guide uses and five of the six `rex-sessions` tools, all but `start_session`, and the settings load the two mods below.
 - `~/.claude/mods/tui-panes/`, the sixty-nine files of [the tui-panes mod](./claude-code-mod.md), tests included. Its source manifest folder, `dot_claude-plugin`, deploys as `.claude-plugin`. Claude Code writes type files into the deployed folder, and they stay unmanaged.
-- `~/.claude/mods/rex-sessions/`, the seven files of the mod that carries the `rex-sessions` server to Claude Code, hands a session its message notices and prints the server's questions to the human, tests included. Its `dot_claude-plugin` and `dot_mcp.json` sources deploy as `.claude-plugin` and `.mcp.json`, and `hooks/contract.mjs` renders from the server's module of that name. No setting loads it yet.
+- `~/.claude/mods/rex-sessions/`, the seven files of the mod that carries the `rex-sessions` server to Claude Code, hands a session its message notices and prints the server's questions to the human, tests included. Its `dot_claude-plugin` and `dot_mcp.json.tmpl` sources deploy as `.claude-plugin` and `.mcp.json`, and `hooks/contract.mjs` renders from the server's module of that name. `.mcp.json` names the `node` of mise's own install by full path, from the template `.chezmoitemplates/mise-node` that the Codex entry uses.
 
 The two copies of `AGENTS.md` are regular files and must match byte for byte.
 `config/dot_agents/AGENTS.md.tmpl` owns the agreement; Codex renders that source
@@ -162,7 +162,7 @@ The two private machines, `axmb` and `axpc`, also receive the files of
   the usage hook.
 - The usage hook, `~/.codex/hooks/report-usage.mjs`, and the shared rules that it
   imports, `~/.codex/hooks/agent-usage-core.mjs`.
-- The eight files of a second Claude Code mod, `~/.claude/mods/agent-usage/`,
+- The eight files of a third Claude Code mod, `~/.claude/mods/agent-usage/`,
   tests included, which `~/.claude/settings.json` on these two machines also
   loads.
 
@@ -288,6 +288,7 @@ The modifier manages these common preferences:
 | Desktop worktrees | `worktree-auto-cleanup-enabled` is false, so Codex Desktop's automatic worktree cleanup is off; its archive clean-up is separate ([why](./contributing/ai-agents/child-sessions.md#worktree-location-decision-of-2026-12-22)). |
 | Power management | `preventSleepWhileRunning` and `keepRemoteControlAwakeWhilePluggedIn` are true. |
 | Mac appearance | `codex-system` dock icon and menu bar item disabled, only on Macs. |
+| Session tools | `mcp_servers.rex-sessions`, replaced as a whole table: `node` from mise's install running `~/.agents/bin/rex-sessions.mjs`, the forwarded variables `REX_SERVER`, `CODEX_HOME` and `SSH_AUTH_SOCK`, a 90-minute tool limit and no approval for the five tools other than `start_session` ([why](./contributing/ai-agents/child-sessions.md#session-tool-decisions-of-2026-12-28)). |
 | Telemetry | Only on `axmb` and `axpc`: the `[otel]` log exporter to the local Alloy, four log options off and a 256-byte tool result limit, as [agent usage telemetry](./agent-usage-telemetry.md) uses them. Other `[otel]` keys stay local, and `pbmb`'s table is untouched. |
 
 The owner chose 272,000 tokens to keep long Codex sessions within a shorter
@@ -320,13 +321,14 @@ The modifier preserves these local records:
 
 - Unrelated settings and application state, including onboarding markers.
 - Notifications and marketplaces.
-- MCP servers and their environment.
+- MCP servers other than `rex-sessions`, and their environment.
 - Connector approvals and hook state.
 - Local skill choices.
 
 The modifier neither copies local records between machines nor restores records
-deleted locally. An empty destination receives preferences without trust or
-approvals. Malformed TOML or a `default_permissions` selection stops replacement.
+deleted locally. An empty destination receives the managed preferences and
+five `rex-sessions` tool approvals, with no local trust or local approvals.
+Malformed TOML or a `default_permissions` selection stops replacement.
 The named permission selection takes precedence over the sandbox preference and
 must be resolved explicitly before retrying.
 
