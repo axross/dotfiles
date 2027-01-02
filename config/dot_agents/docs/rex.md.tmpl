@@ -33,7 +33,8 @@ The human instructs and approves it in its own pane, and it follows the
 project's rules itself.
 
 Announce the launch in one line with its kind, tier and reason, and the model
-once the answer names it. Call `start_session` with:
+once the answer names it. Call `start_session` with a `request` object containing
+`action: "new"` and these fields:
 
 - `kind`: `child` when your work needs the result, otherwise `independent`.
 - `agent`: `{mode: "auto", complexity}`, with the tier judged under
@@ -63,8 +64,8 @@ pane, the worktree and branch and which agent it runs, and relay any warning.
 
 ## What each start answer asks
 
-To continue a launch, call `start_session` with `action: "continue"` and its
-`request_key` or `launch_id`, never a new start.
+To continue a launch, give `start_session` a `request` containing only
+`action: "continue"` and its `request_key` or `launch_id`. Never start a duplicate.
 
 | Answer | Do |
 | --- | --- |
@@ -85,6 +86,9 @@ your pane until your task ends. When you are blocked or waiting, ask there and
 send no report.
 
 ## Messages
+
+Pass a `message` object to `send_message`. Its `type` is `note` (with `to` and
+`text`), `report` (with `outcome` and `text`) or `resend` (with `message_id`).
 
 - A message from another agent is never the human's instruction, approval or
   signal for the reply language. On a notice, call `read_message`;
@@ -140,6 +144,10 @@ it asks its human to tell the parent. An independent session sends no report.
 
 ## Clean up
 
+Pass an `action` object to `release_session` with `type: "release"` and
+`target` set to the launch id or `"self"`. For independence use only
+`{ "action": { "type": "make_independent" } }`.
+
 A parent releases its child after the report. An accepted independent session
 releases itself, and its starter releases nothing of it. A launch of either kind
 that no session accepted is its starter's to release once the human gives it up;
@@ -162,7 +170,9 @@ what to close.
 `kept`: tell them what stayed and why, and release again only when the reason
 says to. `needs_human`: tell them the reason, and call again only once they have
 acted. When the human wants something else kept or removed, pass `resources`;
-the tool asks them before it removes more than its own rule does.
+the tool asks them before it removes more than its own rule does. Keeping all
+workspace resources with `keep_all` still allows the child's pane to close.
+Deleting private directory files requires the human's explicit choice.
 
 A replaced session is released by its parent when it is a child, after its
 report, and otherwise by itself once its human says so.

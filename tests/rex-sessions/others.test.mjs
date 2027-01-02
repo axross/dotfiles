@@ -91,10 +91,19 @@ test('the listing says which other sessions are in the caller\'s own Rex session
   const world = await createWorld(t);
   const client = world.connect(world.addSession());
   const session = stranger(world);
-  const isBeside = async () => (await client.call('list_sessions', { include_others: true })).others.map(other => other.in_your_rex_session);
-  assert.deepEqual(await isBeside(), [true]);
+  async function checkLocation(expected) {
+    const { others } = await client.call('list_sessions', { include_others: true });
+    assert.equal(others.length, 1);
+    assert.equal(others[0].in_your_rex_session, expected);
+    const listing = JSON.stringify(others);
+    const pane = world.read().blocks.find(block => block.block_id === session.blockId);
+    for (const id of [session.blockId, session.conversation, pane.session_id, pane.window_id]) {
+      assert.ok(!listing.includes(id));
+    }
+  }
+  await checkLocation(true);
   world.move(session.blockId);
-  assert.deepEqual(await isBeside(), [false]);
+  await checkLocation(false);
 });
 
 // two panes of one history: a /clear in `First`, and its earlier conversation open again in `Second`.
