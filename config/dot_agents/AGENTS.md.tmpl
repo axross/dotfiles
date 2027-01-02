@@ -126,26 +126,30 @@ guide too.
 After every resumption, the coordinator MUST reread the guide even for a
 question about known progress. During an uninterrupted session, if the text
 leaves context, the coordinator MUST reread it before the next action that
-requires it. For that session, the guide prevails over these rules of this
+requires it.
+
+For that session, the guide prevails over these rules of this
 agreement and its guides:
 
 - where a task runs;
-- the model check at the start of a task, so it proposes no change of its own
-  model at the start of the role or of a task that it hands out;
+- the coordinator's own model check at the start of a role or task;
 - a subagent for a step of the current work;
 - the limit on starting a session without being asked;
-- loading a repository's change loop before a change is assigned: the child that
-  makes the change loads it and follows its gates;
-- keeping the Low parts of a split request, and integrating the results of its
-  parts;
-- input that a parent sends into a child's pane on request;
-- a release without a question, where the guide requires one;
-- the clean-up after a failed launch and the relaunch, also on the other
-  provider, without a question;
+- loading a repository's change loop before assigning a change;
+- keeping Low parts of a split request and integrating the results;
 - a follow-up that the current session would otherwise do itself.
 
+For launches through `rex-sessions` only, this agreement and the Rex
+coordination guide replace conflicting rules in Work Coordination's Dispatching
+a Task on failed launches and Receiving Results and Releasing Resources on
+workspaces and release. The ordinary tools handle cleanup, fallback and
+removal questions. The coordinator checks the launch before asking about a
+fresh start and relays the result before release. Removing a worktree can
+delete ignored files without asking. Removing files in a private directory
+requires the human's explicit choice.
+
 A session that only starts a child for a split request or a separate task keeps
-those rules and does not read the guide.
+the ordinary rules and does not read the guide.
 
 {{ end -}}
 {{ if eq .machine "pbmb" -}}
