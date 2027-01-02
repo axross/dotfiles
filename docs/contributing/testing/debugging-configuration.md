@@ -174,7 +174,7 @@ targets in one call.
 List what chezmoi manages and what it ignores for this machine:
 
 ```bash
-chezmoi "${check_args[@]}" managed --include files                           # 164 axmb, 144 pbmb, 152 axpc
+chezmoi "${check_args[@]}" managed --include files                           # 165 axmb, 145 pbmb, 152 axpc
 chezmoi "${check_args[@]}" managed --include files --path-style source-relative
 chezmoi "${check_args[@]}" managed --include dirs
 chezmoi "${check_args[@]}" managed --tree

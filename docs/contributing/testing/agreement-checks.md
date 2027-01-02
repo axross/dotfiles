@@ -65,21 +65,21 @@ if test "${target_os:?Run the scratch setup first}" = darwin; then
     grep -niE 'device guard|wait_for_guard' "$guard_text" || { test "$?" = 1 || exit 1; }
   done
   for guide_name in mobile-devices maestro; do
-    mobile_guide="$check_tmp/$guide_name-rendered.md"
-    chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$guide_name.md" > "$mobile_guide" || exit "$?"
-    grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$mobile_guide" || { test "$?" = 1 || exit 1; }
-    grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$mobile_guide" || { test "$?" = 1 || exit 1; }
+    guide_file="$check_tmp/$guide_name-rendered.md"
+    chezmoi "${check_args[@]}" cat "$check_home/.agents/docs/$guide_name.md" > "$guide_file" || exit "$?"
+    grep -nE 'parsable|pbmb|caisoftware|PBRNR|PBESC' "$guide_file" || { test "$?" = 1 || exit 1; }
+    grep -nE 'axmb|axpc|pbmb|axross|dotfiles|#[0-9]' "$guide_file" || { test "$?" = 1 || exit 1; }
     awk '{
       line=$0
       gsub(/\]\(~\/\.agents\/docs\/[^)]*\)/, "", line)
       gsub(/\]\(https?:\/\/[^)]*\)/, "", line)
       if (line ~ /\]\([^)]*docs\//) print FILENAME ":" FNR ":" $0
-    }' "$mobile_guide"
+    }' "$guide_file"
   done
 fi
 ```
 
-Run the mobile guide checks in the shell that ran
+Run these guide checks in the shell that ran
 [the scratch setup](./verification-commands.md#render-a-machine-in-a-scratch-home). Its `$target_os`
 selects both Mac profiles and skips the excluded Windows target.
 Also confirm that the two agreement copies are
